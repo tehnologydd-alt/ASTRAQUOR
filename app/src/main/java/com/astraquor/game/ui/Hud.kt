@@ -6,7 +6,7 @@ import android.widget.*
 import com.astraquor.game.model.*
 
 class Hud(private val t:Theme, private val s:GameState, private val open:(String)->Unit, private val changed:()->Unit) {
-    private data class Meter(val label:TextView,val bar:ProgressBar)
+    private data class Meter(val value:TextView,val bar:HudMeter)
     private val meters=mutableListOf<Meter>()
     private lateinit var wallet:TextView
     private lateinit var flight:TextView
@@ -25,39 +25,68 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var targetBar:ProgressBar
     private lateinit var targetLabel:TextView
     private val shortScreen get()=t.c.resources.configuration.screenHeightDp<400
-    private val controlHeight get()=if(shortScreen)44 else 50
+    private val compactHeight get()=if(shortScreen)34 else 40
+    private val controlHeight get()=if(shortScreen)36 else 42
+    private val blue=0xff399cff.toInt()
+    private val green=0xff48e4a0.toInt()
+    private val orange=0xffff9c36.toInt()
+    private val violet=0xffb58cff.toInt()
+    private fun glassPanel()=NeonPlate(0xe8071828.toInt(),t.cyan,t.dp(7).toFloat(),false)
+    private fun hudButton(label:String,glyph:String,color:Int=t.cyan,action:()->Unit)=t.button(label,action).apply{
+        textSize=if(shortScreen)11f else 12f
+        setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD)
+        setPadding(t.dp(5),0,t.dp(5),0)
+        background=android.graphics.drawable.StateListDrawable().apply{
+            addState(intArrayOf(-android.R.attr.state_enabled),NeonPlate(0xdd15232e.toInt(),0xff405764.toInt(),t.dp(7).toFloat(),false))
+            addState(intArrayOf(android.R.attr.state_pressed),NeonPlate(0xff29435a.toInt(),color,t.dp(7).toFloat(),true))
+            addState(intArrayOf(),NeonPlate(0xf008192a.toInt(),color,t.dp(7).toFloat(),true))
+        }
+        if(glyph.isNotEmpty()){
+            val icon=HudGlyph(glyph,color,t.dp(16));icon.setBounds(0,0,t.dp(16),t.dp(16))
+            setCompoundDrawables(icon,null,null,null);compoundDrawablePadding=t.dp(3)
+        }
+    }
+    private fun sideButton(parent:LinearLayout,label:String,glyph:String,color:Int=t.cyan,action:()->Unit):Button{
+        val button=hudButton(label,glyph,color,action)
+        parent.addView(button,LinearLayout.LayoutParams(-1,t.dp(compactHeight)).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
+        return button
+    }
     private var renderedBattle:Boolean?=null
     private val abilityButtons=mutableListOf<View>()
     private val cardLabels=mutableListOf<TextView>()
     private lateinit var glass:TacticalGlass
     private lateinit var launch:Button
     private lateinit var clear:Button
-    private fun meter(parent:LinearLayout,name:String,color:Int,max:Int){
-        val cell=t.column().apply{setPadding(t.dp(4),0,t.dp(4),0)}
-        val label=t.text(name,11f,color,true)
-        val bar=ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{
-            this.max=max; progressTintList=android.content.res.ColorStateList.valueOf(color)
-            progressBackgroundTintList=android.content.res.ColorStateList.valueOf(0xff203749.toInt())
-        }
-        cell.addView(label);cell.addView(bar,LinearLayout.LayoutParams(-1,t.dp(5)))
-        parent.addView(cell,LinearLayout.LayoutParams(0,-2,1f));meters.add(Meter(label,bar))
+    private fun meter(parent:LinearLayout,name:String,color:Int,max:Int,glyph:String){
+        val cell=t.column().apply{setPadding(t.dp(5),0,t.dp(5),0)}
+        val line=t.row()
+        val icon=ImageView(t.c).apply{setImageDrawable(HudGlyph(glyph,color,t.dp(14)));contentDescription=null}
+        line.addView(icon,LinearLayout.LayoutParams(t.dp(14),t.dp(14)))
+        val label=t.text(name,10f,t.white,true).apply{setPadding(t.dp(3),0,t.dp(2),0);maxLines=1}
+        line.addView(label,LinearLayout.LayoutParams(0,-2,1f))
+        val value=t.text("",11f,color,true).apply{setPadding(0,0,0,0);maxLines=1}
+        line.addView(value)
+        cell.addView(line,LinearLayout.LayoutParams(-1,-2))
+        val bar=HudMeter(t,color,max)
+        cell.addView(bar,LinearLayout.LayoutParams(-1,t.dp(5)).apply{topMargin=t.dp(3)})
+        parent.addView(cell,LinearLayout.LayoutParams(0,-2,1f));meters.add(Meter(value,bar))
     }
     fun build():View {
-        val root=t.column().apply { setPadding(t.dp(6),t.dp(5),t.dp(6),t.dp(5)) }
-        val top=t.row().apply { background=t.panel() }
-        top.addView(t.button("☰"){open("Главное меню")}.apply{contentDescription="Главное меню"},LinearLayout.LayoutParams(t.dp(48),t.dp(44)))
-        meter(top,"Корпус",0xff59e4ab.toInt(),24800)
-        meter(top,"Броня",t.gold,8400)
-        meter(top,"Щит",t.cyan,6200)
-        meter(top,"Энергия",0xffb58cff.toInt(),1250)
-        camera=t.button("Вид"){s.external=!s.external;changed()}
-        top.addView(camera,LinearLayout.LayoutParams(t.dp(88),t.dp(44)))
+        val root=t.column().apply { setPadding(t.dp(4),t.dp(4),t.dp(4),t.dp(4)) }
+        val top=t.row().apply { background=glassPanel();setPadding(t.dp(2),0,t.dp(2),0) }
+        top.addView(hudButton("☰",""){open("Главное меню")}.apply{contentDescription="Главное меню"},LinearLayout.LayoutParams(t.dp(40),t.dp(compactHeight)))
+        meter(top,"Корпус",green,24800,"pulse")
+        meter(top,"Броня",t.gold,8400,"armor")
+        meter(top,"Щит",t.cyan,6200,"shield")
+        meter(top,"Энергия",violet,1250,"bolt")
+        camera=hudButton("Вид","eye"){s.external=!s.external;changed()}
+        top.addView(camera,LinearLayout.LayoutParams(t.dp(if(shortScreen)90 else 102),t.dp(compactHeight)))
         root.addView(top)
         val mid=t.row().apply { gravity=Gravity.TOP }
-        nav=t.column().apply { background=t.panel() }
-        listOf("Ангар","Модули","Фракции","Магазин","Задания").forEach { p->t.addButton(nav,p){open(p)} }
-        navScroll=ScrollView(t.c).apply{isFillViewport=false;addView(nav)}
-        mid.addView(navScroll,LinearLayout.LayoutParams(t.dp(100),-1))
+        nav=t.column().apply { background=glassPanel();setPadding(t.dp(2),t.dp(2),t.dp(2),t.dp(2)) }
+        listOf("Ангар" to "hangar","Модули" to "gear","Фракции" to "fleet","Магазин" to "cart","Задания" to "tasks").forEach { (name,glyph)->sideButton(nav,name,glyph){open(name)} }
+        navScroll=ScrollView(t.c).apply{isFillViewport=false;addView(nav);isVerticalScrollBarEnabled=false}
+        mid.addView(navScroll,LinearLayout.LayoutParams(t.dp(if(shortScreen)88 else 100),-1).apply{topMargin=t.dp(5)})
         val center=t.column().apply{gravity=Gravity.CENTER_HORIZONTAL}
         wallet=t.text("",11f,t.gold,true).apply{background=t.panel();gravity=Gravity.CENTER}
         val centerHeader=t.row().apply{gravity=Gravity.CENTER}
@@ -70,8 +99,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         glass=TacticalGlass(t)
         center.addView(glass,LinearLayout.LayoutParams(-1,0,1f))
         mid.addView(center,LinearLayout.LayoutParams(0,-1,1f))
-        val info=t.column().apply { background=t.panel() }
-        flight=t.text("",12f,t.white,true); info.addView(flight)
+        val info=t.column().apply { background=glassPanel();setPadding(t.dp(2),t.dp(2),t.dp(2),t.dp(2)) }
+        flight=t.text("",11f,t.white,true); info.addView(flight)
         speedBar=ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{
             max=900;progressTintList=android.content.res.ColorStateList.valueOf(t.cyan)
         }
@@ -82,21 +111,20 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             max=16500;progressTintList=android.content.res.ColorStateList.valueOf(0xffff777b.toInt())
         }
         info.addView(targetBar,LinearLayout.LayoutParams(-1,t.dp(7)))
-        t.addButton(info,"Карта"){open("Карта")}
-        t.addButton(info,"Сканер"){s.scan();changed()}
-        t.addButton(info,"Добыча"){s.mine();changed()}
-        mode=t.button("Бой"){
+        sideButton(info,"Карта","pin"){open("Карта")}
+        sideButton(info,"Сканер","radar"){s.scan();changed()}
+        sideButton(info,"Добыча","mine"){s.mine();changed()}
+        mode=sideButton(info,"Бой","battle",0xffff7885.toInt()){
             s.battle=!s.battle
             if(s.battle&&s.enemyHp==0)s.enemyHp=16500
             if(!s.battle)s.queue.clear()
             changed()
         }
-        info.addView(mode,LinearLayout.LayoutParams(-1,t.dp(42)))
-        val infoScroll=ScrollView(t.c).apply{addView(info)}
-        mid.addView(infoScroll,LinearLayout.LayoutParams(t.dp(126),-1))
+        val infoScroll=ScrollView(t.c).apply{addView(info);isVerticalScrollBarEnabled=false}
+        mid.addView(infoScroll,LinearLayout.LayoutParams(t.dp(if(shortScreen)100 else 114),-1).apply{topMargin=t.dp(5)})
         root.addView(mid,LinearLayout.LayoutParams(-1,0,1f))
-        val bottom=t.column().apply { background=t.panel();setPadding(t.dp(3),t.dp(2),t.dp(3),t.dp(2)) }
-        combo=t.text("",12f,t.gold,true); bottom.addView(combo)
+        val bottom=t.column().apply { background=glassPanel();setPadding(t.dp(3),t.dp(1),t.dp(3),t.dp(2)) }
+        combo=t.text("",11f,t.gold,true).apply{setPadding(t.dp(5),0,t.dp(5),0)}; bottom.addView(combo)
         slots=t.row()
         repeat(3){i->
             val label=t.text((i+1).toString()+"  —",11f,t.muted,true).apply{
@@ -137,25 +165,29 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 abilityButtons.add(card);cardLabels.add(title)
             }
             actions.addView(row)
-            launch=t.goldButton("КОМБО"){s.executeCombo();changed()}.apply{contentDescription="Сыграть комбо"}
-            clear=t.button("Сброс"){s.queue.clear();changed()}
+            launch=hudButton("КОМБО","",orange){s.executeCombo();changed()}.apply{contentDescription="Сыграть комбо"}
+            clear=hudButton("Сброс","",t.cyan){s.queue.clear();changed()}
             battleControls.addView(launch,LinearLayout.LayoutParams(0,t.dp(44),1.15f).apply{setMargins(t.dp(3),0,t.dp(3),0)})
             battleControls.addView(clear,LinearLayout.LayoutParams(0,t.dp(44),.75f))
         }else{
             val row=t.row()
-            t.addButton(row,"◀"){s.heading=(s.heading+355)%360;changed()}
-            t.addButton(row,"Тяга +"){s.throttle(40);changed()}
-            t.addButton(row,"СТОП"){s.speed=0;changed()}
-            t.addButton(row,"Тяга −"){s.throttle(-40);changed()}
-            t.addButton(row,"▶"){s.heading=(s.heading+5)%360;changed()}
-            t.addButton(row,"Инвентарь"){open("Инвентарь")}
+            fun control(label:String,glyph:String,color:Int,weight:Float,description:String=label,action:()->Unit){
+                val button=hudButton(label,glyph,color,action).apply{contentDescription=description}
+                row.addView(button,LinearLayout.LayoutParams(0,t.dp(controlHeight),weight).apply{setMargins(t.dp(2),0,t.dp(2),0)})
+            }
+            control("◀","",blue,.75f,"Поворот влево"){s.heading=(s.heading+355)%360;changed()}
+            control("Тяга +","up",green,1.1f){s.throttle(40);changed()}
+            control("СТОП","stop",orange,1f){s.speed=0;changed()}
+            control("Тяга −","down",green,1.1f){s.throttle(-40);changed()}
+            control("▶","",blue,.75f,"Поворот вправо"){s.heading=(s.heading+5)%360;changed()}
+            control("Инвентарь","box",t.cyan,1.3f){open("Инвентарь")}
             actions.addView(row)
         }
         renderedBattle=s.battle
     }
     fun refresh(){
         val values=listOf("Корпус" to s.hp,"Броня" to s.armor,"Щит" to s.shield,"Энергия" to s.energy)
-        values.forEachIndexed{i,(name,v)->meters[i].label.text="$name\n$v";meters[i].bar.progress=v}
+        values.forEachIndexed{i,(name,v)->meters[i].value.text=v.toString();meters[i].bar.value=v;meters[i].bar.contentDescription="$name: $v"}
         wallet.text="КР "+s.credits+"  •  Руда "+s.cargo[0]
         navScroll.visibility=if(s.compact)View.GONE else View.VISIBLE
         flight.text=s.sector+"\n"+s.speed+" м/с\nКурс "+s.heading+"°"
