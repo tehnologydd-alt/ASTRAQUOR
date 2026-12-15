@@ -28,6 +28,15 @@ class VektarFleetTest {
         assertTrue(counts.zipWithNext().all{it.first<it.second})
         assertTrue(ships.zipWithNext().all{it.first.faces.size<it.second.faces.size})
     }
+    @Test fun wingedInsigniaIsSharedByAllShips(){
+        assertTrue(VektarInsignia.triangles.size>12)
+        VektarFleet.ships.forEach{ship->
+            val mark=ship.faces.filter{it.surface==VektarFleet.Surface.MARK}
+            assertTrue(mark.size>20)
+            val vertices=mark.flatMap{listOf(it.a,it.b,it.c)}
+            assertTrue(vertices.minOf{it.x}<0f&&vertices.maxOf{it.x}>0f)
+        }
+    }
     @Test fun sixDistinctMeshClasses(){
         val ships=VektarFleet.ships
         assertEquals(6,ships.size)

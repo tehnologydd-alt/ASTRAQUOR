@@ -6,6 +6,7 @@ import com.badlogic.gdx.graphics.VertexAttributes
 import com.badlogic.gdx.graphics.g3d.Material
 import com.badlogic.gdx.graphics.g3d.Model
 import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute
+import com.badlogic.gdx.graphics.g3d.attributes.FloatAttribute
 import com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder
 import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder
 import com.badlogic.gdx.math.Vector3
@@ -19,6 +20,18 @@ object VektarModel {
             val c=color(surface.rgb)
             val material=Material(ColorAttribute.createDiffuse(c))
             if(surface.emissive)material.set(ColorAttribute.createEmissive(c))
+            else {
+                // Mobile-friendly Blinn-Phong highlights, not a PBR material.
+                val strength=when(surface){
+                    VektarFleet.Surface.PLATE->.66f
+                    VektarFleet.Surface.GLASS->.82f
+                    VektarFleet.Surface.RED->.39f
+                    VektarFleet.Surface.HULL->.48f
+                    else->.19f
+                }
+                material.set(ColorAttribute.createSpecular(strength,strength,strength,1f))
+                material.set(FloatAttribute.createShininess(if(surface==VektarFleet.Surface.GLASS)64f else 28f))
+            }
             val part=builder.part(surface.name,GL20.GL_TRIANGLES,
                 (VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal).toLong(),material)
             for(face in faces){

@@ -9,7 +9,7 @@ import kotlin.math.*
 object VektarFleet {
     enum class Surface(val rgb:Int,val emissive:Boolean=false){
         HULL(0x39414e), DARK(0x151a24), PLATE(0x707989), RED(0x8f1725),
-        LIGHT(0xff233b,true), ENGINE(0xff6a4d,true), GLASS(0x222e40), MARK(0xffb3b8,true)
+        LIGHT(0xff233b,true), ENGINE(0xff6a4d,true), GLASS(0x222e40), MARK(0xf04753,true)
     }
     data class Face(val a:Vector3,val b:Vector3,val c:Vector3,val surface:Surface){
         fun normal()=b.cpy().sub(a).crs(c.cpy().sub(a)).nor()
@@ -107,19 +107,40 @@ object VektarFleet {
                 box(x+side*size*.19f,y+size*.19f,z+size*.97f,size*.16f,size*.15f,size*.10f,Surface.RED)
             }
         }
-        fun emblem(y:Float,z:Float,scale:Float){
-            // Nested open triangular Vektar insignia, on the horizontal armor plate.
-            fun segment(x1:Float,z1:Float,x2:Float,z2:Float,thick:Float){
-                val dx=x2-x1;val dz=z2-z1;val len=sqrt(dx*dx+dz*dz)
-                val nx=-dz/len*thick;val nz=dx/len*thick
-                val a=v(x1+nx,y,z1+nz+z);val b=v(x2+nx,y,z2+nz+z)
-                val c=v(x2-nx,y,z2-nz+z);val d=v(x1-nx,y,z1-nz+z)
-                polygon(listOf(a,b,c,d),v(0f,y-.1f,z),Surface.MARK)
+        fun emblem(z:Float,scale:Float){
+            // Place the winged mark directly against the topmost existing
+            // armor triangles. The old triangular placeholder is removed.
+            val hull=faces.toList()
+            fun project(p:VektarInsignia.Point):Vector3?{
+                val x=p.x*scale*2f
+                val zz=z+p.y*scale*2f
+                var best=Float.NEGATIVE_INFINITY
+                for(f in hull){
+                    val a=f.a;val b=f.b;val c=f.c
+                    val den=(b.z-c.z)*(a.x-c.x)+(c.x-b.x)*(a.z-c.z)
+                    if(abs(den)<.0000001f)continue
+                    val u=((b.z-c.z)*(x-c.x)+(c.x-b.x)*(zz-c.z))/den
+                    val v=((c.z-a.z)*(x-c.x)+(a.x-c.x)*(zz-c.z))/den
+                    val w=1f-u-v
+                    if(u>=-.0001f&&v>=-.0001f&&w>=-.0001f){
+                        val h=u*a.y+v*b.y+w*c.y
+                        if(h>best)best=h
+                    }
+                }
+                return if(best.isFinite())Vector3(x,best+.012f,zz) else null
             }
-            for(k in listOf(1f,.48f)){
-                val r=scale*k;val w=scale*.055f
-                segment(0f,r,-r*.84f,-r*.53f,w);segment(-r*.84f,-r*.53f,r*.84f,-r*.53f,w);segment(r*.84f,-r*.53f,0f,r,w)
+            fun mid(a:VektarInsignia.Point,b:VektarInsignia.Point)=VektarInsignia.Point((a.x+b.x)/2,(a.y+b.y)/2)
+            fun decal(a:VektarInsignia.Point,b:VektarInsignia.Point,c:VektarInsignia.Point,depth:Int){
+                if(depth>0){
+                    val ab=mid(a,b);val bc=mid(b,c);val ca=mid(c,a)
+                    decal(a,ab,ca,depth-1);decal(ab,b,bc,depth-1);decal(ca,bc,c,depth-1);decal(ab,bc,ca,depth-1)
+                    return
+                }
+                val va=project(a)?:return;val vb=project(b)?:return;val vc=project(c)?:return
+                if(vb.cpy().sub(va).crs(vc.cpy().sub(va)).y>0f)triangle(va,vb,vc,Surface.MARK)
+                else triangle(va,vc,vb,Surface.MARK)
             }
+            VektarInsignia.triangles.forEach{decal(it.a,it.b,it.c,1)}
         }
     }
     /** Three individually constructed silhouettes, traced qualitatively from
@@ -151,7 +172,7 @@ object VektarFleet {
                     m.box(side*.27f,.346f,-.94f,.07f,.02f,.12f,Surface.LIGHT)
                 }
                 m.box(0f,.45f,-.75f,.065f,.07f,.26f,Surface.PLATE)
-                m.emblem(.285f,.40f,.12f)
+                m.emblem(.40f,.19f)
             }
             1->{
                 // Distinct swept fighter: narrow spear nose, a broad segmented
@@ -183,7 +204,7 @@ object VektarFleet {
                     Surface.RED,Surface.DARK,Surface.HULL)
                 m.loft(0f,.40f,floatArrayOf(-.76f,-.35f,.10f,.64f),
                     floatArrayOf(.25f,.52f,.39f,.06f),floatArrayOf(.11f,.25f,.19f,.045f),Surface.GLASS,Surface.HULL,Surface.DARK)
-                m.emblem(.305f,.90f,.105f)
+                m.emblem(.90f,.17f)
             }
             else->{
                 // Interceptor: continuous long armored delta, broad shoulders
@@ -214,7 +235,7 @@ object VektarFleet {
                 m.loft(0f,.48f,floatArrayOf(-1.22f,-.81f,-.12f,.48f),
                     floatArrayOf(.21f,.46f,.36f,.055f),floatArrayOf(.12f,.25f,.18f,.035f),
                     Surface.GLASS,Surface.HULL,Surface.DARK)
-                m.emblem(.295f,1.08f,.13f)
+                m.emblem(1.08f,.24f)
             }
         }
         val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
@@ -249,7 +270,7 @@ object VektarFleet {
                 m.box(0f,.89f,-.98f,.62f,.13f,.31f,Surface.GLASS)
                 m.turret(0f,.52f,.29f,.48f)
                 m.engine(0f,-.14f,-2.53f,.24f)
-                m.emblem(.47f,1.37f,.18f)
+                m.emblem(1.37f,.29f)
             }
             4->{
                 // Frigate: broad stepped armor belt and two long weapon sponsons.
@@ -280,7 +301,7 @@ object VektarFleet {
                     floatArrayOf(.55f,.88f,.72f,.19f),floatArrayOf(.22f,.37f,.28f,.08f),Surface.GLASS,Surface.HULL,Surface.DARK)
                 m.box(0f,1.45f,-1.72f,.14f,.28f,.18f,Surface.PLATE)
                 m.turret(0f,.68f,.51f,.57f)
-                m.emblem(.65f,1.25f,.23f)
+                m.emblem(1.25f,.36f)
             }
             else->{
                 // Battleship: long multi-deck wedge, heavy shoulder terraces,
@@ -317,7 +338,7 @@ object VektarFleet {
                 m.box(0f,2.15f,-2.33f,.13f,.41f,.14f,Surface.PLATE)
                 m.box(0f,2.30f,-2.33f,.40f,.065f,.09f,Surface.RED)
                 m.turret(0f,.86f,.94f,.69f)
-                m.emblem(.75f,2.01f,.24f)
+                m.emblem(2.01f,.43f)
             }
         }
         val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}

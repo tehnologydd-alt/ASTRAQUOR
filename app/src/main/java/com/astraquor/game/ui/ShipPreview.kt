@@ -37,13 +37,17 @@ class ShipPreview(t:Theme,index:Int):View(t.c){
         for(i in 1..9)canvas.drawLine(w*i/10,0f,w*i/10,h,paint)
         for(i in 1..5)canvas.drawLine(0f,h*i/6,w,h*i/6,paint)
         val scale=min(w*.44f,h*.72f)/ship.radius
+        val light=Vector3(-.35f,.58f,.74f).nor()
+        val half=light.cpy().add(0f,0f,1f).nor()
         val faces=ship.faces.mapNotNull{f->
             val a=rotate(f.a);val b=rotate(f.b);val c=rotate(f.c)
             val normal=b.cpy().sub(a).crs(c.cpy().sub(a)).nor()
             if(normal.z<=0f)null else{
-                val intensity=if(f.surface.emissive)1f else (.40f+.58f*normal.dot(Vector3(-.35f,.58f,.74f).nor()).coerceAtLeast(0f))
+                val intensity=if(f.surface.emissive)1f else (.35f+.65f*normal.dot(light).coerceAtLeast(0f))
+                val highlight=if(f.surface.emissive)0f else normal.dot(half).coerceAtLeast(0f).pow(24f)*if(f.surface==VektarFleet.Surface.PLATE||f.surface==VektarFleet.Surface.GLASS)65f else 32f
                 val rgb=f.surface.rgb
-                val color=Color.rgb((((rgb shr 16)and 255)*intensity).toInt(),(((rgb shr 8)and 255)*intensity).toInt(),((rgb and 255)*intensity).toInt())
+                fun channel(shift:Int)=((((rgb shr shift) and 255)*intensity+highlight).toInt()).coerceIn(0,255)
+                val color=Color.rgb(channel(16),channel(8),channel(0))
                 Projected(a,b,c,color,(a.z+b.z+c.z)/3)
             }
         }.sortedBy{it.depth}

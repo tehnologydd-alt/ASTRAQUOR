@@ -19,6 +19,16 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             }?:emptyList()
         }
     }
+    private fun factionTitle(index:Int,value:String,size:Float)=t.text(
+        if(index==0)value else Catalog.factions[index].symbol+"  "+value,size,Catalog.factions[index].color,true
+    ).apply{
+        if(index==0){
+            val badge=VektarBadge(Catalog.factions[index].color)
+            badge.setBounds(0,0,t.dp(24),t.dp(24))
+            setCompoundDrawables(badge,null,null,null)
+            compoundDrawablePadding=t.dp(5)
+        }
+    }
     private fun portrait(i:Int)=ImageView(t.c).apply{
         scaleType=ImageView.ScaleType.FIT_CENTER
         racePortraits.getOrNull(i)?.let{setImageBitmap(it)}
@@ -145,7 +155,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 section(body,"ЛИЧНЫЙ КОРАБЛЬ",f.name+" / "+f.geometry)
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
                 val preview=detailPanel()
-                preview.addView(t.text(f.symbol+"  /  "+f.classes[s.shipClass].uppercase(),13f,f.color,true))
+                preview.addView(factionTitle(s.faction,f.classes[s.shipClass].uppercase(),13f))
                 if(s.faction==0){
                     preview.addView(ShipPreview(t,s.shipClass),LinearLayout.LayoutParams(-1,t.dp(184)))
                     preview.addView(t.text("3D · вращайте касанием · "+com.astraquor.game.render.VektarFleet.ships[s.shipClass].lengthMeters+" м (концепт)",11f,t.muted))
@@ -175,7 +185,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         val row=t.row().apply{gravity=android.view.Gravity.TOP}
                         Catalog.factions.forEachIndexed{i,f->
                             val card=detailPanel().apply{background=t.activePanel(0xff091e30.toInt(),f.color);setPadding(t.dp(5),t.dp(5),t.dp(5),t.dp(5))}
-                            card.addView(t.text(f.symbol+" "+f.name.uppercase(),14f,f.color,true))
+                            card.addView(factionTitle(i,f.name.uppercase(),14f))
                             card.addView(portrait(i),LinearLayout.LayoutParams(-1,t.dp(84)))
                             card.addView(t.text(f.epithet,12f,f.color,true))
                             card.addView(t.text(f.geometry,11f,t.muted))
@@ -186,7 +196,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         val f=Catalog.factions[racePreview]
                         val detail=detailPanel().apply{background=t.activePanel(0xff091e30.toInt(),f.color)}
                         val title=t.row()
-                        title.addView(t.text(f.symbol+"  "+f.name,18f,f.color,true),LinearLayout.LayoutParams(0,-2,1f))
+                        title.addView(factionTitle(racePreview,f.name,18f),LinearLayout.LayoutParams(0,-2,1f))
                         if(racePreview==s.faction)title.addView(t.text("Текущая раса",11f,t.gold,true))
                         detail.addView(title)
                         detail.addView(t.text(f.history,13f,t.white))
@@ -221,7 +231,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         }
                         split.addView(fleet,LinearLayout.LayoutParams(0,-2,3f).apply{rightMargin=t.dp(6)})
                         val detail=detailPanel()
-                        detail.addView(t.text(f.symbol+" "+f.name,16f,f.color,true))
+                        detail.addView(factionTitle(racePreview,f.name,16f))
                         detail.addView(t.text(f.classes[shipPreview],20f,f.color,true))
                         detail.addView(t.text(f.geometry,13f,t.white))
                         detail.addView(t.text("Класс "+(shipPreview+1)+" из "+f.classes.size,12f,t.muted))
