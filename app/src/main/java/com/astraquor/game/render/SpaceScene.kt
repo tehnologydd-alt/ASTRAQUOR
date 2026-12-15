@@ -9,9 +9,13 @@ import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute
 import com.badlogic.gdx.graphics.g3d.environment.DirectionalLight
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer
 import com.badlogic.gdx.math.Matrix4
+import com.badlogic.gdx.math.Vector3
+import kotlin.math.sin
+import kotlin.math.cos
 import kotlin.math.max
 
 class SpaceScene:ApplicationAdapter(){
+    val fleetTrial=FleetTrial()
     @Volatile var mode=0
     @Volatile var faction=0
     @Volatile var shipClass=0
@@ -33,6 +37,27 @@ class SpaceScene:ApplicationAdapter(){
     private var currentIndex=-1
     private var angle=0f
     private var enginePhase=0f
+    private val trialStars=Array(240){Vector3()}.also{points->
+        val r=kotlin.random.Random(87)
+        points.forEach{it.set((r.nextFloat()-.5f)*52f,(r.nextFloat()-.5f)*34f,(r.nextFloat()-.5f)*52f+5f)}
+    }
+    private val projectedStar=Vector3()
+    private val trialTarget=Vector3()
+    private fun drawTrialSpace(w:Float,h:Float,radius:Float){
+        Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
+        stars.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
+        stars.begin(ShapeRenderer.ShapeType.Filled)
+        trialStars.forEachIndexed{i,point->
+            projectedStar.set(point).scl(radius)
+            camera.project(projectedStar,0f,0f,w,h)
+            if(projectedStar.z in 0f..1f&&projectedStar.x in 0f..w&&projectedStar.y in 0f..h){
+                val bright=i%13==0
+                stars.setColor(if(bright).46f else .31f,if(bright).83f else .39f,if(bright)1f else .58f,1f)
+                stars.circle(projectedStar.x,projectedStar.y,if(bright)2.1f else 1f,6)
+            }
+        }
+        stars.end()
+    }
     override fun create(){
         batch=SpriteBatch()
         textures=listOf("flight","ship","battle").map{Texture(Gdx.files.internal("art/"+it+".jpg")).apply{setFilter(Texture.TextureFilter.Linear,Texture.TextureFilter.Linear)}}
@@ -45,7 +70,8 @@ class SpaceScene:ApplicationAdapter(){
         }
         stars=ShapeRenderer()
     }
-    private fun renderVektar(w:Float,h:Float){
+    private fun renderVektar(w:Float,h:Float,trial:FleetTrial.Frame?=null){
+        if(trial==null){
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
         stars.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
         stars.begin(ShapeRenderer.ShapeType.Filled)
@@ -55,7 +81,8 @@ class SpaceScene:ApplicationAdapter(){
             stars.circle(starData[i*3]*w,starData[i*3+1]*h,if(i%12==0)1.7f else .75f,6)
         }
         stars.end()
-        val index=shipClass.coerceIn(0,VektarFleet.ships.lastIndex)
+        }
+        val index=(trial?.index?:shipClass).coerceIn(0,VektarFleet.ships.lastIndex)
         if(currentIndex!=index){
             val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
             val model=models.getOrPut(index){VektarModel.create(VektarFleet.ships[index],metal)}
@@ -64,9 +91,14 @@ class SpaceScene:ApplicationAdapter(){
         }
         val ship=VektarFleet.ships[index]
         val dt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
-        angle=(angle+dt*5f)%360f
-        enginePhase=(enginePhase+dt*(3f+speed.coerceIn(0,900)/180f))%(2f*kotlin.math.PI.toFloat())
-        val output=VektarEngineLight.output(speed,enginePhase,effects)
+        val flightSpeed=trial?.sample?.speed?:speed
+        val showEffects=trial!=null||effects
+        if(trial==null){
+            angle=(angle+dt*5f)%360f
+            enginePhase=(enginePhase+dt*(3f+flightSpeed.coerceIn(0,900)/180f))%(2f*kotlin.math.PI.toFloat())
+        }
+        val phase=trial?.sample?.let{it.time*(3f+it.speed/180f)}?:enginePhase
+        val output=VektarEngineLight.output(flightSpeed,phase,showEffects)
         current?.materials?.forEach{material->
             if(material.id=="ENGINE"){
                 val diffuse=material.get(ColorAttribute.Diffuse) as? ColorAttribute
@@ -76,10 +108,27 @@ class SpaceScene:ApplicationAdapter(){
             }
         }
         camera.viewportWidth=w;camera.viewportHeight=h
-        val distance=ship.radius*2.7f
-        camera.position.set(distance*.62f,distance*.42f,distance*.76f)
-        camera.lookAt(0f,0f,0f);camera.up.set(0f,1f,0f);camera.update()
-        current?.transform?.idt()?.rotate(0f,1f,0f,angle+heading)
+        if(trial==null){
+            camera.far=80f
+            val distance=ship.radius*2.7f
+            camera.position.set(distance*.62f,distance*.42f,distance*.76f)
+            camera.up.set(0f,1f,0f);camera.lookAt(0f,0f,0f);camera.update()
+            current?.transform?.idt()?.rotate(0f,1f,0f,angle+heading)
+        }else{
+            val q=trial.sample
+            val radius=ship.radius
+            // Translate the ship in world space, and follow it with a camera
+            // that makes one orbit during the trial. Stars stay world-fixed.
+            trialTarget.set(q.x*radius,q.y*radius,q.z*radius)
+            val orbit=.6f+q.time/FleetTrialPath.DURATION*2f*kotlin.math.PI.toFloat()
+            val distance=radius*3.35f
+            camera.far=radius*90f
+            camera.position.set(trialTarget).add(sin(orbit)*distance,distance*.44f,cos(orbit)*distance)
+            camera.up.set(0f,1f,0f);camera.lookAt(trialTarget);camera.update()
+            current?.transform?.idt()?.translate(trialTarget)
+                ?.rotate(0f,1f,0f,q.yaw)?.rotate(1f,0f,0f,q.pitch)?.rotate(0f,0f,1f,q.roll)
+            drawTrialSpace(w,h,radius)
+        }
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glDisable(GL20.GL_BLEND)
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
@@ -88,14 +137,14 @@ class SpaceScene:ApplicationAdapter(){
         modelBatch.begin(camera)
         current?.let{modelBatch.render(it,environment)}
         modelBatch.end()
-        if(effects){
+        if(showEffects){
             val shipTransform=current?.transform
             if(shipTransform!=null){
                 if(exhausts.size!=ship.nozzles.size){
                     val fx=exhaustModel?:VektarExhaust.create().also{exhaustModel=it}
                     exhausts=ship.nozzles.map{ModelInstance(fx)}
                 }
-                val length=VektarExhaust.length(speed,enginePhase)*ship.radius*.35f
+                val length=VektarExhaust.length(flightSpeed,phase)*ship.radius*.35f
                 modelBatch.begin(camera)
                 ship.nozzles.forEachIndexed{i,n->
                     val plume=exhausts[i]
@@ -113,6 +162,8 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glClearColor(.015f,.025f,.055f,1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
+        val trial=fleetTrial.advance(Gdx.graphics.deltaTime)
+        if(trial!=null){renderVektar(w,h,trial);return}
         if(mode==1&&faction==0){renderVektar(w,h);return}
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
         val t=textures[mode.coerceIn(0,2)]

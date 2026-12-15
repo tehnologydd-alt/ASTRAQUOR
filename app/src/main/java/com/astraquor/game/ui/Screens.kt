@@ -174,6 +174,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 systems.addView(t.text("Слоты: "+s.installed.count{it}+" / "+Catalog.modules.size,12f,t.muted))
                 t.addButton(systems,"Модули"){open("Модули")}
                 t.addButton(systems,"Улучшения"){open("Улучшения")}
+                if(s.faction==0)t.addButton(systems,"Тест флота"){open("Тест флота")}
                 split.addView(systems,LinearLayout.LayoutParams(0,-2,2f))
                 body.addView(split)
                 val links=t.row();listOf("Фракции","Экипаж","Магазин","Инвентарь").forEach{n->t.addButton(links,n){open(n)}};body.addView(links)
@@ -242,6 +243,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             if(!active){s.faction=racePreview;s.shipClass=shipPreview;changed()}
                             open("Ангар")
                         },LinearLayout.LayoutParams(-1,t.dp(44)))
+                        if(racePreview==0)detail.addView(t.colorButton("▶ Тест флота",f.color){open("Тест флота")},LinearLayout.LayoutParams(-1,t.dp(40)))
                         split.addView(detail,LinearLayout.LayoutParams(0,-2,2f));body.addView(split)
                     }
                     2->{

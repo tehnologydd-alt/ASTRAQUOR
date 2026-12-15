@@ -46,8 +46,15 @@ class MainActivity:AndroidApplication(){
         screens.rememberScrolls()
         if(overlay.childCount>1)overlay.removeViewAt(1)
         activePage=page
-        val margin=Theme(this).dp(8)
-        overlay.addView(screens.build(page),FrameLayout.LayoutParams(-1,-1).apply{setMargins(margin,margin,margin,margin)})
+        val theme=Theme(this)
+        if(page=="Тест флота"){
+            scene.fleetTrial.start()
+            overlay.addView(FleetTrialView(theme,scene.fleetTrial,::backPage),FrameLayout.LayoutParams(-1,-1))
+        }else{
+            scene.fleetTrial.stop()
+            val margin=theme.dp(8)
+            overlay.addView(screens.build(page),FrameLayout.LayoutParams(-1,-1).apply{setMargins(margin,margin,margin,margin)})
+        }
         overlay.getChildAt(0).visibility=View.INVISIBLE
     }
     private fun backPage(){
@@ -55,6 +62,7 @@ class MainActivity:AndroidApplication(){
         else closePage()
     }
     private fun closePage(){
+        scene.fleetTrial.stop()
         pageHistory.clear()
         screens.rememberScrolls()
         if(overlay.childCount>1)overlay.removeViewAt(1)
