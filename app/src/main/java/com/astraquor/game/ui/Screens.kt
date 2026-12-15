@@ -9,6 +9,35 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private var journalTab="Все"
     private var moduleTab=0
     private var selectedModule=0
+    private val scrollPositions=mutableMapOf<String,Int>()
+    private val visibleScrolls=mutableMapOf<String,ScrollView>()
+    private var revealModule=false
+    private var revealShopItem:Int?=null
+    fun rememberScrolls(){
+        visibleScrolls.forEach{(key,view)->scrollPositions[key]=view.scrollY}
+        visibleScrolls.clear()
+    }
+    private fun trackScroll(key:String,view:ScrollView){
+        visibleScrolls[key]=view
+        val position=scrollPositions[key]?:0
+        view.post{view.scrollTo(0,position)}
+    }
+    private fun reveal(view:ScrollView,child:View){
+        view.post{
+            val bounds=android.graphics.Rect()
+            child.getDrawingRect(bounds)
+            view.offsetDescendantRectToMyCoords(child,bounds)
+            view.scrollTo(0,(bounds.top-view.height/4).coerceAtLeast(0))
+        }
+    }
+    private fun openModule(i:Int){
+        selectedModule=i;moduleTab=0;revealModule=true;open("Модули")
+    }
+    private fun openShopFor(i:Int){
+        shopTab=if(i<2)0 else 1
+        revealShopItem=i
+        open("Магазин")
+    }
     private fun statBar(parent:LinearLayout,name:String,value:Int,maxValue:Int,color:Int){
         val label=t.row()
         label.addView(t.text(name,12f,t.muted),LinearLayout.LayoutParams(0,-2,1f))
@@ -73,12 +102,14 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             rail.addView(button,LinearLayout.LayoutParams(-1,t.dp(44)).apply{bottomMargin=t.dp(3)})
         }
         workspace.addView(navScroll,LinearLayout.LayoutParams(t.dp(112),-1))
+        trackScroll("navigation",navScroll)
         val body=t.column().apply{setPadding(t.dp(8),t.dp(2),t.dp(2),t.dp(6))}
-        if(page=="Модули"||page=="Улучшения"){
+        if(page=="Модули"||page=="Улучшения"||page=="Магазин"){
             workspace.addView(body,LinearLayout.LayoutParams(0,-1,1f))
         }else{
             val scroll=ScrollView(t.c).apply{isFillViewport=true;addView(body)}
             workspace.addView(scroll,LinearLayout.LayoutParams(0,-1,1f))
+            trackScroll("page:"+page,scroll)
         }
         root.addView(workspace,LinearLayout.LayoutParams(-1,0,1f))
         when(page){
@@ -165,7 +196,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 detail.addView(infoScroll,LinearLayout.LayoutParams(-1,0,1f))
                 val action=t.button(""){}
                 val upgrade=t.goldButton("Повысить уровень"){}
-                val trade=t.button("Торговая станция"){open("Магазин")}
+                val trade=t.button("Торговая станция"){openShopFor(selectedModule)}
                 val actionsRow=t.row()
                 listOf(action,upgrade,trade).forEachIndexed{i,button->
                     actionsRow.addView(button,LinearLayout.LayoutParams(0,t.dp(44),1f).apply{if(i<2)rightMargin=t.dp(4)})
@@ -246,6 +277,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     }
                 }
                 rebuildList()
+                trackScroll("equipment:"+page,listScroll)
+                if(revealModule){moduleButtons[selectedModule]?.let{reveal(listScroll,it)};revealModule=false}
             }
             "Экипаж"->{
                 section(body,"Командный состав","5 штатных ролей • управление экипажем будет подключено на этапе механики")
@@ -265,8 +298,21 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
             }
             "Магазин"->{
-                section(body,"Торговая станция","Кредиты: "+s.credits+"  •  Тестовые цены")
-                tabs(body,listOf("Оружие","Оборудование","Ресурсы","Корабли"),shopTab){shopTab=it;open(page)}
+                body.addView(t.text("ТОРГОВАЯ СТАНЦИЯ",15f,t.cyan,true))
+                val balance=t.text("",12f,t.gold,true)
+                body.addView(balance)
+                tabs(body,listOf("Оружие","Оборудование","Ресурсы","Корабли"),shopTab){if(it!=shopTab){shopTab=it;revealShopItem=null;open(page)}}
+                val goods=t.column()
+                val goodsScroll=ScrollView(t.c).apply{isFillViewport=false;addView(goods,FrameLayout.LayoutParams(-1,-2))}
+                body.addView(goodsScroll,LinearLayout.LayoutParams(-1,0,1f))
+                val refreshers=mutableListOf<()->Unit>()
+                fun refreshTrade(){
+                    balance.text="Доступно: "+s.credits+" кр.  •  Тестовые цены"
+                    creditsLabel.text="КР "+s.credits
+                    refreshers.forEach{it()}
+                }
+                fun tradeChanged(){changed();refreshTrade()}
+                var targetCard:View?=null
                 when(shopTab){
                     0,1->{
                         val items=Catalog.modules.indices.filter{(it<2)==(shopTab==0)}
@@ -274,20 +320,42 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             val row=t.row().apply{gravity=android.view.Gravity.TOP}
                             group.forEach{i->
                                 val card=detailPanel()
+                                if(i==revealShopItem){card.background=t.panel(0xff123448.toInt(),t.gold);targetCard=card}
                                 if(i<2)card.addView(t.image("card"+i),LinearLayout.LayoutParams(-1,t.dp(74)))
                                 card.addView(t.text(Catalog.modules[i],14f,t.cyan,true))
-                                card.addView(t.text("В наличии: "+s.stock[i],12f,t.muted))
+                                val stock=t.text("",12f,t.muted)
+                                card.addView(stock)
                                 card.addView(t.text(Catalog.price(i).toString()+" кр.",17f,t.gold,true))
-                                card.addView(t.goldButton("Купить"){if(s.buy(i))update(page)}.apply{isEnabled=s.credits>=Catalog.price(i)},LinearLayout.LayoutParams(-1,t.dp(44)))
+                                val actions=t.row()
+                                val buy=t.goldButton("Купить"){if(s.buy(i))tradeChanged()}
+                                val module=t.button("К модулю"){openModule(i)}
+                                listOf(buy,module).forEach{button->actions.addView(button,LinearLayout.LayoutParams(0,t.dp(44),1f).apply{setMargins(t.dp(2),0,t.dp(2),0)})}
+                                card.addView(actions)
+                                refreshers.add{stock.text="В инвентаре: "+s.stock[i];buy.isEnabled=s.credits>=Catalog.price(i)}
                                 row.addView(card,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(t.dp(3),t.dp(3),t.dp(3),t.dp(3))})
                             }
                             if(group.size==1)row.addView(View(t.c),LinearLayout.LayoutParams(0,1,1f))
-                            body.addView(row)
+                            goods.addView(row)
                         }
                     }
-                    2->Catalog.resources.forEachIndexed{i,n->line(body,n,"Трюм "+s.cargo[i],listOf("Купить 10" to {if(s.credits>=100){s.credits-=100;s.cargo[i]+=10};update(page)},"Продать 10" to {if(s.cargo[i]>=10){s.cargo[i]-=10;s.credits+=100};update(page)}))}
-                    3->Catalog.factions.forEachIndexed{i,f->line(body,f.name,f.classes.joinToString(" · "),listOf("Каталог" to {s.faction=i;s.shipClass=0;update("Фракции")}))}
+                    2->Catalog.resources.forEachIndexed{i,n->
+                        val card=detailPanel()
+                        card.addView(t.text(n,14f,t.cyan,true))
+                        val stock=t.text("",13f,t.muted);card.addView(stock)
+                        val row=t.row()
+                        val buy=t.goldButton("Купить 10 · 100 кр."){if(s.credits>=100){s.credits-=100;s.cargo[i]+=10;tradeChanged()}}
+                        val sell=t.button("Продать 10 · 100 кр."){if(s.cargo[i]>=10){s.cargo[i]-=10;s.credits+=100;tradeChanged()}}
+                        listOf(buy,sell).forEach{button->row.addView(button,LinearLayout.LayoutParams(0,t.dp(44),1f).apply{setMargins(t.dp(2),0,t.dp(2),0)})}
+                        card.addView(row)
+                        refreshers.add{stock.text="Трюм: "+s.cargo[i]+" т";buy.isEnabled=s.credits>=100;sell.isEnabled=s.cargo[i]>=10}
+                        goods.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(5)})
+                    }
+                    3->Catalog.factions.forEachIndexed{i,f->line(goods,f.name,f.classes.joinToString(" · "),listOf("Каталог" to {s.faction=i;s.shipClass=0;update("Фракции")}))}
                 }
+                refreshTrade()
+                trackScroll("shop:"+shopTab,goodsScroll)
+                targetCard?.let{reveal(goodsScroll,it)}
+                revealShopItem=null
             }
             "Инвентарь"->{
                 section(body,"Грузовой отсек","Ресурсы на борту")
@@ -302,7 +370,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         card.addView(t.text(Catalog.modules[i],14f,t.cyan,true))
                         if(i<2)card.addView(t.image("card"+i),LinearLayout.LayoutParams(-1,t.dp(58)))
                         card.addView(t.text("В наличии: "+s.stock[i],16f,t.gold,true))
-                        t.addButton(card,"К модулю"){selectedModule=i;moduleTab=0;open("Модули")}
+                        t.addButton(card,"К модулю"){openModule(i)}
                         row.addView(card,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(t.dp(3),t.dp(3),t.dp(3),t.dp(3))})
                     }
                     if(group.size==1)row.addView(View(t.c),LinearLayout.LayoutParams(0,1,1f))

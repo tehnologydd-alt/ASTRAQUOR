@@ -43,6 +43,7 @@ class MainActivity:AndroidApplication(){
         showPage(page)
     }
     private fun showPage(page:String){
+        screens.rememberScrolls()
         if(overlay.childCount>1)overlay.removeViewAt(1)
         activePage=page
         val margin=Theme(this).dp(8)
@@ -55,6 +56,7 @@ class MainActivity:AndroidApplication(){
     }
     private fun closePage(){
         pageHistory.clear()
+        screens.rememberScrolls()
         if(overlay.childCount>1)overlay.removeViewAt(1)
         overlay.getChildAt(0).visibility=View.VISIBLE
         activePage=null
