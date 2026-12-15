@@ -31,6 +31,6 @@ jobs:
         run: test -s app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: ASTRAQUOR-0.1.2-APK
+          name: ASTRAQUOR-0.1.3-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

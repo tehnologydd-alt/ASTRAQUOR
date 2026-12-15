@@ -129,26 +129,72 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 section(body,"Оборудование","Модули в инвентаре")
                 Catalog.modules.forEachIndexed{i,n->line(body,n,"В наличии "+s.stock[i],listOf("Модули" to {open("Модули")}))}
             }
-            "Склад"->Catalog.resources.forEachIndexed{i,n->line(body,n,"Трюм "+s.cargo[i]+" т  ·  Склад "+s.warehouse[i]+" т",listOf("Сдать 10" to {s.transfer(i,true);update(page)},"Забрать 10" to {s.transfer(i,false);update(page)}))}
+            "Склад"->{
+                section(body,"Логистика","Перемещение ресурсов между трюмом и складом по 10 т")
+                val totals=t.row()
+                tile(totals,"На борту",s.cargo.sum().toString()+" т")
+                tile(totals,"На складе",s.warehouse.sum().toString()+" т",t.gold)
+                body.addView(totals)
+                Catalog.resources.forEachIndexed{i,n->
+                    val actions=mutableListOf<Pair<String,()->Unit>>()
+                    if(s.cargo[i]>=10)actions.add("Сдать 10" to {s.transfer(i,true);update(page)})
+                    if(s.warehouse[i]>=10)actions.add("Забрать 10" to {s.transfer(i,false);update(page)})
+                    line(body,n,"Трюм: "+s.cargo[i]+" т  •  Склад: "+s.warehouse[i]+" т",actions)
+                }
+            }
             "Задания"->{
                 section(body,"Контракты","Завершено: "+s.claimed.count{it}+" / 3")
-                val values=listOf(s.kills,if(s.scanned)1 else 0,s.mined);val targets=listOf(1,1,500)
-                listOf("Пиратская активность","Исследование сектора","Добыча ресурсов").forEachIndexed{i,n->line(body,n,if(s.claimed[i])"Завершено" else values[i].toString()+" / "+targets[i],listOf("Награда" to {if(!s.claimed[i]&&values[i]>=targets[i]){s.claimed[i]=true;s.credits+=500;s.log("Полёт: задание выполнено")}else notice("Награда недоступна");update(page)}))}
+                val values=listOf(s.kills,if(s.scanned)1 else 0,s.mined)
+                val targets=listOf(1,1,500)
+                listOf("Пиратская активность","Исследование сектора","Добыча ресурсов").forEachIndexed{i,n->
+                    val complete=values[i]>=targets[i]
+                    val color=if(s.claimed[i])0xff59e4ab.toInt() else if(complete)t.gold else t.cyan
+                    val card=t.column().apply{background=t.panel(0xff102637.toInt(),color);setPadding(t.dp(6),t.dp(5),t.dp(6),t.dp(5))}
+                    val title=t.row()
+                    title.addView(t.text(n,14f,color,true),LinearLayout.LayoutParams(0,-2,1f))
+                    title.addView(t.text(if(s.claimed[i])"Получено" else if(complete)"Готово" else "В работе",12f,color,true))
+                    card.addView(title)
+                    card.addView(ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{
+                        max=targets[i];progress=values[i].coerceAtMost(targets[i])
+                        progressTintList=android.content.res.ColorStateList.valueOf(color)
+                    },LinearLayout.LayoutParams(-1,t.dp(8)))
+                    val bottom=t.row()
+                    bottom.addView(t.text(values[i].coerceAtMost(targets[i]).toString()+" / "+targets[i]+"  •  500 кр.",12f,t.muted),LinearLayout.LayoutParams(0,-2,1f))
+                    bottom.addView(t.button("Получить"){if(!s.claimed[i]&&complete){s.claimed[i]=true;s.credits+=500;s.log("Полёт: задание выполнено");update(page)}}.apply{isEnabled=complete&&!s.claimed[i]},LinearLayout.LayoutParams(t.dp(110),t.dp(42)))
+                    card.addView(bottom)
+                    body.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(5)})
+                }
             }
             "Журнал"->{
-                val r=t.row();listOf("Все","Бой","Торговля","Полёт").forEach{n->t.addButton(r,if(n==journalTab)"• "+n else n){journalTab=n;open(page)}};body.addView(r)
-                s.journal.filter{journalTab=="Все"||it.startsWith(journalTab)}.forEach{line(body,it,"Локальная запись")}
+                section(body,"Бортовой журнал","Последние записи • "+s.journal.size)
+                val filters=listOf("Все","Бой","Торговля","Полёт")
+                tabs(body,filters,filters.indexOf(journalTab).coerceAtLeast(0)){journalTab=filters[it];open(page)}
+                val records=s.journal.filter{journalTab=="Все"||it.startsWith(journalTab)}
+                if(records.isEmpty())body.addView(t.text("Нет записей в этой категории",13f,t.muted))
+                records.forEach{entry->
+                    val type=entry.substringBefore(":")
+                    val color=when(type){"Бой"->0xffff656c.toInt();"Торговля"->t.gold;else->t.cyan}
+                    val row=t.row().apply{background=t.panel(0xff102637.toInt());setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
+                    row.addView(t.text("● "+type,12f,color,true),LinearLayout.LayoutParams(t.dp(90),-2))
+                    row.addView(t.text(entry.substringAfter(":").trim(),13f,t.white),LinearLayout.LayoutParams(0,-2,1f))
+                    body.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(4)})
+                }
             }
             "Карта"->{
-                body.addView(t.text("НАВИГАЦИОННАЯ СЕТЬ / "+s.sector,16f,t.cyan,true))
-                Catalog.sectors.forEach{n->line(body,n,if(s.sector==n)"Выбранный сектор" else "Доступный сектор",listOf("Цель" to {s.sector=n;s.log("Полёт: выбран "+n);update(page)}))}
+                section(body,"Навигационная сеть", "Выбранный сектор: "+s.sector+" • Схема интерфейса")
+                body.addView(SectorMap(t,s.sector){n->if(n!=s.sector){s.sector=n;s.log("Полёт: выбран "+n);update(page)}}.build(),LinearLayout.LayoutParams(-1,t.dp(192)))
+                body.addView(t.text("● Активный сектор     ○ Доступный сектор",12f,t.muted))
+                body.addView(t.text("Выбор сектора пока меняет локальное состояние. Реальные перелёты будут подключены на этапе игровой механики.",12f,t.muted))
             }
             "Настройки"->{
                 fun toggle(name:String,value:Boolean,action:(Boolean)->Unit){body.addView(Switch(t.c).apply{text=name;setTextColor(t.white);isChecked=value;setOnCheckedChangeListener{_,b->action(b);changed()}})}
+                section(body,"Аудио и эффекты","Параметры сохраняются локально")
                 toggle("Звук",s.sound){s.sound=it};toggle("Эффекты",s.effects){s.effects=it};toggle("Компактный HUD",s.compact){s.compact=it}
                 body.addView(t.text("Громкость",14f,t.cyan))
                 body.addView(SeekBar(t.c).apply{max=100;progress=s.volume;setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{override fun onProgressChanged(bar:SeekBar?,v:Int,fromUser:Boolean){s.volume=v};override fun onStartTrackingTouch(bar:SeekBar?){};override fun onStopTrackingTouch(bar:SeekBar?){changed()}})})
-                val r=t.row();listOf("Низкая","Средняя","Высокая").forEach{n->t.addButton(r,if(s.quality==n)"• "+n else n){s.quality=n;update(page)}};body.addView(r)
+                section(body,"Графика","Профиль качества")
+                val qualities=listOf("Низкая","Средняя","Высокая")
+                tabs(body,qualities,qualities.indexOf(s.quality).coerceAtLeast(0)){s.quality=qualities[it];update(page)}
                 body.addView(t.text("Настройки сохранены. Звуковой движок и уровни качества будут подключены после UI.",12f,t.muted))
             }
         }

@@ -12,6 +12,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var flight:TextView
     private lateinit var combo:TextView
     private lateinit var actions:LinearLayout
+    private lateinit var slots:LinearLayout
+    private val slotLabels=mutableListOf<TextView>()
     private lateinit var camera:Button
     private lateinit var mode:Button
     private lateinit var nav:LinearLayout
@@ -61,6 +63,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         root.addView(mid,LinearLayout.LayoutParams(-1,0,1f))
         val bottom=t.column().apply { background=t.panel() }
         combo=t.text("",12f,t.gold,true); bottom.addView(combo)
+        slots=t.row()
+        repeat(3){i->
+            val label=t.text((i+1).toString()+"  —",11f,t.muted,true).apply{gravity=Gravity.CENTER;background=t.panel()}
+            slotLabels.add(label)
+            slots.addView(label,LinearLayout.LayoutParams(0,t.dp(26),1f).apply{setMargins(t.dp(2),0,t.dp(2),0)})
+        }
+        bottom.addView(slots)
         actions=t.column(); bottom.addView(actions)
         root.addView(bottom)
         refresh()
@@ -109,6 +118,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         camera.text=if(s.external)"Кабина" else "Внешний вид"
         mode.text=if(s.battle)"Полёт" else "Бой"
         combo.text=if(s.battle) "КОМБО "+s.queue.size+"/3  "+s.queue.joinToString(" → "){Catalog.abilities[it]} else "НАВИГАЦИЯ  /  "+if(s.external)"Внешняя камера" else "Кабина пилота"
+        slots.visibility=if(s.battle)View.VISIBLE else View.GONE
+        slotLabels.forEachIndexed{i,label->
+            val ability=s.queue.getOrNull(i)
+            label.text=(i+1).toString()+"  "+(ability?.let{Catalog.abilities[it]}?:"—")
+            label.setTextColor(if(ability==null)t.muted else t.cyan)
+        }
         if(renderedBattle!=s.battle)rebuildActions()
         if(s.battle){
             abilityButtons.forEachIndexed{i,b->b.isEnabled=i!=6&&s.queue.size<3}
