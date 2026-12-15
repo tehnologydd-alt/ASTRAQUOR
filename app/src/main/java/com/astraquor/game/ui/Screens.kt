@@ -9,6 +9,27 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private var journalTab="Все"
     private var moduleTab=0
     private var selectedModule=0
+    private var factionTab=0
+    private var racePreview=s.faction
+    private var shipPreview=s.shipClass
+    private val racePortraits by lazy {
+        t.c.assets.open("art/race_portraits.jpg").use{stream->
+            android.graphics.BitmapFactory.decodeStream(stream)?.let{bitmap->
+                (0..3).map{i->android.graphics.Bitmap.createBitmap(bitmap,i*bitmap.width/4,0,bitmap.width/4,bitmap.height)}
+            }?:emptyList()
+        }
+    }
+    private fun portrait(i:Int)=ImageView(t.c).apply{
+        scaleType=ImageView.ScaleType.FIT_CENTER
+        racePortraits.getOrNull(i)?.let{setImageBitmap(it)}
+        contentDescription="Портрет представителя расы "+Catalog.factions[i].name
+    }
+    private fun previewFleet(i:Int){
+        racePreview=i
+        shipPreview=if(i==s.faction)s.shipClass else 0
+        factionTab=1
+        open("Фракции")
+    }
     private val scrollPositions=mutableMapOf<String,Int>()
     private val visibleScrolls=mutableMapOf<String,ScrollView>()
     private var revealModule=false
@@ -142,31 +163,82 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val links=t.row();listOf("Фракции","Экипаж","Магазин","Инвентарь").forEach{n->t.addButton(links,n){open(n)}};body.addView(links)
             }
             "Фракции"->{
-                val r=t.row()
-                Catalog.factions.forEachIndexed{i,f->
-                    r.addView(selectedButton(f.name,i==s.faction,f.color){if(i!=s.faction){s.faction=i;s.shipClass=0;update(page)}},LinearLayout.LayoutParams(0,t.dp(44),1f).apply{setMargins(t.dp(2),0,t.dp(2),0)})
-                };body.addView(r)
-                val f=Catalog.factions[s.faction]
-                val split=t.row().apply{gravity=android.view.Gravity.TOP}
-                val fleet=detailPanel()
-                fleet.addView(t.image("fleet"+s.faction),LinearLayout.LayoutParams(-1,t.dp(180)))
-                f.classes.chunked(3).forEachIndexed{group,items->
-                    val row=t.row()
-                    items.forEachIndexed{index,n->
-                        val i=group*3+index
-                        row.addView(selectedButton((i+1).toString().padStart(2,'0')+" · "+n,i==s.shipClass,f.color){s.shipClass=i;update(page)},LinearLayout.LayoutParams(0,t.dp(44),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),0)})
-                    };fleet.addView(row)
+                section(body,"РАСЫ ВСЕЛЕННОЙ ASTRAQUOR","Четыре цивилизации · 24 класса кораблей")
+                tabs(body,listOf("Расы","Флот","История"),factionTab){if(it!=factionTab){factionTab=it;open(page)}}
+                when(factionTab){
+                    0->{
+                        val row=t.row().apply{gravity=android.view.Gravity.TOP}
+                        Catalog.factions.forEachIndexed{i,f->
+                            val card=detailPanel().apply{background=t.activePanel(0xff091e30.toInt(),f.color);setPadding(t.dp(5),t.dp(5),t.dp(5),t.dp(5))}
+                            card.addView(t.text(f.symbol+" "+f.name.uppercase(),14f,f.color,true))
+                            card.addView(portrait(i),LinearLayout.LayoutParams(-1,t.dp(84)))
+                            card.addView(t.text(f.epithet,12f,f.color,true))
+                            card.addView(t.text(f.geometry,11f,t.muted))
+                            card.addView(t.colorButton("Подробнее",f.color){racePreview=i;open(page)},LinearLayout.LayoutParams(-1,t.dp(36)))
+                            row.addView(card,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(t.dp(2),t.dp(3),t.dp(2),t.dp(3))})
+                        }
+                        body.addView(row)
+                        val f=Catalog.factions[racePreview]
+                        val detail=detailPanel().apply{background=t.activePanel(0xff091e30.toInt(),f.color)}
+                        val title=t.row()
+                        title.addView(t.text(f.symbol+"  "+f.name,18f,f.color,true),LinearLayout.LayoutParams(0,-2,1f))
+                        if(racePreview==s.faction)title.addView(t.text("Текущая раса",11f,t.gold,true))
+                        detail.addView(title)
+                        detail.addView(t.text(f.history,13f,t.white))
+                        detail.addView(t.text("ОСОБЕННОСТИ",12f,f.color,true))
+                        f.traits.forEach{detail.addView(t.text("• "+it,12f,t.white))}
+                        detail.addView(t.colorButton("Посмотреть флот",f.color){previewFleet(racePreview)},LinearLayout.LayoutParams(-1,t.dp(42)))
+                        body.addView(detail)
+                        val history=detailPanel()
+                        history.addView(t.text("КРАТКАЯ ИСТОРИЯ ВСЕЛЕННОЙ",14f,t.cyan,true))
+                        history.addView(t.text(Catalog.universeHistory,12f,t.white))
+                        t.addButton(history,"Хронология"){factionTab=2;open(page)}
+                        body.addView(history,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(5)})
+                    }
+                    1->{
+                        val r=t.row()
+                        Catalog.factions.forEachIndexed{i,f->
+                            r.addView(selectedButton(f.name,i==racePreview,f.color){if(i!=racePreview){racePreview=i;shipPreview=if(i==s.faction)s.shipClass else 0;open(page)}},LinearLayout.LayoutParams(0,t.dp(40),1f).apply{setMargins(t.dp(2),0,t.dp(2),0)})
+                        };body.addView(r)
+                        val f=Catalog.factions[racePreview]
+                        val split=t.row().apply{gravity=android.view.Gravity.TOP}
+                        val fleet=detailPanel()
+                        fleet.addView(t.image("fleet"+racePreview),LinearLayout.LayoutParams(-1,t.dp(160)))
+                        f.classes.chunked(3).forEachIndexed{group,items->
+                            val row=t.row()
+                            items.forEachIndexed{index,n->
+                                val i=group*3+index
+                                row.addView(selectedButton((i+1).toString().padStart(2,'0')+" · "+n,i==shipPreview,f.color){shipPreview=i;open(page)},LinearLayout.LayoutParams(0,t.dp(44),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),0)})
+                            };fleet.addView(row)
+                        }
+                        split.addView(fleet,LinearLayout.LayoutParams(0,-2,3f).apply{rightMargin=t.dp(6)})
+                        val detail=detailPanel()
+                        detail.addView(t.text(f.symbol+" "+f.name,16f,f.color,true))
+                        detail.addView(t.text(f.classes[shipPreview],20f,f.color,true))
+                        detail.addView(t.text(f.geometry,13f,t.white))
+                        detail.addView(t.text("Класс "+(shipPreview+1)+" из "+f.classes.size,12f,t.muted))
+                        detail.addView(t.text("Концепт флота · 3D-модели и баланс позже.",12f,t.muted))
+                        val active=racePreview==s.faction&&shipPreview==s.shipClass
+                        detail.addView(t.goldButton(if(active)"В ангар" else "Выбрать корабль"){
+                            if(!active){s.faction=racePreview;s.shipClass=shipPreview;changed()}
+                            open("Ангар")
+                        },LinearLayout.LayoutParams(-1,t.dp(44)))
+                        split.addView(detail,LinearLayout.LayoutParams(0,-2,2f));body.addView(split)
+                    }
+                    2->{
+                        val history=detailPanel()
+                        history.addView(t.text("ЭПОХА АСТРАКВОРА",18f,t.cyan,true))
+                        history.addView(t.text(Catalog.universeHistory,13f,t.white))
+                        body.addView(history)
+                        section(body,"КЛЮЧЕВЫЕ ВЕХИ","Галактическая хронология")
+                        Catalog.universeTimeline.forEach{(date,event)->
+                            val row=detailPanel()
+                            row.addView(t.text("◆ "+date,14f,t.gold,true))
+                            row.addView(t.text(event,13f,t.white))
+                            body.addView(row,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(3)})
+                        }
+                    }
                 }
-                split.addView(fleet,LinearLayout.LayoutParams(0,-2,3f).apply{rightMargin=t.dp(6)})
-                val detail=detailPanel()
-                detail.addView(t.text("РАСА "+(s.faction+1),11f,t.muted,true))
-                detail.addView(t.text(f.name,16f,f.color,true))
-                detail.addView(t.text(f.classes[s.shipClass],20f,f.color,true))
-                detail.addView(t.text(f.geometry,13f,t.white))
-                detail.addView(t.text("Класс "+(s.shipClass+1)+" из "+f.classes.size,12f,t.muted))
-                detail.addView(t.text("Утверждённый концепт флота. Характеристики и модели будут реализованы отдельно.",12f,t.muted))
-                t.addButton(detail,"В ангар"){open("Ангар")}
-                split.addView(detail,LinearLayout.LayoutParams(0,-2,2f));body.addView(split)
             }
             "Модули","Улучшения"->{
                 val upgrading=page=="Улучшения"
@@ -347,7 +419,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         refreshers.add{stock.text="Трюм: "+s.cargo[i]+" т";buy.isEnabled=s.credits>=100;sell.isEnabled=s.cargo[i]>=10}
                         goods.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(5)})
                     }
-                    3->Catalog.factions.forEachIndexed{i,f->line(goods,f.name,f.classes.joinToString(" · "),listOf("Каталог" to {s.faction=i;s.shipClass=0;update("Фракции")}))}
+                    3->Catalog.factions.forEachIndexed{i,f->line(goods,f.name,f.classes.joinToString(" · "),listOf("Каталог" to {previewFleet(i)}))}
                 }
                 refreshTrade()
                 trackScroll("shop:"+shopTab,goodsScroll)
