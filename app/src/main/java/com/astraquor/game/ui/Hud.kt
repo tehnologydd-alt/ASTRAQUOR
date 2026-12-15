@@ -6,54 +6,114 @@ import android.widget.*
 import com.astraquor.game.model.*
 
 class Hud(private val t:Theme, private val s:GameState, private val open:(String)->Unit, private val changed:()->Unit) {
-    private lateinit var stats:TextView
+    private data class Meter(val label:TextView,val bar:ProgressBar)
+    private val meters=mutableListOf<Meter>()
+    private lateinit var wallet:TextView
     private lateinit var flight:TextView
     private lateinit var combo:TextView
     private lateinit var actions:LinearLayout
+    private lateinit var camera:Button
+    private lateinit var mode:Button
+    private lateinit var nav:LinearLayout
+    private var renderedBattle:Boolean?=null
+    private val abilityButtons=mutableListOf<Button>()
+    private lateinit var launch:Button
+    private lateinit var clear:Button
+    private fun meter(parent:LinearLayout,name:String,color:Int,max:Int){
+        val cell=t.column().apply{setPadding(t.dp(4),0,t.dp(4),0)}
+        val label=t.text(name,11f,color,true)
+        val bar=ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{
+            this.max=max; progressTintList=android.content.res.ColorStateList.valueOf(color)
+            progressBackgroundTintList=android.content.res.ColorStateList.valueOf(0xff203749.toInt())
+        }
+        cell.addView(label);cell.addView(bar,LinearLayout.LayoutParams(-1,t.dp(5)))
+        parent.addView(cell,LinearLayout.LayoutParams(0,-2,1f));meters.add(Meter(label,bar))
+    }
     fun build():View {
         val root=t.column().apply { setPadding(t.dp(6),t.dp(5),t.dp(6),t.dp(5)) }
         val top=t.row().apply { background=t.panel() }
-        top.addView(t.button("☰ ASTRAQUOR"){open("Главное меню")},LinearLayout.LayoutParams(t.dp(125),t.dp(42)))
-        stats=t.text("",12f,t.cyan,true)
-        top.addView(stats,LinearLayout.LayoutParams(0,-2,1f))
-        t.addButton(top,"Карта"){open("Карта")}
-        t.addButton(top,"Вид"){s.external=!s.external;changed()}
+        top.addView(t.button("☰"){open("Главное меню")}.apply{contentDescription="Главное меню"},LinearLayout.LayoutParams(t.dp(48),t.dp(44)))
+        meter(top,"Корпус",0xff59e4ab.toInt(),24800)
+        meter(top,"Броня",t.gold,8400)
+        meter(top,"Щит",t.cyan,6200)
+        meter(top,"Энергия",0xffb58cff.toInt(),1250)
+        camera=t.button("Вид"){s.external=!s.external;changed()}
+        top.addView(camera,LinearLayout.LayoutParams(t.dp(88),t.dp(44)))
         root.addView(top)
         val mid=t.row().apply { gravity=Gravity.TOP }
-        val nav=t.column().apply { background=t.panel() }
+        nav=t.column().apply { background=t.panel() }
         listOf("Ангар","Модули","Фракции","Магазин","Задания").forEach { p->t.addButton(nav,p){open(p)} }
-        mid.addView(nav,LinearLayout.LayoutParams(t.dp(92),-2))
-        mid.addView(View(t.c),LinearLayout.LayoutParams(0,1,1f))
+        val navScroll=ScrollView(t.c).apply{isFillViewport=false;addView(nav)}
+        mid.addView(navScroll,LinearLayout.LayoutParams(t.dp(100),-1))
+        val center=t.column().apply{gravity=Gravity.CENTER_HORIZONTAL}
+        wallet=t.text("",11f,t.gold,true).apply{background=t.panel();gravity=Gravity.CENTER}
+        center.addView(wallet,LinearLayout.LayoutParams(-2,-2))
+        mid.addView(center,LinearLayout.LayoutParams(0,-1,1f))
         val info=t.column().apply { background=t.panel() }
         flight=t.text("",12f,t.white,true); info.addView(flight)
+        t.addButton(info,"Карта"){open("Карта")}
         t.addButton(info,"Сканер"){s.scan();changed()}
         t.addButton(info,"Добыча"){s.mine();changed()}
-        t.addButton(info,"Бой / полёт"){s.battle=!s.battle;if(s.battle&&s.enemyHp==0)s.enemyHp=16500;changed()}
-        mid.addView(info,LinearLayout.LayoutParams(t.dp(132),-2))
+        mode=t.button("Бой"){s.battle=!s.battle;if(s.battle&&s.enemyHp==0)s.enemyHp=16500;changed()}
+        info.addView(mode,LinearLayout.LayoutParams(-1,t.dp(42)))
+        val infoScroll=ScrollView(t.c).apply{addView(info)}
+        mid.addView(infoScroll,LinearLayout.LayoutParams(t.dp(126),-1))
         root.addView(mid,LinearLayout.LayoutParams(-1,0,1f))
         val bottom=t.column().apply { background=t.panel() }
         combo=t.text("",12f,t.gold,true); bottom.addView(combo)
-        actions=t.row(); bottom.addView(actions)
+        actions=t.column(); bottom.addView(actions)
         root.addView(bottom)
         refresh()
         return root
     }
-    fun refresh(){
-        stats.text="Корпус "+s.hp+"  •  Броня "+s.armor+"  •  Щит "+s.shield+"  •  Энергия "+s.energy+"\nКредиты "+s.credits+"  |  Руда "+s.cargo[0]
-        flight.text=s.sector+"\n"+s.speed+" м/с\nКурс "+s.heading+"°"+if(s.battle)"\nЦель: "+s.enemyHp else ""
-        combo.text=if(s.battle) "КОМБО  "+s.queue.joinToString(" → "){Catalog.abilities[it]} else "НАВИГАЦИЯ  /  "+if(s.external)"Внешняя камера" else "Кабина пилота"
+    private fun rebuildActions(){
         actions.removeAllViews()
+        abilityButtons.clear()
         if(s.battle){
-            Catalog.abilities.forEachIndexed { i,n -> t.addButton(actions,n){ if(i==6){Toast.makeText(t.c,"Механика ещё не подключена",Toast.LENGTH_SHORT).show()} else if(s.queue.size<3){s.queue.add(i);changed()} } }
-            t.addButton(actions,"Пуск"){s.executeCombo();changed()}
-            t.addButton(actions,"Сброс"){s.queue.clear();changed()}
+            Catalog.abilities.indices.chunked(4).forEach{ indices->
+                val row=t.row()
+                indices.forEach{i->
+                    val button=t.button(Catalog.abilities[i]){
+                        if(s.queue.size<3){s.queue.add(i);changed()}
+                    }
+                    button.isEnabled=i!=6
+                    row.addView(button,LinearLayout.LayoutParams(0,t.dp(42),1f).apply{setMargins(t.dp(2),t.dp(1),t.dp(2),t.dp(1))})
+                    abilityButtons.add(button)
+                }
+                if(indices.last()==Catalog.abilities.lastIndex){
+                    launch=t.button("Пуск"){s.executeCombo();changed()}
+                    row.addView(launch,LinearLayout.LayoutParams(0,t.dp(42),1f))
+                    clear=t.button("Сброс"){s.queue.clear();changed()}
+                    row.addView(clear,LinearLayout.LayoutParams(0,t.dp(42),1f))
+                }
+                actions.addView(row)
+            }
         }else{
-            t.addButton(actions,"◀"){s.heading=(s.heading+355)%360;changed()}
-            t.addButton(actions,"▲ Тяга"){s.throttle(40);changed()}
-            t.addButton(actions,"СТОП"){s.speed=0;changed()}
-            t.addButton(actions,"▼ Тормоз"){s.throttle(-40);changed()}
-            t.addButton(actions,"▶"){s.heading=(s.heading+5)%360;changed()}
-            t.addButton(actions,"Инвентарь"){open("Инвентарь")}
+            val row=t.row()
+            t.addButton(row,"◀"){s.heading=(s.heading+355)%360;changed()}
+            t.addButton(row,"Тяга +"){s.throttle(40);changed()}
+            t.addButton(row,"СТОП"){s.speed=0;changed()}
+            t.addButton(row,"Тяга −"){s.throttle(-40);changed()}
+            t.addButton(row,"▶"){s.heading=(s.heading+5)%360;changed()}
+            t.addButton(row,"Инвентарь"){open("Инвентарь")}
+            actions.addView(row)
+        }
+        renderedBattle=s.battle
+    }
+    fun refresh(){
+        val values=listOf("Корпус" to s.hp,"Броня" to s.armor,"Щит" to s.shield,"Энергия" to s.energy)
+        values.forEachIndexed{i,(name,v)->meters[i].label.text="$name\n$v";meters[i].bar.progress=v}
+        wallet.text="КР "+s.credits+"  •  Руда "+s.cargo[0]
+        nav.visibility=if(s.compact)View.GONE else View.VISIBLE
+        flight.text=s.sector+"\n"+s.speed+" м/с\nКурс "+s.heading+"°"+if(s.battle)"\nЦель: "+s.enemyHp else ""
+        camera.text=if(s.external)"Кабина" else "Внешний вид"
+        mode.text=if(s.battle)"Полёт" else "Бой"
+        combo.text=if(s.battle) "КОМБО "+s.queue.size+"/3  "+s.queue.joinToString(" → "){Catalog.abilities[it]} else "НАВИГАЦИЯ  /  "+if(s.external)"Внешняя камера" else "Кабина пилота"
+        if(renderedBattle!=s.battle)rebuildActions()
+        if(s.battle){
+            abilityButtons.forEachIndexed{i,b->b.isEnabled=i!=6&&s.queue.size<3}
+            launch.isEnabled=s.queue.isNotEmpty()&&s.enemyHp>0
+            clear.isEnabled=s.queue.isNotEmpty()
         }
     }
 }
