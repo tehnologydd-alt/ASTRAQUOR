@@ -5,7 +5,7 @@ import android.graphics.drawable.Drawable
 import com.astraquor.game.render.VektarInsignia
 
 class VektarBadge(private val badgeColor:Int,private val faction:Int=0):Drawable(){
-    private val triangles=if(faction==1)com.astraquor.game.render.SiranInsignia.triangles else VektarInsignia.triangles
+    private val triangles=when(faction){1->com.astraquor.game.render.SiranInsignia.triangles;2->com.astraquor.game.render.TargonInsignia.triangles;else->VektarInsignia.triangles}
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{style=Paint.Style.FILL}
     init{paint.color=badgeColor}
     private val path=Path()

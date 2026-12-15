@@ -115,12 +115,15 @@ class SpaceScene:ApplicationAdapter(){
         val phase=trial?.sample?.let{it.time*(3f+it.speed/180f)}?:enginePhase
         val output=VektarEngineLight.output(flightSpeed,phase,showEffects)
         current?.materials?.forEach{material->
-            if(material.id=="ENGINE"||material.id=="SIRAN_ENGINE"){
+            if(material.id=="ENGINE"||material.id=="SIRAN_ENGINE"||material.id=="TARGON_ENGINE"){
                 val diffuse=material.get(ColorAttribute.Diffuse) as? ColorAttribute
                 val emissive=material.get(ColorAttribute.Emissive) as? ColorAttribute
                 if(race==1){
                     diffuse?.color?.set(.38f*output,.80f*output,output,1f)
                     emissive?.color?.set(.54f*output,.90f*output,output,1f)
+                }else if(race==2){
+                    diffuse?.color?.set(output,.74f*output,.30f*output,1f)
+                    emissive?.color?.set(output,.88f*output,.55f*output,1f)
                 }else{
                     diffuse?.color?.set(output,.50f*output,.38f*output,1f)
                     emissive?.color?.set(output,.70f*output,.54f*output,1f)
@@ -154,6 +157,7 @@ class SpaceScene:ApplicationAdapter(){
             glowPosition.set(0f,0f,ship.nozzles.map{it.z}.average().toFloat()-.12f*ship.radius).mul(transform)
             val intensity=if(showEffects)output*ship.radius*ship.radius*.45f else 0f
             if(race==1)engineGlow.set(.025f,.55f,1f,glowPosition,intensity)
+            else if(race==2)engineGlow.set(1f,.50f,.06f,glowPosition,intensity)
             else engineGlow.set(1f,.055f,.025f,glowPosition,intensity)
         }
         Gdx.gl.glDepthMask(true)
@@ -178,7 +182,7 @@ class SpaceScene:ApplicationAdapter(){
             val shipTransform=current?.transform
             if(shipTransform!=null){
                 if(exhausts.size!=ship.nozzles.size){
-                    val fx=exhaustModels.getOrPut(race){VektarExhaust.create(race==1)}
+                    val fx=exhaustModels.getOrPut(race){VektarExhaust.create(race==1,race==2)}
                     exhausts=ship.nozzles.map{ModelInstance(fx)}
                 }
                 val length=VektarExhaust.length(flightSpeed,phase)*ship.radius*.43f
@@ -205,7 +209,7 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
         if(isShip){
             try{renderVektar(w,h,trial)}
-            finally{if(offscreen)glow?.end(w.toInt(),h.toInt(),(trial?.faction?:faction)==1)}
+            finally{if(offscreen)glow?.end(w.toInt(),h.toInt(),(trial?.faction?:faction)==1,(trial?.faction?:faction)==2)}
             return
         }
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)

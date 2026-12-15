@@ -48,6 +48,8 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
         val rough=when(surface){
             VektarFleet.Surface.EDGE->.24f
             VektarFleet.Surface.SIRAN_PANEL->.29f
+            VektarFleet.Surface.TARGON_ARMOR->.46f
+            VektarFleet.Surface.TARGON_OCHRE->.35f
             VektarFleet.Surface.GLASS->.16f
             VektarFleet.Surface.NOZZLE_RIM,VektarFleet.Surface.FASTENER->.31f
             VektarFleet.Surface.RED,VektarFleet.Surface.RED_ALT->.33f
@@ -57,12 +59,14 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
         val emission=when(surface){
             VektarFleet.Surface.MARK->0f
             VektarFleet.Surface.SIRAN_AMBER->1.2f
+            VektarFleet.Surface.TARGON_LIGHT->2.0f
+            VektarFleet.Surface.TARGON_ENGINE->1.8f
             VektarFleet.Surface.SIDE_LIGHT,VektarFleet.Surface.LIGHT,VektarFleet.Surface.SIRAN_LIGHT->2.7f
             VektarFleet.Surface.ENGINE,VektarFleet.Surface.SIRAN_ENGINE->1.8f
             else->0f
         }
         val diffuse=material.get(ColorAttribute.Diffuse) as? ColorAttribute
-        if((surface==VektarFleet.Surface.ENGINE||surface==VektarFleet.Surface.SIRAN_ENGINE)&&diffuse!=null)
+        if((surface==VektarFleet.Surface.ENGINE||surface==VektarFleet.Surface.SIRAN_ENGINE||surface==VektarFleet.Surface.TARGON_ENGINE)&&diffuse!=null)
             program.setUniformf("u_base",diffuse.color.r,diffuse.color.g,diffuse.color.b)
         else program.setUniformf("u_base",((rgb shr 16)and 255)/255f,((rgb shr 8)and 255)/255f,(rgb and 255)/255f)
         program.setUniformf("u_properties",metal,rough,emission,if(VektarMetal.applies(surface))1f else 0f)

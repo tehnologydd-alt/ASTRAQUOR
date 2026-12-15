@@ -28,7 +28,7 @@ object VektarMetal {
         VektarFleet.Surface.HULL,VektarFleet.Surface.PLATE,VektarFleet.Surface.PLATE_ALT,
         VektarFleet.Surface.RED,VektarFleet.Surface.RED_ALT,VektarFleet.Surface.NOZZLE_RIM,
         VektarFleet.Surface.HATCH,VektarFleet.Surface.FASTENER,VektarFleet.Surface.EDGE,
-        VektarFleet.Surface.SIDE_DARK,VektarFleet.Surface.NOZZLE_BAND->true
+        VektarFleet.Surface.SIDE_DARK,VektarFleet.Surface.NOZZLE_BAND,VektarFleet.Surface.TARGON_ARMOR,VektarFleet.Surface.TARGON_OCHRE->true
         else->false
     }
     data class UV(val u:Float,val v:Float)

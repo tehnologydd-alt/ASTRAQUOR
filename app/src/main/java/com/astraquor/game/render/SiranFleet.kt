@@ -454,6 +454,6 @@ object SiranFleet {
     }
 }
 object RaceFleet {
-    fun supported(faction:Int)=faction in 0..1
-    fun ships(faction:Int):List<Ship> = if(faction==1)SiranFleet.ships else VektarFleet.ships
+    fun supported(faction:Int)=faction in 0..2
+    fun ships(faction:Int):List<Ship> = when(faction){1->SiranFleet.ships;2->TargonFleet.ships;else->VektarFleet.ships}
 }

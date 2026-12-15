@@ -22,6 +22,7 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0):View(t.c){
     private var dirty=true
     private var yaw=-1.03f
     private val siran=faction==1
+    private val targon=faction==2
     private var pitch=if(siran)1.01f else .72f
     private var lastX=0f
     private var lastY=0f
@@ -43,7 +44,7 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0):View(t.c){
         }
         // Clamp the actual rotated extent, so spheres and tall towers never
         // leave the preview area. Preserve the previously approved Vektar scale.
-        val scale=if(siran){
+        val scale=if(siran||targon){
             var mx=.001f;var my=.001f
             for(f in prepared)for(v in listOf(f.face.a,f.face.b,f.face.c)){
                 val q=rotate(v);mx=max(mx,abs(q.x));my=max(my,abs(q.y))

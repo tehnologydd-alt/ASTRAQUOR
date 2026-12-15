@@ -66,7 +66,7 @@ class FleetTrial {
     private var seconds=0f
     private var paused=false
     private var finished=false
-    @Synchronized fun start(faction:Int=0){race=faction.coerceIn(0,1);active=true;index=0;seconds=0f;paused=false;finished=false}
+    @Synchronized fun start(faction:Int=0){race=faction.coerceIn(0,2);active=true;index=0;seconds=0f;paused=false;finished=false}
     @Synchronized fun restart(){start(race)}
     @Synchronized fun stop(){active=false}
     @Synchronized fun togglePause(){if(active&&!finished)paused=!paused}

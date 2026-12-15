@@ -27,7 +27,7 @@ class VektarGlow{
         fbo?.begin()
         return true
     }
-    fun end(w:Int,h:Int,blue:Boolean=false){
+    fun end(w:Int,h:Int,blue:Boolean=false,amber:Boolean=false){
         val buffer=fbo?:return
         buffer.end()
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
@@ -37,6 +37,7 @@ class VektarGlow{
         batch.begin()
         shader.setUniformf("u_pixel",1f/w,1f/h)
         shader.setUniformf("u_blue",if(blue)1f else 0f)
+        shader.setUniformf("u_amber",if(amber)1f else 0f)
         val region=TextureRegion(buffer.colorBufferTexture).apply{flip(false,true)}
         batch.draw(region,0f,0f,w.toFloat(),h.toFloat())
         batch.end()
@@ -61,12 +62,14 @@ class VektarGlow{
             uniform sampler2D u_texture;
             uniform vec2 u_pixel;
             uniform float u_blue;
+            uniform float u_amber;
             vec3 bright(vec2 uv){
                 vec3 c=texture2D(u_texture,clamp(uv,0.0,1.0)).rgb;
                 float red=smoothstep(.50,.93,c.r)*smoothstep(.06,.35,c.r-c.g);
                 float white=smoothstep(.85,1.0,min(c.r,min(c.g,c.b)));
                 float cyan=smoothstep(.50,.93,c.b)*smoothstep(.06,.35,c.b-c.r);
-                return c*max(mix(red,cyan,u_blue),white*.16);
+                float gold=smoothstep(.62,.97,c.r)*smoothstep(.18,.45,c.g)*smoothstep(.12,.40,c.r-c.b);
+                return c*max(mix(mix(red,cyan,u_blue),gold,u_amber),white*.16);
             }
             void main(){
                 vec3 base=texture2D(u_texture,v_uv).rgb;
