@@ -20,10 +20,10 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         }
     }
     private fun factionTitle(index:Int,value:String,size:Float)=t.text(
-        if(index==0)value else Catalog.factions[index].symbol+"  "+value,size,Catalog.factions[index].color,true
+        if(index in 0..1)value else Catalog.factions[index].symbol+"  "+value,size,Catalog.factions[index].color,true
     ).apply{
-        if(index==0){
-            val badge=VektarBadge(Catalog.factions[index].color)
+        if(index in 0..1){
+            val badge=VektarBadge(Catalog.factions[index].color,index)
             badge.setBounds(0,0,t.dp(24),t.dp(24))
             setCompoundDrawables(badge,null,null,null)
             compoundDrawableTintList=android.content.res.ColorStateList.valueOf(Catalog.factions[index].color)

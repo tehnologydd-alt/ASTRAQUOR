@@ -41,7 +41,15 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0):View(t.c){
             val x=v.x*cy+v.z*sy;val z=-v.x*sy+v.z*cy
             return Vector3(x,v.y*cp-z*sp,v.y*sp+z*cp)
         }
-        val scale=if(siran)min(w*.45f,h*.91f)/ship.radius else min(w*.44f,h*.72f)/ship.radius
+        // Clamp the actual rotated extent, so spheres and tall towers never
+        // leave the preview area. Preserve the previously approved Vektar scale.
+        val scale=if(siran){
+            var mx=.001f;var my=.001f
+            for(f in prepared)for(v in listOf(f.face.a,f.face.b,f.face.c)){
+                val q=rotate(v);mx=max(mx,abs(q.x));my=max(my,abs(q.y))
+            }
+            min(min(w*.45f,h*.91f)/ship.radius,min(w*.46f/mx,h*.46f/my))
+        }else min(w*.44f,h*.72f)/ship.radius
         val light=Vector3(-.35f,.58f,.74f).nor()
         val half=light.cpy().add(0f,0f,1f).nor()
         for(f in prepared){

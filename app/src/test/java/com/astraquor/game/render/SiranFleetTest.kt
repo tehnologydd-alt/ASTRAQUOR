@@ -42,6 +42,21 @@ class SiranFleetTest {
             }})
         }
     }
+    @Test fun insigniaAndExposedAftNozzlesOnEveryClass(){
+        assertTrue(SiranInsignia.triangles.size>100)
+        val radii=listOf(1.055f,1.87f,2.35f,2.82f,3.42f,3.94f)
+        SiranFleet.ships.forEachIndexed{i,ship->
+            assertTrue(ship.faces.count{it.surface==VektarFleet.Surface.MARK}>100)
+            assertTrue(ship.nozzles.all{it.z<0f&&sqrtRadius(it.x,it.z)>radii[i]})
+            // All nozzles have their own emissive core immediately forward of the anchor.
+            val cores=ship.faces.filter{it.surface==VektarFleet.Surface.SIRAN_ENGINE}
+            ship.nozzles.forEach{n->assertTrue(cores.any{f->
+                listOf(f.a,f.b,f.c).any{v->kotlin.math.abs(v.x-n.x)<n.radius&&
+                    kotlin.math.abs(v.y-n.y)<n.radius&&v.z>n.z&&v.z-n.z<n.radius}
+            })}
+        }
+    }
+    private fun sqrtRadius(x:Float,z:Float)=kotlin.math.sqrt(x*x+z*z)
     @Test fun trialKeepsRaceOnRestart(){
         val trial=FleetTrial();trial.start(1);trial.next();trial.restart()
         assertEquals(1,trial.snapshot()!!.faction)

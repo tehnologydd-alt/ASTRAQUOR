@@ -79,12 +79,61 @@ object SiranFleet {
             box(sin(a)*r,y,cos(a)*r,w,h,outer-inner,s,a)
             box(sin(a)*r,y+h*.51f,cos(a)*r,w*.28f,.022f,(outer-inner)*.72f,Surface.SIRAN_LIGHT,a)
         }
+        /** White solid emblem sits on a dedicated flat armor face, not a
+         * transparent overlay. The top arrow points along +Z. */
+        fun emblem(x:Float,y:Float,z:Float,size:Float){
+            fun at(q:VektarInsignia.Point)=v(x+q.x*size,y+.006f,z-q.y*size)
+            SiranInsignia.triangles.forEach{t->tri(at(t.a),at(t.b),at(t.c),Surface.MARK,v(0f,1f,0f))}
+        }
+        fun nose(x:Float,y:Float,z:Float,w:Float,l:Float,h:Float){
+            // Tapered armor block with planar insignia mount and a cyan forward sensor.
+            val top=listOf(v(x-w*.5f,y+h/2,z-l*.5f),v(x+w*.5f,y+h/2,z-l*.5f),
+                v(x+w*.31f,y+h/2,z+l*.5f),v(x-w*.31f,y+h/2,z+l*.5f))
+            val lower=top.map{v(x+(it.x-x)*.88f,y-h/2,z+(it.z-z)*.94f)}
+            quad(top[0],top[1],top[2],top[3],Surface.SIDE_DARK,v(0f,1f,0f))
+            quad(lower[0],lower[1],lower[2],lower[3],Surface.HULL,v(0f,-1f,0f))
+            for(i in 0..3){
+                val j=(i+1)%4
+                val n=top[i].cpy().add(top[j]).scl(.5f).sub(x,y+h/2,z)
+                quad(top[i],lower[i],lower[j],top[j],Surface.EDGE,n)
+            }
+            box(x,y,z+l*.49f,w*.52f,h*.32f,.035f,Surface.GLASS)
+            box(x,y,z+l*.49f+.025f,w*.38f,h*.12f,.015f,Surface.SIRAN_LIGHT)
+            emblem(x,y+h/2,z,min(w,l)*.68f)
+        }
         fun drive(x:Float,y:Float,z:Float,r:Float){
-            // Axis aligned with flight direction; nozzle emerges from rear pod.
-            globe(x,y,z+r*.35f,r*1.05f,r*.92f,r*1.45f,Surface.HULL,8,20)
-            globe(x,y,z-r*.58f,r,r*.88f,r*.50f,Surface.NOZZLE_RIM,6,20)
-            globe(x,y,z-r*.91f,r*.68f,r*.60f,r*.23f,Surface.SIRAN_ENGINE,6,20)
-            nozzles.add(Nozzle(x,y,z-r*1.14f,r*.62f))
+            // Separate nacelle, collar and rear aperture with a blue emissive core.
+            // The exhaust origin is behind every face of the nozzle assembly.
+            globe(x,y,z+r*.37f,r*1.08f,r*.94f,r*1.52f,Surface.HULL,10,24)
+            fun ring(rad:Float,zz:Float,angle:Float)=v(x+sin(angle)*rad,y+cos(angle)*rad,zz)
+            val tau=2f*PI.toFloat()
+            val stations=floatArrayOf(z-r*.30f,z-r*.55f,z-r*.85f,z-r*1.05f)
+            val radii=floatArrayOf(r*.87f,r*1.07f,r*1.07f,r*.89f)
+            for(k in 0..2)for(j in 0..23){
+                val a=j*tau/24;val b=(j+1)*tau/24
+                val normal=v(sin((a+b)/2),cos((a+b)/2),0f)
+                quad(ring(radii[k],stations[k],a),ring(radii[k],stations[k],b),
+                    ring(radii[k+1],stations[k+1],b),ring(radii[k+1],stations[k+1],a),
+                    if(k==1&&j%3==0)Surface.SIRAN_LIGHT else if(k==1)Surface.NOZZLE_BAND else Surface.NOZZLE_RIM,normal)
+            }
+            val rear=stations.last()
+            for(j in 0..23){
+                val a=j*tau/24;val b=(j+1)*tau/24
+                quad(ring(r*.89f,rear,a),ring(r*.89f,rear,b),ring(r*.63f,rear,b),ring(r*.63f,rear,a),Surface.EDGE,v(0f,0f,-1f))
+                quad(ring(r*.63f,rear,a),ring(r*.63f,rear,b),ring(r*.48f,rear+r*.10f,b),ring(r*.48f,rear+r*.10f,a),Surface.DARK,v(0f,0f,-1f))
+                tri(v(x,y,rear+r*.10f),ring(r*.48f,rear+r*.10f,a),ring(r*.48f,rear+r*.10f,b),Surface.SIRAN_ENGINE,v(0f,0f,-1f))
+            }
+            nozzles.add(Nozzle(x,y,rear-.008f,r*.62f))
+        }
+        /** Position engine axes on the aft perimeter. Nozzles sit beyond the
+         * nominal ring silhouette, while the forward pod overlaps its structure. */
+        fun rearDrives(outer:Float,h:Float,count:Int,r:Float,spacing:Float){
+            for(j in 0 until count){
+                val angle=(j-(count-1)/2f)*spacing
+                val x=sin(angle)*outer
+                val z=-cos(angle)*outer-r*.20f
+                drive(x,-h*.21f,z,r)
+            }
         }
         /** Broad armored radial modules with sloped shoulders and dark seams. */
         fun segmentedArmor(inner:Float,outer:Float,y:Float,h:Float,count:Int,open:Float=0f){
@@ -199,7 +248,10 @@ object SiranFleet {
                 m.band(.79f,.12f,.54f,.11f,10,.018f,Surface.HULL)
                 m.globe(0f,.59f,0f,.55f,.39f,.55f,Surface.GLASS,10,32)
                 m.band(.47f,.065f,.78f,.05f,8,.008f,Surface.EDGE)
-                m.drive(0f,-.24f,-.91f,.25f)
+                m.nose(0f,.65f,.68f,.52f,.56f,.24f)
+                m.globe(0f,.12f,.99f,.24f,.17f,.10f,Surface.GLASS,8,24)
+                m.globe(0f,.12f,1.08f,.13f,.095f,.035f,Surface.SIRAN_LIGHT,6,20)
+                m.drive(0f,-.24f,-1.03f,.25f)
             }
             1->{
                 // Thin open crescent with compact rear bridge and separate tips.
@@ -212,8 +264,10 @@ object SiranFleet {
                 m.globe(0f,.32f,-.24f,.32f,.19f,.43f,Surface.GLASS,8,24)
                 for(side in listOf(-1,1)){
                     m.spoke(PI.toFloat()+side*.91f,.48f,1.43f,-.02f,.19f,.13f,Surface.HULL)
-                    m.drive(side*.77f,-.045f,-1.48f,.15f)
+                    m.nose(side*1.05f,.19f,1.26f,.25f,.40f,.13f)
                 }
+                m.nose(0f,.35f,-.10f,.43f,.49f,.16f)
+                m.rearDrives(1.87f,.23f,2,.18f,.72f)
             }
             2->{
                 // Low, broad closed ring. Three narrow supports leave a clear
@@ -223,7 +277,8 @@ object SiranFleet {
                 m.tower(.68f,.15f,.37f,1)
                 for(j in 0..2)m.rib(j*tau/3,1.26f,2.35f,.02f,.34f,.055f)
                 m.band(.76f,.10f,.06f,.14f,12,.01f,Surface.SIRAN_LIGHT)
-                for(side in listOf(-1,1))m.drive(side*.87f,-.08f,-1.87f,.20f)
+                m.nose(0f,.34f,2.06f,.55f,.80f,.19f)
+                m.rearDrives(2.35f,.34f,2,.23f,.73f)
             }
             3->{
                 // Heavier disk, thick armor annulus and raised central bridge.
@@ -233,8 +288,8 @@ object SiranFleet {
                 m.tower(.93f,.27f,.44f,2)
                 for(j in 0..3)m.rib(j*tau/4,1.35f,2.82f,.02f,.57f,.065f)
                 m.band(1.02f,.10f,.40f,.075f,12,.008f,Surface.SIRAN_LIGHT)
-                for(j in 0..3){val angle=PI.toFloat()+(j-1.5f)*.34f
-                    m.drive(sin(angle)*2.22f,-.18f,cos(angle)*2.22f-.28f,.23f)}
+                m.nose(0f,.55f,2.43f,.72f,1.03f,.25f)
+                m.rearDrives(2.82f,.57f,4,.27f,.30f)
             }
             4->{
                 // Broad open inner ring, four reinforced bridge connections,
@@ -253,8 +308,8 @@ object SiranFleet {
                 m.spire(-.29f,-.09f,.55f,1.17f,.13f)
                 m.spire(.29f,-.09f,.55f,1.28f,.13f)
                 m.spire(0f,-.30f,.53f,.99f,.12f)
-                for(j in 0..3){val angle=PI.toFloat()+(j-1.5f)*.35f
-                    m.drive(sin(angle)*2.80f,-.19f,cos(angle)*2.80f-.30f,.28f)}
+                m.nose(0f,.70f,3.06f,.91f,1.14f,.32f)
+                m.rearDrives(3.42f,.78f,4,.34f,.32f)
             }
             else->{
                 // Flagship: deep ring with layered armor, six massive spokes
@@ -274,8 +329,8 @@ object SiranFleet {
                 m.spire(-.38f,-.13f,.89f,1.62f,.18f)
                 m.spire(.38f,-.13f,.89f,1.78f,.18f)
                 m.spire(0f,-.43f,.84f,1.46f,.15f)
-                for(j in 0..5){val angle=PI.toFloat()+(j-2.5f)*.28f
-                    m.drive(sin(angle)*3.28f,-.27f,cos(angle)*3.28f-.34f,.29f)}
+                m.nose(0f,.88f,3.48f,1.10f,1.38f,.39f)
+                m.rearDrives(3.94f,1.02f,6,.35f,.25f)
             }
         }
         val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
