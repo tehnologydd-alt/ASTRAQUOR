@@ -18,6 +18,7 @@ class MainActivity:AndroidApplication(){
     private lateinit var screens:Screens
     private val scene=SpaceScene()
     private var activePage:String?=null
+    private val pageHistory=mutableListOf<String>()
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         store=StateStore(this);state=store.load()
@@ -30,24 +31,33 @@ class MainActivity:AndroidApplication(){
         root.addView(overlay,FrameLayout.LayoutParams(-1,-1))
         hud=Hud(theme,state,::openPage,::changed)
         overlay.addView(hud.build(),FrameLayout.LayoutParams(-1,-1))
-        screens=Screens(theme,state,::openPage,::closePage,::changed)
+        screens=Screens(theme,state,::openPage,::backPage,::changed,::closePage)
         setContentView(root)
         changed()
     }
     private fun openPage(page:String){
-        closePage()
+        if(activePage!=null&&activePage!=page)pageHistory.add(activePage!!)
+        showPage(page)
+    }
+    private fun showPage(page:String){
+        if(overlay.childCount>1)overlay.removeViewAt(1)
         activePage=page
         val margin=Theme(this).dp(8)
         overlay.addView(screens.build(page),FrameLayout.LayoutParams(-1,-1).apply{setMargins(margin,margin,margin,margin)})
         overlay.getChildAt(0).visibility=View.INVISIBLE
     }
+    private fun backPage(){
+        if(pageHistory.isNotEmpty())showPage(pageHistory.removeAt(pageHistory.lastIndex))
+        else closePage()
+    }
     private fun closePage(){
+        pageHistory.clear()
         if(overlay.childCount>1)overlay.removeViewAt(1)
         overlay.getChildAt(0).visibility=View.VISIBLE
         activePage=null
     }
     private fun changed(){scene.mode=if(state.battle)2 else if(state.external)1 else 0;hud.refresh();store.save(state)}
     @Deprecated("Legacy Android back navigation")
-    override fun onBackPressed(){if(activePage!=null)closePage() else openPage("Главное меню")}
+    override fun onBackPressed(){if(activePage!=null)backPage() else openPage("Главное меню")}
     override fun onPause(){if(::store.isInitialized)store.save(state);super.onPause()}
 }

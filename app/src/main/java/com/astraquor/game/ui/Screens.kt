@@ -4,9 +4,29 @@ import android.view.View
 import android.widget.*
 import com.astraquor.game.model.*
 
-class Screens(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,private val changed:()->Unit){
+class Screens(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,private val changed:()->Unit,private val resumeFlight:()->Unit){
     private var shopTab=0
     private var journalTab="Все"
+    private var moduleTab=0
+    private fun section(parent:LinearLayout,title:String,subtitle:String){
+        parent.addView(t.text(title,15f,t.cyan,true))
+        parent.addView(t.text(subtitle,12f,t.muted))
+    }
+    private fun tile(parent:LinearLayout,title:String,value:String,color:Int=t.cyan){
+        val card=t.column().apply{background=t.panel(0xff102637.toInt(),color);setPadding(t.dp(6),t.dp(4),t.dp(6),t.dp(4))}
+        card.addView(t.text(title,11f,t.muted))
+        card.addView(t.text(value,17f,color,true))
+        parent.addView(card,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(t.dp(3),t.dp(3),t.dp(3),t.dp(3))})
+    }
+    private fun tabs(parent:LinearLayout,names:List<String>,selected:Int,select:(Int)->Unit){
+        val row=t.row()
+        names.forEachIndexed{i,n->
+            val button=t.button(n){select(i)}
+            if(i==selected){button.setTextColor(t.cyan);button.background=t.panel(0xff174052.toInt(),t.cyan)}
+            row.addView(button,LinearLayout.LayoutParams(0,t.dp(44),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
+        }
+        parent.addView(row)
+    }
     private fun notice(text:String){Toast.makeText(t.c,text,Toast.LENGTH_SHORT).show()}
     private fun update(page:String){changed();open(page)}
     private fun line(parent:LinearLayout,title:String,detail:String,buttons:List<Pair<String,()->Unit>> = emptyList()){
@@ -25,19 +45,47 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         header.addView(t.text("КР "+s.credits,13f,t.gold,true))
         header.addView(t.button("Назад",close),LinearLayout.LayoutParams(t.dp(86),t.dp(40)))
         root.addView(header)
-        val scroll=ScrollView(t.c);val body=t.column();scroll.addView(body)
-        root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        val workspace=t.row().apply{gravity=android.view.Gravity.TOP}
+        val rail=t.column().apply{background=t.panel();setPadding(t.dp(3),t.dp(3),t.dp(3),t.dp(3))}
+        val navScroll=ScrollView(t.c).apply{addView(rail)}
+        (listOf("Главное меню")+Catalog.pages).forEach{n->
+            val button=t.button(if(n=="Главное меню")"Меню" else n){if(n!=page)open(n)}
+            if(n==page){button.setTextColor(t.cyan);button.background=t.panel(0xff174052.toInt(),t.cyan)}
+            rail.addView(button,LinearLayout.LayoutParams(-1,t.dp(44)).apply{bottomMargin=t.dp(3)})
+        }
+        workspace.addView(navScroll,LinearLayout.LayoutParams(t.dp(112),-1))
+        val scroll=ScrollView(t.c).apply{isFillViewport=true}
+        val body=t.column().apply{setPadding(t.dp(8),t.dp(2),t.dp(2),t.dp(6))}
+        scroll.addView(body)
+        workspace.addView(scroll,LinearLayout.LayoutParams(0,-1,1f))
+        root.addView(workspace,LinearLayout.LayoutParams(-1,0,1f))
         when(page){
             "Главное меню"->{
-                art(body,"ship")
-                body.addView(t.text("ASTRAQUOR  /  КОМАНДНЫЙ ЦЕНТР",17f,t.cyan,true))
-                Catalog.pages.chunked(4).forEach { items->val r=t.row();items.forEach { p->t.addButton(r,p){open(p)} };body.addView(r) }
-                t.addButton(body,"Продолжить полёт",close)
+                section(body,"ASTRAQUOR  /  КОМАНДНЫЙ ЦЕНТР",s.sector+"  •  Системы корабля онлайн")
+                val overview=t.row()
+                tile(overview,"Кредиты",s.credits.toString(),t.gold)
+                tile(overview,"Трюм",s.cargo.sum().toString()+" т")
+                tile(overview,"Задачи",s.claimed.count{it}.toString()+"/3")
+                body.addView(overview)
+                Catalog.pages.chunked(3).forEach { items->val r=t.row();items.forEach { p->t.addButton(r,p){open(p)} };body.addView(r) }
+                t.addButton(body,"Продолжить полёт",resumeFlight)
             }
             "Ангар"->{
-                art(body,"ship")
-                line(body,Catalog.factions[s.faction].classes[s.shipClass],"Корпус "+s.hp+"  ·  Щит "+s.shield+"  ·  Энергия "+s.energy)
-                val r=t.row();listOf("Фракции","Модули","Улучшения","Магазин","Инвентарь").forEach{p->t.addButton(r,p){open(p)}};body.addView(r)
+                val f=Catalog.factions[s.faction]
+                section(body,f.classes[s.shipClass],f.name+"  /  "+f.geometry)
+                val split=t.row().apply{gravity=android.view.Gravity.TOP}
+                val preview=t.column().apply{background=t.panel(0xff091b29.toInt(),f.color)}
+                preview.addView(t.image(if(s.faction==0)"ship" else "fleet"+s.faction),LinearLayout.LayoutParams(-1,t.dp(156)))
+                preview.addView(t.text("Концепт • 3D модель после утверждения UI",11f,t.muted))
+                split.addView(preview,LinearLayout.LayoutParams(0,-2,1f))
+                val systems=t.column()
+                listOf("Корпус" to s.hp,"Броня" to s.armor,"Щит" to s.shield,"Энергия" to s.energy).chunked(2).forEach{pair->
+                    val r=t.row();pair.forEach{(n,v)->tile(r,n,v.toString(),f.color)};systems.addView(r)
+                }
+                systems.addView(t.text("Модули: "+s.installed.count{it}+"/"+Catalog.modules.size,12f,t.muted))
+                split.addView(systems,LinearLayout.LayoutParams(0,-2,1f))
+                body.addView(split)
+                listOf("Фракции","Модули","Улучшения","Экипаж","Магазин","Инвентарь").chunked(3).forEach{group->val r=t.row();group.forEach{n->t.addButton(r,n){open(n)}};body.addView(r)}
             }
             "Фракции"->{
                 val r=t.row()
@@ -48,7 +96,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 f.classes.forEachIndexed { i,n->line(body,n,if(i==s.shipClass)"Выбран" else "Концепт класса",listOf("Выбрать" to {s.shipClass=i;update(page)})) }
             }
             "Модули","Улучшения"->{
+                section(body,if(page=="Модули")"Оснащение корабля" else "Модернизация систем","Установлено: "+s.installed.count{it}+" / "+Catalog.modules.size+"  •  Тестовые параметры")
+                tabs(body,listOf("Все","Оружие","Защита","Системы"),moduleTab){moduleTab=it;open(page)}
                 Catalog.modules.forEachIndexed { i,n->
+                    val category=if(i<2)1 else if(i<4)2 else 3
+                    if(moduleTab!=0&&moduleTab!=category)return@forEachIndexed
                     val action:()->Unit={
                         if(page=="Улучшения"){if(s.credits>=500&&s.installed[i]){s.credits-=500;s.upgrades[i]++;s.log("Торговля: улучшен "+n)}else notice("Требуется установленный модуль и 500 кр.")}
                         else if(s.installed[i])s.remove(i) else if(!s.install(i))notice("Модуль отсутствует в инвентаре")
@@ -57,10 +109,14 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     line(body,n,"Склад: "+s.stock[i]+"  ·  "+if(s.installed[i])"Установлен / ур. "+s.upgrades[i] else "Свободный слот",listOf((if(page=="Улучшения")"Улучшить" else if(s.installed[i])"Снять" else "Установить") to action))
                 }
             }
-            "Экипаж"->listOf("Капитан","Пилот","Инженер","Оператор систем","Навигатор").forEach{line(body,it,"Штатная роль · механика экипажа на следующем этапе")}
+            "Экипаж"->{
+                section(body,"Командный состав","5 штатных ролей • управление экипажем будет подключено на этапе механики")
+                val roles=listOf("Капитан" to "Командование","Пилот" to "Маневрирование","Инженер" to "Обслуживание систем","Оператор систем" to "Вооружение и защита","Навигатор" to "Маршрут и сканирование")
+                roles.chunked(2).forEach{group->val r=t.row();group.forEach{(n,d)->tile(r,n,d)};if(group.size==1)r.addView(View(t.c),LinearLayout.LayoutParams(0,1,1f));body.addView(r)}
+            }
             "Магазин"->{
-                val tabs=t.row();listOf("Оружие","Оборудование","Ресурсы","Корабли").forEachIndexed{i,n->t.addButton(tabs,if(i==shopTab)"• "+n else n){shopTab=i;open(page)}};body.addView(tabs)
-                body.addView(t.text("Тестовые цены · баланс позднее",12f,t.gold))
+                section(body,"Торговая станция","Кредиты: "+s.credits+"  •  Тестовые цены")
+                tabs(body,listOf("Оружие","Оборудование","Ресурсы","Корабли"),shopTab){shopTab=it;open(page)}
                 when(shopTab){
                     0,1->Catalog.modules.forEachIndexed{i,n->if((i<2)==(shopTab==0))line(body,n,"Цена "+Catalog.price(i)+" кр.",listOf("Купить" to {if(!s.buy(i))notice("Недостаточно кредитов");update(page)}))}
                     2->Catalog.resources.forEachIndexed{i,n->line(body,n,"Трюм "+s.cargo[i],listOf("Купить 10" to {if(s.credits>=100){s.credits-=100;s.cargo[i]+=10};update(page)},"Продать 10" to {if(s.cargo[i]>=10){s.cargo[i]-=10;s.credits+=100};update(page)}))}
@@ -68,11 +124,14 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
             }
             "Инвентарь"->{
-                Catalog.resources.forEachIndexed{i,n->line(body,n,s.cargo[i].toString()+" т")}
+                section(body,"Грузовой отсек","Ресурсы на борту")
+                val r=t.row();Catalog.resources.forEachIndexed{i,n->tile(r,n,s.cargo[i].toString()+" т")};body.addView(r)
+                section(body,"Оборудование","Модули в инвентаре")
                 Catalog.modules.forEachIndexed{i,n->line(body,n,"В наличии "+s.stock[i],listOf("Модули" to {open("Модули")}))}
             }
             "Склад"->Catalog.resources.forEachIndexed{i,n->line(body,n,"Трюм "+s.cargo[i]+" т  ·  Склад "+s.warehouse[i]+" т",listOf("Сдать 10" to {s.transfer(i,true);update(page)},"Забрать 10" to {s.transfer(i,false);update(page)}))}
             "Задания"->{
+                section(body,"Контракты","Завершено: "+s.claimed.count{it}+" / 3")
                 val values=listOf(s.kills,if(s.scanned)1 else 0,s.mined);val targets=listOf(1,1,500)
                 listOf("Пиратская активность","Исследование сектора","Добыча ресурсов").forEachIndexed{i,n->line(body,n,if(s.claimed[i])"Завершено" else values[i].toString()+" / "+targets[i],listOf("Награда" to {if(!s.claimed[i]&&values[i]>=targets[i]){s.claimed[i]=true;s.credits+=500;s.log("Полёт: задание выполнено")}else notice("Награда недоступна");update(page)}))}
             }
