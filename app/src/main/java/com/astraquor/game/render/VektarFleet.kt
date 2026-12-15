@@ -160,39 +160,52 @@ object VektarFleet {
             }
         }
         fun emblem(z:Float,scale:Float){
-            // Place the winged mark directly against the topmost existing
-            // armor triangles. The old triangular placeholder is removed.
+            // Clip each vector triangle against each upward-facing armor
+            // triangle in XZ. Every fragment follows its supporting plane;
+            // never bridge gaps or interpolate across armor steps.
+            data class P(val x:Float,val z:Float)
+            fun cross(a:P,b:P,c:P)=(b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x)
+            val mark=VektarInsignia.triangles.map{t->listOf(t.a,t.b,t.c).map{P(it.x*scale*2f,z+it.y*scale*2f)}}
             val hull=faces.toList()
-            fun project(p:VektarInsignia.Point):Vector3?{
-                val x=p.x*scale*2f
-                val zz=z+p.y*scale*2f
-                var best=Float.NEGATIVE_INFINITY
-                for(f in hull){
-                    val a=f.a;val b=f.b;val c=f.c
-                    val den=(b.z-c.z)*(a.x-c.x)+(c.x-b.x)*(a.z-c.z)
-                    if(abs(den)<.0000001f)continue
-                    val u=((b.z-c.z)*(x-c.x)+(c.x-b.x)*(zz-c.z))/den
-                    val v=((c.z-a.z)*(x-c.x)+(a.x-c.x)*(zz-c.z))/den
-                    val w=1f-u-v
-                    if(u>=-.0001f&&v>=-.0001f&&w>=-.0001f){
-                        val h=u*a.y+v*b.y+w*c.y
-                        if(h>best)best=h
+            for(f in hull){
+                if(f.surface.emissive||f.surface==Surface.GLASS)continue
+                val n=f.normal()
+                if(n.y<=.20f)continue
+                val edges=listOf(P(f.a.x,f.a.z),P(f.b.x,f.b.z),P(f.c.x,f.c.z))
+                val orient=if(cross(edges[0],edges[1],edges[2])>0f)1f else -1f
+                val loX=edges.minOf{it.x};val hiX=edges.maxOf{it.x}
+                val loZ=edges.minOf{it.z};val hiZ=edges.maxOf{it.z}
+                for(tri in mark){
+                    if(tri.maxOf{it.x}<loX||tri.minOf{it.x}>hiX||tri.maxOf{it.z}<loZ||tri.minOf{it.z}>hiZ)continue
+                    var poly=tri
+                    for(i in 0..2){
+                        if(poly.isEmpty())break
+                        val e=edges[i];val next=edges[(i+1)%3]
+                        val out=mutableListOf<P>()
+                        var prev=poly.last();var dp=cross(e,next,prev)*orient
+                        for(cur in poly){
+                            val dc=cross(e,next,cur)*orient
+                            if((dp>=0f)!=(dc>=0f)){
+                                val k=dp/(dp-dc)
+                                out.add(P(prev.x+(cur.x-prev.x)*k,prev.z+(cur.z-prev.z)*k))
+                            }
+                            if(dc>=0f)out.add(cur)
+                            prev=cur;dp=dc
+                        }
+                        poly=out
+                    }
+                    if(poly.size<3)continue
+                    fun lift(q:P):Vector3{
+                        val y=f.a.y-(n.x*(q.x-f.a.x)+n.z*(q.z-f.a.z))/n.y
+                        return Vector3(q.x,y+.006f,q.z)
+                    }
+                    for(i in 1 until poly.lastIndex){
+                        val va=lift(poly[0]);val vb=lift(poly[i]);val vc=lift(poly[i+1])
+                        if(vb.cpy().sub(va).crs(vc.cpy().sub(va)).y>0f)triangle(va,vb,vc,Surface.MARK)
+                        else triangle(va,vc,vb,Surface.MARK)
                     }
                 }
-                return if(best.isFinite())Vector3(x,best+.012f,zz) else null
             }
-            fun mid(a:VektarInsignia.Point,b:VektarInsignia.Point)=VektarInsignia.Point((a.x+b.x)/2,(a.y+b.y)/2)
-            fun decal(a:VektarInsignia.Point,b:VektarInsignia.Point,c:VektarInsignia.Point,depth:Int){
-                if(depth>0){
-                    val ab=mid(a,b);val bc=mid(b,c);val ca=mid(c,a)
-                    decal(a,ab,ca,depth-1);decal(ab,b,bc,depth-1);decal(ca,bc,c,depth-1);decal(ab,bc,ca,depth-1)
-                    return
-                }
-                val va=project(a)?:return;val vb=project(b)?:return;val vc=project(c)?:return
-                if(vb.cpy().sub(va).crs(vc.cpy().sub(va)).y>0f)triangle(va,vb,vc,Surface.MARK)
-                else triangle(va,vc,vb,Surface.MARK)
-            }
-            VektarInsignia.triangles.forEach{decal(it.a,it.b,it.c,1)}
         }
     }
     /** Three individually constructed silhouettes, traced qualitatively from

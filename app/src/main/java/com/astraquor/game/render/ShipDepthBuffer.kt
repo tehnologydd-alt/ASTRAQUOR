@@ -1,0 +1,58 @@
+package com.astraquor.game.render
+
+import kotlin.math.*
+
+/** Orthographic opaque triangle rasterizer. Larger camera-space Z is nearer.
+ * No painter sorting and no alpha compositing between solid faces. */
+class ShipDepthBuffer(val width:Int,val height:Int){
+    data class Vertex(val x:Float,val y:Float,val z:Float,val u:Float=0f,val v:Float=0f)
+    val pixels=IntArray(width*height)
+    private val depth=FloatArray(width*height)
+    companion object {
+        private val texture=IntArray(VektarMetal.SIZE*VektarMetal.SIZE){i->
+            VektarMetal.intensity(i%VektarMetal.SIZE,i/VektarMetal.SIZE)
+        }
+    }
+    fun clear(background:Int,grid:Boolean=false){
+        pixels.fill(background or (0xff shl 24));depth.fill(Float.NEGATIVE_INFINITY)
+        if(grid){
+            val line=0xff183346.toInt()
+            for(i in 1..9){val x=width*i/10;for(y in 0 until height)pixels[y*width+x]=line}
+            for(i in 1..5){val y=height*i/6;for(x in 0 until width)pixels[y*width+x]=line}
+        }
+    }
+    fun triangle(a:Vertex,b:Vertex,c:Vertex,rgb:Int,textured:Boolean=false){
+        val abx=b.x-a.x;val aby=b.y-a.y
+        val acx=c.x-a.x;val acy=c.y-a.y
+        val area=abx*acy-aby*acx
+        if(abs(area)<.00001f)return
+        val inv=1f/area
+        val x0=floor(min(a.x,min(b.x,c.x))).toInt().coerceAtLeast(0)
+        val x1=ceil(max(a.x,max(b.x,c.x))).toInt().coerceAtMost(width-1)
+        val y0=floor(min(a.y,min(b.y,c.y))).toInt().coerceAtLeast(0)
+        val y1=ceil(max(a.y,max(b.y,c.y))).toInt().coerceAtMost(height-1)
+        if(x0>x1||y0>y1)return
+        val r=(rgb ushr 16)and 255;val g=(rgb ushr 8)and 255;val bl=rgb and 255
+        val opaque=rgb or (0xff shl 24)
+        for(y in y0..y1){
+            val dy=y+.5f-a.y
+            for(x in x0..x1){
+                val dx=x+.5f-a.x
+                val wb=(dx*acy-dy*acx)*inv
+                val wc=(abx*dy-aby*dx)*inv
+                val wa=1f-wb-wc
+                if(wa<-.00001f||wb<-.00001f||wc<-.00001f)continue
+                val z=wa*a.z+wb*b.z+wc*c.z
+                val i=y*width+x
+                if(z<=depth[i])continue
+                depth[i]=z
+                if(textured){
+                    val u=floor((wa*a.u+wb*b.u+wc*c.u)*VektarMetal.SIZE).toInt() and (VektarMetal.SIZE-1)
+                    val v=floor((wa*a.v+wb*b.v+wc*c.v)*VektarMetal.SIZE).toInt() and (VektarMetal.SIZE-1)
+                    val n=texture[v*VektarMetal.SIZE+u]
+                    pixels[i]=(0xff shl 24) or ((r*n/255) shl 16) or ((g*n/255) shl 8) or (bl*n/255)
+                }else pixels[i]=opaque
+            }
+        }
+    }
+}

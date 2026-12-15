@@ -80,6 +80,10 @@ class SpaceScene:ApplicationAdapter(){
         camera.position.set(distance*.62f,distance*.42f,distance*.76f)
         camera.lookAt(0f,0f,0f);camera.up.set(0f,1f,0f);camera.update()
         current?.transform?.idt()?.rotate(0f,1f,0f,angle+heading)
+        Gdx.gl.glDepthMask(true)
+        Gdx.gl.glDisable(GL20.GL_BLEND)
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
+        Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
         modelBatch.begin(camera)
         current?.let{modelBatch.render(it,environment)}
@@ -106,6 +110,7 @@ class SpaceScene:ApplicationAdapter(){
     override fun render(){
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
         if(w<=0||h<=0)return
+        Gdx.gl.glDepthMask(true)
         Gdx.gl.glClearColor(.015f,.025f,.055f,1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
         if(mode==1&&faction==0){renderVektar(w,h);return}
