@@ -37,7 +37,7 @@ object TargonFleet {
                 v(x+a-c,y-b,z),v(x-a+c,y-b,z),v(x-a,y-b+c,z),v(x-a,y+b-c,z))
         }
         /** Chamfered rectangular section with tapered longitudinal end caps. */
-        fun block(x:Float,y:Float,z:Float,w:Float,h:Float,l:Float,s:Surface,trim:Boolean=true){
+        fun block(x:Float,y:Float,z:Float,w:Float,h:Float,l:Float,s:Surface,trim:Boolean=true,openRear:Boolean=false){
             val zs=floatArrayOf(z-l/2,z-l*.39f,z+l*.39f,z+l/2)
             val rings=zs.mapIndexed{i,zz->val k=if(i==0||i==3).88f else 1f;ring(x,y,zz,w*k,h*k)}
             val center=v(x,y,z)
@@ -48,7 +48,7 @@ object TargonFleet {
                 val mat=if(trim&&j%2==1)Surface.EDGE else if(trim&&j==4)Surface.SIDE_DARK else s
                 quad(a,b,c,d,mat,n)
             }
-            for(i in listOf(0,3))for(j in 1..6)
+            for(i in (if(openRear)listOf(3) else listOf(0,3)))for(j in 1..6)
                 tri(rings[i][0],rings[i][j],rings[i][j+1],s,v(0f,0f,if(i==0)-1f else 1f))
         }
         fun box(x:Float,y:Float,z:Float,w:Float,h:Float,l:Float,s:Surface){
@@ -77,7 +77,7 @@ object TargonFleet {
         }
         fun engine(x:Float,y:Float,z:Float,r:Float){
             block(x,y,z+r*.38f,r*2.2f,r*2.0f,r*2.05f,Surface.TARGON_ARMOR)
-            block(x,y,z-r*.48f,r*2.32f,r*2.12f,r*.66f,Surface.NOZZLE_RIM)
+            block(x,y,z-r*.48f,r*2.32f,r*2.12f,r*.66f,Surface.NOZZLE_RIM,openRear=true)
             val rear=z-r*.84f
             val o=ring(x,y,rear,r*2.1f,r*1.9f);val a=ring(x,y,rear,r*1.45f,r*1.32f)
             val b=ring(x,y,rear+r*.13f,r*1.08f,r*.97f)
