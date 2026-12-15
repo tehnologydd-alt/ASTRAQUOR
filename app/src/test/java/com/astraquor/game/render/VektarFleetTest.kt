@@ -18,6 +18,16 @@ class VektarFleetTest {
         assertTrue(interceptor.span/interceptor.length in .38f..0.54f)
         assertTrue(interceptor.tail<fighter.tail-.4f)
     }
+    @Test fun capitalShipsProgressInMassAndDetail(){
+        val ships=VektarFleet.ships.drop(3)
+        val sizes=ships.map{bounds(it)}
+        assertTrue(sizes.zipWithNext().all{it.first.span<it.second.span&&it.first.length<it.second.length})
+        val heights=ships.map{ship->ship.faces.flatMap{listOf(it.a,it.b,it.c)}.maxOf{it.y}}
+        assertTrue(heights.zipWithNext().all{it.first<it.second})
+        val counts=ships.map{ship->ship.faces.count{it.surface==VektarFleet.Surface.ENGINE}}
+        assertTrue(counts.zipWithNext().all{it.first<it.second})
+        assertTrue(ships.zipWithNext().all{it.first.faces.size<it.second.faces.size})
+    }
     @Test fun sixDistinctMeshClasses(){
         val ships=VektarFleet.ships
         assertEquals(6,ships.size)

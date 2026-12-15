@@ -221,48 +221,105 @@ object VektarFleet {
         return Ship(s.name,s.length,m.faces.toList(),radius)
     }
 
+    /** Separate capital ship structures. The approved perspective sheet is
+     * the visual reference; underside details and dimensions are interpreted. */
     private fun build(index:Int,s:Spec):Ship{
         if(index<3)return buildLight(index,s)
-        val m=Mesh();val w=s.width;val d=s.depth;val length=if(index==2)5.4f else 4.6f+index*.18f
-        val tail=-length/2;val nose=length/2
-        m.loft(0f,0f,floatArrayOf(tail,tail+.42f,-.50f,.72f,nose-.28f,nose),
-            floatArrayOf(w*.62f,w,w*.94f,w*.66f,.18f,.035f),floatArrayOf(d*.64f,d,d,d*.72f,.10f,.035f),Surface.PLATE,Surface.HULL,Surface.DARK)
-        for(sign in listOf(-1,1)){
-            m.wing(sign,d*.31f,s.wing,-.54f,tail+.16f,d*.28f)
-            // Long red armor strip and dark side-mounted machinery.
-            m.loft(sign*w*.29f,d*.09f,floatArrayOf(tail+.12f,-.6f,.58f,nose-.52f),
-                floatArrayOf(w*.18f,w*.22f,w*.13f,.035f),floatArrayOf(d*.55f,d*.46f,d*.27f,.035f),Surface.RED,Surface.DARK,Surface.HULL)
-            for(j in 0..index+1){
-                val z=tail+.64f+j*(length*.47f/(index+2))
-                val taper=if(z>-.5f).78f else 1f
-                m.box(sign*w*.33f*taper,d*.48f,z,w*.09f,.055f,.16f,Surface.LIGHT)
+        val m=Mesh()
+        when(index){
+            3->{
+                // Corvette: compact thick arrow, split shoulder armor, low aft bridge.
+                m.loft(0f,0f,floatArrayOf(-2.60f,-2.15f,-1.35f,-.40f,.75f,2.12f,3.04f),
+                    floatArrayOf(1.55f,2.36f,2.54f,2.04f,1.25f,.48f,.035f),
+                    floatArrayOf(.70f,.91f,.88f,.75f,.51f,.22f,.035f),Surface.PLATE,Surface.HULL,Surface.DARK)
+                for(side in listOf(-1,1)){
+                    m.plate(side,.29f,.32f,Surface.PLATE,.13f,2.60f,.94f,.68f,1.56f,-1.13f,1.30f,-2.12f,.64f,-1.78f)
+                    m.plate(side,.31f,.055f,Surface.RED,.29f,1.95f,.78f,.54f,1.33f,-.94f,1.13f,-1.52f,.61f,-1.05f)
+                    m.loft(side*.95f,.06f,floatArrayOf(-2.72f,-2.28f,-1.30f,-.44f,.52f),
+                        floatArrayOf(.46f,.69f,.76f,.53f,.08f),floatArrayOf(.55f,.75f,.72f,.52f,.12f),Surface.HULL,Surface.DARK,Surface.DARK)
+                    m.engine(side*.95f,.06f,-2.70f,.25f)
+                    m.strip(side*1.35f,-1.12f,side*.82f,.39f,.32f,.045f)
+                    m.turret(side*.68f,.49f,-.45f,.44f)
+                    for(j in 0..2)m.box(side*1.10f,.45f,-1.62f+j*.23f,.12f,.055f,.12f,Surface.LIGHT)
+                }
+                m.loft(0f,.32f,floatArrayOf(-2.12f,-1.05f,.05f,1.22f,2.84f),
+                    floatArrayOf(.68f,1.03f,.91f,.46f,.04f),floatArrayOf(.29f,.45f,.35f,.17f,.03f),Surface.RED,Surface.DARK,Surface.HULL)
+                m.loft(0f,.69f,floatArrayOf(-1.86f,-1.51f,-.79f,-.46f),
+                    floatArrayOf(.62f,.96f,.78f,.26f),floatArrayOf(.36f,.48f,.43f,.16f),Surface.HULL,Surface.PLATE,Surface.DARK)
+                m.box(0f,.89f,-.98f,.62f,.13f,.31f,Surface.GLASS)
+                m.turret(0f,.52f,.29f,.48f)
+                m.engine(0f,-.14f,-2.53f,.24f)
+                m.emblem(.47f,1.37f,.18f)
+            }
+            4->{
+                // Frigate: broad stepped armor belt and two long weapon sponsons.
+                m.loft(0f,0f,floatArrayOf(-3.02f,-2.65f,-1.62f,-.62f,.82f,2.48f,3.62f),
+                    floatArrayOf(1.94f,2.94f,3.22f,2.80f,1.93f,.67f,.035f),
+                    floatArrayOf(.85f,1.12f,1.16f,1.03f,.71f,.29f,.04f),Surface.PLATE,Surface.HULL,Surface.DARK)
+                for(side in listOf(-1,1)){
+                    m.plate(side,.36f,.44f,Surface.HULL,.12f,3.21f,1.08f,1.05f,1.88f,-.91f,1.66f,-2.36f,.86f,-2.60f)
+                    m.plate(side,.385f,.09f,Surface.RED,.27f,2.53f,.91f,.77f,1.61f,-.92f,1.42f,-1.86f,.77f,-1.52f)
+                    m.plate(side,.50f,.14f,Surface.PLATE,.57f,.69f,1.17f,-.44f,1.52f,-1.75f,.82f,-1.99f,.51f,-.83f)
+                    m.loft(side*1.16f,.08f,floatArrayOf(-3.15f,-2.72f,-1.67f,-.71f,.52f),
+                        floatArrayOf(.55f,.82f,.86f,.61f,.10f),floatArrayOf(.68f,.90f,.86f,.66f,.15f),Surface.RED,Surface.DARK,Surface.HULL)
+                    m.engine(side*1.16f,.08f,-3.14f,.28f)
+                    m.engine(side*.48f,-.14f,-2.98f,.25f)
+                    m.strip(side*1.57f,-1.30f,side*.95f,.34f,.405f,.05f)
+                    for(j in 0..3){
+                        m.box(side*1.40f,.45f,-2.04f+j*.29f,.22f,.15f,.20f,Surface.DARK)
+                        m.box(side*1.40f,.535f,-2.04f+j*.29f,.13f,.025f,.11f,Surface.LIGHT)
+                    }
+                    m.turret(side*.88f,.59f,-.31f,.50f)
+                    m.turret(side*1.03f,.61f,-1.48f,.46f)
+                }
+                m.loft(0f,.44f,floatArrayOf(-2.65f,-1.38f,-.22f,1.24f,3.32f),
+                    floatArrayOf(.75f,1.30f,1.16f,.60f,.035f),floatArrayOf(.34f,.51f,.42f,.23f,.035f),Surface.RED,Surface.DARK,Surface.HULL)
+                m.loft(0f,.86f,floatArrayOf(-2.46f,-1.97f,-.86f,-.53f),
+                    floatArrayOf(.85f,1.32f,1.08f,.36f),floatArrayOf(.47f,.62f,.54f,.17f),Surface.HULL,Surface.PLATE,Surface.DARK)
+                m.loft(0f,1.20f,floatArrayOf(-2.16f,-1.82f,-1.12f,-.88f),
+                    floatArrayOf(.55f,.88f,.72f,.19f),floatArrayOf(.22f,.37f,.28f,.08f),Surface.GLASS,Surface.HULL,Surface.DARK)
+                m.box(0f,1.45f,-1.72f,.14f,.28f,.18f,Surface.PLATE)
+                m.turret(0f,.68f,.51f,.57f)
+                m.emblem(.65f,1.25f,.23f)
+            }
+            else->{
+                // Battleship: long multi-deck wedge, heavy shoulder terraces,
+                // forward gun deck, tall aft command tower and six drives.
+                m.loft(0f,0f,floatArrayOf(-3.78f,-3.36f,-2.37f,-1.18f,.45f,2.18f,3.55f,4.52f),
+                    floatArrayOf(2.56f,3.56f,3.98f,3.72f,2.89f,1.68f,.66f,.045f),
+                    floatArrayOf(1.14f,1.42f,1.48f,1.35f,1.04f,.67f,.29f,.045f),Surface.PLATE,Surface.HULL,Surface.DARK)
+                for(side in listOf(-1,1)){
+                    m.plate(side,.40f,.48f,Surface.HULL,.12f,4.14f,1.39f,1.35f,2.34f,-1.45f,2.11f,-3.10f,1.06f,-3.36f)
+                    m.plate(side,.43f,.08f,Surface.RED,.29f,3.58f,1.22f,1.06f,2.09f,-1.44f,1.86f,-2.69f,1.09f,-2.30f)
+                    m.plate(side,.65f,.24f,Surface.PLATE,.49f,2.04f,1.22f,.28f,1.87f,-1.57f,1.62f,-2.52f,.85f,-2.22f)
+                    m.plate(side,.82f,.22f,Surface.HULL,.51f,.67f,1.18f,-.48f,1.51f,-2.04f,.85f,-2.50f,.48f,-1.44f)
+                    m.loft(side*1.58f,.02f,floatArrayOf(-3.88f,-3.43f,-2.38f,-1.21f,.28f),
+                        floatArrayOf(.66f,.95f,1.04f,.79f,.12f),floatArrayOf(.78f,1.02f,1.14f,.82f,.18f),Surface.RED,Surface.DARK,Surface.HULL)
+                    m.engine(side*1.58f,.02f,-3.84f,.33f)
+                    m.engine(side*.91f,-.10f,-3.76f,.30f)
+                    m.engine(side*.32f,-.14f,-3.68f,.26f)
+                    m.strip(side*1.95f,-1.74f,side*1.20f,.52f,.455f,.062f)
+                    m.strip(side*1.08f,-.67f,side*.69f,.50f,.845f,.035f)
+                    for(j in 0..5){
+                        m.box(side*1.77f,.52f,-2.89f+j*.30f,.28f,.21f,.23f,Surface.DARK)
+                        m.box(side*1.77f,.637f,-2.89f+j*.30f,.16f,.025f,.15f,Surface.LIGHT)
+                    }
+                    for(j in 0..2)m.turret(side*(.81f+j*.13f),.90f,-.05f-j*.80f,.59f-j*.03f)
+                }
+                m.loft(0f,.52f,floatArrayOf(-3.32f,-2.32f,-.85f,.85f,2.53f,4.23f),
+                    floatArrayOf(.95f,1.66f,1.52f,1.17f,.54f,.035f),floatArrayOf(.51f,.72f,.65f,.43f,.21f,.035f),Surface.RED,Surface.DARK,Surface.HULL)
+                m.loft(0f,1.02f,floatArrayOf(-3.22f,-2.68f,-1.32f,-.95f),
+                    floatArrayOf(1.15f,1.80f,1.45f,.42f),floatArrayOf(.62f,.76f,.65f,.24f),Surface.HULL,Surface.PLATE,Surface.DARK)
+                m.loft(0f,1.48f,floatArrayOf(-2.93f,-2.51f,-1.62f,-1.27f),
+                    floatArrayOf(.77f,1.26f,.98f,.24f),floatArrayOf(.37f,.55f,.45f,.12f),Surface.HULL,Surface.DARK,Surface.HULL)
+                m.loft(0f,1.83f,floatArrayOf(-2.67f,-2.38f,-1.84f,-1.55f),
+                    floatArrayOf(.43f,.79f,.67f,.17f),floatArrayOf(.21f,.31f,.24f,.07f),Surface.GLASS,Surface.PLATE,Surface.DARK)
+                m.box(0f,2.15f,-2.33f,.13f,.41f,.14f,Surface.PLATE)
+                m.box(0f,2.30f,-2.33f,.40f,.065f,.09f,Surface.RED)
+                m.turret(0f,.86f,.94f,.69f)
+                m.emblem(.75f,2.01f,.24f)
             }
         }
-        // Central faceted armor spine and dark canopy.
-        m.loft(0f,d*.42f,floatArrayOf(tail+.28f,-.45f,.80f,nose-.25f),
-            floatArrayOf(w*.38f,w*.40f,w*.24f,.055f),floatArrayOf(d*.40f,d*.55f,d*.25f,.05f),Surface.RED,Surface.DARK,Surface.HULL)
-        m.loft(0f,d*.76f,floatArrayOf(-.28f,.08f,.74f,1.10f),
-            floatArrayOf(w*.20f,w*.25f,w*.16f,.06f),floatArrayOf(d*.28f,d*.42f,d*.25f,.05f),Surface.GLASS,Surface.HULL,Surface.DARK)
-        for(deck in 0 until s.decks){
-            val y=d*.78f+deck*.18f;val z=tail+.78f-deck*.11f
-            m.box(0f,y,z,w*(.38f-deck*.065f),.22f,1.00f-deck*.19f,Surface.HULL)
-            m.box(0f,y+.15f,z+.14f,w*(.23f-deck*.035f),.08f,.40f,Surface.GLASS)
-            if(index>=4)m.box(w*.09f,y+.30f,z,.045f,.32f,.045f,Surface.PLATE)
-        }
-        for(j in 0 until s.engines){
-            val x=if(s.engines==1)0f else (j-(s.engines-1)/2f)*(w*.64f/(s.engines-1))
-            m.engine(x,-d*.05f,tail-.10f, min(.25f,w*.25f/s.engines))
-        }
-        for(j in 0 until s.turrets){
-            val pair=j/2;val side=if(j%2==0)-1 else 1
-            val x=if(j==s.turrets-1&&s.turrets%2==1)0f else side*w*.26f
-            val z= -.22f-pair*.47f
-            m.turret(x,d*.53f,z,.24f+index*.045f)
-        }
-        if(index<=2){
-            for(sign in listOf(-1,1))m.box(sign*w*.24f,.02f,.82f,.07f,.07f,.54f,Surface.DARK)
-        }
-        m.emblem(d*.63f,1.23f,w*.10f)
         val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
         return Ship(s.name,s.length,m.faces.toList(),radius)
     }
