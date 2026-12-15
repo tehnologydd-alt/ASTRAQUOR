@@ -11,6 +11,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var wallet:TextView
     private lateinit var flight:TextView
     private lateinit var combo:TextView
+    private lateinit var modeLabel:TextView
+    private lateinit var battleControls:LinearLayout
     private lateinit var actions:LinearLayout
     private lateinit var slots:LinearLayout
     private val slotLabels=mutableListOf<TextView>()
@@ -58,7 +60,11 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         mid.addView(navScroll,LinearLayout.LayoutParams(t.dp(100),-1))
         val center=t.column().apply{gravity=Gravity.CENTER_HORIZONTAL}
         wallet=t.text("",11f,t.gold,true).apply{background=t.panel();gravity=Gravity.CENTER}
-        center.addView(wallet,LinearLayout.LayoutParams(-2,-2))
+        val centerHeader=t.row().apply{gravity=Gravity.CENTER}
+        modeLabel=t.text("",11f,t.cyan,true).apply{background=t.panel();gravity=Gravity.CENTER}
+        centerHeader.addView(modeLabel,LinearLayout.LayoutParams(-2,-2).apply{rightMargin=t.dp(4)})
+        centerHeader.addView(wallet,LinearLayout.LayoutParams(-2,-2))
+        center.addView(centerHeader,LinearLayout.LayoutParams(-1,-2))
         compass=FlightCompass(t)
         center.addView(compass,LinearLayout.LayoutParams(-1,t.dp(if(shortScreen)34 else 42)).apply{topMargin=t.dp(3)})
         glass=TacticalGlass(t)
@@ -79,12 +85,17 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         t.addButton(info,"Карта"){open("Карта")}
         t.addButton(info,"Сканер"){s.scan();changed()}
         t.addButton(info,"Добыча"){s.mine();changed()}
-        mode=t.button("Бой"){s.battle=!s.battle;if(s.battle&&s.enemyHp==0)s.enemyHp=16500;changed()}
+        mode=t.button("Бой"){
+            s.battle=!s.battle
+            if(s.battle&&s.enemyHp==0)s.enemyHp=16500
+            if(!s.battle)s.queue.clear()
+            changed()
+        }
         info.addView(mode,LinearLayout.LayoutParams(-1,t.dp(42)))
         val infoScroll=ScrollView(t.c).apply{addView(info)}
         mid.addView(infoScroll,LinearLayout.LayoutParams(t.dp(126),-1))
         root.addView(mid,LinearLayout.LayoutParams(-1,0,1f))
-        val bottom=t.column().apply { background=t.panel() }
+        val bottom=t.column().apply { background=t.panel();setPadding(t.dp(3),t.dp(2),t.dp(3),t.dp(2)) }
         combo=t.text("",12f,t.gold,true); bottom.addView(combo)
         slots=t.row()
         repeat(3){i->
@@ -95,7 +106,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             slotLabels.add(label)
             slots.addView(label,LinearLayout.LayoutParams(0,t.dp(36),1f).apply{setMargins(t.dp(2),0,t.dp(2),0)})
         }
-        bottom.addView(slots)
+        battleControls=t.row()
+        battleControls.addView(slots,LinearLayout.LayoutParams(0,-2,3f))
+        bottom.addView(battleControls)
         actions=t.column(); bottom.addView(actions)
         root.addView(bottom)
         refresh()
@@ -105,6 +118,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         actions.removeAllViews()
         abilityButtons.clear()
         cardLabels.clear()
+        while(battleControls.childCount>1)battleControls.removeViewAt(1)
         if(s.battle){
             val row=t.row()
             val shortNames=listOf("Лазер","Ракеты","Щит","Ремонт","ЭМИ","Уклонение","Орб. удар")
@@ -123,12 +137,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 abilityButtons.add(card);cardLabels.add(title)
             }
             actions.addView(row)
-            val commands=t.row()
-            launch=t.goldButton("СЫГРАТЬ КОМБО"){s.executeCombo();changed()}
+            launch=t.goldButton("КОМБО"){s.executeCombo();changed()}.apply{contentDescription="Сыграть комбо"}
             clear=t.button("Сброс"){s.queue.clear();changed()}
-            commands.addView(launch,LinearLayout.LayoutParams(0,t.dp(40),2f).apply{setMargins(t.dp(2),0,t.dp(2),0)})
-            commands.addView(clear,LinearLayout.LayoutParams(0,t.dp(40),1f))
-            actions.addView(commands)
+            battleControls.addView(launch,LinearLayout.LayoutParams(0,t.dp(44),1.15f).apply{setMargins(t.dp(3),0,t.dp(3),0)})
+            battleControls.addView(clear,LinearLayout.LayoutParams(0,t.dp(44),.75f))
         }else{
             val row=t.row()
             t.addButton(row,"◀"){s.heading=(s.heading+355)%360;changed()}
@@ -156,9 +168,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         targetBar.visibility=targetLabel.visibility
         targetBar.progress=s.enemyHp
         camera.text=if(s.external)"Кабина" else "Внешний вид"
+        camera.isEnabled=!s.battle
+        modeLabel.text=if(s.battle)"БОЕВОЙ РЕЖИМ" else if(s.external)"ВНЕШНИЙ ВИД" else "КАБИНА"
+        modeLabel.setTextColor(if(s.battle)0xfff97b85.toInt() else t.cyan)
         mode.text=if(s.battle)"Полёт" else "Бой"
         combo.text=if(s.battle) "КОМБО "+s.queue.size+"/3   •   Нажмите слот, чтобы убрать действие" else "НАВИГАЦИЯ  /  "+if(s.external)"Внешняя камера" else "Кабина пилота"
-        slots.visibility=if(s.battle)View.VISIBLE else View.GONE
+        battleControls.visibility=if(s.battle)View.VISIBLE else View.GONE
         slotLabels.forEachIndexed{i,label->
             val ability=s.queue.getOrNull(i)
             label.text=(i+1).toString()+"  "+(ability?.let{Catalog.abilities[it]}?:"—")
@@ -170,8 +185,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(s.battle){
             abilityButtons.forEachIndexed{i,b->
                 b.isEnabled=i!=6&&s.queue.size<3
-                b.alpha=if(b.isEnabled)1f else .48f
                 val chosen=s.queue.contains(i)
+                b.alpha=if(b.isEnabled||chosen)1f else .48f
                 b.background=if(chosen)t.panel(0xff174052.toInt(),t.gold) else t.panel(0xff0a2639.toInt(),t.cyan)
                 cardLabels[i].setTextColor(if(chosen)t.gold else t.white)
             }

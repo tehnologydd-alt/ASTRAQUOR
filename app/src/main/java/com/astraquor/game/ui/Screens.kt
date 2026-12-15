@@ -104,7 +104,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         workspace.addView(navScroll,LinearLayout.LayoutParams(t.dp(112),-1))
         trackScroll("navigation",navScroll)
         val body=t.column().apply{setPadding(t.dp(8),t.dp(2),t.dp(2),t.dp(6))}
-        if(page=="Модули"||page=="Улучшения"||page=="Магазин"){
+        if(page=="Модули"||page=="Улучшения"||page=="Магазин"||page=="Карта"){
             workspace.addView(body,LinearLayout.LayoutParams(0,-1,1f))
         }else{
             val scroll=ScrollView(t.c).apply{isFillViewport=true;addView(body)}
@@ -441,10 +441,36 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
             }
             "Карта"->{
-                section(body,"Навигационная сеть", "Выбранный сектор: "+s.sector+" • Схема интерфейса")
-                body.addView(SectorMap(t,s.sector){n->if(n!=s.sector){s.sector=n;s.log("Полёт: выбран "+n);update(page)}}.build(),LinearLayout.LayoutParams(-1,t.dp(192)))
-                body.addView(t.text("● Активный сектор     ○ Доступный сектор",12f,t.muted))
-                body.addView(t.text("Выбор сектора пока меняет локальное состояние. Реальные перелёты будут подключены на этапе игровой механики.",12f,t.muted))
+                section(body,"НАВИГАЦИОННАЯ СЕТЬ","Карта секторов · тестовая схема")
+                val split=t.row().apply{gravity=android.view.Gravity.TOP}
+                val mapPanel=detailPanel()
+                var selected=s.sector
+                val details=detailPanel()
+                val current=t.text("",12f,t.muted,true)
+                val destination=t.text("",18f,t.cyan,true)
+                val status=t.text("",13f,t.muted)
+                val confirm=t.goldButton("Выбрать сектор"){}
+                details.addView(t.text("НАВИГАЦИЯ",11f,t.gold,true))
+                details.addView(current);details.addView(destination);details.addView(status)
+                details.addView(t.text("Реальные перелёты будут подключены после интерфейса.",12f,t.muted))
+                details.addView(confirm,LinearLayout.LayoutParams(-1,t.dp(44)))
+                fun refreshSelection(){
+                    current.text="Текущий: "+s.sector
+                    destination.text=selected
+                    status.text=if(selected==s.sector)"● Текущий сектор" else "○ Выбран для перехода"
+                    confirm.isEnabled=selected!=s.sector
+                }
+                val map=SectorMap(t,selected){n->selected=n;refreshSelection()}
+                mapPanel.addView(map.build(),LinearLayout.LayoutParams(-1,0,1f))
+                mapPanel.addView(t.text("● Выбранный сектор   ○ Доступный сектор",11f,t.muted))
+                split.addView(mapPanel,LinearLayout.LayoutParams(0,-1,3f).apply{rightMargin=t.dp(6)})
+                val detailScroll=ScrollView(t.c).apply{isFillViewport=true;addView(details,FrameLayout.LayoutParams(-1,-2))}
+                split.addView(detailScroll,LinearLayout.LayoutParams(0,-1,2f))
+                body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
+                confirm.setOnClickListener{
+                    if(selected!=s.sector){s.sector=selected;s.log("Полёт: выбран "+selected);changed();refreshSelection()}
+                }
+                refreshSelection()
             }
             "Настройки"->{
                 fun toggle(name:String,value:Boolean,action:(Boolean)->Unit){body.addView(Switch(t.c).apply{text=name;setTextColor(t.white);isChecked=value;setOnCheckedChangeListener{_,b->action(b);changed()}})}

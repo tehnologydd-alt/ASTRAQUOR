@@ -7,7 +7,7 @@ import android.widget.FrameLayout
 import com.astraquor.game.model.Catalog
 
 /** Schematic sector selector, not a simulated star system. */
-class SectorMap(private val t:Theme,private val selected:String,private val select:(String)->Unit){
+class SectorMap(private val t:Theme,private var selected:String,private val select:(String)->Unit){
     private val points=listOf(.20f to .50f,.40f to .24f,.48f to .75f,.69f to .43f,.84f to .70f)
     private val links=listOf(0 to 1,0 to 2,1 to 3,2 to 3,3 to 4)
     fun build():View{
@@ -24,14 +24,22 @@ class SectorMap(private val t:Theme,private val selected:String,private val sele
             }
         }
         root.addView(grid,FrameLayout.LayoutParams(-1,-1))
-        val buttons=Catalog.sectors.map{n->
-            val active=n==selected
-            t.button((if(active)"● " else "○ ")+n){select(n)}.apply{
-                contentDescription=n+if(active)", выбран" else ", доступен"
-                if(active){setTextColor(t.cyan);background=t.panel(0xff174052.toInt(),t.cyan)}
-                root.addView(this,FrameLayout.LayoutParams(t.dp(90),t.dp(44)))
+        val buttons=mutableListOf<android.widget.Button>()
+        fun highlight(){
+            buttons.forEachIndexed{i,button->
+                val n=Catalog.sectors[i];val active=n==selected
+                button.text=(if(active)"● " else "○ ")+n
+                button.setTextColor(if(active)t.cyan else t.white)
+                button.background=if(active)t.panel(0xff174052.toInt(),t.cyan) else t.panel(0xdd0a2436.toInt(),0xff4398b2.toInt())
+                button.contentDescription=n+if(active)", выбран" else ", доступен"
             }
         }
+        Catalog.sectors.forEach{n->
+            val button=t.button(n){selected=n;highlight();select(n)}
+            buttons.add(button)
+            root.addView(button,FrameLayout.LayoutParams(t.dp(76),t.dp(40)))
+        }
+        highlight()
         root.addOnLayoutChangeListener{_,left,top,right,bottom,_,_,_,_->
             val w=right-left;val h=bottom-top
             buttons.forEachIndexed{i,b->
