@@ -145,9 +145,14 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 section(body,"ЛИЧНЫЙ КОРАБЛЬ",f.name+" / "+f.geometry)
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
                 val preview=detailPanel()
-                preview.addView(t.text("ФЛАГМАН  /  "+f.classes[s.shipClass].uppercase(),13f,f.color,true))
-                preview.addView(t.image(if(s.faction==0)"ship" else "fleet"+s.faction),LinearLayout.LayoutParams(-1,t.dp(184)))
-                preview.addView(t.text("Временный арт · 3D-модель будет подключена отдельно",11f,t.muted))
+                preview.addView(t.text(f.symbol+"  /  "+f.classes[s.shipClass].uppercase(),13f,f.color,true))
+                if(s.faction==0){
+                    preview.addView(ShipPreview(t,s.shipClass),LinearLayout.LayoutParams(-1,t.dp(184)))
+                    preview.addView(t.text("3D · вращайте касанием · "+com.astraquor.game.render.VektarFleet.ships[s.shipClass].lengthMeters+" м (концепт)",11f,t.muted))
+                }else{
+                    preview.addView(t.image("fleet"+s.faction),LinearLayout.LayoutParams(-1,t.dp(184)))
+                    preview.addView(t.text("Временный арт · 3D-модель будет подключена отдельно",11f,t.muted))
+                }
                 split.addView(preview,LinearLayout.LayoutParams(0,-2,3f).apply{rightMargin=t.dp(6)})
                 val systems=detailPanel()
                 systems.addView(t.text(f.classes[s.shipClass],18f,f.color,true))
@@ -203,7 +208,10 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         val f=Catalog.factions[racePreview]
                         val split=t.row().apply{gravity=android.view.Gravity.TOP}
                         val fleet=detailPanel()
-                        fleet.addView(t.image("fleet"+racePreview),LinearLayout.LayoutParams(-1,t.dp(160)))
+                        if(racePreview==0){
+                            fleet.addView(ShipPreview(t,shipPreview),LinearLayout.LayoutParams(-1,t.dp(160)))
+                            fleet.addView(t.text("Вращайте модель касанием",11f,t.muted))
+                        }else fleet.addView(t.image("fleet"+racePreview),LinearLayout.LayoutParams(-1,t.dp(160)))
                         f.classes.chunked(3).forEachIndexed{group,items->
                             val row=t.row()
                             items.forEachIndexed{index,n->
@@ -217,7 +225,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         detail.addView(t.text(f.classes[shipPreview],20f,f.color,true))
                         detail.addView(t.text(f.geometry,13f,t.white))
                         detail.addView(t.text("Класс "+(shipPreview+1)+" из "+f.classes.size,12f,t.muted))
-                        detail.addView(t.text("Концепт флота · 3D-модели и баланс позже.",12f,t.muted))
+                        detail.addView(t.text(if(racePreview==0)"3D · "+com.astraquor.game.render.VektarFleet.ships[shipPreview].lengthMeters+" м (концепт) · баланс позже" else "Концепт флота · 3D-модели и баланс позже.",12f,t.muted))
                         val active=racePreview==s.faction&&shipPreview==s.shipClass
                         detail.addView(t.goldButton(if(active)"В ангар" else "Выбрать корабль"){
                             if(!active){s.faction=racePreview;s.shipClass=shipPreview;changed()}

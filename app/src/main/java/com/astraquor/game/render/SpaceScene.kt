@@ -2,30 +2,85 @@ package com.astraquor.game.render
 
 import com.badlogic.gdx.ApplicationAdapter
 import com.badlogic.gdx.Gdx
-import com.badlogic.gdx.graphics.GL20
-import com.badlogic.gdx.graphics.Texture
+import com.badlogic.gdx.graphics.*
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
+import com.badlogic.gdx.graphics.g3d.*
+import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute
+import com.badlogic.gdx.graphics.g3d.environment.DirectionalLight
+import com.badlogic.gdx.graphics.glutils.ShapeRenderer
 import com.badlogic.gdx.math.Matrix4
 import kotlin.math.max
 
-// Reference-art stage for interface validation. Real 3D scene follows UI approval.
-class SpaceScene : ApplicationAdapter() {
-    @Volatile var mode = 0
-    private lateinit var batch: SpriteBatch
-    private lateinit var textures: List<Texture>
-    override fun create() {
+class SpaceScene:ApplicationAdapter(){
+    @Volatile var mode=0
+    @Volatile var faction=0
+    @Volatile var shipClass=0
+    @Volatile var heading=0
+    private lateinit var batch:SpriteBatch
+    private lateinit var textures:List<Texture>
+    private lateinit var modelBatch:ModelBatch
+    private lateinit var camera:PerspectiveCamera
+    private lateinit var environment:Environment
+    private lateinit var stars:ShapeRenderer
+    private val starData=FloatArray(300).also{a->val r=kotlin.random.Random(41);for(i in a.indices)a[i]=r.nextFloat()}
+    private val models=mutableMapOf<Int,Model>()
+    private var current:ModelInstance?=null
+    private var currentIndex=-1
+    private var angle=0f
+    override fun create(){
         batch=SpriteBatch()
-        textures=listOf("flight","ship","battle").map { Texture(Gdx.files.internal("art/"+it+".jpg")).apply { setFilter(Texture.TextureFilter.Linear,Texture.TextureFilter.Linear) } }
+        textures=listOf("flight","ship","battle").map{Texture(Gdx.files.internal("art/"+it+".jpg")).apply{setFilter(Texture.TextureFilter.Linear,Texture.TextureFilter.Linear)}}
+        modelBatch=ModelBatch()
+        camera=PerspectiveCamera(46f,Gdx.graphics.width.toFloat(),Gdx.graphics.height.toFloat()).apply{near=.1f;far=80f}
+        environment=Environment().apply{
+            set(ColorAttribute(ColorAttribute.AmbientLight,.46f,.46f,.50f,1f))
+            add(DirectionalLight().set(.95f,.95f,1f,-.5f,-1f,-.6f))
+            add(DirectionalLight().set(.42f,.18f,.20f,.8f,.1f,.65f))
+        }
+        stars=ShapeRenderer()
     }
-    override fun render() {
-        val w=Gdx.graphics.width.toFloat(); val h=Gdx.graphics.height.toFloat()
-        Gdx.gl.glClearColor(0.02f,0.05f,0.09f,1f)
+    private fun renderVektar(w:Float,h:Float){
+        Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
+        stars.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
+        stars.begin(ShapeRenderer.ShapeType.Filled)
+        for(i in 0 until 100){
+            val intensity=.25f+starData[i*3+2]*.58f
+            stars.setColor(intensity,intensity,intensity*.95f+.04f,1f)
+            stars.circle(starData[i*3]*w,starData[i*3+1]*h,if(i%12==0)1.7f else .75f,6)
+        }
+        stars.end()
+        val index=shipClass.coerceIn(0,VektarFleet.ships.lastIndex)
+        if(currentIndex!=index){
+            val model=models.getOrPut(index){VektarModel.create(VektarFleet.ships[index])}
+            current=ModelInstance(model);currentIndex=index
+        }
+        val ship=VektarFleet.ships[index]
+        angle=(angle+Gdx.graphics.deltaTime.coerceAtMost(.05f)*5f)%360f
+        camera.viewportWidth=w;camera.viewportHeight=h
+        val distance=ship.radius*2.7f
+        camera.position.set(distance*.62f,distance*.42f,distance*.76f)
+        camera.lookAt(0f,0f,0f);camera.up.set(0f,1f,0f);camera.update()
+        current?.transform?.idt()?.rotate(0f,1f,0f,angle+heading)
+        Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
+        modelBatch.begin(camera)
+        current?.let{modelBatch.render(it,environment)}
+        modelBatch.end()
+    }
+    override fun render(){
+        val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
+        if(w<=0||h<=0)return
+        Gdx.gl.glClearColor(.015f,.025f,.055f,1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
+        if(mode==1&&faction==0){renderVektar(w,h);return}
+        Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
         val t=textures[mode.coerceIn(0,2)]
         val scale=max(w/t.width,h/t.height)
-        val tw=t.width*scale; val th=t.height*scale
+        val tw=t.width*scale;val th=t.height*scale
         batch.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
-        batch.begin(); batch.draw(t,(w-tw)/2,(h-th)/2,tw,th); batch.end()
+        batch.begin();batch.draw(t,(w-tw)/2,(h-th)/2,tw,th);batch.end()
     }
-    override fun dispose() { textures.forEach { it.dispose() }; batch.dispose() }
+    override fun dispose(){
+        models.values.forEach{it.dispose()};models.clear()
+        textures.forEach{it.dispose()};batch.dispose();modelBatch.dispose();stars.dispose()
+    }
 }

@@ -61,7 +61,7 @@ class MainActivity:AndroidApplication(){
         overlay.getChildAt(0).visibility=View.VISIBLE
         activePage=null
     }
-    private fun changed(){scene.mode=if(state.battle)2 else if(state.external)1 else 0;hud.refresh();store.save(state)}
+    private fun changed(){scene.faction=state.faction;scene.shipClass=state.shipClass;scene.heading=state.heading;scene.mode=if(state.battle)2 else if(state.external)1 else 0;hud.refresh();store.save(state)}
     @Deprecated("Legacy Android back navigation")
     override fun onBackPressed(){if(activePage!=null)backPage() else openPage("Главное меню")}
     override fun onPause(){if(::store.isInitialized)store.save(state);super.onPause()}
