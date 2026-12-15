@@ -30,6 +30,7 @@ class SpaceScene:ApplicationAdapter(){
     private var glowPass:VektarGlow?=null
     private var surfaceFailed=false
     private var metalTexture:Texture?=null
+    private var siranArtTexture:Texture?=null
     private val exhaustModels=mutableMapOf<Int,Model>()
     private var exhausts=emptyList<ModelInstance>()
     private lateinit var camera:PerspectiveCamera
@@ -98,7 +99,8 @@ class SpaceScene:ApplicationAdapter(){
         val key=race*6+index
         if(currentIndex!=key){
             val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
-            val model=models.getOrPut(key){VektarModel.create(ships[index],metal)}
+            val art=if(race==1)siranArtTexture?:VektarModel.createSiranTexture().also{siranArtTexture=it} else null
+            val model=models.getOrPut(key){VektarModel.create(ships[index],metal,art)}
             current=ModelInstance(model);currentIndex=key
             exhausts=emptyList()
         }
@@ -216,6 +218,7 @@ class SpaceScene:ApplicationAdapter(){
     override fun dispose(){
         models.values.forEach{it.dispose()};models.clear()
         metalTexture?.dispose();metalTexture=null
+        siranArtTexture?.dispose();siranArtTexture=null
         exhausts=emptyList();exhaustModels.values.forEach{it.dispose()};exhaustModels.clear()
         textures.forEach{it.dispose()};batch.dispose();modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();stars.dispose()
     }

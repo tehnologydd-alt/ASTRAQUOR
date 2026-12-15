@@ -21,7 +21,7 @@ class ShipDepthBuffer(val width:Int,val height:Int){
             for(i in 1..5){val y=height*i/6;for(x in 0 until width)pixels[y*width+x]=line}
         }
     }
-    fun triangle(a:Vertex,b:Vertex,c:Vertex,rgb:Int,textured:Boolean=false){
+    fun triangle(a:Vertex,b:Vertex,c:Vertex,rgb:Int,textured:Boolean=false,siranArt:Boolean=false,artLight:Float=1f,artTint:Float=1f){
         val abx=b.x-a.x;val aby=b.y-a.y
         val acx=c.x-a.x;val acy=c.y-a.y
         val area=abx*acy-aby*acx
@@ -46,7 +46,14 @@ class ShipDepthBuffer(val width:Int,val height:Int){
                 val i=y*width+x
                 if(z<=depth[i])continue
                 depth[i]=z
-                if(textured){
+                if(siranArt){
+                    val tile=SiranArmor.sample(wa*a.u+wb*b.u+wc*c.u,wa*a.v+wb*b.v+wc*c.v)
+                    val factor=artLight*artTint
+                    val rr=(tile ushr 16)and 255;val gg=(tile ushr 8)and 255;val bb=tile and 255
+                    val lamp=if(rr>150&&rr-bb>45) .18f else 0f
+                    fun lit(n:Int)=(n*(factor+lamp)).toInt().coerceIn(0,255)
+                    pixels[i]=(0xff shl 24) or (lit(rr) shl 16) or (lit(gg) shl 8) or lit(bb)
+                }else if(textured){
                     val u=floor((wa*a.u+wb*b.u+wc*c.u)*VektarMetal.SIZE).toInt() and (VektarMetal.SIZE-1)
                     val v=floor((wa*a.v+wb*b.v+wc*c.v)*VektarMetal.SIZE).toInt() and (VektarMetal.SIZE-1)
                     val n=texture[v*VektarMetal.SIZE+u]

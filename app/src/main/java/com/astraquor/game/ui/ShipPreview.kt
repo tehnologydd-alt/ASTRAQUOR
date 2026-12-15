@@ -67,7 +67,12 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0):View(t.c){
                 val q=rotate(v)
                 return ShipDepthBuffer.Vertex(w/2+q.x*scale,h/2-q.y*scale,q.z,uv.u,uv.v)
             }
-            target.triangle(vertex(f.face.a,f.uvA),vertex(f.face.b,f.uvB),vertex(f.face.c,f.uvC),color,f.textured)
+            val art=siran&&com.astraquor.game.render.SiranArmor.applies(surface)
+            val tint=sqrt(listOf(16,8,0).sumOf{shift->
+                val q=((surface.rgb ushr shift)and 255)/255.0;q*q
+            }).toFloat()/.76f
+            target.triangle(vertex(f.face.a,f.uvA),vertex(f.face.b,f.uvB),vertex(f.face.c,f.uvC),color,f.textured,art,
+                (intensity+highlight/180f+rim/140f).coerceIn(.22f,1.45f),tint.coerceIn(.60f,1.38f))
         }
     }
     override fun onDraw(canvas:Canvas){

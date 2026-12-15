@@ -5,6 +5,7 @@ import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.graphics.g3d.Renderable
 import com.badlogic.gdx.graphics.g3d.Shader
 import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute
+import com.badlogic.gdx.graphics.g3d.attributes.TextureAttribute
 import com.badlogic.gdx.graphics.g3d.utils.BaseShaderProvider
 import com.badlogic.gdx.graphics.g3d.utils.RenderContext
 import com.badlogic.gdx.graphics.glutils.ShaderProgram
@@ -14,10 +15,12 @@ import com.badlogic.gdx.math.Matrix3
  * No cubemap or baked AO is implied. All solid surfaces write depth. */
 class VektarSurfaceShader(private val program:ShaderProgram):Shader{
     private val normalMatrix=Matrix3()
+    private lateinit var renderContext:RenderContext
     override fun init(){}
     override fun canRender(instance:Renderable)=true
     override fun compareTo(other:Shader)=0
     override fun begin(camera:Camera,context:RenderContext){
+        renderContext=context
         program.bind()
         program.setUniformMatrix("u_projView",camera.combined)
         program.setUniformf("u_eye",camera.position)
@@ -28,7 +31,13 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
     }
     override fun render(renderable:Renderable){
         val material=renderable.material
-        val surface=VektarFleet.Surface.entries.firstOrNull{it.name==material.id}?:VektarFleet.Surface.HULL
+        val art=material.id.startsWith("SIRAN_ART_")
+        val surface=VektarFleet.Surface.entries.firstOrNull{it.name==material.id.removePrefix("SIRAN_ART_")}?:VektarFleet.Surface.HULL
+        program.setUniformf("u_art",if(art)1f else 0f)
+        if(art){
+            val tile=material.get(TextureAttribute.Diffuse) as TextureAttribute
+            program.setUniformi("u_armor",renderContext.textureBinder.bind(tile.textureDescription))
+        }
         val rgb=surface.rgb
         val metal=when(surface){
             VektarFleet.Surface.GLASS->.12f
@@ -99,6 +108,8 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
             uniform vec3 u_base;
             uniform vec4 u_properties;
             uniform float u_mark;
+            uniform float u_art;
+            uniform sampler2D u_armor;
             uniform mat3 u_normalMatrix;
             varying vec3 v_local;
             varying vec3 v_localNormal;
@@ -159,6 +170,24 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
                 float shade=mix(1.0,.55+.53*p+.08*grain,tex);
                 vec3 base=pow(max(u_base,vec3(.001)),vec3(2.2))*shade;
                 float m=u_properties.x,rough=u_properties.y;
+                vec3 indicator=vec3(0.0);
+                if(u_art>.5){
+                    // Use the original flat geometric normal for the authored
+                    // height tile, not the old generic panel pattern.
+                    n=normalize(v_normal);
+                    if(!gl_FrontFacing)n=-n;
+                    vec2 st=uv*.715;
+                    vec4 tile=texture2D(u_armor,st);
+                    float dx=texture2D(u_armor,st+vec2(.0039,0.0)).a-texture2D(u_armor,st-vec2(.0039,0.0)).a;
+                    float dy=texture2D(u_armor,st+vec2(0.0,.0039)).a-texture2D(u_armor,st-vec2(0.0,.0039)).a;
+                    n=normalize(n-.40*(normalize(u_normalMatrix*tu)*dx+normalize(u_normalMatrix*tv)*dy));
+                    float tint=clamp(length(u_base)/.76,.60,1.38);
+                    base=pow(clamp(tile.rgb*tint,vec3(.001),vec3(1.0)),vec3(2.2));
+                    rough=mix(.68,.27,smoothstep(.29,.78,tile.a));
+                    m=mix(.32,.88,smoothstep(.25,.70,tile.a));
+                    float gold=smoothstep(.16,.38,tile.r-tile.b)*smoothstep(.56,.80,tile.r);
+                    indicator=vec3(.65,.27,.055)*gold*.46;
+                }
                 vec3 f0=mix(vec3(.04),base,m);
                 vec3 reflection=studio(reflect(-v,n),rough);
                 vec3 fresnel=f0+(1.0-f0)*pow(1.0-max(dot(n,v),0.0),5.0);
@@ -166,6 +195,7 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
                 color+=brdf(n,v,normalize(vec3(-.48,.82,.35)),base,m,rough,vec3(3.4,3.25,3.1));
                 color+=brdf(n,v,normalize(vec3(.65,.36,-.65)),base,m,rough,vec3(1.45,1.65,2.1));
                 color+=brdf(n,v,normalize(vec3(.2,-.45,.8)),base,m,rough,vec3(.45,.55,.85));
+                color+=indicator;
                 color=color/(color+vec3(1.0));
                 gl_FragColor=vec4(pow(color,vec3(1.0/2.2)),1.0);
             }
