@@ -4,6 +4,12 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Shader
+import android.graphics.Matrix
+import android.graphics.LightingColorFilter
+import com.astraquor.game.render.VektarMetal
 import android.view.MotionEvent
 import android.view.View
 import com.astraquor.game.render.VektarFleet
@@ -16,12 +22,23 @@ class ShipPreview(t:Theme,index:Int):View(t.c){
     private val ship=VektarFleet.ships[index.coerceIn(0,5)]
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     private val path=Path()
+    private val grain=BitmapShader(metalBitmap,Shader.TileMode.REPEAT,Shader.TileMode.REPEAT)
+    private val grainMatrix=Matrix()
+    private val src=FloatArray(6)
+    private val dst=FloatArray(6)
+    companion object {
+        private val metalBitmap:Bitmap by lazy {
+            val size=VektarMetal.SIZE
+            val pixels=IntArray(size*size){i->val n=VektarMetal.intensity(i%size,i/size);Color.rgb(n,n,n)}
+            Bitmap.createBitmap(pixels,size,size,Bitmap.Config.ARGB_8888)
+        }
+    }
     private var yaw=-1.03f
     private var pitch=.72f
     private var lastX=0f
     private var lastY=0f
     private var moved=false
-    private data class Projected(val a:Vector3,val b:Vector3,val c:Vector3,val color:Int,val depth:Float)
+    private data class Projected(val a:Vector3,val b:Vector3,val c:Vector3,val color:Int,val depth:Float,val source:VektarFleet.Face)
     init{contentDescription="3D-модель: "+ship.name+". Перетаскивайте для вращения.";isClickable=true}
     private fun rotate(v:Vector3):Vector3{
         val cy=cos(yaw);val sy=sin(yaw);val cp=cos(pitch);val sp=sin(pitch)
@@ -48,7 +65,7 @@ class ShipPreview(t:Theme,index:Int):View(t.c){
                 val rgb=f.surface.rgb
                 fun channel(shift:Int)=((((rgb shr shift) and 255)*intensity+highlight).toInt()).coerceIn(0,255)
                 val color=Color.rgb(channel(16),channel(8),channel(0))
-                Projected(a,b,c,color,(a.z+b.z+c.z)/3)
+                Projected(a,b,c,color,(a.z+b.z+c.z)/3,f)
             }
         }.sortedBy{it.depth}
         paint.style=Paint.Style.FILL
@@ -57,7 +74,26 @@ class ShipPreview(t:Theme,index:Int):View(t.c){
             path.moveTo(w/2+f.a.x*scale,h/2-f.a.y*scale)
             path.lineTo(w/2+f.b.x*scale,h/2-f.b.y*scale)
             path.lineTo(w/2+f.c.x*scale,h/2-f.c.y*scale);path.close()
-            paint.color=f.color;canvas.drawPath(path,paint)
+            paint.color=f.color
+            paint.shader=null;paint.colorFilter=null
+            if(VektarMetal.applies(f.source.surface)){
+                val n=f.source.normal()
+                val size=VektarMetal.SIZE.toFloat()
+                val a=VektarMetal.uv(f.source.a,n);val b=VektarMetal.uv(f.source.b,n);val c=VektarMetal.uv(f.source.c,n)
+                src[0]=a.u*size;src[1]=a.v*size;src[2]=b.u*size;src[3]=b.v*size;src[4]=c.u*size;src[5]=c.v*size
+                dst[0]=w/2+f.a.x*scale;dst[1]=h/2-f.a.y*scale
+                dst[2]=w/2+f.b.x*scale;dst[3]=h/2-f.b.y*scale
+                dst[4]=w/2+f.c.x*scale;dst[5]=h/2-f.c.y*scale
+                val area=abs((dst[2]-dst[0])*(dst[5]-dst[1])-(dst[4]-dst[0])*(dst[3]-dst[1]))
+                if(area>12f&&grainMatrix.setPolyToPoly(src,0,dst,0,3)){
+                    grain.setLocalMatrix(grainMatrix)
+                    paint.shader=grain
+                    paint.isFilterBitmap=true
+                    paint.colorFilter=LightingColorFilter(f.color,0)
+                }
+            }
+            canvas.drawPath(path,paint)
+            paint.shader=null;paint.colorFilter=null
         }
     }
     override fun onTouchEvent(event:MotionEvent):Boolean{

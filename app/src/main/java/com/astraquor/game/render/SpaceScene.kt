@@ -21,6 +21,7 @@ class SpaceScene:ApplicationAdapter(){
     private lateinit var batch:SpriteBatch
     private lateinit var textures:List<Texture>
     private lateinit var modelBatch:ModelBatch
+    private var metalTexture:Texture?=null
     private lateinit var camera:PerspectiveCamera
     private lateinit var environment:Environment
     private lateinit var stars:ShapeRenderer
@@ -54,7 +55,8 @@ class SpaceScene:ApplicationAdapter(){
         stars.end()
         val index=shipClass.coerceIn(0,VektarFleet.ships.lastIndex)
         if(currentIndex!=index){
-            val model=models.getOrPut(index){VektarModel.create(VektarFleet.ships[index])}
+            val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
+            val model=models.getOrPut(index){VektarModel.create(VektarFleet.ships[index],metal)}
             current=ModelInstance(model);currentIndex=index
         }
         val ship=VektarFleet.ships[index]
@@ -95,6 +97,7 @@ class SpaceScene:ApplicationAdapter(){
     }
     override fun dispose(){
         models.values.forEach{it.dispose()};models.clear()
+        metalTexture?.dispose();metalTexture=null
         textures.forEach{it.dispose()};batch.dispose();modelBatch.dispose();stars.dispose()
     }
 }

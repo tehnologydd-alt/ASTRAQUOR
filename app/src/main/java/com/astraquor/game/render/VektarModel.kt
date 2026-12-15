@@ -2,6 +2,9 @@ package com.astraquor.game.render
 
 import com.badlogic.gdx.graphics.Color
 import com.badlogic.gdx.graphics.GL20
+import com.badlogic.gdx.graphics.Texture
+import com.badlogic.gdx.graphics.Pixmap
+import com.badlogic.gdx.graphics.g3d.attributes.TextureAttribute
 import com.badlogic.gdx.graphics.VertexAttributes
 import com.badlogic.gdx.graphics.g3d.Material
 import com.badlogic.gdx.graphics.g3d.Model
@@ -13,7 +16,20 @@ import com.badlogic.gdx.math.Vector3
 
 object VektarModel {
     private fun color(rgb:Int)=Color(((rgb shr 16) and 255)/255f,((rgb shr 8) and 255)/255f,(rgb and 255)/255f,1f)
-    fun create(ship:VektarFleet.Ship):Model{
+    fun createMetalTexture():Texture{
+        val pix=Pixmap(VektarMetal.SIZE,VektarMetal.SIZE,Pixmap.Format.RGBA8888)
+        try{
+            for(y in 0 until VektarMetal.SIZE)for(x in 0 until VektarMetal.SIZE){
+                val n=VektarMetal.intensity(x,y)
+                pix.drawPixel(x,y,(n shl 24) or (n shl 16) or (n shl 8) or 255)
+            }
+            return Texture(pix,true).apply{
+                setWrap(Texture.TextureWrap.Repeat,Texture.TextureWrap.Repeat)
+                setFilter(Texture.TextureFilter.MipMapLinearLinear,Texture.TextureFilter.Linear)
+            }
+        }finally{pix.dispose()}
+    }
+    fun create(ship:VektarFleet.Ship,metal:Texture):Model{
         val builder=ModelBuilder()
         builder.begin()
         for((surface,faces) in ship.faces.groupBy{it.surface}){
@@ -32,11 +48,15 @@ object VektarModel {
                 material.set(ColorAttribute.createSpecular(strength,strength,strength,1f))
                 material.set(FloatAttribute.createShininess(if(surface==VektarFleet.Surface.GLASS)64f else 28f))
             }
-            val part=builder.part(surface.name,GL20.GL_TRIANGLES,
-                (VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal).toLong(),material)
+            val textured=VektarMetal.applies(surface)
+            if(textured)material.set(TextureAttribute.createDiffuse(metal))
+            val usage=VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal or (if(textured)VertexAttributes.Usage.TextureCoordinates else 0)
+            val part=builder.part(surface.name,GL20.GL_TRIANGLES,usage.toLong(),material)
             for(face in faces){
                 val n=face.normal()
-                fun vert(v:Vector3)=MeshPartBuilder.VertexInfo().setPos(v.x,v.y,v.z).setNor(n.x,n.y,n.z)
+                fun vert(v:Vector3)=MeshPartBuilder.VertexInfo().setPos(v.x,v.y,v.z).setNor(n.x,n.y,n.z).apply{
+                    if(textured){val uv=VektarMetal.uv(v,n);setUV(uv.u,uv.v)}
+                }
                 part.triangle(vert(face.a),vert(face.b),vert(face.c))
             }
         }
