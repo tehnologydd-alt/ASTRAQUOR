@@ -21,7 +21,8 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0):View(t.c){
     private var bitmap:Bitmap?=null
     private var dirty=true
     private var yaw=-1.03f
-    private var pitch=.72f
+    private val siran=faction==1
+    private var pitch=if(siran)1.01f else .72f
     private var lastX=0f
     private var lastY=0f
     private var moved=false
@@ -40,7 +41,7 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0):View(t.c){
             val x=v.x*cy+v.z*sy;val z=-v.x*sy+v.z*cy
             return Vector3(x,v.y*cp-z*sp,v.y*sp+z*cp)
         }
-        val scale=min(w*.44f,h*.72f)/ship.radius
+        val scale=if(siran)min(w*.45f,h*.91f)/ship.radius else min(w*.44f,h*.72f)/ship.radius
         val light=Vector3(-.35f,.58f,.74f).nor()
         val half=light.cpy().add(0f,0f,1f).nor()
         for(f in prepared){
@@ -48,10 +49,11 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0):View(t.c){
             val normal=rotate(f.normal)
             // Two-sided solid armor prevents holes from inverted winding.
             if(normal.z<0f)normal.scl(-1f)
-            val intensity=if(surface.emissive)1f else .35f+.65f*normal.dot(light).coerceAtLeast(0f)
+            val intensity=if(surface.emissive)1f else if(siran) .18f+.82f*normal.dot(light).coerceAtLeast(0f) else .35f+.65f*normal.dot(light).coerceAtLeast(0f)
             val highlight=if(surface.emissive)0f else normal.dot(half).coerceAtLeast(0f).pow(24f)*
                 (when(surface){VektarFleet.Surface.EDGE->110f;VektarFleet.Surface.PLATE,VektarFleet.Surface.PLATE_ALT,VektarFleet.Surface.GLASS->65f;else->32f})
-            fun channel(shift:Int)=((((surface.rgb ushr shift)and 255)*intensity+highlight).toInt()).coerceIn(0,255)
+            val rim=if(siran&&!surface.emissive) (1f-normal.z.coerceIn(0f,1f)).pow(3f)*24f else 0f
+            fun channel(shift:Int)=((((surface.rgb ushr shift)and 255)*intensity+highlight+rim).toInt()).coerceIn(0,255)
             val color=(channel(16) shl 16) or (channel(8) shl 8) or channel(0)
             fun vertex(v:Vector3,uv:VektarMetal.UV):ShipDepthBuffer.Vertex{
                 val q=rotate(v)
