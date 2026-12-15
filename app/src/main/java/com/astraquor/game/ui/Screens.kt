@@ -154,14 +154,14 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     isFillViewport=false
                     isVerticalScrollBarEnabled=true
                     isSmoothScrollingEnabled=true
-                    addView(list,ScrollView.LayoutParams(-1,-2))
+                    addView(list,FrameLayout.LayoutParams(-1,-2))
                 }
                 split.addView(listScroll,LinearLayout.LayoutParams(0,-1,1f).apply{rightMargin=t.dp(6)})
                 val detail=detailPanel()
                 // Only the module list scrolls during ordinary browsing. The right
                 // text area may scroll independently on very short displays.
                 val info=t.column()
-                val infoScroll=ScrollView(t.c).apply{isFillViewport=false;addView(info,ScrollView.LayoutParams(-1,-2))}
+                val infoScroll=ScrollView(t.c).apply{isFillViewport=false;addView(info,FrameLayout.LayoutParams(-1,-2))}
                 detail.addView(infoScroll,LinearLayout.LayoutParams(-1,0,1f))
                 val action=t.goldButton(""){}
                 detail.addView(action,LinearLayout.LayoutParams(-1,t.dp(44)))
