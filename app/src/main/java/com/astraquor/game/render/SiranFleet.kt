@@ -17,7 +17,8 @@ object SiranFleet {
         fun v(x:Float,y:Float,z:Float)=Vector3(x,y,z)
         fun tri(a:Vector3,b:Vector3,c:Vector3,s:Surface,normal:Vector3){
             val n=b.cpy().sub(a).crs(c.cpy().sub(a))
-            if(n.len2()<.00000001f)return
+            val minAreaSquared=if(s==Surface.MARK)1e-14f else 1e-8f
+            if(n.len2()<minAreaSquared)return
             faces.add(if(n.dot(normal)>=0f)Face(a,b,c,s) else Face(a,c,b,s))
         }
         fun quad(a:Vector3,b:Vector3,c:Vector3,d:Vector3,s:Surface,normal:Vector3){
@@ -347,7 +348,7 @@ object SiranFleet {
                 m.droneShell()
                 m.band(.98f,.18f,0f,.28f,12,.012f,Surface.SIDE_DARK)
                 m.band(1.055f,.052f,.035f,.075f,12,.008f,Surface.SIRAN_LIGHT)
-                m.band(.79f,.12f,.54f,.11f,10,.018f,Surface.HULL)
+                m.band(.79f,.12f,.54f,.11f,10,.018f,Surface.HULL,1.0f)
                 m.globe(0f,.81f,0f,.38f,.18f,.38f,Surface.GLASS,10,32)
                 m.band(.35f,.055f,.89f,.04f,8,.008f,Surface.EDGE)
                 m.droneMark()
@@ -366,7 +367,7 @@ object SiranFleet {
                 m.globe(0f,.32f,-.24f,.32f,.19f,.43f,Surface.GLASS,8,24)
                 for(side in listOf(-1,1)){
                     m.spoke(PI.toFloat()+side*.91f,.48f,1.43f,-.02f,.19f,.13f,Surface.HULL)
-                    m.nose(side*1.05f,.17f,1.26f,.31f,.43f,.19f,side==1)
+                    m.nose(side*1.05f,.21f,1.26f,.31f,.43f,.19f,side==1)
                 }
                 // The emblem is on the forward tip, not above the cockpit.
                 m.rearDrives(1.87f,.23f,2,.18f,.72f)

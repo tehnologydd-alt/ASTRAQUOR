@@ -46,7 +46,8 @@ class SiranFleetTest {
         assertTrue(SiranInsignia.triangles.size>100)
         val radii=listOf(1.055f,1.87f,2.35f,2.82f,3.42f,3.94f)
         SiranFleet.ships.forEachIndexed{i,ship->
-            assertTrue(ship.faces.count{it.surface==VektarFleet.Surface.MARK}>100)
+            val expected=SiranInsignia.triangles.size*(if(i==0)4 else 1)
+            assertEquals("Complete insignia: ${ship.name}",expected,ship.faces.count{it.surface==VektarFleet.Surface.MARK})
             assertTrue(ship.nozzles.all{it.z<0f&&sqrtRadius(it.x,it.z)>radii[i]})
             // All nozzles have their own emissive core immediately forward of the anchor.
             val cores=ship.faces.filter{it.surface==VektarFleet.Surface.SIRAN_ENGINE}
