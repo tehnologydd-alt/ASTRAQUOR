@@ -26,7 +26,8 @@ object VektarMetal {
     }
     fun applies(s:VektarFleet.Surface)=when(s){
         VektarFleet.Surface.HULL,VektarFleet.Surface.PLATE,VektarFleet.Surface.PLATE_ALT,
-        VektarFleet.Surface.RED,VektarFleet.Surface.RED_ALT,VektarFleet.Surface.NOZZLE_RIM->true
+        VektarFleet.Surface.RED,VektarFleet.Surface.RED_ALT,VektarFleet.Surface.NOZZLE_RIM,
+        VektarFleet.Surface.HATCH,VektarFleet.Surface.FASTENER->true
         else->false
     }
     data class UV(val u:Float,val v:Float)

@@ -42,7 +42,8 @@ object VektarModel {
                     VektarFleet.Surface.PLATE,VektarFleet.Surface.PLATE_ALT->.66f
                     VektarFleet.Surface.GLASS->.82f
                     VektarFleet.Surface.RED,VektarFleet.Surface.RED_ALT->.39f
-                    VektarFleet.Surface.HULL->.48f
+                    VektarFleet.Surface.HULL,VektarFleet.Surface.HATCH->.48f
+                    VektarFleet.Surface.FASTENER->.72f
                     else->.19f
                 }
                 material.set(ColorAttribute.createSpecular(strength,strength,strength,1f))

@@ -11,12 +11,13 @@ object VektarFleet {
         HULL(0x39414e), DARK(0x151a24), PLATE(0x707989), RED(0x8f1725),
         LIGHT(0xff233b,true), ENGINE(0xff6a4d,true), GLASS(0x222e40), MARK(0xffffff,true),
         SEAM(0x202630), PLATE_ALT(0x5d6878), RED_ALT(0x741321),
-        NOZZLE_RIM(0x59606c)
+        NOZZLE_RIM(0x59606c), HATCH(0x495361), VENT(0x151c26), FASTENER(0x919aa7)
     }
     data class Face(val a:Vector3,val b:Vector3,val c:Vector3,val surface:Surface){
         fun normal()=b.cpy().sub(a).crs(c.cpy().sub(a)).nor()
     }
-    data class Ship(val name:String,val lengthMeters:Int,val faces:List<Face>,val radius:Float)
+    data class Nozzle(val x:Float,val y:Float,val z:Float,val radius:Float)
+    data class Ship(val name:String,val lengthMeters:Int,val faces:List<Face>,val radius:Float,val nozzles:List<Nozzle>)
     private data class Spec(val name:String,val length:Int,val width:Float,val depth:Float,val wing:Float,val engines:Int,val turrets:Int,val decks:Int)
     private val specs=listOf(
         Spec("Разведчик",18,1.42f,.36f,.78f,2,0,0),
@@ -30,6 +31,7 @@ object VektarFleet {
 
     private class Mesh {
         val faces=mutableListOf<Face>()
+        val nozzles=mutableListOf<Nozzle>()
         private fun v(x:Float,y:Float,z:Float)=Vector3(x,y,z)
         fun triangle(a:Vector3,b:Vector3,c:Vector3,s:Surface){
             if(b.cpy().sub(a).crs(c.cpy().sub(a)).len2()>0.00000001f)faces.add(Face(a,b,c,s))
@@ -66,8 +68,24 @@ object VektarFleet {
                     j==2->alternate
                     else->s
                 }
-                polygon(listOf(sample(us[i],vs[j]),sample(us[i+1],vs[j]),
-                    sample(us[i+1],vs[j+1]),sample(us[i],vs[j+1])),center,mat)
+                val u0=us[i];val u1=us[i+1];val v0=vs[j];val v1=vs[j+1]
+                if(i==0&&j==0&&span*(u1-u0)>.19f&&length*(v1-v0)>.25f&&s!=Surface.RED){
+                    // A flush service hatch with contrasting fasteners and dark
+                    // cooling slots. Subdivide rather than overlay coplanar faces.
+                    val xs=floatArrayOf(0f,.12f,.28f,.72f,.88f,1f)
+                    val ys=floatArrayOf(0f,.14f,.27f,.39f,.51f,.63f,.75f,.86f,1f)
+                    for(k in 0 until xs.lastIndex)for(l in 0 until ys.lastIndex){
+                        val detail=when{
+                            k==0||k==4||l==0||l==7->mat
+                            (k==1||k==3)&&(l==1||l==6)->Surface.FASTENER
+                            k==2&&(l==2||l==4)->Surface.VENT
+                            else->Surface.HATCH
+                        }
+                        fun point(u:Float,v:Float)=sample(u0+(u1-u0)*u,v0+(v1-v0)*v)
+                        polygon(listOf(point(xs[k],ys[l]),point(xs[k+1],ys[l]),
+                            point(xs[k+1],ys[l+1]),point(xs[k],ys[l+1])),center,detail)
+                    }
+                }else polygon(listOf(sample(u0,v0),sample(u1,v0),sample(u1,v1),sample(u0,v1)),center,mat)
             }
         }
         /** Beveled octagonal cross sections along the longitudinal axis. */
@@ -125,6 +143,7 @@ object VektarFleet {
             armor(listOf(v(x1+nx,y,z1+nz),v(x2+nx,y,z2+nz),v(x2-nx,y,z2-nz),v(x1-nx,y,z1-nz)),.013f,Surface.LIGHT,Surface.RED)
         }
         fun engine(x:Float,y:Float,z:Float,r:Float){
+            nozzles.add(Nozzle(x,y,z-.412f,r*.56f))
             loft(x,y,floatArrayOf(z-.34f,z+.30f),floatArrayOf(r*2,r*2.3f),floatArrayOf(r*2,r*2.3f),Surface.HULL,Surface.DARK,Surface.HULL)
             // Layered nozzle rim remains within the original outer sleeve.
             loft(x,y,floatArrayOf(z-.37f,z-.30f),floatArrayOf(r*1.93f,r*1.98f),floatArrayOf(r*1.93f,r*1.98f),Surface.NOZZLE_RIM,Surface.NOZZLE_RIM,Surface.NOZZLE_RIM)
@@ -272,7 +291,7 @@ object VektarFleet {
             }
         }
         val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
-        return Ship(s.name,s.length,m.faces.toList(),radius)
+        return Ship(s.name,s.length,m.faces.toList(),radius,m.nozzles.toList())
     }
 
     /** Separate capital ship structures. The approved perspective sheet is
@@ -375,6 +394,6 @@ object VektarFleet {
             }
         }
         val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
-        return Ship(s.name,s.length,m.faces.toList(),radius)
+        return Ship(s.name,s.length,m.faces.toList(),radius,m.nozzles.toList())
     }
 }

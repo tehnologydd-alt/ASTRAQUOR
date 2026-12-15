@@ -52,6 +52,18 @@ class VektarFleetTest {
         for(speed in listOf(-1,0,450,900,2000))for(phase in listOf(-1.57f,0f,1.57f))
             assertTrue(VektarEngineLight.output(speed,phase,true) in 0f..1f)
     }
+    @Test fun nozzleAnchorsAndServiceDetails(){
+        val expected=listOf(2,2,3,3,4,6)
+        VektarFleet.ships.forEachIndexed{i,ship->
+            assertEquals(expected[i],ship.nozzles.size)
+            assertTrue(ship.nozzles.all{it.z<0f&&it.radius>0f&&it.x.isFinite()&&it.y.isFinite()})
+            assertTrue(ship.faces.any{it.surface==VektarFleet.Surface.HATCH})
+            assertTrue(ship.faces.any{it.surface==VektarFleet.Surface.VENT})
+            assertTrue(ship.faces.any{it.surface==VektarFleet.Surface.FASTENER})
+        }
+        assertTrue(VektarExhaust.length(900,0f)>VektarExhaust.length(0,0f))
+        assertTrue(VektarExhaust.length(0,0f)>0f)
+    }
     @Test fun sixDistinctMeshClasses(){
         val ships=VektarFleet.ships
         assertEquals(6,ships.size)
@@ -59,7 +71,7 @@ class VektarFleetTest {
         assertEquals(6,ships.map{it.faces.size}.distinct().size)
         assertTrue(ships.zipWithNext().all{it.first.lengthMeters<it.second.lengthMeters})
         ships.forEach{ship->
-            assertTrue(ship.faces.size in 100..6000)
+            assertTrue(ship.faces.size in 100..9000)
             assertTrue(ship.radius.isFinite()&&ship.radius>0f)
             assertTrue(ship.faces.all{it.normal().len2()>.9f})
             assertTrue(ship.faces.any{it.surface==VektarFleet.Surface.RED})

@@ -22,6 +22,8 @@ class SpaceScene:ApplicationAdapter(){
     private lateinit var textures:List<Texture>
     private lateinit var modelBatch:ModelBatch
     private var metalTexture:Texture?=null
+    private var exhaustModel:Model?=null
+    private var exhausts=emptyList<ModelInstance>()
     private lateinit var camera:PerspectiveCamera
     private lateinit var environment:Environment
     private lateinit var stars:ShapeRenderer
@@ -58,6 +60,7 @@ class SpaceScene:ApplicationAdapter(){
             val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
             val model=models.getOrPut(index){VektarModel.create(VektarFleet.ships[index],metal)}
             current=ModelInstance(model);currentIndex=index
+            exhausts=emptyList()
         }
         val ship=VektarFleet.ships[index]
         val dt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
@@ -81,6 +84,24 @@ class SpaceScene:ApplicationAdapter(){
         modelBatch.begin(camera)
         current?.let{modelBatch.render(it,environment)}
         modelBatch.end()
+        if(effects){
+            val shipTransform=current?.transform
+            if(shipTransform!=null){
+                if(exhausts.size!=ship.nozzles.size){
+                    val fx=exhaustModel?:VektarExhaust.create().also{exhaustModel=it}
+                    exhausts=ship.nozzles.map{ModelInstance(fx)}
+                }
+                val length=VektarExhaust.length(speed,enginePhase)*ship.radius*.35f
+                modelBatch.begin(camera)
+                ship.nozzles.forEachIndexed{i,n->
+                    val plume=exhausts[i]
+                    plume.transform.set(shipTransform).translate(n.x,n.y,n.z)
+                        .scale(n.radius,n.radius,length)
+                    modelBatch.render(plume)
+                }
+                modelBatch.end()
+            }
+        }
     }
     override fun render(){
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
@@ -98,6 +119,7 @@ class SpaceScene:ApplicationAdapter(){
     override fun dispose(){
         models.values.forEach{it.dispose()};models.clear()
         metalTexture?.dispose();metalTexture=null
+        exhausts=emptyList();exhaustModel?.dispose();exhaustModel=null
         textures.forEach{it.dispose()};batch.dispose();modelBatch.dispose();stars.dispose()
     }
 }
