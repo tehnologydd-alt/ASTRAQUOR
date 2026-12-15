@@ -5,3 +5,7 @@ local.properties
 *.iml
 *.jks
 *.keystore
+*.p12
+*.pfx
+*_KEYSTORE_BASE64.txt
+*_KEYSTORE_PASSWORD.txt

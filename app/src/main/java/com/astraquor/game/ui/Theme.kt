@@ -1,6 +1,8 @@
 package com.astraquor.game.ui
 
 import android.content.Context
+import android.content.res.ColorStateList
+import android.text.TextUtils
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -22,8 +24,9 @@ class Theme(val c: Context) {
         setPadding(dp(4),dp(2),dp(4),dp(2))
     }
     fun button(value:String,action:()->Unit)=Button(c).apply {
-        text=value; isAllCaps=false; textSize=12f; setTextColor(white); minHeight=0; minimumHeight=0; minWidth=0; minimumWidth=0
+        text=value; isAllCaps=false; textSize=12f; setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled),intArrayOf()),intArrayOf(0xff7891a0.toInt(),white))); minHeight=0; minimumHeight=0; minWidth=0; minimumWidth=0
         setPadding(dp(6),0,dp(6),0); stateListAnimator=null
+        maxLines=2; ellipsize=TextUtils.TruncateAt.END
         background=StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_pressed),panel(0xff23546a.toInt(),cyan))
             addState(intArrayOf(-android.R.attr.state_enabled),panel(0xff17232e.toInt(),0xff314654.toInt()))

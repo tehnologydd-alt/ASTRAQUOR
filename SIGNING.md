@@ -1,0 +1,11 @@
+# Постоянная подпись ASTRAQUOR
+- applicationId: com.astraquor.game
+- alias: astraquor
+- PKCS12, RSA 3072.
+- SHA-256 сертификата: e499ef93554a7aca75e0ab199a975cc7f6d50b478ee1ddb162db3dfb1dcfda8d
+- В Settings → Secrets and variables → Actions добавить ASTRAQUOR_KEYSTORE_BASE64 (base64 файла PKCS12) и ASTRAQUOR_KEYSTORE_PASSWORD (пароль контейнера и ключа).
+- Повторно запустить workflow через Actions → ASTRAQUOR Android APK → Run workflow.
+- Устанавливать только артефакт с суффиксом SIGNED-APK для постоянных обновлений.
+- DEBUG-TEST-ONLY — тестовый APK, не предназначен для обновления подписанной игры.
+- Если установлена версия с другим сертификатом, Android не позволит установить новую поверх. Перед удалением учитывать потерю локального состояния.
+- Хранить исходный закрытый ключ и пароль отдельно в защищённом резервном хранилище. Не коммитить в GitHub и не помещать в публичные артефакты.

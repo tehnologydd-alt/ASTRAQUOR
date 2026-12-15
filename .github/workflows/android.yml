@@ -27,10 +27,45 @@ jobs:
           gradle-version: '8.9'
       - name: Compile, unit tests and lint
         run: gradle --no-daemon --console=plain :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
-      - name: Verify APK
-        run: test -s app/build/outputs/apk/debug/app-debug.apk
+      - name: Build and verify permanent release signature
+        id: signing
+        env:
+          ASTRAQUOR_KEYSTORE_BASE64: ${{ secrets.ASTRAQUOR_KEYSTORE_BASE64 }}
+          ASTRAQUOR_KEYSTORE_PASSWORD: ${{ secrets.ASTRAQUOR_KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$ASTRAQUOR_KEYSTORE_BASE64" && -z "$ASTRAQUOR_KEYSTORE_PASSWORD" ]]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Permanent signing not configured. Only a test APK will be published."
+            exit 0
+          fi
+          if [[ -z "$ASTRAQUOR_KEYSTORE_BASE64" || -z "$ASTRAQUOR_KEYSTORE_PASSWORD" ]]; then
+            echo "::error::Both ASTRAQUOR signing secrets are required."
+            exit 1
+          fi
+          umask 077
+          export ASTRAQUOR_KEYSTORE_PATH="$RUNNER_TEMP/astraquor-signing.p12"
+          trap 'rm -f "$ASTRAQUOR_KEYSTORE_PATH"' EXIT
+          printf '%s' "$ASTRAQUOR_KEYSTORE_BASE64" | base64 --decode > "$ASTRAQUOR_KEYSTORE_PATH"
+          unset ASTRAQUOR_KEYSTORE_BASE64
+          gradle --no-daemon --console=plain :app:assembleRelease
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/astraquor-certificate.txt"
+          grep -Fx 'Signer #1 certificate SHA-256 digest: e499ef93554a7aca75e0ab199a975cc7f6d50b478ee1ddb162db3dfb1dcfda8d' "$RUNNER_TEMP/astraquor-certificate.txt"
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
+        if: steps.signing.outputs.enabled == 'true'
         with:
-          name: ASTRAQUOR-0.1.4-APK
+          name: ASTRAQUOR-0.1.5-SIGNED-APK
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: steps.signing.outputs.enabled == 'false'
+        with:
+          name: ASTRAQUOR-0.1.5-DEBUG-TEST-ONLY
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

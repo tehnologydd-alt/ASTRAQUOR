@@ -36,7 +36,10 @@ class MainActivity:AndroidApplication(){
         changed()
     }
     private fun openPage(page:String){
-        if(activePage!=null&&activePage!=page)pageHistory.add(activePage!!)
+        if(activePage!=null&&activePage!=page){
+            pageHistory.add(activePage!!)
+            if(pageHistory.size>30)pageHistory.removeAt(0)
+        }
         showPage(page)
     }
     private fun showPage(page:String){
