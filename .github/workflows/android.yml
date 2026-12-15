@@ -69,7 +69,11 @@ jobs:
             exit 1
           fi
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/astraquor-certificate.txt"
-          ACTUAL="$(sed -nE 's/^[[:space:]]*Signer #[0-9]+ certificate SHA-256 digest:[[:space:]]*([0-9A-Fa-f:]+)[[:space:]]*$/\1/p' "$RUNNER_TEMP/astraquor-certificate.txt" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          if ! grep -Eq '^[[:space:]]*Number of signers:[[:space:]]*1[[:space:]]*$' "$RUNNER_TEMP/astraquor-certificate.txt"; then
+            echo "::error::Expected exactly one APK signer."
+            exit 1
+          fi
+          ACTUAL="$(sed -nE 's/^[[:space:]]*(Signer #[0-9]+|V[0-9]+(\.[0-9]+)? Signer( #[0-9]+)?):?[[:space:]]+certificate SHA-256 digest:[[:space:]]*([0-9A-Fa-f:]+)[[:space:]]*$/\4/p' "$RUNNER_TEMP/astraquor-certificate.txt" | tr -d ':' | tr '[:upper:]' '[:lower:]' | sort -u)"
           if [[ "$ACTUAL" != "$EXPECTED" ]]; then
             echo "::error::APK signer certificate does not match the pinned signing certificate."
             exit 1
