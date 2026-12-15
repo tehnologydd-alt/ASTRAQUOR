@@ -54,6 +54,14 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private var renderedBattle:Boolean?=null
     private val abilityButtons=mutableListOf<View>()
     private val cardLabels=mutableListOf<TextView>()
+    private fun abilityColor(i:Int)=when(i){
+        0,1->0xffff7885.toInt()
+        2->t.cyan
+        3->green
+        4->violet
+        5->blue
+        else->orange
+    }
     private lateinit var glass:TacticalGlass
     private lateinit var launch:Button
     private lateinit var clear:Button
@@ -152,16 +160,16 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             val shortNames=listOf("Лазер","Ракеты","Щит","Ремонт","ЭМИ","Уклонение","Орб. удар")
             Catalog.abilities.forEachIndexed{i,n->
                 val card=t.column().apply{
-                    background=t.panel(0xff0a2639.toInt(),t.cyan)
+                    background=t.activePanel(0xff0a2639.toInt(),abilityColor(i))
                     setPadding(t.dp(3),t.dp(3),t.dp(3),t.dp(2))
                     isFocusable=true;isClickable=true;contentDescription=n
                     setOnClickListener{if(i!=6&&s.queue.size<3){s.queue.add(i);changed()}}
                 }
                 val image=t.image("card"+i).apply{scaleType=ImageView.ScaleType.CENTER_CROP;contentDescription=null;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO}
                 card.addView(image,LinearLayout.LayoutParams(-1,0,1f))
-                val title=t.text(shortNames[i],10f,t.white,true).apply{gravity=Gravity.CENTER;maxLines=2}
+                val title=t.text(shortNames[i],10f,abilityColor(i),true).apply{gravity=Gravity.CENTER;maxLines=2}
                 card.addView(title,LinearLayout.LayoutParams(-1,-2))
-                row.addView(card,LinearLayout.LayoutParams(0,t.dp(if(shortScreen)61 else 84),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
+                row.addView(card,LinearLayout.LayoutParams(0,t.dp(if(shortScreen)58 else 76),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
                 abilityButtons.add(card);cardLabels.add(title)
             }
             actions.addView(row)
@@ -209,8 +217,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         slotLabels.forEachIndexed{i,label->
             val ability=s.queue.getOrNull(i)
             label.text=(i+1).toString()+"  "+(ability?.let{Catalog.abilities[it]}?:"—")
-            label.setTextColor(if(ability==null)t.muted else t.cyan)
-            label.background=if(ability==null)t.panel() else t.panel(0xff174052.toInt(),t.cyan)
+            label.setTextColor(if(ability==null)t.muted else abilityColor(ability))
+            label.background=if(ability==null)t.panel() else t.activePanel(0xff102637.toInt(),abilityColor(ability))
             label.contentDescription=if(ability==null)"Пустой слот "+(i+1) else "Удалить "+Catalog.abilities[ability]
         }
         if(renderedBattle!=s.battle)rebuildActions()
@@ -219,8 +227,11 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 b.isEnabled=i!=6&&s.queue.size<3
                 val chosen=s.queue.contains(i)
                 b.alpha=if(b.isEnabled||chosen)1f else .48f
-                b.background=if(chosen)t.panel(0xff174052.toInt(),t.gold) else t.panel(0xff0a2639.toInt(),t.cyan)
-                cardLabels[i].setTextColor(if(chosen)t.gold else t.white)
+                b.background=if(chosen)t.activePanel(0xff174052.toInt(),t.gold) else t.activePanel(0xff0a2639.toInt(),abilityColor(i))
+                val count=s.queue.count{it==i}
+                val names=listOf("Лазер","Ракеты","Щит","Ремонт","ЭМИ","Уклонение","Орб. удар")
+                cardLabels[i].text=names[i]+if(count>0)" ×"+count else ""
+                cardLabels[i].setTextColor(if(chosen)t.gold else abilityColor(i))
             }
             launch.isEnabled=s.queue.isNotEmpty()&&s.enemyHp>0
             clear.isEnabled=s.queue.isNotEmpty()

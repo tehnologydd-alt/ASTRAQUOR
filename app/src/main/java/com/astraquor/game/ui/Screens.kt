@@ -43,17 +43,13 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         label.addView(t.text(name,12f,t.muted),LinearLayout.LayoutParams(0,-2,1f))
         label.addView(t.text("$value / $maxValue",11f,color,true))
         parent.addView(label)
-        parent.addView(ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{
-            max=maxValue;progress=value.coerceIn(0,maxValue)
-            progressTintList=android.content.res.ColorStateList.valueOf(color)
-            progressBackgroundTintList=android.content.res.ColorStateList.valueOf(0xff203749.toInt())
-        },LinearLayout.LayoutParams(-1,t.dp(7)))
+        parent.addView(HudMeter(t,color,maxValue).apply{this.value=value;contentDescription=name+": "+value+" / "+maxValue},LinearLayout.LayoutParams(-1,t.dp(6)))
     }
     private fun detailPanel()=t.column().apply{
         background=t.panel(0xff091e30.toInt());setPadding(t.dp(9),t.dp(7),t.dp(9),t.dp(7))
     }
     private fun selectedButton(name:String,selected:Boolean,color:Int=t.cyan,action:()->Unit)=t.button(name,action).apply{
-        if(selected){background=t.panel(0xff174052.toInt(),color);setTextColor(color)}
+        if(selected){background=t.buttonSurface(color,true);setTextColor(color)}
     }
     private fun section(parent:LinearLayout,title:String,subtitle:String){
         parent.addView(t.text(title,15f,t.cyan,true))
@@ -69,7 +65,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         val row=t.row()
         names.forEachIndexed{i,n->
             val button=t.button(n){select(i)}
-            if(i==selected){button.setTextColor(t.cyan);button.background=t.panel(0xff174052.toInt(),t.cyan)}
+            if(i==selected){button.setTextColor(t.cyan);button.background=t.buttonSurface(t.cyan,true)}
             row.addView(button,LinearLayout.LayoutParams(0,t.dp(44),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
         }
         parent.addView(row)
@@ -97,11 +93,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         val rail=t.column().apply{background=t.panel();setPadding(t.dp(3),t.dp(3),t.dp(3),t.dp(3))}
         val navScroll=ScrollView(t.c).apply{addView(rail)}
         (listOf("Главное меню")+Catalog.pages).forEach{n->
-            val button=t.button(if(n=="Главное меню")"Меню" else n){if(n!=page)open(n)}
-            if(n==page){button.setTextColor(t.cyan);button.background=t.panel(0xff174052.toInt(),t.cyan)}
-            rail.addView(button,LinearLayout.LayoutParams(-1,t.dp(44)).apply{bottomMargin=t.dp(3)})
+            val button=t.iconButton(if(n=="Главное меню")"Меню" else n,t.navGlyph(n)){if(n!=page)open(n)}
+            if(n==page){button.setTextColor(t.cyan);button.background=t.buttonSurface(t.cyan,true)}
+            rail.addView(button,LinearLayout.LayoutParams(-1,t.dp(38)).apply{bottomMargin=t.dp(3)})
         }
-        workspace.addView(navScroll,LinearLayout.LayoutParams(t.dp(112),-1))
+        workspace.addView(navScroll,LinearLayout.LayoutParams(t.dp(if(t.c.resources.configuration.screenHeightDp<400)104 else 112),-1))
         trackScroll("navigation",navScroll)
         val body=t.column().apply{setPadding(t.dp(8),t.dp(2),t.dp(2),t.dp(6))}
         if(page=="Модули"||page=="Улучшения"||page=="Магазин"||page=="Карта"){
@@ -194,7 +190,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val info=t.column()
                 val infoScroll=ScrollView(t.c).apply{isFillViewport=false;addView(info,FrameLayout.LayoutParams(-1,-2))}
                 detail.addView(infoScroll,LinearLayout.LayoutParams(-1,0,1f))
-                val action=t.button(""){}
+                val action=t.colorButton("",0xff48e4a0.toInt()){}
                 val upgrade=t.goldButton("Повысить уровень"){}
                 val trade=t.button("Торговая станция"){openShopFor(selectedModule)}
                 val actionsRow=t.row()
@@ -213,7 +209,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         val selected=i==selectedModule
                         button.text=(if(s.installed[i])"● " else "○ ")+Catalog.modules[i]
                         button.isSelected=selected
-                        button.background=if(selected)t.panel(0xff174052.toInt(),t.cyan) else t.panel(0xdd0a2436.toInt(),0xff4398b2.toInt())
+                        button.background=t.buttonSurface(t.cyan,selected)
                         button.setTextColor(if(selected)t.cyan else t.white)
                     }
                     installedLabel.text="Установлено: "+s.installed.count{it}+" / "+Catalog.modules.size
@@ -231,6 +227,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     info.addView(t.text("Тестовые параметры. Балансировка позднее.",12f,t.muted))
                     infoScroll.scrollTo(0,0)
                     action.text=if(s.installed[i])"Снять модуль" else "Установить модуль"
+                    action.background=t.buttonSurface(if(s.installed[i])0xffff9c36.toInt() else 0xff48e4a0.toInt())
                     action.isEnabled=s.installed[i]||s.stock[i]>0
                     upgrade.text="Повысить уровень\n500 кр."
                     upgrade.isEnabled=s.credits>=500&&s.installed[i]
@@ -250,7 +247,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     }
                     filterButtons.forEachIndexed{i,button->
                         button.isSelected=i==moduleTab
-                        button.background=if(i==moduleTab)t.panel(0xff174052.toInt(),t.cyan) else t.panel(0xdd0a2436.toInt(),0xff4398b2.toInt())
+                        button.background=t.buttonSurface(t.cyan,i==moduleTab)
                         button.setTextColor(if(i==moduleTab)t.cyan else t.white)
                     }
                     refreshListSelection();refreshDetail()

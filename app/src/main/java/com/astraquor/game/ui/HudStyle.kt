@@ -65,6 +65,7 @@ class HudGlyph(private val kind:String,color:Int,private val size:Int):Drawable(
         fun line(x:Float,y:Float,a:Float,z:Float){c.drawLine(x,y,a,z,p)}
         fun shape(vararg q:Float){val s=Path();s.moveTo(q[0],q[1]);for(i in 2 until q.size step 2)s.lineTo(q[i],q[i+1]);c.drawPath(s,p)}
         when(kind){
+            "menu"->{line(4f,6f,20f,6f);line(4f,12f,20f,12f);line(4f,18f,20f,18f)}
             "pulse"->shape(1f,12f,6f,12f,9f,4f,12f,20f,15f,10f,18f,12f,23f,12f)
             "shield","armor"->shape(12f,2f,21f,6f,19f,16f,12f,22f,5f,16f,3f,6f,12f,2f)
             "bolt"->shape(13f,2f,5f,13f,12f,13f,10f,22f,20f,10f,13f,10f,13f,2f)
