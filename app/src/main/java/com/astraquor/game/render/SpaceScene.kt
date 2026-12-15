@@ -16,6 +16,8 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var faction=0
     @Volatile var shipClass=0
     @Volatile var heading=0
+    @Volatile var speed=0
+    @Volatile var effects=true
     private lateinit var batch:SpriteBatch
     private lateinit var textures:List<Texture>
     private lateinit var modelBatch:ModelBatch
@@ -27,6 +29,7 @@ class SpaceScene:ApplicationAdapter(){
     private var current:ModelInstance?=null
     private var currentIndex=-1
     private var angle=0f
+    private var enginePhase=0f
     override fun create(){
         batch=SpriteBatch()
         textures=listOf("flight","ship","battle").map{Texture(Gdx.files.internal("art/"+it+".jpg")).apply{setFilter(Texture.TextureFilter.Linear,Texture.TextureFilter.Linear)}}
@@ -55,7 +58,18 @@ class SpaceScene:ApplicationAdapter(){
             current=ModelInstance(model);currentIndex=index
         }
         val ship=VektarFleet.ships[index]
-        angle=(angle+Gdx.graphics.deltaTime.coerceAtMost(.05f)*5f)%360f
+        val dt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
+        angle=(angle+dt*5f)%360f
+        enginePhase=(enginePhase+dt*(3f+speed.coerceIn(0,900)/180f))%(2f*kotlin.math.PI.toFloat())
+        val output=VektarEngineLight.output(speed,enginePhase,effects)
+        current?.materials?.forEach{material->
+            if(material.id=="ENGINE"){
+                val diffuse=material.get(ColorAttribute.Diffuse) as? ColorAttribute
+                val emissive=material.get(ColorAttribute.Emissive) as? ColorAttribute
+                diffuse?.color?.set(output,.24f*output,.12f*output,1f)
+                emissive?.color?.set(output,.37f*output,.21f*output,1f)
+            }
+        }
         camera.viewportWidth=w;camera.viewportHeight=h
         val distance=ship.radius*2.7f
         camera.position.set(distance*.62f,distance*.42f,distance*.76f)

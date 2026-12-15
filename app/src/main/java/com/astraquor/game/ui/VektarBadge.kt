@@ -4,8 +4,9 @@ import android.graphics.*
 import android.graphics.drawable.Drawable
 import com.astraquor.game.render.VektarInsignia
 
-class VektarBadge(private val color:Int):Drawable(){
-    private val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{this.color=color;style=Paint.Style.FILL}
+class VektarBadge(private val badgeColor:Int):Drawable(){
+    private val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{style=Paint.Style.FILL}
+    init{paint.color=badgeColor}
     private val path=Path()
     override fun draw(canvas:Canvas){
         val b=bounds;val size=minOf(b.width(),b.height()).toFloat()

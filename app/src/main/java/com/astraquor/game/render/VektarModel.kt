@@ -18,7 +18,7 @@ object VektarModel {
         builder.begin()
         for((surface,faces) in ship.faces.groupBy{it.surface}){
             val c=color(surface.rgb)
-            val material=Material(ColorAttribute.createDiffuse(c))
+            val material=Material(surface.name,ColorAttribute.createDiffuse(c))
             if(surface.emissive)material.set(ColorAttribute.createEmissive(c))
             else {
                 // Mobile-friendly Blinn-Phong highlights, not a PBR material.

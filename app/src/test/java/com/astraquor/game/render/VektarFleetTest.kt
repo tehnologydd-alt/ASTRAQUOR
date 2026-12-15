@@ -45,6 +45,13 @@ class VektarFleetTest {
             assertTrue(ship.faces.any{it.surface==VektarFleet.Surface.PLATE_ALT})
         }
     }
+    @Test fun engineLightTracksThrustAndRespectsEffects(){
+        assertTrue(VektarEngineLight.output(900,0f,true)>VektarEngineLight.output(0,0f,true))
+        assertTrue(VektarEngineLight.output(400,1.57f,true)>VektarEngineLight.output(400,-1.57f,true))
+        assertEquals(.65f,VektarEngineLight.output(900,0f,false),.0001f)
+        for(speed in listOf(-1,0,450,900,2000))for(phase in listOf(-1.57f,0f,1.57f))
+            assertTrue(VektarEngineLight.output(speed,phase,true) in 0f..1f)
+    }
     @Test fun sixDistinctMeshClasses(){
         val ships=VektarFleet.ships
         assertEquals(6,ships.size)

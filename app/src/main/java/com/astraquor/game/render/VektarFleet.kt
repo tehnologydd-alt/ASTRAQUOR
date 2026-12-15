@@ -10,7 +10,8 @@ object VektarFleet {
     enum class Surface(val rgb:Int,val emissive:Boolean=false){
         HULL(0x39414e), DARK(0x151a24), PLATE(0x707989), RED(0x8f1725),
         LIGHT(0xff233b,true), ENGINE(0xff6a4d,true), GLASS(0x222e40), MARK(0xffffff,true),
-        SEAM(0x202630), PLATE_ALT(0x5d6878), RED_ALT(0x741321)
+        SEAM(0x202630), PLATE_ALT(0x5d6878), RED_ALT(0x741321),
+        NOZZLE_RIM(0x59606c)
     }
     data class Face(val a:Vector3,val b:Vector3,val c:Vector3,val surface:Surface){
         fun normal()=b.cpy().sub(a).crs(c.cpy().sub(a)).nor()
@@ -125,6 +126,8 @@ object VektarFleet {
         }
         fun engine(x:Float,y:Float,z:Float,r:Float){
             loft(x,y,floatArrayOf(z-.34f,z+.30f),floatArrayOf(r*2,r*2.3f),floatArrayOf(r*2,r*2.3f),Surface.HULL,Surface.DARK,Surface.HULL)
+            // Layered nozzle rim remains within the original outer sleeve.
+            loft(x,y,floatArrayOf(z-.37f,z-.30f),floatArrayOf(r*1.93f,r*1.98f),floatArrayOf(r*1.93f,r*1.98f),Surface.NOZZLE_RIM,Surface.NOZZLE_RIM,Surface.NOZZLE_RIM)
             // Recessed-looking nozzle and bright core, with distinct dark outer sleeve.
             loft(x,y,floatArrayOf(z-.39f,z-.33f),floatArrayOf(r*1.55f,r*1.55f),floatArrayOf(r*1.55f,r*1.55f),Surface.DARK,Surface.DARK,Surface.DARK)
             loft(x,y,floatArrayOf(z-.41f,z-.39f),floatArrayOf(r*1.12f,r*1.12f),floatArrayOf(r*1.12f,r*1.12f),Surface.ENGINE,Surface.LIGHT,Surface.ENGINE)

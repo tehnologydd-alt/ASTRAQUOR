@@ -26,6 +26,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             val badge=VektarBadge(Catalog.factions[index].color)
             badge.setBounds(0,0,t.dp(24),t.dp(24))
             setCompoundDrawables(badge,null,null,null)
+            compoundDrawableTintList=android.content.res.ColorStateList.valueOf(Catalog.factions[index].color)
             compoundDrawablePadding=t.dp(5)
         }
     }
