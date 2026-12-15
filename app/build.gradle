@@ -1,0 +1,51 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+configurations { natives }
+def gdxVersion = '1.13.1'
+def nativeDir = layout.buildDirectory.dir('gdxNatives')
+android {
+    namespace 'com.astraquor.game'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.astraquor.game'
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = '17' }
+    sourceSets.main.jniLibs.srcDir(nativeDir)
+    buildTypes { debug { } }
+}
+dependencies {
+    implementation "com.badlogicgames.gdx:gdx:$gdxVersion"
+    implementation "com.badlogicgames.gdx:gdx-backend-android:$gdxVersion"
+    implementation 'androidx.core:core:1.13.1'
+    ['arm64-v8a','armeabi-v7a','x86','x86_64'].each { abi ->
+        natives "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-$abi"
+    }
+    testImplementation 'junit:junit:4.13.2'
+}
+tasks.register('copyGdxNatives') {
+    inputs.files(configurations.natives)
+    outputs.dir(nativeDir)
+    doLast {
+        delete nativeDir.get().asFile
+        configurations.natives.files.each { jar ->
+            def abi = ['arm64-v8a','armeabi-v7a','x86_64','x86'].find { jar.name.endsWith("natives-$it.jar") }
+            if (abi == null) throw new GradleException("Unknown native ABI: " + jar.name)
+            copy {
+                from zipTree(jar)
+                include '**/*.so'
+                eachFile { f -> f.path = f.name }
+                includeEmptyDirs = false
+                into new File(nativeDir.get().asFile, abi)
+            }
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn 'copyGdxNatives' }
+tasks.configureEach { if (name.startsWith('merge') && name.endsWith('JniLibFolders')) dependsOn 'copyGdxNatives' }

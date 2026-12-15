@@ -1,0 +1,53 @@
+package com.astraquor.game
+
+import android.os.Bundle
+import android.view.View
+import android.widget.FrameLayout
+import com.badlogic.gdx.backends.android.AndroidApplication
+import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration
+import com.astraquor.game.model.*
+import com.astraquor.game.render.SpaceScene
+import com.astraquor.game.ui.*
+
+class MainActivity:AndroidApplication(){
+    private lateinit var root:FrameLayout
+    private lateinit var overlay:FrameLayout
+    private lateinit var state:GameState
+    private lateinit var store:StateStore
+    private lateinit var hud:Hud
+    private lateinit var screens:Screens
+    private val scene=SpaceScene()
+    private var activePage:String?=null
+    override fun onCreate(savedInstanceState:Bundle?){
+        super.onCreate(savedInstanceState)
+        store=StateStore(this);state=store.load()
+        val config=AndroidApplicationConfiguration().apply{useGL30=true;useImmersiveMode=true;disableAudio=true}
+        val gl=initializeForView(scene,config)
+        val theme=Theme(this)
+        root=FrameLayout(this)
+        root.addView(gl,FrameLayout.LayoutParams(-1,-1))
+        overlay=FrameLayout(this)
+        root.addView(overlay,FrameLayout.LayoutParams(-1,-1))
+        hud=Hud(theme,state,::openPage,::changed)
+        overlay.addView(hud.build(),FrameLayout.LayoutParams(-1,-1))
+        screens=Screens(theme,state,::openPage,::closePage,::changed)
+        setContentView(root)
+        changed()
+    }
+    private fun openPage(page:String){
+        closePage()
+        activePage=page
+        val margin=Theme(this).dp(8)
+        overlay.addView(screens.build(page),FrameLayout.LayoutParams(-1,-1).apply{setMargins(margin,margin,margin,margin)})
+        overlay.getChildAt(0).visibility=View.INVISIBLE
+    }
+    private fun closePage(){
+        if(overlay.childCount>1)overlay.removeViewAt(1)
+        overlay.getChildAt(0).visibility=View.VISIBLE
+        activePage=null
+    }
+    private fun changed(){scene.mode=if(state.battle)2 else if(state.external)1 else 0;hud.refresh();store.save(state)}
+    @Deprecated("Legacy Android back navigation")
+    override fun onBackPressed(){if(activePage!=null)closePage() else openPage("Главное меню")}
+    override fun onPause(){if(::store.isInitialized)store.save(state);super.onPause()}
+}
