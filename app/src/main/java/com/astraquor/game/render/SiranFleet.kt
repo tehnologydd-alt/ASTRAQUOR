@@ -86,6 +86,43 @@ object SiranFleet {
             globe(x,y,z-r*.91f,r*.68f,r*.60f,r*.23f,Surface.SIRAN_ENGINE,6,20)
             nozzles.add(Nozzle(x,y,z-r*1.14f,r*.62f))
         }
+        /** Broad armored radial modules with sloped shoulders and dark seams. */
+        fun segmentedArmor(inner:Float,outer:Float,y:Float,h:Float,count:Int,open:Float=0f){
+            val step=(2f*PI.toFloat()-open)/count
+            val start=open/2
+            val width=outer-inner
+            for(i in 0 until count){
+                val a=start+i*step
+                val b=a+step
+                val mat=if(i%3==0)Surface.PLATE_ALT else Surface.PLATE
+                sector(a+.024f,b-.024f,inner,outer,y,h,mat,4)
+                sector(a+.065f,b-.065f,outer-width*.48f,outer-width*.12f,y+h*.46f,h*.20f,Surface.HULL,3)
+                sector(a+.08f,b-.08f,outer-width*.36f,outer-width*.23f,y+h*.57f,.026f,Surface.EDGE,3)
+                sector(a+.08f,b-.08f,outer-width*.035f,outer+width*.014f,y-h*.18f,h*.14f,Surface.SIRAN_LIGHT,3)
+                if(i%2==0)sector(a+.05f,a+step*.27f,inner+width*.15f,inner+width*.40f,y+h*.51f,.035f,Surface.VENT,2)
+            }
+        }
+        /** Compact, faceted command structure rather than a second sphere. */
+        fun tower(r:Float,y:Float,h:Float,levels:Int){
+            for(k in 0 until levels){
+                val radius=r*(1f-k*.17f)
+                val cy=y+k*h*.68f
+                globe(0f,cy,0f,radius,h*.50f,radius*.88f,Surface.HULL,6,24)
+                band(radius*.88f,radius*.11f,cy+h*.12f,h*.22f,12,.018f,Surface.PLATE)
+                band(radius*.87f,radius*.045f,cy+h*.24f,.038f,12,.012f,Surface.SIRAN_LIGHT)
+            }
+            val top=y+(levels-1)*h*.68f
+            globe(0f,top+h*.31f,0f,r*.47f,h*.34f,r*.39f,Surface.GLASS,8,24)
+        }
+        fun ringBase(inner:Float,outer:Float,h:Float,count:Int,open:Float=0f){
+            val r=(inner+outer)/2;val w=outer-inner
+            band(r,w*.92f,-h*.06f,h*.72f,count,0f,Surface.HULL,open)
+            segmentedArmor(inner,outer,.02f,h,count,open)
+            // Distinct recessed blue inner energy track.
+            band(inner+w*.09f,w*.17f,h*.24f,h*.27f,count,.009f,Surface.SIDE_DARK,open)
+            band(inner+w*.09f,w*.085f,h*.39f,.045f,count,.009f,Surface.SIRAN_LIGHT,open)
+            band(r,w*.50f,-h*.36f,h*.35f,count,.02f,Surface.SIDE_DARK,open)
+        }
         fun bridge(r:Float,y:Float,h:Float){
             globe(0f,y,0f,r,h,r,Surface.PLATE,8,32)
             globe(0f,y+h*.64f,0f,r*.64f,h*.65f,r*.64f,Surface.GLASS,8,28)
@@ -96,64 +133,90 @@ object SiranFleet {
         val m=Mesh()
         val names=listOf("Дрон","Разведчик","Фрегат","Крейсер","Носитель","Линкор")
         val sizes=listOf(12,32,110,240,420,650)
-        if(i==0){
-            m.globe(0f,0f,0f,1f,1.06f,1f,Surface.PLATE,16,40)
-            m.band(1.02f,.19f,0f,.23f,12,.015f,Surface.HULL)
-            m.band(1.12f,.065f,.02f,.075f,12,.008f,Surface.SIRAN_LIGHT)
-            m.globe(0f,.51f,.30f,.68f,.47f,.61f,Surface.GLASS,10,32)
-            m.band(.58f,.06f,.88f,.055f,8,.008f,Surface.SIRAN_LIGHT)
-            m.drive(0f,-.22f,-.92f,.26f)
-        }else{
-            val outer=listOf(0f,1.85f,2.35f,2.77f,3.35f,3.85f)[i]
-            val inner=outer*listOf(0f,.66f,.59f,.46f,.62f,.53f)[i]
-            val h=listOf(0f,.28f,.43f,.62f,.72f,.88f)[i]
-            val open=if(i==1)1.10f else 0f
-            val sections=if(i<=2)12 else 16
-            val radius=(inner+outer)/2
-            val width=outer-inner
-            // Continuous dark structural ring under individual plated modules.
-            m.band(radius,width*.92f,0f,h*.68f,sections,0f,Surface.HULL,open)
-            m.band(radius,width,.045f,h,sections,.015f,Surface.PLATE,open)
-            m.band(inner+width*.15f,width*.11f,h*.56f,.055f,sections,.009f,Surface.SIRAN_LIGHT,open)
-            m.band(outer-width*.10f,width*.10f,-h*.26f,.07f,sections,.012f,Surface.SIRAN_LIGHT,open)
-            m.band(radius,width*.40f,-h*.36f,h*.43f,sections,.018f,Surface.SIDE_DARK,open)
-            val spokes=when(i){1->2;2->3;3->4;4->4;else->6}
-            for(j in 0 until spokes){
-                val a=(j+.5f)*2f*PI.toFloat()/spokes
-                m.spoke(a,outer*.16f,inner+width*.30f,0f,outer*.13f,h*.55f,Surface.HULL)
+        val tau=2f*PI.toFloat()
+        when(i){
+            0->{
+                // Reference: compact spherical drone, segmented silver shell,
+                // dark equatorial belt and luminous horizontal slit.
+                m.globe(0f,0f,0f,1f,.98f,1f,Surface.HULL,16,40)
+                m.globe(0f,.32f,0f,.91f,.68f,.91f,Surface.PLATE,12,36)
+                m.globe(0f,-.33f,0f,.89f,.64f,.89f,Surface.PLATE_ALT,12,36)
+                m.band(.98f,.18f,0f,.28f,12,.012f,Surface.SIDE_DARK)
+                m.band(1.055f,.052f,.035f,.075f,12,.008f,Surface.SIRAN_LIGHT)
+                m.band(.79f,.12f,.54f,.11f,10,.018f,Surface.HULL)
+                m.globe(0f,.59f,0f,.55f,.39f,.55f,Surface.GLASS,10,32)
+                m.band(.47f,.065f,.78f,.05f,8,.008f,Surface.EDGE)
+                m.drive(0f,-.24f,-.91f,.25f)
             }
-            m.bridge(outer*if(i==4).24f else .30f,h*.25f,h*(if(i>=4)1.05f else .70f))
-            if(i>=3){
-                m.band(radius,width*.52f,h*.47f,h*.22f,sections,.036f,Surface.PLATE_ALT)
-                for(j in 0 until sections step 2){
-                    val a=j*2f*PI.toFloat()/sections
-                    m.box(sin(a)*radius,h*.60f,cos(a)*radius,width*.40f,h*.19f,width*.24f,Surface.HATCH,a)
+            1->{
+                // Thin open crescent with compact rear bridge and separate tips.
+                val open=1.38f
+                m.ringBase(1.24f,1.87f,.23f,10,open)
+                m.sector(open/2,open/2+.26f,1.18f,1.88f,.08f,.32f,Surface.EDGE,4)
+                m.sector(tau-open/2-.26f,tau-open/2,1.18f,1.88f,.08f,.32f,Surface.EDGE,4)
+                m.spoke(PI.toFloat(),.25f,1.46f,.01f,.44f,.20f,Surface.HULL)
+                m.globe(0f,.16f,-.40f,.49f,.25f,.71f,Surface.PLATE,8,28)
+                m.globe(0f,.32f,-.24f,.32f,.19f,.43f,Surface.GLASS,8,24)
+                for(side in listOf(-1,1)){
+                    m.spoke(PI.toFloat()+side*.91f,.48f,1.43f,-.02f,.19f,.13f,Surface.HULL)
+                    m.drive(side*.77f,-.045f,-1.48f,.15f)
                 }
             }
-            if(i==4){
-                // Four docking bays along the outer ring, with illuminated mouths.
+            2->{
+                // Low, broad closed ring. Three narrow supports leave a clear
+                // open inner circumference around the compact command pod.
+                m.ringBase(1.26f,2.35f,.34f,12)
+                for(j in 0..2)m.spoke(j*tau/3,.48f,1.48f,0f,.26f,.22f,Surface.HULL)
+                m.tower(.68f,.15f,.37f,1)
+                m.band(.76f,.10f,.06f,.14f,12,.01f,Surface.SIRAN_LIGHT)
+                for(side in listOf(-1,1))m.drive(side*.87f,-.08f,-1.87f,.20f)
+            }
+            3->{
+                // Heavier disk, thick armor annulus and raised central bridge.
+                m.ringBase(1.35f,2.82f,.57f,14)
+                m.band(2.12f,.79f,-.17f,.38f,14,.014f,Surface.HULL)
+                for(j in 0..3)m.spoke(j*tau/4,.70f,1.73f,.06f,.44f,.32f,Surface.PLATE_ALT)
+                m.tower(.93f,.27f,.44f,2)
+                m.band(1.02f,.10f,.40f,.075f,12,.008f,Surface.SIRAN_LIGHT)
+                for(j in 0..3){val angle=PI.toFloat()+(j-1.5f)*.34f
+                    m.drive(sin(angle)*2.22f,-.18f,cos(angle)*2.22f-.28f,.23f)}
+            }
+            4->{
+                // Broad open inner ring, four reinforced bridge connections,
+                // larger external armor modules and high command mast.
+                m.ringBase(2.02f,3.42f,.78f,16)
+                m.band(2.82f,.88f,-.32f,.40f,16,.021f,Surface.HULL)
                 for(j in 0..3){
-                    val a=(j+.5f)*PI.toFloat()/2f
-                    m.spoke(a,inner*.95f,outer*.98f,h*.38f,width*.53f,h*.54f,Surface.NOZZLE_BAND)
-                    m.box(sin(a)*outer*.90f,h*.68f,cos(a)*outer*.90f,width*.36f,.045f,width*.16f,Surface.SIRAN_LIGHT,a)
+                    val angle=(j+.5f)*tau/4
+                    m.spoke(angle,.64f,2.57f,.03f,.64f,.45f,Surface.HULL)
+                    m.spoke(angle,2.34f,3.21f,.38f,.68f,.30f,Surface.PLATE_ALT)
                 }
+                m.tower(.91f,.32f,.62f,2)
+                m.box(0f,1.56f,0f,.16f,.91f,.16f,Surface.EDGE)
+                m.box(0f,2.04f,0f,.15f,.075f,.15f,Surface.SIRAN_LIGHT)
+                for(j in 0..3){val angle=PI.toFloat()+(j-1.5f)*.35f
+                    m.drive(sin(angle)*2.80f,-.19f,cos(angle)*2.80f-.30f,.28f)}
             }
-            if(i==5){
-                m.band(inner*.82f,width*.30f,h*.20f,h*.29f,16,.012f,Surface.EDGE)
-                m.band(inner*.82f,width*.11f,h*.38f,.05f,16,.008f,Surface.SIRAN_LIGHT)
-            }
-            if(i>=4){
+            else->{
+                // Flagship: deep ring with layered armor, six massive spokes
+                // and central vertical tower, matching the final reference.
+                m.ringBase(2.18f,3.94f,1.02f,18)
+                m.segmentedArmor(2.52f,3.80f,-.38f,.48f,18)
+                m.band(3.72f,.20f,-.38f,.12f,18,.013f,Surface.SIRAN_LIGHT)
+                for(j in 0..5){
+                    val angle=j*tau/6
+                    m.spoke(angle,.80f,2.87f,.12f,.65f,.56f,Surface.HULL)
+                    m.spoke(angle,2.40f,3.68f,.51f,.56f,.26f,Surface.PLATE_ALT)
+                }
+                m.tower(1.18f,.40f,.72f,3)
+                m.band(1.30f,.14f,.36f,.14f,12,.008f,Surface.SIRAN_LIGHT)
                 for(j in -1..1){
-                    m.box(j*outer*.09f,h*1.47f,0f,outer*.035f,h*(if(j==0)1.4f else .85f),outer*.045f,Surface.EDGE)
-                    m.box(j*outer*.09f,h*(if(j==0)2.16f else 1.89f),0f,outer*.04f,.045f,outer*.05f,Surface.SIRAN_LIGHT)
+                    val h=if(j==0)1.38f else .92f
+                    m.box(j*.36f,1.90f+h/2,0f,.14f,h,.15f,Surface.EDGE)
+                    m.box(j*.36f,1.90f+h,0f,.16f,.08f,.17f,Surface.SIRAN_LIGHT)
                 }
-            }
-            val count=if(i<3)2 else if(i<5)4 else 6
-            for(j in 0 until count){
-                val a=PI.toFloat()+(j-(count-1)/2f)*(.38f+if(i<3).18f else 0f)
-                val x=sin(a)*radius
-                val z=cos(a)*radius-outer*.13f
-                m.drive(x,-h*.18f,z,outer*.085f)
+                for(j in 0..5){val angle=PI.toFloat()+(j-2.5f)*.28f
+                    m.drive(sin(angle)*3.28f,-.27f,cos(angle)*3.28f-.34f,.29f)}
             }
         }
         val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}

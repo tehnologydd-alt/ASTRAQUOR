@@ -17,6 +17,18 @@ class SiranFleetTest {
             assertTrue(ship.faces.all{it.normal().len2()>.9f})
         }
     }
+    @Test fun ringShipsIncreaseInWidthAndHaveDifferentProfiles(){
+        val ships=SiranFleet.ships
+        val vertices=ships.map{ship->ship.faces.flatMap{listOf(it.a,it.b,it.c)}}
+        val spans=vertices.map{v->v.maxOf{it.x}-v.minOf{it.x}}
+        assertTrue(spans.zipWithNext().all{it.first<it.second})
+        val heights=vertices.map{v->v.maxOf{it.y}-v.minOf{it.y}}
+        assertTrue(heights[0]>heights[1])
+        assertTrue(heights[5]>heights[4]&&heights[4]>heights[3])
+        // Open front arc of the scout is not filled by structural geometry.
+        assertFalse(vertices[1].any{ kotlin.math.abs(it.x)<.5f&&it.z>1.2f })
+        assertTrue(vertices[2].any{ kotlin.math.abs(it.x)<.25f&&it.z>2f })
+    }
     @Test fun trialKeepsRaceOnRestart(){
         val trial=FleetTrial();trial.start(1);trial.next();trial.restart()
         assertEquals(1,trial.snapshot()!!.faction)
