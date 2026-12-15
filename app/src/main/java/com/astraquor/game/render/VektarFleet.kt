@@ -12,7 +12,7 @@ object VektarFleet {
         LIGHT(0xff233b,true), ENGINE(0xff6a4d,true), GLASS(0x222e40), MARK(0xffffff,true),
         SEAM(0x202630), PLATE_ALT(0x5d6878), RED_ALT(0x741321),
         NOZZLE_RIM(0x59606c), HATCH(0x495361), VENT(0x151c26), FASTENER(0x919aa7),
-        EDGE(0x9ca7ba), SIDE_DARK(0x262c39), SIDE_LIGHT(0xff293e,true), NOZZLE_BAND(0x303846), SIRAN_LIGHT(0x25cfff,true), SIRAN_ENGINE(0x80ebff,true)
+        EDGE(0x9ca7ba), SIDE_DARK(0x262c39), SIDE_LIGHT(0xff293e,true), NOZZLE_BAND(0x303846), SIRAN_LIGHT(0x25cfff,true), SIRAN_ENGINE(0x80ebff,true), SIRAN_PANEL(0x536b83), SIRAN_AMBER(0xffb65a,true)
     }
     data class Face(val a:Vector3,val b:Vector3,val c:Vector3,val surface:Surface){
         fun normal()=b.cpy().sub(a).crs(c.cpy().sub(a)).nor()

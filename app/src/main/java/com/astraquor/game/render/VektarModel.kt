@@ -72,13 +72,15 @@ object VektarModel {
             val textured=VektarMetal.applies(surface)
             if(textured)material.set(TextureAttribute.createDiffuse(if(art)siranArt!! else metal))
             val usage=VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal or (if(textured)VertexAttributes.Usage.TextureCoordinates else 0)
-            val part=builder.part(surface.name,GL20.GL_TRIANGLES,usage.toLong(),material)
-            for(face in faces){
+            for((chunkIndex,chunk) in faces.chunked(8000).withIndex()){
+            val part=builder.part(surface.name+"_"+chunkIndex,GL20.GL_TRIANGLES,usage.toLong(),material)
+            for(face in chunk){
                 val n=face.normal()
                 fun vert(v:Vector3)=MeshPartBuilder.VertexInfo().setPos(v.x,v.y,v.z).setNor(n.x,n.y,n.z).apply{
                     if(textured){val uv=VektarMetal.uv(v,n);setUV(uv.u,uv.v)}
                 }
                 part.triangle(vert(face.a),vert(face.b),vert(face.c))
+            }
             }
         }
         return builder.end()

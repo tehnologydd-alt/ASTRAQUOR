@@ -47,6 +47,7 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
         }
         val rough=when(surface){
             VektarFleet.Surface.EDGE->.24f
+            VektarFleet.Surface.SIRAN_PANEL->.29f
             VektarFleet.Surface.GLASS->.16f
             VektarFleet.Surface.NOZZLE_RIM,VektarFleet.Surface.FASTENER->.31f
             VektarFleet.Surface.RED,VektarFleet.Surface.RED_ALT->.33f
@@ -55,6 +56,7 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
         }
         val emission=when(surface){
             VektarFleet.Surface.MARK->0f
+            VektarFleet.Surface.SIRAN_AMBER->1.2f
             VektarFleet.Surface.SIDE_LIGHT,VektarFleet.Surface.LIGHT,VektarFleet.Surface.SIRAN_LIGHT->2.7f
             VektarFleet.Surface.ENGINE,VektarFleet.Surface.SIRAN_ENGINE->1.8f
             else->0f

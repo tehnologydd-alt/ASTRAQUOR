@@ -57,6 +57,18 @@ class SiranFleetTest {
         }
     }
     private fun sqrtRadius(x:Float,z:Float)=kotlin.math.sqrt(x*x+z*z)
+    @Test fun heavyShipsHavePhysicalServiceDetails(){
+        for(i in 1..5){
+            val faces=SiranFleet.ships[i].faces
+            assertTrue(faces.count{it.surface==VektarFleet.Surface.FASTENER}>40)
+            assertTrue(faces.any{it.surface==VektarFleet.Surface.SIRAN_PANEL})
+            assertTrue(faces.any{it.surface==VektarFleet.Surface.SIRAN_AMBER})
+        }
+        val drone=SiranFleet.ships[0]
+        val marks=drone.faces.filter{it.surface==VektarFleet.Surface.MARK}
+        assertTrue(marks.size>100)
+        assertTrue(marks.all{f->listOf(f.a,f.b,f.c).all{it.z>0f&&it.len()<1.05f}})
+    }
     @Test fun trialKeepsRaceOnRestart(){
         val trial=FleetTrial();trial.start(1);trial.next();trial.restart()
         assertEquals(1,trial.snapshot()!!.faction)

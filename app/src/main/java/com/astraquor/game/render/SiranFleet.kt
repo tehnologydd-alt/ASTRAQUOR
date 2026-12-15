@@ -74,10 +74,47 @@ object SiranFleet {
                 quad(a,b,c,d,s,a.cpy().add(b).add(c).add(d).scl(.25f).sub(x,y,z))
             }
         }
+        /** Recessed service cassette, raised rim and individual louvers.
+         * Local +Z follows the radial direction, +Y faces the upper deck. */
+        fun cassette(a:Float,r:Float,y:Float,w:Float,l:Float,depth:Float,slats:Int){
+            val x=sin(a)*r;val z=cos(a)*r
+            fun part(u:Float,vv:Float,yy:Float,ww:Float,ll:Float,hh:Float,s:Surface){
+                box(x+u*cos(a)+vv*sin(a),yy,z-u*sin(a)+vv*cos(a),ww,hh,ll,s,a)
+            }
+            val rim=w*.12f
+            part(0f,0f,y-depth*.43f,w,l,depth*.14f,Surface.DARK)
+            for(side in listOf(-1,1)){
+                part(side*(w-rim)/2,0f,y,w*.12f,l,depth,Surface.EDGE)
+                part(0f,side*(l-l*.12f)/2,y,w-2*rim,l*.12f,depth,Surface.NOZZLE_RIM)
+            }
+            for(k in 0 until slats){
+                val pos=(k-(slats-1)/2f)*l*.66f/slats
+                part(0f,pos,y-depth*.12f,w*.70f,l*.30f/slats,depth*.35f,Surface.FASTENER)
+            }
+        }
+        fun serviceHatch(a:Float,r:Float,y:Float,w:Float,l:Float,h:Float){
+            val x=sin(a)*r;val z=cos(a)*r
+            fun part(u:Float,vv:Float,yy:Float,ww:Float,ll:Float,hh:Float,s:Surface){
+                box(x+u*cos(a)+vv*sin(a),yy,z-u*sin(a)+vv*cos(a),ww,hh,ll,s,a)
+            }
+            part(0f,0f,y,w,l,h,Surface.NOZZLE_BAND)
+            part(0f,0f,y+h*.52f,w*.82f,l*.79f,h*.14f,Surface.SIRAN_PANEL)
+            for(side in listOf(-1,1)){
+                part(side*w*.30f,0f,y+h*.63f,w*.09f,l*.46f,h*.13f,Surface.FASTENER)
+                part(side*w*.27f,l*.26f,y+h*.64f,w*.08f,l*.06f,h*.08f,Surface.SIRAN_AMBER)
+            }
+        }
         fun spoke(a:Float,inner:Float,outer:Float,y:Float,w:Float,h:Float,s:Surface){
             val r=(inner+outer)/2
             box(sin(a)*r,y,cos(a)*r,w,h,outer-inner,s,a)
-            box(sin(a)*r,y+h*.51f,cos(a)*r,w*.28f,.022f,(outer-inner)*.72f,Surface.SIRAN_LIGHT,a)
+            // A pair of armored side rails frames the inset energy channel.
+            val len=outer-inner
+            for(side in listOf(-1,1)){
+                val offset=side*w*.37f
+                box(sin(a)*r+cos(a)*offset,y+h*.50f,cos(a)*r-sin(a)*offset,
+                    w*.20f,h*.30f,len*.90f,Surface.SIRAN_PANEL,a)
+            }
+            box(sin(a)*r,y+h*.51f,cos(a)*r,w*.18f,.022f,len*.72f,Surface.SIRAN_LIGHT,a)
         }
         /** White solid emblem sits on a dedicated flat armor face, not a
          * transparent overlay. The top arrow points along +Z. */
@@ -85,21 +122,72 @@ object SiranFleet {
             fun at(q:VektarInsignia.Point)=v(x+q.x*size,y+.006f,z-q.y*size)
             SiranInsignia.triangles.forEach{t->tri(at(t.a),at(t.b),at(t.c),Surface.MARK,v(0f,1f,0f))}
         }
-        fun nose(x:Float,y:Float,z:Float,w:Float,l:Float,h:Float){
-            // Tapered armor block with planar insignia mount and a cyan forward sensor.
-            val top=listOf(v(x-w*.5f,y+h/2,z-l*.5f),v(x+w*.5f,y+h/2,z-l*.5f),
-                v(x+w*.31f,y+h/2,z+l*.5f),v(x-w*.31f,y+h/2,z+l*.5f))
-            val lower=top.map{v(x+(it.x-x)*.88f,y-h/2,z+(it.z-z)*.94f)}
-            quad(top[0],top[1],top[2],top[3],Surface.SIDE_DARK,v(0f,1f,0f))
+        /** Low integrated sloped bow armor instead of a tall rectangular logo block. */
+        fun nose(x:Float,y:Float,z:Float,w:Float,l:Float,h:Float,mark:Boolean=true){
+            val top=listOf(v(x-w*.39f,y+h*.34f,z-l*.42f),v(x+w*.39f,y+h*.34f,z-l*.42f),
+                v(x+w*.28f,y+h*.34f,z+l*.40f),v(x-w*.28f,y+h*.34f,z+l*.40f))
+            val mid=listOf(v(x-w*.56f,y-h*.05f,z-l*.53f),v(x+w*.56f,y-h*.05f,z-l*.53f),
+                v(x+w*.37f,y-h*.05f,z+l*.54f),v(x-w*.37f,y-h*.05f,z+l*.54f))
+            val lower=mid.map{v(x+(it.x-x)*.87f,y-h*.74f,z+(it.z-z)*.94f)}
+            quad(top[0],top[1],top[2],top[3],Surface.SIRAN_PANEL,v(0f,1f,0f))
             quad(lower[0],lower[1],lower[2],lower[3],Surface.HULL,v(0f,-1f,0f))
             for(i in 0..3){
                 val j=(i+1)%4
-                val n=top[i].cpy().add(top[j]).scl(.5f).sub(x,y+h/2,z)
-                quad(top[i],lower[i],lower[j],top[j],Surface.EDGE,n)
+                val n=mid[i].cpy().add(mid[j]).scl(.5f).sub(x,y-h*.05f,z)
+                quad(top[i],mid[i],mid[j],top[j],Surface.EDGE,n)
+                quad(mid[i],lower[i],lower[j],mid[j],Surface.SIDE_DARK,n)
             }
-            box(x,y,z+l*.49f,w*.52f,h*.32f,.035f,Surface.GLASS)
-            box(x,y,z+l*.49f+.025f,w*.38f,h*.12f,.015f,Surface.SIRAN_LIGHT)
-            emblem(x,y+h/2,z,min(w,l)*.68f)
+            box(x,y-h*.24f,z+l*.52f,w*.49f,h*.27f,.035f,Surface.GLASS)
+            box(x,y-h*.24f,z+l*.52f+.021f,w*.37f,h*.10f,.015f,Surface.SIRAN_LIGHT)
+            if(mark)emblem(x,y+h*.34f,z,min(w,l)*.61f)
+        }
+        /** Logo follows the spherical shell. No separate floating plate. */
+        fun droneMark(){
+            fun at(q:VektarInsignia.Point):Vector3{
+                val x=q.x*.46f
+                val y=.48f-q.y*.46f
+                val z=sqrt((1f-x*x-y*y/(.98f*.98f)).coerceAtLeast(0f))
+                return v(x,y,z+.009f)
+            }
+            fun mid(a:VektarInsignia.Point,b:VektarInsignia.Point)=VektarInsignia.Point((a.x+b.x)/2,(a.y+b.y)/2)
+            fun draw(a:VektarInsignia.Point,b:VektarInsignia.Point,c:VektarInsignia.Point,d:Int){
+                if(d>0){
+                    val ab=mid(a,b);val bc=mid(b,c);val ca=mid(c,a)
+                    draw(a,ab,ca,d-1);draw(ab,b,bc,d-1);draw(ca,bc,c,d-1);draw(ab,bc,ca,d-1)
+                }else{
+                    val aa=at(a);val bb=at(b);val cc=at(c)
+                    tri(aa,bb,cc,Surface.MARK,aa.cpy().nor())
+                }
+            }
+            SiranInsignia.triangles.forEach{draw(it.a,it.b,it.c,1)}
+        }
+        /** Layered armored radial ribs on the drone, following the sphere. */
+        fun droneShell(){
+            globe(0f,0f,0f,1f,.98f,1f,Surface.HULL,24,48)
+            val tau=2f*PI.toFloat()
+            // Leave the upper forward sector clean for the conformal emblem.
+            for(j in 0..11){
+                if(j==0||j==11)continue
+                val a=j*tau/12;val b=(j+1)*tau/12
+                for(side in listOf(-1,1)){
+                    val low=if(side>0).34f else -.73f
+                    val high=if(side>0).73f else -.34f
+                    fun pt(t:Float,yy:Float,offset:Float):Vector3{
+                        val rr=sqrt((1f-yy*yy/(.98f*.98f)).coerceAtLeast(0f))+offset
+                        return radial(t,rr,yy)
+                    }
+                    for(k in 0..3){
+                        val t=a+.035f+(b-a-.070f)*k/4
+                        val u=a+.035f+(b-a-.070f)*(k+1)/4
+                        val p0=pt(t,low,.026f);val p1=pt(u,low,.026f)
+                        val p2=pt(u,high,.026f);val p3=pt(t,high,.026f)
+                        quad(p0,p1,p2,p3,Surface.SIRAN_PANEL,p0.cpy().nor())
+                        quad(pt(t,low,0f),pt(u,low,0f),p1,p0,Surface.EDGE,v(0f,-1f,0f))
+                        quad(p3,p2,pt(u,high,0f),pt(t,high,0f),Surface.EDGE,v(0f,1f,0f))
+                    }
+                    for(t in listOf(a+.035f,b-.035f))quad(pt(t,low,0f),pt(t,low,.026f),pt(t,high,.026f),pt(t,high,0f),Surface.EDGE,radial(t,1f,0f))
+                }
+            }
         }
         fun drive(x:Float,y:Float,z:Float,r:Float){
             // Separate nacelle, collar and rear aperture with a blue emissive core.
@@ -131,7 +219,7 @@ object SiranFleet {
             for(j in 0 until count){
                 val angle=(j-(count-1)/2f)*spacing
                 val x=sin(angle)*outer
-                val z=-cos(angle)*outer-r*.20f
+                val z=-cos(angle)*outer-r*.43f
                 drive(x,-h*.21f,z,r)
             }
         }
@@ -146,7 +234,7 @@ object SiranFleet {
                 val mat=if(i%3==0)Surface.PLATE_ALT else Surface.PLATE
                 // Recessed dark structural face and separate thick silver shoulder.
                 sector(a+.022f,b-.022f,inner,outer-width*.035f,y,h,Surface.HULL,5)
-                sector(a+.026f,b-.026f,inner+width*.23f,outer+width*.012f,y+h*.27f,h*.53f,mat,5)
+                sector(a+.026f,b-.026f,inner+width*.23f,outer+width*.012f,y+h*.27f,h*.53f,Surface.SIRAN_PANEL,5)
                 // Distinct upper plates and narrow gaps, instead of a single flat lid.
                 for(k in 0..1){
                     val lo=a+step*(.09f+k*.44f);val hi=a+step*(.47f+k*.44f)
@@ -160,8 +248,24 @@ object SiranFleet {
                     val lo=a+step*(.12f+k*.19f);val hi=lo+step*.125f
                     sector(lo,hi,outer-width*.004f,outer+width*.034f,y-h*.20f,h*.10f,Surface.SIRAN_LIGHT,2)
                 }
+                // Physical equipment deck, alternating louver cassettes and hatches.
+                val angle=(a+b)/2
+                val deckR=inner+width*.59f
+                val deckW=min(deckR*step*.42f,width*.42f)
+                val deckY=y+h*.64f
+                if(i%2==0)cassette(angle,deckR,deckY,deckW,width*.31f,max(.035f,h*.15f),4)
+                else serviceHatch(angle,deckR,deckY,deckW,width*.31f,max(.025f,h*.10f))
                 // Thin lower skirt, not a continuous solid grey wall.
-                sector(a+.038f,b-.038f,inner+width*.40f,outer-width*.06f,y-h*.46f,h*.15f,Surface.PLATE_ALT,4)
+                sector(a+.038f,b-.038f,inner+width*.32f,outer-width*.035f,y-h*.52f,h*.25f,Surface.PLATE_ALT,4)
+                // External exhaust/cooling grilles in separate dark inset strips.
+                if(h>.28f){
+                    val mid=(a+b)/2
+                    sector(mid-step*.24f,mid+step*.24f,outer-width*.015f,outer+width*.042f,y-h*.41f,h*.19f,Surface.DARK,3)
+                    for(k in 0..3){
+                        val t=mid+step*(k-1.5f)*.105f
+                        sector(t-step*.023f,t+step*.023f,outer+width*.041f,outer+width*.057f,y-h*.41f,h*.16f,Surface.FASTENER,1)
+                    }
+                }
                 if(i%2==0)sector(a+.05f,a+step*.27f,inner+width*.10f,inner+width*.24f,y+h*.51f,.035f,Surface.VENT,2)
             }
         }
@@ -222,7 +326,7 @@ object SiranFleet {
             // Blue inner ring rises above the shoulder and reads continuously.
             band(inner+w*.075f,w*.19f,h*.29f,h*.40f,count,.004f,Surface.SIDE_DARK,open)
             band(inner+w*.075f,w*.095f,h*.49f,.065f,count,.0015f,Surface.SIRAN_LIGHT,open)
-            band(inner-w*.008f,w*.036f,h*.13f,h*.34f,count,.003f,Surface.SIRAN_LIGHT,open)
+            band(inner-w*.008f,w*.036f,h*.13f,h*.15f,count,.003f,Surface.SIRAN_LIGHT,open)
             band(r,w*.50f,-h*.36f,h*.35f,count,.02f,Surface.SIDE_DARK,open)
         }
         fun bridge(r:Float,y:Float,h:Float){
@@ -240,15 +344,13 @@ object SiranFleet {
             0->{
                 // Reference: compact spherical drone, segmented silver shell,
                 // dark equatorial belt and luminous horizontal slit.
-                m.globe(0f,0f,0f,1f,.98f,1f,Surface.HULL,16,40)
-                m.globe(0f,.32f,0f,.91f,.68f,.91f,Surface.PLATE,12,36)
-                m.globe(0f,-.33f,0f,.89f,.64f,.89f,Surface.PLATE_ALT,12,36)
+                m.droneShell()
                 m.band(.98f,.18f,0f,.28f,12,.012f,Surface.SIDE_DARK)
                 m.band(1.055f,.052f,.035f,.075f,12,.008f,Surface.SIRAN_LIGHT)
                 m.band(.79f,.12f,.54f,.11f,10,.018f,Surface.HULL)
-                m.globe(0f,.59f,0f,.55f,.39f,.55f,Surface.GLASS,10,32)
-                m.band(.47f,.065f,.78f,.05f,8,.008f,Surface.EDGE)
-                m.nose(0f,.74f,.68f,.52f,.56f,.30f)
+                m.globe(0f,.81f,0f,.38f,.18f,.38f,Surface.GLASS,10,32)
+                m.band(.35f,.055f,.89f,.04f,8,.008f,Surface.EDGE)
+                m.droneMark()
                 m.globe(0f,.12f,.99f,.24f,.17f,.10f,Surface.GLASS,8,24)
                 m.globe(0f,.12f,1.08f,.13f,.095f,.035f,Surface.SIRAN_LIGHT,6,20)
                 m.drive(0f,-.24f,-1.03f,.25f)
@@ -264,38 +366,51 @@ object SiranFleet {
                 m.globe(0f,.32f,-.24f,.32f,.19f,.43f,Surface.GLASS,8,24)
                 for(side in listOf(-1,1)){
                     m.spoke(PI.toFloat()+side*.91f,.48f,1.43f,-.02f,.19f,.13f,Surface.HULL)
-                    m.nose(side*1.05f,.19f,1.26f,.25f,.40f,.13f)
+                    m.nose(side*1.05f,.17f,1.26f,.31f,.43f,.19f,side==1)
                 }
-                m.nose(0f,.43f,-.10f,.43f,.49f,.22f)
+                // The emblem is on the forward tip, not above the cockpit.
                 m.rearDrives(1.87f,.23f,2,.18f,.72f)
             }
             2->{
                 // Low, broad closed ring. Three narrow supports leave a clear
                 // open inner circumference around the compact command pod.
-                m.ringBase(1.26f,2.35f,.34f,12)
+                m.ringBase(1.26f,2.35f,.43f,12)
+                m.band(1.90f,.56f,-.30f,.23f,12,.020f,Surface.HULL)
                 for(j in 0..2)m.spoke(j*tau/3,.48f,1.48f,0f,.26f,.22f,Surface.HULL)
                 m.tower(.68f,.15f,.37f,1)
                 for(j in 0..2)m.rib(j*tau/3,1.26f,2.35f,.02f,.34f,.055f)
                 m.band(.76f,.10f,.06f,.14f,12,.01f,Surface.SIRAN_LIGHT)
-                m.nose(0f,.34f,2.06f,.55f,.80f,.19f)
+                m.nose(0f,.35f,2.06f,.73f,1.05f,.31f)
                 m.rearDrives(2.35f,.34f,2,.23f,.73f)
             }
             3->{
                 // Heavier disk, thick armor annulus and raised central bridge.
-                m.ringBase(1.35f,2.82f,.57f,14)
-                m.band(2.12f,.79f,-.17f,.38f,14,.014f,Surface.HULL)
+                m.ringBase(1.35f,2.82f,.72f,14)
+                m.band(2.12f,1.03f,-.37f,.45f,14,.021f,Surface.HULL)
                 for(j in 0..3)m.spoke(j*tau/4,.70f,1.73f,.06f,.44f,.32f,Surface.PLATE_ALT)
                 m.tower(.93f,.27f,.44f,2)
                 for(j in 0..3)m.rib(j*tau/4,1.35f,2.82f,.02f,.57f,.065f)
                 m.band(1.02f,.10f,.40f,.075f,12,.008f,Surface.SIRAN_LIGHT)
-                m.nose(0f,.55f,2.43f,.72f,1.03f,.25f)
+                m.nose(0f,.54f,2.43f,.95f,1.34f,.44f)
                 m.rearDrives(2.82f,.57f,4,.27f,.30f)
             }
             4->{
                 // Broad open inner ring, four reinforced bridge connections,
                 // larger external armor modules and high command mast.
-                m.ringBase(2.02f,3.42f,.78f,16)
-                m.band(2.82f,.88f,-.32f,.40f,16,.021f,Surface.HULL)
+                m.ringBase(2.02f,3.42f,.98f,16)
+                m.band(2.82f,1.02f,-.53f,.52f,16,.021f,Surface.HULL)
+                // Paired service dock mouths at opposite sides; layered frame
+                // around the dark aperture and blue threshold lighting.
+                for(side in listOf(-1,1)){
+                    val a=side*PI.toFloat()/2
+                    val r=3.42f
+                    m.box(sin(a)*r,-.17f,cos(a)*r,.92f,.54f,.25f,Surface.DARK,a)
+                    for(k in listOf(-1,1)){
+                        m.box(sin(a)*r+cos(a)*k*.48f,-.17f,cos(a)*r-sin(a)*k*.48f,.15f,.65f,.38f,Surface.EDGE,a)
+                        m.box(sin(a)*r,-.17f+k*.30f,cos(a)*r,.98f,.10f,.38f,Surface.SIRAN_PANEL,a)
+                    }
+                    m.box(sin(a)*(r+.21f),-.42f,cos(a)*(r+.21f),.78f,.045f,.045f,Surface.SIRAN_LIGHT,a)
+                }
                 for(j in 0..3){
                     val angle=(j+.5f)*tau/4
                     m.spoke(angle,.64f,2.57f,.03f,.64f,.45f,Surface.HULL)
@@ -308,14 +423,14 @@ object SiranFleet {
                 m.spire(-.29f,-.09f,.55f,1.17f,.13f)
                 m.spire(.29f,-.09f,.55f,1.28f,.13f)
                 m.spire(0f,-.30f,.53f,.99f,.12f)
-                m.nose(0f,.70f,3.06f,.91f,1.14f,.32f)
+                m.nose(0f,.70f,3.06f,1.20f,1.52f,.57f)
                 m.rearDrives(3.42f,.78f,4,.34f,.32f)
             }
             else->{
                 // Flagship: deep ring with layered armor, six massive spokes
                 // and central vertical tower, matching the final reference.
-                m.ringBase(2.18f,3.94f,1.02f,18)
-                m.segmentedArmor(2.52f,3.80f,-.38f,.48f,18)
+                m.ringBase(2.18f,3.94f,1.24f,18)
+                m.segmentedArmor(2.52f,3.80f,-.60f,.56f,18)
                 m.band(3.72f,.20f,-.38f,.12f,18,.013f,Surface.SIRAN_LIGHT)
                 for(j in 0..5){
                     val angle=j*tau/6
@@ -329,7 +444,7 @@ object SiranFleet {
                 m.spire(-.38f,-.13f,.89f,1.62f,.18f)
                 m.spire(.38f,-.13f,.89f,1.78f,.18f)
                 m.spire(0f,-.43f,.84f,1.46f,.15f)
-                m.nose(0f,.88f,3.48f,1.10f,1.38f,.39f)
+                m.nose(0f,.91f,3.48f,1.44f,1.73f,.70f)
                 m.rearDrives(3.94f,1.02f,6,.35f,.25f)
             }
         }
