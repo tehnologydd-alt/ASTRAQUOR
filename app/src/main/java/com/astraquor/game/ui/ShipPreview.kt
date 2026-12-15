@@ -13,8 +13,8 @@ import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
 
 /** Opaque, depth-tested software viewport. Shares geometry with flight view. */
-class ShipPreview(t:Theme,index:Int):View(t.c){
-    private val ship=VektarFleet.ships[index.coerceIn(0,5)]
+class ShipPreview(t:Theme,index:Int,faction:Int=0):View(t.c){
+    private val ship=com.astraquor.game.render.RaceFleet.ships(faction)[index.coerceIn(0,5)]
     private val paint=Paint(Paint.FILTER_BITMAP_FLAG)
     private val destination=Rect()
     private var buffer:ShipDepthBuffer?=null

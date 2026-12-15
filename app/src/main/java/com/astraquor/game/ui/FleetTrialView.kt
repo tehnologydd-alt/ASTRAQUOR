@@ -5,14 +5,14 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import com.astraquor.game.render.FleetTrial
 import com.astraquor.game.render.FleetTrialPath
-import com.astraquor.game.render.VektarFleet
+import com.astraquor.game.render.RaceFleet
 
 /** Transparent central viewport; test controls do not mutate player state. */
 class FleetTrialView(private val t:Theme,private val trial:FleetTrial,exit:()->Unit):FrameLayout(t.c){
     private val title=t.text("",15f,t.cyan,true)
     private val phase=t.text("",12f,t.white,true)
     private val speed=t.text("",12f,t.gold,true)
-    private val progress=HudMeter(t,0xffFF656C.toInt(),1500)
+    private val progress=HudMeter(t,if(trial.snapshot()?.faction==1)0xff54dfff.toInt() else 0xffff656c.toInt(),1500)
     private val pause=t.button("Пауза"){trial.togglePause();refresh()}
     private val next=t.button("Следующий"){trial.next();refresh()}
     private val updater=object:Runnable{
@@ -37,13 +37,13 @@ class FleetTrialView(private val t:Theme,private val trial:FleetTrial,exit:()->U
         }
         footer.addView(pause,LinearLayout.LayoutParams(0,t.dp(40),1f))
         footer.addView(next,LinearLayout.LayoutParams(0,t.dp(40),1f))
-        footer.addView(t.button("Начать заново"){trial.start();refresh()},LinearLayout.LayoutParams(0,t.dp(40),1f))
+        footer.addView(t.button("Начать заново"){trial.restart();refresh()},LinearLayout.LayoutParams(0,t.dp(40),1f))
         addView(footer,LayoutParams(-1,-2,Gravity.BOTTOM).apply{setMargins(t.dp(6),0,t.dp(6),t.dp(5))})
         refresh()
     }
     private fun refresh(){
         val f=trial.snapshot()?:return
-        title.text="ПОЛИГОН  /  "+(f.index+1)+"/6  ·  "+VektarFleet.ships[f.index].name
+        title.text="ПОЛИГОН  /  "+(f.index+1)+"/6  ·  "+RaceFleet.ships(f.faction)[f.index].name
         phase.text=if(f.finished)"Тест завершён · 6 из 6" else
             (if(f.paused)"Пауза · " else "")+f.sample.phase+" · "+f.sample.time.toInt()+"/25 с"
         speed.text="Тяга "+(f.sample.speed*100/900)+"%"

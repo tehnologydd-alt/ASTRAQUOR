@@ -30,7 +30,7 @@ class SpaceScene:ApplicationAdapter(){
     private var glowPass:VektarGlow?=null
     private var surfaceFailed=false
     private var metalTexture:Texture?=null
-    private var exhaustModel:Model?=null
+    private val exhaustModels=mutableMapOf<Int,Model>()
     private var exhausts=emptyList<ModelInstance>()
     private lateinit var camera:PerspectiveCamera
     private lateinit var environment:Environment
@@ -92,14 +92,17 @@ class SpaceScene:ApplicationAdapter(){
         }
         stars.end()
         }
-        val index=(trial?.index?:shipClass).coerceIn(0,VektarFleet.ships.lastIndex)
-        if(currentIndex!=index){
+        val race=trial?.faction?:faction
+        val ships=RaceFleet.ships(race)
+        val index=(trial?.index?:shipClass).coerceIn(0,ships.lastIndex)
+        val key=race*6+index
+        if(currentIndex!=key){
             val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
-            val model=models.getOrPut(index){VektarModel.create(VektarFleet.ships[index],metal)}
-            current=ModelInstance(model);currentIndex=index
+            val model=models.getOrPut(key){VektarModel.create(ships[index],metal)}
+            current=ModelInstance(model);currentIndex=key
             exhausts=emptyList()
         }
-        val ship=VektarFleet.ships[index]
+        val ship=ships[index]
         val dt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
         val flightSpeed=trial?.sample?.speed?:speed
         val showEffects=trial!=null||effects
@@ -110,11 +113,16 @@ class SpaceScene:ApplicationAdapter(){
         val phase=trial?.sample?.let{it.time*(3f+it.speed/180f)}?:enginePhase
         val output=VektarEngineLight.output(flightSpeed,phase,showEffects)
         current?.materials?.forEach{material->
-            if(material.id=="ENGINE"){
+            if(material.id=="ENGINE"||material.id=="SIRAN_ENGINE"){
                 val diffuse=material.get(ColorAttribute.Diffuse) as? ColorAttribute
                 val emissive=material.get(ColorAttribute.Emissive) as? ColorAttribute
-                diffuse?.color?.set(output,.50f*output,.38f*output,1f)
-                emissive?.color?.set(output,.70f*output,.54f*output,1f)
+                if(race==1){
+                    diffuse?.color?.set(.38f*output,.80f*output,output,1f)
+                    emissive?.color?.set(.54f*output,.90f*output,output,1f)
+                }else{
+                    diffuse?.color?.set(output,.50f*output,.38f*output,1f)
+                    emissive?.color?.set(output,.70f*output,.54f*output,1f)
+                }
             }
         }
         camera.viewportWidth=w;camera.viewportHeight=h
@@ -142,7 +150,9 @@ class SpaceScene:ApplicationAdapter(){
         val transform=current?.transform
         if(transform!=null&&ship.nozzles.isNotEmpty()){
             glowPosition.set(0f,0f,ship.nozzles.map{it.z}.average().toFloat()-.12f*ship.radius).mul(transform)
-            engineGlow.set(1f,.055f,.025f,glowPosition,if(showEffects)output*ship.radius*ship.radius*.45f else 0f)
+            val intensity=if(showEffects)output*ship.radius*ship.radius*.45f else 0f
+            if(race==1)engineGlow.set(.025f,.55f,1f,glowPosition,intensity)
+            else engineGlow.set(1f,.055f,.025f,glowPosition,intensity)
         }
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glDisable(GL20.GL_BLEND)
@@ -166,7 +176,7 @@ class SpaceScene:ApplicationAdapter(){
             val shipTransform=current?.transform
             if(shipTransform!=null){
                 if(exhausts.size!=ship.nozzles.size){
-                    val fx=exhaustModel?:VektarExhaust.create().also{exhaustModel=it}
+                    val fx=exhaustModels.getOrPut(race){VektarExhaust.create(race==1)}
                     exhausts=ship.nozzles.map{ModelInstance(fx)}
                 }
                 val length=VektarExhaust.length(flightSpeed,phase)*ship.radius*.43f
@@ -185,7 +195,7 @@ class SpaceScene:ApplicationAdapter(){
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
         if(w<=0||h<=0)return
         val trial=fleetTrial.advance(Gdx.graphics.deltaTime)
-        val isShip=trial!=null||(mode==1&&faction==0)
+        val isShip=trial!=null||(mode==1&&RaceFleet.supported(faction))
         val glow=if(isShip&&(trial!=null||effects))glowPass else null
         val offscreen=glow?.begin(w.toInt(),h.toInt())==true
         Gdx.gl.glDepthMask(true)
@@ -193,7 +203,7 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
         if(isShip){
             try{renderVektar(w,h,trial)}
-            finally{if(offscreen)glow?.end(w.toInt(),h.toInt())}
+            finally{if(offscreen)glow?.end(w.toInt(),h.toInt(),(trial?.faction?:faction)==1)}
             return
         }
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
@@ -206,7 +216,7 @@ class SpaceScene:ApplicationAdapter(){
     override fun dispose(){
         models.values.forEach{it.dispose()};models.clear()
         metalTexture?.dispose();metalTexture=null
-        exhausts=emptyList();exhaustModel?.dispose();exhaustModel=null
+        exhausts=emptyList();exhaustModels.values.forEach{it.dispose()};exhaustModels.clear()
         textures.forEach{it.dispose()};batch.dispose();modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();stars.dispose()
     }
 }

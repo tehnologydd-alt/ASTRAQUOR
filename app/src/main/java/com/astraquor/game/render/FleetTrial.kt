@@ -59,13 +59,15 @@ object FleetTrialPath {
 
 /** UI issues commands, GL thread advances time. No reference to GameState. */
 class FleetTrial {
-    data class Frame(val index:Int,val sample:FleetTrialPath.Sample,val paused:Boolean,val finished:Boolean)
+    data class Frame(val index:Int,val sample:FleetTrialPath.Sample,val paused:Boolean,val finished:Boolean,val faction:Int=0)
+    private var race=0
     private var active=false
     private var index=0
     private var seconds=0f
     private var paused=false
     private var finished=false
-    @Synchronized fun start(){active=true;index=0;seconds=0f;paused=false;finished=false}
+    @Synchronized fun start(faction:Int=0){race=faction.coerceIn(0,1);active=true;index=0;seconds=0f;paused=false;finished=false}
+    @Synchronized fun restart(){start(race)}
     @Synchronized fun stop(){active=false}
     @Synchronized fun togglePause(){if(active&&!finished)paused=!paused}
     @Synchronized fun next(){
@@ -85,5 +87,5 @@ class FleetTrial {
         return frame()
     }
     @Synchronized fun snapshot():Frame?=if(active)frame() else null
-    private fun frame()=Frame(index,FleetTrialPath.sample(seconds),paused,finished)
+    private fun frame()=Frame(index,FleetTrialPath.sample(seconds),paused,finished,race)
 }

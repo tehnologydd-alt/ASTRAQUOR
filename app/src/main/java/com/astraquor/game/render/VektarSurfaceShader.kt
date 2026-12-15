@@ -46,12 +46,12 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
         }
         val emission=when(surface){
             VektarFleet.Surface.MARK->0f
-            VektarFleet.Surface.SIDE_LIGHT,VektarFleet.Surface.LIGHT->2.7f
-            VektarFleet.Surface.ENGINE->1.8f
+            VektarFleet.Surface.SIDE_LIGHT,VektarFleet.Surface.LIGHT,VektarFleet.Surface.SIRAN_LIGHT->2.7f
+            VektarFleet.Surface.ENGINE,VektarFleet.Surface.SIRAN_ENGINE->1.8f
             else->0f
         }
         val diffuse=material.get(ColorAttribute.Diffuse) as? ColorAttribute
-        if(surface==VektarFleet.Surface.ENGINE&&diffuse!=null)
+        if((surface==VektarFleet.Surface.ENGINE||surface==VektarFleet.Surface.SIRAN_ENGINE)&&diffuse!=null)
             program.setUniformf("u_base",diffuse.color.r,diffuse.color.g,diffuse.color.b)
         else program.setUniformf("u_base",((rgb shr 16)and 255)/255f,((rgb shr 8)and 255)/255f,(rgb and 255)/255f)
         program.setUniformf("u_properties",metal,rough,emission,if(VektarMetal.applies(surface))1f else 0f)
