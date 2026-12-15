@@ -163,9 +163,14 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val info=t.column()
                 val infoScroll=ScrollView(t.c).apply{isFillViewport=false;addView(info,FrameLayout.LayoutParams(-1,-2))}
                 detail.addView(infoScroll,LinearLayout.LayoutParams(-1,0,1f))
-                val action=t.goldButton(""){}
-                detail.addView(action,LinearLayout.LayoutParams(-1,t.dp(44)))
-                t.addButton(detail,"Торговая станция"){open("Магазин")}
+                val action=t.button(""){}
+                val upgrade=t.goldButton("Повысить уровень"){}
+                val trade=t.button("Торговая станция"){open("Магазин")}
+                val actionsRow=t.row()
+                listOf(action,upgrade,trade).forEachIndexed{i,button->
+                    actionsRow.addView(button,LinearLayout.LayoutParams(0,t.dp(44),1f).apply{if(i<2)rightMargin=t.dp(4)})
+                }
+                detail.addView(actionsRow,LinearLayout.LayoutParams(-1,-2))
                 split.addView(detail,LinearLayout.LayoutParams(0,-1,1f))
                 body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
 
@@ -194,8 +199,10 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     info.addView(t.text("Уровень: "+s.upgrades[i],13f,t.gold,true))
                     info.addView(t.text("Тестовые параметры. Балансировка позднее.",12f,t.muted))
                     infoScroll.scrollTo(0,0)
-                    action.text=if(upgrading)"Повысить уровень · 500 кр." else if(s.installed[i])"Снять модуль" else "Установить модуль"
-                    action.isEnabled=if(upgrading)s.credits>=500&&s.installed[i] else s.installed[i]||s.stock[i]>0
+                    action.text=if(s.installed[i])"Снять модуль" else "Установить модуль"
+                    action.isEnabled=s.installed[i]||s.stock[i]>0
+                    upgrade.text="Повысить уровень\n500 кр."
+                    upgrade.isEnabled=s.credits>=500&&s.installed[i]
                 }
                 fun rebuildList(){
                     val visible=visibleModules()
@@ -225,17 +232,37 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
                 action.setOnClickListener{
                     val i=selectedModule
-                    if(upgrading){if(s.credits>=500&&s.installed[i]){s.credits-=500;s.upgrades[i]++;s.log("Торговля: улучшен "+Catalog.modules[i])}}
-                    else if(s.installed[i])s.remove(i) else s.install(i)
+                    if(s.installed[i])s.remove(i) else s.install(i)
                     changed()
                     refreshListSelection();refreshDetail()
+                }
+                upgrade.setOnClickListener{
+                    val i=selectedModule
+                    if(s.credits>=500&&s.installed[i]){
+                        s.credits-=500;s.upgrades[i]++
+                        s.log("Торговля: улучшен "+Catalog.modules[i])
+                        changed()
+                        refreshListSelection();refreshDetail()
+                    }
                 }
                 rebuildList()
             }
             "Экипаж"->{
                 section(body,"Командный состав","5 штатных ролей • управление экипажем будет подключено на этапе механики")
                 val roles=listOf("Капитан" to "Командование","Пилот" to "Маневрирование","Инженер" to "Обслуживание систем","Оператор систем" to "Вооружение и защита","Навигатор" to "Маршрут и сканирование")
-                roles.chunked(2).forEach{group->val r=t.row();group.forEach{(n,d)->tile(r,n,d)};if(group.size==1)r.addView(View(t.c),LinearLayout.LayoutParams(0,1,1f));body.addView(r)}
+                roles.chunked(2).forEachIndexed{groupIndex,group->
+                    val r=t.row().apply{gravity=android.view.Gravity.TOP}
+                    group.forEachIndexed{index,(n,d)->
+                        val card=detailPanel()
+                        card.addView(t.text("ПОСТ "+(groupIndex*2+index+1).toString().padStart(2,'0'),11f,t.muted,true))
+                        card.addView(t.text(n,18f,t.cyan,true))
+                        card.addView(t.text(d,13f,t.white))
+                        card.addView(t.text("Штатная роль · концепт",11f,t.gold))
+                        r.addView(card,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(t.dp(3),t.dp(3),t.dp(3),t.dp(3))})
+                    }
+                    if(group.size==1)r.addView(View(t.c),LinearLayout.LayoutParams(0,1,1f))
+                    body.addView(r)
+                }
             }
             "Магазин"->{
                 section(body,"Торговая станция","Кредиты: "+s.credits+"  •  Тестовые цены")
@@ -266,7 +293,26 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 section(body,"Грузовой отсек","Ресурсы на борту")
                 val r=t.row();Catalog.resources.forEachIndexed{i,n->tile(r,n,s.cargo[i].toString()+" т")};body.addView(r)
                 section(body,"Оборудование","Модули в инвентаре")
-                Catalog.modules.forEachIndexed{i,n->line(body,n,"В наличии "+s.stock[i],listOf("Модули" to {open("Модули")}))}
+                val owned=Catalog.modules.indices.filter{s.stock[it]>0}
+                if(owned.isEmpty())body.addView(t.text("Нет свободного оборудования в инвентаре",13f,t.muted))
+                owned.chunked(2).forEach{group->
+                    val row=t.row().apply{gravity=android.view.Gravity.TOP}
+                    group.forEach{i->
+                        val card=detailPanel()
+                        card.addView(t.text(Catalog.modules[i],14f,t.cyan,true))
+                        if(i<2)card.addView(t.image("card"+i),LinearLayout.LayoutParams(-1,t.dp(58)))
+                        card.addView(t.text("В наличии: "+s.stock[i],16f,t.gold,true))
+                        t.addButton(card,"К модулю"){selectedModule=i;moduleTab=0;open("Модули")}
+                        row.addView(card,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(t.dp(3),t.dp(3),t.dp(3),t.dp(3))})
+                    }
+                    if(group.size==1)row.addView(View(t.c),LinearLayout.LayoutParams(0,1,1f))
+                    body.addView(row)
+                }
+                val links=t.row()
+                t.addButton(links,"Модули"){open("Модули")}
+                t.addButton(links,"Торговая станция"){open("Магазин")}
+                t.addButton(links,"Склад"){open("Склад")}
+                body.addView(links)
             }
             "Склад"->{
                 section(body,"Логистика","Перемещение ресурсов между трюмом и складом по 10 т")
@@ -285,6 +331,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 section(body,"Контракты","Завершено: "+s.claimed.count{it}+" / 3")
                 val values=listOf(s.kills,if(s.scanned)1 else 0,s.mined)
                 val targets=listOf(1,1,500)
+                val summary=t.row()
+                tile(summary,"Активные",targets.indices.count{!s.claimed[it]&&values[it]<targets[it]}.toString())
+                tile(summary,"К получению",targets.indices.count{!s.claimed[it]&&values[it]>=targets[it]}.toString(),t.gold)
+                tile(summary,"Завершённые",s.claimed.count{it}.toString(),0xff59e4ab.toInt())
+                body.addView(summary)
                 listOf("Пиратская активность","Исследование сектора","Добыча ресурсов").forEachIndexed{i,n->
                     val complete=values[i]>=targets[i]
                     val color=if(s.claimed[i])0xff59e4ab.toInt() else if(complete)t.gold else t.cyan
@@ -299,7 +350,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     },LinearLayout.LayoutParams(-1,t.dp(8)))
                     val bottom=t.row()
                     bottom.addView(t.text(values[i].coerceAtMost(targets[i]).toString()+" / "+targets[i]+"  •  500 кр.",12f,t.muted),LinearLayout.LayoutParams(0,-2,1f))
-                    bottom.addView(t.button("Получить"){if(!s.claimed[i]&&complete){s.claimed[i]=true;s.credits+=500;s.log("Полёт: задание выполнено");update(page)}}.apply{isEnabled=complete&&!s.claimed[i]},LinearLayout.LayoutParams(t.dp(110),t.dp(42)))
+                    bottom.addView(t.goldButton(if(s.claimed[i])"Получено" else "Получить"){if(!s.claimed[i]&&complete){s.claimed[i]=true;s.credits+=500;s.log("Полёт: задание выполнено");update(page)}}.apply{isEnabled=complete&&!s.claimed[i]},LinearLayout.LayoutParams(t.dp(110),t.dp(42)))
                     card.addView(bottom)
                     body.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(5)})
                 }
@@ -309,11 +360,13 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val filters=listOf("Все","Бой","Торговля","Полёт")
                 tabs(body,filters,filters.indexOf(journalTab).coerceAtLeast(0)){journalTab=filters[it];open(page)}
                 val records=s.journal.filter{journalTab=="Все"||it.startsWith(journalTab)}
+                body.addView(t.text("Событий: "+records.size+"  /  "+s.journal.size,12f,t.muted))
                 if(records.isEmpty())body.addView(t.text("Нет записей в этой категории",13f,t.muted))
                 records.forEach{entry->
                     val type=entry.substringBefore(":")
                     val color=when(type){"Бой"->0xffff656c.toInt();"Торговля"->t.gold;else->t.cyan}
-                    val row=t.row().apply{background=t.panel(0xff102637.toInt());setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
+                    val row=t.row().apply{background=t.panel(0xff102637.toInt());setPadding(t.dp(5),t.dp(6),t.dp(5),t.dp(6))}
+                    row.addView(View(t.c).apply{setBackgroundColor(color)},LinearLayout.LayoutParams(t.dp(3),t.dp(30)).apply{rightMargin=t.dp(5)})
                     row.addView(t.text("● "+type,12f,color,true),LinearLayout.LayoutParams(t.dp(90),-2))
                     row.addView(t.text(entry.substringAfter(":").trim(),13f,t.white),LinearLayout.LayoutParams(0,-2,1f))
                     body.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(4)})
