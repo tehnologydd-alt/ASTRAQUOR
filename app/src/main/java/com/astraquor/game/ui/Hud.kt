@@ -25,7 +25,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private val shortScreen get()=t.c.resources.configuration.screenHeightDp<400
     private val controlHeight get()=if(shortScreen)44 else 50
     private var renderedBattle:Boolean?=null
-    private val abilityButtons=mutableListOf<Button>()
+    private val abilityButtons=mutableListOf<View>()
+    private val cardLabels=mutableListOf<TextView>()
+    private lateinit var glass:TacticalGlass
     private lateinit var launch:Button
     private lateinit var clear:Button
     private fun meter(parent:LinearLayout,name:String,color:Int,max:Int){
@@ -59,6 +61,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         center.addView(wallet,LinearLayout.LayoutParams(-2,-2))
         compass=FlightCompass(t)
         center.addView(compass,LinearLayout.LayoutParams(-1,t.dp(if(shortScreen)34 else 42)).apply{topMargin=t.dp(3)})
+        glass=TacticalGlass(t)
+        center.addView(glass,LinearLayout.LayoutParams(-1,0,1f))
         mid.addView(center,LinearLayout.LayoutParams(0,-1,1f))
         val info=t.column().apply { background=t.panel() }
         flight=t.text("",12f,t.white,true); info.addView(flight)
@@ -100,32 +104,31 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private fun rebuildActions(){
         actions.removeAllViews()
         abilityButtons.clear()
+        cardLabels.clear()
         if(s.battle){
-            Catalog.abilities.indices.chunked(4).forEach{ indices->
-                val row=t.row()
-                indices.forEach{i->
-                    val names=listOf("Лазер","Ракеты","Щит","Ремонт","ЭМИ","Уклонение","Орб. удар")
-                    val button=t.button(names[i]){
-                        if(s.queue.size<3){s.queue.add(i);changed()}
-                    }
-                    button.isEnabled=i!=6
-                    button.contentDescription=Catalog.abilities[i]+if(i==6)" (пока недоступно)" else ""
-                    val glyph=AbilityGlyph(i,t.cyan,t.dp(20))
-                    glyph.setBounds(0,0,t.dp(20),t.dp(20))
-                    button.setCompoundDrawables(glyph,null,null,null)
-                    button.compoundDrawablePadding=t.dp(3)
-                    button.textSize=11f
-                    row.addView(button,LinearLayout.LayoutParams(0,t.dp(controlHeight),1f).apply{setMargins(t.dp(2),t.dp(1),t.dp(2),t.dp(1))})
-                    abilityButtons.add(button)
+            val row=t.row()
+            val shortNames=listOf("Лазер","Ракеты","Щит","Ремонт","ЭМИ","Уклонение","Орб. удар")
+            Catalog.abilities.forEachIndexed{i,n->
+                val card=t.column().apply{
+                    background=t.panel(0xff0a2639.toInt(),t.cyan)
+                    setPadding(t.dp(3),t.dp(3),t.dp(3),t.dp(2))
+                    isFocusable=true;isClickable=true;contentDescription=n
+                    setOnClickListener{if(i!=6&&s.queue.size<3){s.queue.add(i);changed()}}
                 }
-                if(indices.last()==Catalog.abilities.lastIndex){
-                    launch=t.button("Пуск"){s.executeCombo();changed()}
-                    row.addView(launch,LinearLayout.LayoutParams(0,t.dp(42),1f))
-                    clear=t.button("Сброс"){s.queue.clear();changed()}
-                    row.addView(clear,LinearLayout.LayoutParams(0,t.dp(42),1f))
-                }
-                actions.addView(row)
+                val image=t.image("card"+i).apply{scaleType=ImageView.ScaleType.CENTER_CROP;contentDescription=null;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO}
+                card.addView(image,LinearLayout.LayoutParams(-1,0,1f))
+                val title=t.text(shortNames[i],10f,t.white,true).apply{gravity=Gravity.CENTER;maxLines=2}
+                card.addView(title,LinearLayout.LayoutParams(-1,-2))
+                row.addView(card,LinearLayout.LayoutParams(0,t.dp(if(shortScreen)61 else 84),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
+                abilityButtons.add(card);cardLabels.add(title)
             }
+            actions.addView(row)
+            val commands=t.row()
+            launch=t.goldButton("СЫГРАТЬ КОМБО"){s.executeCombo();changed()}
+            clear=t.button("Сброс"){s.queue.clear();changed()}
+            commands.addView(launch,LinearLayout.LayoutParams(0,t.dp(40),2f).apply{setMargins(t.dp(2),0,t.dp(2),0)})
+            commands.addView(clear,LinearLayout.LayoutParams(0,t.dp(40),1f))
+            actions.addView(commands)
         }else{
             val row=t.row()
             t.addButton(row,"◀"){s.heading=(s.heading+355)%360;changed()}
@@ -146,6 +149,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         flight.text=s.sector+"\n"+s.speed+" м/с\nКурс "+s.heading+"°"
         speedBar.progress=s.speed
         compass.heading=s.heading
+        glass.battle=s.battle
+        glass.cockpit=!s.external
         targetLabel.text="Цель: "+s.enemyHp
         targetLabel.visibility=if(s.battle)View.VISIBLE else View.GONE
         targetBar.visibility=targetLabel.visibility
@@ -163,7 +168,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         }
         if(renderedBattle!=s.battle)rebuildActions()
         if(s.battle){
-            abilityButtons.forEachIndexed{i,b->b.isEnabled=i!=6&&s.queue.size<3}
+            abilityButtons.forEachIndexed{i,b->
+                b.isEnabled=i!=6&&s.queue.size<3
+                b.alpha=if(b.isEnabled)1f else .48f
+                val chosen=s.queue.contains(i)
+                b.background=if(chosen)t.panel(0xff174052.toInt(),t.gold) else t.panel(0xff0a2639.toInt(),t.cyan)
+                cardLabels[i].setTextColor(if(chosen)t.gold else t.white)
+            }
             launch.isEnabled=s.queue.isNotEmpty()&&s.enemyHp>0
             clear.isEnabled=s.queue.isNotEmpty()
         }

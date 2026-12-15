@@ -16,8 +16,14 @@ class Theme(val c: Context) {
     val gold=0xffffc873.toInt()
     val white=0xffe7f6ff.toInt()
     fun dp(x:Int)=(x*c.resources.displayMetrics.density+0.5f).toInt()
-    fun panel(fill:Int=0xee061a2c.toInt(), edge:Int=0xff328ca9.toInt())=GradientDrawable().apply {
-        setColor(fill); setStroke(dp(1),edge); cornerRadius=dp(6).toFloat()
+    fun panel(fill:Int=0xee061a2c.toInt(), edge:Int=0xff328ca9.toInt()):android.graphics.drawable.Drawable=TechPanel(fill,edge,dp(8).toFloat())
+    fun goldButton(value:String,action:()->Unit)=button(value,action).apply{
+        background=StateListDrawable().apply{
+            addState(intArrayOf(-android.R.attr.state_enabled),panel(0xff2a2621.toInt(),0xff65523c.toInt()))
+            addState(intArrayOf(android.R.attr.state_pressed),panel(0xffaa631e.toInt(),gold))
+            addState(intArrayOf(),panel(0xff673710.toInt(),gold))
+        }
+        setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled),intArrayOf()),intArrayOf(0xffa59b8a.toInt(),0xffffedcc.toInt())))
     }
     fun text(value:String,size:Float=13f,color:Int=white,bold:Boolean=false)=TextView(c).apply {
         text=value; textSize=size; setTextColor(color); if(bold) setTypeface(Typeface.DEFAULT,Typeface.BOLD)
