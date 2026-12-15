@@ -23,9 +23,9 @@ object VektarModel {
             else {
                 // Mobile-friendly Blinn-Phong highlights, not a PBR material.
                 val strength=when(surface){
-                    VektarFleet.Surface.PLATE->.66f
+                    VektarFleet.Surface.PLATE,VektarFleet.Surface.PLATE_ALT->.66f
                     VektarFleet.Surface.GLASS->.82f
-                    VektarFleet.Surface.RED->.39f
+                    VektarFleet.Surface.RED,VektarFleet.Surface.RED_ALT->.39f
                     VektarFleet.Surface.HULL->.48f
                     else->.19f
                 }

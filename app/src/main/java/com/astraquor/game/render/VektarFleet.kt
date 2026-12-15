@@ -9,7 +9,8 @@ import kotlin.math.*
 object VektarFleet {
     enum class Surface(val rgb:Int,val emissive:Boolean=false){
         HULL(0x39414e), DARK(0x151a24), PLATE(0x707989), RED(0x8f1725),
-        LIGHT(0xff233b,true), ENGINE(0xff6a4d,true), GLASS(0x222e40), MARK(0xf04753,true)
+        LIGHT(0xff233b,true), ENGINE(0xff6a4d,true), GLASS(0x222e40), MARK(0xffffff,true),
+        SEAM(0x202630), PLATE_ALT(0x5d6878), RED_ALT(0x741321)
     }
     data class Face(val a:Vector3,val b:Vector3,val c:Vector3,val surface:Surface){
         fun normal()=b.cpy().sub(a).crs(c.cpy().sub(a)).nor()
@@ -40,6 +41,34 @@ object VektarFleet {
             val p=if(n.dot(faceCenter.sub(center))>=0f)points else points.reversed()
             for(i in 1 until p.lastIndex)triangle(p[0],p[i],p[i+1],s)
         }
+        /** Split broad planar armor faces into flush panels and narrow joints.
+         * All points stay on the original surface; the outline is unchanged. */
+        private fun panelFace(a:Vector3,b:Vector3,c:Vector3,d:Vector3,center:Vector3,s:Surface){
+            val span=min(a.dst(b),d.dst(c))
+            val length=abs(d.z-a.z)
+            if(span<.16f||length<.44f||s !in listOf(Surface.PLATE,Surface.RED,Surface.HULL)){
+                polygon(listOf(a,b,c,d),center,s);return
+            }
+            val ux=(.012f/span).coerceIn(.012f,.045f)
+            val vz=(.014f/length).coerceIn(.012f,.035f)
+            val us=if(span>.45f)floatArrayOf(0f,.5f-ux,.5f+ux,1f) else floatArrayOf(0f,1f)
+            val vs=floatArrayOf(0f,.5f-vz,.5f+vz,1f)
+            fun sample(u:Float,v:Float)=a.cpy().lerp(b,u).lerp(d.cpy().lerp(c,u),v)
+            val alternate=when(s){
+                Surface.PLATE->Surface.PLATE_ALT
+                Surface.RED->Surface.RED_ALT
+                else->Surface.PLATE_ALT
+            }
+            for(i in 0 until us.lastIndex)for(j in 0 until vs.lastIndex){
+                val mat=when{
+                    (us.size==4&&i==1)||j==1->Surface.SEAM
+                    j==2->alternate
+                    else->s
+                }
+                polygon(listOf(sample(us[i],vs[j]),sample(us[i+1],vs[j]),
+                    sample(us[i+1],vs[j+1]),sample(us[i],vs[j+1])),center,mat)
+            }
+        }
         /** Beveled octagonal cross sections along the longitudinal axis. */
         fun loft(x:Float,y:Float,zs:FloatArray,widths:FloatArray,heights:FloatArray,top:Surface,side:Surface,bottom:Surface){
             val rings=zs.indices.map{i->
@@ -53,7 +82,8 @@ object VektarFleet {
                 for(j in 0..7){
                     val k=(j+1)%8
                     val surface=when(j){0->top;4->bottom;else->side}
-                    polygon(listOf(rings[i][j],rings[i][k],rings[i+1][k],rings[i+1][j]),center,surface)
+                    if(j==0)panelFace(rings[i][j],rings[i][k],rings[i+1][k],rings[i+1][j],center,surface)
+                    else polygon(listOf(rings[i][j],rings[i][k],rings[i+1][k],rings[i+1][j]),center,surface)
                 }
             }
         }

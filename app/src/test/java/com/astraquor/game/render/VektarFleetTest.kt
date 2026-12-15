@@ -37,6 +37,14 @@ class VektarFleetTest {
             assertTrue(vertices.minOf{it.x}<0f&&vertices.maxOf{it.x}>0f)
         }
     }
+    @Test fun whiteHullMarkAndPanelJoints(){
+        assertEquals(0xffffff,VektarFleet.Surface.MARK.rgb)
+        assertEquals(0xffff656c.toInt(),com.astraquor.game.model.Catalog.factions.first().color)
+        VektarFleet.ships.forEach{ship->
+            assertTrue(ship.faces.any{it.surface==VektarFleet.Surface.SEAM})
+            assertTrue(ship.faces.any{it.surface==VektarFleet.Surface.PLATE_ALT})
+        }
+    }
     @Test fun sixDistinctMeshClasses(){
         val ships=VektarFleet.ships
         assertEquals(6,ships.size)
