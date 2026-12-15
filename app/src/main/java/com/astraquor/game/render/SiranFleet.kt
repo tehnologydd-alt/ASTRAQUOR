@@ -104,7 +104,7 @@ object SiranFleet {
         fun drive(x:Float,y:Float,z:Float,r:Float){
             // Separate nacelle, collar and rear aperture with a blue emissive core.
             // The exhaust origin is behind every face of the nozzle assembly.
-            globe(x,y,z+r*.37f,r*1.08f,r*.94f,r*1.52f,Surface.HULL,10,24)
+            globe(x,y,z+r*.37f,r*1.08f,r*.94f,r*1.06f,Surface.HULL,10,24)
             fun ring(rad:Float,zz:Float,angle:Float)=v(x+sin(angle)*rad,y+cos(angle)*rad,zz)
             val tau=2f*PI.toFloat()
             val stations=floatArrayOf(z-r*.30f,z-r*.55f,z-r*.85f,z-r*1.05f)
@@ -248,7 +248,7 @@ object SiranFleet {
                 m.band(.79f,.12f,.54f,.11f,10,.018f,Surface.HULL)
                 m.globe(0f,.59f,0f,.55f,.39f,.55f,Surface.GLASS,10,32)
                 m.band(.47f,.065f,.78f,.05f,8,.008f,Surface.EDGE)
-                m.nose(0f,.65f,.68f,.52f,.56f,.24f)
+                m.nose(0f,.74f,.68f,.52f,.56f,.30f)
                 m.globe(0f,.12f,.99f,.24f,.17f,.10f,Surface.GLASS,8,24)
                 m.globe(0f,.12f,1.08f,.13f,.095f,.035f,Surface.SIRAN_LIGHT,6,20)
                 m.drive(0f,-.24f,-1.03f,.25f)
@@ -266,7 +266,7 @@ object SiranFleet {
                     m.spoke(PI.toFloat()+side*.91f,.48f,1.43f,-.02f,.19f,.13f,Surface.HULL)
                     m.nose(side*1.05f,.19f,1.26f,.25f,.40f,.13f)
                 }
-                m.nose(0f,.35f,-.10f,.43f,.49f,.16f)
+                m.nose(0f,.43f,-.10f,.43f,.49f,.22f)
                 m.rearDrives(1.87f,.23f,2,.18f,.72f)
             }
             2->{
