@@ -60,7 +60,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         val root=t.column().apply { background=t.panel(0xfc061523.toInt(),t.cyan);setPadding(t.dp(8),t.dp(6),t.dp(8),t.dp(6));isClickable=true }
         val header=t.row()
         header.addView(t.text(page.uppercase(),18f,t.cyan,true),LinearLayout.LayoutParams(0,-2,1f))
-        header.addView(t.text("КР "+s.credits,13f,t.gold,true))
+        val creditsLabel=t.text("КР "+s.credits,13f,t.gold,true)
+        header.addView(creditsLabel)
         header.addView(t.button("Назад",close),LinearLayout.LayoutParams(t.dp(86),t.dp(40)))
         root.addView(header)
         val workspace=t.row().apply{gravity=android.view.Gravity.TOP}
@@ -72,10 +73,13 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             rail.addView(button,LinearLayout.LayoutParams(-1,t.dp(44)).apply{bottomMargin=t.dp(3)})
         }
         workspace.addView(navScroll,LinearLayout.LayoutParams(t.dp(112),-1))
-        val scroll=ScrollView(t.c).apply{isFillViewport=true}
         val body=t.column().apply{setPadding(t.dp(8),t.dp(2),t.dp(2),t.dp(6))}
-        scroll.addView(body)
-        workspace.addView(scroll,LinearLayout.LayoutParams(0,-1,1f))
+        if(page=="Модули"||page=="Улучшения"){
+            workspace.addView(body,LinearLayout.LayoutParams(0,-1,1f))
+        }else{
+            val scroll=ScrollView(t.c).apply{isFillViewport=true;addView(body)}
+            workspace.addView(scroll,LinearLayout.LayoutParams(0,-1,1f))
+        }
         root.addView(workspace,LinearLayout.LayoutParams(-1,0,1f))
         when(page){
             "Главное меню"->{
@@ -139,35 +143,94 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             }
             "Модули","Улучшения"->{
                 val upgrading=page=="Улучшения"
-                section(body,if(upgrading)"МОДЕРНИЗАЦИЯ СИСТЕМ" else "ОСНАЩЕНИЕ КОРАБЛЯ","Установлено: "+s.installed.count{it}+" / "+Catalog.modules.size)
-                val visible=Catalog.modules.indices.filter{i->moduleTab==0||moduleTab==(if(i<2)1 else if(i<4)2 else 3)}
-                if(selectedModule !in visible)selectedModule=visible.first()
-                tabs(body,listOf("Все","Оружие","Защита","Системы"),moduleTab){moduleTab=it;open(page)}
+                body.addView(t.text(if(upgrading)"МОДЕРНИЗАЦИЯ СИСТЕМ" else "ОСНАЩЕНИЕ КОРАБЛЯ",15f,t.cyan,true))
+                val installedLabel=t.text("",12f,t.muted)
+                body.addView(installedLabel)
+                val filters=t.row()
+                body.addView(filters)
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
                 val list=detailPanel()
-                visible.forEach{i->
-                    val n=Catalog.modules[i]
-                    list.addView(selectedButton((if(s.installed[i])"● " else "○ ")+n,i==selectedModule){selectedModule=i;open(page)},LinearLayout.LayoutParams(-1,t.dp(44)).apply{bottomMargin=t.dp(3)})
+                val listScroll=ScrollView(t.c).apply{
+                    isFillViewport=false
+                    isVerticalScrollBarEnabled=true
+                    isSmoothScrollingEnabled=true
+                    addView(list,ScrollView.LayoutParams(-1,-2))
                 }
-                split.addView(list,LinearLayout.LayoutParams(0,-2,1f).apply{rightMargin=t.dp(6)})
-                val i=selectedModule;val n=Catalog.modules[i]
+                split.addView(listScroll,LinearLayout.LayoutParams(0,-1,1f).apply{rightMargin=t.dp(6)})
                 val detail=detailPanel()
-                detail.addView(t.text("СЛОТ "+(i+1).toString().padStart(2,'0'),12f,t.muted,true))
-                detail.addView(t.text(n,18f,t.cyan,true))
-                if(i<2)detail.addView(t.image("card"+i),LinearLayout.LayoutParams(-1,t.dp(70)))
-                detail.addView(t.text(if(s.installed[i])"● Установлен" else "○ Свободный слот",14f,if(s.installed[i])0xff4de7aa.toInt() else t.muted,true))
-                detail.addView(t.text("В инвентаре: "+s.stock[i],13f,t.white))
-                detail.addView(t.text("Уровень: "+s.upgrades[i],13f,t.gold,true))
-                detail.addView(t.text("Тестовые параметры. Влияние на характеристики будет рассчитано позднее.",12f,t.muted))
-                val action=t.goldButton(if(upgrading)"Повысить уровень · 500 кр." else if(s.installed[i])"Снять модуль" else "Установить модуль"){
-                    if(upgrading){if(s.credits>=500&&s.installed[i]){s.credits-=500;s.upgrades[i]++;s.log("Торговля: улучшен "+n)}}
-                    else if(s.installed[i])s.remove(i) else s.install(i)
-                    update(page)
-                }
-                action.isEnabled=if(upgrading)s.credits>=500&&s.installed[i] else s.installed[i]||s.stock[i]>0
+                // Only the module list scrolls during ordinary browsing. The right
+                // text area may scroll independently on very short displays.
+                val info=t.column()
+                val infoScroll=ScrollView(t.c).apply{isFillViewport=false;addView(info,ScrollView.LayoutParams(-1,-2))}
+                detail.addView(infoScroll,LinearLayout.LayoutParams(-1,0,1f))
+                val action=t.goldButton(""){}
                 detail.addView(action,LinearLayout.LayoutParams(-1,t.dp(44)))
                 t.addButton(detail,"Торговая станция"){open("Магазин")}
-                split.addView(detail,LinearLayout.LayoutParams(0,-2,1f));body.addView(split)
+                split.addView(detail,LinearLayout.LayoutParams(0,-1,1f))
+                body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
+
+                val moduleButtons=mutableMapOf<Int,Button>()
+                val filterButtons=mutableListOf<Button>()
+                fun visibleModules()=Catalog.modules.indices.filter{i->moduleTab==0||moduleTab==(if(i<2)1 else if(i<4)2 else 3)}
+                fun refreshListSelection(){
+                    moduleButtons.forEach{(i,button)->
+                        val selected=i==selectedModule
+                        button.text=(if(s.installed[i])"● " else "○ ")+Catalog.modules[i]
+                        button.isSelected=selected
+                        button.background=if(selected)t.panel(0xff174052.toInt(),t.cyan) else t.panel(0xdd0a2436.toInt(),0xff4398b2.toInt())
+                        button.setTextColor(if(selected)t.cyan else t.white)
+                    }
+                    installedLabel.text="Установлено: "+s.installed.count{it}+" / "+Catalog.modules.size
+                    creditsLabel.text="КР "+s.credits
+                }
+                fun refreshDetail(){
+                    val i=selectedModule;val n=Catalog.modules[i]
+                    info.removeAllViews()
+                    info.addView(t.text("СЛОТ "+(i+1).toString().padStart(2,'0'),12f,t.muted,true))
+                    info.addView(t.text(n,18f,t.cyan,true))
+                    if(i<2)info.addView(t.image("card"+i),LinearLayout.LayoutParams(-1,t.dp(52)))
+                    info.addView(t.text(if(s.installed[i])"● Установлен" else "○ Свободный слот",14f,if(s.installed[i])0xff4de7aa.toInt() else t.muted,true))
+                    info.addView(t.text("В инвентаре: "+s.stock[i],13f,t.white))
+                    info.addView(t.text("Уровень: "+s.upgrades[i],13f,t.gold,true))
+                    info.addView(t.text("Тестовые параметры. Балансировка позднее.",12f,t.muted))
+                    infoScroll.scrollTo(0,0)
+                    action.text=if(upgrading)"Повысить уровень · 500 кр." else if(s.installed[i])"Снять модуль" else "Установить модуль"
+                    action.isEnabled=if(upgrading)s.credits>=500&&s.installed[i] else s.installed[i]||s.stock[i]>0
+                }
+                fun rebuildList(){
+                    val visible=visibleModules()
+                    if(selectedModule !in visible)selectedModule=visible.first()
+                    list.removeAllViews();moduleButtons.clear()
+                    visible.forEach{i->
+                        val button=t.button(Catalog.modules[i]){
+                            selectedModule=i
+                            // Do not reopen the page or replace the list on selection.
+                            refreshListSelection();refreshDetail()
+                        }
+                        moduleButtons[i]=button
+                        list.addView(button,LinearLayout.LayoutParams(-1,t.dp(44)).apply{bottomMargin=t.dp(3)})
+                    }
+                    filterButtons.forEachIndexed{i,button->
+                        button.isSelected=i==moduleTab
+                        button.background=if(i==moduleTab)t.panel(0xff174052.toInt(),t.cyan) else t.panel(0xdd0a2436.toInt(),0xff4398b2.toInt())
+                        button.setTextColor(if(i==moduleTab)t.cyan else t.white)
+                    }
+                    refreshListSelection();refreshDetail()
+                    listScroll.scrollTo(0,0)
+                }
+                listOf("Все","Оружие","Защита","Системы").forEachIndexed{i,n->
+                    val button=t.button(n){if(moduleTab!=i){moduleTab=i;rebuildList()}}
+                    filterButtons.add(button)
+                    filters.addView(button,LinearLayout.LayoutParams(0,t.dp(44),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
+                }
+                action.setOnClickListener{
+                    val i=selectedModule
+                    if(upgrading){if(s.credits>=500&&s.installed[i]){s.credits-=500;s.upgrades[i]++;s.log("Торговля: улучшен "+Catalog.modules[i])}}
+                    else if(s.installed[i])s.remove(i) else s.install(i)
+                    changed()
+                    refreshListSelection();refreshDetail()
+                }
+                rebuildList()
             }
             "Экипаж"->{
                 section(body,"Командный состав","5 штатных ролей • управление экипажем будет подключено на этапе механики")
