@@ -4,6 +4,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class VektarFleetTest {
+    private data class Bounds(val span:Float,val length:Float,val tail:Float)
+    private fun bounds(ship:VektarFleet.Ship):Bounds{
+        val vertices=ship.faces.flatMap{listOf(it.a,it.b,it.c)}
+        return Bounds(vertices.maxOf{it.x}-vertices.minOf{it.x},
+            vertices.maxOf{it.z}-vertices.minOf{it.z},vertices.minOf{it.z})
+    }
+    @Test fun lightShipsHaveDistinctProportions(){
+        val (scout,fighter,interceptor)=VektarFleet.ships.take(3).map{bounds(it)}
+        assertTrue(scout.span/scout.length<.40f)
+        assertTrue(fighter.span/fighter.length>.60f)
+        assertTrue(interceptor.length>fighter.length*1.15f)
+        assertTrue(interceptor.span/interceptor.length in .38f..0.54f)
+        assertTrue(interceptor.tail<fighter.tail-.4f)
+    }
     @Test fun sixDistinctMeshClasses(){
         val ships=VektarFleet.ships
         assertEquals(6,ships.size)

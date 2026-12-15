@@ -16,8 +16,8 @@ class ShipPreview(t:Theme,index:Int):View(t.c){
     private val ship=VektarFleet.ships[index.coerceIn(0,5)]
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     private val path=Path()
-    private var yaw=-.66f
-    private var pitch=.50f
+    private var yaw=-1.03f
+    private var pitch=.72f
     private var lastX=0f
     private var lastY=0f
     private var moved=false
@@ -36,7 +36,7 @@ class ShipPreview(t:Theme,index:Int):View(t.c){
         paint.color=0xff183346.toInt();paint.strokeWidth=1f
         for(i in 1..9)canvas.drawLine(w*i/10,0f,w*i/10,h,paint)
         for(i in 1..5)canvas.drawLine(0f,h*i/6,w,h*i/6,paint)
-        val scale=min(w,h)*.44f/ship.radius
+        val scale=min(w*.44f,h*.72f)/ship.radius
         val faces=ship.faces.mapNotNull{f->
             val a=rotate(f.a);val b=rotate(f.b);val c=rotate(f.c)
             val normal=b.cpy().sub(a).crs(c.cpy().sub(a)).nor()
