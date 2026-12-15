@@ -49,13 +49,32 @@ jobs:
           trap 'rm -f "$ASTRAQUOR_KEYSTORE_PATH"' EXIT
           printf '%s' "$ASTRAQUOR_KEYSTORE_BASE64" | base64 --decode > "$ASTRAQUOR_KEYSTORE_PATH"
           unset ASTRAQUOR_KEYSTORE_BASE64
+          EXPECTED=e499ef93554a7aca75e0ab199a975cc7f6d50b478ee1ddb162db3dfb1dcfda8d
+          STORE_DIGEST="$(keytool -exportcert -alias astraquor -storetype PKCS12 -keystore "$ASTRAQUOR_KEYSTORE_PATH" -storepass:env ASTRAQUOR_KEYSTORE_PASSWORD | sha256sum | cut -d ' ' -f 1)"
+          echo "Keystore certificate SHA-256: $STORE_DIGEST"
+          if [[ "$STORE_DIGEST" != "$EXPECTED" ]]; then
+            echo "::error::Configured keystore does not match the pinned signing certificate."
+            exit 1
+          fi
           gradle --no-daemon --console=plain :app:assembleRelease
           APK=app/build/outputs/apk/release/app-release.apk
-          test -s "$APK"
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
-          test -x "$APKSIGNER"
-          "$APKSIGNER" verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/astraquor-certificate.txt"
-          grep -Fx 'Signer #1 certificate SHA-256 digest: e499ef93554a7aca75e0ab199a975cc7f6d50b478ee1ddb162db3dfb1dcfda8d' "$RUNNER_TEMP/astraquor-certificate.txt"
+          if [[ ! -s "$APK" ]]; then
+            echo "::error::Expected signed release APK was not generated."
+            ls -l app/build/outputs/apk/release/ || true
+            exit 1
+          fi
+          APKSIGNER="$(find -L "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          if [[ ! -x "$APKSIGNER" ]]; then
+            echo "::error::Android apksigner not found."
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/astraquor-certificate.txt"
+          ACTUAL="$(sed -nE 's/^[[:space:]]*Signer #[0-9]+ certificate SHA-256 digest:[[:space:]]*([0-9A-Fa-f:]+)[[:space:]]*$/\1/p' "$RUNNER_TEMP/astraquor-certificate.txt" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          if [[ "$ACTUAL" != "$EXPECTED" ]]; then
+            echo "::error::APK signer certificate does not match the pinned signing certificate."
+            exit 1
+          fi
+          echo "Permanent signing certificate verified."
           echo "enabled=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: steps.signing.outputs.enabled == 'true'
