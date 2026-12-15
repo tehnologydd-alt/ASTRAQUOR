@@ -47,10 +47,13 @@ object VektarModel {
                     VektarFleet.Surface.RED,VektarFleet.Surface.RED_ALT->.39f
                     VektarFleet.Surface.HULL,VektarFleet.Surface.HATCH->.48f
                     VektarFleet.Surface.FASTENER->.72f
+                    VektarFleet.Surface.EDGE->.95f
+                    VektarFleet.Surface.NOZZLE_RIM->.76f
+                    VektarFleet.Surface.SIDE_DARK->.30f
                     else->.19f
                 }
                 material.set(ColorAttribute.createSpecular(strength,strength,strength,1f))
-                material.set(FloatAttribute.createShininess(if(surface==VektarFleet.Surface.GLASS)64f else 28f))
+                material.set(FloatAttribute.createShininess(when(surface){VektarFleet.Surface.GLASS->64f;VektarFleet.Surface.EDGE->54f;else->28f}))
             }
             val textured=VektarMetal.applies(surface)
             if(textured)material.set(TextureAttribute.createDiffuse(metal))

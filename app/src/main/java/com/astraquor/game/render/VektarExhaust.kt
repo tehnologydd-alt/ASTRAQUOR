@@ -18,30 +18,34 @@ import kotlin.math.*
 object VektarExhaust {
     fun length(speed:Int,phase:Float):Float{
         val thrust=speed.coerceIn(0,900)/900f
-        return (.15f+thrust*1.05f)*(1f+.07f*sin(phase))
+        return (.10f+thrust*1.28f)*(1f+.055f*sin(phase))
     }
+    fun width(speed:Int)=.95f+.34f*speed.coerceIn(0,900)/900f
     fun create():Model{
         val b=ModelBuilder()
         b.begin()
         val material=Material("EXHAUST",ColorAttribute.createDiffuse(Color.WHITE),
-            BlendingAttribute(GL20.GL_SRC_ALPHA,GL20.GL_ONE,.75f),
+            BlendingAttribute(GL20.GL_SRC_ALPHA,GL20.GL_ONE,.90f),
             DepthTestAttribute(GL20.GL_LEQUAL,false),
             IntAttribute.createCullFace(GL20.GL_NONE))
         val part=b.part("plume",GL20.GL_TRIANGLES,
             (VertexAttributes.Usage.Position or VertexAttributes.Usage.ColorUnpacked).toLong(),material)
-        val zs=floatArrayOf(0f,-.18f,-.52f,-1f)
-        val radii=floatArrayOf(.94f,.85f,.48f,.015f)
-        val alphas=floatArrayOf(.72f,.54f,.20f,0f)
-        for(i in 0..3){
-            val a=i*PI.toFloat()/4f;val dx=cos(a);val dy=sin(a)
+        // Bright white-red core, broad red envelope, then a soft tapered tail.
+        val zs=floatArrayOf(0f,-.055f,-.17f,-.38f,-.70f,-1f)
+        val radii=floatArrayOf(1.25f,1.55f,1.38f,.90f,.44f,.02f)
+        val alphas=floatArrayOf(.95f,.88f,.68f,.34f,.12f,0f)
+        val cols=floatArrayOf(-1f,-.62f,-.27f,0f,.27f,.62f,1f)
+        for(i in 0..4){
+            val a=i*PI.toFloat()/5f;val dx=cos(a);val dy=sin(a)
             fun vertex(row:Int,col:Int):MeshPartBuilder.VertexInfo{
-                val lateral=col.toFloat()*radii[row]
-                val core=col==0
-                val color=if(core)Color(1f,.64f,.42f,alphas[row])
-                    else Color(1f,.075f,.035f,0f)
+                val fraction=cols[col];val lateral=fraction*radii[row]
+                val distance=abs(fraction)
+                val alpha=alphas[row]*(1f-distance).pow(1.5f)
+                val hot=(1f-distance*1.8f).coerceIn(0f,1f)*(1f-row/5f)
+                val color=Color(1f,.065f+.88f*hot,.03f+.79f*hot,alpha)
                 return MeshPartBuilder.VertexInfo().setPos(dx*lateral,dy*lateral,zs[row]).setCol(color)
             }
-            for(row in 0..2)for(col in -1..0){
+            for(row in 0 until zs.lastIndex)for(col in 0 until cols.lastIndex){
                 part.triangle(vertex(row,col),vertex(row,col+1),vertex(row+1,col+1))
                 part.triangle(vertex(row,col),vertex(row+1,col+1),vertex(row+1,col))
             }

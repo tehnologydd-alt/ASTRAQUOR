@@ -64,6 +64,17 @@ class VektarFleetTest {
         assertTrue(VektarExhaust.length(900,0f)>VektarExhaust.length(0,0f))
         assertTrue(VektarExhaust.length(0,0f)>0f)
     }
+    @Test fun allShipsHaveChamferedLitArmorAndEngineCollars(){
+        VektarFleet.ships.forEach{ship->
+            val side=ship.faces.filter{it.surface==VektarFleet.Surface.SIDE_LIGHT}
+            assertTrue(side.isNotEmpty())
+            assertTrue(side.any{it.a.x>0f}&&side.any{it.a.x<0f})
+            assertTrue(ship.faces.any{it.surface==VektarFleet.Surface.EDGE})
+            assertTrue(ship.faces.any{it.surface==VektarFleet.Surface.SIDE_DARK})
+            assertTrue(ship.faces.any{it.surface==VektarFleet.Surface.NOZZLE_BAND})
+        }
+        assertTrue(VektarExhaust.width(900)>VektarExhaust.width(0))
+    }
     @Test fun sixDistinctMeshClasses(){
         val ships=VektarFleet.ships
         assertEquals(6,ships.size)
@@ -71,7 +82,7 @@ class VektarFleetTest {
         assertEquals(6,ships.map{it.faces.size}.distinct().size)
         assertTrue(ships.zipWithNext().all{it.first.lengthMeters<it.second.lengthMeters})
         ships.forEach{ship->
-            assertTrue(ship.faces.size in 100..9000)
+            assertTrue(ship.faces.size in 100..12000)
             assertTrue(ship.radius.isFinite()&&ship.radius>0f)
             assertTrue(ship.faces.all{it.normal().len2()>.9f})
             assertTrue(ship.faces.any{it.surface==VektarFleet.Surface.RED})

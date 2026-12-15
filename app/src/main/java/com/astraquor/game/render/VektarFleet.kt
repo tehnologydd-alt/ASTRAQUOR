@@ -11,7 +11,8 @@ object VektarFleet {
         HULL(0x39414e), DARK(0x151a24), PLATE(0x707989), RED(0x8f1725),
         LIGHT(0xff233b,true), ENGINE(0xff6a4d,true), GLASS(0x222e40), MARK(0xffffff,true),
         SEAM(0x202630), PLATE_ALT(0x5d6878), RED_ALT(0x741321),
-        NOZZLE_RIM(0x59606c), HATCH(0x495361), VENT(0x151c26), FASTENER(0x919aa7)
+        NOZZLE_RIM(0x59606c), HATCH(0x495361), VENT(0x151c26), FASTENER(0x919aa7),
+        EDGE(0x9ca7ba), SIDE_DARK(0x262c39), SIDE_LIGHT(0xff293e,true), NOZZLE_BAND(0x303846)
     }
     data class Face(val a:Vector3,val b:Vector3,val c:Vector3,val surface:Surface){
         fun normal()=b.cpy().sub(a).crs(c.cpy().sub(a)).nor()
@@ -88,12 +89,39 @@ object VektarFleet {
                 }else polygon(listOf(sample(u0,v0),sample(u1,v0),sample(u1,v1),sample(u0,v1)),center,mat)
             }
         }
+        /** Angular side armor: a metallic chamfer, a tapered luminous channel
+         * and dark lower armor. Split the existing face, never stack decals. */
+        private fun flank(a:Vector3,b:Vector3,c:Vector3,d:Vector3,center:Vector3,light:Boolean){
+            fun sample(u:Float,v:Float)=a.cpy().lerp(b,u).lerp(d.cpy().lerp(c,u),v)
+            val long=abs(d.z-a.z)
+            if(!light||long<.28f||min(a.dst(b),d.dst(c))<.045f){
+                polygon(listOf(a,b,c,d),center,Surface.SIDE_DARK);return
+            }
+            // A pointed light inset in each longitudinal armor segment.
+            val start=floatArrayOf(0f,.22f,.31f,.40f,1f)
+            val mid=floatArrayOf(0f,.22f,.27f,.45f,1f)
+            val end=floatArrayOf(0f,.38f,.385f,.40f,1f)
+            val stations=floatArrayOf(0f,.13f,.82f,1f)
+            val profiles=listOf(start,mid,mid,end)
+            for(j in 0..2)for(k in 0..3){
+                val surface=when(k){0->Surface.EDGE;1->Surface.SIDE_LIGHT;2->Surface.SEAM;else->Surface.SIDE_DARK}
+                polygon(listOf(sample(profiles[j][k],stations[j]),sample(profiles[j][k+1],stations[j]),
+                    sample(profiles[j+1][k+1],stations[j+1]),sample(profiles[j+1][k],stations[j+1])),center,surface)
+            }
+        }
+        fun hull(x:Float,y:Float,zs:FloatArray,widths:FloatArray,heights:FloatArray,top:Surface,side:Surface,bottom:Surface){
+            loft(x,y,zs,widths,heights,top,side,bottom,true)
+        }
         /** Beveled octagonal cross sections along the longitudinal axis. */
-        fun loft(x:Float,y:Float,zs:FloatArray,widths:FloatArray,heights:FloatArray,top:Surface,side:Surface,bottom:Surface){
+        fun loft(x:Float,y:Float,zs:FloatArray,widths:FloatArray,heights:FloatArray,top:Surface,side:Surface,bottom:Surface,mainHull:Boolean=false){
             val rings=zs.indices.map{i->
                 val w=widths[i]/2;val h=heights[i]/2
-                listOf(v(x-w*.72f,y+h,zs[i]),v(x+w*.72f,y+h,zs[i]),v(x+w,y+h*.45f,zs[i]),v(x+w,y-h*.45f,zs[i]),
-                    v(x+w*.72f,y-h,zs[i]),v(x-w*.72f,y-h,zs[i]),v(x-w,y-h*.45f,zs[i]),v(x-w,y+h*.45f,zs[i]))
+                val topW=if(mainHull).65f else .72f
+                val lowerW=if(mainHull).81f else 1f
+                val bottomW=if(mainHull).58f else .72f
+                val upperY=if(mainHull).26f else .45f
+                listOf(v(x-w*topW,y+h,zs[i]),v(x+w*topW,y+h,zs[i]),v(x+w,y+h*upperY,zs[i]),v(x+w*lowerW,y-h*.45f,zs[i]),
+                    v(x+w*bottomW,y-h,zs[i]),v(x-w*bottomW,y-h,zs[i]),v(x-w*lowerW,y-h*.45f,zs[i]),v(x-w,y+h*upperY,zs[i]))
             }
             val center=v(x,y,(zs.first()+zs.last())/2)
             polygon(rings.first(),center,side);polygon(rings.last(),center,side)
@@ -101,8 +129,15 @@ object VektarFleet {
                 for(j in 0..7){
                     val k=(j+1)%8
                     val surface=when(j){0->top;4->bottom;else->side}
-                    if(j==0)panelFace(rings[i][j],rings[i][k],rings[i+1][k],rings[i+1][j],center,surface)
-                    else polygon(listOf(rings[i][j],rings[i][k],rings[i+1][k],rings[i+1][j]),center,surface)
+                    val a=rings[i][j];val b=rings[i][k];val c=rings[i+1][k];val d=rings[i+1][j]
+                    when{
+                        j==0->panelFace(a,b,c,d,center,surface)
+                        mainHull&&j==2->flank(a,b,c,d,center,true)
+                        mainHull&&j==6->flank(b,a,d,c,center,true)
+                        mainHull&&(j==1||j==7)->polygon(listOf(a,b,c,d),center,Surface.EDGE)
+                        mainHull&&(j==3||j==5)->polygon(listOf(a,b,c,d),center,Surface.SIDE_DARK)
+                        else->polygon(listOf(a,b,c,d),center,surface)
+                    }
                 }
             }
         }
@@ -129,7 +164,10 @@ object VektarFleet {
             polygon(points,center,top);polygon(low,center,Surface.DARK)
             for(i in points.indices){
                 val j=(i+1)%points.size
-                polygon(listOf(points[i],low[i],low[j],points[j]),center,edge)
+                val a=points[i];val d=points[j]
+                if(edge==Surface.HULL&&thickness>.12f&&abs(a.z-d.z)>.55f&&min(abs(a.x),abs(d.x))>.28f)
+                    flank(a,low[i],low[j],d,center,true)
+                else polygon(listOf(a,low[i],low[j],d),center,edge)
             }
         }
         fun plate(side:Int,y:Float,thickness:Float,top:Surface,vararg xz:Float){
@@ -150,6 +188,23 @@ object VektarFleet {
             // Recessed-looking nozzle and bright core, with distinct dark outer sleeve.
             loft(x,y,floatArrayOf(z-.39f,z-.33f),floatArrayOf(r*1.55f,r*1.55f),floatArrayOf(r*1.55f,r*1.55f),Surface.DARK,Surface.DARK,Surface.DARK)
             loft(x,y,floatArrayOf(z-.41f,z-.39f),floatArrayOf(r*1.12f,r*1.12f),floatArrayOf(r*1.12f,r*1.12f),Surface.ENGINE,Surface.LIGHT,Surface.ENGINE)
+            // Raised segmented collars and recessed-looking red rim markers.
+            // Collars stay behind the nozzle face and never cover the core.
+            loft(x,y,floatArrayOf(z-.285f,z-.245f,z-.215f),floatArrayOf(r*2.08f,r*2.23f,r*2.08f),
+                floatArrayOf(r*2.08f,r*2.23f,r*2.08f),Surface.NOZZLE_RIM,Surface.NOZZLE_BAND,Surface.NOZZLE_RIM)
+            loft(x,y,floatArrayOf(z-.085f,z-.035f,z+.005f),floatArrayOf(r*2.13f,r*2.28f,r*2.13f),
+                floatArrayOf(r*2.13f,r*2.28f,r*2.13f),Surface.NOZZLE_RIM,Surface.NOZZLE_BAND,Surface.NOZZLE_RIM)
+            val ring=listOf(-.72f to 1f,.72f to 1f,1f to .45f,1f to -.45f,.72f to -1f,-.72f to -1f,-1f to -.45f,-1f to .45f)
+            fun rim(i:Int,t:Float,rad:Float,zz:Float):Vector3{
+                val a=ring[i];val b=ring[(i+1)%8]
+                return v(x+(a.first+(b.first-a.first)*t)*r*rad,y+(a.second+(b.second-a.second)*t)*r*rad,zz)
+            }
+            for(i in 0..7){
+                polygon(listOf(rim(i,.19f,.83f,z-.385f),rim(i,.81f,.83f,z-.385f),
+                    rim(i,.81f,.94f,z-.385f),rim(i,.19f,.94f,z-.385f)),v(x,y,z),Surface.SIDE_LIGHT)
+                polygon(listOf(rim(i,.28f,1.13f,z-.238f),rim(i,.72f,1.13f,z-.238f),
+                    rim(i,.72f,1.16f,z-.062f),rim(i,.28f,1.16f,z-.062f)),v(x,y,z),Surface.EDGE)
+            }
         }
         fun turret(x:Float,y:Float,z:Float,size:Float){
             box(x,y,z,size,size*.28f,size*.78f,Surface.DARK)
@@ -216,7 +271,7 @@ object VektarFleet {
         when(index){
             0->{
                 // Compact narrow arrow, small rear fins, exposed paired drives.
-                m.loft(0f,0f,floatArrayOf(-1.85f,-1.45f,-.65f,.28f,1.58f,2.30f),
+                m.hull(0f,0f,floatArrayOf(-1.85f,-1.45f,-.65f,.28f,1.58f,2.30f),
                     floatArrayOf(.67f,1.18f,1.26f,.91f,.28f,.028f),
                     floatArrayOf(.36f,.48f,.45f,.31f,.13f,.025f),
                     Surface.PLATE,Surface.HULL,Surface.DARK)
@@ -242,7 +297,7 @@ object VektarFleet {
             1->{
                 // Distinct swept fighter: narrow spear nose, a broad segmented
                 // shoulder, sharply trailing wing tips and chunky gun pods.
-                m.loft(0f,0f,floatArrayOf(-1.75f,-1.20f,-.44f,.45f,1.60f,2.48f),
+                m.hull(0f,0f,floatArrayOf(-1.75f,-1.20f,-.44f,.45f,1.60f,2.48f),
                     floatArrayOf(.90f,1.49f,1.32f,.68f,.25f,.025f),
                     floatArrayOf(.42f,.58f,.61f,.36f,.14f,.028f),
                     Surface.PLATE,Surface.HULL,Surface.DARK)
@@ -274,7 +329,7 @@ object VektarFleet {
             else->{
                 // Interceptor: continuous long armored delta, broad shoulders
                 // near the rear and separate elongated engine nacelles.
-                m.loft(0f,0f,floatArrayOf(-2.34f,-1.88f,-1.20f,-.35f,.70f,1.85f,3.00f),
+                m.hull(0f,0f,floatArrayOf(-2.34f,-1.88f,-1.20f,-.35f,.70f,1.85f,3.00f),
                     floatArrayOf(1.08f,1.66f,2.04f,1.69f,1.09f,.49f,.028f),
                     floatArrayOf(.43f,.61f,.64f,.53f,.38f,.17f,.028f),
                     Surface.PLATE,Surface.HULL,Surface.DARK)
@@ -315,7 +370,7 @@ object VektarFleet {
         when(index){
             3->{
                 // Corvette: compact thick arrow, split shoulder armor, low aft bridge.
-                m.loft(0f,0f,floatArrayOf(-2.60f,-2.15f,-1.35f,-.40f,.75f,2.12f,3.04f),
+                m.hull(0f,0f,floatArrayOf(-2.60f,-2.15f,-1.35f,-.40f,.75f,2.12f,3.04f),
                     floatArrayOf(1.55f,2.36f,2.54f,2.04f,1.25f,.48f,.035f),
                     floatArrayOf(.70f,.91f,.88f,.75f,.51f,.22f,.035f),Surface.PLATE,Surface.HULL,Surface.DARK)
                 for(side in listOf(-1,1)){
@@ -339,7 +394,7 @@ object VektarFleet {
             }
             4->{
                 // Frigate: broad stepped armor belt and two long weapon sponsons.
-                m.loft(0f,0f,floatArrayOf(-3.02f,-2.65f,-1.62f,-.62f,.82f,2.48f,3.62f),
+                m.hull(0f,0f,floatArrayOf(-3.02f,-2.65f,-1.62f,-.62f,.82f,2.48f,3.62f),
                     floatArrayOf(1.94f,2.94f,3.22f,2.80f,1.93f,.67f,.035f),
                     floatArrayOf(.85f,1.12f,1.16f,1.03f,.71f,.29f,.04f),Surface.PLATE,Surface.HULL,Surface.DARK)
                 for(side in listOf(-1,1)){
@@ -371,7 +426,7 @@ object VektarFleet {
             else->{
                 // Battleship: long multi-deck wedge, heavy shoulder terraces,
                 // forward gun deck, tall aft command tower and six drives.
-                m.loft(0f,0f,floatArrayOf(-3.78f,-3.36f,-2.37f,-1.18f,.45f,2.18f,3.55f,4.52f),
+                m.hull(0f,0f,floatArrayOf(-3.78f,-3.36f,-2.37f,-1.18f,.45f,2.18f,3.55f,4.52f),
                     floatArrayOf(2.56f,3.56f,3.98f,3.72f,2.89f,1.68f,.66f,.045f),
                     floatArrayOf(1.14f,1.42f,1.48f,1.35f,1.04f,.67f,.29f,.045f),Surface.PLATE,Surface.HULL,Surface.DARK)
                 for(side in listOf(-1,1)){

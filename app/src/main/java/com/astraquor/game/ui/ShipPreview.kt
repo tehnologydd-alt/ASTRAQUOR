@@ -50,7 +50,7 @@ class ShipPreview(t:Theme,index:Int):View(t.c){
             if(normal.z<0f)normal.scl(-1f)
             val intensity=if(surface.emissive)1f else .35f+.65f*normal.dot(light).coerceAtLeast(0f)
             val highlight=if(surface.emissive)0f else normal.dot(half).coerceAtLeast(0f).pow(24f)*
-                (if(surface==VektarFleet.Surface.PLATE||surface==VektarFleet.Surface.PLATE_ALT||surface==VektarFleet.Surface.GLASS)65f else 32f)
+                (when(surface){VektarFleet.Surface.EDGE->110f;VektarFleet.Surface.PLATE,VektarFleet.Surface.PLATE_ALT,VektarFleet.Surface.GLASS->65f;else->32f})
             fun channel(shift:Int)=((((surface.rgb ushr shift)and 255)*intensity+highlight).toInt()).coerceIn(0,255)
             val color=(channel(16) shl 16) or (channel(8) shl 8) or channel(0)
             fun vertex(v:Vector3,uv:VektarMetal.UV):ShipDepthBuffer.Vertex{

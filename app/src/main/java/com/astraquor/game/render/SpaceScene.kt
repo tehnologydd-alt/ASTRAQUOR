@@ -7,6 +7,7 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.graphics.g3d.*
 import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute
 import com.badlogic.gdx.graphics.g3d.environment.DirectionalLight
+import com.badlogic.gdx.graphics.g3d.environment.PointLight
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer
 import com.badlogic.gdx.math.Matrix4
 import com.badlogic.gdx.math.Vector3
@@ -30,6 +31,8 @@ class SpaceScene:ApplicationAdapter(){
     private var exhausts=emptyList<ModelInstance>()
     private lateinit var camera:PerspectiveCamera
     private lateinit var environment:Environment
+    private val engineGlow=PointLight()
+    private val glowPosition=Vector3()
     private lateinit var stars:ShapeRenderer
     private val starData=FloatArray(300).also{a->val r=kotlin.random.Random(41);for(i in a.indices)a[i]=r.nextFloat()}
     private val models=mutableMapOf<Int,Model>()
@@ -64,9 +67,11 @@ class SpaceScene:ApplicationAdapter(){
         modelBatch=ModelBatch()
         camera=PerspectiveCamera(46f,Gdx.graphics.width.toFloat(),Gdx.graphics.height.toFloat()).apply{near=.1f;far=80f}
         environment=Environment().apply{
-            set(ColorAttribute(ColorAttribute.AmbientLight,.46f,.46f,.50f,1f))
+            set(ColorAttribute(ColorAttribute.AmbientLight,.31f,.32f,.37f,1f))
             add(DirectionalLight().set(.95f,.95f,1f,-.5f,-1f,-.6f))
-            add(DirectionalLight().set(.42f,.18f,.20f,.8f,.1f,.65f))
+            add(DirectionalLight().set(.43f,.22f,.26f,.8f,.1f,.65f))
+            add(DirectionalLight().set(.45f,.52f,.64f,.2f,-.6f,.8f))
+            add(engineGlow)
         }
         stars=ShapeRenderer()
     }
@@ -103,8 +108,8 @@ class SpaceScene:ApplicationAdapter(){
             if(material.id=="ENGINE"){
                 val diffuse=material.get(ColorAttribute.Diffuse) as? ColorAttribute
                 val emissive=material.get(ColorAttribute.Emissive) as? ColorAttribute
-                diffuse?.color?.set(output,.24f*output,.12f*output,1f)
-                emissive?.color?.set(output,.37f*output,.21f*output,1f)
+                diffuse?.color?.set(output,.50f*output,.38f*output,1f)
+                emissive?.color?.set(output,.70f*output,.54f*output,1f)
             }
         }
         camera.viewportWidth=w;camera.viewportHeight=h
@@ -121,13 +126,18 @@ class SpaceScene:ApplicationAdapter(){
             // that makes one orbit during the trial. Stars stay world-fixed.
             trialTarget.set(q.x*radius,q.y*radius,q.z*radius)
             val orbit=.6f+q.time/FleetTrialPath.DURATION*2f*kotlin.math.PI.toFloat()
-            val distance=radius*3.35f
+            val distance=radius*2.85f
             camera.far=radius*90f
             camera.position.set(trialTarget).add(sin(orbit)*distance,distance*.44f,cos(orbit)*distance)
             camera.up.set(0f,1f,0f);camera.lookAt(trialTarget);camera.update()
             current?.transform?.idt()?.translate(trialTarget)
                 ?.rotate(0f,1f,0f,q.yaw)?.rotate(1f,0f,0f,q.pitch)?.rotate(0f,0f,1f,q.roll)
             drawTrialSpace(w,h,radius)
+        }
+        val transform=current?.transform
+        if(transform!=null&&ship.nozzles.isNotEmpty()){
+            glowPosition.set(0f,0f,ship.nozzles.map{it.z}.average().toFloat()-.12f*ship.radius).mul(transform)
+            engineGlow.set(1f,.055f,.025f,glowPosition,if(showEffects)output*ship.radius*ship.radius*.45f else 0f)
         }
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glDisable(GL20.GL_BLEND)
@@ -144,12 +154,12 @@ class SpaceScene:ApplicationAdapter(){
                     val fx=exhaustModel?:VektarExhaust.create().also{exhaustModel=it}
                     exhausts=ship.nozzles.map{ModelInstance(fx)}
                 }
-                val length=VektarExhaust.length(flightSpeed,phase)*ship.radius*.35f
+                val length=VektarExhaust.length(flightSpeed,phase)*ship.radius*.43f
                 modelBatch.begin(camera)
                 ship.nozzles.forEachIndexed{i,n->
                     val plume=exhausts[i]
                     plume.transform.set(shipTransform).translate(n.x,n.y,n.z)
-                        .scale(n.radius,n.radius,length)
+                        .scale(n.radius*VektarExhaust.width(flightSpeed),n.radius*VektarExhaust.width(flightSpeed),length)
                     modelBatch.render(plume)
                 }
                 modelBatch.end()
