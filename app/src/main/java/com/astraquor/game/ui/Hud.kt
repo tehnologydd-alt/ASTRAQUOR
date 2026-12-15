@@ -17,6 +17,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var camera:Button
     private lateinit var mode:Button
     private lateinit var nav:LinearLayout
+    private lateinit var navScroll:ScrollView
+    private lateinit var compass:FlightCompass
+    private lateinit var speedBar:ProgressBar
+    private lateinit var targetBar:ProgressBar
+    private lateinit var targetLabel:TextView
+    private val shortScreen get()=t.c.resources.configuration.screenHeightDp<400
+    private val controlHeight get()=if(shortScreen)44 else 50
     private var renderedBattle:Boolean?=null
     private val abilityButtons=mutableListOf<Button>()
     private lateinit var launch:Button
@@ -45,14 +52,26 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val mid=t.row().apply { gravity=Gravity.TOP }
         nav=t.column().apply { background=t.panel() }
         listOf("Ангар","Модули","Фракции","Магазин","Задания").forEach { p->t.addButton(nav,p){open(p)} }
-        val navScroll=ScrollView(t.c).apply{isFillViewport=false;addView(nav)}
+        navScroll=ScrollView(t.c).apply{isFillViewport=false;addView(nav)}
         mid.addView(navScroll,LinearLayout.LayoutParams(t.dp(100),-1))
         val center=t.column().apply{gravity=Gravity.CENTER_HORIZONTAL}
         wallet=t.text("",11f,t.gold,true).apply{background=t.panel();gravity=Gravity.CENTER}
         center.addView(wallet,LinearLayout.LayoutParams(-2,-2))
+        compass=FlightCompass(t)
+        center.addView(compass,LinearLayout.LayoutParams(-1,t.dp(if(shortScreen)34 else 42)).apply{topMargin=t.dp(3)})
         mid.addView(center,LinearLayout.LayoutParams(0,-1,1f))
         val info=t.column().apply { background=t.panel() }
         flight=t.text("",12f,t.white,true); info.addView(flight)
+        speedBar=ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{
+            max=900;progressTintList=android.content.res.ColorStateList.valueOf(t.cyan)
+        }
+        info.addView(speedBar,LinearLayout.LayoutParams(-1,t.dp(6)))
+        targetLabel=t.text("Цель",11f,0xffff777b.toInt(),true)
+        info.addView(targetLabel)
+        targetBar=ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{
+            max=16500;progressTintList=android.content.res.ColorStateList.valueOf(0xffff777b.toInt())
+        }
+        info.addView(targetBar,LinearLayout.LayoutParams(-1,t.dp(7)))
         t.addButton(info,"Карта"){open("Карта")}
         t.addButton(info,"Сканер"){s.scan();changed()}
         t.addButton(info,"Добыча"){s.mine();changed()}
@@ -65,9 +84,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         combo=t.text("",12f,t.gold,true); bottom.addView(combo)
         slots=t.row()
         repeat(3){i->
-            val label=t.text((i+1).toString()+"  —",11f,t.muted,true).apply{gravity=Gravity.CENTER;background=t.panel()}
+            val label=t.text((i+1).toString()+"  —",11f,t.muted,true).apply{
+                gravity=Gravity.CENTER;background=t.panel()
+                setOnClickListener{if(i<s.queue.size){s.queue.removeAt(i);changed()}}
+            }
             slotLabels.add(label)
-            slots.addView(label,LinearLayout.LayoutParams(0,t.dp(26),1f).apply{setMargins(t.dp(2),0,t.dp(2),0)})
+            slots.addView(label,LinearLayout.LayoutParams(0,t.dp(36),1f).apply{setMargins(t.dp(2),0,t.dp(2),0)})
         }
         bottom.addView(slots)
         actions=t.column(); bottom.addView(actions)
@@ -82,11 +104,18 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             Catalog.abilities.indices.chunked(4).forEach{ indices->
                 val row=t.row()
                 indices.forEach{i->
-                    val button=t.button(Catalog.abilities[i]){
+                    val names=listOf("Лазер","Ракеты","Щит","Ремонт","ЭМИ","Уклонение","Орб. удар")
+                    val button=t.button(names[i]){
                         if(s.queue.size<3){s.queue.add(i);changed()}
                     }
                     button.isEnabled=i!=6
-                    row.addView(button,LinearLayout.LayoutParams(0,t.dp(42),1f).apply{setMargins(t.dp(2),t.dp(1),t.dp(2),t.dp(1))})
+                    button.contentDescription=Catalog.abilities[i]+if(i==6)" (пока недоступно)" else ""
+                    val glyph=AbilityGlyph(i,t.cyan,t.dp(20))
+                    glyph.setBounds(0,0,t.dp(20),t.dp(20))
+                    button.setCompoundDrawables(glyph,null,null,null)
+                    button.compoundDrawablePadding=t.dp(3)
+                    button.textSize=11f
+                    row.addView(button,LinearLayout.LayoutParams(0,t.dp(controlHeight),1f).apply{setMargins(t.dp(2),t.dp(1),t.dp(2),t.dp(1))})
                     abilityButtons.add(button)
                 }
                 if(indices.last()==Catalog.abilities.lastIndex){
@@ -113,16 +142,24 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val values=listOf("Корпус" to s.hp,"Броня" to s.armor,"Щит" to s.shield,"Энергия" to s.energy)
         values.forEachIndexed{i,(name,v)->meters[i].label.text="$name\n$v";meters[i].bar.progress=v}
         wallet.text="КР "+s.credits+"  •  Руда "+s.cargo[0]
-        nav.visibility=if(s.compact)View.GONE else View.VISIBLE
-        flight.text=s.sector+"\n"+s.speed+" м/с\nКурс "+s.heading+"°"+if(s.battle)"\nЦель: "+s.enemyHp else ""
+        navScroll.visibility=if(s.compact)View.GONE else View.VISIBLE
+        flight.text=s.sector+"\n"+s.speed+" м/с\nКурс "+s.heading+"°"
+        speedBar.progress=s.speed
+        compass.heading=s.heading
+        targetLabel.text="Цель: "+s.enemyHp
+        targetLabel.visibility=if(s.battle)View.VISIBLE else View.GONE
+        targetBar.visibility=targetLabel.visibility
+        targetBar.progress=s.enemyHp
         camera.text=if(s.external)"Кабина" else "Внешний вид"
         mode.text=if(s.battle)"Полёт" else "Бой"
-        combo.text=if(s.battle) "КОМБО "+s.queue.size+"/3  "+s.queue.joinToString(" → "){Catalog.abilities[it]} else "НАВИГАЦИЯ  /  "+if(s.external)"Внешняя камера" else "Кабина пилота"
+        combo.text=if(s.battle) "КОМБО "+s.queue.size+"/3   •   Нажмите слот, чтобы убрать действие" else "НАВИГАЦИЯ  /  "+if(s.external)"Внешняя камера" else "Кабина пилота"
         slots.visibility=if(s.battle)View.VISIBLE else View.GONE
         slotLabels.forEachIndexed{i,label->
             val ability=s.queue.getOrNull(i)
             label.text=(i+1).toString()+"  "+(ability?.let{Catalog.abilities[it]}?:"—")
             label.setTextColor(if(ability==null)t.muted else t.cyan)
+            label.background=if(ability==null)t.panel() else t.panel(0xff174052.toInt(),t.cyan)
+            label.contentDescription=if(ability==null)"Пустой слот "+(i+1) else "Удалить "+Catalog.abilities[ability]
         }
         if(renderedBattle!=s.battle)rebuildActions()
         if(s.battle){
