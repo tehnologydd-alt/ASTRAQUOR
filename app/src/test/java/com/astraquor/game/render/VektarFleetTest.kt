@@ -75,6 +75,13 @@ class VektarFleetTest {
         }
         assertTrue(VektarExhaust.width(900)>VektarExhaust.width(0))
     }
+    @Test fun edgeArmorHasMultipleInclinations(){
+        VektarFleet.ships.forEach{ship->
+            val edge=ship.faces.filter{it.surface==VektarFleet.Surface.EDGE}
+            assertTrue(edge.any{it.normal().y>.10f})
+            assertTrue(edge.any{kotlin.math.abs(it.normal().x)>.20f})
+        }
+    }
     @Test fun sixDistinctMeshClasses(){
         val ships=VektarFleet.ships
         assertEquals(6,ships.size)

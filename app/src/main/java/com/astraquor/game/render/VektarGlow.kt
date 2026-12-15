@@ -1,0 +1,82 @@
+package com.astraquor.game.render
+
+import com.badlogic.gdx.Gdx
+import com.badlogic.gdx.graphics.GL20
+import com.badlogic.gdx.graphics.Pixmap
+import com.badlogic.gdx.graphics.Texture
+import com.badlogic.gdx.graphics.g2d.SpriteBatch
+import com.badlogic.gdx.graphics.g2d.TextureRegion
+import com.badlogic.gdx.graphics.glutils.FrameBuffer
+import com.badlogic.gdx.graphics.glutils.ShaderProgram
+import com.badlogic.gdx.math.Matrix4
+
+/** Screen-space bright-pass soft halo around lamps and exhaust.
+ * Single composite pass; the opaque scene retains its own depth buffer. */
+class VektarGlow{
+    private var fbo:FrameBuffer?=null
+    private val batch=SpriteBatch()
+    private val shader=ShaderProgram(VERT,FRAG)
+    val available get()=shader.isCompiled
+    fun begin(w:Int,h:Int):Boolean{
+        if(!available)return false
+        if(fbo?.width!=w||fbo?.height!=h){
+            fbo?.dispose()
+            fbo=FrameBuffer(Pixmap.Format.RGBA8888,w,h,true)
+            fbo?.colorBufferTexture?.setFilter(Texture.TextureFilter.Linear,Texture.TextureFilter.Linear)
+        }
+        fbo?.begin()
+        return true
+    }
+    fun end(w:Int,h:Int){
+        val buffer=fbo?:return
+        buffer.end()
+        Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
+        batch.disableBlending()
+        batch.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w.toFloat(),h.toFloat())
+        batch.shader=shader
+        batch.begin()
+        shader.setUniformf("u_pixel",1f/w,1f/h)
+        val region=TextureRegion(buffer.colorBufferTexture).apply{flip(false,true)}
+        batch.draw(region,0f,0f,w.toFloat(),h.toFloat())
+        batch.end()
+        batch.shader=null
+        batch.enableBlending()
+    }
+    fun dispose(){fbo?.dispose();batch.dispose();shader.dispose()}
+    companion object{
+        private const val VERT="""
+            attribute vec4 a_position;
+            attribute vec4 a_color;
+            attribute vec2 a_texCoord0;
+            uniform mat4 u_projTrans;
+            varying vec2 v_uv;
+            void main(){v_uv=a_texCoord0;gl_Position=u_projTrans*a_position;}
+        """
+        private const val FRAG="""
+            #ifdef GL_ES
+            precision mediump float;
+            #endif
+            varying vec2 v_uv;
+            uniform sampler2D u_texture;
+            uniform vec2 u_pixel;
+            vec3 bright(vec2 uv){
+                vec3 c=texture2D(u_texture,clamp(uv,0.0,1.0)).rgb;
+                float red=smoothstep(.50,.93,c.r)*smoothstep(.06,.35,c.r-c.g);
+                float white=smoothstep(.85,1.0,min(c.r,min(c.g,c.b)));
+                return c*max(red,white*.16);
+            }
+            void main(){
+                vec3 base=texture2D(u_texture,v_uv).rgb;
+                vec3 glow=vec3(0.0);
+                for(int i=0;i<8;i++){
+                    float a=float(i)*.78539816;
+                    vec2 d=vec2(cos(a),sin(a))*u_pixel;
+                    glow+=bright(v_uv+d*3.0)*.047;
+                    glow+=bright(v_uv+d*8.0)*.036;
+                    glow+=bright(v_uv+d*16.0)*.020;
+                }
+                gl_FragColor=vec4(min(base+glow*.75,vec3(1.0)),1.0);
+            }
+        """
+    }
+}

@@ -26,6 +26,9 @@ class SpaceScene:ApplicationAdapter(){
     private lateinit var batch:SpriteBatch
     private lateinit var textures:List<Texture>
     private lateinit var modelBatch:ModelBatch
+    private lateinit var surfaceBatch:ModelBatch
+    private var glowPass:VektarGlow?=null
+    private var surfaceFailed=false
     private var metalTexture:Texture?=null
     private var exhaustModel:Model?=null
     private var exhausts=emptyList<ModelInstance>()
@@ -65,6 +68,8 @@ class SpaceScene:ApplicationAdapter(){
         batch=SpriteBatch()
         textures=listOf("flight","ship","battle").map{Texture(Gdx.files.internal("art/"+it+".jpg")).apply{setFilter(Texture.TextureFilter.Linear,Texture.TextureFilter.Linear)}}
         modelBatch=ModelBatch()
+        surfaceBatch=ModelBatch(VektarSurfaceShader.Provider())
+        glowPass=VektarGlow()
         camera=PerspectiveCamera(46f,Gdx.graphics.width.toFloat(),Gdx.graphics.height.toFloat()).apply{near=.1f;far=80f}
         environment=Environment().apply{
             set(ColorAttribute(ColorAttribute.AmbientLight,.31f,.32f,.37f,1f))
@@ -144,9 +149,19 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
-        modelBatch.begin(camera)
-        current?.let{modelBatch.render(it,environment)}
-        modelBatch.end()
+        // The dedicated shader is used only for opaque ship geometry.
+        // Keep a working default renderer on devices rejecting the shader.
+        if(!surfaceFailed){
+            surfaceBatch.begin(camera)
+            try{current?.let{surfaceBatch.render(it,environment)}}
+            catch(e:RuntimeException){surfaceFailed=true;Gdx.app.error("Vektar","Surface shader fallback",e)}
+            finally{surfaceBatch.end()}
+        }
+        if(surfaceFailed){
+            modelBatch.begin(camera)
+            current?.let{modelBatch.render(it,environment)}
+            modelBatch.end()
+        }
         if(showEffects){
             val shipTransform=current?.transform
             if(shipTransform!=null){
@@ -169,12 +184,18 @@ class SpaceScene:ApplicationAdapter(){
     override fun render(){
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
         if(w<=0||h<=0)return
-        Gdx.gl.glDepthMask(true)
-        Gdx.gl.glClearColor(.015f,.025f,.055f,1f)
-        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
         val trial=fleetTrial.advance(Gdx.graphics.deltaTime)
-        if(trial!=null){renderVektar(w,h,trial);return}
-        if(mode==1&&faction==0){renderVektar(w,h);return}
+        val isShip=trial!=null||(mode==1&&faction==0)
+        val glow=if(isShip&&(trial!=null||effects))glowPass else null
+        val offscreen=glow?.begin(w.toInt(),h.toInt())==true
+        Gdx.gl.glDepthMask(true)
+        Gdx.gl.glClearColor(.005f,.009f,.018f,1f)
+        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
+        if(isShip){
+            try{renderVektar(w,h,trial)}
+            finally{if(offscreen)glow?.end(w.toInt(),h.toInt())}
+            return
+        }
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
         val t=textures[mode.coerceIn(0,2)]
         val scale=max(w/t.width,h/t.height)
@@ -186,6 +207,6 @@ class SpaceScene:ApplicationAdapter(){
         models.values.forEach{it.dispose()};models.clear()
         metalTexture?.dispose();metalTexture=null
         exhausts=emptyList();exhaustModel?.dispose();exhaustModel=null
-        textures.forEach{it.dispose()};batch.dispose();modelBatch.dispose();stars.dispose()
+        textures.forEach{it.dispose()};batch.dispose();modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();stars.dispose()
     }
 }

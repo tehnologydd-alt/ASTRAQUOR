@@ -158,14 +158,19 @@ object VektarFleet {
         /** A convex angular armor plate with separate top and bottom vertices.
          * The points define the actual planform, not a scaled copy of one wing. */
         fun armor(points:List<Vector3>,thickness:Float,top:Surface,edge:Surface=Surface.HULL){
-            val low=points.map{it.cpy().add(0f,-thickness,0f)}
             val center=Vector3()
-            points.forEach{center.add(it)};center.scl(1f/points.size).sub(0f,thickness/2,0f)
-            polygon(points,center,top);polygon(low,center,Surface.DARK)
+            points.forEach{center.add(it)};center.scl(1f/points.size)
+            val bevel=edge==Surface.HULL&&thickness>.12f
+            val upper=if(bevel)points.map{it.cpy().lerp(center,.08f)} else points
+            val mid=if(bevel)points.map{it.cpy().add(0f,-thickness*.32f,0f)} else points
+            val low=points.map{it.cpy().lerp(center,if(bevel).20f else 0f).add(0f,-thickness,0f)}
+            center.y-=thickness/2
+            polygon(upper,center,top);polygon(low,center,Surface.DARK)
             for(i in points.indices){
                 val j=(i+1)%points.size
-                val a=points[i];val d=points[j]
-                if(edge==Surface.HULL&&thickness>.12f&&abs(a.z-d.z)>.55f&&min(abs(a.x),abs(d.x))>.28f)
+                val a=mid[i];val d=mid[j]
+                if(bevel)polygon(listOf(upper[i],a,d,upper[j]),center,Surface.EDGE)
+                if(bevel&&abs(a.z-d.z)>.55f&&min(abs(a.x),abs(d.x))>.28f)
                     flank(a,low[i],low[j],d,center,true)
                 else polygon(listOf(a,low[i],low[j],d),center,edge)
             }
