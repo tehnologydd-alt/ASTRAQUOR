@@ -62,7 +62,7 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0):View(t.c){
             if(normal.z<0f)normal.scl(-1f)
             val intensity=if(surface.emissive)1f else if(siran||targon||elior||arkon) .18f+.82f*normal.dot(light).coerceAtLeast(0f) else .35f+.65f*normal.dot(light).coerceAtLeast(0f)
             val highlight=if(surface.emissive)0f else normal.dot(half).coerceAtLeast(0f).pow(24f)*
-                (when(surface){VektarFleet.Surface.ELIOR_TRIM->105f;VektarFleet.Surface.ELIOR_HULL,VektarFleet.Surface.ELIOR_PLATE,VektarFleet.Surface.ELIOR_GLASS->82f;VektarFleet.Surface.EDGE->110f;VektarFleet.Surface.PLATE,VektarFleet.Surface.PLATE_ALT,VektarFleet.Surface.GLASS->65f;else->32f})
+                (when(surface){VektarFleet.Surface.ARKON_WHITE->90f;VektarFleet.Surface.ARKON_GRAPHITE->62f;VektarFleet.Surface.ARKON_ORANGE->45f;VektarFleet.Surface.ELIOR_TRIM->105f;VektarFleet.Surface.ELIOR_HULL,VektarFleet.Surface.ELIOR_PLATE,VektarFleet.Surface.ELIOR_GLASS->82f;VektarFleet.Surface.EDGE->110f;VektarFleet.Surface.PLATE,VektarFleet.Surface.PLATE_ALT,VektarFleet.Surface.GLASS->65f;else->32f})
             val rim=if((siran||targon||elior||arkon)&&!surface.emissive) (1f-normal.z.coerceIn(0f,1f)).pow(3f)*24f else 0f
             fun channel(shift:Int)=((((surface.rgb ushr shift)and 255)*intensity+highlight+rim).toInt()).coerceIn(0,255)
             val color=(channel(16) shl 16) or (channel(8) shl 8) or channel(0)

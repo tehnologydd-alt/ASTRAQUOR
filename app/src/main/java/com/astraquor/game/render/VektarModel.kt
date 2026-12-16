@@ -95,7 +95,7 @@ object VektarModel {
             val targon=targonArt!=null&&TargonArmor.applies(surface)
             val elior=eliorArt!=null&&EliorArmor.applies(surface)
             val arkon=arkonArt!=null&&ArkonArmor.applies(surface)
-            val material=Material(if(art)"SIRAN_ART_"+surface.name else if(targon)"TARGON_ART_"+surface.name else if(elior||arkon)"ELIOR_ART_"+surface.name else surface.name,ColorAttribute.createDiffuse(c),
+            val material=Material(if(art)"SIRAN_ART_"+surface.name else if(targon)"TARGON_ART_"+surface.name else if(elior)"ELIOR_ART_"+surface.name else if(arkon)"ARKON_ART_"+surface.name else surface.name,ColorAttribute.createDiffuse(c),
                 DepthTestAttribute(GL20.GL_LEQUAL,true),IntAttribute.createCullFace(GL20.GL_NONE))
             if(surface.emissive)material.set(ColorAttribute.createEmissive(c))
             else {

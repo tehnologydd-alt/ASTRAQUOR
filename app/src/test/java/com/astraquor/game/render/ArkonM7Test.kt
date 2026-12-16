@@ -40,5 +40,10 @@ class ArkonM7Test{
         assertTrue(ArkonArmor.pixels.any{it ushr 24<70})
         assertTrue(ArkonArmor.pixels.any{it ushr 24>190})
         assertFalse(ArkonArmor.applies(VektarFleet.Surface.MARK))
+        assertFalse(ArkonArmor.applies(VektarFleet.Surface.ARKON_BLUE))
+        assertFalse(ArkonArmor.applies(VektarFleet.Surface.ELIOR_HULL))
+        assertTrue(ArkonArmor.pixels.any{p->((p ushr 16)and 255)>240&&(p ushr 24) in 140..165})
+        assertTrue(ArkonArmor.pixels.any{p->((p ushr 16)and 255)<50&&(p ushr 24)<70})
+        assertEquals(ArkonArmor.pixels[0],ArkonArmor.sample(0f,0f))
     }
 }

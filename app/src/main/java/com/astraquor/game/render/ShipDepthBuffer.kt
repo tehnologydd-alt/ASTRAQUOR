@@ -46,9 +46,21 @@ class ShipDepthBuffer(val width:Int,val height:Int){
                 val i=y*width+x
                 if(z<=depth[i])continue
                 depth[i]=z
-                if(eliorArt||arkonArt){
+                if(arkonArt){
+                    val tile=ArkonArmor.sample(wa*a.u+wb*b.u+wc*c.u,wa*a.v+wb*b.v+wc*c.v)
+                    val relief=(tile ushr 24)/255f
+                    val cavity=.36f+.64f*((relief-.16f)/.62f).coerceIn(0f,1f)
+                    val value=((tile ushr 16)and 255)/255f
+                    val chip=((value-.91f)/.065f).coerceIn(0f,1f)*(1f-((relief-.64f)/.11f).coerceIn(0f,1f))
+                    val wear=chip*(if(r-bl>30).90f else .35f)
+                    fun lit(n:Int,metal:Int,shift:Int):Int{
+                        val tint=((tile ushr shift)and 255)/255f
+                        return ((n*(1f-wear)+metal*artLight*wear)*(.32f+.88f*tint)*cavity).toInt().coerceIn(0,255)
+                    }
+                    pixels[i]=(0xff shl 24) or (lit(r,194,16) shl 16) or (lit(g,204,8) shl 8) or lit(bl,219,0)
+                }else if(eliorArt){
                     val u=wa*a.u+wb*b.u+wc*c.u;val v=wa*a.v+wb*b.v+wc*c.v
-                    val tile=if(arkonArt)ArkonArmor.sample(u,v) else EliorArmor.sample(u,v)
+                    val tile=EliorArmor.sample(u,v)
                     val value=(tile and 255)/255f
                     val relief=(tile ushr 24)/255f
                     val factor=(.47f+.78f*value)*(.55f+.45f*((relief-.20f)/.57f).coerceIn(0f,1f))

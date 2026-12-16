@@ -34,9 +34,10 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
         val art=material.id.startsWith("SIRAN_ART_")
         val targon=material.id.startsWith("TARGON_ART_")
         val elior=material.id.startsWith("ELIOR_ART_")
-        val surface=VektarFleet.Surface.entries.firstOrNull{it.name==material.id.removePrefix("SIRAN_ART_").removePrefix("TARGON_ART_").removePrefix("ELIOR_ART_")}?:VektarFleet.Surface.HULL
-        program.setUniformf("u_art",if(elior)3f else if(targon)2f else if(art)1f else 0f)
-        if(art||targon||elior){
+        val arkon=material.id.startsWith("ARKON_ART_")
+        val surface=VektarFleet.Surface.entries.firstOrNull{it.name==material.id.removePrefix("SIRAN_ART_").removePrefix("TARGON_ART_").removePrefix("ELIOR_ART_").removePrefix("ARKON_ART_")}?:VektarFleet.Surface.HULL
+        program.setUniformf("u_art",if(arkon)4f else if(elior)3f else if(targon)2f else if(art)1f else 0f)
+        if(art||targon||elior||arkon){
             val tile=material.get(TextureAttribute.Diffuse) as TextureAttribute
             program.setUniformi("u_armor",renderContext.textureBinder.bind(tile.textureDescription))
         }
@@ -194,19 +195,30 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
                     // height tile, not the old generic panel pattern.
                     n=normalize(v_normal);
                     if(!gl_FrontFacing)n=-n;
-                    vec2 st=uv*(u_art>2.5?.418:(u_art>1.5?.374:.715));
+                    vec2 st=uv*(u_art>3.5?.64:(u_art>2.5?.418:(u_art>1.5?.374:.715)));
                     vec4 tile=texture2D(u_armor,st);
                     float delta=u_art>1.5?.00195:.0039;
                     float dx=texture2D(u_armor,st+vec2(delta,0.0)).a-texture2D(u_armor,st-vec2(delta,0.0)).a;
                     float dy=texture2D(u_armor,st+vec2(0.0,delta)).a-texture2D(u_armor,st-vec2(0.0,delta)).a;
-                    n=normalize(n-(u_art>2.5?.32:(u_art>1.5?.62:.40))*(normalize(u_normalMatrix*tu)*dx+normalize(u_normalMatrix*tv)*dy));
+                    n=normalize(n-(u_art>3.5?.48:(u_art>2.5?.32:(u_art>1.5?.62:.40)))*(normalize(u_normalMatrix*tu)*dx+normalize(u_normalMatrix*tv)*dy));
                     float tint=clamp(length(u_base)/.76,.60,1.38);
                     base=pow(clamp(tile.rgb*tint,vec3(.001),vec3(1.0)),vec3(2.2));
                     rough=mix(.68,.27,smoothstep(.29,.78,tile.a));
                     m=mix(.32,.88,smoothstep(.25,.70,tile.a));
                     float gold=smoothstep(.16,.38,tile.r-tile.b)*smoothstep(.56,.80,tile.r);
                     indicator=vec3(.65,.27,.055)*gold*.46;
-                    if(u_art>2.5){
+                    if(u_art>3.5){
+                        float painted=step(.22,u_base.r-u_base.b);
+                        float chip=smoothstep(.91,.975,tile.r)*(1.0-smoothstep(.64,.75,tile.a));
+                        vec3 worn=mix(u_base,vec3(.76,.80,.86),chip*mix(.35,.90,painted));
+                        float cavity=mix(.36,1.0,smoothstep(.16,.78,tile.a));
+                        base=pow(clamp(worn*(.32+.88*tile.rgb)*cavity,vec3(.001),vec3(1.0)),vec3(2.2));
+                        rough=mix(.82,mix(.28,.44,painted),smoothstep(.25,.81,tile.a));
+                        rough=mix(rough,.25,chip);
+                        m=mix(.27,mix(.86,.38,painted),smoothstep(.25,.79,tile.a));
+                        m=mix(m,.91,chip);
+                        indicator=vec3(0.0);
+                    }else if(u_art>2.5){
                         float cavity=mix(.55,1.0,smoothstep(.20,.77,tile.a));
                         base=pow(clamp(u_base*(.47+.78*tile.r)*cavity,vec3(.001),vec3(1.0)),vec3(2.2));
                         rough=mix(.69,.22,smoothstep(.26,.78,tile.a));
@@ -232,6 +244,19 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
                 color+=brdf(n,v,normalize(vec3(-.48,.82,.35)),base,m,rough,vec3(3.4,3.25,3.1));
                 color+=brdf(n,v,normalize(vec3(.65,.36,-.65)),base,m,rough,vec3(1.45,1.65,2.1));
                 color+=brdf(n,v,normalize(vec3(.2,-.45,.8)),base,m,rough,vec3(.45,.55,.85));
+                // Local artistic bounce only on M7 armor; no global
+                // illumination changes for the four NPC fleets.
+                if(u_art>3.5){
+                    vec3 reactor=vec3(sign(v_local.x)*2.30,0.0,-1.92);
+                    vec3 hangar=vec3(sign(v_local.x)*1.95,-.10,.62);
+                    vec3 rd=reactor-v_local;
+                    vec3 hd=hangar-v_local;
+                    float blue=1.0/(1.0+5.0*dot(rd,rd));
+                    float amber=1.0/(1.0+4.0*dot(hd,hd));
+                    color+=vec3(.018,.15,.32)*blue*(.45+base)*1.4;
+                    color+=vec3(.35,.13,.022)*amber*(.40+base)*1.15;
+                    color+=base*.055;
+                }
                 color+=indicator;
                 color=color/(color+vec3(1.0));
                 gl_FragColor=vec4(pow(color,vec3(1.0/2.2)),1.0);
