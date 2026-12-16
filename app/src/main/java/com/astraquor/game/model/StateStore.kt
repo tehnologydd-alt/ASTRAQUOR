@@ -18,6 +18,11 @@ class StateStore(context: Context) {
             x=coordinate("pose_x"),y=coordinate("pose_y"),z=coordinate("pose_z")))
         cargo.indices.forEach { cargo[it]=p.getInt("cargo"+it,cargo[it]); warehouse[it]=p.getInt("warehouse"+it,0) }
         stock.indices.forEach { stock[it]=p.getInt("stock"+it,0); installed[it]=p.getBoolean("installed"+it,false); upgrades[it]=p.getInt("upgrade"+it,0) }
+        engineStock.indices.forEach{i->engineStock[i]=p.getInt("engine_stock_"+i,0).coerceIn(0,999)}
+        val savedEngine=if(p.contains("engine_type"))EngineType.fromId(p.getInt("engine_type",0))
+            else if(installed[5])EngineType.BALANCED else EngineType.BASIC
+        if(!p.contains("engine_type"))engineStock[EngineType.BALANCED.ordinal]=stock[5].coerceIn(0,999)
+        stock[5]=0;restoreEngine(savedEngine)
         armorStock.indices.forEach{i->armorStock[i]=p.getInt("armor_stock_"+i,0).coerceIn(0,999)}
         val savedArmor=if(p.contains("armor_plate"))ArmorPlate.fromId(p.getInt("armor_plate",0))
             else if(installed[2])ArmorPlate.REINFORCED else ArmorPlate.BASIC
@@ -53,6 +58,8 @@ class StateStore(context: Context) {
             .putFloat("pose_qx",s.pose.qx).putFloat("pose_qy",s.pose.qy).putFloat("pose_qz",s.pose.qz).putFloat("pose_qw",s.pose.qw)
         s.cargo.indices.forEach { e.putInt("cargo"+it,s.cargo[it]).putInt("warehouse"+it,s.warehouse[it]) }
         s.stock.indices.forEach { e.putInt("stock"+it,s.stock[it]).putBoolean("installed"+it,s.installed[it]).putInt("upgrade"+it,s.upgrades[it]) }
+        e.putInt("engine_type",s.engine.ordinal)
+        s.engineStock.indices.forEach{i->e.putInt("engine_stock_"+i,s.engineStock[i])}
         e.putInt("armor_plate",s.armorPlate.ordinal)
         s.armorStock.indices.forEach{i->e.putInt("armor_stock_"+i,s.armorStock[i])}
         e.putInt("shield_generator",s.shieldGenerator.ordinal).putFloat("shield_delay",s.recovery.shieldDelayRemaining)

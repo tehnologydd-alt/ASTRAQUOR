@@ -69,11 +69,13 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         }
     }
     private fun openModule(i:Int){
+        if(i==5){open("Двигатели");return}
         if(i==2){open("Бронепластины");return}
         if(i==3){open("Генераторы щитов");return}
         selectedModule=i;moduleTab=0;revealModule=true;open("Модули")
     }
     private fun openShopFor(i:Int){
+        if(i==5){open("Двигатели");return}
         if(i==2){open("Бронепластины");return}
         if(i==3){open("Генераторы щитов");return}
         shopTab=if(i<2)0 else 1
@@ -417,6 +419,36 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     card.addView(buttons);body.addView(card)
                 }
             }
+            "Двигатели"->{
+                section(body,"ДВИГАТЕЛИ М7","Тяга, разгон, торможение и угловая скорость")
+                val current=s.engine;val live=s.flightProfile
+                val panel=detailPanel()
+                panel.addView(t.text("УСТАНОВЛЕН: "+current.label,16f,t.cyan,true))
+                panel.addView(EnginePreview(t,current),LinearLayout.LayoutParams(-1,t.dp(108)))
+                panel.addView(t.text("Вперёд "+live.forward.toInt()+" м/с · назад "+live.reverse.toInt()+" м/с",13f,t.white))
+                panel.addView(t.text("Разгон "+live.acceleration.toInt()+" м/с² · торможение "+live.braking.toInt()+" м/с² · поворот "+live.yaw.toInt()+"°/с",13f,t.white))
+                panel.addView(t.text("Уровень модернизации "+s.upgrades[5].coerceIn(0,10)+"/10",12f,t.gold))
+                panel.addView(t.goldButton("Улучшить разгон и манёвренность · 500 кр."){if(s.upgradeEngine())update(page)}.apply{isEnabled=!s.battle&&current!=EngineType.BASIC&&s.upgrades[5]<10&&s.credits>=500})
+                body.addView(panel)
+                EngineType.values().forEach{type->
+                    val card=detailPanel();val stats=t.column();val product=t.row();val profile=type.profile(0)
+                    card.addView(t.text(type.label+(if(type==current)" · УСТАНОВЛЕН" else ""),15f,t.cyan,true))
+                    product.addView(EnginePreview(t,type),LinearLayout.LayoutParams(t.dp(142),t.dp(100)).apply{rightMargin=t.dp(8)})
+                    product.addView(stats,LinearLayout.LayoutParams(0,-2,1f))
+                    stats.addView(t.text(type.role,12f,t.cyan,true))
+                    stats.addView(t.text("Скорость "+profile.forward.toInt()+" м/с · разгон "+profile.acceleration.toInt()+" м/с²",13f,t.white))
+                    stats.addView(t.text("Поворот "+profile.yaw.toInt()+"°/с · торможение "+profile.braking.toInt()+" м/с²",12f,t.white))
+                    stats.addView(t.text("Цена "+type.price+" кр. · в запасе "+s.engineStock[type.ordinal],12f,t.gold))
+                    card.addView(product)
+                    val row=t.row()
+                    if(type!=EngineType.BASIC){
+                        row.addView(t.goldButton("Купить"){if(s.buyEngine(type))update(page)}.apply{isEnabled=s.credits>=type.price},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                        row.addView(t.button("Продать"){if(s.sellEngine(type))update(page)}.apply{isEnabled=s.engineStock[type.ordinal]>0},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                    }
+                    row.addView(t.button(if(type==current)"Установлен" else "Установить"){if(s.equipEngine(type))update(page)}.apply{isEnabled=!s.battle&&type!=current&&(type==EngineType.BASIC||s.engineStock[type.ordinal]>0)},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                    card.addView(row);body.addView(card)
+                }
+            }
             "Бронепластины"->{
                 section(body,"БРОНЕПЛАСТИНЫ М7","Второй рубеж защиты · принимает урон после щита")
                 val current=s.armorPlate
@@ -488,6 +520,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 t.addButton(body,"Турели · 9 креплений"){open("Вооружение")}
                 t.addButton(body,"Генератор щита · "+s.shieldGenerator.label){open("Генераторы щитов")}
                 t.addButton(body,"Броня · "+s.armorPlate.label){open("Бронепластины")}
+                t.addButton(body,"Двигатель · "+s.engine.label){open("Двигатели")}
                 val filters=t.row()
                 body.addView(filters)
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
@@ -535,6 +568,12 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     info.removeAllViews()
                     info.addView(t.text("СЛОТ "+(i+1).toString().padStart(2,'0'),12f,t.muted,true))
                     info.addView(t.text(n,18f,t.cyan,true))
+                    if(i==5){
+                        info.addView(EnginePreview(t,s.engine),LinearLayout.LayoutParams(-1,t.dp(90)))
+                        info.addView(t.text(s.engine.label+" · "+s.flightProfile.forward.toInt()+" м/с",14f,t.gold,true))
+                        action.text="Двигатели";action.isEnabled=true;upgrade.text="Модернизация";upgrade.isEnabled=true
+                        infoScroll.scrollTo(0,0);return
+                    }
                     if(i==2){
                         info.addView(ArmorPlatePreview(t,s.armorPlate),LinearLayout.LayoutParams(-1,t.dp(90)))
                         info.addView(t.text(s.armorPlate.label+" · "+s.armor+" / "+s.maxArmor,14f,t.gold,true))
@@ -581,6 +620,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
                 action.setOnClickListener{
                     val i=selectedModule
+                    if(i==5){open("Двигатели");return@setOnClickListener}
                     if(i==2){open("Бронепластины");return@setOnClickListener}
                     if(s.installed[i])s.remove(i) else s.install(i)
                     changed()
@@ -588,6 +628,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
                 upgrade.setOnClickListener{
                     val i=selectedModule
+                    if(i==5){open("Двигатели");return@setOnClickListener}
                     if(i==2){open("Бронепластины");return@setOnClickListener}
                     if(s.credits>=500&&s.installed[i]){
                         s.credits-=500;s.upgrades[i]++
@@ -625,6 +666,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 t.addButton(body,"Ракеты и боекомплект"){open("Ракеты")}
                 t.addButton(body,"Генераторы щитов"){open("Генераторы щитов")}
                 t.addButton(body,"Бронепластины"){open("Бронепластины")}
+                t.addButton(body,"Двигатели"){open("Двигатели")}
                 tabs(body,listOf("Оружие","Оборудование","Ресурсы","Корабли"),shopTab){if(it!=shopTab){shopTab=it;revealShopItem=null;open(page)}}
                 val goods=t.column()
                 val goodsScroll=ScrollView(t.c).apply{isFillViewport=false;addView(goods,FrameLayout.LayoutParams(-1,-2))}
@@ -639,7 +681,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 var targetCard:View?=null
                 when(shopTab){
                     0,1->{
-                        val items=Catalog.modules.indices.filter{it!=2&&it!=3&&(it<2)==(shopTab==0)}
+                        val items=Catalog.modules.indices.filter{it!=2&&it!=3&&it!=5&&(it<2)==(shopTab==0)}
                         items.chunked(2).forEach{group->
                             val row=t.row().apply{gravity=android.view.Gravity.TOP}
                             group.forEach{i->
@@ -687,6 +729,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 t.addButton(body,"Боекомплект ракет · "+s.missileStock.sum()+" в резерве"){open("Ракеты")}
                 t.addButton(body,"Генераторы щитов · "+s.shieldStock.sum()+" в резерве"){open("Генераторы щитов")}
                 t.addButton(body,"Бронепластины · "+s.armorStock.sum()+" в резерве"){open("Бронепластины")}
+                t.addButton(body,"Двигатели · "+s.engineStock.sum()+" в резерве"){open("Двигатели")}
                 section(body,"Оборудование","Модули в инвентаре")
                 val owned=Catalog.modules.indices.filter{s.stock[it]>0}
                 if(owned.isEmpty())body.addView(t.text("Нет свободного оборудования в инвентаре",13f,t.muted))

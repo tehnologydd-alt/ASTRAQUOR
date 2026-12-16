@@ -200,7 +200,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val info=t.column().apply { background=glassPanel();setPadding(t.dp(2),t.dp(2),t.dp(2),t.dp(2)) }
         flight=t.text("",11f,t.white,true); info.addView(flight)
         speedBar=ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{
-            max=900;progressTintList=android.content.res.ColorStateList.valueOf(t.cyan)
+            max=s.flightProfile.forward.toInt();progressTintList=android.content.res.ColorStateList.valueOf(t.cyan)
         }
         info.addView(speedBar,LinearLayout.LayoutParams(-1,t.dp(6)))
         targetLabel=t.text("Цель",11f,0xffff777b.toInt(),true)
@@ -380,6 +380,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val q=s.pose
         val value=s.sector+"\n"+s.speed+" м/с • "+s.heading+"°\nТангаж "+q.pitch+"°  Крен "+q.roll+"°\nX "+q.x.toLong()+" Y "+q.y.toLong()+"\nZ "+q.z.toLong()+" м"
         if(flight.text.toString()!=value)flight.text=value
+        speedBar.max=s.flightProfile.forward.toInt()
         speedBar.progress=kotlin.math.abs(s.speed)
         if(compass.heading!=s.heading)compass.heading=s.heading
         val thrust=s.motion.thrust

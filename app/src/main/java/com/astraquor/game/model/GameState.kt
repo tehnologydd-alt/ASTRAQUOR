@@ -79,10 +79,34 @@ class GameState {
     var quality = "Высокая"
     var compact = false
     var heading = 0
+    var engine=EngineType.BASIC
+        private set
+    val engineStock=IntArray(EngineType.values().size)
+    val flightProfile get()=engine.profile(upgrades[5])
     val motion=FlightMotion()
+    fun restoreEngine(type:EngineType){engine=type;installed[5]=type!=EngineType.BASIC;motion.profile=flightProfile}
+    fun buyEngine(type:EngineType):Boolean{
+        if(type==EngineType.BASIC||credits<type.price||engineStock[type.ordinal]>=999)return false
+        credits-=type.price;engineStock[type.ordinal]++;log("Куплен двигатель: "+type.label);return true
+    }
+    fun sellEngine(type:EngineType):Boolean{
+        if(type==EngineType.BASIC||engineStock[type.ordinal]<=0)return false
+        engineStock[type.ordinal]--;credits+=type.price/2;return true
+    }
+    fun equipEngine(type:EngineType):Boolean{
+        if(battle||type==engine||type!=EngineType.BASIC&&engineStock[type.ordinal]<=0)return false
+        if(engine!=EngineType.BASIC&&engineStock[engine.ordinal]>=999)return false
+        if(engine!=EngineType.BASIC)engineStock[engine.ordinal]++
+        if(type!=EngineType.BASIC)engineStock[type.ordinal]--
+        restoreEngine(type);log("Двигатель: "+type.label);return true
+    }
+    fun upgradeEngine():Boolean{
+        if(battle||engine==EngineType.BASIC||upgrades[5]>=10||credits<500)return false
+        credits-=500;upgrades[5]++;motion.profile=flightProfile;return true
+    }
     var pose=motion.pose()
         private set
-    fun advanceFlight(dt:Float){pose=motion.advance(dt);heading=pose.heading;speed=pose.speed}
+    fun advanceFlight(dt:Float){motion.profile=flightProfile;pose=motion.advance(dt);heading=pose.heading;speed=pose.speed}
     fun stopFlight(){motion.stop()}
     var scanned = false
     var mined = 0
@@ -168,6 +192,7 @@ class GameState {
         mined=0;scanned=false;kills=0
         fresh.cargo.copyInto(cargo);warehouse.fill(0);stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
+        restoreEngine(fresh.engine);engineStock.fill(0)
         restoreArmorPlate(fresh.armorPlate);armorStock.fill(0)
         restoreShieldGenerator(fresh.shieldGenerator);shieldStock.fill(0);recovery.reset()
         turretStock.fill(0);fresh.missileStock.copyInto(missileStock);missileCells.indices.forEach{missileCells[it]=fresh.missileCells[it]};selectedMissile=fresh.selectedMissile;missileSalvo=false;autoMissiles=false;queue.clear();journal.clear();journal.addAll(fresh.journal)
@@ -185,6 +210,7 @@ class GameState {
     val claimed = BooleanArray(3)
     fun log(value: String) { journal.add(0,value); if(journal.size>100) journal.removeAt(journal.lastIndex) }
     fun buy(i: Int): Boolean {
+        if(i==5)return buyEngine(EngineType.BALANCED)
         if(i==2)return buyArmor(ArmorPlate.REINFORCED)
         if(i==3)return buyShield(ShieldGenerator.BALANCED)
         val cost = Catalog.price(i)
@@ -192,12 +218,14 @@ class GameState {
         credits -= cost; stock[i]++; log("Торговля: куплен " + Catalog.modules[i]); return true
     }
     fun install(i: Int): Boolean {
+        if(i==5)return equipEngine(EngineType.BALANCED)
         if(i==2)return equipArmor(ArmorPlate.REINFORCED)
         if(i==3)return equipShield(ShieldGenerator.BALANCED)
         if(stock[i] == 0 || installed[i]) return false
         stock[i]--; installed[i] = true; log("Торговля: установлен " + Catalog.modules[i]); return true
     }
     fun remove(i: Int): Boolean {
+        if(i==5)return equipEngine(EngineType.BASIC)
         if(i==2)return equipArmor(ArmorPlate.BASIC)
         if(i==3)return equipShield(ShieldGenerator.BASIC)
         if(!installed[i]) return false
@@ -209,7 +237,7 @@ class GameState {
         if(from[i]<10) return false
         from[i]-=10; to[i]+=10; log("Торговля: перемещение " + Catalog.resources[i]); return true
     }
-    fun throttle(delta: Int) { speed = (speed + delta).coerceIn(0,900) }
+    fun throttle(delta: Int) { speed = (speed + delta).coerceIn(0,flightProfile.forward.toInt()) }
     fun mine() { cargo[0]+=10; mined+=10; log("Полёт: добыто 10 т руды") }
     fun scan() { scanned=true; log("Полёт: сектор просканирован") }
     fun executeCombo() {

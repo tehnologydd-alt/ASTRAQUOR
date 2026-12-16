@@ -45,14 +45,17 @@ class Targeting {
         val attacks=mutableListOf<Int>()
         items=items.map{t->
             if(t.hp<=0)return@map t
-            val angle=(t.id-1)*2f*PI.toFloat()/3f+(elapsed-2f)*(.13f+t.id*.018f)
+            val mobility=FleetMobility.forLength(ShipScale.ship(t.faction,t.shipClass).lengthMeters)
+            val angle=(t.id-1)*2f*PI.toFloat()/3f+(elapsed-2f)*(.13f+t.id*.018f)*mobility.orbit
             val desired=Vector3(sin(angle)*28f,3f+sin(angle*1.7f+t.id)*8f,cos(angle)*28f)
             spawnRotation.transform(desired);desired.add(player)
             val pos=Vector3(t.x,t.y,t.z)
             val step=desired.sub(pos);val len=step.len()
-            if(len>.001f)pos.mulAdd(step, min(1f,5.8f*dt/len))
+            if(len>.001f)pos.mulAdd(step, min(1f,(mobility.speed/ShipScale.WORLD_METRES)*dt/len))
             val toPlayer=player.cpy().sub(pos)
-            val yaw=atan2(toPlayer.x,toPlayer.z)*180f/PI.toFloat()
+            val desiredYaw=atan2(toPlayer.x,toPlayer.z)*180f/PI.toFloat()
+            val turn=((desiredYaw-t.yaw+540f)%360f)-180f
+            val yaw=t.yaw+turn.coerceIn(-mobility.turn*dt,mobility.turn*dt)
             val jam=(jammed[t.id]?:0f)-dt;jammed[t.id]=jam.coerceAtLeast(0f)
             val timer=(attackTimers[t.id]?: (1f+t.id*.65f))-dt
             if(timer<=0f&&jam<=0f&&toPlayer.len()<43f){

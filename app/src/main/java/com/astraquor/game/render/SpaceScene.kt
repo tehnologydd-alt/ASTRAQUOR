@@ -180,7 +180,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         val ship=ships[index]
         val dt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
-        val flightSpeed=trial?.sample?.speed?:(pose.thrust.coerceAtLeast(0)*9)
+        val flightSpeed=trial?.sample?.speed?:kotlin.math.abs(pose.speed)
         val showEffects=trial!=null||effects
         if(trial==null){
             externalYaw=ViewLook.approach(externalYaw,lookYaw,dt)
