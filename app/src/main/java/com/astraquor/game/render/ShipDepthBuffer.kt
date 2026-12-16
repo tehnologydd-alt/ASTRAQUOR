@@ -5,7 +5,7 @@ import kotlin.math.*
 /** Orthographic opaque triangle rasterizer. Larger camera-space Z is nearer.
  * No painter sorting and no alpha compositing between solid faces. */
 class ShipDepthBuffer(val width:Int,val height:Int){
-    data class Vertex(val x:Float,val y:Float,val z:Float,val u:Float=0f,val v:Float=0f)
+    data class Vertex(val x:Float,val y:Float,val z:Float,val u:Float=0f,val v:Float=0f,val rgb:Int=-1)
     val pixels=IntArray(width*height)
     private val depth=FloatArray(width*height)
     companion object {
@@ -34,6 +34,7 @@ class ShipDepthBuffer(val width:Int,val height:Int){
         if(x0>x1||y0>y1)return
         val r=(rgb ushr 16)and 255;val g=(rgb ushr 8)and 255;val bl=rgb and 255
         val opaque=rgb or (0xff shl 24)
+        val smooth=a.rgb>=0&&b.rgb>=0&&c.rgb>=0
         for(y in y0..y1){
             val dy=y+.5f-a.y
             for(x in x0..x1){
@@ -46,7 +47,13 @@ class ShipDepthBuffer(val width:Int,val height:Int){
                 val i=y*width+x
                 if(z<=depth[i])continue
                 depth[i]=z
-                if(arkonArt){
+                if(smooth){
+                    fun ch(shift:Int)=(wa*((a.rgb ushr shift)and 255)+wb*((b.rgb ushr shift)and 255)+wc*((c.rgb ushr shift)and 255)).toInt().coerceIn(0,255)
+                    val u=floor((wa*a.u+wb*b.u+wc*c.u)*VektarMetal.SIZE).toInt() and (VektarMetal.SIZE-1)
+                    val v=floor((wa*a.v+wb*b.v+wc*c.v)*VektarMetal.SIZE).toInt() and (VektarMetal.SIZE-1)
+                    val n=if(textured)texture[v*VektarMetal.SIZE+u] else 255
+                    pixels[i]=(0xff shl 24) or ((ch(16)*n/255) shl 16) or ((ch(8)*n/255) shl 8) or (ch(0)*n/255)
+                }else if(arkonArt){
                     val tile=ArkonArmor.sample(wa*a.u+wb*b.u+wc*c.u,wa*a.v+wb*b.v+wc*c.v)
                     val relief=(tile ushr 24)/255f
                     val cavity=.68f+.32f*((relief-.16f)/.62f).coerceIn(0f,1f)
