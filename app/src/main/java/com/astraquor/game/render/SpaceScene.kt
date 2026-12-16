@@ -187,10 +187,10 @@ class SpaceScene:ApplicationAdapter(){
         if(trial==null){
             camera.far=80f
             val distance=ship.radius*2.7f
-            // Orbit relative to the ship, rather than spinning its hull.
+            // Zero look is exactly aft on the longitudinal axis, at the
+            // ship's height. Orbit only when the player requests a look offset.
             val attitude=pose.rotation()
-            camera.position.set(distance*.62f,distance*.42f,-distance*.76f)
-                .rotate(Vector3.Y,-externalYaw)
+            ViewLook.aftOffset(camera.position,distance,externalYaw)
             attitude.transform(camera.position)
             camera.up.set(0f,1f,0f);attitude.transform(camera.up)
             camera.lookAt(0f,0f,0f);camera.update()

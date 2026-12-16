@@ -21,6 +21,28 @@ class ArkonBridgeTest{
         repeat(100){yaw=ViewLook.approach(yaw,0f,.016f)}
         assertEquals(0f,yaw,.1f)
     }
+    @Test fun neutralExternalCameraIsDirectlyAft(){
+        val v=com.badlogic.gdx.math.Vector3()
+        ViewLook.aftOffset(v,10f,0f)
+        assertEquals(0f,v.x,.0001f)
+        assertEquals(0f,v.y,.0001f)
+        assertEquals(-10f,v.z,.0001f)
+        val rotation=com.badlogic.gdx.math.Quaternion().setEulerAngles(40f,-29f,2f)
+        rotation.transform(v)
+        val forward=com.badlogic.gdx.math.Vector3(0f,0f,1f)
+        rotation.transform(forward)
+        assertEquals(-1f,v.nor().dot(forward.nor()),.0001f)
+    }
+    @Test fun externalLookOrbitsSymmetrically(){
+        val left=ViewLook.aftOffset(com.badlogic.gdx.math.Vector3(),10f,-52f)
+        val right=ViewLook.aftOffset(com.badlogic.gdx.math.Vector3(),10f,52f)
+        assertEquals(-left.x,right.x,.0001f)
+        assertEquals(left.z,right.z,.0001f)
+        assertEquals(10f,left.len(),.0001f)
+        assertEquals(10f,right.len(),.0001f)
+        assertEquals(0f,left.y,.0001f)
+        assertEquals(0f,right.y,.0001f)
+    }
     @Test fun captainEyeBehindViewport(){
         assertTrue(ArkonBridge.EYE_Z<ArkonBridge.WINDOW_Z)
         assertTrue(ArkonBridge.EYE_Y in 1.8f..2.5f)
