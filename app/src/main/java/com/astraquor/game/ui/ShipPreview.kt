@@ -14,7 +14,8 @@ import kotlin.math.*
 
 /** Opaque, depth-tested software viewport. Shares geometry with flight view. */
 class ShipPreview(t:Theme,index:Int,faction:Int=0):View(t.c){
-    private val ship=com.astraquor.game.render.RaceFleet.ships(faction)[index.coerceIn(0,5)]
+    private val arkon=faction==4
+    private val ship=if(arkon)com.astraquor.game.render.ArkonM7.ship else com.astraquor.game.render.RaceFleet.ships(faction)[index.coerceIn(0,5)]
     private val paint=Paint(Paint.FILTER_BITMAP_FLAG)
     private val destination=Rect()
     private var buffer:ShipDepthBuffer?=null
@@ -45,7 +46,7 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0):View(t.c){
         }
         // Clamp the actual rotated extent, so spheres and tall towers never
         // leave the preview area. Preserve the previously approved Vektar scale.
-        val scale=if(siran||targon||elior){
+        val scale=if(siran||targon||elior||arkon){
             var mx=.001f;var my=.001f
             for(f in prepared)for(v in listOf(f.face.a,f.face.b,f.face.c)){
                 val q=rotate(v);mx=max(mx,abs(q.x));my=max(my,abs(q.y))
@@ -59,10 +60,10 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0):View(t.c){
             val normal=rotate(f.normal)
             // Two-sided solid armor prevents holes from inverted winding.
             if(normal.z<0f)normal.scl(-1f)
-            val intensity=if(surface.emissive)1f else if(siran||targon||elior) .18f+.82f*normal.dot(light).coerceAtLeast(0f) else .35f+.65f*normal.dot(light).coerceAtLeast(0f)
+            val intensity=if(surface.emissive)1f else if(siran||targon||elior||arkon) .18f+.82f*normal.dot(light).coerceAtLeast(0f) else .35f+.65f*normal.dot(light).coerceAtLeast(0f)
             val highlight=if(surface.emissive)0f else normal.dot(half).coerceAtLeast(0f).pow(24f)*
                 (when(surface){VektarFleet.Surface.ELIOR_TRIM->105f;VektarFleet.Surface.ELIOR_HULL,VektarFleet.Surface.ELIOR_PLATE,VektarFleet.Surface.ELIOR_GLASS->82f;VektarFleet.Surface.EDGE->110f;VektarFleet.Surface.PLATE,VektarFleet.Surface.PLATE_ALT,VektarFleet.Surface.GLASS->65f;else->32f})
-            val rim=if((siran||targon||elior)&&!surface.emissive) (1f-normal.z.coerceIn(0f,1f)).pow(3f)*24f else 0f
+            val rim=if((siran||targon||elior||arkon)&&!surface.emissive) (1f-normal.z.coerceIn(0f,1f)).pow(3f)*24f else 0f
             fun channel(shift:Int)=((((surface.rgb ushr shift)and 255)*intensity+highlight+rim).toInt()).coerceIn(0,255)
             val color=(channel(16) shl 16) or (channel(8) shl 8) or channel(0)
             fun vertex(v:Vector3,uv:VektarMetal.UV):ShipDepthBuffer.Vertex{
@@ -74,7 +75,7 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0):View(t.c){
                 val q=((surface.rgb ushr shift)and 255)/255.0;q*q
             }).toFloat()/.76f
             target.triangle(vertex(f.face.a,f.uvA),vertex(f.face.b,f.uvB),vertex(f.face.c,f.uvC),color,f.textured,art,
-                (intensity+highlight/180f+rim/140f).coerceIn(.22f,1.45f),tint.coerceIn(.60f,1.38f),targon&&com.astraquor.game.render.TargonArmor.applies(surface),elior&&com.astraquor.game.render.EliorArmor.applies(surface))
+                (intensity+highlight/180f+rim/140f).coerceIn(.22f,1.45f),tint.coerceIn(.60f,1.38f),targon&&com.astraquor.game.render.TargonArmor.applies(surface),elior&&com.astraquor.game.render.EliorArmor.applies(surface),arkon&&com.astraquor.game.render.ArkonArmor.applies(surface))
         }
     }
     override fun onDraw(canvas:Canvas){

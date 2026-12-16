@@ -21,7 +21,7 @@ class ShipDepthBuffer(val width:Int,val height:Int){
             for(i in 1..5){val y=height*i/6;for(x in 0 until width)pixels[y*width+x]=line}
         }
     }
-    fun triangle(a:Vertex,b:Vertex,c:Vertex,rgb:Int,textured:Boolean=false,siranArt:Boolean=false,artLight:Float=1f,artTint:Float=1f,targonArt:Boolean=false,eliorArt:Boolean=false){
+    fun triangle(a:Vertex,b:Vertex,c:Vertex,rgb:Int,textured:Boolean=false,siranArt:Boolean=false,artLight:Float=1f,artTint:Float=1f,targonArt:Boolean=false,eliorArt:Boolean=false,arkonArt:Boolean=false){
         val abx=b.x-a.x;val aby=b.y-a.y
         val acx=c.x-a.x;val acy=c.y-a.y
         val area=abx*acy-aby*acx
@@ -46,8 +46,9 @@ class ShipDepthBuffer(val width:Int,val height:Int){
                 val i=y*width+x
                 if(z<=depth[i])continue
                 depth[i]=z
-                if(eliorArt){
-                    val tile=EliorArmor.sample(wa*a.u+wb*b.u+wc*c.u,wa*a.v+wb*b.v+wc*c.v)
+                if(eliorArt||arkonArt){
+                    val u=wa*a.u+wb*b.u+wc*c.u;val v=wa*a.v+wb*b.v+wc*c.v
+                    val tile=if(arkonArt)ArkonArmor.sample(u,v) else EliorArmor.sample(u,v)
                     val value=(tile and 255)/255f
                     val relief=(tile ushr 24)/255f
                     val factor=(.47f+.78f*value)*(.55f+.45f*((relief-.20f)/.57f).coerceIn(0f,1f))

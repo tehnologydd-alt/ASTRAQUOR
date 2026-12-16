@@ -152,21 +152,16 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 t.addButton(body,"Продолжить полёт",resumeFlight)
             }
             "Ангар"->{
-                val f=Catalog.factions[s.faction]
-                section(body,"ЛИЧНЫЙ КОРАБЛЬ",f.name+" / "+f.geometry)
+                section(body,"ЛИЧНЫЙ КОРАБЛЬ","АРКОН-М7 · универсальный флагман")
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
                 val preview=detailPanel()
-                preview.addView(factionTitle(s.faction,f.classes[s.shipClass].uppercase(),13f))
-                if(s.faction in 0..3){
-                    preview.addView(ShipPreview(t,s.shipClass,s.faction),LinearLayout.LayoutParams(-1,t.dp(184)))
-                    preview.addView(t.text("3D · вращайте касанием · "+com.astraquor.game.render.RaceFleet.ships(s.faction)[s.shipClass].lengthMeters+" м (концепт)",11f,t.muted))
-                }else{
-                    preview.addView(t.image("fleet"+s.faction),LinearLayout.LayoutParams(-1,t.dp(184)))
-                    preview.addView(t.text("Временный арт · 3D-модель будет подключена отдельно",11f,t.muted))
-                }
+                preview.addView(t.text("ASTRAQUOR / M7",15f,t.cyan,true))
+                preview.addView(ShipPreview(t,0,4),LinearLayout.LayoutParams(-1,t.dp(184)))
+                preview.addView(t.text("3D · вращайте касанием · 950 × 320 × 180 м (концепт)",11f,t.muted))
                 split.addView(preview,LinearLayout.LayoutParams(0,-2,3f).apply{rightMargin=t.dp(6)})
                 val systems=detailPanel()
-                systems.addView(t.text(f.classes[s.shipClass],18f,f.color,true))
+                systems.addView(t.text("АРКОН-М7",18f,t.cyan,true))
+                systems.addView(t.text("Носитель / линкор · постоянный корабль",12f,t.white))
                 statBar(systems,"Корпус",s.hp,24800,0xff4de7aa.toInt())
                 statBar(systems,"Броня",s.armor,8400,0xff96bfd6.toInt())
                 statBar(systems,"Щит",s.shield,6200,t.cyan)
@@ -174,7 +169,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 systems.addView(t.text("Слоты: "+s.installed.count{it}+" / "+Catalog.modules.size,12f,t.muted))
                 t.addButton(systems,"Модули"){open("Модули")}
                 t.addButton(systems,"Улучшения"){open("Улучшения")}
-                if(s.faction in 0..3)t.addButton(systems,"Тест флота"){open(when(s.faction){1->"Тест флота Сиранов";2->"Тест флота Таргонов";3->"Тест флота Элиоров";else->"Тест флота"})}
+                t.addButton(systems,"Внешний вид"){s.external=true;s.battle=false;changed();resumeFlight()}
                 split.addView(systems,LinearLayout.LayoutParams(0,-2,2f))
                 body.addView(split)
                 val links=t.row();listOf("Фракции","Экипаж","Магазин","Инвентарь").forEach{n->t.addButton(links,n){open(n)}};body.addView(links)
@@ -199,7 +194,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         val detail=detailPanel().apply{background=t.activePanel(0xff091e30.toInt(),f.color)}
                         val title=t.row()
                         title.addView(factionTitle(racePreview,f.name,18f),LinearLayout.LayoutParams(0,-2,1f))
-                        if(racePreview==s.faction)title.addView(t.text("Текущая раса",11f,t.gold,true))
+
                         detail.addView(title)
                         detail.addView(t.text(f.history,13f,t.white))
                         detail.addView(t.text("ОСОБЕННОСТИ",12f,f.color,true))
@@ -238,11 +233,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         detail.addView(t.text(f.geometry,13f,t.white))
                         detail.addView(t.text("Класс "+(shipPreview+1)+" из "+f.classes.size,12f,t.muted))
                         detail.addView(t.text(if(racePreview in 0..3)"3D · "+com.astraquor.game.render.RaceFleet.ships(racePreview)[shipPreview].lengthMeters+" м (концепт) · баланс позже" else "Концепт флота · 3D-модели и баланс позже.",12f,t.muted))
-                        val active=racePreview==s.faction&&shipPreview==s.shipClass
-                        detail.addView(t.goldButton(if(active)"В ангар" else "Выбрать корабль"){
-                            if(!active){s.faction=racePreview;s.shipClass=shipPreview;changed()}
-                            open("Ангар")
-                        },LinearLayout.LayoutParams(-1,t.dp(44)))
+                        detail.addView(t.text("Корабль фракции · только просмотр и испытание",12f,t.muted))
+                        detail.addView(t.goldButton("Личный корабль М7"){open("Ангар")},LinearLayout.LayoutParams(-1,t.dp(44)))
                         if(racePreview in 0..3)detail.addView(t.colorButton("▶ Тест флота",f.color){open(when(racePreview){1->"Тест флота Сиранов";2->"Тест флота Таргонов";3->"Тест флота Элиоров";else->"Тест флота"})},LinearLayout.LayoutParams(-1,t.dp(40)))
                         split.addView(detail,LinearLayout.LayoutParams(0,-2,2f));body.addView(split)
                     }

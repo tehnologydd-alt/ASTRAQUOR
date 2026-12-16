@@ -33,6 +33,7 @@ class SpaceScene:ApplicationAdapter(){
     private var siranArtTexture:Texture?=null
     private var targonArtTexture:Texture?=null
     private var eliorArtTexture:Texture?=null
+    private var arkonArtTexture:Texture?=null
     private val exhaustModels=mutableMapOf<Int,Model>()
     private var exhausts=emptyList<ModelInstance>()
     private lateinit var camera:PerspectiveCamera
@@ -95,16 +96,17 @@ class SpaceScene:ApplicationAdapter(){
         }
         stars.end()
         }
-        val race=trial?.faction?:faction
-        val ships=RaceFleet.ships(race)
-        val index=(trial?.index?:shipClass).coerceIn(0,ships.lastIndex)
+        val race=trial?.faction?:4
+        val ships=if(trial==null)listOf(ArkonM7.ship) else RaceFleet.ships(race)
+        val index=(trial?.index?:0).coerceIn(0,ships.lastIndex)
         val key=race*6+index
         if(currentIndex!=key){
             val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
             val art=if(race==1)siranArtTexture?:VektarModel.createSiranTexture().also{siranArtTexture=it} else null
             val targonArt=if(race==2)targonArtTexture?:VektarModel.createTargonTexture().also{targonArtTexture=it} else null
             val eliorArt=if(race==3)eliorArtTexture?:VektarModel.createEliorTexture().also{eliorArtTexture=it} else null
-            val model=models.getOrPut(key){VektarModel.create(ships[index],metal,art,targonArt,eliorArt)}
+            val arkonArt=if(race==4)arkonArtTexture?:VektarModel.createArkonTexture().also{arkonArtTexture=it} else null
+            val model=models.getOrPut(key){VektarModel.create(ships[index],metal,art,targonArt,eliorArt,arkonArt)}
             current=ModelInstance(model);currentIndex=key
             exhausts=emptyList()
         }
@@ -119,10 +121,10 @@ class SpaceScene:ApplicationAdapter(){
         val phase=trial?.sample?.let{it.time*(3f+it.speed/180f)}?:enginePhase
         val output=VektarEngineLight.output(flightSpeed,phase,showEffects)
         current?.materials?.forEach{material->
-            if(material.id=="ENGINE"||material.id=="SIRAN_ENGINE"||material.id=="TARGON_ENGINE"||material.id=="ELIOR_ENGINE"){
+            if(material.id=="ENGINE"||material.id=="SIRAN_ENGINE"||material.id=="TARGON_ENGINE"||material.id=="ELIOR_ENGINE"||material.id=="ARKON_ENGINE"){
                 val diffuse=material.get(ColorAttribute.Diffuse) as? ColorAttribute
                 val emissive=material.get(ColorAttribute.Emissive) as? ColorAttribute
-                if(race==1){
+                if(race==1||race==4){
                     diffuse?.color?.set(.38f*output,.80f*output,output,1f)
                     emissive?.color?.set(.54f*output,.90f*output,output,1f)
                 }else if(race==2){
@@ -163,7 +165,7 @@ class SpaceScene:ApplicationAdapter(){
         if(transform!=null&&ship.nozzles.isNotEmpty()){
             glowPosition.set(0f,0f,ship.nozzles.map{it.z}.average().toFloat()-.12f*ship.radius).mul(transform)
             val intensity=if(showEffects)output*ship.radius*ship.radius*.45f else 0f
-            if(race==1)engineGlow.set(.025f,.55f,1f,glowPosition,intensity)
+            if(race==1||race==4)engineGlow.set(.025f,.55f,1f,glowPosition,intensity)
             else if(race==2)engineGlow.set(1f,.50f,.06f,glowPosition,intensity)
             else if(race==3)engineGlow.set(.64f,.12f,1f,glowPosition,intensity)
             else engineGlow.set(1f,.055f,.025f,glowPosition,intensity)
@@ -190,7 +192,7 @@ class SpaceScene:ApplicationAdapter(){
             val shipTransform=current?.transform
             if(shipTransform!=null){
                 if(exhausts.size!=ship.nozzles.size){
-                    val fx=exhaustModels.getOrPut(race){VektarExhaust.create(race==1,race==2,race==3)}
+                    val fx=exhaustModels.getOrPut(race){VektarExhaust.create(race==1||race==4,race==2,race==3)}
                     exhausts=ship.nozzles.map{ModelInstance(fx)}
                 }
                 val length=VektarExhaust.length(flightSpeed,phase)*ship.radius*.43f
@@ -211,7 +213,7 @@ class SpaceScene:ApplicationAdapter(){
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
         if(w<=0||h<=0)return
         val trial=fleetTrial.advance(Gdx.graphics.deltaTime)
-        val isShip=trial!=null||(mode==1&&RaceFleet.supported(faction))
+        val isShip=trial!=null||mode==1
         val glow=if(isShip&&(trial!=null||effects))glowPass else null
         val offscreen=glow?.begin(w.toInt(),h.toInt())==true
         Gdx.gl.glDepthMask(true)
@@ -219,7 +221,7 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
         if(isShip){
             try{renderVektar(w,h,trial)}
-            finally{if(offscreen)glow?.end(w.toInt(),h.toInt(),(trial?.faction?:faction)==1,(trial?.faction?:faction)==2,(trial?.faction?:faction)==3)}
+            finally{if(offscreen)glow?.end(w.toInt(),h.toInt(),trial==null||trial.faction==1,trial?.faction==2,trial?.faction==3)}
             return
         }
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
@@ -235,6 +237,7 @@ class SpaceScene:ApplicationAdapter(){
         siranArtTexture?.dispose();siranArtTexture=null
         targonArtTexture?.dispose();targonArtTexture=null
         eliorArtTexture?.dispose();eliorArtTexture=null
+        arkonArtTexture?.dispose();arkonArtTexture=null
         exhausts=emptyList();exhaustModels.values.forEach{it.dispose()};exhaustModels.clear()
         textures.forEach{it.dispose()};batch.dispose();modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();stars.dispose()
     }
