@@ -37,6 +37,8 @@ class MissileBayTest{
         assertEquals(8,s.missileCells.count{it==null})
         assertFalse(s.loadMissile(0,MissileType.STANDARD))
         repeat(5){s.combat.advance(s,.1f)}
+        assertEquals(1,s.combat.missiles.projectiles.size)
+        repeat(4){s.combat.advance(s,.1f)}
         assertEquals(4,s.combat.missiles.projectiles.size)
         assertTrue(s.combat.missiles.projectiles.all{it.type==MissileType.EMP})
         s.retreat();assertTrue(s.repairForTest())
@@ -94,6 +96,20 @@ class MissileBayTest{
         assertTrue(s.combat.action(s,1))
         assertEquals(6,bay.readyCount(s))
         assertEquals(22,s.missileTotal(MissileType.STANDARD))
+    }
+    @Test fun launchVisualPrecedesProjectileAndTrailIsBounded(){
+        val s=GameState();s.installed[1]=true;s.beginBattle();s.combat.automatic=false
+        val bay=s.combat.missiles
+        assertTrue(s.combat.action(s,1))
+        repeat(3){s.combat.advance(s,.1f)}
+        assertEquals(1,bay.launchFx.size)
+        assertTrue(bay.projectiles.isEmpty())
+        repeat(3){s.combat.advance(s,.1f)}
+        assertEquals(1,bay.projectiles.size)
+        val flight=bay.projectiles.single()
+        assertTrue(flight.trail.isNotEmpty())
+        assertTrue(flight.trail.size<=24)
+        assertTrue(flight.trail.all{it.age<=flight.age})
     }
     @Test fun closedPreviewAndMovingHull(){
         assertTrue(ArkonM7.launchLid.faces.isNotEmpty())

@@ -4,6 +4,7 @@ import com.astraquor.game.model.BattleDirector
 import com.astraquor.game.model.CombatTarget
 import com.astraquor.game.model.FlightMotion
 import com.astraquor.game.model.WeaponFamily
+import com.astraquor.game.model.MissileBay
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.graphics.PerspectiveCamera
@@ -225,6 +226,96 @@ class CombatVisuals{
             }
         }finally{
             mesh.end();Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND)
+        }
+    }
+    /** Cosmetic missile launch clouds and curved exhaust. Drawn in two blend passes. */
+    fun drawMissiles(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,
+        launches:List<MissileBay.LaunchFx>,flights:List<MissileBay.Projectile>){
+        cam=camera
+        right.set(cam.direction).crs(cam.up).nor();up.set(cam.up).nor()
+        val rotation=pose.rotation();val inverse=pose.rotation().conjugate()
+        fun world(x:Float,y:Float,z:Float):Vector3{
+            val v=Vector3(x-ShipScale.fromMetres(pose.x),y-ShipScale.fromMetres(pose.y),z-ShipScale.fromMetres(pose.z)).scl(ShipScale.worldToScene)
+            if(local)inverse.transform(v)
+            return v
+        }
+        fun ship(v:Vector3):Vector3{if(!local)rotation.transform(v);return v}
+        fun launchPoint(f:MissileBay.LaunchFx):Vector3{
+            val c=ArkonM7.launchCells[f.cell]
+            return ship(Vector3(c.x,c.y+.20f,c.z))
+        }
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
+        Gdx.gl.glDepthMask(false);Gdx.gl.glDisable(GL20.GL_CULL_FACE)
+        Gdx.gl.glEnable(GL20.GL_BLEND)
+        try{
+            // Soft, non-additive grey vapour. Deterministic animation, no per-frame randomness.
+            Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA)
+            count=0;mesh.begin(cam.combined,GL20.GL_TRIANGLES)
+            for(f in launches){
+                val t=(f.age-.20f).coerceIn(0f,1.2f)
+                val envelope=(t/.12f).coerceIn(0f,1f)*(1f-t/1.2f).coerceIn(0f,1f)
+                val c=launchPoint(f)
+                val vertical=ship(Vector3(0f,1f,0f))
+                for(i in 0 until 12){
+                    val age=t-i*.038f
+                    if(age<=0f)continue
+                    val angle=i*2.399963f+f.cell*.71f
+                    val spread=.12f+age*.48f
+                    val p=c.cpy().mulAdd(vertical,.16f+age*1.85f)
+                        .mulAdd(right,cos(angle)*spread).mulAdd(up,sin(angle)*spread*.38f)
+                    val radius=.16f+age*.58f
+                    disk(p,radius,if(i%3==0)0xd8e2e9 else 0x9faab7,envelope*.43f,12)
+                    disk(p,radius*.63f,0xc5ced8,envelope*.20f,12)
+                }
+            }
+            for(f in flights){
+                val n=f.trail.size
+                for(i in 0 until n step 2){
+                    val p=f.trail[i];val t=((f.age-p.age)/.85f).coerceIn(0f,1f)
+                    val c=world(p.x,p.y,p.z)
+                    val r=max(.09f+.19f*t,px(c)*1.7f)*f.type.visualScale
+                    disk(c,r,0xa2abb5,(1f-t)*.24f,10)
+                }
+            }
+            mesh.end()
+            // Hot exhaust and ignition bloom. The model nose is never a glowing projectile.
+            Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE)
+            count=0;mesh.begin(cam.combined,GL20.GL_TRIANGLES)
+            for(f in launches){
+                val a=(1f-abs(f.age-.45f)/.17f).coerceIn(0f,1f)
+                if(a>0f){
+                    val c=launchPoint(f)
+                    flash(c,max(.29f,px(c)*8f)*f.type.visualScale,0xffa53a,a)
+                }
+            }
+            for(f in flights){
+                val c=world(f.x,f.y,f.z)
+                val dir=Vector3(f.dx,f.dy,f.dz)
+                if(local)inverse.transform(dir)
+                dir.nor()
+                val tail=c.cpy().mulAdd(dir,-.34f*f.type.visualScale)
+                val width=max(.075f*f.type.visualScale,px(tail)*1.8f)
+                val rgb=f.type.color
+                // Continuous curved ribbon over the actual recent flight path.
+                for(i in 1 until f.trail.size){
+                    val a=f.trail[i-1];val b=f.trail[i]
+                    val fadeA=(1f-(f.age-a.age)/.85f).coerceIn(0f,1f)
+                    val fadeB=(1f-(f.age-b.age)/.85f).coerceIn(0f,1f)
+                    val va=world(a.x,a.y,a.z);val vb=world(b.x,b.y,b.z)
+                    streak(va,vb,width*(.65f+.55f*fadeB),rgb,fadeB*.43f,fadeA*.43f)
+                }
+                val last=f.trail.lastOrNull()?.let{world(it.x,it.y,it.z)}
+                if(last!=null)streak(last,tail,width*.85f,rgb,.68f,.45f)
+                val flameLength=(.75f+min(f.age,.35f)*2.4f)*f.type.visualScale
+                val end=tail.cpy().mulAdd(dir,-flameLength)
+                streak(end,tail,width*2.1f,rgb,.62f,0f)
+                streak(end.cpy().lerp(tail,.45f),tail,width*.85f,0xffe3ad,.96f,0f)
+                disk(tail,width*1.2f,rgb,.84f,12)
+                disk(tail,width*.46f,0xfff6da,1f,12)
+            }
+            mesh.end()
+        }finally{
+            Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND)
         }
     }
     fun dispose(){mesh.dispose()}

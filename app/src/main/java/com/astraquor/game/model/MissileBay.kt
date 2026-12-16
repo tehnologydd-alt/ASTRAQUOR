@@ -7,10 +7,14 @@ import com.badlogic.gdx.math.Vector3
 /** Game-only launch animation and inventory-backed projectile events. */
 class MissileBay {
     data class Projectile(val id:Int,val targetId:Int,val x:Float,val y:Float,val z:Float,
-        val dx:Float,val dy:Float,val dz:Float,val type:MissileType=MissileType.STANDARD)
+        val dx:Float,val dy:Float,val dz:Float,val type:MissileType=MissileType.STANDARD,
+        val age:Float=0f,val trail:List<TrailPoint> = emptyList())
+    data class TrailPoint(val x:Float,val y:Float,val z:Float,val age:Float)
+    data class LaunchFx(val cell:Int,val age:Float,val type:MissileType)
+    val launchFx get()=pending.filter{it.age>=.20f}.map{LaunchFx(it.cell,it.age,it.type)}
     data class Hit(val targetId:Int,val type:MissileType)
     private data class Pending(val cell:Int,val targetId:Int,val type:MissileType,var age:Float=0f,var launched:Boolean=false)
-    private data class Flight(val id:Int,val targetId:Int,val type:MissileType,val position:Vector3,val direction:Vector3,var age:Float=0f)
+    private data class Flight(val id:Int,val targetId:Int,val type:MissileType,val position:Vector3,val direction:Vector3,var age:Float=0f,val trail:MutableList<TrailPoint> = mutableListOf(),var sampleAt:Float=0f)
     private val pending=mutableListOf<Pending>()
     private val flights=mutableListOf<Flight>()
     enum class CellState { READY, RELOADING, EMPTY }
@@ -20,13 +24,13 @@ class MissileBay {
     val busy get()=pending.isNotEmpty()
     val lids:List<Float> get()=List(ArkonM7.launchCells.size){i->
         val p=pending.firstOrNull{it.cell==i}
-        if(p==null)0f else when{
+        if(p==null||p.age<0f)0f else when{
             p.age<.45f->smooth(p.age/.45f)*95f
             p.age<.85f->95f
             else->(1f-smooth((p.age-.85f)/.55f))*95f
         }
     }
-    val projectiles get()=flights.map{f->Projectile(f.id,f.targetId,f.position.x,f.position.y,f.position.z,f.direction.x,f.direction.y,f.direction.z,f.type)}
+    val projectiles get()=flights.map{f->Projectile(f.id,f.targetId,f.position.x,f.position.y,f.position.z,f.direction.x,f.direction.y,f.direction.z,f.type,f.age,f.trail.toList())}
     fun reset(){pending.clear();flights.clear();reload.fill(0f);nextCell=0;nextId=1}
     private fun available(s:GameState,i:Int)=s.missileCells[i]==s.selectedMissile&&reload[i]<=0f&&pending.none{it.cell==i}
     fun readyCount(s:GameState)=s.missileCells.indices.count{available(s,it)}
@@ -63,10 +67,10 @@ class MissileBay {
         val count=if(s.missileSalvo)4 else 1
         val slots=(s.missileCells.indices).map{(nextCell+it)%s.missileCells.size}
             .filter{available(s,it)}.take(count)
-        for(cell in slots){
+        for((index,cell) in slots.withIndex()){
             val type=s.missileCells[cell]?:continue
             s.missileCells[cell]=null
-            pending.add(Pending(cell,targetId,type))
+            pending.add(Pending(cell,targetId,type,age=-index*.12f))
             nextCell=(cell+1)%s.missileCells.size
         }
         return slots.size
@@ -106,6 +110,12 @@ class MissileBay {
                 hits.add(Hit(f.targetId,f.type));iterator.remove();continue
             }
             if(f.age>=.35f)f.direction.lerp(delta.nor(),(dt*5f).coerceIn(0f,1f)).nor()
+            if(f.age>=f.sampleAt){
+                f.trail.add(TrailPoint(f.position.x,f.position.y,f.position.z,f.age))
+                f.sampleAt=f.age+.045f
+            }
+            f.trail.removeAll{f.age-it.age>.85f}
+            while(f.trail.size>24)f.trail.removeAt(0)
             f.position.mulAdd(f.direction,step)
         }
         return hits

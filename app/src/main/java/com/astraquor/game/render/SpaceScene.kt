@@ -35,6 +35,7 @@ class SpaceScene:ApplicationAdapter(){
     private val practiceModels=mutableMapOf<Int,Model>()
     @Volatile var turretAim:List<com.astraquor.game.model.TurretRig.Aim> = emptyList()
     @Volatile var launchLids:List<Float> = emptyList()
+    @Volatile var missileLaunchFx:List<com.astraquor.game.model.MissileBay.LaunchFx> = emptyList()
     @Volatile var missileFlights:List<com.astraquor.game.model.MissileBay.Projectile> = emptyList()
     private var lidModel:Model?=null
     private var missileModel:Model?=null
@@ -308,7 +309,8 @@ class SpaceScene:ApplicationAdapter(){
     }
     private fun renderMissiles(cam:PerspectiveCamera,local:Boolean){
         val flights=missileFlights
-        if(flights.isEmpty())return
+        if(flights.isEmpty()&&missileLaunchFx.isEmpty())return
+        if(flights.isNotEmpty()){
         val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
         val model=missileModel?:VektarModel.create(ArkonM7.missile,metal).also{missileModel=it}
         // Each renderable needs its own transform until ModelBatch.end().
@@ -323,17 +325,10 @@ class SpaceScene:ApplicationAdapter(){
             modelBatch.render(instance,environment)
         }
         modelBatch.end()
+        }
         if(effects){
-            Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
-            stars.projectionMatrix=cam.combined;stars.begin(ShapeRenderer.ShapeType.Line)
-            for(f in flights){
-                val v=Vector3(f.x-ShipScale.fromMetres(p.x),f.y-ShipScale.fromMetres(p.y),f.z-ShipScale.fromMetres(p.z)).scl(ShipScale.worldToScene)
-                val dir=Vector3(f.dx,f.dy,f.dz)
-                if(local){val q=p.rotation().conjugate();q.transform(v);q.transform(dir)}
-                val rgb=f.type.color
-                stars.setColor(((rgb shr 16)and 255)/255f,((rgb shr 8)and 255)/255f,(rgb and 255)/255f,1f);stars.line(v.cpy().mulAdd(dir,-.24f),v.cpy().mulAdd(dir,-1.6f))
-            }
-            stars.end()
+            val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
+            fx.drawMissiles(cam,pose,local,missileLaunchFx,flights)
         }
     }
     private fun renderPlayerTurrets(cam:PerspectiveCamera){

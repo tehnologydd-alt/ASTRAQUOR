@@ -50,10 +50,21 @@ object ArkonM7 {
     }
     val missile:Ship by lazy{
         val m=Mesh()
-        m.block(0f,0f,0f,.08f,.08f,.49f,Surface.ARKON_WHITE)
-        m.loft(listOf(m.ring(0f,0f,.19f,.08f,.08f),m.ring(0f,0f,.35f,.008f,.008f)),Surface.ARKON_ORANGE)
-        m.box(0f,0f,-.21f,.12f,.12f,.06f,Surface.ARKON_BLUE)
-        Ship("M7 game missile",0,m.faces.toList(),.4f,emptyList())
+        // Stylized sci-fi projectile silhouette: solid pale body, dark band,
+        // tapered painted nose and small visible fins, independent of the flight rules.
+        m.loft(listOf(m.ring(0f,0f,-.33f,.065f,.065f),m.ring(0f,0f,-.25f,.10f,.10f),
+            m.ring(0f,0f,.20f,.10f,.10f)),Surface.ARKON_WHITE)
+        m.loft(listOf(m.ring(0f,0f,.20f,.10f,.10f),m.ring(0f,0f,.32f,.073f,.073f),
+            m.ring(0f,0f,.46f,.008f,.008f)),Surface.ARKON_ORANGE)
+        m.block(0f,0f,-.22f,.103f,.103f,.065f,Surface.ARKON_GRAPHITE)
+        for(i in 0..3){
+            val angle=i*PI.toFloat()/2f
+            fun point(r:Float,z:Float)=m.v(r*cos(angle),r*sin(angle),z)
+            val a=point(.085f,-.11f);val b=point(.20f,-.30f);val c=point(.085f,-.32f)
+            val n=m.v(-sin(angle),cos(angle),0f)
+            m.tri(a,b,c,Surface.ARKON_NOZZLE_METAL,n);m.tri(a,c,b,Surface.ARKON_NOZZLE_METAL,n.cpy().scl(-1f))
+        }
+        Ship("M7 game missile",0,m.faces.toList(),.48f,emptyList())
     }
     // Shared local-coordinate assemblies, used by all compatible hulls.
     private val heads by lazy{TurretType.values().associateWith{turretPart(it,false)}}
