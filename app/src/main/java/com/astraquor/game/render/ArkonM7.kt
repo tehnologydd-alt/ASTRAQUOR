@@ -105,13 +105,14 @@ object ArkonM7 {
                 val outward=rim[j].cpy().sub(rim[i]).crs(normal)
                 val center=top[i].cpy().add(top[j]).scl(.5f).sub(at(.5f,.5f))
                 if(outward.dot(center)<0f)outward.scl(-1f)
-                quad(rim[i],rim[j],top[j],top[i],Surface.ARKON_GRAPHITE,outward)
-                quad(base[i],base[j],rim[j],rim[i],Surface.ARKON_GRAPHITE,outward)
+                val trim=if(s==Surface.ARKON_WHITE)Surface.ARKON_SEAM else Surface.ARKON_GRAPHITE
+                quad(rim[i],rim[j],top[j],top[i],trim,outward)
+                quad(base[i],base[j],rim[j],rim[i],trim,outward)
             }
             quad(base[3],base[2],base[1],base[0],Surface.ARKON_DARK,normal.cpy().scl(-1f))
         }
         fun skin(rings:List<List<Vector3>>,accent:Int=0){
-            loft(rings,Surface.ARKON_GRAPHITE)
+            loft(rings,Surface.ARKON_SEAM)
             for(i in 0 until rings.lastIndex)for(j in 0..7){
                 val a=rings[i][j];val b=rings[i][(j+1)%8]
                 val c=rings[i+1][(j+1)%8];val d=rings[i+1][j]
@@ -174,7 +175,7 @@ object ArkonM7 {
         fun reactor(side:Int){
             val radii=floatArrayOf(1.19f,1.10f,.94f,.81f,.70f,.58f,.43f,.29f)
             val xs=floatArrayOf(1.40f,2.04f,2.36f,2.39f,2.31f,2.34f,2.25f,2.22f)
-            val mats=listOf(Surface.ARKON_DARK,Surface.ARKON_WHITE,Surface.ARKON_GRAPHITE,
+            val mats=listOf(Surface.ARKON_SEAM,Surface.ARKON_WHITE,Surface.ARKON_GRAPHITE,
                 Surface.ARKON_BLUE,Surface.ARKON_DARK,Surface.ARKON_BLUE,Surface.ARKON_GRAPHITE)
             fun pt(k:Int,j:Int):Vector3{
                 val a=2f*PI.toFloat()*j/64
@@ -408,6 +409,16 @@ object ArkonM7 {
         }
         m.box(0f,2.03f,-1.72f,.075f,.49f,.075f,Surface.ARKON_WHITE)
         m.box(0f,2.29f,-1.72f,.08f,.05f,.08f,Surface.ARKON_BLUE)
+        // Eight closed launch-cell covers on the aft deck between bridge and gun mounts.
+        // Visual model only; opening animation and missile launch routing are separate.
+        for(z in listOf(-2.72f,-3.30f))for(x in listOf(-.81f,-.27f,.27f,.81f)){
+            val y=if(z> -3f)1.035f else .975f
+            m.box(x,y,z,.50f,.10f,.49f,Surface.ARKON_SEAM)
+            m.block(x,y+.065f,z,.218f,.042f,.43f,Surface.ARKON_HATCH)
+            m.box(x,y+.112f,z+.15f,.27f,.016f,.034f,Surface.ARKON_ORANGE)
+            for(side in listOf(-1,1))
+                m.box(x+side*.176f,y+.111f,z-.13f,.045f,.017f,.08f,Surface.ARKON_NOZZLE_RIM)
+        }
         val positions=listOf(Triple(0f,.88f,3.28f),Triple(0f,1.04f,.99f),
             Triple(-1.13f,.64f,2.60f),Triple(1.13f,.64f,2.60f),
             Triple(-1.36f,.72f,-3.78f),Triple(1.36f,.72f,-3.78f),

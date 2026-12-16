@@ -12,15 +12,18 @@ object TargetNavigation {
         if(length<.0001f)return Bearing(0f,if(rear)1f else -1f,rear)
         return Bearing(right/length,-up/length,rear)
     }
-    fun layout(marks:List<TargetMark>,width:Float,height:Float,unit:Float,top:Float,selected:Int?):List<TargetMark>{
+    fun layout(marks:List<TargetMark>,width:Float,height:Float,unit:Float,top:Float,selected:Int?,previousEdges:Set<Int> = emptySet()):List<TargetMark>{
         if(width<unit*120||height<unit*95)return emptyList()
         val left=unit*66;val right=width-left
         val upper=top+unit*24;val lower=height-unit*40
         if(lower<=upper)return emptyList()
         val cx=(left+right)/2;val cy=(upper+lower)/2
         val result=mutableListOf<TargetMark>()
-        for(m in marks.sortedWith(compareBy<TargetMark>{it.id!=selected}.thenBy{it.distance})){
-            if(!m.edge&&m.x in left..right&&m.y in upper..lower){
+        for(m in marks.sortedBy{it.id}){
+            // A target already represented by a chevron must enter the safe area
+            // by an additional margin before switching back to a frame.
+            val margin=if(m.id in previousEdges)unit*12 else 0f
+            if(!m.edge&&m.x in (left+margin)..(right-margin)&&m.y in (upper+margin)..(lower-margin)){
                 result.add(m);continue
             }
             val dx=if(m.edge)m.dx else m.x-cx

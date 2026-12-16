@@ -424,7 +424,8 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glClearColor(.005f,.009f,.018f,1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
         if(isShip){
-            targetMarks=emptyList()
+            // Publish a complete snapshot once per combat frame, never an interim empty list.
+            if(trial!=null||!telemetry.battle)targetMarks=emptyList()
             try{renderVektar(w,h,trial)}
             finally{if(offscreen)glow?.end(w.toInt(),h.toInt(),trial==null||trial.faction==1,trial?.faction==2,trial?.faction==3)}
             return

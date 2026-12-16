@@ -28,8 +28,8 @@ object ArkonArmor {
         val grain=hash(x,y)
         var n=219+variant*6;var height=215
         when{
-            edge<3->{n=175;height=180}
-            edge<7->{n=198;height=193}
+            edge<3->{n=204;height=195}
+            edge<7->{n=213;height=205}
             edge<10->{n=235;height=210}
             v in 32..45&&u in 105..250->{
                 n=if(v in 36..40)105 else 160

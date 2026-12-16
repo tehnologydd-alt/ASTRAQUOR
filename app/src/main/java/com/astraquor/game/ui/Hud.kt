@@ -30,9 +30,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private var fire:Button?=null
     private var actionStatus:TextView?=null
     private var marks:List<TargetMark> = emptyList()
+    private var previousEdges:Set<Int> = emptySet()
     fun updateTargetMarks(value:List<TargetMark>){
         if(!::glass.isInitialized)return
-        marks=if(s.battle)value else emptyList()
+        val liveIds=if(s.battle)s.targeting.targets.filter{it.hp>0}.map{it.id}.toSet() else emptySet()
+        marks=if(s.battle)value.filter{it.id in liveIds} else emptyList()
+        if(!s.battle)previousEdges=emptySet()
         val origin=IntArray(2);val rootOrigin=IntArray(2)
         glass.getLocationInWindow(origin);hudRoot.getLocationInWindow(rootOrigin)
         val projected=marks.map{m->
@@ -41,7 +44,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 radiusX=m.radiusX*hudRoot.width,radiusY=m.radiusY*hudRoot.height)
         }
         glass.selectedId=s.targeting.selected?.id
-        glass.targetMarks=TargetNavigation.layout(projected,glass.width.toFloat(),glass.height.toFloat(),t.c.resources.displayMetrics.density,if(s.external)t.dp(30).toFloat() else 0f,glass.selectedId)
+        val next=TargetNavigation.layout(projected,glass.width.toFloat(),glass.height.toFloat(),t.c.resources.displayMetrics.density,if(s.external)t.dp(30).toFloat() else 0f,glass.selectedId,previousEdges)
+        previousEdges=next.filter{it.edge}.map{it.id}.toSet()
+        if(glass.targetMarks!=next)glass.targetMarks=next
         glass.manualTarget=s.targeting.manualId!=null
     }
     private var lookYaw=0f
@@ -330,7 +335,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         mode.visibility=if(s.battle)View.GONE else View.VISIBLE
         refreshFlight()
         val nextMode=if(s.external)1 else 0
-        if(viewMode!=nextMode){viewMode=nextMode;resetLook()}
+        if(viewMode!=nextMode){viewMode=nextMode;previousEdges=emptySet();resetLook()}
         glass.battle=s.battle
         glass.cockpit=!s.external
         placeCompass()
