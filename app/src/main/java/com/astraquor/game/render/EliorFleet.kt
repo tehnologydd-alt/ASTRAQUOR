@@ -79,7 +79,8 @@ object EliorFleet {
          * shoulder. Solid backing and recessed concentric luminous rings. */
         fun fieldNode(side:Int,x:Float,y:Float,z:Float,r:Float){
             val sign=side.toFloat()
-            val rings=listOf(Triple(0f,1.19f,Surface.ELIOR_DARK),
+            val rings=listOf(Triple(-.46f,.82f,Surface.ELIOR_DARK),
+                Triple(0f,1.19f,Surface.ELIOR_DARK),
                 Triple(.13f,1.06f,Surface.ELIOR_PLATE),
                 Triple(.20f,.91f,Surface.ELIOR_LIGHT),
                 Triple(.20f,.80f,Surface.ELIOR_DARK),
@@ -96,7 +97,7 @@ object EliorFleet {
                 quad(pt(k,j),pt(k,(j+1)%64),pt(k+1,(j+1)%64),pt(k+1,j),rings[k].third,n)
             for(j in 0 until 64){
                 tri(v(sign*(x+.055f*r),y,z),pt(rings.lastIndex,j),pt(rings.lastIndex,(j+1)%64),Surface.ELIOR_GLASS,n)
-                tri(v(sign*x,y,z),pt(0,(j+1)%64),pt(0,j),Surface.ELIOR_DARK,v(-sign,0f,0f))
+                tri(v(sign*(x-.46f*r),y,z),pt(0,(j+1)%64),pt(0,j),Surface.ELIOR_DARK,v(-sign,0f,0f))
             }
         }
         /** Closed elliptical loft with integrated narrow emissive rails. */
@@ -203,7 +204,7 @@ object EliorFleet {
                     Section(l*.36f,w*.10f,-h*.06f,w*.005f,h*.008f)),Surface.ELIOR_DARK,-.20f)
                 val nodeR=min(w*.13f,h*(if(i>=3).46f else .38f))
                 val nodeZ=if(i>=3)-l*.21f else -l*.16f
-                m.fieldNode(side,w*(reach+.115f),h*.045f,nodeZ,nodeR)
+                m.fieldNode(side,w*(reach+.153f),h*.045f,nodeZ,nodeR)
             }
             // Rear thrust outlets tucked under the swept shoulder. Two
             // engines remain, with a broader integrated housing.
