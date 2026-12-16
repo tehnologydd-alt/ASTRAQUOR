@@ -47,7 +47,7 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
             VektarFleet.Surface.ARKON_BADGE_BACK->.08f
             VektarFleet.Surface.RED,VektarFleet.Surface.RED_ALT->.48f
             VektarFleet.Surface.VENT,VektarFleet.Surface.SEAM->.18f
-            else->if(VektarMetal.civilianGlass(surface)) .12f else .84f
+            else->.84f
         }
         val rough=when(surface){
             VektarFleet.Surface.EDGE->.24f
@@ -68,7 +68,7 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
             VektarFleet.Surface.NOZZLE_RIM,VektarFleet.Surface.FASTENER->.31f
             VektarFleet.Surface.RED,VektarFleet.Surface.RED_ALT->.33f
             VektarFleet.Surface.VENT,VektarFleet.Surface.SEAM->.84f
-            else->if(VektarMetal.civilianGlass(surface)) .14f else if(VektarMetal.civilian(surface)) .30f else .43f
+            else->.43f
         }
         val emission=when(surface){
             VektarFleet.Surface.MARK->0f
@@ -87,7 +87,7 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
         if((surface==VektarFleet.Surface.ENGINE||surface==VektarFleet.Surface.SIRAN_ENGINE||surface==VektarFleet.Surface.TARGON_ENGINE||surface==VektarFleet.Surface.ELIOR_ENGINE||surface==VektarFleet.Surface.ARKON_ENGINE)&&diffuse!=null)
             program.setUniformf("u_base",diffuse.color.r,diffuse.color.g,diffuse.color.b)
         else program.setUniformf("u_base",((rgb shr 16)and 255)/255f,((rgb shr 8)and 255)/255f,(rgb and 255)/255f)
-        program.setUniformf("u_properties",metal,rough,emission,if(VektarMetal.civilian(surface)&&!VektarMetal.civilianGlass(surface)) .25f else if(VektarMetal.applies(surface))1f else 0f)
+        program.setUniformf("u_properties",metal,rough,emission,if(VektarMetal.applies(surface))1f else 0f)
         program.setUniformf("u_mark",if(surface==VektarFleet.Surface.MARK)1f else 0f)
         program.setUniformMatrix("u_world",renderable.worldTransform)
         normalMatrix.set(renderable.worldTransform).inv().transpose()

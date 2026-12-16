@@ -82,7 +82,7 @@ object VektarModel {
         builder.begin()
         for((surface,faces) in ship.faces.groupBy{it.surface}){
             val c=color(surface.rgb)
-            val smooth=VektarMetal.civilian(surface)||surface in setOf(VektarFleet.Surface.ELIOR_HULL,VektarFleet.Surface.ELIOR_PLATE,
+            val smooth=surface in setOf(VektarFleet.Surface.ELIOR_HULL,VektarFleet.Surface.ELIOR_PLATE,
                 VektarFleet.Surface.ELIOR_DARK,VektarFleet.Surface.ELIOR_GLASS)
             data class Key(val x:Int,val y:Int,val z:Int)
             fun key(v:Vector3)=Key(kotlin.math.round(v.x*100000f).toInt(),kotlin.math.round(v.y*100000f).toInt(),kotlin.math.round(v.z*100000f).toInt())
@@ -109,7 +109,7 @@ object VektarModel {
                     VektarFleet.Surface.EDGE->.95f
                     VektarFleet.Surface.NOZZLE_RIM->.76f
                     VektarFleet.Surface.SIDE_DARK->.30f
-                    else->if(VektarMetal.civilian(surface)) .66f else .19f
+                    else->.19f
                 }
                 material.set(ColorAttribute.createSpecular(strength,strength,strength,1f))
                 material.set(FloatAttribute.createShininess(when(surface){VektarFleet.Surface.GLASS->64f;VektarFleet.Surface.EDGE->54f;else->28f}))

@@ -15,7 +15,7 @@ class CivilianFleetTest{
             assertTrue(ships.zipWithNext().all{(a,b)->a.lengthMeters<b.lengthMeters})
             for(ship in ships){
                 assertTrue(ship.hardpoints.isEmpty())
-                assertTrue(ship.faces.size in 100..45000)
+                assertTrue(ship.faces.size in 100..20000)
                 assertTrue(ship.nozzles.size>=2)
                 assertTrue(ship.radius.isFinite()&&ship.radius>0f)
                 assertTrue(ship.longitudinalSpan>0f)
@@ -23,12 +23,9 @@ class CivilianFleetTest{
             }
         }
     }
-    @Test fun civilianMaterialsAndHullGeometryAreFinite(){
-        for(r in 0..3)for(ship in CivilianFleet.ships(r)){
-            assertTrue(ship.faces.any{VektarMetal.civilian(it.surface)})
-            assertTrue(ship.faces.any{VektarMetal.civilianGlass(it.surface)})
-            assertTrue(ship.faces.all{f->listOf(f.a,f.b,f.c).all{it.x.isFinite()&&it.y.isFinite()&&it.z.isFinite()}})
-        }
+    @Test fun originalCatalogueDimensionsPreserved(){
+        val lengths=listOf(listOf(38,125,340,680),listOf(42,140,380,740),listOf(48,155,440,820),listOf(35,110,310,650))
+        for(r in 0..3)assertEquals(lengths[r],CivilianFleet.ships(r).map{it.lengthMeters})
     }
     @Test fun trialPreservesCivilianModeAndEndsAfterFour(){
         val trial=FleetTrial()

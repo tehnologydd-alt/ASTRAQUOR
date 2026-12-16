@@ -15,7 +15,6 @@ import kotlin.math.*
 /** Opaque, depth-tested software viewport. Shares geometry with flight view. */
 class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null):View(t.c){
     private val arkon=faction==4
-    private val civilian=custom!=null&&faction in 0..3
     private val ship=custom?:if(arkon)com.astraquor.game.render.ArkonM7.ship else com.astraquor.game.render.RaceFleet.ships(faction)[index.coerceIn(0,5)]
     private val paint=Paint(Paint.FILTER_BITMAP_FLAG)
     private val destination=Rect()
@@ -32,14 +31,6 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null)
     private var moved=false
     private data class Prepared(val face:VektarFleet.Face,val normal:Vector3,val textured:Boolean,
         val uvA:VektarMetal.UV,val uvB:VektarMetal.UV,val uvC:VektarMetal.UV)
-    private data class SmoothKey(val x:Int,val y:Int,val z:Int,val surface:VektarFleet.Surface)
-    private fun key(v:Vector3,s:VektarFleet.Surface)=SmoothKey((v.x*100000f).roundToInt(),(v.y*100000f).roundToInt(),(v.z*100000f).roundToInt(),s)
-    private val smoothNormals=HashMap<SmoothKey,Vector3>().apply{
-        if(civilian)for(f in ship.faces)if(VektarMetal.civilian(f.surface)){
-            val n=f.normal()
-            for(v in listOf(f.a,f.b,f.c))getOrPut(key(v,f.surface)){Vector3()}.add(n)
-        }
-    }
     private val prepared=ship.faces.map{f->
         val n=f.normal()
         Prepared(f,n,VektarMetal.applies(f.surface),VektarMetal.uv(f.a,n),VektarMetal.uv(f.b,n),VektarMetal.uv(f.c,n))
@@ -55,7 +46,7 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null)
         }
         // Clamp the actual rotated extent, so spheres and tall towers never
         // leave the preview area. Preserve the previously approved Vektar scale.
-        val scale=if(siran||targon||elior||arkon||civilian){
+        val scale=if(siran||targon||elior||arkon){
             var mx=.001f;var my=.001f
             for(f in prepared)for(v in listOf(f.face.a,f.face.b,f.face.c)){
                 val q=rotate(v);mx=max(mx,abs(q.x));my=max(my,abs(q.y))
@@ -77,17 +68,7 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null)
             val color=(channel(16) shl 16) or (channel(8) shl 8) or channel(0)
             fun vertex(v:Vector3,uv:VektarMetal.UV):ShipDepthBuffer.Vertex{
                 val q=rotate(v)
-                val n0=if(civilian&&VektarMetal.civilian(surface))smoothNormals[key(v,surface)]?.cpy()?.nor() else null
-                val rgb=if(n0!=null&&n0.dot(f.normal)>.52f){
-                    val nn=rotate(n0)
-                    if(nn.z<0f)nn.scl(-1f)
-                    val diffuse=.36f+.64f*nn.dot(light).coerceAtLeast(0f)
-                    val spec=nn.dot(half).coerceAtLeast(0f).pow(if(VektarMetal.civilianGlass(surface))36f else 18f)*92f
-                    val rim=(1f-nn.z.coerceIn(0f,1f)).pow(3f)*18f
-                    fun c(shift:Int)=((((surface.rgb ushr shift)and 255)*diffuse+spec+rim).toInt()).coerceIn(0,255)
-                    (c(16) shl 16) or (c(8) shl 8) or c(0)
-                }else -1
-                return ShipDepthBuffer.Vertex(w/2+q.x*scale,h/2-q.y*scale,q.z,uv.u,uv.v,rgb)
+                return ShipDepthBuffer.Vertex(w/2+q.x*scale,h/2-q.y*scale,q.z,uv.u,uv.v)
             }
             val art=siran&&com.astraquor.game.render.SiranArmor.applies(surface)
             val tint=sqrt(listOf(16,8,0).sumOf{shift->

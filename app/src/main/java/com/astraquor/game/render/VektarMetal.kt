@@ -24,14 +24,12 @@ object VektarMetal {
         val edge=if(noise(a-1,b)>253) 12 else 0
         return (230+brush+fine+coarse+scratch+pit+edge).coerceIn(155,255)
     }
-    fun civilian(s:VektarFleet.Surface)=s.name.startsWith("CIV_")
-    fun civilianGlass(s:VektarFleet.Surface)=s==VektarFleet.Surface.CIV_GLASS||s==VektarFleet.Surface.CIV_VIOLET_GLASS
     fun applies(s:VektarFleet.Surface)=when(s){
         VektarFleet.Surface.HULL,VektarFleet.Surface.PLATE,VektarFleet.Surface.PLATE_ALT,
         VektarFleet.Surface.RED,VektarFleet.Surface.RED_ALT,VektarFleet.Surface.NOZZLE_RIM,
         VektarFleet.Surface.HATCH,VektarFleet.Surface.FASTENER,VektarFleet.Surface.EDGE,
         VektarFleet.Surface.SIDE_DARK,VektarFleet.Surface.NOZZLE_BAND,VektarFleet.Surface.TARGON_ARMOR,VektarFleet.Surface.TARGON_OCHRE->true
-        else->civilian(s)&&!civilianGlass(s)
+        else->false
     }
     data class UV(val u:Float,val v:Float)
     /** Project on the dominant face plane. Coordinates are in local hull units,
