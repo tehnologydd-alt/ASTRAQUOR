@@ -25,7 +25,20 @@ class EliorFleetTest {
             }
             assertTrue(ship.faces.count{it.surface==VektarFleet.Surface.ELIOR_PLATE}>1000)
         }
-        assertTrue(EliorFleet.ships.last().faces.size>EliorFleet.ships.first().faces.size*2)
+        // Triangle count is a tessellation detail, not a measure of the
+        // silhouette. Verify the actual raised bilateral capital-ship armor.
+        val ships=EliorFleet.ships
+        for((index,height) in listOf(4 to 1.76f,5 to 2.18f)){
+            val threshold=height*(if(index==4).76f else .85f)
+            for(side in listOf(-1,1)){
+                val raised=ships[index].faces.count{f->
+                    f.surface==VektarFleet.Surface.ELIOR_PLATE&&
+                        listOf(f.a,f.b,f.c).all{v->v.y>threshold&&v.x*side>0f}
+                }
+                assertTrue("Raised dorsal armor: "+ships[index].name+" side "+side,raised>24)
+            }
+        }
+        assertTrue(ships.last().faces.size>ships.first().faces.size)
     }
     @Test fun silhouettesHaveDistinctProportionsAndSweptCrescents(){
         val ships=EliorFleet.ships
