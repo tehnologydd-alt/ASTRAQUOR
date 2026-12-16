@@ -23,6 +23,13 @@ class FlightMotion {
     private var braking=false
     fun releaseSteering(){yawInput=0f;pitchInput=0f;rollInput=0f}
     fun stop(){thrust=0;braking=true;releaseSteering()}
+    /** Restore position and orientation with the engines safely stopped. */
+    fun restoreStopped(p:Pose):Pose{
+        q.set(p.qx,p.qy,p.qz,p.qw).nor()
+        x=p.x;y=p.y;z=p.z;velocity=0f;thrust=0;braking=false
+        releaseSteering()
+        return pose()
+    }
     fun advance(seconds:Float):Pose{
         val dt=seconds.coerceIn(0f,.10f)
         fun axis(v:Float)=if(v.isFinite())v.coerceIn(-1f,1f) else 0f

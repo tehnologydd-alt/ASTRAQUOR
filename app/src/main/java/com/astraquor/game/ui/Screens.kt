@@ -4,7 +4,7 @@ import android.view.View
 import android.widget.*
 import com.astraquor.game.model.*
 
-class Screens(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,private val changed:()->Unit,private val resumeFlight:()->Unit){
+class Screens(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,private val changed:()->Unit,private val resumeFlight:()->Unit,private val saveGame:()->Boolean){
     private var shopTab=0
     private var journalTab="Все"
     private var moduleTab=0
@@ -143,14 +143,41 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         root.addView(workspace,LinearLayout.LayoutParams(-1,0,1f))
         when(page){
             "Главное меню"->{
-                section(body,"ASTRAQUOR  /  КОМАНДНЫЙ ЦЕНТР",s.sector+"  •  Системы корабля онлайн")
+                section(body,"ASTRAQUOR  /  КОМАНДНЫЙ ЦЕНТР",s.sector+"  •  "+if(s.hp<=0)"Требуется восстановление" else "Системы корабля онлайн")
+                val gameActions=t.row()
+                t.addButton(gameActions,"Продолжить игру",resumeFlight)
+                t.addButton(gameActions,"Сохранить игру"){
+                    notice(if(saveGame())"Игра сохранена" else "Не удалось сохранить игру")
+                }
+                t.addButton(gameActions,"Начать заново"){
+                    android.app.AlertDialog.Builder(t.c).setTitle("Начать новую игру?")
+                        .setMessage("Текущий прогресс, кредиты, покупки, оборудование и задания будут сброшены. Настройки звука и графики сохранятся.")
+                        .setNegativeButton("Отмена",null)
+                        .setPositiveButton("Начать заново"){_,_->
+                            s.newGame();racePreview=s.faction;shipPreview=s.shipClass;selectedMount=0;selectedModule=0
+                            changed()
+                            notice(if(saveGame())"Новая игра начата" else "Новая игра начата, сохранение не удалось")
+                            resumeFlight()
+                        }.show()
+                }
+                body.addView(gameActions)
+                val trialActions=t.row()
+                t.addButton(trialActions,"Восстановить корабль"){
+                    if(s.repairForTest()){notice("Корабль восстановлен бесплатно");update(page)}
+                    else notice("Сначала завершите бой")
+                }
+                t.addButton(trialActions,if(s.battle)"Продолжить бой" else "Начать тест боя"){
+                    if(!s.battle){s.repairForTest();s.beginBattle();changed()}
+                    resumeFlight()
+                }
+                body.addView(trialActions)
+                body.addView(t.text("Полигон: бесплатное восстановление без сброса прогресса. Сохранение не включает активное сражение.",11f,t.muted))
                 val overview=t.row()
                 tile(overview,"Кредиты",s.credits.toString(),t.gold)
                 tile(overview,"Трюм",s.cargo.sum().toString()+" т")
                 tile(overview,"Задачи",s.claimed.count{it}.toString()+"/3")
                 body.addView(overview)
                 Catalog.pages.chunked(3).forEach { items->val r=t.row();items.forEach { p->t.addButton(r,p){open(p)} };body.addView(r) }
-                t.addButton(body,"Продолжить полёт",resumeFlight)
             }
             "Ангар"->{
                 section(body,"ЛИЧНЫЙ КОРАБЛЬ","АРКОН-М7 · универсальный флагман")
@@ -168,6 +195,10 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 statBar(systems,"Щит",s.shield,6200,t.cyan)
                 statBar(systems,"Энергия",s.energy,1250,t.gold)
                 systems.addView(t.text("Слоты: "+s.installed.count{it}+" / "+Catalog.modules.size,12f,t.muted))
+                t.addButton(systems,"Восстановить корабль"){
+                    if(s.repairForTest()){notice("Корабль восстановлен бесплатно");update(page)}
+                    else notice("Сначала завершите бой")
+                }
                 t.addButton(systems,"Модули"){open("Модули")}
                 t.addButton(systems,"Улучшения"){open("Улучшения")}
                 t.addButton(systems,"Командный мостик"){s.external=false;s.battle=false;changed();resumeFlight()}

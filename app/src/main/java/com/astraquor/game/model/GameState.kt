@@ -44,7 +44,35 @@ class GameState {
         val old=turretSlots.getOrNull(slot)?:return false
         turretStock[old.ordinal]++;turretSlots[slot]=null;combat.turrets.configure(turretSlots);return true
     }
-    fun beginBattle(){if(hp<=0)return;targeting.begin(pose);combat.begin();combat.turrets.configure(turretSlots);queue.clear();battle=true}
+    val needsRepair get()=hp<24800||armor<8400||shield<6200||energy<1250
+    fun restoreFlight(p:FlightMotion.Pose){
+        pose=motion.restoreStopped(p);heading=pose.heading;speed=0
+    }
+    /** Training recovery deliberately preserves credits, equipment and progress. */
+    fun repairForTest():Boolean{
+        if(battle)return false
+        hp=24800;armor=8400;shield=6200;energy=1250
+        restoreFlight(pose)
+        queue.clear();combat.begin();combat.turrets.configure(turretSlots)
+        log("Полигон: корабль полностью восстановлен")
+        return true
+    }
+    fun beginBattle(){
+        if(battle)return
+        if(hp<=0)repairForTest()
+        targeting.begin(pose);combat.begin();combat.turrets.configure(turretSlots);queue.clear();battle=true
+    }
+    /** Start a fresh campaign while retaining device/audio preferences. */
+    fun newGame(){
+        val fresh=GameState()
+        battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy
+        sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
+        mined=0;scanned=false;kills=0
+        fresh.cargo.copyInto(cargo);warehouse.fill(0);stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
+        turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
+        turretStock.fill(0);queue.clear();journal.clear();journal.addAll(fresh.journal)
+        restoreFlight(FlightMotion.Pose());targeting.begin(pose);combat.begin();combat.turrets.configure(turretSlots)
+    }
     fun retreat(){battle=false;queue.clear();log("Бой: выход из учебного боя")}
     var kills = 0
     val cargo = intArrayOf(240,56,32)

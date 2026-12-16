@@ -353,7 +353,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         camera.isEnabled=true
         modeLabel.text=if(s.battle)"БОЕВОЙ РЕЖИМ" else if(s.external)"ВНЕШНИЙ ВИД" else "МОСТИК М7"
         modeLabel.setTextColor(if(s.battle)0xfff97b85.toInt() else t.cyan)
-        mode.text=if(s.battle)"Полёт" else "Бой"
+        mode.text=if(s.battle)"Полёт" else if(s.hp<=0)"Повторить бой" else "Бой"
         combo.text=if(s.battle) "КОМБО "+s.queue.size+"/3   •   Нажмите слот, чтобы убрать действие" else "НАВИГАЦИЯ  /  "+if(s.external)"Внешняя камера" else "Командный мостик"
         combo.visibility=View.GONE
         battleControls.visibility=View.GONE
@@ -365,6 +365,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             label.contentDescription=if(ability==null)"Пустой слот "+(i+1) else "Удалить "+Catalog.abilities[ability]
         }
         if(renderedBattle!=s.battle){rebuildActions();refreshFlight()}
+        thrustBar?.progress=s.motion.thrust+100
+        if(s.motion.rollInput==0f)rollBar?.progress=100
         if(s.battle){
             battleToggle?.text=if(s.combat.automatic)"АВТО: ВКЛ" else "АВТО: ВЫКЛ"
             val aligned=target?.let{s.combat.turrets.alignedFor(it.id)}==true

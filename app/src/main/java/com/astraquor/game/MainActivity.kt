@@ -54,9 +54,10 @@ class MainActivity:AndroidApplication(){
         root.addView(overlay,FrameLayout.LayoutParams(-1,-1))
         hud=Hud(theme,state,::openPage,::changed){yaw->scene.lookYaw=yaw}
         overlay.addView(hud.build(),FrameLayout.LayoutParams(-1,-1))
-        screens=Screens(theme,state,::openPage,::backPage,::changed,::closePage)
+        screens=Screens(theme,state,::openPage,::backPage,::changed,::closePage){store.save(state,true)}
         setContentView(root)
         changed()
+        showPage("Главное меню")
     }
     private fun openPage(page:String){
         if(activePage!=null&&activePage!=page){

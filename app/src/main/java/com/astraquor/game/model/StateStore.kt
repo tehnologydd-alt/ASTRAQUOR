@@ -10,7 +10,12 @@ class StateStore(context: Context) {
         sound=p.getBoolean("sound",true); effects=p.getBoolean("effects",true); compact=p.getBoolean("compact",false)
         external=p.getBoolean("external",false); volume=p.getInt("volume",50); quality=p.getString("quality",quality) ?: quality
         mined=p.getInt("mined",0); scanned=p.getBoolean("scanned",false); kills=p.getInt("kills",0)
-        hp=p.getInt("hp",hp); shield=p.getInt("shield",shield); armor=p.getInt("armor",armor)
+        hp=p.getInt("hp",hp).coerceIn(0,24800); shield=p.getInt("shield",shield).coerceIn(0,6200); armor=p.getInt("armor",armor).coerceIn(0,8400)
+        energy=p.getInt("energy",energy).coerceIn(0,1250)
+        fun coordinate(key:String)=Double.fromBits(p.getLong(key,0L)).takeIf{it.isFinite()}?:0.0
+        restoreFlight(FlightMotion.Pose(
+            qx=p.getFloat("pose_qx",0f),qy=p.getFloat("pose_qy",0f),qz=p.getFloat("pose_qz",0f),qw=p.getFloat("pose_qw",1f),
+            x=coordinate("pose_x"),y=coordinate("pose_y"),z=coordinate("pose_z")))
         cargo.indices.forEach { cargo[it]=p.getInt("cargo"+it,cargo[it]); warehouse[it]=p.getInt("warehouse"+it,0) }
         stock.indices.forEach { stock[it]=p.getInt("stock"+it,0); installed[it]=p.getBoolean("installed"+it,false); upgrades[it]=p.getInt("upgrade"+it,0) }
         turretSlots.indices.forEach{i->
@@ -22,16 +27,18 @@ class StateStore(context: Context) {
         claimed.indices.forEach { claimed[it]=p.getBoolean("claimed"+it,false) }
         p.getString("journal",null)?.let { journal.clear(); journal.addAll(it.split("\n").take(100)) }
     }
-    fun save(s: GameState) {
+    fun save(s: GameState, immediate:Boolean=false):Boolean {
         val e=p.edit().putInt("credits",s.credits).putInt("faction",s.faction).putInt("shipClass",s.shipClass).putString("sector",s.sector)
             .putBoolean("sound",s.sound).putBoolean("effects",s.effects).putBoolean("compact",s.compact).putBoolean("external",s.external)
             .putInt("volume",s.volume).putString("quality",s.quality).putInt("mined",s.mined).putBoolean("scanned",s.scanned).putInt("kills",s.kills)
-            .putInt("hp",s.hp).putInt("armor",s.armor).putInt("shield",s.shield).putString("journal",s.journal.joinToString("\n"))
+            .putInt("hp",s.hp).putInt("armor",s.armor).putInt("shield",s.shield).putInt("energy",s.energy).putString("journal",s.journal.joinToString("\n"))
+            .putLong("pose_x",s.pose.x.toBits()).putLong("pose_y",s.pose.y.toBits()).putLong("pose_z",s.pose.z.toBits())
+            .putFloat("pose_qx",s.pose.qx).putFloat("pose_qy",s.pose.qy).putFloat("pose_qz",s.pose.qz).putFloat("pose_qw",s.pose.qw)
         s.cargo.indices.forEach { e.putInt("cargo"+it,s.cargo[it]).putInt("warehouse"+it,s.warehouse[it]) }
         s.stock.indices.forEach { e.putInt("stock"+it,s.stock[it]).putBoolean("installed"+it,s.installed[it]).putInt("upgrade"+it,s.upgrades[it]) }
         s.turretSlots.forEachIndexed{i,type->e.putInt("turret_slot_"+i,type?.ordinal?:-1)}
         s.turretStock.indices.forEach{i->e.putInt("turret_stock_"+i,s.turretStock[i])}
         s.claimed.indices.forEach { e.putBoolean("claimed"+it,s.claimed[it]) }
-        e.apply()
+        return if(immediate)e.commit() else {e.apply();true}
     }
 }
