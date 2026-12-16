@@ -1,11 +1,12 @@
 package com.astraquor.game.model
 
 import com.badlogic.gdx.math.Vector3
+import com.astraquor.game.render.ShipScale
 import kotlin.math.*
 
 /** Encounter positions in world units (110 metres per unit). */
 data class CombatTarget(val id:Int,val name:String,val x:Float,val y:Float,val z:Float,
-    val hp:Int=16500,val maxHp:Int=16500,val yaw:Float=0f){
+    val hp:Int=16500,val maxHp:Int=16500,val yaw:Float=0f,val faction:Int=0,val shipClass:Int=0){
     val distanceSquared get()=x*x+y*y+z*z
 }
 data class TargetMark(val id:Int,val x:Float,val y:Float,val radiusX:Float,val radiusY:Float,
@@ -20,14 +21,14 @@ class Targeting {
     private val jammed=mutableMapOf<Int,Float>()
     fun jam(id:Int){jammed[id]=4f}
     fun relative(t:CombatTarget)=Vector3(t.x-player.x,t.y-player.y,t.z-player.z)
-    fun distance(t:CombatTarget)=relative(t).len()*110f
+    fun distance(t:CombatTarget)=relative(t).len()*ShipScale.WORLD_METRES
     var manualId:Int?=null
         private set
     val targets:List<CombatTarget> get()=items
     val selected:CombatTarget? get()=items.firstOrNull{it.id==manualId&&it.hp>0}
         ?:items.filter{it.hp>0}.minWithOrNull(compareBy<CombatTarget>{relative(it).len2()}.thenBy{it.id})
     fun begin(pose:FlightMotion.Pose=FlightMotion.Pose()){
-        player.set((pose.x/110).toFloat(),(pose.y/110).toFloat(),(pose.z/110).toFloat())
+        player.set(ShipScale.fromMetres(pose.x),ShipScale.fromMetres(pose.y),ShipScale.fromMetres(pose.z))
         spawnRotation=pose.rotation()
         items=initial().map{t->
             val v=Vector3(t.x,t.y,t.z);spawnRotation.transform(v);v.add(player)
@@ -39,7 +40,7 @@ class Targeting {
      * Speed-limited pursuit, vertical offsets and a minimum standoff. */
     fun advance(pose:FlightMotion.Pose,seconds:Float):List<Int>{
         val dt=seconds.coerceIn(0f,.1f);elapsed+=dt
-        player.set((pose.x/110).toFloat(),(pose.y/110).toFloat(),(pose.z/110).toFloat())
+        player.set(ShipScale.fromMetres(pose.x),ShipScale.fromMetres(pose.y),ShipScale.fromMetres(pose.z))
         if(elapsed<2f)return emptyList()
         val attacks=mutableListOf<Int>()
         items=items.map{t->

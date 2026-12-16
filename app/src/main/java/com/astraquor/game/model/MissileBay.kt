@@ -1,6 +1,7 @@
 package com.astraquor.game.model
 
 import com.astraquor.game.render.ArkonM7
+import com.astraquor.game.render.ShipScale
 import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
 
@@ -42,10 +43,10 @@ class MissileBay {
                 p.launched=true
                 if(s.targeting.targets.any{it.id==p.targetId&&it.hp>0}){
                     val cell=ArkonM7.launchCells[p.cell]
-                    val pos=Vector3(cell.x,cell.y+.17f,cell.z)
+                    val pos=Vector3(cell.x,cell.y+.17f,cell.z).scl(ShipScale.sceneToWorld)
                     val up=Vector3(0f,1f,0f)
                     val q=s.pose.rotation();q.transform(pos);q.transform(up)
-                    pos.add((s.pose.x/110).toFloat(),(s.pose.y/110).toFloat(),(s.pose.z/110).toFloat())
+                    pos.add(ShipScale.fromMetres(s.pose.x),ShipScale.fromMetres(s.pose.y),ShipScale.fromMetres(s.pose.z))
                     flights.add(Flight(nextId++,p.targetId,pos,up))
                 }
             }
@@ -59,7 +60,8 @@ class MissileBay {
             if(target==null||f.age>12f){iterator.remove();continue}
             val delta=Vector3(target.x,target.y,target.z).sub(f.position)
             val step=if(f.age<.35f)5f*dt else 18f*dt
-            if(f.age>=.35f&&delta.len()<=step+.8f){
+            val hitRadius=ShipScale.radiusWorld(ShipScale.ship(target.faction,target.shipClass))
+            if(f.age>=.35f&&delta.len()<=step+hitRadius){
                 hits.add(f.targetId);iterator.remove();continue
             }
             if(f.age>=.35f)f.direction.lerp(delta.nor(),(dt*5f).coerceIn(0f,1f)).nor()

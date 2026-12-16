@@ -72,7 +72,7 @@ class BattleDirector {
         }
         if(s.targeting.selected==null){s.battle=false;s.log("Бой: учебный бой завершён");return}
         val target=s.targeting.selected
-        val local=target?.let{s.targeting.relative(it)}
+        val local=target?.let{s.targeting.relative(it).scl(com.astraquor.game.render.ShipScale.worldToScene)}
         if(local!=null)s.pose.rotation().conjugate().transform(local)
         turrets.advance(target?.id,local,dt)
         if(age<2f)return

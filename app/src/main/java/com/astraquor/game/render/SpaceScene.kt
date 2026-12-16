@@ -30,7 +30,7 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var combatPulses:List<com.astraquor.game.model.BattleDirector.Pulse> = emptyList()
     @Volatile var targetMarks:List<com.astraquor.game.model.TargetMark> = emptyList()
     private val practiceTargets=mutableMapOf<Int,ModelInstance>()
-    private var practiceModel:Model?=null
+    private val practiceModels=mutableMapOf<Int,Model>()
     @Volatile var turretAim:List<com.astraquor.game.model.TurretRig.Aim> = emptyList()
     @Volatile var launchLids:List<Float> = emptyList()
     @Volatile var missileFlights:List<com.astraquor.game.model.MissileBay.Projectile> = emptyList()
@@ -117,7 +117,7 @@ class SpaceScene:ApplicationAdapter(){
     private fun drawNavigationRefs(w:Float,h:Float,cam:PerspectiveCamera,local:Boolean){
         val p=pose;val inverse=p.rotation().conjugate()
         for(ref in navigationRefs){
-            skyPoint.set(((ref.x-p.x)/110.0).toFloat(),((ref.y-p.y)/110.0).toFloat(),((ref.z-p.z)/110.0).toFloat())
+            skyPoint.set(ShipScale.fromMetres(ref.x-p.x),ShipScale.fromMetres(ref.y-p.y),ShipScale.fromMetres(ref.z-p.z)).scl(ShipScale.worldToScene)
             if(local)inverse.transform(skyPoint)
             if(skyPoint.len2()<64f||skyPoint.len2()>30000f)continue
             if(projectedStar.set(skyPoint).sub(cam.position).dot(cam.direction)<=0f)continue
@@ -195,7 +195,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         camera.viewportWidth=w;camera.viewportHeight=h
         if(trial==null){
-            camera.far=if(telemetry.battle)180f else 80f
+            camera.far=(if(telemetry.battle)180f else 80f)*ShipScale.worldToScene
             val distance=ArkonM7.ship.radius*2.7f
             // 35 degrees above the stern, centered horizontally, hull
             // below the optical center to keep the forward view clear.
@@ -302,7 +302,7 @@ class SpaceScene:ApplicationAdapter(){
         val p=pose
         modelBatch.begin(cam)
         for(f in flights){
-            val v=Vector3(f.x-(p.x/110).toFloat(),f.y-(p.y/110).toFloat(),f.z-(p.z/110).toFloat())
+            val v=Vector3(f.x-ShipScale.fromMetres(p.x),f.y-ShipScale.fromMetres(p.y),f.z-ShipScale.fromMetres(p.z)).scl(ShipScale.worldToScene)
             val dir=Vector3(f.dx,f.dy,f.dz)
             if(local){val q=p.rotation().conjugate();q.transform(v);q.transform(dir)}
             val instance=ModelInstance(model)
@@ -314,7 +314,7 @@ class SpaceScene:ApplicationAdapter(){
             Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
             stars.projectionMatrix=cam.combined;stars.begin(ShapeRenderer.ShapeType.Line)
             for(f in flights){
-                val v=Vector3(f.x-(p.x/110).toFloat(),f.y-(p.y/110).toFloat(),f.z-(p.z/110).toFloat())
+                val v=Vector3(f.x-ShipScale.fromMetres(p.x),f.y-ShipScale.fromMetres(p.y),f.z-ShipScale.fromMetres(p.z)).scl(ShipScale.worldToScene)
                 val dir=Vector3(f.dx,f.dy,f.dz)
                 if(local){val q=p.rotation().conjugate();q.transform(v);q.transform(dir)}
                 stars.setColor(1f,.65f,.20f,1f);stars.line(v.cpy().mulAdd(dir,-.24f),v.cpy().mulAdd(dir,-1.6f))
@@ -349,7 +349,7 @@ class SpaceScene:ApplicationAdapter(){
     }
     private fun enemyPosition(t:com.astraquor.game.model.CombatTarget,local:Boolean):Vector3{
         val p=pose
-        val v=Vector3(t.x-(p.x/110).toFloat(),t.y-(p.y/110).toFloat(),t.z-(p.z/110).toFloat())
+        val v=Vector3(t.x-ShipScale.fromMetres(p.x),t.y-ShipScale.fromMetres(p.y),t.z-ShipScale.fromMetres(p.z)).scl(ShipScale.worldToScene)
         if(local)p.rotation().conjugate().transform(v)
         return v
     }
@@ -357,23 +357,30 @@ class SpaceScene:ApplicationAdapter(){
     private fun renderEnemies(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean){
         val marks=mutableListOf<com.astraquor.game.model.TargetMark>()
         if(telemetry.battle){
-            val m=practiceModel?:run{
-                val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
-                VektarModel.create(VektarFleet.ships[2],metal).also{practiceModel=it}
-            }
             for(enemy in combatTargets){
                 if(enemy.hp<=0)continue
-                val target=practiceTargets.getOrPut(enemy.id){ModelInstance(m)}
+                val ship=ShipScale.ship(enemy.faction,enemy.shipClass)
+                val scale=ShipScale.visualScale(ship)
+                val key=enemy.faction*6+enemy.shipClass
+                val m=practiceModels.getOrPut(key){
+                    val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
+                    val art=if(enemy.faction==1)siranArtTexture?:VektarModel.createSiranTexture().also{siranArtTexture=it} else null
+                    val targonArt=if(enemy.faction==2)targonArtTexture?:VektarModel.createTargonTexture().also{targonArtTexture=it} else null
+                    val eliorArt=if(enemy.faction==3)eliorArtTexture?:VektarModel.createEliorTexture().also{eliorArtTexture=it} else null
+                    val arkonArt=if(enemy.faction==4)arkonArtTexture?:VektarModel.createArkonTexture().also{arkonArtTexture=it} else null
+                    VektarModel.create(ship,metal,art,targonArt,eliorArt,arkonArt)
+                }
+                val target=practiceTargets[enemy.id]?.takeIf{it.model===m}?:ModelInstance(m).also{practiceTargets[enemy.id]=it}
                 val position=enemyPosition(enemy,local)
                 target.transform.idt().translate(position)
                 if(local)target.transform.rotate(pose.rotation().conjugate())
-                target.transform.rotate(Vector3.Y,enemy.yaw).scale(1.1f,1.1f,1.1f)
+                target.transform.rotate(Vector3.Y,enemy.yaw).scale(scale,scale,scale)
                 modelBatch.render(target,environment)
                 val delta=position.cpy().sub(cam.position)
                 val right=cam.direction.cpy().crs(cam.up).nor()
                 val forward=delta.dot(cam.direction)
                 val bearing=com.astraquor.game.model.TargetNavigation.bearing(delta.dot(right),delta.dot(cam.up),forward)
-                val metres=(enemyPosition(enemy,false).len()*110f).toInt()
+                val metres=(enemyPosition(enemy,false).len()*ShipScale.sceneMetresPerUnit).toInt()
                 var visible=forward>0f
                 if(local&&visible){
                     if(delta.z<=0f)visible=false
@@ -385,7 +392,7 @@ class SpaceScene:ApplicationAdapter(){
                 if(visible){
                     val projected=cam.project(position.cpy(),0f,0f,w,h)
                     if(projected.z in 0f..1f&&projected.x in 0f..w&&projected.y in 0f..h){
-                        val edge=cam.project(position.cpy().mulAdd(right,VektarFleet.ships[2].radius*.8f),0f,0f,w,h)
+                        val edge=cam.project(position.cpy().mulAdd(right,ship.radius*scale*.8f),0f,0f,w,h)
                         val radius=kotlin.math.abs(edge.x-projected.x).coerceIn(w*.019f,w*.075f)
                         marks.add(com.astraquor.game.model.TargetMark(enemy.id,projected.x/w,1f-projected.y/h,radius/w,radius/h,delta.len2(),
                             dx=bearing.x,dy=bearing.y,name=enemy.name,metres=metres))
@@ -433,7 +440,7 @@ class SpaceScene:ApplicationAdapter(){
         val data=telemetry
         cockpit.update(data)
         val cam=bridgeCamera
-        cam.viewportWidth=w;cam.viewportHeight=h;cam.near=.08f;cam.far=180f
+        cam.viewportWidth=w;cam.viewportHeight=h;cam.near=.08f;cam.far=180f*ShipScale.worldToScene
         cam.position.set(0f,ArkonBridge.EYE_Y,ArkonBridge.EYE_Z)
         cameraYaw=ViewLook.approach(cameraYaw,lookYaw,Gdx.graphics.deltaTime)
         cam.up.set(0f,1f,0f);cam.direction.set(0f,0f,1f).rotate(Vector3.Y,-cameraYaw);cam.update()
@@ -497,7 +504,7 @@ class SpaceScene:ApplicationAdapter(){
         arkonArtTexture?.dispose();arkonArtTexture=null
         exhausts=emptyList();exhaustModels.values.forEach{it.dispose()};exhaustModels.clear()
         bridge?.dispose();bridge=null
-        practiceModel?.dispose();practiceModel=null;practiceTargets.clear();targetMarks=emptyList()
+        practiceModels.values.forEach{it.dispose()};practiceModels.clear();practiceTargets.clear();targetMarks=emptyList()
         weaponModels.values.forEach{(h,b)->h.dispose();b.dispose()};weaponModels.clear();weaponInstances.clear()
         lidModel?.dispose();lidModel=null;lidInstances.clear()
         missileModel?.dispose();missileModel=null

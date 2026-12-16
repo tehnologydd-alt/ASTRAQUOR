@@ -5,7 +5,7 @@ import kotlin.math.*
 
 /** Shared mesh data for both OpenGL flight view and the interactive hangar preview.
  * +Z is the bow; -Z is the engine end. Distances are normalized for display,
- * not physical combat dimensions. */
+ * not physical combat dimensions. ShipScale converts these into a common flight scale. */
 object VektarFleet {
     enum class Surface(val rgb:Int,val emissive:Boolean=false){
         HULL(0x39414e), DARK(0x151a24), PLATE(0x707989), RED(0x8f1725),
@@ -19,7 +19,16 @@ object VektarFleet {
     }
     data class Nozzle(val x:Float,val y:Float,val z:Float,val radius:Float)
     data class Hardpoint(val id:String,val x:Float,val y:Float,val z:Float,val radius:Float)
-    data class Ship(val name:String,val lengthMeters:Int,val faces:List<Face>,val radius:Float,val nozzles:List<Nozzle>,val hardpoints:List<Hardpoint> = emptyList())
+    data class Ship(val name:String,val lengthMeters:Int,val faces:List<Face>,val radius:Float,val nozzles:List<Nozzle>,val hardpoints:List<Hardpoint> = emptyList()){
+        // Cache bounds without allocating temporary vertex lists; the models are immutable.
+        val longitudinalSpan:Float by lazy{
+            var lo=Float.POSITIVE_INFINITY;var hi=Float.NEGATIVE_INFINITY
+            for(f in faces){
+                lo=minOf(lo,f.a.z,f.b.z,f.c.z);hi=maxOf(hi,f.a.z,f.b.z,f.c.z)
+            }
+            (hi-lo).also{require(it.isFinite()&&it>0f)}
+        }
+    }
     private data class Spec(val name:String,val length:Int,val width:Float,val depth:Float,val wing:Float,val engines:Int,val turrets:Int,val decks:Int)
     private val specs=listOf(
         Spec("Разведчик",18,1.42f,.36f,.78f,2,0,0),
