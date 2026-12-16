@@ -207,12 +207,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         targetLabel.visibility=if(s.battle)View.VISIBLE else View.GONE
         targetBar.visibility=targetLabel.visibility
         targetBar.progress=s.enemyHp
-        camera.text=if(s.external)"Кабина" else "Внешний вид"
+        camera.text=if(s.external)"Мостик" else "Внешний вид"
         camera.isEnabled=!s.battle
-        modeLabel.text=if(s.battle)"БОЕВОЙ РЕЖИМ" else if(s.external)"ВНЕШНИЙ ВИД" else "КАБИНА"
+        modeLabel.text=if(s.battle)"БОЕВОЙ РЕЖИМ" else if(s.external)"ВНЕШНИЙ ВИД" else "МОСТИК М7"
         modeLabel.setTextColor(if(s.battle)0xfff97b85.toInt() else t.cyan)
         mode.text=if(s.battle)"Полёт" else "Бой"
-        combo.text=if(s.battle) "КОМБО "+s.queue.size+"/3   •   Нажмите слот, чтобы убрать действие" else "НАВИГАЦИЯ  /  "+if(s.external)"Внешняя камера" else "Кабина пилота"
+        combo.text=if(s.battle) "КОМБО "+s.queue.size+"/3   •   Нажмите слот, чтобы убрать действие" else "НАВИГАЦИЯ  /  "+if(s.external)"Внешняя камера" else "Командный мостик"
         battleControls.visibility=if(s.battle)View.VISIBLE else View.GONE
         slotLabels.forEachIndexed{i,label->
             val ability=s.queue.getOrNull(i)

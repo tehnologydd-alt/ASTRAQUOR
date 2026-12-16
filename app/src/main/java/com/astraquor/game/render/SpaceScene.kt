@@ -3,7 +3,6 @@ package com.astraquor.game.render
 import com.badlogic.gdx.ApplicationAdapter
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.*
-import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.graphics.g3d.*
 import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute
 import com.badlogic.gdx.graphics.g3d.environment.DirectionalLight
@@ -23,8 +22,13 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var heading=0
     @Volatile var speed=0
     @Volatile var effects=true
-    private lateinit var batch:SpriteBatch
-    private lateinit var textures:List<Texture>
+    @Volatile var telemetry=ArkonBridge.Telemetry()
+    private var bridge:ArkonBridge?=null
+    private var practiceTarget:ModelInstance?=null
+    private var practiceModel:Model?=null
+    private val bridgeCamera=PerspectiveCamera(ArkonBridge.FOV,1f,1f)
+    private var skyTravel=0f
+    private val skyPoint=Vector3()
     private lateinit var modelBatch:ModelBatch
     private lateinit var surfaceBatch:ModelBatch
     private var glowPass:VektarGlow?=null
@@ -69,8 +73,6 @@ class SpaceScene:ApplicationAdapter(){
         stars.end()
     }
     override fun create(){
-        batch=SpriteBatch()
-        textures=listOf("flight","ship","battle").map{Texture(Gdx.files.internal("art/"+it+".jpg")).apply{setFilter(Texture.TextureFilter.Linear,Texture.TextureFilter.Linear)}}
         modelBatch=ModelBatch()
         surfaceBatch=ModelBatch(VektarSurfaceShader.Provider())
         glowPass=VektarGlow()
@@ -209,6 +211,53 @@ class SpaceScene:ApplicationAdapter(){
             }
         }
     }
+    private fun renderBridge(w:Float,h:Float){
+        val cockpit=bridge?:ArkonBridge().also{bridge=it}
+        val data=telemetry
+        cockpit.update(data)
+        val cam=bridgeCamera
+        cam.viewportWidth=w;cam.viewportHeight=h;cam.near=.08f;cam.far=180f
+        cam.position.set(0f,ArkonBridge.EYE_Y,ArkonBridge.EYE_Z)
+        cam.up.set(0f,1f,0f);cam.lookAt(0f,ArkonBridge.EYE_Y,ArkonBridge.WINDOW_Z);cam.update()
+        // Star directions remain fixed in space as heading changes. Speed
+        // produces a bounded parallax effect, not a claim of sector physics.
+        skyTravel=(skyTravel+Gdx.graphics.deltaTime.coerceAtMost(.05f)*data.speed*.004f)%35f
+        Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
+        stars.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
+        stars.begin(ShapeRenderer.ShapeType.Filled)
+        for(i in trialStars.indices){
+            val source=trialStars[i]
+            skyPoint.set(source.x*3f,source.y*3f,source.z*3f)
+            skyPoint.z=((skyPoint.z-skyTravel+210f)%140f)-70f
+            skyPoint.rotate(Vector3.Y,-ArkonBridge.course(data.heading).toFloat())
+            if(skyPoint.z<5f)continue
+            cam.project(skyPoint,0f,0f,w,h)
+            if(skyPoint.z in 0f..1f&&skyPoint.x in 0f..w&&skyPoint.y in 0f..h){
+                val bright=i%9==0
+                stars.setColor(if(bright).72f else .44f,if(bright).86f else .56f,1f,1f)
+                stars.circle(skyPoint.x,skyPoint.y,if(bright)1.9f else .9f,6)
+            }
+        }
+        stars.end()
+        Gdx.gl.glDepthMask(true)
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
+        Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
+        // Same bridge in flight and battle. The existing training target
+        // is visualized as a real NPC model; battle rules remain untouched.
+        modelBatch.begin(cam)
+        if(data.battle&&data.enemy>0){
+            val target=practiceTarget?:run{
+                val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
+                val m=VektarModel.create(VektarFleet.ships[2],metal)
+                practiceModel=m
+                ModelInstance(m).also{practiceTarget=it}
+            }
+            target.transform.idt().translate(0f,2.4f,24f).rotate(Vector3.Y,115f).scale(1.10f,1.10f,1.10f)
+            modelBatch.render(target,environment)
+        }
+        modelBatch.render(cockpit.instance,environment)
+        modelBatch.end()
+    }
     override fun render(){
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
         if(w<=0||h<=0)return
@@ -224,12 +273,7 @@ class SpaceScene:ApplicationAdapter(){
             finally{if(offscreen)glow?.end(w.toInt(),h.toInt(),trial==null||trial.faction==1,trial?.faction==2,trial?.faction==3)}
             return
         }
-        Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
-        val t=textures[mode.coerceIn(0,2)]
-        val scale=max(w/t.width,h/t.height)
-        val tw=t.width*scale;val th=t.height*scale
-        batch.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
-        batch.begin();batch.draw(t,(w-tw)/2,(h-th)/2,tw,th);batch.end()
+        renderBridge(w,h)
     }
     override fun dispose(){
         models.values.forEach{it.dispose()};models.clear()
@@ -239,6 +283,8 @@ class SpaceScene:ApplicationAdapter(){
         eliorArtTexture?.dispose();eliorArtTexture=null
         arkonArtTexture?.dispose();arkonArtTexture=null
         exhausts=emptyList();exhaustModels.values.forEach{it.dispose()};exhaustModels.clear()
-        textures.forEach{it.dispose()};batch.dispose();modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();stars.dispose()
+        bridge?.dispose();bridge=null
+        practiceModel?.dispose();practiceModel=null;practiceTarget=null
+        modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();stars.dispose()
     }
 }

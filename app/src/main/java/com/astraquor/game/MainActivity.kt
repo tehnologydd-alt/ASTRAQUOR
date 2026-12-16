@@ -7,6 +7,7 @@ import com.badlogic.gdx.backends.android.AndroidApplication
 import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration
 import com.astraquor.game.model.*
 import com.astraquor.game.render.SpaceScene
+import com.astraquor.game.render.ArkonBridge
 import com.astraquor.game.ui.*
 
 class MainActivity:AndroidApplication(){
@@ -69,7 +70,7 @@ class MainActivity:AndroidApplication(){
         overlay.getChildAt(0).visibility=View.VISIBLE
         activePage=null
     }
-    private fun changed(){scene.faction=state.faction;scene.shipClass=state.shipClass;scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects;scene.mode=if(state.battle)2 else if(state.external)1 else 0;hud.refresh();store.save(state)}
+    private fun changed(){scene.faction=state.faction;scene.shipClass=state.shipClass;scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects;scene.telemetry=ArkonBridge.Telemetry(state.speed,state.heading,state.hp,state.armor,state.shield,state.energy,state.enemyHp,state.battle);scene.mode=if(state.battle)2 else if(state.external)1 else 0;hud.refresh();store.save(state)}
     @Deprecated("Legacy Android back navigation")
     override fun onBackPressed(){if(activePage!=null)backPage() else openPage("Главное меню")}
     override fun onPause(){if(::store.isInitialized)store.save(state);super.onPause()}

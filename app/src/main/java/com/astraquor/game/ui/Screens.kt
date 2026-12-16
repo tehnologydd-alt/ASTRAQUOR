@@ -169,6 +169,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 systems.addView(t.text("Слоты: "+s.installed.count{it}+" / "+Catalog.modules.size,12f,t.muted))
                 t.addButton(systems,"Модули"){open("Модули")}
                 t.addButton(systems,"Улучшения"){open("Улучшения")}
+                t.addButton(systems,"Командный мостик"){s.external=false;s.battle=false;changed();resumeFlight()}
                 t.addButton(systems,"Внешний вид"){s.external=true;s.battle=false;changed();resumeFlight()}
                 split.addView(systems,LinearLayout.LayoutParams(0,-2,2f))
                 body.addView(split)
