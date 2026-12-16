@@ -25,6 +25,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private var lookYaw=0f
     private var viewMode=-1
     private fun resetLook(){lookYaw=0f;lookChanged(0f);if(::glass.isInitialized)glass.lookYaw=0f}
+    private var thrustBar:SeekBar?=null
+    private var thrustLabel:TextView?=null
+    private var rollBar:SeekBar?=null
     private lateinit var speedBar:ProgressBar
     private lateinit var targetBar:ProgressBar
     private lateinit var targetLabel:TextView
@@ -194,6 +197,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     }
     private fun rebuildActions(){
         actions.removeAllViews()
+        thrustBar=null;thrustLabel=null;rollBar=null;s.motion.releaseSteering()
         abilityButtons.clear()
         cardLabels.clear()
         while(battleControls.childCount>1)battleControls.removeViewAt(1)
@@ -225,24 +229,65 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 val button=hudButton(label,glyph,color,action).apply{contentDescription=description}
                 row.addView(button,LinearLayout.LayoutParams(0,t.dp(controlHeight),weight).apply{setMargins(t.dp(2),0,t.dp(2),0)})
             }
-            control("◀","",blue,.75f,"Поворот влево"){s.heading=(s.heading+355)%360;changed()}
-            control("Тяга +","up",green,1.1f){s.throttle(40);changed()}
-            control("СТОП","stop",orange,1f){s.speed=0;changed()}
-            control("Тяга −","down",green,1.1f){s.throttle(-40);changed()}
-            control("▶","",blue,.75f,"Поворот вправо"){s.heading=(s.heading+5)%360;changed()}
-            control("Инвентарь","box",t.cyan,1.3f){open("Инвентарь")}
+            row.gravity=Gravity.CENTER_VERTICAL
+            val height=t.dp(if(shortScreen)74 else 90)
+            row.addView(FlightStick(t){x,y->s.motion.yawInput=x;s.motion.pitchInput=y},
+                LinearLayout.LayoutParams(t.dp(if(shortScreen)93 else 112),height))
+            val rollBox=t.column().apply{gravity=Gravity.CENTER}
+            rollBox.addView(t.text("КРЕН",10f,t.cyan,true).apply{gravity=Gravity.CENTER})
+            rollBar=SeekBar(t.c).apply{
+                max=200;progress=100;contentDescription="Крен влево и вправо"
+                progressTintList=android.content.res.ColorStateList.valueOf(blue)
+                thumbTintList=android.content.res.ColorStateList.valueOf(t.cyan)
+                setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                    override fun onProgressChanged(bar:SeekBar,p:Int,user:Boolean){if(user)s.motion.rollInput=(p-100)/100f}
+                    override fun onStartTrackingTouch(bar:SeekBar){}
+                    override fun onStopTrackingTouch(bar:SeekBar){s.motion.rollInput=0f;bar.progress=100}
+                })
+            }
+            rollBox.addView(rollBar!!,LinearLayout.LayoutParams(-1,t.dp(34)))
+            rollBox.addView(t.text("◀     0     ▶",10f,t.muted).apply{gravity=Gravity.CENTER})
+            row.addView(rollBox,LinearLayout.LayoutParams(0,height,.9f))
+            val throttleBox=t.column().apply{gravity=Gravity.CENTER}
+            thrustLabel=t.text("ТЯГА  0%",11f,t.cyan,true).apply{gravity=Gravity.CENTER}
+            throttleBox.addView(thrustLabel)
+            thrustBar=SeekBar(t.c).apply{
+                max=200;progress=s.motion.thrust+100;contentDescription="Тяга: назад, ноль, вперёд"
+                progressTintList=android.content.res.ColorStateList.valueOf(green)
+                thumbTintList=android.content.res.ColorStateList.valueOf(t.cyan)
+                setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                    override fun onProgressChanged(bar:SeekBar,p:Int,user:Boolean){
+                        if(user){s.motion.thrust=if(kotlin.math.abs(p-100)<=3)0 else p-100;refreshFlight()}
+                    }
+                    override fun onStartTrackingTouch(bar:SeekBar){}
+                    override fun onStopTrackingTouch(bar:SeekBar){bar.progress=s.motion.thrust+100}
+                })
+            }
+            throttleBox.addView(thrustBar!!,LinearLayout.LayoutParams(-1,t.dp(34)))
+            throttleBox.addView(t.text("НАЗАД     0     ВПЕРЁД",10f,t.muted).apply{gravity=Gravity.CENTER})
+            row.addView(throttleBox,LinearLayout.LayoutParams(0,height,1.65f))
+            control("СТОП","stop",orange,.72f){s.stopFlight();thrustBar?.progress=100;rollBar?.progress=100;changed()}
+            control("Инвентарь","box",t.cyan,1f){open("Инвентарь")}
             actions.addView(row)
         }
         renderedBattle=s.battle
+    }
+    fun refreshFlight(){
+        val q=s.pose
+        val value=s.sector+"\n"+s.speed+" м/с\nКурс "+s.heading+"°\nТангаж "+q.pitch+"°  Крен "+q.roll+"°\nX "+q.x.toLong()+" Y "+q.y.toLong()+"\nZ "+q.z.toLong()+" м"
+        if(flight.text.toString()!=value)flight.text=value
+        speedBar.progress=kotlin.math.abs(s.speed)
+        if(compass.heading!=s.heading)compass.heading=s.heading
+        val thrust=s.motion.thrust
+        val label="ТЯГА  "+(if(thrust>0)"+" else "")+thrust+"%"
+        if(thrustLabel?.text?.toString()!=label)thrustLabel?.text=label
     }
     fun refresh(){
         val values=listOf("Корпус" to s.hp,"Броня" to s.armor,"Щит" to s.shield,"Энергия" to s.energy)
         values.forEachIndexed{i,(name,v)->meters[i].value.text=v.toString();meters[i].bar.value=v;meters[i].bar.contentDescription="$name: $v"}
         wallet.text="КР "+s.credits+"  •  Руда "+s.cargo[0]
         navScroll.visibility=if(s.compact)View.GONE else View.VISIBLE
-        flight.text=s.sector+"\n"+s.speed+" м/с\nКурс "+s.heading+"°"
-        speedBar.progress=s.speed
-        compass.heading=s.heading
+        refreshFlight()
         val nextMode=if(s.battle)2 else if(s.external)1 else 0
         if(viewMode!=nextMode){viewMode=nextMode;resetLook()}
         glass.battle=s.battle
@@ -266,7 +311,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             label.background=if(ability==null)t.panel() else t.activePanel(0xff102637.toInt(),abilityColor(ability))
             label.contentDescription=if(ability==null)"Пустой слот "+(i+1) else "Удалить "+Catalog.abilities[ability]
         }
-        if(renderedBattle!=s.battle)rebuildActions()
+        if(renderedBattle!=s.battle){rebuildActions();refreshFlight()}
         if(s.battle){
             abilityButtons.forEachIndexed{i,b->
                 b.isEnabled=i!=6&&s.queue.size<3

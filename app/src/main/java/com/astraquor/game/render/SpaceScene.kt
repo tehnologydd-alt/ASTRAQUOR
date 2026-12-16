@@ -24,6 +24,7 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var effects=true
     @Volatile var telemetry=ArkonBridge.Telemetry()
     @Volatile var lookYaw=0f
+    @Volatile var pose=com.astraquor.game.model.FlightMotion.Pose()
     private var bridge:ArkonBridge?=null
     private var practiceTarget:ModelInstance?=null
     private var practiceModel:Model?=null
@@ -79,6 +80,21 @@ class SpaceScene:ApplicationAdapter(){
         }
         stars.end()
     }
+    private fun drawPlayerSpace(w:Float,h:Float,cam:PerspectiveCamera){
+        Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
+        stars.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
+        stars.begin(ShapeRenderer.ShapeType.Filled)
+        val oldFar=cam.far;cam.far=250f;cam.update()
+        for(i in bridgeStars.indices){
+            skyPoint.set(bridgeStars[i])
+            cam.project(skyPoint,0f,0f,w,h)
+            if(skyPoint.z in 0f..1f&&skyPoint.x in 0f..w&&skyPoint.y in 0f..h){
+                stars.setColor(.55f,.68f,.86f,1f)
+                stars.circle(skyPoint.x,skyPoint.y,if(i%9==0)1.65f else .75f,8)
+            }
+        }
+        stars.end();cam.far=oldFar;cam.update()
+    }
     override fun create(){
         modelBatch=ModelBatch()
         surfaceBatch=ModelBatch(VektarSurfaceShader.Provider())
@@ -102,17 +118,6 @@ class SpaceScene:ApplicationAdapter(){
         stars=ShapeRenderer()
     }
     private fun renderVektar(w:Float,h:Float,trial:FleetTrial.Frame?=null){
-        if(trial==null){
-        Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
-        stars.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
-        stars.begin(ShapeRenderer.ShapeType.Filled)
-        for(i in 0 until 100){
-            val intensity=.25f+starData[i*3+2]*.58f
-            stars.setColor(intensity,intensity,intensity*.95f+.04f,1f)
-            stars.circle(starData[i*3]*w,starData[i*3+1]*h,if(i%12==0)1.7f else .75f,6)
-        }
-        stars.end()
-        }
         val race=trial?.faction?:4
         val ships=if(trial==null)listOf(ArkonM7.ship) else RaceFleet.ships(race)
         val index=(trial?.index?:0).coerceIn(0,ships.lastIndex)
@@ -129,7 +134,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         val ship=ships[index]
         val dt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
-        val flightSpeed=trial?.sample?.speed?:speed
+        val flightSpeed=trial?.sample?.speed?:(pose.thrust.coerceAtLeast(0)*9)
         val showEffects=trial!=null||effects
         if(trial==null){
             externalYaw=ViewLook.approach(externalYaw,lookYaw,dt)
@@ -161,10 +166,14 @@ class SpaceScene:ApplicationAdapter(){
             camera.far=80f
             val distance=ship.radius*2.7f
             // Orbit relative to the ship, rather than spinning its hull.
+            val attitude=pose.rotation()
             camera.position.set(distance*.62f,distance*.42f,-distance*.76f)
-                .rotate(Vector3.Y,heading-externalYaw)
-            camera.up.set(0f,1f,0f);camera.lookAt(0f,0f,0f);camera.update()
-            current?.transform?.idt()?.rotate(0f,1f,0f,heading.toFloat())
+                .rotate(Vector3.Y,-externalYaw)
+            attitude.transform(camera.position)
+            camera.up.set(0f,1f,0f);attitude.transform(camera.up)
+            camera.lookAt(0f,0f,0f);camera.update()
+            current?.transform?.idt()?.rotate(attitude)
+            drawPlayerSpace(w,h,camera)
         }else{
             val q=trial.sample
             val radius=ship.radius
@@ -239,14 +248,15 @@ class SpaceScene:ApplicationAdapter(){
         cam.up.set(0f,1f,0f);cam.direction.set(0f,0f,1f).rotate(Vector3.Y,-cameraYaw);cam.update()
         // Star directions remain fixed in space as heading changes. Speed
         // produces a bounded parallax effect, not a claim of sector physics.
-        skyTravel=(skyTravel+Gdx.graphics.deltaTime.coerceAtMost(.05f)*data.speed*.004f)%35f
+        skyTravel=((skyTravel+Gdx.graphics.deltaTime.coerceAtMost(.05f)*data.speed*.004f)%35f+35f)%35f
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
         stars.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
         stars.begin(ShapeRenderer.ShapeType.Filled)
+        val inverse=pose.rotation().conjugate()
         for(i in bridgeStars.indices){
             skyPoint.set(bridgeStars[i])
             skyPoint.z-=skyTravel*.10f
-            skyPoint.rotate(Vector3.Y,-ArkonBridge.course(data.heading).toFloat())
+            inverse.transform(skyPoint)
             if(skyPoint.dot(cam.direction)<8f)continue
             cam.project(skyPoint,0f,0f,w,h)
             if(skyPoint.z in 0f..1f&&skyPoint.x in 0f..w&&skyPoint.y in 0f..h){

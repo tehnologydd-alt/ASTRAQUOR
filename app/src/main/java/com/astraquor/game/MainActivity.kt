@@ -18,12 +18,27 @@ class MainActivity:AndroidApplication(){
     private lateinit var hud:Hud
     private lateinit var screens:Screens
     private val scene=SpaceScene()
+    private val flightHandler=android.os.Handler(android.os.Looper.getMainLooper())
+    private var lastFlightTick=0L
+    private val flightTick=object:Runnable{
+        override fun run(){
+            val now=android.os.SystemClock.elapsedRealtime()
+            val dt=if(lastFlightTick==0L)0f else (now-lastFlightTick)/1000f
+            lastFlightTick=now
+            if(activePage==null&&!state.battle){
+                state.advanceFlight(dt)
+                syncScene()
+                hud.refreshFlight()
+            }
+            flightHandler.postDelayed(this,33L)
+        }
+    }
     private var activePage:String?=null
     private val pageHistory=mutableListOf<String>()
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         store=StateStore(this);state=store.load()
-        val config=AndroidApplicationConfiguration().apply{useGL30=true;useImmersiveMode=true;disableAudio=true}
+        val config=AndroidApplicationConfiguration().apply{useGL30=true;useImmersiveMode=true;disableAudio=true;numSamples=4}
         val gl=initializeForView(scene,config)
         val theme=Theme(this)
         root=FrameLayout(this)
@@ -44,6 +59,7 @@ class MainActivity:AndroidApplication(){
         showPage(page)
     }
     private fun showPage(page:String){
+        state.motion.releaseSteering()
         screens.rememberScrolls()
         if(overlay.childCount>1)overlay.removeViewAt(1)
         activePage=page
@@ -70,8 +86,22 @@ class MainActivity:AndroidApplication(){
         overlay.getChildAt(0).visibility=View.VISIBLE
         activePage=null
     }
-    private fun changed(){scene.faction=state.faction;scene.shipClass=state.shipClass;scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects;scene.telemetry=ArkonBridge.Telemetry(state.speed,state.heading,state.hp,state.armor,state.shield,state.energy,state.enemyHp,state.battle);scene.mode=if(state.battle)2 else if(state.external)1 else 0;hud.refresh();store.save(state)}
+    private fun syncScene(){
+        scene.faction=state.faction;scene.shipClass=state.shipClass
+        scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects
+        scene.pose=state.pose
+        scene.telemetry=ArkonBridge.Telemetry(state.speed,state.heading,state.hp,state.armor,state.shield,state.energy,state.enemyHp,state.battle)
+        scene.mode=if(state.battle)2 else if(state.external)1 else 0
+    }
+    private fun changed(){
+        if(state.battle)state.motion.releaseSteering()
+        syncScene();hud.refresh();store.save(state)
+    }
+    override fun onResume(){
+        super.onResume()
+        lastFlightTick=0L;flightHandler.removeCallbacks(flightTick);flightHandler.post(flightTick)
+    }
     @Deprecated("Legacy Android back navigation")
     override fun onBackPressed(){if(activePage!=null)backPage() else openPage("Главное меню")}
-    override fun onPause(){if(::store.isInitialized)store.save(state);super.onPause()}
+    override fun onPause(){flightHandler.removeCallbacks(flightTick);if(::store.isInitialized){state.motion.releaseSteering();store.save(state)};super.onPause()}
 }

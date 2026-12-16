@@ -18,6 +18,11 @@ class GameState {
     var quality = "Высокая"
     var compact = false
     var heading = 0
+    val motion=FlightMotion()
+    var pose=motion.pose()
+        private set
+    fun advanceFlight(dt:Float){pose=motion.advance(dt);heading=pose.heading;speed=pose.speed}
+    fun stopFlight(){motion.stop()}
     var scanned = false
     var mined = 0
     var enemyHp = 16500
