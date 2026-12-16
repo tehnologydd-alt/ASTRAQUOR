@@ -18,6 +18,16 @@ class WeaponLayoutTest{
         assertTrue(s.removeTurret(6));assertNull(s.turretSlots[6])
         assertTrue(s.equipTurret(6,TurretType.PVO))
     }
+    @Test fun gunGeometryMatchesVisualMuzzleTips(){
+        for(type in TurretType.values()){
+            val vertices=ArkonM7.guns(type).faces.flatMap{listOf(it.a,it.b,it.c)}
+            val front=type.tips.maxOf{it.second}
+            assertEquals(type.name,front,vertices.maxOf{it.z},.0001f)
+            for((x,z) in type.tips){
+                assertTrue(type.name,vertices.any{kotlin.math.abs(it.z-z)<.0001f&&kotlin.math.abs(it.x-x)<.25f})
+            }
+        }
+    }
     @Test fun distinctMeshesAndPreview(){
         val types=TurretType.values()
         assertEquals(types.size,types.map{ArkonM7.head(it).faces}.distinct().size)
