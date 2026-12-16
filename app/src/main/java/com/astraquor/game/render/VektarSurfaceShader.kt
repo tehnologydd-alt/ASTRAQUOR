@@ -38,7 +38,7 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
         val arkon=material.id.startsWith("ARKON_ART_")
         val surface=VektarFleet.Surface.entries.firstOrNull{it.name==material.id.removePrefix("CIV_ART_").removePrefix("SIRAN_ART_").removePrefix("TARGON_ART_").removePrefix("ELIOR_ART_").removePrefix("ARKON_ART_")}?:VektarFleet.Surface.HULL
         program.setUniformf("u_art",if(arkon)4f else if(elior)3f else if(targon)2f else if(art)1f else 0f)
-        program.setUniformf("u_civil",if(civil)1f else 0f)
+        program.setUniformf("u_civil",if(civil)CivilianArmor.style(surface).toFloat() else 0f)
         if(civil||art||targon||elior||arkon){
             val tile=material.get(TextureAttribute.Diffuse) as TextureAttribute
             program.setUniformi("u_armor",renderContext.textureBinder.bind(tile.textureDescription))
@@ -206,8 +206,9 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
                     float dy=texture2D(u_armor,st+vec2(0.0,.0039)).a-texture2D(u_armor,st-vec2(0.0,.0039)).a;
                     n=normalize(n-.085*(normalize(u_normalMatrix*tu)*dx+normalize(u_normalMatrix*tv)*dy));
                     base=pow(clamp(u_base*(.42+.67*tile.r),vec3(.001),vec3(1.0)),vec3(2.2));
-                    rough=mix(.49,.30,tile.a);
-                    m=.72;
+                    bool originalSiran=u_civil>1.5&&u_civil<2.5;
+                    rough=originalSiran?mix(.42,.27,tile.a):mix(.49,.30,tile.a);
+                    m=originalSiran?.78:.72;
                 }else if(u_art>.5){
                     // Use the original flat geometric normal for the authored
                     // height tile, not the old generic panel pattern.

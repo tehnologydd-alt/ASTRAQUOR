@@ -47,7 +47,12 @@ class ShipDepthBuffer(val width:Int,val height:Int){
                 val i=y*width+x
                 if(z<=depth[i])continue
                 depth[i]=z
-                if(civilianArt!=0||smooth){
+                if(civilianArt==2){
+                    val tile=CivilianArmor.sample(wa*a.u+wb*b.u+wc*c.u,wa*a.v+wb*b.v+wc*c.v,2)
+                    val factor=.42f+.67f*(tile and 255)/255f
+                    fun lit(n:Int)=(n*factor).toInt().coerceIn(0,255)
+                    pixels[i]=(0xff shl 24) or (lit(r) shl 16) or (lit(g) shl 8) or lit(bl)
+                }else if(civilianArt!=0||smooth){
                     val factor=if(civilianArt==0)1f else {
                         val tile=CivilianArmor.sample(wa*a.u+wb*b.u+wc*c.u,wa*a.v+wb*b.v+wc*c.v,civilianArt)
                         .42f+.67f*(tile and 255)/255f

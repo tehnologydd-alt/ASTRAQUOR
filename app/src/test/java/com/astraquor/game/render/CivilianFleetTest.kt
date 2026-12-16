@@ -57,6 +57,15 @@ class CivilianFleetTest{
             assertTrue(kotlin.math.abs(a-b)<=1)
         }
     }
+    @Test fun siranAtlasRetainsOriginalNearestSampling(){
+        val tile=CivilianArmor.pixels(2)
+        for(i in 0..127){
+            val u=i*.031f-.73f;val v=i*.017f
+            val x=kotlin.math.floor(u*CivilianArmor.SIZE*(.38f/1.1f)).toInt() and (CivilianArmor.SIZE-1)
+            val y=kotlin.math.floor(v*CivilianArmor.SIZE*(.38f/1.1f)).toInt() and (CivilianArmor.SIZE-1)
+            assertEquals(tile[y*CivilianArmor.SIZE+x],CivilianArmor.sample(u,v,2))
+        }
+    }
     @Test fun originalCatalogueDimensionsPreserved(){
         val lengths=listOf(listOf(38,125,340,680),listOf(42,140,380,740),listOf(48,155,440,820),listOf(35,110,310,650))
         for(r in 0..3)assertEquals(lengths[r],CivilianFleet.ships(r).map{it.lengthMeters})

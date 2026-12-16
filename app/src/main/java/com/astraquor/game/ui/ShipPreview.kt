@@ -34,7 +34,7 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null)
         val uvA:VektarMetal.UV,val uvB:VektarMetal.UV,val uvC:VektarMetal.UV)
     private data class Key(val x:Int,val y:Int,val z:Int,val surface:VektarFleet.Surface)
     private fun key(v:Vector3,s:VektarFleet.Surface)=Key((v.x*100000f).roundToInt(),(v.y*100000f).roundToInt(),(v.z*100000f).roundToInt(),s)
-    private fun smoothSurface(s:VektarFleet.Surface)=civilian&&(com.astraquor.game.render.CivilianArmor.smooth(s)||
+    private fun smoothSurface(s:VektarFleet.Surface)=civilian&&!siran&&(com.astraquor.game.render.CivilianArmor.smooth(s)||
         ((siran||elior)&&(s==VektarFleet.Surface.GLASS||s==VektarFleet.Surface.ELIOR_GLASS)))
     private val smoothNormals=HashMap<Key,Vector3>().apply{
         if(civilian)for(f in ship.faces)if(smoothSurface(f.surface)){
@@ -71,7 +71,7 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null)
             val normal=rotate(f.normal)
             // Two-sided solid armor prevents holes from inverted winding.
             if(normal.z<0f)normal.scl(-1f)
-            val intensity=if(surface.emissive)1f else if(civilian) .40f+.60f*normal.dot(light).coerceAtLeast(0f) else if(siran||targon||elior||arkon) .18f+.82f*normal.dot(light).coerceAtLeast(0f) else .35f+.65f*normal.dot(light).coerceAtLeast(0f)
+            val intensity=if(surface.emissive)1f else if(civilian&&!siran) .40f+.60f*normal.dot(light).coerceAtLeast(0f) else if(siran||targon||elior||arkon) .18f+.82f*normal.dot(light).coerceAtLeast(0f) else .35f+.65f*normal.dot(light).coerceAtLeast(0f)
             val highlight=if(surface.emissive)0f else normal.dot(half).coerceAtLeast(0f).pow(24f)*
                 (when(surface){VektarFleet.Surface.ARKON_WHITE->90f;VektarFleet.Surface.ARKON_GRAPHITE->62f;VektarFleet.Surface.ARKON_ORANGE->45f;VektarFleet.Surface.ELIOR_TRIM->105f;VektarFleet.Surface.ELIOR_HULL,VektarFleet.Surface.ELIOR_PLATE,VektarFleet.Surface.ELIOR_GLASS->82f;VektarFleet.Surface.CS_HULL,VektarFleet.Surface.CS_PLATE,VektarFleet.Surface.CS_TRIM->78f;VektarFleet.Surface.CV_HULL,VektarFleet.Surface.CV_PLATE,VektarFleet.Surface.CT_HULL,VektarFleet.Surface.CT_PLATE->68f;VektarFleet.Surface.CE_HULL,VektarFleet.Surface.CE_PLATE,VektarFleet.Surface.CE_TRIM->91f;VektarFleet.Surface.EDGE->110f;VektarFleet.Surface.PLATE,VektarFleet.Surface.PLATE_ALT,VektarFleet.Surface.GLASS->65f;else->32f})
             val rim=if((siran||targon||elior||arkon)&&!surface.emissive) (1f-normal.z.coerceIn(0f,1f)).pow(3f)*24f else 0f
