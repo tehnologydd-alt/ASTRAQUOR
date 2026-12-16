@@ -90,7 +90,7 @@ class MainActivity:AndroidApplication(){
         scene.faction=state.faction;scene.shipClass=state.shipClass
         scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects
         scene.pose=state.pose
-        scene.telemetry=ArkonBridge.Telemetry(state.speed,state.heading,state.hp,state.armor,state.shield,state.energy,state.enemyHp,state.battle)
+        scene.telemetry=ArkonBridge.Telemetry(state.speed,state.heading,state.hp,state.armor,state.shield,state.energy,state.enemyHp,state.battle,state.pose.pitch,state.pose.roll)
         scene.mode=if(state.battle)2 else if(state.external)1 else 0
     }
     private fun changed(){

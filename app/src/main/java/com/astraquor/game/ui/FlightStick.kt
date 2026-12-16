@@ -19,7 +19,7 @@ class FlightStick(private val t:Theme,private val change:(Float,Float)->Unit):Vi
         val dx=x+sx*r*.72f;val dy=y-sy*r*.72f
         p.style=Paint.Style.FILL;p.shader=RadialGradient(dx,dy,r*.29f,intArrayOf(0xff467e9f.toInt(),0xff102b40.toInt()),null,Shader.TileMode.CLAMP)
         c.drawCircle(dx,dy,r*.29f,p);p.shader=null
-        p.style=Paint.Style.STROKE;p.color=t.cyan;p.strokeWidth=t.dp(1.5f).toFloat();c.drawCircle(dx,dy,r*.29f,p)
+        p.style=Paint.Style.STROKE;p.color=t.cyan;p.strokeWidth=t.dp(2).toFloat();c.drawCircle(dx,dy,r*.29f,p)
         p.style=Paint.Style.FILL;p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(9).toFloat();p.color=t.cyan
         c.drawText("КУРС / ТАНГАЖ",x,height-t.dp(1).toFloat(),p)
     }

@@ -32,6 +32,12 @@ class SpaceScene:ApplicationAdapter(){
     private lateinit var bridgeEnvironment:Environment
     private var skyTravel=0f
     private val skyPoint=Vector3()
+    // Fixed local-space navigation references (meters); move relative
+    // to the vessel using integrated position and attitude.
+    private val navigationRefs=Array(48){Vector3()}.also{a->
+        val rng=kotlin.random.Random(110)
+        a.forEach{it.set((rng.nextFloat()-.5f)*18000f,(rng.nextFloat()-.5f)*14000f,(rng.nextFloat()-.5f)*18000f)}
+    }
     private val bridgeStars=Array(1300){Vector3()}.also{points->
         val rng=kotlin.random.Random(109)
         points.forEach{p->p.set(rng.nextFloat()*2f-1f,rng.nextFloat()*2f-1f,rng.nextFloat()*2f-1f).nor().scl(110f+rng.nextFloat()*25f)}
@@ -93,7 +99,21 @@ class SpaceScene:ApplicationAdapter(){
                 stars.circle(skyPoint.x,skyPoint.y,if(i%9==0)1.65f else .75f,8)
             }
         }
+        drawNavigationRefs(w,h,cam,false)
         stars.end();cam.far=oldFar;cam.update()
+    }
+    private fun drawNavigationRefs(w:Float,h:Float,cam:PerspectiveCamera,local:Boolean){
+        val p=pose;val inverse=p.rotation().conjugate()
+        for(ref in navigationRefs){
+            skyPoint.set(((ref.x-p.x)/110.0).toFloat(),((ref.y-p.y)/110.0).toFloat(),((ref.z-p.z)/110.0).toFloat())
+            if(local)inverse.transform(skyPoint)
+            if(skyPoint.len2()<64f||skyPoint.len2()>30000f)continue
+            if(projectedStar.set(skyPoint).sub(cam.position).dot(cam.direction)<=0f)continue
+            cam.project(skyPoint,0f,0f,w,h)
+            if(skyPoint.z in 0f..1f&&skyPoint.x in 0f..w&&skyPoint.y in 0f..h){
+                stars.setColor(.34f,.64f,.80f,.9f);stars.circle(skyPoint.x,skyPoint.y,1.6f,10)
+            }
+        }
     }
     override fun create(){
         modelBatch=ModelBatch()
@@ -265,6 +285,7 @@ class SpaceScene:ApplicationAdapter(){
                 stars.circle(skyPoint.x,skyPoint.y,if(bright)1.65f else .75f,6)
             }
         }
+        drawNavigationRefs(w,h,cam,true)
         stars.end()
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)

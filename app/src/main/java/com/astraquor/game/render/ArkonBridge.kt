@@ -14,10 +14,10 @@ import kotlin.math.*
  * structural beams, consoles and emissive instruments in the same scene. */
 class ArkonBridge {
     data class Telemetry(val speed:Int=0,val heading:Int=0,val hull:Int=24800,
-        val armor:Int=8400,val shield:Int=6200,val energy:Int=1250,val enemy:Int=16500,val battle:Boolean=false)
+        val armor:Int=8400,val shield:Int=6200,val energy:Int=1250,val enemy:Int=16500,val battle:Boolean=false,val pitch:Int=0,val roll:Int=0)
     companion object {
         const val EYE_Y=2.12f
-        const val EYE_Z=-3.65f
+        const val EYE_Z=-4.20f
         const val WINDOW_Z=4.65f
         const val FOV=55f
         fun normalized(value:Int,max:Int)=if(max>0)(value.toFloat()/max).coerceIn(0f,1f) else 0f
@@ -26,11 +26,11 @@ class ArkonBridge {
     private val builder=ModelBuilder()
     private val usage=(VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal or VertexAttributes.Usage.TextureCoordinates).toLong()
     private fun alloyTexture():Texture{
-        val pm=Pixmap(128,128,Pixmap.Format.RGBA8888)
+        val pm=Pixmap(256,256,Pixmap.Format.RGBA8888)
         val rng=kotlin.random.Random(72)
-        val streak=IntArray(128){rng.nextInt(-12,13)}
-        for(y in 0 until 128)for(x in 0 until 128){
-            val c=(210+streak[y]+rng.nextInt(-9,10)+(if(x%53==0)-7 else 0)).coerceIn(0,255)
+        val streak=IntArray(256){rng.nextInt(-12,13)}
+        for(y in 0 until 256)for(x in 0 until 256){
+            val c=(221+streak[y]/3+rng.nextInt(-3,4)).coerceIn(0,255)
             pm.drawPixel(x,y,(c shl 24) or (c shl 16) or (c shl 8) or 255)
         }
         return Texture(pm,true).apply{
@@ -62,11 +62,16 @@ class ArkonBridge {
         val reference=if(abs(d.y)>.92f)v(0f,0f,1f) else v(0f,1f,0f)
         val u=d.cpy().crs(reference).nor().scl(width/2)
         val w=d.cpy().crs(u).nor().scl(depth/2)
-        fun ring(p:Vector3)=listOf(p.cpy().add(u).add(w),p.cpy().sub(u).add(w),
-            p.cpy().sub(u).sub(w),p.cpy().add(u).sub(w))
+        val section=listOf(.72f to 1f,-.72f to 1f,-1f to .72f,-1f to -.72f,
+            -.72f to -1f,.72f to -1f,1f to -.72f,1f to .72f)
+        fun ring(p:Vector3)=section.map{(x,y)->p.cpy().mulAdd(u,x).mulAdd(w,y)}
         val r=ring(a);val s=ring(b)
-        for(i in 0..3){val j=(i+1)%4;quad(part,r[i],r[j],s[j],s[i])}
-        quad(part,r[3],r[2],r[1],r[0]);quad(part,s[0],s[1],s[2],s[3])
+        for(i in r.indices){val j=(i+1)%r.size;quad(part,r[i],r[j],s[j],s[i])}
+        fun end(points:List<Vector3>,n:Vector3){
+            fun vert(q:Vector3)=MeshPartBuilder.VertexInfo().setPos(q.x,q.y,q.z).setNor(n.x,n.y,n.z).setUV(q.x,q.y)
+            for(i in 1 until points.lastIndex)part.triangle(vert(points[0]),vert(points[i]),vert(points[i+1]))
+        }
+        end(r.reversed(),d.cpy().scl(-1f));end(s,d)
     }
     // ModelBuilder may reuse a MeshBuilder for all equal vertex layouts.
     // Collect by material and emit each part consecutively, never interleave.
@@ -79,7 +84,14 @@ class ArkonBridge {
     private fun beam(part:PartQueue,a:Vector3,b:Vector3,width:Float,depth:Float){
         part.commands.add{beam(it,a,b,width,depth)}
     }
-    private val pixels=Pixmap(1024,256,Pixmap.Format.RGBA8888)
+    private val pixels=Pixmap(2048,512,Pixmap.Format.RGBA8888)
+    private val instrumentBitmap=android.graphics.Bitmap.createBitmap(2048,512,android.graphics.Bitmap.Config.ARGB_8888)
+    private val instrumentCanvas=android.graphics.Canvas(instrumentBitmap).apply{scale(2f,2f)}
+    private val instrumentPaint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+    private val instrumentArgb=IntArray(2048*512)
+    private val instrumentRgba=IntArray(2048*512)
+    private val textFace=android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.NORMAL)
+    private val numberFace=android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL)
     private val display=Texture(pixels).apply{setFilter(Texture.TextureFilter.Linear,Texture.TextureFilter.Linear)}
     private var last:Telemetry?=null
     private val structure:Model
@@ -88,8 +100,21 @@ class ArkonBridge {
     // panel's local horizontal/vertical plane. All panel bodies are solid.
     private fun outline(w:Float,h:Float,c:Float):List<Pair<Float,Float>>{
         val x=w/2;val y=h/2;val k=min(c,min(x,y)*.8f)
-        return listOf(-x+k to -y,x-k to -y,x to -y+k,x to y-k,
+        val corners=listOf(-x+k to -y,x-k to -y,x to -y+k,x to y-k,
             x-k to y,-x+k to y,-x to y-k,-x to -y+k)
+        // Rounded transition around each of the eight chamfer vertices.
+        // Same topology at each depth; no cracks between trim layers.
+        return corners.flatMapIndexed{i,b->
+            val a=corners[(i+7)%8];val d=corners[(i+1)%8]
+            val r=.24f
+            val start=(b.first+(a.first-b.first)*r) to (b.second+(a.second-b.second)*r)
+            val end=(b.first+(d.first-b.first)*r) to (b.second+(d.second-b.second)*r)
+            (0..3).map{j->
+                val t=j/3f;val s=1f-t
+                (s*s*start.first+2*s*t*b.first+t*t*end.first) to
+                    (s*s*start.second+2*s*t*b.second+t*t*end.second)
+            }
+        }
     }
     private fun ring(q:PartQueue,a:List<Vector3>,b:List<Vector3>){
         require(a.size==b.size)
@@ -269,7 +294,7 @@ class ArkonBridge {
             }
         }
         // A broad sloping armored command console, not a vertical box.
-        val main=Panel(0f,1.30f,.05f,0f,25f)
+        val main=Panel(0f,1.20f,.05f,0f,25f)
         solid(dark,main,5.05f,1.68f,.40f,.72f)
         border(steel,main,5.15f,1.72f,.44f,-.015f,4.81f,1.45f,.33f,-.11f)
         border(trim,main,4.81f,1.45f,.33f,-.11f,4.53f,1.28f,.26f,-.16f)
@@ -318,91 +343,94 @@ class ArkonBridge {
         structure=builder.end()
         instance=ModelInstance(structure)
     }
+    private fun argb(rgba:Int)=(rgba ushr 8) or (rgba shl 24)
     private fun rect(x:Int,y:Int,w:Int,h:Int,rgba:Int){
-        pixels.setColor(rgba);pixels.fillRectangle(x,y,w,h)
+        instrumentPaint.style=android.graphics.Paint.Style.FILL
+        instrumentPaint.color=argb(rgba)
+        instrumentCanvas.drawRect(x.toFloat(),y.toFloat(),(x+w).toFloat(),(y+h).toFloat(),instrumentPaint)
     }
-    private val glyphs=mapOf(
-        '0' to "01110/10001/10011/10101/11001/10001/01110",
-        '1' to "00100/01100/00100/00100/00100/00100/01110",
-        '2' to "01110/10001/00001/00010/00100/01000/11111",
-        '3' to "11110/00001/00001/01110/00001/00001/11110",
-        '4' to "00010/00110/01010/10010/11111/00010/00010",
-        '5' to "11111/10000/10000/11110/00001/00001/11110",
-        '6' to "01110/10000/10000/11110/10001/10001/01110",
-        '7' to "11111/00001/00010/00100/01000/01000/01000",
-        '8' to "01110/10001/10001/01110/10001/10001/01110",
-        '9' to "01110/10001/10001/01111/00001/00001/01110",
-        'К' to "10001/10010/10100/11000/10100/10010/10001",
-        'У' to "10001/10001/01010/00100/00100/01000/10000",
-        'Р' to "11110/10001/10001/11110/10000/10000/10000",
-        'С' to "01111/10000/10000/10000/10000/10000/01111",
-        'О' to "01110/10001/10001/10001/10001/10001/01110",
-        'Т' to "11111/00100/00100/00100/00100/00100/00100",
-        'Ь' to "10000/10000/10000/11110/10001/10001/11110",
-        'М' to "10001/11011/10101/10101/10001/10001/10001",
-        '/' to "00001/00010/00010/00100/01000/01000/10000",
-        '°' to "01100/10010/10010/01100/00000/00000/00000"
-    )
-    private fun text(value:String,cx:Int,y:Int,size:Int,tint:Int){
-        val x=cx-value.length*6*size/2
-        value.forEachIndexed{i,ch->glyphs[ch]?.split('/')?.forEachIndexed{r,row->
-            row.forEachIndexed{k,c->if(c=='1')rect(x+(i*6+k)*size,y+r*size,size,size,tint)}
-        }}
+    private fun text(value:String,cx:Int,y:Int,size:Int,tint:Int,bold:Boolean=false){
+        instrumentPaint.style=android.graphics.Paint.Style.FILL
+        instrumentPaint.color=argb(tint)
+        instrumentPaint.typeface=if(bold)numberFace else textFace
+        instrumentPaint.textAlign=android.graphics.Paint.Align.CENTER
+        instrumentPaint.textSize=size.toFloat()
+        instrumentCanvas.drawText(value,cx.toFloat(),y-instrumentPaint.ascent(),instrumentPaint)
     }
+    private fun line(x:Float,y:Float,u:Float,v:Float,tint:Int,width:Float=1.5f){
+        instrumentPaint.style=android.graphics.Paint.Style.STROKE;instrumentPaint.strokeWidth=width
+        instrumentPaint.color=argb(tint);instrumentCanvas.drawLine(x,y,u,v,instrumentPaint)
+    }
+    private fun circle(x:Float,y:Float,r:Float,tint:Int,filled:Boolean=false){
+        instrumentPaint.style=if(filled)android.graphics.Paint.Style.FILL else android.graphics.Paint.Style.STROKE
+        instrumentPaint.strokeWidth=1.5f;instrumentPaint.color=argb(tint);instrumentCanvas.drawCircle(x,y,r,instrumentPaint)
+    }
+    private fun frame(x:Int,y:Int,w:Int,h:Int){
+        instrumentPaint.color=argb(0x092638ff);instrumentPaint.style=android.graphics.Paint.Style.FILL
+        val r=android.graphics.RectF(x.toFloat(),y.toFloat(),(x+w).toFloat(),(y+h).toFloat())
+        instrumentCanvas.drawRoundRect(r,13f,13f,instrumentPaint)
+        instrumentPaint.color=argb(0x2786abff);instrumentPaint.style=android.graphics.Paint.Style.STROKE;instrumentPaint.strokeWidth=2f
+        instrumentCanvas.drawRoundRect(r,13f,13f,instrumentPaint)
+    }
+    private var lastDraw=0L
     fun update(t:Telemetry){
         if(last==t)return
-        last=t
-        pixels.setBlending(Pixmap.Blending.None)
-        rect(0,0,1024,256,0x04131fff)
+        // Limit large texture uploads independently of physics/render rate.
+        val now=System.nanoTime()
+        if(last!=null&&now-lastDraw<100_000_000L)return
+        last=t;lastDraw=now
+        instrumentCanvas.drawColor(argb(0x04131fff))
         val cyan=0x55dcffff;val gold=0xffc36aff.toInt()
-        // Integrated course tape: actual heading centered, wraps at 360.
-        rect(26,8,972,56,0x092537ff)
+        frame(26,8,972,56)
         val heading=course(t.heading);val base=heading/10*10
         for(i in -7..7){
-            val a=base+i*10
-            val x=512+((a-heading)*7.5f).toInt()
+            val a=base+i*10;val x=512+((a-heading)*7.5f).toInt()
             if(x !in 42..982)continue
             val major=a%30==0
             rect(x,if(major)42 else 49,2,if(major)18 else 11,cyan)
-            if(major)text(course(a).toString(),x,16,3,cyan)
+            if(major)text(course(a).toString(),x,10,20,cyan)
         }
         rect(32,62,960,2,0x52788aff)
-        pixels.setColor(gold);pixels.fillTriangle(512,47,503,60,521,60)
-        // Separate status cards: left heading, right speed.
-        for(x in listOf(36,756)){
-            rect(x,85,232,118,0x092638ff)
-            pixels.setColor(0x2786abff);pixels.drawRectangle(x,85,232,118)
-            rect(x+12,192,208,3,0x239bc0ff)
-        }
-        text("КУРС",152,98,3,0xb7e1efff.toInt())
-        text(heading.toString().padStart(3,'0')+"°",152,130,7,cyan)
-        text("СКОРОСТЬ",872,98,3,0xb7e1efff.toInt())
-        text(t.speed.toString(),858,130,7,cyan)
-        text("М/С",872,181,2,cyan)
-        // Single radar on the console, no duplicate on the window.
-        pixels.setColor(0x208eb5ff)
-        for(r in listOf(30,59,86))pixels.drawCircle(512,160,r)
-        pixels.drawLine(426,160,598,160);pixels.drawLine(512,74,512,246)
+        instrumentPaint.style=android.graphics.Paint.Style.FILL;instrumentPaint.color=argb(gold)
+        val marker=android.graphics.Path().apply{moveTo(512f,47f);lineTo(503f,60f);lineTo(521f,60f);close()}
+        instrumentCanvas.drawPath(marker,instrumentPaint)
+        frame(36,85,232,118);frame(756,85,232,118)
+        text("КУРС",152,91,22,0xb7e1efff.toInt())
+        text(heading.toString().padStart(3,'0')+"°",152,119,47,cyan,true)
+        text("СКОРОСТЬ",872,91,22,0xb7e1efff.toInt())
+        text(t.speed.toString()+" м/с",872,124,36,cyan,true)
+        for(r in listOf(30f,59f,86f))circle(512f,160f,r,0x208eb5ff)
+        line(426f,160f,598f,160f,0x208eb5ff);line(512f,74f,512f,246f,0x208eb5ff)
         for(j in 0..11){
             val a=j*PI.toFloat()/6f
-            pixels.drawLine(512+(sin(a)*80).toInt(),160+(cos(a)*80).toInt(),512+(sin(a)*86).toInt(),160+(cos(a)*86).toInt())
+            line(512+sin(a)*80,160+cos(a)*80,512+sin(a)*86,160+cos(a)*86,0x208eb5ff)
         }
         val a=heading*PI.toFloat()/180f
-        pixels.setColor(gold);pixels.drawLine(512,160,512+(sin(a)*73).toInt(),160-(cos(a)*73).toInt())
-        pixels.setColor(cyan);pixels.fillCircle(512,160,3)
-        if(t.battle&&t.enemy>0){pixels.setColor(0xff626bff.toInt());pixels.fillCircle(512,110,5)}
+        line(512f,160f,512+sin(a)*73,160-cos(a)*73,gold,2f)
+        circle(512f,160f,3f,cyan,true)
+        if(t.battle&&t.enemy>0)circle(512f,110f,5f,0xff626bff.toInt(),true)
         val values=listOf(normalized(t.hull,24800),normalized(t.armor,8400),normalized(t.shield,6200),normalized(t.energy,1250))
         val colors=intArrayOf(0x4de7aaff,0xffbb57ff.toInt(),0x45d9ffff,0xb78cffff.toInt())
         values.forEachIndexed{i,v->
             for(x in listOf(285,620)){
                 val y=109+i*23
-                rect(x,y,116,9,0x183b50ff)
-                rect(x,y,(116*v).toInt(),9,colors[i])
+                rect(x,y,116,9,0x183b50ff);rect(x,y,(116*v).toInt(),9,colors[i])
                 for(j in 1..5)rect(x+j*19,y,2,9,0x092537ff)
             }
         }
-        rect(40,234,356,3,0x20b9e6ff);rect(628,234,356,3,0x20b9e6ff)
+        text("ТАНГАЖ "+t.pitch+"°",216,216,19,cyan)
+        text("КРЕН "+t.roll+"°",808,216,19,cyan)
+        // Android system font rendered with antialiasing at 2x resolution.
+        // RGBA byte order is explicit, independent of platform endianness.
+        instrumentBitmap.getPixels(instrumentArgb,0,2048,0,0,2048,512)
+        for(i in instrumentArgb.indices){
+            val c=instrumentArgb[i]
+            instrumentRgba[i]=(c shl 8) or (c ushr 24)
+        }
+        val buf=pixels.pixels
+        buf.clear();buf.order(java.nio.ByteOrder.BIG_ENDIAN).asIntBuffer().put(instrumentRgba)
+        buf.position(0)
         display.draw(pixels,0,0)
     }
-    fun dispose(){structure.dispose();display.dispose();pixels.dispose();alloy.dispose();sideTextures.forEach{it.dispose()}}
+    fun dispose(){structure.dispose();display.dispose();pixels.dispose();instrumentBitmap.recycle();alloy.dispose();sideTextures.forEach{it.dispose()}}
 }
