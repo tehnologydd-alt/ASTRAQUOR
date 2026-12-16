@@ -27,6 +27,21 @@ class EliorFleetTest {
         }
         assertTrue(EliorFleet.ships.last().faces.size>EliorFleet.ships.first().faces.size*2)
     }
+    @Test fun silhouettesHaveDistinctProportionsAndSweptCrescents(){
+        val ships=EliorFleet.ships
+        val extents=ships.map{ship->
+            val v=ship.faces.flatMap{listOf(it.a,it.b,it.c)}
+            val width=v.maxOf{it.x}-v.minOf{it.x}
+            val length=v.maxOf{it.z}-v.minOf{it.z}
+            val height=v.maxOf{it.y}-v.minOf{it.y}
+            Triple(width/length,height/length,v.minOf{it.y})
+        }
+        assertTrue(extents[1].first>extents[0].first)
+        assertTrue(extents[5].second>extents[2].second)
+        assertTrue(ships.drop(2).all{ship->ship.faces.any{f->
+            f.surface==VektarFleet.Surface.ELIOR_DARK&&f.a.y<-.2f&&f.a.z<0f
+        }})
+    }
     @Test fun fourthRaceSelectedInTrial(){
         assertSame(EliorFleet.ships,RaceFleet.ships(3))
         val trial=FleetTrial();trial.start(3);trial.next();trial.restart()

@@ -37,15 +37,36 @@ object EliorFleet {
             fun mix(x:Float,y:Float)=x+(y-x)*smooth
             return Section(a.z+(b.z-a.z)*t,mix(a.x,b.x),mix(a.y,b.y),mix(a.w,b.w),mix(a.h,b.h))
         }
+        /** C1-continuous interpolation across stations. Monotone cubic
+         * tangents avoid the repeated bulges produced by ease-in/ease-out. */
+        fun profile(stations:List<Section>,steps:Int):List<Section>{
+            fun value(s:Section,k:Int)=when(k){0->s.x;1->s.y;2->s.w;else->s.h}
+            fun slope(i:Int,k:Int):Float{
+                if(i==0)return (value(stations[1],k)-value(stations[0],k))/(stations[1].z-stations[0].z)
+                if(i==stations.lastIndex)return (value(stations[i],k)-value(stations[i-1],k))/(stations[i].z-stations[i-1].z)
+                val a=(value(stations[i],k)-value(stations[i-1],k))/(stations[i].z-stations[i-1].z)
+                val b=(value(stations[i+1],k)-value(stations[i],k))/(stations[i+1].z-stations[i].z)
+                return if(a*b<=0f)0f else 2f*a*b/(a+b)
+            }
+            return buildList{
+                for(i in 0 until stations.lastIndex){
+                    val a=stations[i];val b=stations[i+1];val dz=b.z-a.z
+                    for(j in 0 until steps){
+                        val t=j.toFloat()/steps;val t2=t*t;val t3=t2*t
+                        fun sample(k:Int)=(2*t3-3*t2+1)*value(a,k)+(t3-2*t2+t)*dz*slope(i,k)+
+                            (-2*t3+3*t2)*value(b,k)+(t3-t2)*dz*slope(i+1,k)
+                        add(Section(a.z+dz*t,sample(0),sample(1),sample(2).coerceAtLeast(.001f),sample(3).coerceAtLeast(.001f)))
+                    }
+                }
+                add(stations.last())
+            }
+        }
         fun at(s:Section,a:Float)=v(s.x+cos(a)*s.w,s.y+sin(a)*s.h,s.z)
         /** Broad swept shell with a sharp rim and a convex upper surface.
          * Each station has distinct inner and outer edges, forming a blade
          * rather than a tube. The lower skin closes the entire volume. */
         fun shell(side:Int,stations:List<Section>,surface:Surface,curvature:Float,lit:Boolean=true){
-            val slices=buildList{
-                for(i in 0 until stations.lastIndex)for(j in 0..5)add(interpolate(stations[i],stations[i+1],j/6f))
-                add(stations.last())
-            }
+            val slices=profile(stations,6)
             val segments=48
             fun point(s:Section,j:Int):Vector3{
                 val a=2f*PI.toFloat()*j/segments
@@ -60,13 +81,13 @@ object EliorFleet {
                 for(j in 0 until segments){
                     val k=(j+1)%segments
                     val theta=2f*PI.toFloat()*(j+.5f)/segments
-                    val n=v(side*cos(theta)/max(.01f,a.w),sin(theta)/max(.01f,a.h),0f)
+                    val sy=sin(theta)/max(.01f,a.h*(if(j<24).95f else .46f))
+                    val n=v(side*(cos(theta)/max(.01f,a.w)-curvature*sy),sy,0f)
                     val mat=when{
-                        lit&&i in 4 until slices.lastIndex-4&&(j==1||j==22)->Surface.ELIOR_LIGHT
+                        lit&&i in 3 until slices.lastIndex-3&&(j==2||j==21)->Surface.ELIOR_LIGHT
                         j==0||j==23||j==24||j==47->Surface.ELIOR_TRIM
-                        j in 5..8||j in 15..18->Surface.ELIOR_PLATE
+                        j in 4..9||j in 14..19->Surface.ELIOR_PLATE
                         j>=24->Surface.ELIOR_DARK
-                        i%12==0&&i>0->Surface.ELIOR_DARK
                         else->surface
                     }
                     quad(point(a,j),point(a,k),point(b,k),point(b,j),mat,n)
@@ -79,9 +100,10 @@ object EliorFleet {
          * shoulder. Solid backing and recessed concentric luminous rings. */
         fun fieldNode(side:Int,x:Float,y:Float,z:Float,r:Float){
             val sign=side.toFloat()
-            val rings=listOf(Triple(-.46f,.82f,Surface.ELIOR_DARK),
-                Triple(0f,1.19f,Surface.ELIOR_DARK),
-                Triple(.13f,1.06f,Surface.ELIOR_PLATE),
+            val rings=listOf(Triple(-.92f,.78f,Surface.ELIOR_DARK),
+                Triple(-.40f,1.13f,Surface.ELIOR_DARK),
+                Triple(0f,1.19f,Surface.ELIOR_PLATE),
+                Triple(.13f,1.06f,Surface.ELIOR_TRIM),
                 Triple(.20f,.91f,Surface.ELIOR_LIGHT),
                 Triple(.20f,.80f,Surface.ELIOR_DARK),
                 Triple(.12f,.67f,Surface.ELIOR_TRIM),
@@ -97,15 +119,12 @@ object EliorFleet {
                 quad(pt(k,j),pt(k,(j+1)%64),pt(k+1,(j+1)%64),pt(k+1,j),rings[k].third,n)
             for(j in 0 until 64){
                 tri(v(sign*(x+.055f*r),y,z),pt(rings.lastIndex,j),pt(rings.lastIndex,(j+1)%64),Surface.ELIOR_GLASS,n)
-                tri(v(sign*(x-.46f*r),y,z),pt(0,(j+1)%64),pt(0,j),Surface.ELIOR_DARK,v(-sign,0f,0f))
+                tri(v(sign*(x-.92f*r),y,z),pt(0,(j+1)%64),pt(0,j),Surface.ELIOR_DARK,v(-sign,0f,0f))
             }
         }
         /** Closed elliptical loft with integrated narrow emissive rails. */
         fun loft(stations:List<Section>,surface:Surface,segments:Int=40,rails:Boolean=false){
-            val slices=buildList{
-                for(i in 0 until stations.lastIndex)for(j in 0..3)add(interpolate(stations[i],stations[i+1],j/4f))
-                add(stations.last())
-            }
+            val slices=profile(stations,5)
             val tau=2f*PI.toFloat()
             for(i in 0 until slices.lastIndex){
                 val a=slices[i];val b=slices[i+1]
@@ -145,99 +164,97 @@ object EliorFleet {
             nozzles.add(Nozzle(x,y,rear-.008f,r*.66f))
         }
         fun badge(body:List<Section>,z:Float,size:Float){
+            val skin=profile(body,5)
             fun point(q:VektarInsignia.Point):Vector3{
                 val zz=z-q.y*size
-                val i=(0 until body.lastIndex).firstOrNull{zz<=body[it+1].z}?:body.lastIndex-1
-                val a=body[i];val b=body[i+1]
-                val s=interpolate(a,b,((zz-a.z)/(b.z-a.z)).coerceIn(0f,1f))
+                val i=(0 until skin.lastIndex).firstOrNull{zz<=skin[it+1].z}?:skin.lastIndex-1
+                val a=skin[i];val b=skin[i+1]
+                val t=((zz-a.z)/(b.z-a.z)).coerceIn(0f,1f)
+                val s=Section(zz,a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.w+(b.w-a.w)*t,a.h+(b.h-a.h)*t)
                 val xx=q.x*size
                 return v(xx,s.y+s.h*sqrt((1f-((xx-s.x)/s.w).pow(2)).coerceAtLeast(0f))+.014f,zz)
             }
             for(t in EliorInsignia.triangles)tri(point(t.a),point(t.b),point(t.c),Surface.MARK,v(0f,1f,0f))
         }
     }
+    /** Station coordinates normalized to the approved six distinct silhouettes.
+     * Each row is z, lateral center, vertical center, half-width, half-height.
+     * Longitudinal sections run aft to bow. */
     private fun build(i:Int,s:Spec):Ship{
         val m=Mesh();val l=s.length;val w=s.width;val h=s.height
-        // Individual planforms: the light scout is a compact teardrop,
-        // fighter is a broad crescent, guardian a deep armored oval; larger
-        // ships have progressively longer prows and wider rear shoulders.
-        val bodyWidth=floatArrayOf(.30f,.25f,.32f,.33f,.35f,.36f)[i]
-        val bodyHeight=floatArrayOf(.44f,.39f,.53f,.58f,.63f,.68f)[i]
-        val body=listOf(
-            Section(-l*.45f,0f,0f,w*.15f,h*.24f),
-            Section(-l*.32f,0f,h*.01f,w*bodyWidth*.92f,h*bodyHeight*.82f),
-            Section(-l*.12f,0f,h*.025f,w*bodyWidth,h*bodyHeight),
-            Section(l*.08f,0f,h*.03f,w*bodyWidth*.94f,h*bodyHeight*.84f),
-            Section(l*.26f,0f,-h*.015f,w*bodyWidth*.68f,h*bodyHeight*.49f),
-            Section(l*.43f,0f,-h*.065f,w*.09f,h*.13f),
-            Section(l*.53f,0f,-h*.08f,w*.004f,h*.007f))
+        fun sections(vararg rows:FloatArray)=rows.map{r->Section(r[0]*l,r[1]*w,r[2]*h,r[3]*w,r[4]*h)}
+        fun r(z:Float,x:Float,y:Float,ww:Float,hh:Float)=floatArrayOf(z,x,y,ww,hh)
+        val body=when(i){
+            0->sections(r(-.46f,0f,0f,.10f,.17f),r(-.32f,0f,.02f,.26f,.39f),r(-.08f,0f,.03f,.30f,.48f),r(.17f,0f,.015f,.24f,.32f),r(.36f,0f,-.04f,.11f,.14f),r(.53f,0f,-.075f,.003f,.006f))
+            1->sections(r(-.42f,0f,0f,.09f,.16f),r(-.28f,0f,.01f,.21f,.31f),r(-.03f,0f,.02f,.25f,.42f),r(.20f,0f,0f,.20f,.28f),r(.39f,0f,-.04f,.08f,.12f),r(.54f,0f,-.07f,.003f,.006f))
+            2->sections(r(-.47f,0f,0f,.15f,.20f),r(-.30f,0f,.02f,.29f,.49f),r(-.08f,0f,.015f,.33f,.56f),r(.15f,0f,-.015f,.28f,.40f),r(.37f,0f,-.07f,.13f,.17f),r(.54f,0f,-.10f,.004f,.007f))
+            3->sections(r(-.46f,0f,0f,.14f,.22f),r(-.30f,0f,.02f,.33f,.54f),r(-.06f,0f,.01f,.35f,.61f),r(.18f,0f,-.025f,.26f,.40f),r(.38f,0f,-.08f,.11f,.16f),r(.56f,0f,-.11f,.003f,.007f))
+            4->sections(r(-.47f,0f,0f,.16f,.24f),r(-.30f,0f,.01f,.36f,.63f),r(-.05f,0f,0f,.39f,.68f),r(.17f,0f,-.03f,.30f,.44f),r(.38f,0f,-.095f,.13f,.17f),r(.56f,0f,-.13f,.004f,.008f))
+            else->sections(r(-.47f,0f,0f,.17f,.28f),r(-.30f,0f,.02f,.37f,.72f),r(-.07f,0f,.02f,.40f,.76f),r(.17f,0f,-.04f,.32f,.48f),r(.39f,0f,-.10f,.14f,.19f),r(.57f,0f,-.14f,.004f,.008f))
+        }
         m.loft(body,Surface.ELIOR_HULL,64,true)
         for(side in listOf(-1,1)){
-            val reach=floatArrayOf(.35f,.46f,.39f,.44f,.48f,.50f)[i]
-            val wing=listOf(
-                Section(-l*.48f,w*(reach+.05f),h*.12f,w*.006f,h*.01f),
-                Section(-l*.36f,w*reach,h*.09f,w*.10f,h*.17f),
-                Section(-l*.18f,w*(reach-.035f),h*.04f,w*.18f,h*.25f),
-                Section(l*.035f,w*(reach-.09f),h*.05f,w*.18f,h*.23f),
-                Section(l*.23f,w*(reach-.16f),h*.02f,w*.11f,h*.14f),
-                Section(l*.42f,w*.09f,-h*.04f,w*.005f,h*.009f))
-            m.shell(side,wing,Surface.ELIOR_HULL,.24f)
-            // Bright swept shoulder armor follows the curve of the main
-            // shell, with an open shadow channel below its free trailing tip.
-            if(i>=1){
-                val tip=if(i==1)-.44f else -.49f
-                m.shell(side,listOf(
-                    Section(l*tip,w*(reach+.035f),h*.34f,w*.004f,h*.009f),
-                    Section(-l*.31f,w*(reach-.025f),h*.37f,w*.07f,h*.12f),
-                    Section(-l*.10f,w*(reach-.10f),h*.32f,w*.115f,h*.17f),
-                    Section(l*.10f,w*(reach-.17f),h*.25f,w*.10f,h*.12f),
-                    Section(l*.32f,w*.12f,h*.06f,w*.004f,h*.009f)),Surface.ELIOR_PLATE,.38f)
+            // The large silver upper shell follows a different outline for each
+            // class. The inner rim overlaps the central hull, not a floating pod.
+            val upper=when(i){
+                0->sections(r(-.44f,.30f,.12f,.008f,.009f),r(-.28f,.28f,.17f,.11f,.12f),r(-.04f,.23f,.26f,.15f,.13f),r(.22f,.15f,.15f,.11f,.09f),r(.46f,.018f,-.035f,.006f,.009f))
+                1->sections(r(-.43f,.56f,-.12f,.005f,.009f),r(-.29f,.44f,.04f,.14f,.15f),r(-.06f,.30f,.19f,.20f,.18f),r(.19f,.18f,.15f,.15f,.11f),r(.47f,.022f,-.025f,.005f,.008f))
+                2->sections(r(-.48f,.45f,.17f,.006f,.009f),r(-.32f,.34f,.30f,.13f,.18f),r(-.11f,.27f,.39f,.19f,.19f),r(.12f,.20f,.30f,.15f,.13f),r(.35f,.10f,.08f,.09f,.07f),r(.51f,.014f,-.065f,.005f,.008f))
+                3->sections(r(-.48f,.53f,.26f,.005f,.01f),r(-.33f,.42f,.36f,.14f,.17f),r(-.10f,.32f,.44f,.20f,.20f),r(.14f,.22f,.30f,.18f,.15f),r(.38f,.095f,.035f,.10f,.075f),r(.54f,.014f,-.09f,.005f,.008f))
+                4->sections(r(-.50f,.60f,.30f,.005f,.01f),r(-.32f,.45f,.43f,.18f,.21f),r(-.09f,.34f,.52f,.22f,.22f),r(.16f,.24f,.35f,.20f,.17f),r(.39f,.10f,.025f,.10f,.08f),r(.55f,.014f,-.11f,.005f,.008f))
+                else->sections(r(-.50f,.62f,.35f,.005f,.01f),r(-.34f,.48f,.48f,.19f,.23f),r(-.09f,.35f,.59f,.23f,.25f),r(.17f,.25f,.38f,.20f,.17f),r(.39f,.11f,.04f,.11f,.09f),r(.56f,.014f,-.12f,.005f,.008f))
             }
-            // Long crescent armor beneath the side ring, with a distinct
-            // downward curved rear tip on the three capital ships.
-            if(i>=2){
-                m.shell(side,listOf(
-                    Section(-l*.46f,w*(reach+.02f),-h*.37f,w*.006f,h*.01f),
-                    Section(-l*.26f,w*(reach-.035f),-h*.25f,w*.095f,h*.13f),
-                    Section(-l*.04f,w*(reach-.095f),-h*.23f,w*.115f,h*.14f),
-                    Section(l*.19f,w*(reach-.18f),-h*.13f,w*.075f,h*.08f),
-                    Section(l*.36f,w*.10f,-h*.06f,w*.005f,h*.008f)),Surface.ELIOR_DARK,-.20f)
-                val nodeR=min(w*.13f,h*(if(i>=3).46f else .38f))
-                val nodeZ=if(i>=3)-l*.21f else -l*.16f
-                m.fieldNode(side,w*(reach+.153f),h*.045f,nodeZ,nodeR)
+            m.shell(side,upper,Surface.ELIOR_PLATE,.23f)
+            // A separate dark lower hull with the swept-down crescent tip.
+            // On light classes it is a short tail fin; on capital ships it
+            // wraps underneath the lateral ring and extends beyond the stern.
+            val lower=when(i){
+                0->sections(r(-.43f,.30f,-.10f,.005f,.009f),r(-.25f,.26f,-.13f,.09f,.10f),r(.04f,.22f,-.12f,.10f,.09f),r(.36f,.07f,-.07f,.005f,.008f))
+                1->sections(r(-.49f,.49f,-.32f,.004f,.008f),r(-.27f,.39f,-.19f,.11f,.10f),r(.01f,.28f,-.13f,.13f,.11f),r(.32f,.08f,-.06f,.005f,.008f))
+                2->sections(r(-.48f,.46f,-.60f,.005f,.008f),r(-.29f,.38f,-.37f,.13f,.14f),r(-.07f,.30f,-.24f,.14f,.15f),r(.20f,.17f,-.16f,.10f,.08f),r(.43f,.05f,-.09f,.004f,.008f))
+                3->sections(r(-.51f,.57f,-.58f,.005f,.008f),r(-.34f,.48f,-.48f,.12f,.13f),r(-.13f,.35f,-.32f,.17f,.18f),r(.11f,.24f,-.20f,.14f,.13f),r(.38f,.07f,-.12f,.005f,.008f))
+                4->sections(r(-.54f,.63f,-.66f,.005f,.008f),r(-.34f,.52f,-.48f,.15f,.16f),r(-.09f,.38f,-.34f,.18f,.19f),r(.15f,.24f,-.21f,.14f,.12f),r(.44f,.05f,-.13f,.005f,.008f))
+                else->sections(r(-.55f,.67f,-.78f,.005f,.008f),r(-.36f,.53f,-.55f,.16f,.17f),r(-.12f,.39f,-.38f,.19f,.21f),r(.15f,.25f,-.24f,.15f,.14f),r(.46f,.05f,-.14f,.005f,.008f))
             }
-            // Rear thrust outlets tucked under the swept shoulder. Two
-            // engines remain, with a broader integrated housing.
-            val r=min(w*.12f,h*.36f)
-            m.drive(side*w*(reach-.08f),-h*.04f,-l*.455f,r)
+            m.shell(side,lower,Surface.ELIOR_DARK,-.34f)
+            // Substantial supporting shoulder: blends the two shell layers
+            // into the core and encloses the ring housing on larger classes.
+            val x=floatArrayOf(.23f,.27f,.30f,.35f,.39f,.42f)[i]
+            m.shell(side,sections(r(-.46f,x,.0f,.035f,.075f),r(-.31f,x,.01f,.15f,.32f),
+                r(-.13f,x-.035f,0f,.18f,.34f),r(.13f,x-.11f,-.025f,.15f,.23f),
+                r(.41f,.045f,-.075f,.012f,.02f)),Surface.ELIOR_HULL,.03f,false)
+            if(i!=1){
+                val nr=min(w*(if(i==0).105f else .155f),h*floatArrayOf(.31f,.32f,.43f,.52f,.55f,.59f)[i])
+                m.fieldNode(side,w*(x+if(i==0).10f else .155f),-h*.035f,-l*.235f,nr)
+            }
+            // All propulsion is buried in the aft shoulder. Only the rear
+            // rim and outlet emerge, never an external cylindrical pod.
+            val er=min(w*.115f,h*.35f)
+            m.drive(side*w*x,-h*.055f,-l*.455f,er)
             if(i>=4){
-                // Capital ship dorsal arch: high curved shell with no
-                // rectangular command tower and open negative space below.
-                m.shell(side,listOf(
-                    Section(-l*.43f,w*.29f,h*.47f,w*.008f,h*.01f),
-                    Section(-l*.25f,w*.25f,h*.85f,w*.062f,h*.13f),
-                    Section(-l*.04f,w*.21f,h*.93f,w*.088f,h*.14f),
-                    Section(l*.18f,w*.15f,h*.62f,w*.068f,h*.11f),
-                    Section(l*.33f,w*.10f,h*.16f,w*.006f,h*.01f)),Surface.ELIOR_PLATE,.32f)
+                // The large open dorsal arch is a curved structural member,
+                // not a third wing laid flat on the deck. Both ends merge
+                // into the armor; the midspan deliberately leaves an opening.
+                val rise=if(i==5)1.10f else .86f
+                m.shell(side,sections(
+                    r(-.42f,.37f,.34f,.035f,.075f),
+                    r(-.30f,.30f,rise*.77f,.060f,.11f),
+                    r(-.11f,.23f,rise,.085f,.13f),
+                    r(.075f,.17f,rise*.87f,.075f,.10f),
+                    r(.27f,.10f,.27f,.038f,.055f),
+                    r(.34f,.065f,.13f,.009f,.014f)),Surface.ELIOR_PLATE,.28f)
             }
         }
-        val c=floatArrayOf(.055f,.10f,.015f,-.07f,-.12f,-.17f)[i]
-        val roof=h*bodyHeight
-        m.loft(listOf(
-            Section(l*(c-.17f),0f,roof*.77f,w*.025f,h*.017f),
-            Section(l*(c-.08f),0f,roof*.95f,w*.12f,h*.16f),
-            Section(l*(c+.035f),0f,roof*.95f,w*.135f,h*.19f),
-            Section(l*(c+.16f),0f,roof*.57f,w*.012f,h*.019f)),Surface.ELIOR_GLASS,48)
-        if(i>=3){
-            for(side in listOf(-1,1)){
-                m.shell(side,listOf(
-                    Section(-l*.30f,w*.13f,h*.48f,w*.006f,h*.013f),
-                    Section(-l*.14f,w*.15f,h*.66f,w*.058f,h*.11f),
-                    Section(l*.08f,w*.13f,h*.51f,w*.048f,h*.075f),
-                    Section(l*.28f,w*.08f,h*.24f,w*.004f,h*.009f)),Surface.ELIOR_PLATE,.18f)
-            }
-        }
-        m.badge(body,l*.335f,min(w*.23f,l*.12f))
+        // Forward sloping dark command glazing, surrounded by the converging
+        // silver nose armor. Not a separate upright command bridge.
+        val c=floatArrayOf(.14f,.16f,.10f,.055f,.025f,-.045f)[i]
+        val roof=h*floatArrayOf(.43f,.37f,.48f,.53f,.60f,.68f)[i]
+        m.loft(listOf(Section(l*(c-.16f),0f,roof*.74f,w*.020f,h*.014f),
+            Section(l*(c-.07f),0f,roof*.99f,w*.106f,h*.14f),
+            Section(l*(c+.045f),0f,roof*.87f,w*.115f,h*.13f),
+            Section(l*(c+.17f),0f,roof*.44f,w*.008f,h*.01f)),Surface.ELIOR_GLASS,48)
+        // White faction badge on the exposed centerline nose.
+        m.badge(body,l*.39f,min(w*.19f,l*.10f))
         val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
         return Ship(s.name,s.meters,m.faces.toList(),radius,m.nozzles.toList())
     }
