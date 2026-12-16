@@ -1,0 +1,93 @@
+package com.astraquor.game.model
+
+import com.astraquor.game.model.CargoItem.*
+
+data class ProductionRecipe(val output:Int,val inputs:Map<CargoItem,Int>)
+data class ProductionPlan(val raw:Map<CargoItem,Int>,val craft:Map<CargoItem,Int>,val withdraw:Map<CargoItem,Int>){
+    val miningPriorities get()=raw.entries.sortedWith(compareByDescending<Map.Entry<CargoItem,Int>>{it.value}.thenBy{it.key.ordinal})
+    // Conservative space budget: allows all planned receipts and intermediate output simultaneously.
+    fun additionalVolume(group:CargoGroup):Long=listOf(raw,craft,withdraw).sumOf{map->map.entries.filter{it.key.group==group}.sumOf{it.key.litres.toLong()*it.value}}
+    val additionalMass get()=listOf(raw,craft,withdraw).sumOf{map->map.entries.sumOf{it.key.kg.toLong()*it.value}}
+    fun fitsAllStages(hold:CargoHold):Boolean{
+        val unit=CargoHold.VOLUME_LIMIT/100
+        val roundedShares=CargoGroup.values().sumOf{(hold.groupVolume(it)+additionalVolume(it)+unit-1)/unit}
+        return roundedShares<=100&&hold.massKg+additionalMass<=CargoHold.MASS_LIMIT
+    }
+}
+/** Offline bill-of-materials expansion. It never creates inventory or consumes actual stock. */
+object ProductionPlanner{
+    const val MAX_TARGET=1000
+    private fun recipe(output:Int,vararg inputs:Pair<CargoItem,Int>)=ProductionRecipe(output,mapOf(*inputs))
+    private val recipes=run{
+        linkedMapOf(
+            STEEL to recipe(1,IRON_ORE to 2),
+            NICKEL_ALLOY to recipe(1,NICKEL_ORE to 2),
+            COBALT_ALLOY to recipe(1,COBALT_ORE to 2),
+            COPPER to recipe(1,COPPER_ORE to 2),
+            SILICON to recipe(1,SILICON_ORE to 2),
+            ASTRAQUOR_CRYSTAL to recipe(1,ASTRAQUOR_ORE to 2),
+            CHIP to recipe(100,COPPER to 1,SILICON to 1),
+            ARMOR_PANEL to recipe(2,STEEL to 2,NICKEL_ALLOY to 1),
+            FRAME to recipe(1,STEEL to 2,NICKEL_ALLOY to 1),
+            MOTOR to recipe(2,NICKEL_ALLOY to 1,COPPER to 1),
+            DRILL to recipe(1,STEEL to 2,NICKEL_ALLOY to 1),
+            CONTROL to recipe(10,CHIP to 40,COPPER to 1),
+            CELL to recipe(4,COBALT_ALLOY to 1,ASTRAQUOR_CRYSTAL to 1),
+            CONTAINER to recipe(2,STEEL to 1),
+            MINING_DRONE to recipe(1,FRAME to 1,MOTOR to 2,DRILL to 1,CONTROL to 1,CELL to 1,CONTAINER to 1),
+            REPAIR_DRONE to recipe(1,FRAME to 1,MOTOR to 1,CONTROL to 1,CELL to 1,ARMOR_PANEL to 1),
+            PROBE to recipe(1,MOTOR to 1,CONTROL to 1,CELL to 1)
+        )
+    }
+    val targets=listOf(CargoItem.ARMOR_PANEL,CargoItem.CHIP,CargoItem.MINING_DRONE,CargoItem.REPAIR_DRONE,CargoItem.PROBE,
+        CargoItem.FRAME,CargoItem.MOTOR,CargoItem.DRILL,CargoItem.CONTROL,CargoItem.CELL,CargoItem.CONTAINER,
+        CargoItem.STEEL,CargoItem.NICKEL_ALLOY,CargoItem.COBALT_ALLOY,CargoItem.COPPER,CargoItem.SILICON,CargoItem.ASTRAQUOR_CRYSTAL)
+    fun calculate(goals:IntArray,onboard:IntArray,warehouse:IntArray):ProductionPlan{
+        val stock=onboard.copyOf();val depot=warehouse.copyOf()
+        val raw=linkedMapOf<CargoItem,Int>();val craft=linkedMapOf<CargoItem,Int>();val withdraw=linkedMapOf<CargoItem,Int>()
+        fun take(item:CargoItem,quantity:Int):Int{
+            val i=item.ordinal
+            val local=minOf(quantity,stock[i].coerceAtLeast(0));stock[i]-=local
+            val fromDepot=minOf(quantity-local,depot[i].coerceAtLeast(0));depot[i]-=fromDepot
+            if(fromDepot>0)withdraw[item]=(withdraw[item]?:0)+fromDepot
+            return quantity-local-fromDepot
+        }
+        fun need(item:CargoItem,quantity:Int){
+            val missing=take(item,quantity)
+            if(missing<=0)return
+            val recipe=recipes[item]
+            if(recipe==null){raw[item]=(raw[item]?:0)+missing;return}
+            val batches=(missing+recipe.output-1)/recipe.output
+            recipe.inputs.forEach{(ingredient,count)->need(ingredient,count*batches)}
+            val made=batches*recipe.output
+            craft[item]=(craft[item]?:0)+made
+            stock[item.ordinal]+=made-missing
+        }
+        // Reserve all requested finished stock first, even when an item is also another recipe's input.
+        val deficits=targets.map{item->item to take(item,goals.getOrElse(item.ordinal){0}.coerceIn(0,MAX_TARGET))}
+        deficits.forEach{(item,missing)->if(missing>0)need(item,missing)}
+        // Recipe order is topological, including shared ingredients used by several targets.
+        val orderedCraft=recipes.keys.filter{craft.containsKey(it)}.associateWith{craft.getValue(it)}
+        return ProductionPlan(raw.toMap(),orderedCraft,withdraw.toMap())
+    }
+    fun allocate(hold:CargoHold,plan:ProductionPlan):Boolean{
+        val unit=CargoHold.VOLUME_LIMIT/100
+        val groups=CargoGroup.values()
+        val used=IntArray(groups.size){((hold.groupVolume(groups[it])+unit-1)/unit).coerceAtMost(101).toInt()}
+        if(used.sum()>100)return false
+        val required=IntArray(groups.size){((hold.groupVolume(groups[it])+plan.additionalVolume(groups[it])+unit-1)/unit).coerceAtMost(101).toInt()}
+        val result=used.copyOf()
+        var left=100-result.sum()
+        // First reserve space for existing cargo and actual production needs.
+        fun distribute(target:IntArray){
+            while(left>0){
+                val i=result.indices.maxByOrNull{target[it]-result[it]}?:break
+                if(result[i]>=target[i])break
+                result[i]++;left--
+            }
+        }
+        distribute(required)
+        distribute(CargoHold.DEFAULT_SHARES)
+        return hold.configure(result)
+    }
+}

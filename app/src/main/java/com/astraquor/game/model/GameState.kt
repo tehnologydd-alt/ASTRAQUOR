@@ -238,7 +238,7 @@ class GameState {
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
         mined=0;scanned=false;kills=0
-        fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
+        fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
         restoreReactor(fresh.reactor);reactorStock.fill(0);energyPriority=EnergyPriority.BALANCED
         restoreEngine(fresh.engine);engineStock.fill(0)
@@ -252,23 +252,37 @@ class GameState {
     val cargoHold=CargoHold()
     val cargo=cargoHold.quantities
     val warehouse=IntArray(CargoItem.values().size)
+    val productionGoals=IntArray(CargoItem.values().size)
+    var automaticCargo=true
+    fun productionPlan()=ProductionPlanner.calculate(productionGoals,cargo,warehouse)
+    fun refreshProductionPlan():ProductionPlan{
+        val plan=productionPlan()
+        if(automaticCargo)ProductionPlanner.allocate(cargoHold,plan)
+        return plan
+    }
+    fun setProductionGoal(item:CargoItem,count:Int):Boolean{
+        if(item !in ProductionPlanner.targets||count !in 0..ProductionPlanner.MAX_TARGET)return false
+        productionGoals[item.ordinal]=count
+        refreshProductionPlan()
+        return true
+    }
     fun canBuyCargo(item:CargoItem,count:Int=item.tradeBatch):Boolean{
         return !battle&&item.tradeable&&count>0&&item.price.toLong()*count<=credits&&cargoHold.canAdd(item,count)
     }
     fun buyCargo(item:CargoItem,count:Int=item.tradeBatch):Boolean{
         if(!canBuyCargo(item,count))return false
         if(!cargoHold.add(item,count))return false
-        credits-=(item.price.toLong()*count).toInt();log("Торговля: куплено "+item.label+" × "+count);return true
+        credits-=(item.price.toLong()*count).toInt();refreshProductionPlan();log("Торговля: куплено "+item.label+" × "+count);return true
     }
     fun sellCargo(item:CargoItem,count:Int=item.tradeBatch):Boolean{
         val value=item.price.toLong()*count
         if(battle||!item.tradeable||count<=0||credits.toLong()+value>Int.MAX_VALUE||!cargoHold.remove(item,count))return false
-        credits+=value.toInt();log("Торговля: продано "+item.label+" × "+count);return true
+        credits+=value.toInt();refreshProductionPlan();log("Торговля: продано "+item.label+" × "+count);return true
     }
     fun receiveMinedCargo(item:CargoItem,count:Int):Boolean{
         if(item.group.ordinal>=6||!cargoHold.add(item,count))return false
         mined=(mined.toLong()+count).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        return true
+        refreshProductionPlan();return true
     }
     val stock = IntArray(Catalog.modules.size)
     val installed = BooleanArray(Catalog.modules.size)
@@ -315,7 +329,7 @@ class GameState {
             if(warehouse[i]<batch||!cargoHold.add(item,batch))return false
             warehouse[i]-=batch
         }
-        log("Торговля: перемещение "+item.label);return true
+        refreshProductionPlan();log("Торговля: перемещение "+item.label);return true
     }
     fun throttle(delta: Int) { speed = (speed + delta).coerceIn(0,flightProfile.forward.toInt()) }
     fun mine() { log("Добыча: требуется добывающий дрон") }

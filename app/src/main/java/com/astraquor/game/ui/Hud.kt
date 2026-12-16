@@ -124,7 +124,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val menu=hudButton("☰",""){}.apply{contentDescription="Выпадающее меню"}
         menu.setOnClickListener{
             PopupMenu(t.c,menu).apply{
-                val names=listOf("Главное меню","Ангар","Модули","Фракции","Магазин","Задания","Инвентарь","Грузовой трюм","Карта","Сканер","Добыча","Настройки")
+                val names=listOf("Главное меню","Ангар","Модули","Фракции","Магазин","Задания","Инвентарь","Грузовой трюм","Бортовой ИИ","Карта","Сканер","Добыча","Настройки")
                 names.forEach{this.menu.add(it)}
                 if(!s.battle)this.menu.add("Учебная атака")
                 setOnMenuItemClickListener{item->

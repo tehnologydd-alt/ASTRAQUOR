@@ -31,7 +31,9 @@ enum class CargoItem(val label:String,val group:CargoGroup,val kg:Int,val litres
     REPAIR_DRONE("Ремонтный дрон (в упаковке)",CargoGroup.PRODUCTS,3500,9000,0,"Будущая сборка по чертежу","шт.",false),
     PROBE("Разведывательный зонд",CargoGroup.PRODUCTS,800,2000,0,"Будущая сборка по чертежу","шт.",false),
     LIGHT_FIGHTER("Лёгкий истребитель",CargoGroup.PRODUCTS,16000,50000,0,"Будущий авиационный комплекс","шт.",false),
-    HEAVY_FIGHTER("Тяжёлый истребитель",CargoGroup.PRODUCTS,28000,85000,0,"Будущий авиационный комплекс","шт.",false);
+    HEAVY_FIGHTER("Тяжёлый истребитель",CargoGroup.PRODUCTS,28000,85000,0,"Будущий авиационный комплекс","шт.",false),
+    ARMOR_PANEL("Бронепластина",CargoGroup.COMPONENTS,1000,450,260,"Конструкционная пластина · производство и ремонт","шт."),
+    CHIP("Микросхема",CargoGroup.COMPONENTS,10,12,45,"Управляющая электроника","шт.");
     val tradeBatch get()=if(unit=="т")10 else 1
 }
 class CargoHold{

@@ -818,12 +818,78 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 t.addButton(links,"Склад"){open("Склад")}
                 body.addView(links)
             }
+            "Бортовой ИИ"->{
+                section(body,"БОРТОВОЙ ИИ · ПРОИЗВОДСТВО","Укажите желаемый запас изделий, а не количество сырья")
+                val plan=s.refreshProductionPlan()
+                val mode=detailPanel()
+                mode.addView(t.text(if(s.automaticCargo)"● Трюм: автоматическое распределение" else "○ Трюм: ручное распределение",14f,t.cyan,true))
+                t.addButton(mode,"Настройки трюма"){open("Грузовой трюм")}
+                var selected=ProductionPlanner.targets.first()
+                val input=EditText(t.c).apply{
+                    inputType=android.text.InputType.TYPE_CLASS_NUMBER;setSingleLine(true);setText("10");setTextColor(t.white)
+                    contentDescription="Желаемый запас изделий"
+                }
+                val choose=t.button(selected.label){}
+                choose.setOnClickListener{
+                    android.app.AlertDialog.Builder(t.c).setTitle("Выберите изделие")
+                        .setItems(ProductionPlanner.targets.map{it.label}.toTypedArray()){_,index->
+                            selected=ProductionPlanner.targets[index];choose.text=selected.label
+                            input.setText(s.productionGoals[selected.ordinal].takeIf{it>0}?.toString()?:"10")
+                        }.show()
+                }
+                mode.addView(choose,LinearLayout.LayoutParams(-1,t.dp(44)))
+                val edit=t.row()
+                edit.addView(input,LinearLayout.LayoutParams(0,t.dp(44),1f))
+                edit.addView(t.goldButton("Задать цель"){val n=input.text.toString().toIntOrNull();if(n!=null&&s.setProductionGoal(selected,n))update(page)else notice("Введите количество от 0 до "+ProductionPlanner.MAX_TARGET)},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                mode.addView(edit);body.addView(mode)
+                section(body,"ЦЕЛЕВОЙ ЗАПАС","Можно задать несколько изделий одновременно")
+                ProductionPlanner.targets.filter{s.productionGoals[it.ordinal]>0}.forEach{item->
+                    line(body,item.label,"На борту "+s.cargo[item.ordinal]+" / "+s.productionGoals[item.ordinal]+" "+item.unit,listOf("Убрать цель" to {s.setProductionGoal(item,0);update(page)}))
+                }
+                section(body,"ЗАДАНИЯ ИИ","Приоритеты рассчитываются по дефициту с учётом склада")
+                if(plan.raw.isEmpty()&&plan.craft.isEmpty()&&plan.withdraw.isEmpty())body.addView(t.text(if(s.productionGoals.any{it>0})"Целевые запасы уже обеспечены" else "Задайте хотя бы одну цель",13f,t.muted))
+                if(plan.withdraw.isNotEmpty()){
+                    body.addView(t.text("ЗАБРАТЬ СО СКЛАДА",13f,t.gold,true))
+                    plan.withdraw.forEach{(item,n)->line(body,item.label,n.toString()+" "+item.unit+" · доступно на складе")}
+                }
+                if(plan.raw.isNotEmpty()){
+                    body.addView(t.text("ПРИОРИТЕТ ДОБЫЧИ",13f,t.cyan,true))
+                    plan.miningPriorities.forEachIndexed{i,(item,n)->
+                        val free=s.cargoHold.freeUnits(item)
+                        line(body,(i+1).toString()+". "+item.label,"Не хватает "+n+" "+item.unit+" · принять сейчас "+minOf(n,free)+" "+item.unit)
+                    }
+                }
+                if(plan.craft.isNotEmpty()){
+                    body.addView(t.text("ПЛАН ПЕРЕРАБОТКИ И СБОРКИ",13f,t.cyan,true))
+                    plan.craft.forEach{(item,n)->line(body,item.label,"Изготовить "+n+" "+item.unit)}
+                }
+                if(!plan.fitsAllStages(s.cargoHold))body.addView(t.text("Все этапы одновременно не помещаются: необходимы партии. Существующий груз сохранён.",13f,t.gold,true))
+                body.addView(t.text("Сейчас ИИ планирует по чертежам. Реальная переработка, дроны и карта месторождений ещё не подключены.",12f,t.muted))
+            }
             "Грузовой трюм"->{
-                section(body,"ГРУЗОВОЙ ТРЮМ М7","Распределение объёма · общий предел массы")
+                section(body,"ГРУЗОВОЙ ТРЮМ М7","Автоматическая логистика по производственным целям")
                 val hold=s.cargoHold
+                s.refreshProductionPlan()
+                val mode=t.row()
+                mode.addView(t.button(if(s.automaticCargo)"● Авто · ИИ" else "○ Авто · ИИ"){s.automaticCargo=true;s.refreshProductionPlan();update(page)},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                mode.addView(t.button(if(!s.automaticCargo)"● Ручной" else "○ Ручной"){s.automaticCargo=false;update(page)},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                body.addView(mode)
+                t.addButton(body,"Бортовой ИИ · цели производства"){open("Бортовой ИИ")}
                 statBar(body,"Объём, м³",(hold.volumeLitres/1000).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),(CargoHold.VOLUME_LIMIT/1000).toInt(),t.cyan)
                 statBar(body,"Масса, т",(hold.massKg/1000).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),(CargoHold.MASS_LIMIT/1000).toInt(),t.gold)
                 body.addView(t.text(CargoHold.volumeText(hold.volumeLitres)+" / "+CargoHold.volumeText(CargoHold.VOLUME_LIMIT)+" · "+CargoHold.massText(hold.massKg)+" / "+CargoHold.massText(CargoHold.MASS_LIMIT),12f,t.white))
+                if(s.automaticCargo){
+                    val plan=s.productionPlan()
+                    body.addView(t.text("Распределено автоматически · "+hold.allocation().sum()+"%",13f,t.cyan,true))
+                    if(!plan.fitsAllStages(hold))body.addView(t.text("План превышает одновременную вместимость: работать партиями",12f,t.gold))
+                    CargoGroup.values().forEach{group->
+                        val card=detailPanel()
+                        card.addView(t.text(group.label+" · "+hold.share(group)+"%",14f,t.cyan,true))
+                        card.addView(t.text("Занято "+CargoHold.volumeText(hold.groupVolume(group))+" / "+CargoHold.volumeText(CargoHold.VOLUME_LIMIT*hold.share(group)/100)+" · "+CargoHold.massText(hold.groupMass(group)),12f,t.white))
+                        CargoItem.values().filter{it.group==group&&s.cargo[it.ordinal]>0}.forEach{item->card.addView(t.text(item.label+" · "+s.cargo[item.ordinal]+" "+item.unit,12f,t.white))}
+                        body.addView(card)
+                    }
+                }else{
                 val draft=hold.allocation()
                 val status=t.text("",13f,t.cyan,true)
                 body.addView(status)
@@ -871,6 +937,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     body.addView(card)
                 }
                 refreshDraft()
+                }
             }
             "Склад"->{
                 section(body,"Логистика","Руды и материалы по 10 т, изделия поштучно")

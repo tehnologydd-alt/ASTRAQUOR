@@ -33,6 +33,9 @@ class StateStore(context: Context) {
             }
         }
         stock.indices.forEach { stock[it]=p.getInt("stock"+it,0); installed[it]=p.getBoolean("installed"+it,false); upgrades[it]=p.getInt("upgrade"+it,0) }
+        automaticCargo=p.getBoolean("cargo_automatic",true)
+        ProductionPlanner.targets.forEach{item->productionGoals[item.ordinal]=p.getInt("production_goal_"+item.name,0).coerceIn(0,ProductionPlanner.MAX_TARGET)}
+        refreshProductionPlan()
         reactorStock.indices.forEach{i->reactorStock[i]=p.getInt("reactor_stock_"+i,0).coerceIn(0,999)}
         val savedReactor=if(p.contains("reactor_type"))ReactorType.fromId(p.getInt("reactor_type",0))
             else if(installed[4])ReactorType.BALANCED else ReactorType.BASIC
@@ -78,7 +81,8 @@ class StateStore(context: Context) {
             .putInt("hp",s.hp).putInt("armor",s.armor).putInt("shield",s.shield).putInt("energy",s.energy).putString("journal",s.journal.joinToString("\n"))
             .putLong("pose_x",s.pose.x.toBits()).putLong("pose_y",s.pose.y.toBits()).putLong("pose_z",s.pose.z.toBits())
             .putFloat("pose_qx",s.pose.qx).putFloat("pose_qy",s.pose.qy).putFloat("pose_qz",s.pose.qz).putFloat("pose_qw",s.pose.qw)
-        e.putBoolean("cargo_schema_2",true)
+        e.putBoolean("cargo_schema_2",true).putBoolean("cargo_automatic",s.automaticCargo)
+        ProductionPlanner.targets.forEach{item->e.putInt("production_goal_"+item.name,s.productionGoals[item.ordinal])}
         CargoItem.values().forEach{item->e.putInt("cargo_item_"+item.name,s.cargo[item.ordinal]).putInt("warehouse_item_"+item.name,s.warehouse[item.ordinal])}
         CargoGroup.values().forEach{group->e.putInt("cargo_share_"+group.name,s.cargoHold.share(group))}
         s.stock.indices.forEach { e.putInt("stock"+it,s.stock[it]).putBoolean("installed"+it,s.installed[it]).putInt("upgrade"+it,s.upgrades[it]) }
