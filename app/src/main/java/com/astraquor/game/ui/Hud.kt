@@ -5,7 +5,7 @@ import android.view.View
 import android.widget.*
 import com.astraquor.game.model.*
 
-class Hud(private val t:Theme, private val s:GameState, private val open:(String)->Unit, private val changed:()->Unit) {
+class Hud(private val t:Theme, private val s:GameState, private val open:(String)->Unit, private val changed:()->Unit, private val lookChanged:(Float)->Unit={}) {
     private data class Meter(val value:TextView,val bar:HudMeter)
     private val meters=mutableListOf<Meter>()
     private lateinit var wallet:TextView
@@ -21,6 +21,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var nav:LinearLayout
     private lateinit var navScroll:ScrollView
     private lateinit var compass:FlightCompass
+    private lateinit var viewFrame:FrameLayout
+    private var lookYaw=0f
+    private var viewMode=-1
+    private fun resetLook(){lookYaw=0f;lookChanged(0f);if(::glass.isInitialized)glass.lookYaw=0f}
     private lateinit var speedBar:ProgressBar
     private lateinit var targetBar:ProgressBar
     private lateinit var targetLabel:TextView
@@ -103,9 +107,38 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         centerHeader.addView(wallet,LinearLayout.LayoutParams(-2,-2))
         center.addView(centerHeader,LinearLayout.LayoutParams(-1,-2))
         compass=FlightCompass(t)
-        center.addView(compass,LinearLayout.LayoutParams(-1,t.dp(if(shortScreen)34 else 42)).apply{topMargin=t.dp(3)})
         glass=TacticalGlass(t)
-        center.addView(glass,LinearLayout.LayoutParams(-1,0,1f))
+        viewFrame=FrameLayout(t.c)
+        viewFrame.addView(glass,FrameLayout.LayoutParams(-1,-1))
+        viewFrame.addView(compass,FrameLayout.LayoutParams(-1,t.dp(30),Gravity.TOP))
+        viewFrame.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->placeCompass()}
+        center.addView(viewFrame,LinearLayout.LayoutParams(-1,0,1f))
+        var downX=0f;var lastX=0f;var moved=false
+        glass.setOnTouchListener{v,event->
+            when(event.actionMasked){
+                android.view.MotionEvent.ACTION_DOWN->{
+                    downX=event.x;lastX=event.x;moved=false
+                    v.parent.requestDisallowInterceptTouchEvent(true);true
+                }
+                android.view.MotionEvent.ACTION_MOVE->{
+                    if(kotlin.math.abs(event.x-downX)>t.dp(5))moved=true
+                    if(moved){
+                        lookYaw=com.astraquor.game.render.ViewLook.drag(lookYaw,event.x-lastX,v.width.toFloat())
+                        lookChanged(lookYaw);glass.lookYaw=lookYaw
+                    }
+                    lastX=event.x;true
+                }
+                android.view.MotionEvent.ACTION_UP->{
+                    if(!moved){resetLook();v.performClick()}
+                    v.parent.requestDisallowInterceptTouchEvent(false);true
+                }
+                android.view.MotionEvent.ACTION_CANCEL->{
+                    v.parent.requestDisallowInterceptTouchEvent(false);true
+                }
+                else->true
+            }
+        }
+        glass.contentDescription="Обзор: проведите пальцем влево или вправо, коснитесь для возврата"
         mid.addView(center,LinearLayout.LayoutParams(0,-1,1f))
         val info=t.column().apply { background=glassPanel();setPadding(t.dp(2),t.dp(2),t.dp(2),t.dp(2)) }
         flight=t.text("",11f,t.white,true); info.addView(flight)
@@ -149,6 +182,14 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         root.addView(bottom)
         refresh()
         return root
+    }
+    private fun placeCompass(){
+        if(!::viewFrame.isInitialized)return
+        val lp=compass.layoutParams as FrameLayout.LayoutParams
+        // Place navigation scale at the lower window edge in cockpit,
+        // retaining the top strip outside. Do not block the touch region.
+        val top=if(s.external&&!s.battle)0 else (viewFrame.height*.58f).toInt().coerceAtMost((viewFrame.height-lp.height).coerceAtLeast(0))
+        if(lp.topMargin!=top){lp.topMargin=top;compass.layoutParams=lp}
     }
     private fun rebuildActions(){
         actions.removeAllViews()
@@ -201,8 +242,11 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         flight.text=s.sector+"\n"+s.speed+" м/с\nКурс "+s.heading+"°"
         speedBar.progress=s.speed
         compass.heading=s.heading
+        val nextMode=if(s.battle)2 else if(s.external)1 else 0
+        if(viewMode!=nextMode){viewMode=nextMode;resetLook()}
         glass.battle=s.battle
-        glass.cockpit=!s.external
+        glass.cockpit=!s.external||s.battle
+        placeCompass()
         targetLabel.text="Цель: "+s.enemyHp
         targetLabel.visibility=if(s.battle)View.VISIBLE else View.GONE
         targetBar.visibility=targetLabel.visibility

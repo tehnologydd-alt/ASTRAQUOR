@@ -23,6 +23,7 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var speed=0
     @Volatile var effects=true
     @Volatile var telemetry=ArkonBridge.Telemetry()
+    @Volatile var lookYaw=0f
     private var bridge:ArkonBridge?=null
     private var practiceTarget:ModelInstance?=null
     private var practiceModel:Model?=null
@@ -50,7 +51,8 @@ class SpaceScene:ApplicationAdapter(){
     private val models=mutableMapOf<Int,Model>()
     private var current:ModelInstance?=null
     private var currentIndex=-1
-    private var angle=0f
+    private var cameraYaw=0f
+    private var externalYaw=0f
     private var enginePhase=0f
     private val trialStars=Array(240){Vector3()}.also{points->
         val r=kotlin.random.Random(87)
@@ -87,9 +89,11 @@ class SpaceScene:ApplicationAdapter(){
         }
         bridgeCamera=PerspectiveCamera(ArkonBridge.FOV,1f,1f)
         bridgeEnvironment=Environment().apply{
-            set(ColorAttribute(ColorAttribute.AmbientLight,.42f,.47f,.53f,1f))
-            add(DirectionalLight().set(.72f,.82f,1f,-.3f,-.8f,.4f))
+            set(ColorAttribute(ColorAttribute.AmbientLight,.24f,.28f,.34f,1f))
+            add(DirectionalLight().set(.60f,.72f,.88f,-.3f,-.8f,.4f))
             add(DirectionalLight().set(.38f,.26f,.15f,.6f,-.3f,-.7f))
+            add(PointLight().set(.09f,.38f,.65f,0f,1.5f,-.2f,3.0f))
+            add(PointLight().set(.70f,.31f,.075f,0f,4.15f,2.5f,4.0f))
         }
         stars=ShapeRenderer()
     }
@@ -124,7 +128,7 @@ class SpaceScene:ApplicationAdapter(){
         val flightSpeed=trial?.sample?.speed?:speed
         val showEffects=trial!=null||effects
         if(trial==null){
-            angle=(angle+dt*5f)%360f
+            externalYaw=ViewLook.approach(externalYaw,lookYaw,dt)
             enginePhase=(enginePhase+dt*(3f+flightSpeed.coerceIn(0,900)/180f))%(2f*kotlin.math.PI.toFloat())
         }
         val phase=trial?.sample?.let{it.time*(3f+it.speed/180f)}?:enginePhase
@@ -152,9 +156,11 @@ class SpaceScene:ApplicationAdapter(){
         if(trial==null){
             camera.far=80f
             val distance=ship.radius*2.7f
-            camera.position.set(distance*.62f,distance*.42f,distance*.76f)
+            // Orbit relative to the ship, rather than spinning its hull.
+            camera.position.set(distance*.62f,distance*.42f,-distance*.76f)
+                .rotate(Vector3.Y,heading-externalYaw)
             camera.up.set(0f,1f,0f);camera.lookAt(0f,0f,0f);camera.update()
-            current?.transform?.idt()?.rotate(0f,1f,0f,angle+heading)
+            current?.transform?.idt()?.rotate(0f,1f,0f,heading.toFloat())
         }else{
             val q=trial.sample
             val radius=ship.radius
@@ -225,7 +231,8 @@ class SpaceScene:ApplicationAdapter(){
         val cam=bridgeCamera
         cam.viewportWidth=w;cam.viewportHeight=h;cam.near=.08f;cam.far=180f
         cam.position.set(0f,ArkonBridge.EYE_Y,ArkonBridge.EYE_Z)
-        cam.up.set(0f,1f,0f);cam.lookAt(0f,ArkonBridge.EYE_Y,ArkonBridge.WINDOW_Z);cam.update()
+        cameraYaw=ViewLook.approach(cameraYaw,lookYaw,Gdx.graphics.deltaTime)
+        cam.up.set(0f,1f,0f);cam.direction.set(0f,0f,1f).rotate(Vector3.Y,-cameraYaw);cam.update()
         // Star directions remain fixed in space as heading changes. Speed
         // produces a bounded parallax effect, not a claim of sector physics.
         skyTravel=(skyTravel+Gdx.graphics.deltaTime.coerceAtMost(.05f)*data.speed*.004f)%35f
@@ -237,7 +244,7 @@ class SpaceScene:ApplicationAdapter(){
             skyPoint.set(source.x*3f,source.y*3f,source.z*3f)
             skyPoint.z=((skyPoint.z-skyTravel+210f)%140f)-70f
             skyPoint.rotate(Vector3.Y,-ArkonBridge.course(data.heading).toFloat())
-            if(skyPoint.z<5f)continue
+            if(skyPoint.cpy().sub(cam.position).dot(cam.direction)<5f)continue
             cam.project(skyPoint,0f,0f,w,h)
             if(skyPoint.z in 0f..1f&&skyPoint.x in 0f..w&&skyPoint.y in 0f..h){
                 val bright=i%9==0

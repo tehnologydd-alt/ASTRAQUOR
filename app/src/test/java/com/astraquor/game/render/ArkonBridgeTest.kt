@@ -10,6 +10,15 @@ class ArkonBridgeTest{
         assertEquals(0,ArkonBridge.course(360))
         assertEquals(10,ArkonBridge.course(730))
     }
+    @Test fun cameraLookIsBoundedAndReturnsToCenter(){
+        assertEquals(90f,ViewLook.drag(0f,-1000f,500f),.001f)
+        assertEquals(-90f,ViewLook.drag(0f,1000f,500f),.001f)
+        assertEquals(45f,ViewLook.drag(0f,-125f,500f),.001f)
+        assertEquals(0f,ViewLook.clamp(Float.NaN),.001f)
+        var yaw=90f
+        repeat(100){yaw=ViewLook.approach(yaw,0f,.016f)}
+        assertEquals(0f,yaw,.1f)
+    }
     @Test fun captainEyeBehindViewport(){
         assertTrue(ArkonBridge.EYE_Z<ArkonBridge.WINDOW_Z)
         assertTrue(ArkonBridge.EYE_Y in 1.8f..2.5f)

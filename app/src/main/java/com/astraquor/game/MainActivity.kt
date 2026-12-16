@@ -30,7 +30,7 @@ class MainActivity:AndroidApplication(){
         root.addView(gl,FrameLayout.LayoutParams(-1,-1))
         overlay=FrameLayout(this)
         root.addView(overlay,FrameLayout.LayoutParams(-1,-1))
-        hud=Hud(theme,state,::openPage,::changed)
+        hud=Hud(theme,state,::openPage,::changed){yaw->scene.lookYaw=yaw}
         overlay.addView(hud.build(),FrameLayout.LayoutParams(-1,-1))
         screens=Screens(theme,state,::openPage,::backPage,::changed,::closePage)
         setContentView(root)

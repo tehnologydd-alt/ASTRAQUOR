@@ -34,24 +34,24 @@ class TacticalGlass(private val t:Theme):View(t.c){
         set(value){field=value;invalidate()}
     var cockpit=true
         set(value){field=value;invalidate()}
+    var lookYaw=0f
+        set(value){field=value;invalidate()}
+    override fun performClick():Boolean{super.performClick();return true}
     override fun onDraw(c:Canvas){
         super.onDraw(c)
         val w=width.toFloat();val h=height.toFloat();if(w<2||h<2)return
-        val x=w/2;val r=min(t.dp(30).toFloat(),min(w/5,h/4))
-        val y=r+2
-        p.style=Paint.Style.FILL;p.color=0x88072c3d.toInt();c.drawCircle(x,y,r,p)
-        p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(1).toFloat();p.color=0xaa54dfff.toInt()
-        c.drawCircle(x,y,r,p);c.drawCircle(x,y,r*.65f,p);c.drawCircle(x,y,r*.32f,p)
-        c.drawLine(x-r,y,x+r,y,p);c.drawLine(x,y-r,x,y+r,p)
-        p.color=t.gold;c.drawLine(x,y,x+r*.7f,y-r*.7f,p)
-        val cy=h*.72f;val rr=min(t.dp(22).toFloat(),min(w/6,h/5))
-        if(cy-rr>y+r){
-            p.color=if(battle)0xfff97b85.toInt() else t.cyan
-            c.drawArc(x-rr,cy-rr,x+rr,cy+rr,12f,70f,false,p);c.drawArc(x-rr,cy-rr,x+rr,cy+rr,102f,70f,false,p)
-            c.drawArc(x-rr,cy-rr,x+rr,cy+rr,192f,70f,false,p);c.drawArc(x-rr,cy-rr,x+rr,cy+rr,282f,70f,false,p)
-            c.drawLine(x-rr*.5f,cy,x+rr*.5f,cy,p);c.drawLine(x,cy-rr*.5f,x,cy+rr*.5f,p)
+        // No duplicate floating radar: the bridge console carries the
+        // navigation display. Only the battle aim remains on the window.
+        if(battle){
+            val x=w/2;val y=h*.40f;val r=min(t.dp(18).toFloat(),min(w/6,h/6))
+            p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(1).toFloat();p.color=0xfff97b85.toInt()
+            c.drawCircle(x,y,r,p);c.drawLine(x-r*.5f,y,x+r*.5f,y,p);c.drawLine(x,y-r*.5f,x,y+r*.5f,p)
         }
-        if(cockpit&&!battle){p.color=0x8854dfff.toInt();val k=w*.10f;val yy=h*.86f;c.drawLine(0f,yy,k,h-1,p);c.drawLine(w,yy,w-k,h-1,p)}
         p.style=Paint.Style.FILL
+        p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(10).toFloat()
+        p.color=0xcc9fd4e4.toInt()
+        val yaw=lookYaw.toInt()
+        val label=if(yaw==0)"ОБЗОР  0°" else "ОБЗОР  "+kotlin.math.abs(yaw)+"°  "+if(yaw<0)"◀" else "▶"
+        c.drawText(label,w/2,h-t.dp(5),p)
     }
 }

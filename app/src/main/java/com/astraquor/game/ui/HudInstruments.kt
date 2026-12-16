@@ -16,7 +16,7 @@ class FlightCompass(private val t:Theme):View(t.c){
     override fun onDraw(canvas:Canvas){
         super.onDraw(canvas)
         val mid=width/2f
-        val y=height*0.62f
+        val y=height*0.64f
         val spacing=width/12f
         pen.strokeWidth=t.dp(1).toFloat()
         pen.textAlign=Paint.Align.CENTER
@@ -32,8 +32,12 @@ class FlightCompass(private val t:Theme):View(t.c){
             canvas.drawLine(x,y,x,y+t.dp(if(major)8 else 4),pen)
             if(major)canvas.drawText((((angle%360)+360)%360).toString(),x,y-t.dp(4),pen)
         }
-        pen.color=t.gold
-        val marker=Path().apply{moveTo(mid,y-t.dp(3));lineTo(mid-t.dp(5),y+t.dp(4));lineTo(mid+t.dp(5),y+t.dp(4));close()}
+        pen.color=0xdd071a27.toInt()
+        val label=heading.toString().padStart(3,'0')+"°"
+        canvas.drawRoundRect(mid-t.dp(23),0f,mid+t.dp(23),y+t.dp(10),t.dp(3).toFloat(),t.dp(3).toFloat(),pen)
+        pen.color=t.gold;pen.textSize=t.dp(12).toFloat()
+        canvas.drawText(label,mid,y-t.dp(3),pen)
+        val marker=Path().apply{moveTo(mid,y+t.dp(2));lineTo(mid-t.dp(4),y+t.dp(8));lineTo(mid+t.dp(4),y+t.dp(8));close()}
         canvas.drawPath(marker,pen)
     }
 }
