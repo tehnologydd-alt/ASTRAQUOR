@@ -342,6 +342,7 @@ class SpaceScene:ApplicationAdapter(){
                 .rotate(Vector3.Y,a?.yaw?:0f)
             b.transform.set(h.transform).rotate(Vector3.X,-(a?.pitch?:0f))
             h.transform.scale(m.radius,m.radius,m.radius)
+            b.transform.translate(0f,0f,-(a?.recoil?:0f)*m.radius)
             b.transform.scale(m.radius,m.radius,m.radius)
             modelBatch.render(h,environment);modelBatch.render(b,environment)
         }
@@ -412,27 +413,71 @@ class SpaceScene:ApplicationAdapter(){
     }
     private fun drawCombatPulses(cam:PerspectiveCamera,local:Boolean){
         if(!effects||combatPulses.isEmpty())return
+        val p=pose
+        val right=cam.direction.cpy().crs(cam.up).nor()
+        val up=cam.up.cpy().nor()
+        fun origin(m:com.astraquor.game.model.TurretRig.Muzzle):Vector3{
+            val v=Vector3(m.x-ShipScale.fromMetres(p.x),m.y-ShipScale.fromMetres(p.y),m.z-ShipScale.fromMetres(p.z)).scl(ShipScale.worldToScene)
+            if(local)p.rotation().conjugate().transform(v)
+            return v
+        }
+        fun cross(v:Vector3,size:Float){
+            stars.line(v.cpy().mulAdd(right,-size),v.cpy().mulAdd(right,size))
+            stars.line(v.cpy().mulAdd(up,-size),v.cpy().mulAdd(up,size))
+        }
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         stars.projectionMatrix=cam.combined
         stars.begin(ShapeRenderer.ShapeType.Line)
-        for(p in combatPulses){
-            val enemy=combatTargets.firstOrNull{it.id==p.targetId}?:continue
-            val v=enemyPosition(enemy,local)
-            val origin=Vector3(0f,0f,if(local)5.1f else 0f)
-            if(!local)pose.rotation().transform(origin)
-            if(p.incoming)stars.setColor(1f,.17f,.12f,1f)
-            else if(p.missile)stars.setColor(1f,.72f,.25f,1f)
-            else {
-                val rgb=p.type?.family?.color?:0x23bfff
-                stars.setColor(((rgb shr 16) and 255)/255f,((rgb shr 8) and 255)/255f,(rgb and 255)/255f,1f)
+        for(pulse in combatPulses){
+            val enemy=combatTargets.firstOrNull{it.id==pulse.targetId}?:continue
+            val end=enemyPosition(enemy,local)
+            if(pulse.incoming){
+                val start=Vector3(0f,0f,if(local)5.1f else 0f)
+                if(!local)p.rotation().transform(start)
+                stars.setColor(1f,.17f,.12f,1f);stars.line(start,end);continue
             }
-            if(p.muzzles.isNotEmpty()&&!p.incoming){
-                for(m in p.muzzles){
-                    val tip=Vector3(m.x,m.y,m.z)
-                    if(!local)pose.rotation().transform(tip)
-                    stars.line(tip,v)
+            val family=pulse.type?.family?:continue
+            val rgb=family.color
+            val red=((rgb shr 16) and 255)/255f
+            val green=((rgb shr 8) and 255)/255f
+            val blue=(rgb and 255)/255f
+            val t=pulse.progress.coerceIn(0f,1f)
+            for(m in pulse.muzzles){
+                val start=origin(m)
+                val v=start.cpy().lerp(end,t)
+                stars.setColor(red,green,blue,1f)
+                when(family){
+                    com.astraquor.game.model.WeaponFamily.LASER->{
+                        stars.line(start,end)
+                        stars.line(start.cpy().mulAdd(right,.018f),end)
+                        stars.line(start.cpy().mulAdd(right,-.018f),end)
+                        stars.setColor(1f,.66f,.70f,1f);stars.line(start,end)
+                    }
+                    com.astraquor.game.model.WeaponFamily.IMPULSE->{
+                        val tail=start.cpy().lerp(end,(t-.10f).coerceAtLeast(0f))
+                        stars.line(tail,v)
+                        stars.line(tail.cpy().mulAdd(right,.025f),v)
+                        stars.line(tail.cpy().mulAdd(right,-.025f),v)
+                        stars.setColor(.74f,.94f,1f,1f);cross(v,.065f)
+                    }
+                    com.astraquor.game.model.WeaponFamily.PLASMA->{
+                        val size=.13f+(pulse.type?.mount?.ordinal?:0)*.035f
+                        for(i in 0 until 12){
+                            val a=i*6.2831855f/12f;val b=(i+1)*6.2831855f/12f
+                            fun point(angle:Float)=v.cpy().mulAdd(right,kotlin.math.cos(angle)*size).mulAdd(up,kotlin.math.sin(angle)*size)
+                            stars.line(point(a),point(b))
+                        }
+                        stars.line(start.cpy().lerp(end,(t-.055f).coerceAtLeast(0f)),v)
+                        stars.setColor(.95f,.72f,1f,1f);cross(v,size*.55f)
+                    }
+                    com.astraquor.game.model.WeaponFamily.KINETIC->{
+                        val tail=start.cpy().lerp(end,(t-.045f).coerceAtLeast(0f))
+                        stars.line(tail,v)
+                        stars.setColor(1f,.90f,.62f,1f);cross(v,.035f)
+                        if(t<.32f){cross(start,.16f*(1f-t));stars.line(start.cpy().mulAdd(up,-.08f),start.cpy().mulAdd(right,.12f))}
+                    }
                 }
-            }else stars.line(origin,v)
+            }
         }
         stars.end()
     }

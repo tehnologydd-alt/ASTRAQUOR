@@ -24,6 +24,21 @@ class TurretRigTest{
         assertNotEquals(tips[0],tips[1])
         assertTrue(r.shot(5)!=tips)
     }
+    @Test fun independentRechargeAndTargetAssignment(){
+        val r=TurretRig()
+        val targets=listOf(TurretRig.Candidate(1,Vector3(0f,5f,35f),2000f),
+            TurretRig.Candidate(2,Vector3(6f,5f,35f),2000f))
+        repeat(25){r.advanceAssigned(targets,null,.1f)}
+        assertEquals(1,r.snapshot[0].targetId)
+        assertEquals(2,r.snapshot[1].targetId)
+        assertNotNull(r.fireSlot(0,1,2000f,1250))
+        assertNull(r.fireSlot(0,1,2000f,1250))
+        assertNotNull(r.fireSlot(1,2,2000f,1250))
+        assertTrue(r.cooldowns[0]>0f&&r.cooldowns[1]>0f)
+        repeat(30){r.advanceAssigned(targets,2,.1f)}
+        assertTrue(r.snapshot.all{it.targetId==2})
+        assertEquals(0f,r.cooldowns[0],.0001f)
+    }
     @Test fun depressionLimit(){
         val r=TurretRig()
         repeat(30){r.advance(1,Vector3(0f,-40f,0f),.1f)}

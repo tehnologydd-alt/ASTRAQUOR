@@ -3,7 +3,12 @@ package com.astraquor.game.model
 /** First dynamic training encounter. Timers are simulation seconds, not frames.
  * Basic training laser is available without purchased equipment. */
 class BattleDirector {
-    data class Pulse(val targetId:Int,val incoming:Boolean,val missile:Boolean=false,val muzzles:List<TurretRig.Muzzle> = emptyList(),val type:TurretType?=null)
+    data class Pulse(val targetId:Int,val incoming:Boolean,val missile:Boolean=false,
+        val muzzles:List<TurretRig.Muzzle> = emptyList(),val type:TurretType?=null,val progress:Float=0f)
+    // Abstract game volleys: fixed world launch origins, normalized travel time and locked NPC ID.
+    private data class Volley(val pulse:Pulse,val duration:Float,val damage:Int,var age:Float=0f)
+    private val volleys=mutableListOf<Volley>()
+    val activeVolleys get()=volleys.size
     val turrets=TurretRig()
     val missiles=MissileBay()
     var automatic=true
@@ -15,44 +20,73 @@ class BattleDirector {
     private var evade=0f
     private var guard=0f
     private val flashes=mutableListOf<Pair<Pulse,Float>>()
-    val pulses get()=flashes.map{it.first}
+    val pulses get()=flashes.map{it.first}+volleys.map{it.pulse.copy(progress=(it.age/it.duration).coerceIn(0f,1f))}
     fun begin(){
-        cooldown.fill(0f);age=0f;energyCarry=0f;evade=0f;guard=0f;flashes.clear()
+        cooldown.fill(0f);age=0f;energyCarry=0f;evade=0f;guard=0f;flashes.clear();volleys.clear()
         automatic=true;lastAction="Построение";turrets.reset();missiles.reset()
     }
     fun ready(i:Int)=i in cooldown.indices&&cooldown[i]<=0f
+    fun canFire(s:GameState):Boolean{
+        val target=s.targeting.selected?:return false
+        return s.battle&&ready(0)&&turrets.canFireAt(target.id,s.targeting.distance(target),s.energy)
+    }
+    private fun launch(s:GameState,shot:TurretRig.Shot,distance:Float){
+        val type=shot.type
+        val pose=s.pose
+        val q=pose.rotation()
+        val scale=com.astraquor.game.render.ShipScale
+        val origin=com.badlogic.gdx.math.Vector3(scale.fromMetres(pose.x),scale.fromMetres(pose.y),scale.fromMetres(pose.z))
+        val tips=shot.muzzles.map{
+            val v=com.badlogic.gdx.math.Vector3(it.x,it.y,it.z).scl(scale.sceneToWorld)
+            q.transform(v);v.add(origin);TurretRig.Muzzle(v.x,v.y,v.z)
+        }
+        val duration=when(type.family){
+            WeaponFamily.LASER->.32f
+            WeaponFamily.IMPULSE->(.20f+distance/18000f).coerceAtMost(.65f)
+            WeaponFamily.PLASMA->(.35f+distance/8500f).coerceAtMost(1.1f)
+            WeaponFamily.KINETIC->(.12f+distance/23000f).coerceAtMost(.45f)
+        }
+        s.energy-=type.energy
+        volleys.add(Volley(Pulse(shot.targetId,false,false,tips,type),duration,type.damage*(if(s.installed[0])2 else 1)))
+        lastAction=type.label+" • слот "+(shot.slot+1)
+    }
     fun action(s:GameState,i:Int):Boolean{
         if(!s.battle||s.hp<=0||!ready(i))return false
         val target=s.targeting.selected?:return false
-        var cost=when(i){0->0;1->95;2->100;3->120;4->85;5->55;else->return false}
-        if(s.energy<cost)return false
         val distance=s.targeting.distance(target)
+        if(i==0){
+            val shot=turrets.fireAt(target.id,distance,s.energy)?:return false
+            launch(s,shot,distance)
+            // Only the manual button is debounced. Automatic slots have independent cycles.
+            cooldown[0]=.15f
+            return true
+        }
+        val cost=when(i){1->95;2->100;3->120;4->85;5->55;else->return false}
+        if(s.energy<cost)return false
         when(i){
-            0,1->{
-                if(i==1&&(!s.installed[1]||missiles.busy))return false
-                if(i==1&&distance>6500f)return false
-                val muzzles=if(i==0)turrets.shot(target.id,distance,s.energy) else emptyList()
-                if(i==0&&muzzles.isEmpty())return false
-                if(i==1){
-                    if(!missiles.request(target.id))return false
-                }else{
-                    val type=turrets.lastFired?:return false
-                    cost=type.energy
-                    flashes.add(Pulse(target.id,false,false,muzzles,type) to .26f)
-                    val dmg=type.damage*(if(s.installed[0])2 else 1)
-                    if(s.targeting.damage(target.id,dmg)){s.kills++;s.log("Бой: уничтожен "+target.name)}
-                }
-            }
+            1->{if(!s.installed[1]||missiles.busy||distance>6500f||!missiles.request(target.id))return false}
             2->{if(!s.installed[3]||s.shield>=6200)return false;s.shield=(s.shield+650).coerceAtMost(6200);guard=2f}
             3->{if(!s.installed[9]||s.hp>=24800)return false;s.hp=(s.hp+700).coerceAtMost(24800)}
             4->{if(!s.installed[10]||distance>4200f)return false;s.targeting.jam(target.id)}
             5->{evade=2f}
         }
         s.energy-=cost
-        cooldown[i]=if(i==0)turrets.lastFired?.interval?:1.2f else floatArrayOf(1.2f,5f,6f,9f,8f,5f)[i]
-        lastAction=if(i==0)turrets.lastFired?.label?:"Огонь" else Catalog.abilities[i]
-        if(s.targeting.selected==null){s.battle=false;s.log("Бой: учебный бой завершён")}
+        cooldown[i]=floatArrayOf(0f,5f,6f,9f,8f,5f)[i]
+        lastAction=Catalog.abilities[i]
         return true
+    }
+    private fun advanceVolleys(s:GameState,dt:Float){
+        val iterator=volleys.iterator()
+        while(iterator.hasNext()){
+            val v=iterator.next()
+            val target=s.targeting.targets.firstOrNull{it.id==v.pulse.targetId&&it.hp>0}
+            if(target==null){iterator.remove();continue}
+            v.age+=dt
+            if(v.age>=v.duration){
+                if(s.targeting.damage(target.id,v.damage)){s.kills++;s.log("Бой: уничтожен "+target.name)}
+                iterator.remove()
+            }
+        }
     }
     fun advance(s:GameState,seconds:Float){
         if(!s.battle)return
@@ -65,6 +99,7 @@ class BattleDirector {
         energyCarry+=dt*(if(s.installed[4])40f else 22f)
         val gain=energyCarry.toInt();energyCarry-=gain;s.energy=(s.energy+gain).coerceAtMost(1250)
         val incoming=s.targeting.advance(s.pose,dt)
+        advanceVolleys(s,dt)
         for(id in missiles.advance(s,dt)){
             val victim=s.targeting.targets.firstOrNull{it.id==id&&it.hp>0}?:continue
             if(s.targeting.damage(id,2100)){s.kills++;s.log("Бой: уничтожен "+victim.name)}
@@ -72,9 +107,13 @@ class BattleDirector {
         }
         if(s.targeting.selected==null){s.battle=false;s.log("Бой: учебный бой завершён");return}
         val target=s.targeting.selected
-        val local=target?.let{s.targeting.relative(it).scl(com.astraquor.game.render.ShipScale.worldToScene)}
-        if(local!=null)s.pose.rotation().conjugate().transform(local)
-        turrets.advance(target?.id,local,dt)
+        val focus=if(!automatic)target?.id else s.targeting.manualId
+        val q=s.pose.rotation().conjugate()
+        val candidates=s.targeting.targets.filter{it.hp>0}.sortedBy{it.id}.map{
+            val local=s.targeting.relative(it).scl(com.astraquor.game.render.ShipScale.worldToScene)
+            q.transform(local);TurretRig.Candidate(it.id,local,s.targeting.distance(it))
+        }
+        turrets.advanceAssigned(candidates,focus,dt)
         if(age<2f)return
         for(id in incoming){
             if(automatic&&ready(5)&&kotlin.math.abs(s.speed)>80)action(s,5)
@@ -88,7 +127,17 @@ class BattleDirector {
         if(automatic){
             if(s.shield<4000)action(s,2)
             if(s.hp<18000)action(s,3)
-            action(s,4);action(s,1);action(s,0)
+            action(s,4);action(s,1)
+            // Rotate the first considered slot to avoid starving later mounts at low energy.
+            val first=(age*10f).toInt()%turrets.snapshot.size
+            for(k in turrets.snapshot.indices){
+                val i=(first+k)%turrets.snapshot.size
+                val id=turrets.snapshot[i].targetId?:continue
+                val victim=s.targeting.targets.firstOrNull{it.id==id&&it.hp>0}?:continue
+                val distance=s.targeting.distance(victim)
+                val shot=turrets.fireSlot(i,id,distance,s.energy)?:continue
+                launch(s,shot,distance)
+            }
         }
     }
 }

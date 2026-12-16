@@ -371,7 +371,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             battleToggle?.text=if(s.combat.automatic)"АВТО: ВКЛ" else "АВТО: ВЫКЛ"
             val aligned=target?.let{s.combat.turrets.alignedFor(it.id)}==true
             fire?.text=if(aligned)"ОГОНЬ" else "НАВЕДЕНИЕ"
-            fire?.isEnabled=aligned&&s.combat.ready(0)&&s.energy>=35&&s.enemyHp>0
+            fire?.isEnabled=aligned&&s.combat.canFire(s)
         }
     }
 }
