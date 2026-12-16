@@ -21,7 +21,7 @@ class ShipDepthBuffer(val width:Int,val height:Int){
             for(i in 1..5){val y=height*i/6;for(x in 0 until width)pixels[y*width+x]=line}
         }
     }
-    fun triangle(a:Vertex,b:Vertex,c:Vertex,rgb:Int,textured:Boolean=false,siranArt:Boolean=false,artLight:Float=1f,artTint:Float=1f){
+    fun triangle(a:Vertex,b:Vertex,c:Vertex,rgb:Int,textured:Boolean=false,siranArt:Boolean=false,artLight:Float=1f,artTint:Float=1f,targonArt:Boolean=false){
         val abx=b.x-a.x;val aby=b.y-a.y
         val acx=c.x-a.x;val acy=c.y-a.y
         val area=abx*acy-aby*acx
@@ -46,7 +46,14 @@ class ShipDepthBuffer(val width:Int,val height:Int){
                 val i=y*width+x
                 if(z<=depth[i])continue
                 depth[i]=z
-                if(siranArt){
+                if(targonArt){
+                    val tile=TargonArmor.sample(wa*a.u+wb*b.u+wc*c.u,wa*a.v+wb*b.v+wc*c.v)
+                    val value=(tile and 255)/255f
+                    val factor=.35f+value*1.03f
+                    val wear=((value-.86f)/.13f).coerceIn(0f,1f)*.55f
+                    fun lit(n:Int,metal:Int)=((n*(1f-wear)+metal*artLight*wear)*factor).toInt().coerceIn(0,255)
+                    pixels[i]=(0xff shl 24) or (lit(r,164) shl 16) or (lit(g,171) shl 8) or lit(bl,181)
+                }else if(siranArt){
                     val tile=SiranArmor.sample(wa*a.u+wb*b.u+wc*c.u,wa*a.v+wb*b.v+wc*c.v)
                     val factor=artLight*artTint
                     val rr=(tile ushr 16)and 255;val gg=(tile ushr 8)and 255;val bb=tile and 255

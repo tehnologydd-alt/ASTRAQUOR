@@ -58,10 +58,10 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0):View(t.c){
             val normal=rotate(f.normal)
             // Two-sided solid armor prevents holes from inverted winding.
             if(normal.z<0f)normal.scl(-1f)
-            val intensity=if(surface.emissive)1f else if(siran) .18f+.82f*normal.dot(light).coerceAtLeast(0f) else .35f+.65f*normal.dot(light).coerceAtLeast(0f)
+            val intensity=if(surface.emissive)1f else if(siran||targon) .18f+.82f*normal.dot(light).coerceAtLeast(0f) else .35f+.65f*normal.dot(light).coerceAtLeast(0f)
             val highlight=if(surface.emissive)0f else normal.dot(half).coerceAtLeast(0f).pow(24f)*
                 (when(surface){VektarFleet.Surface.EDGE->110f;VektarFleet.Surface.PLATE,VektarFleet.Surface.PLATE_ALT,VektarFleet.Surface.GLASS->65f;else->32f})
-            val rim=if(siran&&!surface.emissive) (1f-normal.z.coerceIn(0f,1f)).pow(3f)*24f else 0f
+            val rim=if((siran||targon)&&!surface.emissive) (1f-normal.z.coerceIn(0f,1f)).pow(3f)*24f else 0f
             fun channel(shift:Int)=((((surface.rgb ushr shift)and 255)*intensity+highlight+rim).toInt()).coerceIn(0,255)
             val color=(channel(16) shl 16) or (channel(8) shl 8) or channel(0)
             fun vertex(v:Vector3,uv:VektarMetal.UV):ShipDepthBuffer.Vertex{
@@ -73,7 +73,7 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0):View(t.c){
                 val q=((surface.rgb ushr shift)and 255)/255.0;q*q
             }).toFloat()/.76f
             target.triangle(vertex(f.face.a,f.uvA),vertex(f.face.b,f.uvB),vertex(f.face.c,f.uvC),color,f.textured,art,
-                (intensity+highlight/180f+rim/140f).coerceIn(.22f,1.45f),tint.coerceIn(.60f,1.38f))
+                (intensity+highlight/180f+rim/140f).coerceIn(.22f,1.45f),tint.coerceIn(.60f,1.38f),targon&&com.astraquor.game.render.TargonArmor.applies(surface))
         }
     }
     override fun onDraw(canvas:Canvas){

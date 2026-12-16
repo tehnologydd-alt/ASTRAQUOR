@@ -32,9 +32,10 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
     override fun render(renderable:Renderable){
         val material=renderable.material
         val art=material.id.startsWith("SIRAN_ART_")
-        val surface=VektarFleet.Surface.entries.firstOrNull{it.name==material.id.removePrefix("SIRAN_ART_")}?:VektarFleet.Surface.HULL
-        program.setUniformf("u_art",if(art)1f else 0f)
-        if(art){
+        val targon=material.id.startsWith("TARGON_ART_")
+        val surface=VektarFleet.Surface.entries.firstOrNull{it.name==material.id.removePrefix("SIRAN_ART_").removePrefix("TARGON_ART_")}?:VektarFleet.Surface.HULL
+        program.setUniformf("u_art",if(targon)2f else if(art)1f else 0f)
+        if(art||targon){
             val tile=material.get(TextureAttribute.Diffuse) as TextureAttribute
             program.setUniformi("u_armor",renderContext.textureBinder.bind(tile.textureDescription))
         }
@@ -59,7 +60,7 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
         val emission=when(surface){
             VektarFleet.Surface.MARK->0f
             VektarFleet.Surface.SIRAN_AMBER->1.2f
-            VektarFleet.Surface.TARGON_LIGHT->2.0f
+            VektarFleet.Surface.TARGON_LIGHT->1.35f
             VektarFleet.Surface.TARGON_ENGINE->1.8f
             VektarFleet.Surface.SIDE_LIGHT,VektarFleet.Surface.LIGHT,VektarFleet.Surface.SIRAN_LIGHT->2.7f
             VektarFleet.Surface.ENGINE,VektarFleet.Surface.SIRAN_ENGINE->1.8f
@@ -182,7 +183,7 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
                     // height tile, not the old generic panel pattern.
                     n=normalize(v_normal);
                     if(!gl_FrontFacing)n=-n;
-                    vec2 st=uv*.715;
+                    vec2 st=uv*(u_art>1.5?.374:.715);
                     vec4 tile=texture2D(u_armor,st);
                     float dx=texture2D(u_armor,st+vec2(.0039,0.0)).a-texture2D(u_armor,st-vec2(.0039,0.0)).a;
                     float dy=texture2D(u_armor,st+vec2(0.0,.0039)).a-texture2D(u_armor,st-vec2(0.0,.0039)).a;
@@ -193,6 +194,14 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
                     m=mix(.32,.88,smoothstep(.25,.70,tile.a));
                     float gold=smoothstep(.16,.38,tile.r-tile.b)*smoothstep(.56,.80,tile.r);
                     indicator=vec3(.65,.27,.055)*gold*.46;
+                    if(u_art>1.5){
+                        float painted=step(.20,u_base.r-u_base.b);
+                        vec3 worn=mix(u_base,vec3(.64,.67,.71),smoothstep(.86,.99,tile.r)*.55);
+                        base=pow(clamp(worn*(.35+tile.r*1.03),vec3(.001),vec3(1.0)),vec3(2.2));
+                        rough=mix(.78,mix(.25,.43,painted),smoothstep(.30,.80,tile.a));
+                        m=mix(.42,mix(.91,.42,painted),smoothstep(.30,.74,tile.a));
+                        indicator=vec3(0.0);
+                    }
                 }
                 vec3 f0=mix(vec3(.04),base,m);
                 vec3 reflection=studio(reflect(-v,n),rough);

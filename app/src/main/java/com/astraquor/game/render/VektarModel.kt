@@ -44,13 +44,25 @@ object VektarModel {
             }
         }finally{pix.dispose()}
     }
-    fun create(ship:VektarFleet.Ship,metal:Texture,siranArt:Texture?=null):Model{
+    fun createTargonTexture():Texture{
+        val pix=Pixmap(TargonArmor.SIZE,TargonArmor.SIZE,Pixmap.Format.RGBA8888)
+        try{
+            pix.setBlending(Pixmap.Blending.None)
+            TargonArmor.pixels.forEachIndexed{i,c->pix.drawPixel(i%TargonArmor.SIZE,i/TargonArmor.SIZE,(c shl 8) or (c ushr 24))}
+            return Texture(pix,true).apply{
+                setWrap(Texture.TextureWrap.Repeat,Texture.TextureWrap.Repeat)
+                setFilter(Texture.TextureFilter.MipMapLinearLinear,Texture.TextureFilter.Linear)
+            }
+        }finally{pix.dispose()}
+    }
+    fun create(ship:VektarFleet.Ship,metal:Texture,siranArt:Texture?=null,targonArt:Texture?=null):Model{
         val builder=ModelBuilder()
         builder.begin()
         for((surface,faces) in ship.faces.groupBy{it.surface}){
             val c=color(surface.rgb)
             val art=siranArt!=null&&SiranArmor.applies(surface)
-            val material=Material(if(art)"SIRAN_ART_"+surface.name else surface.name,ColorAttribute.createDiffuse(c),
+            val targon=targonArt!=null&&TargonArmor.applies(surface)
+            val material=Material(if(art)"SIRAN_ART_"+surface.name else if(targon)"TARGON_ART_"+surface.name else surface.name,ColorAttribute.createDiffuse(c),
                 DepthTestAttribute(GL20.GL_LEQUAL,true),IntAttribute.createCullFace(GL20.GL_NONE))
             if(surface.emissive)material.set(ColorAttribute.createEmissive(c))
             else {
@@ -70,7 +82,7 @@ object VektarModel {
                 material.set(FloatAttribute.createShininess(when(surface){VektarFleet.Surface.GLASS->64f;VektarFleet.Surface.EDGE->54f;else->28f}))
             }
             val textured=VektarMetal.applies(surface)
-            if(textured)material.set(TextureAttribute.createDiffuse(if(art)siranArt!! else metal))
+            if(textured)material.set(TextureAttribute.createDiffuse(if(art)siranArt!! else if(targon)targonArt!! else metal))
             val usage=VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal or (if(textured)VertexAttributes.Usage.TextureCoordinates else 0)
             for((chunkIndex,chunk) in faces.chunked(8000).withIndex()){
             val part=builder.part(surface.name+"_"+chunkIndex,GL20.GL_TRIANGLES,usage.toLong(),material)

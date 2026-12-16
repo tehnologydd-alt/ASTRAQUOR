@@ -34,6 +34,20 @@ class TargonFleetTest {
             }
         }
     }
+    @Test fun industrialMaterialAndRecessedBow(){
+        val tile=TargonArmor.pixels
+        assertEquals(512*512,tile.size)
+        assertTrue(tile.any{it ushr 24<70})
+        assertTrue(tile.any{it ushr 24>180})
+        assertTrue(TargonArmor.applies(VektarFleet.Surface.TARGON_OCHRE))
+        assertFalse(TargonArmor.applies(VektarFleet.Surface.MARK))
+        val lengths=listOf(3.4f,4.4f,5.9f,7.0f,8.8f,10.8f)
+        TargonFleet.ships.forEachIndexed{i,ship->
+            val bow=ship.faces.filter{it.a.z>lengths[i]*.44f&&it.b.z>lengths[i]*.44f&&it.c.z>lengths[i]*.44f}
+            assertTrue(bow.any{it.surface==VektarFleet.Surface.DARK})
+            assertTrue(bow.any{it.surface==VektarFleet.Surface.TARGON_LIGHT})
+        }
+    }
     @Test fun trialRetainsTargonSelection(){
         val t=FleetTrial();t.start(2);t.next();t.restart()
         assertEquals(2,t.snapshot()!!.faction)

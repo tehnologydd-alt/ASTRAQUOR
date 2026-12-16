@@ -31,6 +31,7 @@ class SpaceScene:ApplicationAdapter(){
     private var surfaceFailed=false
     private var metalTexture:Texture?=null
     private var siranArtTexture:Texture?=null
+    private var targonArtTexture:Texture?=null
     private val exhaustModels=mutableMapOf<Int,Model>()
     private var exhausts=emptyList<ModelInstance>()
     private lateinit var camera:PerspectiveCamera
@@ -100,7 +101,8 @@ class SpaceScene:ApplicationAdapter(){
         if(currentIndex!=key){
             val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
             val art=if(race==1)siranArtTexture?:VektarModel.createSiranTexture().also{siranArtTexture=it} else null
-            val model=models.getOrPut(key){VektarModel.create(ships[index],metal,art)}
+            val targonArt=if(race==2)targonArtTexture?:VektarModel.createTargonTexture().also{targonArtTexture=it} else null
+            val model=models.getOrPut(key){VektarModel.create(ships[index],metal,art,targonArt)}
             current=ModelInstance(model);currentIndex=key
             exhausts=emptyList()
         }
@@ -223,6 +225,7 @@ class SpaceScene:ApplicationAdapter(){
         models.values.forEach{it.dispose()};models.clear()
         metalTexture?.dispose();metalTexture=null
         siranArtTexture?.dispose();siranArtTexture=null
+        targonArtTexture?.dispose();targonArtTexture=null
         exhausts=emptyList();exhaustModels.values.forEach{it.dispose()};exhaustModels.clear()
         textures.forEach{it.dispose()};batch.dispose();modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();stars.dispose()
     }
