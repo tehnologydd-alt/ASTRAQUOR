@@ -31,6 +31,11 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var targetMarks:List<com.astraquor.game.model.TargetMark> = emptyList()
     private val practiceTargets=mutableMapOf<Int,ModelInstance>()
     private var practiceModel:Model?=null
+    @Volatile var turretAim:List<com.astraquor.game.model.TurretRig.Aim> = emptyList()
+    private var turretHeadModel:Model?=null
+    private var turretBarrelModel:Model?=null
+    private val turretHeads=mutableListOf<ModelInstance>()
+    private val turretBarrels=mutableListOf<ModelInstance>()
     private lateinit var bridgeCamera:PerspectiveCamera
     private lateinit var bridgeEnvironment:Environment
     private var skyTravel=0f
@@ -142,7 +147,7 @@ class SpaceScene:ApplicationAdapter(){
     }
     private fun renderVektar(w:Float,h:Float,trial:FleetTrial.Frame?=null){
         val race=trial?.faction?:4
-        val ships=if(trial==null)listOf(ArkonM7.ship) else RaceFleet.ships(race)
+        val ships=if(trial==null)listOf(ArkonM7.flightHull) else RaceFleet.ships(race)
         val index=(trial?.index?:0).coerceIn(0,ships.lastIndex)
         val key=race*6+index
         if(currentIndex!=key){
@@ -187,7 +192,7 @@ class SpaceScene:ApplicationAdapter(){
         camera.viewportWidth=w;camera.viewportHeight=h
         if(trial==null){
             camera.far=if(telemetry.battle)180f else 80f
-            val distance=ship.radius*2.7f
+            val distance=ArkonM7.ship.radius*2.7f
             // 35 degrees above the stern, centered horizontally, hull
             // below the optical center to keep the forward view clear.
             val attitude=pose.rotation()
@@ -241,6 +246,7 @@ class SpaceScene:ApplicationAdapter(){
             current?.let{modelBatch.render(it,environment)}
             modelBatch.end()
         }
+        if(trial==null){renderPlayerTurrets(camera)}
         if(trial==null&&telemetry.battle){
             modelBatch.begin(camera);renderEnemies(camera,w,h,false);modelBatch.end()
             drawCombatPulses(camera,false)
@@ -265,6 +271,30 @@ class SpaceScene:ApplicationAdapter(){
                 modelBatch.end()
             }
         }
+    }
+    private fun renderPlayerTurrets(cam:PerspectiveCamera){
+        val transform=current?.transform?:return
+        val metal=metalTexture?:return
+        val head=turretHeadModel?:VektarModel.create(ArkonM7.turretHead,metal,arkonArt=arkonArtTexture).also{turretHeadModel=it}
+        val barrels=turretBarrelModel?:VektarModel.create(ArkonM7.turretBarrels,metal,arkonArt=arkonArtTexture).also{turretBarrelModel=it}
+        val mounts=ArkonM7.flightHull.hardpoints
+        if(turretHeads.size!=mounts.size){
+            turretHeads.clear();turretBarrels.clear()
+            mounts.forEach{turretHeads.add(ModelInstance(head));turretBarrels.add(ModelInstance(barrels))}
+        }
+        val aims=turretAim
+        modelBatch.begin(cam)
+        mounts.forEachIndexed{i,m->
+            val a=aims.getOrNull(i)
+            val h=turretHeads[i];val b=turretBarrels[i]
+            h.transform.set(transform).translate(m.x,m.y+com.astraquor.game.model.TurretRig.PIVOT,m.z)
+                .rotate(Vector3.Y,a?.yaw?:0f)
+            b.transform.set(h.transform).rotate(Vector3.X,-(a?.pitch?:0f))
+            h.transform.scale(m.radius,m.radius,m.radius)
+            b.transform.scale(m.radius,m.radius,m.radius)
+            modelBatch.render(h,environment);modelBatch.render(b,environment)
+        }
+        modelBatch.end()
     }
     private fun enemyPosition(t:com.astraquor.game.model.CombatTarget,local:Boolean):Vector3{
         val p=pose
@@ -318,7 +348,13 @@ class SpaceScene:ApplicationAdapter(){
             if(p.incoming)stars.setColor(1f,.17f,.12f,1f)
             else if(p.missile)stars.setColor(1f,.72f,.25f,1f)
             else stars.setColor(.25f,.85f,1f,1f)
-            stars.line(origin,v)
+            if(p.muzzles.isNotEmpty()&&!p.incoming){
+                for(m in p.muzzles){
+                    val tip=Vector3(m.x,m.y,m.z)
+                    if(!local)pose.rotation().transform(tip)
+                    stars.line(tip,v)
+                }
+            }else stars.line(origin,v)
         }
         stars.end()
     }
@@ -391,6 +427,8 @@ class SpaceScene:ApplicationAdapter(){
         exhausts=emptyList();exhaustModels.values.forEach{it.dispose()};exhaustModels.clear()
         bridge?.dispose();bridge=null
         practiceModel?.dispose();practiceModel=null;practiceTargets.clear();targetMarks=emptyList()
+        turretHeadModel?.dispose();turretHeadModel=null;turretBarrelModel?.dispose();turretBarrelModel=null
+        turretHeads.clear();turretBarrels.clear()
         modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();stars.dispose()
     }
 }

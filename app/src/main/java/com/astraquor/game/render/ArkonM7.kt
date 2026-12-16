@@ -34,7 +34,28 @@ object ArkonM7 {
         Station(5.65f,.77f,.36f,-.39f),
         Station(6.70f,.48f,.20f,-.29f),
         Station(7.50f,.25f,.07f,-.18f))
-    val ship:Ship by lazy{build()}
+    val ship:Ship by lazy{build(true)}
+    val flightHull:Ship by lazy{build(false)}
+    // Shared geometry at unit mount radius; reused for all rotating installations.
+    val turretHead:Ship by lazy{turretPart(false)}
+    val turretBarrels:Ship by lazy{turretPart(true)}
+    private fun turretPart(barrels:Boolean):Ship{
+        val m=Mesh()
+        if(barrels){
+            for(side in listOf(-1,1)){
+                val x=side*.41f
+                m.block(x,0f,1.14f,.20f,.24f,2.35f,Surface.ARKON_DARK)
+                m.box(x,0f,1.67f,.30f,.48f,.23f,Surface.ARKON_WHITE)
+                m.box(x,0f,2.30f,.21f,.25f,.04f,Surface.ARKON_NOZZLE_LINER)
+                m.box(x,.19f,.78f,.24f,.065f,.42f,Surface.ARKON_GRAPHITE)
+            }
+        }else{
+            m.block(0f,0f,0f,.96f,.48f,1.85f,Surface.ARKON_WHITE)
+            m.box(0f,.43f,-.39f,1.12f,.13f,.52f,Surface.ARKON_GRAPHITE)
+            for(side in listOf(-1,1))m.box(side*.79f,.02f,-.18f,.07f,.15f,.56f,Surface.ARKON_AMBER)
+        }
+        return Ship(if(barrels)"Universal barrels" else "Universal turret",0,m.faces.toList(),3f,emptyList())
+    }
     private class Mesh{
         val faces=mutableListOf<Face>()
         val nozzles=mutableListOf<Nozzle>()
@@ -237,14 +258,16 @@ object ArkonM7 {
             }
             nozzles.add(Nozzle(x,y,z-.016f,r*.77f))
         }
-        fun turret(x:Float,y:Float,z:Float,r:Float,id:Int){
+        fun turret(x:Float,y:Float,z:Float,r:Float,id:Int,staticHead:Boolean){
             block(x,y+.075f,z,r*1.30f,.12f,r*2.6f,Surface.ARKON_GRAPHITE)
             box(x,y+.18f,z,r*1.9f,.06f,r*1.9f,Surface.ARKON_ORANGE)
+            if(staticHead){
             block(x,y+.30f,z,r*.96f,.18f,r*1.85f,Surface.ARKON_WHITE)
             for(side in listOf(-1,1)){
                 block(x+side*r*.41f,y+.31f,z+r*1.14f,r*.20f,.11f,r*2.35f,Surface.ARKON_DARK)
                 box(x+side*r*.41f,y+.31f,z+r*1.67f,r*.30f,.24f,r*.23f,Surface.ARKON_WHITE)
                 box(x+side*r*.41f,y+.31f,z+r*2.30f,r*.21f,.12f,.04f,Surface.ARKON_DARK)
+            }
             }
             mounts.add(Hardpoint("M7_"+id,x,y+.18f,z,r))
         }
@@ -303,7 +326,7 @@ object ArkonM7 {
             stroke(.36f,.18f,.65f,.18f);stroke(.65f,.18f,.44f,-.18f)
         }
     }
-    private fun build():Ship{
+    private fun build(staticHead:Boolean):Ship{
         val m=Mesh()
         // The central spine tapers at BOTH ends as in the top projection.
         // The deepest part is the reactor/bridge section, not the stern.
@@ -390,7 +413,7 @@ object ArkonM7 {
             Triple(-1.36f,.72f,-3.78f),Triple(1.36f,.72f,-3.78f),
             Triple(-1.08f,.37f,-5.42f),Triple(1.08f,.37f,-5.42f),
             Triple(0f,.78f,-4.62f))
-        positions.forEachIndexed{i,q->m.turret(q.first,q.second,q.third,if(i<2).40f else .27f,i)}
+        positions.forEachIndexed{i,q->m.turret(q.first,q.second,q.third,if(i<2).40f else .27f,i,staticHead)}
         // Three large recessed round cores, center largest and farther aft.
         m.block(0f,-.06f,-6.32f,.88f,.66f,1.12f,Surface.ARKON_GRAPHITE)
         for(side in listOf(-1,1))m.block(side*1.18f,-.08f,-5.56f,.62f,.51f,.93f,Surface.ARKON_GRAPHITE)

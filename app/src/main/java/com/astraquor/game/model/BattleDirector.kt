@@ -3,7 +3,8 @@ package com.astraquor.game.model
 /** First dynamic training encounter. Timers are simulation seconds, not frames.
  * Basic training laser is available without purchased equipment. */
 class BattleDirector {
-    data class Pulse(val targetId:Int,val incoming:Boolean,val missile:Boolean=false)
+    data class Pulse(val targetId:Int,val incoming:Boolean,val missile:Boolean=false,val muzzles:List<TurretRig.Muzzle> = emptyList())
+    val turrets=TurretRig()
     var automatic=true
     var lastAction="Ожидание"
         private set
@@ -16,7 +17,7 @@ class BattleDirector {
     val pulses get()=flashes.map{it.first}
     fun begin(){
         cooldown.fill(0f);age=0f;energyCarry=0f;evade=0f;guard=0f;flashes.clear()
-        automatic=true;lastAction="Построение"
+        automatic=true;lastAction="Построение";turrets.reset()
     }
     fun ready(i:Int)=i in cooldown.indices&&cooldown[i]<=0f
     fun action(s:GameState,i:Int):Boolean{
@@ -29,7 +30,9 @@ class BattleDirector {
             0,1->{
                 if(i==1&&!s.installed[1])return false
                 if(distance>(if(i==0)4600f else 6500f))return false
-                flashes.add(Pulse(target.id,false,i==1) to .26f)
+                val muzzles=if(i==0)turrets.shot(target.id) else emptyList()
+                if(i==0&&muzzles.isEmpty())return false
+                flashes.add(Pulse(target.id,false,i==1,muzzles) to .26f)
                 val dmg=if(i==0) (if(s.installed[0])1200 else 650) else 2100
                 if(s.targeting.damage(target.id,dmg)){s.kills++;s.log("Бой: уничтожен "+target.name)}
             }
@@ -55,6 +58,10 @@ class BattleDirector {
         energyCarry+=dt*(if(s.installed[4])40f else 22f)
         val gain=energyCarry.toInt();energyCarry-=gain;s.energy=(s.energy+gain).coerceAtMost(1250)
         val incoming=s.targeting.advance(s.pose,dt)
+        val target=s.targeting.selected
+        val local=target?.let{s.targeting.relative(it)}
+        if(local!=null)s.pose.rotation().conjugate().transform(local)
+        turrets.advance(target?.id,local,dt)
         if(age<2f)return
         for(id in incoming){
             if(automatic&&ready(5)&&kotlin.math.abs(s.speed)>80)action(s,5)

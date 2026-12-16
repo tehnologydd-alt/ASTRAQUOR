@@ -100,6 +100,7 @@ class MainActivity:AndroidApplication(){
         scene.combatTargets=if(state.battle)state.targeting.targets else emptyList()
         scene.telemetry=ArkonBridge.Telemetry(state.speed,state.heading,state.hp,state.armor,state.shield,state.energy,state.enemyHp,state.battle,state.pose.pitch,state.pose.roll)
         scene.combatPulses=if(state.battle)state.combat.pulses else emptyList()
+        scene.turretAim=if(state.battle)state.combat.turrets.snapshot else emptyList()
         scene.mode=if(state.external)1 else if(state.battle)2 else 0
     }
     private fun changed(){

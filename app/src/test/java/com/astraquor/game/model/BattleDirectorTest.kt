@@ -15,6 +15,8 @@ class BattleDirectorTest{
     @Test fun manualLockCooldownAndModuleGate(){
         val s=GameState();s.beginBattle();s.combat.automatic=false;s.targeting.select(3)
         assertFalse(s.combat.action(s,1))
+        assertFalse(s.combat.action(s,0))
+        repeat(15){s.combat.advance(s,.1f)}
         assertTrue(s.combat.action(s,0))
         assertFalse(s.combat.action(s,0))
         assertEquals(15850,s.enemyHp)
