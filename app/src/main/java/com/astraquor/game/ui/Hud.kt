@@ -129,7 +129,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 if(!s.battle)this.menu.add("Учебная атака")
                 setOnMenuItemClickListener{item->
                     when(item.title.toString()){
-                        "Сканер"->{s.scan();changed()}
+                        "Сканер"->{open("Сканер")}
                         "Добыча"->{android.widget.Toast.makeText(t.c,"Добывающие дроны ещё не подключены",android.widget.Toast.LENGTH_SHORT).show()}
                         "Учебная атака"->{s.beginBattle();changed()}
                         else->open(item.title.toString())
@@ -211,7 +211,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         info.addView(targetBar,LinearLayout.LayoutParams(-1,t.dp(7)))
         autoTarget=sideButton(info,"АВТО","radar"){s.targeting.auto();changed()}
         sideTools.add(sideButton(info,"Карта","pin"){open("Карта")})
-        sideTools.add(sideButton(info,"Сканер","radar"){s.scan();changed()})
+        sideTools.add(sideButton(info,"Сканер","radar"){open("Сканер")})
         sideTools.add(sideButton(info,"Добыча","mine"){android.widget.Toast.makeText(t.c,"Добывающие дроны ещё не подключены",android.widget.Toast.LENGTH_SHORT).show()})
         val infoScroll=ScrollView(t.c).apply{addView(info);isVerticalScrollBarEnabled=false}
         mid.addView(infoScroll,LinearLayout.LayoutParams(t.dp(if(shortScreen)100 else 114),-1).apply{topMargin=t.dp(5)})
@@ -411,7 +411,14 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         glass.cockpit=!s.external
         placeCompass()
         val target=if(s.battle)s.targeting.selected else null
-        targetLabel.text=if(target==null)"Цель: —\nНет контактов\n—" else target.name+"\n"+(if(s.targeting.manualId!=null)"РУЧНОЙ" else "АВТО")+" • "+target.hp+"\n"+(s.targeting.distance(target).toInt())+" м"
+        val waypoint=if(!s.battle)s.navigationContact else null
+        val bearing=if(waypoint!=null)s.navigationBearing() else null
+        val targetText=if(waypoint!=null&&bearing!=null){
+            val turn=if(kotlin.math.abs(bearing.yaw)<3f)"↑" else if(bearing.yaw>0f)"→" else "←"
+            val vertical=if(bearing.pitch>3f)" ↑" else if(bearing.pitch < -3f)" ↓" else ""
+            waypoint.name+"\n"+turn+" "+kotlin.math.abs(bearing.yaw).toInt()+"°"+vertical+" "+kotlin.math.abs(bearing.pitch).toInt()+"°\n"+bearing.distance.toInt()+" м"
+        }else if(target==null)"Цель: —\nНет контактов\n—" else target.name+"\n"+(if(s.targeting.manualId!=null)"РУЧНОЙ" else "АВТО")+" • "+target.hp+"\n"+(s.targeting.distance(target).toInt())+" м"
+        if(targetLabel.text.toString()!=targetText)targetLabel.text=targetText
         targetLabel.visibility=View.VISIBLE
         targetBar.visibility=View.VISIBLE
         targetBar.max=target?.maxHp?:16500;targetBar.progress=target?.hp?:0

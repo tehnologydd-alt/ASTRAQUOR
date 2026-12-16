@@ -36,6 +36,17 @@ class StateStore(context: Context) {
         automaticCargo=p.getBoolean("cargo_automatic",true)
         ProductionPlanner.targets.forEach{item->productionGoals[item.ordinal]=p.getInt("production_goal_"+item.name,0).coerceIn(0,ProductionPlanner.MAX_TARGET)}
         refreshProductionPlan()
+        scannerStock.indices.forEach{i->scannerStock[i]=p.getInt("scanner_stock_"+i,0).coerceIn(0,999)}
+        val savedScanner=if(p.contains("scanner_type"))ScannerType.fromId(p.getInt("scanner_type",0))
+            else if(installed[6])ScannerType.DETAILED else ScannerType.BASIC
+        if(!p.contains("scanner_type"))scannerStock[ScannerType.DETAILED.ordinal]=stock[6].coerceIn(0,999)
+        stock[6]=0;restoreScanner(savedScanner)
+        Catalog.sectors.forEach{sectorName->
+            survey.restore(sectorName,p.getInt("survey_resolution_"+sectorName,0),p.getInt("survey_selected_"+sectorName,-1))
+            survey.all(sectorName).forEach{deposit->deposit.remaining.indices.forEach{i->
+                deposit.remaining[i]=p.getInt("survey_stock_"+sectorName+"_"+deposit.id+"_"+i,deposit.remaining[i]).coerceIn(0,deposit.remaining[i])
+            }}
+        }
         reactorStock.indices.forEach{i->reactorStock[i]=p.getInt("reactor_stock_"+i,0).coerceIn(0,999)}
         val savedReactor=if(p.contains("reactor_type"))ReactorType.fromId(p.getInt("reactor_type",0))
             else if(installed[4])ReactorType.BALANCED else ReactorType.BASIC
@@ -86,6 +97,13 @@ class StateStore(context: Context) {
         CargoItem.values().forEach{item->e.putInt("cargo_item_"+item.name,s.cargo[item.ordinal]).putInt("warehouse_item_"+item.name,s.warehouse[item.ordinal])}
         CargoGroup.values().forEach{group->e.putInt("cargo_share_"+group.name,s.cargoHold.share(group))}
         s.stock.indices.forEach { e.putInt("stock"+it,s.stock[it]).putBoolean("installed"+it,s.installed[it]).putInt("upgrade"+it,s.upgrades[it]) }
+        e.putInt("scanner_type",s.scanner.ordinal)
+        s.scannerStock.indices.forEach{i->e.putInt("scanner_stock_"+i,s.scannerStock[i])}
+        Catalog.sectors.forEach{sectorName->
+            e.putInt("survey_resolution_"+sectorName,s.survey.resolution(sectorName))
+            e.putInt("survey_selected_"+sectorName,s.survey.selected(sectorName)?.id?:-1)
+            s.survey.all(sectorName).forEach{deposit->deposit.remaining.indices.forEach{i->e.putInt("survey_stock_"+sectorName+"_"+deposit.id+"_"+i,deposit.remaining[i])}}
+        }
         e.putInt("reactor_type",s.reactor.ordinal).putInt("energy_priority",s.energyPriority.ordinal)
         s.reactorStock.indices.forEach{i->e.putInt("reactor_stock_"+i,s.reactorStock[i])}
         e.putInt("engine_type",s.engine.ordinal)

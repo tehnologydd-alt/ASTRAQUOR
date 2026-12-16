@@ -69,6 +69,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         }
     }
     private fun openModule(i:Int){
+        if(i==6){open("Сканеры");return}
         if(i==8){open("Грузовой трюм");return}
         if(i==4){open("Реакторы");return}
         if(i==5){open("Двигатели");return}
@@ -77,6 +78,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         selectedModule=i;moduleTab=0;revealModule=true;open("Модули")
     }
     private fun openShopFor(i:Int){
+        if(i==6){open("Сканеры");return}
         if(i==8){open("Грузовой трюм");return}
         if(i==4){open("Реакторы");return}
         if(i==5){open("Двигатели");return}
@@ -607,6 +609,12 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     info.removeAllViews()
                     info.addView(t.text("СЛОТ "+(i+1).toString().padStart(2,'0'),12f,t.muted,true))
                     info.addView(t.text(n,18f,t.cyan,true))
+                    if(i==6){
+                        info.addView(ScannerPreview(t,s.scanner),LinearLayout.LayoutParams(-1,t.dp(90)))
+                        info.addView(t.text(s.scanner.label+" · "+s.scanCost+" энергии / скан",14f,t.gold,true))
+                        action.text="Сканеры";action.isEnabled=true;upgrade.text="Модернизация";upgrade.isEnabled=true
+                        infoScroll.scrollTo(0,0);return
+                    }
                     if(i==8){
                         info.addView(t.text(CargoHold.volumeText(s.cargoHold.volumeLitres)+" / "+CargoHold.volumeText(CargoHold.VOLUME_LIMIT),14f,t.cyan,true))
                         info.addView(t.text(CargoHold.massText(s.cargoHold.massKg)+" / "+CargoHold.massText(CargoHold.MASS_LIMIT),13f,t.gold,true))
@@ -676,6 +684,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
                 action.setOnClickListener{
                     val i=selectedModule
+                    if(i==6){open("Сканеры");return@setOnClickListener}
                     if(i==8){open("Грузовой трюм");return@setOnClickListener}
                     if(i==7)return@setOnClickListener
                     if(i==4){open("Реакторы");return@setOnClickListener}
@@ -687,6 +696,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
                 upgrade.setOnClickListener{
                     val i=selectedModule
+                    if(i==6){open("Сканеры");return@setOnClickListener}
                     if(i==8){open("Грузовой трюм");return@setOnClickListener}
                     if(i==7)return@setOnClickListener
                     if(i==4){open("Реакторы");return@setOnClickListener}
@@ -730,6 +740,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 t.addButton(body,"Бронепластины"){open("Бронепластины")}
                 t.addButton(body,"Двигатели"){open("Двигатели")}
                 t.addButton(body,"Реакторы"){open("Реакторы")}
+                t.addButton(body,"Сканеры"){open("Сканеры")}
                 tabs(body,listOf("Оружие","Оборудование","Ресурсы","Корабли"),shopTab){if(it!=shopTab){shopTab=it;revealShopItem=null;open(page)}}
                 val goods=t.column()
                 val goodsScroll=ScrollView(t.c).apply{isFillViewport=false;addView(goods,FrameLayout.LayoutParams(-1,-2))}
@@ -744,7 +755,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 var targetCard:View?=null
                 when(shopTab){
                     0,1->{
-                        val items=Catalog.modules.indices.filter{it!=2&&it!=3&&it!=4&&it!=5&&it!=7&&it!=8&&(it<2)==(shopTab==0)}
+                        val items=Catalog.modules.indices.filter{it!=2&&it!=3&&it!=4&&it!=5&&it!=6&&it!=7&&it!=8&&(it<2)==(shopTab==0)}
                         items.chunked(2).forEach{group->
                             val row=t.row().apply{gravity=android.view.Gravity.TOP}
                             group.forEach{i->
@@ -847,6 +858,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     line(body,item.label,"На борту "+s.cargo[item.ordinal]+" / "+s.productionGoals[item.ordinal]+" "+item.unit,listOf("Убрать цель" to {s.setProductionGoal(item,0);update(page)}))
                 }
                 section(body,"ЗАДАНИЯ ИИ","Приоритеты рассчитываются по дефициту с учётом склада")
+                t.addButton(body,"Найти нужные ресурсы"){open("Сканер")}
                 if(plan.raw.isEmpty()&&plan.craft.isEmpty()&&plan.withdraw.isEmpty())body.addView(t.text(if(s.productionGoals.any{it>0})"Целевые запасы уже обеспечены" else "Задайте хотя бы одну цель",13f,t.muted))
                 if(plan.withdraw.isNotEmpty()){
                     body.addView(t.text("ЗАБРАТЬ СО СКЛАДА",13f,t.gold,true))
@@ -999,6 +1011,76 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     body.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(4)})
                 }
             }
+            "Сканеры"->{
+                section(body,"СКАНЕРЫ М7","Обнаружение месторождений во всём текущем секторе")
+                val current=s.scanner
+                val panel=detailPanel()
+                panel.addView(t.text("УСТАНОВЛЕН: "+current.label,15f,t.cyan,true))
+                panel.addView(ScannerPreview(t,current),LinearLayout.LayoutParams(-1,t.dp(100)))
+                panel.addView(t.text("Стоимость сканирования: "+s.scanCost+" энергии · "+current.role,13f,t.white))
+                panel.addView(t.goldButton("Снизить расход энергии · 500 кр."){if(s.upgradeScanner())update(page)}.apply{isEnabled=!s.battle&&current!=ScannerType.BASIC&&s.upgrades[6]<10&&s.credits>=500})
+                t.addButton(panel,"Открыть сканер"){open("Сканер")}
+                body.addView(panel)
+                ScannerType.values().forEach{type->
+                    val card=detailPanel();val product=t.row();val stats=t.column()
+                    card.addView(t.text(type.label+(if(type==current)" · УСТАНОВЛЕН" else ""),14f,t.cyan,true))
+                    product.addView(ScannerPreview(t,type),LinearLayout.LayoutParams(t.dp(142),t.dp(100)))
+                    product.addView(stats,LinearLayout.LayoutParams(0,-2,1f))
+                    stats.addView(t.text(type.role,12f,t.white))
+                    stats.addView(t.text("Расход "+type.cost+" · цена "+type.price+" кр. · в запасе "+s.scannerStock[type.ordinal],12f,t.gold))
+                    card.addView(product)
+                    val row=t.row()
+                    if(type!=ScannerType.BASIC){
+                        row.addView(t.goldButton("Купить"){if(s.buyScanner(type))update(page)}.apply{isEnabled=s.credits>=type.price},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                        row.addView(t.button("Продать"){if(s.sellScanner(type))update(page)}.apply{isEnabled=s.scannerStock[type.ordinal]>0},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                    }
+                    row.addView(t.button(if(type==current)"Установлен" else "Установить"){if(s.equipScanner(type))update(page)}.apply{isEnabled=!s.battle&&type!=current&&(type==ScannerType.BASIC||s.scannerStock[type.ordinal]>0)},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                    card.addView(row);body.addView(card)
+                }
+            }
+            "Сканер"->{
+                section(body,"РАЗВЕДКА СЕКТОРА",s.sector+" · "+s.scanner.label)
+                val controls=t.row()
+                controls.addView(t.goldButton("Сканировать · "+s.scanCost+" Э"){if(s.scan())update(page)else notice("Недостаточно энергии или активен бой")}.apply{isEnabled=!s.battle&&s.hp>0&&s.energy>=s.scanCost},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                controls.addView(t.button("Оборудование"){open("Сканеры")},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                controls.addView(t.button("Задания ИИ"){open("Бортовой ИИ")},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                body.addView(controls)
+                val contacts=s.resourceContacts()
+                val map=ResourceSurveyMap(t,s.pose,contacts,s.navigationContact?.id){id->
+                    if(s.survey.select(s.sector,id)){update(page)}
+                }
+                body.addView(map,LinearLayout.LayoutParams(-1,t.dp(230)))
+                body.addView(t.text("Карта X/Z · Y указан в карточке · золото: ресурсы по заданию ИИ",12f,t.muted))
+                if(contacts.isEmpty())body.addView(t.text("Не исследовано. Запустите сканирование сектора.",14f,t.muted))
+                else{
+                    val nav=s.navigationContact
+                    if(nav!=null){
+                        val b=nav.bearing(s.pose)
+                        val row=t.row()
+                        row.addView(t.goldButton("Продолжить полёт · "+b.distance.toInt()+" м"){resumeFlight()},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                        row.addView(t.button("Снять маршрут"){s.survey.clearSelection(s.sector);update(page)},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                        body.addView(row)
+                    }
+                    contacts.forEachIndexed{index,contact->
+                        val d=contact.deposit;val card=detailPanel()
+                        val selected=s.navigationContact?.id==d.id
+                        card.addView(t.text((if(contact.useful>0)"ПРИОРИТЕТ "+(index+1)+" · " else "")+d.name+(if(selected)" · МАРШРУТ" else ""),14f,if(contact.useful>0)t.gold else t.cyan,true))
+                        card.addView(t.text("X "+d.x.toInt()+" · Y "+d.y.toInt()+" · Z "+d.z.toInt()+" · "+contact.distance.toInt()+" м",12f,t.white))
+                        CargoItem.values().take(6).forEach{item->
+                            val amount=d.remaining[item.ordinal]
+                            if(amount>0){
+                                val need=contact.need[item]?:0
+                                val shown=s.survey.quantityText(s.sector,amount)
+                                card.addView(t.text(item.label+" · "+shown+" т"+(if(need>0)" · нужно "+need+" т" else ""),12f,if(need>0)t.gold else t.muted))
+                            }
+                        }
+                        if(contact.useful>0&&contact.deliverable==0)card.addView(t.text("Нет свободной вместимости для нужного сырья",12f,t.gold))
+                        t.addButton(card,if(selected)"Маршрут выбран" else "Проложить маршрут"){if(s.survey.select(s.sector,d.id))update(page)}
+                        body.addView(card)
+                    }
+                }
+                body.addView(t.text("Пока это разведка и навигация. Видимые 3D-астероиды, бурение и вылет дронов будут подключены отдельно.",12f,t.muted))
+            }
             "Карта"->{
                 section(body,"НАВИГАЦИОННАЯ СЕТЬ","Карта секторов · тестовая схема")
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
@@ -1011,13 +1093,14 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val confirm=t.goldButton("Выбрать сектор"){}
                 details.addView(t.text("НАВИГАЦИЯ",11f,t.gold,true))
                 details.addView(current);details.addView(destination);details.addView(status)
-                details.addView(t.text("Реальные перелёты будут подключены после интерфейса.",12f,t.muted))
+                details.addView(t.text("Переход между секторами пока тестовый. Внутри сектора доступны реальные координаты.",12f,t.muted))
+                t.addButton(details,"Карта месторождений"){open("Сканер")}
                 details.addView(confirm,LinearLayout.LayoutParams(-1,t.dp(44)))
                 fun refreshSelection(){
                     current.text="Текущий: "+s.sector
                     destination.text=selected
                     status.text=if(selected==s.sector)"● Текущий сектор" else "○ Выбран для перехода"
-                    confirm.isEnabled=selected!=s.sector
+                    confirm.isEnabled=selected!=s.sector&&!s.battle
                 }
                 val map=SectorMap(t,selected){n->selected=n;refreshSelection()}
                 mapPanel.addView(map.build(),LinearLayout.LayoutParams(-1,0,1f))
@@ -1027,7 +1110,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 split.addView(detailScroll,LinearLayout.LayoutParams(0,-1,2f))
                 body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
                 confirm.setOnClickListener{
-                    if(selected!=s.sector){s.sector=selected;s.log("Полёт: выбран "+selected);changed();refreshSelection()}
+                    if(s.changeSector(selected)){changed();refreshSelection()}
                 }
                 refreshSelection()
             }

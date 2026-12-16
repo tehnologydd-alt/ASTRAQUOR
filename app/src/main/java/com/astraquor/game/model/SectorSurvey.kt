@@ -1,0 +1,73 @@
+package com.astraquor.game.model
+
+import com.badlogic.gdx.math.Vector3
+import kotlin.math.*
+import kotlin.random.Random
+
+enum class ScannerType(val label:String,val role:String,val resolution:Int,val cost:Int,val price:Int){
+    BASIC("Штатный","Оценка запасов с округлением до 100 т",1,80,0),
+    DETAILED("Геологический","Оценка запасов с округлением до 10 т",2,120,22000),
+    PRECISE("Спектральный","Точные объёмы всех обнаруженных ресурсов",3,150,38000);
+    companion object{fun fromId(id:Int)=values().getOrNull(id)?:BASIC}
+}
+data class SurveyBearing(val distance:Double,val yaw:Float,val pitch:Float)
+class Deposit(val id:Int,val name:String,val x:Double,val y:Double,val z:Double,val remaining:IntArray){
+    fun bearing(p:FlightMotion.Pose):SurveyBearing{
+        val dx=x-p.x;val dy=y-p.y;val dz=z-p.z
+        val local=Vector3(dx.toFloat(),dy.toFloat(),dz.toFloat())
+        p.rotation().conjugate().transform(local)
+        val yaw=Math.toDegrees(atan2(local.x.toDouble(),local.z.toDouble())).toFloat()
+        val pitch=Math.toDegrees(atan2(local.y.toDouble(),hypot(local.x.toDouble(),local.z.toDouble()))).toFloat()
+        return SurveyBearing(sqrt(dx*dx+dy*dy+dz*dz),yaw,pitch)
+    }
+}
+data class ResourceContact(val deposit:Deposit,val distance:Double,val need:Map<CargoItem,Int>,val useful:Int,val deliverable:Int)
+/** Stable fictional sector data. Discovery does not generate cargo; resources are finite. */
+class SectorSurvey{
+    private val sectors=mutableMapOf<String,List<Deposit>>()
+    private val resolutions=mutableMapOf<String,Int>()
+    private val destinations=mutableMapOf<String,Int>()
+    fun reset(){sectors.clear();resolutions.clear();destinations.clear()}
+    fun all(sector:String):List<Deposit> = sectors.getOrPut(sector){
+        val random=Random(sector.hashCode() xor 0x41535452)
+        List(12){id->
+            val angle=id*2*PI/12+random.nextDouble(-.13,.13)
+            val range=random.nextDouble(3600.0,24000.0)
+            val amount=IntArray(6)
+            val primary=id%6
+            amount[primary]=if(primary==5)random.nextInt(12,121) else random.nextInt(150,1201)
+            repeat(2){
+                val secondary=random.nextInt(6)
+                if(secondary!=primary&&(secondary!=5||random.nextInt(5)==0))
+                    amount[secondary]=if(secondary==5)random.nextInt(5,41) else random.nextInt(40,401)
+            }
+            Deposit(id,"М-"+(id+1).toString().padStart(2,'0'),sin(angle)*range,random.nextDouble(-2200.0,2200.0),cos(angle)*range,amount)
+        }
+    }
+    fun resolution(sector:String)=resolutions[sector]?:0
+    fun discover(sector:String,level:Int){resolutions[sector]=maxOf(resolution(sector),level.coerceIn(1,3))}
+    fun known(sector:String)=if(resolution(sector)>0)all(sector) else emptyList()
+    fun restore(sector:String,level:Int,selected:Int){
+        if(level in 1..3)discover(sector,level)
+        select(sector,selected)
+    }
+    fun select(sector:String,id:Int):Boolean{
+        if(known(sector).none{it.id==id})return false
+        destinations[sector]=id;return true
+    }
+    fun clearSelection(sector:String){destinations.remove(sector)}
+    fun selected(sector:String)=known(sector).firstOrNull{it.id==destinations[sector]}
+    fun quantityText(sector:String,amount:Int):String=when(resolution(sector)){
+        3->amount.toString()
+        2->if(amount<10)"<10" else "≈ "+((amount+5)/10*10)
+        else->if(amount<100)"<100" else "≈ "+((amount+50)/100*100)
+    }
+    fun contacts(sector:String,pose:FlightMotion.Pose,deficits:Map<CargoItem,Int>,hold:CargoHold):List<ResourceContact>{
+        return known(sector).map{deposit->
+            val needs=deficits.filter{(item,n)->item.ordinal<6&&n>0&&deposit.remaining[item.ordinal]>0}
+            val useful=needs.entries.sumOf{(item,n)->minOf(n,deposit.remaining[item.ordinal])}
+            val deliverable=needs.entries.sumOf{(item,n)->minOf(n,deposit.remaining[item.ordinal],hold.freeUnits(item))}
+            ResourceContact(deposit,deposit.bearing(pose).distance,needs,useful,deliverable)
+        }.sortedWith(compareByDescending<ResourceContact>{it.deliverable>0}.thenByDescending{it.useful>0}.thenByDescending{it.deliverable/(1+it.distance/1000)}.thenBy{it.distance}.thenBy{it.deposit.id})
+    }
+}

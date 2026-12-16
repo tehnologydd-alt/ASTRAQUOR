@@ -117,6 +117,39 @@ class GameState {
             yaw=p.yaw*f,pitch=p.pitch*f,roll=p.roll*f,angularAcceleration=p.angularAcceleration*f)
     }
     var sector = Catalog.sectors.first()
+    val survey=SectorSurvey()
+    var scanner=ScannerType.BASIC
+        private set
+    val scannerStock=IntArray(ScannerType.values().size)
+    val scanCost get()=(scanner.cost*(100-upgrades[6].coerceIn(0,10)*3)/100).coerceAtLeast(1)
+    fun restoreScanner(type:ScannerType){scanner=type;installed[6]=type!=ScannerType.BASIC}
+    fun buyScanner(type:ScannerType):Boolean{
+        if(type==ScannerType.BASIC||credits<type.price||scannerStock[type.ordinal]>=999)return false
+        credits-=type.price;scannerStock[type.ordinal]++;return true
+    }
+    fun sellScanner(type:ScannerType):Boolean{
+        if(type==ScannerType.BASIC||scannerStock[type.ordinal]<=0||credits.toLong()+type.price/2>Int.MAX_VALUE)return false
+        scannerStock[type.ordinal]--;credits+=type.price/2;return true
+    }
+    fun equipScanner(type:ScannerType):Boolean{
+        if(battle||type==scanner||type!=ScannerType.BASIC&&scannerStock[type.ordinal]<=0)return false
+        if(scanner!=ScannerType.BASIC&&scannerStock[scanner.ordinal]>=999)return false
+        if(scanner!=ScannerType.BASIC)scannerStock[scanner.ordinal]++
+        if(type!=ScannerType.BASIC)scannerStock[type.ordinal]--
+        restoreScanner(type);return true
+    }
+    fun upgradeScanner():Boolean{
+        if(battle||scanner==ScannerType.BASIC||upgrades[6]>=10||credits<500)return false
+        credits-=500;upgrades[6]++;return true
+    }
+    fun changeSector(destination:String):Boolean{
+        if(battle||destination !in Catalog.sectors||destination==sector)return false
+        sector=destination;restoreFlight(FlightMotion.Pose())
+        log("Навигация: тестовый переход в "+destination);return true
+    }
+    fun resourceContacts()=survey.contacts(sector,pose,productionPlan().raw,cargoHold)
+    val navigationContact get()=survey.selected(sector)
+    fun navigationBearing():SurveyBearing?=navigationContact?.bearing(pose)
     var faction = 0
     var shipClass = 3
     var external = false
@@ -240,6 +273,7 @@ class GameState {
         mined=0;scanned=false;kills=0
         fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
+        survey.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
         restoreReactor(fresh.reactor);reactorStock.fill(0);energyPriority=EnergyPriority.BALANCED
         restoreEngine(fresh.engine);engineStock.fill(0)
         restoreArmorPlate(fresh.armorPlate);armorStock.fill(0)
@@ -293,6 +327,7 @@ class GameState {
     fun log(value: String) { journal.add(0,value); if(journal.size>100) journal.removeAt(journal.lastIndex) }
     fun buy(i: Int): Boolean {
         if(i==8||i==7)return false
+        if(i==6)return buyScanner(ScannerType.DETAILED)
         if(i==4)return buyReactor(ReactorType.BALANCED)
         if(i==5)return buyEngine(EngineType.BALANCED)
         if(i==2)return buyArmor(ArmorPlate.REINFORCED)
@@ -303,6 +338,7 @@ class GameState {
     }
     fun install(i: Int): Boolean {
         if(i==8||i==7)return false
+        if(i==6)return equipScanner(ScannerType.DETAILED)
         if(i==4)return equipReactor(ReactorType.BALANCED)
         if(i==5)return equipEngine(EngineType.BALANCED)
         if(i==2)return equipArmor(ArmorPlate.REINFORCED)
@@ -311,6 +347,7 @@ class GameState {
         stock[i]--; installed[i] = true; log("Торговля: установлен " + Catalog.modules[i]); return true
     }
     fun remove(i: Int): Boolean {
+        if(i==6)return equipScanner(ScannerType.BASIC)
         if(i==4)return equipReactor(ReactorType.BASIC)
         if(i==5)return equipEngine(EngineType.BASIC)
         if(i==2)return equipArmor(ArmorPlate.BASIC)
@@ -333,7 +370,12 @@ class GameState {
     }
     fun throttle(delta: Int) { speed = (speed + delta).coerceIn(0,flightProfile.forward.toInt()) }
     fun mine() { log("Добыча: требуется добывающий дрон") }
-    fun scan() { scanned=true; log("Полёт: сектор просканирован") }
+    fun scan():Boolean{
+        if(battle||hp<=0||energy<scanCost)return false
+        energy-=scanCost;survey.discover(sector,scanner.resolution);scanned=true
+        log("Сканер: "+sector+" · обнаружено "+survey.known(sector).size+" месторождений")
+        return true
+    }
     fun executeCombo() {
         if(!battle) return
         val target=targeting.selected?:return
