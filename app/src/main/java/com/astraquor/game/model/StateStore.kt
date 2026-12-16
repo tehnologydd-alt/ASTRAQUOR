@@ -12,6 +12,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         from.all.forEach{(key,value)->when(value){
             is Int->e.putInt(key,value);is Long->e.putLong(key,value);is Float->e.putFloat(key,value)
             is Boolean->e.putBoolean(key,value);is String->e.putString(key,value)
+            else->Unit
         }}
         return e.commit()
     }

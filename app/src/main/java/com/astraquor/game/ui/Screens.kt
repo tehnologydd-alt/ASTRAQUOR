@@ -136,7 +136,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private fun startNew(){
         val start={
             s.newGame();racePreview=s.faction;shipPreview=s.shipClass;selectedMount=0;selectedModule=0
-            changed();saveGame();open("Главное меню")
+            changed();open("Главное меню")
         }
         if(hasSave())android.app.AlertDialog.Builder(t.c).setTitle("Начать новую экспедицию?")
             .setMessage("Текущий автосейв будет заменён. Отдельное ручное сохранение останется доступным.")
@@ -148,7 +148,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         if(page=="Титульный экран")return menu.title(hasSave(),hasCheckpoint(),testMode,::startNew,loadCheckpoint,toggleTest)
         if(page=="Главное меню")return menu.command(saveGame,testMode)
         if(page=="Магазин"){
-            return MarketScreen(t,s,open,close,changed).build(marketCategory,marketSelection,marketFilter,
+            return MarketScreen(t,s,open,close,changed,::trackScroll).build(marketCategory,marketSelection,marketFilter,
                 {category->marketCategory=category;marketSelection="";marketFilter=0;open(page)},
                 {key->marketSelection=key;open(page)},
                 {filter->marketFilter=filter;marketSelection="";open(page)})

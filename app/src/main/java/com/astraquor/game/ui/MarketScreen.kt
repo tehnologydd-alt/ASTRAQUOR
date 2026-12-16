@@ -9,7 +9,7 @@ import com.astraquor.game.render.ArkonM7
 /** Unified catalogue: one category rail, compact cards and one live detail pane.
  * Every action uses the existing inventory and equipment APIs. */
 class MarketScreen(private val t:Theme,private val s:GameState,private val open:(String)->Unit,
-    private val back:()->Unit,private val changed:()->Unit){
+    private val back:()->Unit,private val changed:()->Unit,private val trackScroll:(String,ScrollView)->Unit){
     private data class Item(val key:String,val name:String,val info:String,val detail:String,val price:Int,
         val owned:()->Int,val installed:()->Boolean={false},val art:()->View,
         val buy:(()->Boolean)?=null,val sell:(()->Boolean)?=null,val equip:(()->Boolean)?=null,
@@ -56,6 +56,7 @@ class MarketScreen(private val t:Theme,private val s:GameState,private val open:
         categories.forEach{n->val b=t.iconButton(n,when(n){"Щиты"->"shield";"Реакторы"->"bolt";"Броня"->"armor";"Двигатели"->"up";"Сканеры"->"radar";"Ресурсы"->"box";"Фракции","Дроны"->"fleet";"Оборудование"->"gear";else->"battle"}){selectCategory(n)}.apply{textSize=11f;maxLines=1;if(n==category)background=t.buttonSurface(t.orange,true)}
             rail.addView(b,LinearLayout.LayoutParams(-1,t.dp(bh)).apply{bottomMargin=t.dp(2)})}
         workspace.addView(railScroll,LinearLayout.LayoutParams(t.dp(if(compact)100 else 128),-1))
+        trackScroll("market:rail",railScroll)
         val center=panel()
         val tabs=t.row();listOf("Все","В наличии","Доступно").forEachIndexed{i,n->
             tabs.addView(t.button(n){selectFilter(i)}.apply{textSize=10f;if(i==filter)background=t.buttonSurface(t.orange,true)},LinearLayout.LayoutParams(0,t.dp(bh),1f))
@@ -83,6 +84,7 @@ class MarketScreen(private val t:Theme,private val s:GameState,private val open:
         }
         if(items.isEmpty())goods.addView(t.text("Нет товаров по выбранному фильтру",12f,t.muted))
         center.addView(gs,LinearLayout.LayoutParams(-1,0,1f));center.addView(t.text("Позиций: "+items.size,10f,t.muted))
+        trackScroll("market:"+category+":"+filter,gs)
         workspace.addView(center,LinearLayout.LayoutParams(0,-1,2.3f).apply{leftMargin=t.dp(4);rightMargin=t.dp(4)})
         val details=panel();val ds=ScrollView(t.c).apply{addView(details)}
         if(selected!=null){

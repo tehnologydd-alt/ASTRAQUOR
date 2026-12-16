@@ -42,6 +42,7 @@ class MainActivity:AndroidApplication(){
     }
     private var activePage:String?=null
     private var suppressSave=false
+    private var fromFlight=false
     private val testMode get()=intent.getBooleanExtra("astraquor_test",false)
     private val pageHistory=mutableListOf<String>()
     override fun onCreate(savedInstanceState:Bundle?){
@@ -60,17 +61,22 @@ class MainActivity:AndroidApplication(){
             {store.saveCheckpoint(state)},{store.hasSave()},{store.hasCheckpoint()},::loadCheckpoint,::toggleTest,testMode)
         setContentView(root)
         syncScene();hud.refresh()
-        showPage("Титульный экран")
+        val initial=intent.getStringExtra("astraquor_initial_page")?:"Титульный экран"
+        intent.removeExtra("astraquor_initial_page")
+        showPage(initial)
     }
     private fun loadCheckpoint(){
-        if(store.restoreCheckpoint()){suppressSave=true;recreate()}
+        if(store.restoreCheckpoint()){suppressSave=true;intent.putExtra("astraquor_initial_page","Главное меню");recreate()}
         else android.widget.Toast.makeText(this,"Не удалось загрузить сохранение",android.widget.Toast.LENGTH_SHORT).show()
     }
     private fun toggleTest(){
         if(activePage!="Титульный экран"&&store.hasSave())store.save(state,true)
-        suppressSave=true;intent.putExtra("astraquor_test",!testMode);recreate()
+        val enteringTest=!testMode
+        suppressSave=true;intent.putExtra("astraquor_test",enteringTest)
+        intent.putExtra("astraquor_initial_page",if(enteringTest)"Полигон" else "Титульный экран");recreate()
     }
     private fun openPage(page:String){
+        if(activePage==null)fromFlight=true
         if(activePage!=null&&activePage!=page){
             pageHistory.add(activePage!!)
             if(pageHistory.size>30)pageHistory.removeAt(0)
@@ -99,12 +105,13 @@ class MainActivity:AndroidApplication(){
     }
     private fun backPage(){
         if(pageHistory.isNotEmpty())showPage(pageHistory.removeAt(pageHistory.lastIndex))
+        else if(fromFlight)closePage()
         else if(activePage!="Титульный экран")showPage("Титульный экран")
         else super.onBackPressed()
     }
     private fun closePage(){
         scene.fleetTrial.stop()
-        pageHistory.clear()
+        pageHistory.clear();fromFlight=false
         screens.rememberScrolls()
         if(overlay.childCount>1)overlay.removeViewAt(1)
         overlay.getChildAt(0).visibility=View.VISIBLE
