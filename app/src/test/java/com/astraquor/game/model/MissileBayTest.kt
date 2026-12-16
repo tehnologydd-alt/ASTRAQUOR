@@ -7,7 +7,7 @@ class MissileBayTest{
         assertEquals(8,ArkonM7.launchCells.size)
         val s=GameState();s.beginBattle();s.combat.automatic=false
         val bay=MissileBay();s.installed[1]=true
-        assertEquals(1,bay.request(s,1));assertEquals(0,bay.request(s,2))
+        assertEquals(1,bay.request(s,1))
         repeat(2){bay.advance(s,.1f)}
         assertTrue(bay.lids[0] in 1f..94f);assertTrue(bay.projectiles.isEmpty())
         repeat(3){bay.advance(s,.1f)}
@@ -52,16 +52,48 @@ class MissileBayTest{
         assertTrue(s.selectMissile(MissileType.HEAVY))
         assertEquals(8,s.missileCells.count{it==MissileType.HEAVY})
         assertEquals(24,s.missileTotal(MissileType.STANDARD))
+        assertEquals(8,s.combat.missiles.states(s).count{it==MissileBay.CellState.RELOADING})
+        repeat(7){s.combat.advance(s,.1f)}
         assertTrue(s.combat.action(s,1))
         assertEquals(9,s.missileTotal(MissileType.HEAVY))
         repeat(16){s.combat.advance(s,.1f)}
         assertEquals(8,s.missileCells.count{it==MissileType.HEAVY})
         assertEquals(1,s.missileStock[MissileType.HEAVY.ordinal])
-        assertFalse(s.combat.action(s,1))
-        assertEquals("Перезарядка пусковой системы",s.combat.lastAction)
+        assertTrue(s.combat.action(s,1))
+        repeat(16){s.combat.advance(s,.1f)}
         assertTrue(s.selectMissile(MissileType.STANDARD))
         assertEquals(8,s.missileCells.count{it==MissileType.STANDARD})
-        assertEquals(9,s.missileTotal(MissileType.HEAVY))
+        assertEquals(8,s.missileTotal(MissileType.HEAVY))
+    }
+    @Test fun sixSingleLaunchesWithoutReserveOrGlobalCooldown(){
+        val s=GameState();s.installed[1]=true;s.missileStock.fill(0)
+        for(i in s.missileCells.indices)s.missileCells[i]=if(i<6)MissileType.STANDARD else null
+        s.beginBattle();s.combat.automatic=false
+        val bay=s.combat.missiles
+        repeat(6){i->
+            assertTrue(s.combat.action(s,1))
+            assertEquals(5-i,bay.readyCount(s))
+            assertEquals(5-i,s.missileTotal(MissileType.STANDARD))
+        }
+        assertFalse(s.combat.action(s,1))
+        assertEquals(6,bay.states(s).count{it==MissileBay.CellState.RELOADING})
+        repeat(6){s.combat.advance(s,.1f)}
+        assertEquals(6,bay.projectiles.size)
+        repeat(12){s.combat.advance(s,.1f)}
+        assertEquals(8,bay.states(s).count{it==MissileBay.CellState.EMPTY})
+        assertEquals(0,s.missileTotal(MissileType.STANDARD))
+    }
+    @Test fun reloadStartsOnLaunchAndOtherCellsStayReady(){
+        val s=GameState();s.installed[1]=true;s.beginBattle();s.combat.automatic=false
+        val bay=s.combat.missiles
+        assertTrue(s.combat.action(s,1))
+        assertEquals(7,bay.readyCount(s))
+        repeat(5){s.combat.advance(s,.1f)}
+        assertEquals(8,s.missileCells.count{it==MissileType.STANDARD})
+        assertEquals(1,bay.states(s).count{it==MissileBay.CellState.RELOADING})
+        assertTrue(s.combat.action(s,1))
+        assertEquals(6,bay.readyCount(s))
+        assertEquals(22,s.missileTotal(MissileType.STANDARD))
     }
     @Test fun closedPreviewAndMovingHull(){
         assertTrue(ArkonM7.launchLid.faces.isNotEmpty())

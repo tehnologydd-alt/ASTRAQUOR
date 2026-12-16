@@ -13,6 +13,8 @@ class MissileBay {
     private data class Flight(val id:Int,val targetId:Int,val type:MissileType,val position:Vector3,val direction:Vector3,var age:Float=0f)
     private val pending=mutableListOf<Pending>()
     private val flights=mutableListOf<Flight>()
+    enum class CellState { READY, RELOADING, EMPTY }
+    private val reload=FloatArray(8)
     private var nextCell=0
     private var nextId=1
     val busy get()=pending.isNotEmpty()
@@ -25,19 +27,42 @@ class MissileBay {
         }
     }
     val projectiles get()=flights.map{f->Projectile(f.id,f.targetId,f.position.x,f.position.y,f.position.z,f.direction.x,f.direction.y,f.direction.z,f.type)}
-    fun reset(){pending.clear();flights.clear();nextCell=0;nextId=1}
-    fun readyCount(s:GameState)=s.missileCells.count{it==s.selectedMissile}
+    fun reset(){pending.clear();flights.clear();reload.fill(0f);nextCell=0;nextId=1}
+    private fun available(s:GameState,i:Int)=s.missileCells[i]==s.selectedMissile&&reload[i]<=0f&&pending.none{it.cell==i}
+    fun readyCount(s:GameState)=s.missileCells.indices.count{available(s,it)}
+    fun states(s:GameState)=s.missileCells.indices.map{i->
+        when{
+            pending.any{it.cell==i}||reload[i]>0f->CellState.RELOADING
+            available(s,i)->CellState.READY
+            else->CellState.EMPTY
+        }
+    }
+    fun prepare(s:GameState,animated:Boolean){
+        val type=s.selectedMissile
+        for(i in s.missileCells.indices){
+            if(pending.any{it.cell==i&&!it.launched})continue
+            val old=s.missileCells[i]
+            if(old!=null&&old!=type){s.missileStock[old.ordinal]++;s.missileCells[i]=null;reload[i]=0f}
+        }
+        for(i in s.missileCells.indices){
+            if(pending.any{it.cell==i&&!it.launched})continue
+            if(s.missileCells[i]==null&&s.missileStock[type.ordinal]>0){
+                s.missileStock[type.ordinal]--;s.missileCells[i]=type
+                if(animated)reload[i]=.6f
+            }
+        }
+    }
     fun cancelPending(s:GameState){
         pending.filter{!it.launched}.forEach{s.missileStock[it.type.ordinal]++}
         reset()
     }
     fun request(s:GameState,targetId:Int):Int{
-        if(busy||!s.battle||!s.installed[1])return 0
+        if(!s.battle||!s.installed[1])return 0
         if(s.targeting.targets.none{it.id==targetId&&it.hp>0})return 0
-        s.prepareMissiles()
+        prepare(s,false)
         val count=if(s.missileSalvo)4 else 1
         val slots=(s.missileCells.indices).map{(nextCell+it)%s.missileCells.size}
-            .filter{s.missileCells[it]==s.selectedMissile}.take(count)
+            .filter{available(s,it)}.take(count)
         for(cell in slots){
             val type=s.missileCells[cell]?:continue
             s.missileCells[cell]=null
@@ -50,7 +75,7 @@ class MissileBay {
     fun advance(s:GameState,seconds:Float):List<Hit>{
         val dt=seconds.coerceIn(0f,.1f)
         val hits=mutableListOf<Hit>()
-        val wasBusy=busy
+        for(i in reload.indices)reload[i]=(reload[i]-dt).coerceAtLeast(0f)
         val queue=pending.iterator()
         while(queue.hasNext()){
             val p=queue.next();p.age+=dt
@@ -67,7 +92,7 @@ class MissileBay {
             }
             if(p.age>=1.4f)queue.remove()
         }
-        if(wasBusy&&!busy&&s.installed[1])s.prepareMissiles()
+        if(s.installed[1])prepare(s,true)
         val iterator=flights.iterator()
         while(iterator.hasNext()){
             val f=iterator.next()

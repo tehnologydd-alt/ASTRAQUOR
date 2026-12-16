@@ -39,19 +39,10 @@ class GameState {
     fun selectMissile(type:MissileType):Boolean{
         if(missileTotal(type)==0)return false
         selectedMissile=type
-        if(!combat.missiles.busy)prepareMissiles()
+        combat.missiles.prepare(this,battle)
         return true
     }
-    internal fun prepareMissiles(){
-        val type=selectedMissile
-        for(i in missileCells.indices){
-            val old=missileCells[i]
-            if(old!=null&&old!=type){missileStock[old.ordinal]++;missileCells[i]=null}
-        }
-        for(i in missileCells.indices)if(missileCells[i]==null&&missileStock[type.ordinal]>0){
-            missileStock[type.ordinal]--;missileCells[i]=type
-        }
-    }
+    internal fun prepareMissiles(){combat.missiles.prepare(this,false)}
     fun buyMissile(type:MissileType,count:Int=1):Boolean{
         if(count !in 1..8||credits<type.price*count||missileStock[type.ordinal]>9999-count)return false
         credits-=type.price*count;missileStock[type.ordinal]+=count;return true

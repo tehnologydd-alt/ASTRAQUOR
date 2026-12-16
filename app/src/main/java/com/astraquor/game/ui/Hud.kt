@@ -30,6 +30,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private var fire:Button?=null
     private var missileSelect:Button?=null
     private var missileLaunch:Button?=null
+    private val missileDots=mutableListOf<View>()
+    private var previousMissileStates:List<MissileBay.CellState> = emptyList()
     private var actionStatus:TextView?=null
     private var marks:List<TargetMark> = emptyList()
     private var previousEdges:Set<Int> = emptySet()
@@ -255,6 +257,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         cardLabels.clear()
         while(battleControls.childCount>1)battleControls.removeViewAt(1)
         battleToggle=null;fire=null;missileSelect=null;missileLaunch=null;actionStatus=null
+        missileDots.clear();previousMissileStates=emptyList()
         run{
             val row=t.row()
             fun control(label:String,glyph:String,color:Int,weight:Float,description:String=label,action:()->Unit){
@@ -324,11 +327,17 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                     }
                 }
                 row.addView(missileSelect,LinearLayout.LayoutParams(0,t.dp(controlHeight),.86f))
-                missileLaunch=hudButton("ПУСК","",orange){
-                    if(!s.combat.action(s,1))android.widget.Toast.makeText(t.c,s.combat.lastAction,android.widget.Toast.LENGTH_SHORT).show()
-                    changed()
+                missileLaunch=hudButton("ПУСК","",orange){s.combat.action(s,1);changed()}
+                val launchBox=t.column().apply{gravity=Gravity.CENTER}
+                val dots=t.row().apply{gravity=Gravity.CENTER}
+                for(i in 0..7){
+                    val dot=View(t.c)
+                    dots.addView(dot,LinearLayout.LayoutParams(0,t.dp(5),1f).apply{setMargins(t.dp(1),0,t.dp(1),0)})
+                    missileDots.add(dot)
                 }
-                row.addView(missileLaunch,LinearLayout.LayoutParams(0,t.dp(controlHeight),.91f))
+                launchBox.addView(dots,LinearLayout.LayoutParams(-1,t.dp(7)))
+                launchBox.addView(missileLaunch,LinearLayout.LayoutParams(-1,t.dp(controlHeight)))
+                row.addView(launchBox,LinearLayout.LayoutParams(0,t.dp(controlHeight+7),.91f))
                 val abilities=hudButton("СИСТЕМЫ","",t.cyan){}
                 abilities.setOnClickListener{
                     PopupMenu(t.c,abilities).apply{
@@ -344,7 +353,30 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         }
         renderedBattle=s.battle
     }
+    private fun refreshMissileDots(){
+        if(!s.battle||missileDots.size!=8)return
+        val states=s.combat.missiles.states(s)
+        if(states==previousMissileStates)return
+        previousMissileStates=states
+        states.forEachIndexed{i,state->
+            val color=when(state){
+                MissileBay.CellState.READY->0xff4de7aa.toInt()
+                MissileBay.CellState.RELOADING->0xffffce57.toInt()
+                MissileBay.CellState.EMPTY->0xffff626e.toInt()
+            }
+            missileDots[i].background=android.graphics.drawable.GradientDrawable().apply{
+                shape=android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius=t.dp(3).toFloat();setColor(color)
+            }
+            missileDots[i].contentDescription="Шахта "+(i+1)+": "+when(state){
+                MissileBay.CellState.READY->"заряжена"
+                MissileBay.CellState.RELOADING->"перезарядка"
+                MissileBay.CellState.EMPTY->"пуста"
+            }
+        }
+    }
     fun refreshFlight(){
+        refreshMissileDots()
         val q=s.pose
         val value=if(s.battle) s.speed.toString()+" м/с • "+s.heading+"°\n"+s.combat.lastAction else s.sector+"\n"+s.speed+" м/с\nКурс "+s.heading+"°\nТангаж "+q.pitch+"°  Крен "+q.roll+"°\nX "+q.x.toLong()+" Y "+q.y.toLong()+"\nZ "+q.z.toLong()+" м"
         if(flight.text.toString()!=value)flight.text=value
@@ -404,7 +436,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             missileSelect?.text=s.selectedMissile.label.take(5).uppercase()+" ▾"
             missileSelect?.contentDescription="Тип ракеты: "+s.selectedMissile.label+", запас "+ammo
             missileLaunch?.text=if(s.missileSalvo)"ЗАЛП "+ammo else "ПУСК "+ammo
-            missileLaunch?.contentDescription=s.combat.missileBlockReason(s)?:"Пуск ракет: "+ammo
+            missileLaunch?.contentDescription="Пуск ракет: "+ammo
+            refreshMissileDots()
         }
     }
 }

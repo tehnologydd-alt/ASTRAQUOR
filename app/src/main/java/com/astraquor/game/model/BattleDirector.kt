@@ -41,13 +41,14 @@ class BattleDirector {
         private set
     private val cooldown=FloatArray(6)
     private var age=0f
+    private var autoMissileWait=0f
     private var energyCarry=0f
     private var evade=0f
     private var guard=0f
     private val flashes=mutableListOf<Pair<Pulse,Float>>()
     val pulses get()=flashes.map{it.first}+volleys.map{it.pulse.copy(progress=(it.age/it.duration).coerceIn(0f,1f))}
     fun begin(){
-        cooldown.fill(0f);age=0f;energyCarry=0f;evade=0f;guard=0f;flashes.clear();volleys.clear();hitEffects.clear();nextHit=1
+        cooldown.fill(0f);age=0f;autoMissileWait=0f;energyCarry=0f;evade=0f;guard=0f;flashes.clear();volleys.clear();hitEffects.clear();nextHit=1
         automatic=true;lastAction="Построение";turrets.reset();missiles.reset()
     }
     fun ready(i:Int)=i in cooldown.indices&&cooldown[i]<=0f
@@ -79,15 +80,19 @@ class BattleDirector {
         !s.battle||s.hp<=0->"Нет активного боя"
         !s.installed[1]->"Установите ракетную систему"
         s.missileTotal(s.selectedMissile)<=0->"Нет ракет выбранного типа"
-        missiles.busy->"Шахты открываются / закрываются"
-        !ready(1)->"Перезарядка пусковой системы"
-        s.energy<95->"Недостаточно энергии"
+        missiles.readyCount(s)==0&&missiles.busy->"Перезарядка шахт"
         s.targeting.selected==null->"Нет цели"
         s.targeting.selected?.let{s.targeting.distance(it)>6500f}==true->"Цель вне дальности"
         else->null
     }
     fun action(s:GameState,i:Int):Boolean{
-        if(i==1){val reason=missileBlockReason(s);if(reason!=null){lastAction=reason;return false}}
+        if(i==1){
+            if(missileBlockReason(s)!=null)return false
+            val target=s.targeting.selected?:return false
+            if(missiles.request(s,target.id)==0)return false
+            autoMissileWait=5f
+            return true
+        }
         if(!s.battle||s.hp<=0||!ready(i))return false
         val target=s.targeting.selected?:return false
         val distance=s.targeting.distance(target)
@@ -98,10 +103,9 @@ class BattleDirector {
             cooldown[0]=.15f
             return true
         }
-        val cost=when(i){1->95;2->100;3->120;4->85;5->55;else->return false}
+        val cost=when(i){2->100;3->120;4->85;5->55;else->return false}
         if(s.energy<cost)return false
         when(i){
-            1->{if(!s.installed[1]||missiles.busy||distance>6500f||missiles.request(s,target.id)==0)return false}
             2->{if(!s.installed[3]||s.shield>=6200)return false;s.shield=(s.shield+650).coerceAtMost(6200);guard=2f}
             3->{if(!s.installed[9]||s.hp>=24800)return false;s.hp=(s.hp+700).coerceAtMost(24800)}
             4->{if(!s.installed[10]||distance>4200f)return false;s.targeting.jam(target.id)}
@@ -109,7 +113,7 @@ class BattleDirector {
         }
         s.energy-=cost
         cooldown[i]=floatArrayOf(0f,5f,6f,9f,8f,5f)[i]
-        lastAction=if(i==1)"Пуск: "+s.selectedMissile.label else Catalog.abilities[i]
+        lastAction=Catalog.abilities[i]
         return true
     }
     private fun advanceVolleys(s:GameState,dt:Float){
@@ -130,6 +134,7 @@ class BattleDirector {
     fun advance(s:GameState,seconds:Float){
         if(!s.battle)return
         val dt=seconds.coerceIn(0f,.1f);age+=dt;advanceEffects(dt)
+        autoMissileWait=(autoMissileWait-dt).coerceAtLeast(0f)
         cooldown.indices.forEach{cooldown[it]=(cooldown[it]-dt).coerceAtLeast(0f)}
         evade=(evade-dt).coerceAtLeast(0f);guard=(guard-dt).coerceAtLeast(0f)
         for(i in flashes.lastIndex downTo 0){
@@ -146,7 +151,6 @@ class BattleDirector {
             impact(type.effect,if(type==MissileType.HEAVY)2 else 1,layer,false,Vector3(victim.x,victim.y,victim.z))
             if(type.jam)s.targeting.jam(id)
             if(s.targeting.damage(id,type.damage,type.shieldBonus)){s.kills++;s.log("Бой: уничтожен "+victim.name)}
-            lastAction="Попадание: "+type.label
         }
         if(s.targeting.selected==null){missiles.cancelPending(s);s.battle=false;s.log("Бой: учебный бой завершён");return}
         val target=s.targeting.selected
@@ -177,7 +181,7 @@ class BattleDirector {
         if(automatic){
             if(s.shield<4000)action(s,2)
             if(s.hp<18000)action(s,3)
-            action(s,4);if(s.autoMissiles&&missileBlockReason(s)==null)action(s,1)
+            action(s,4);if(s.autoMissiles&&autoMissileWait<=0f&&missileBlockReason(s)==null)action(s,1)
             // Rotate the first considered slot to avoid starving later mounts at low energy.
             val first=(age*10f).toInt()%turrets.snapshot.size
             for(k in turrets.snapshot.indices){
