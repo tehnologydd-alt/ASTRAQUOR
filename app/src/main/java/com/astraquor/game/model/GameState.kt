@@ -96,7 +96,8 @@ class GameState {
     fun beginBattle(){
         if(battle)return
         if(hp<=0)repairForTest()
-        targeting.begin(pose);combat.begin();combat.turrets.configure(turretSlots);queue.clear();battle=true
+        val auto=combat.automatic
+        targeting.begin(pose);combat.begin();combat.automatic=auto;combat.turrets.configure(turretSlots);queue.clear();battle=true
     }
     /** Start a fresh campaign while retaining device/audio preferences. */
     fun newGame(){

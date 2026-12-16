@@ -207,8 +207,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 t.addButton(systems,"Ангарные отсеки"){open("Ангарные отсеки")}
                 t.addButton(systems,"Модули"){open("Модули")}
                 t.addButton(systems,"Улучшения"){open("Улучшения")}
-                t.addButton(systems,"Командный мостик"){s.external=false;s.battle=false;changed();resumeFlight()}
-                t.addButton(systems,"Внешний вид"){s.external=true;s.battle=false;changed();resumeFlight()}
+                t.addButton(systems,"Командный мостик"){s.external=false;changed();resumeFlight()}
+                t.addButton(systems,"Внешний вид"){s.external=true;changed();resumeFlight()}
                 split.addView(systems,LinearLayout.LayoutParams(0,-2,2f))
                 body.addView(split)
                 val links=t.row();listOf("Фракции","Экипаж","Магазин","Инвентарь").forEach{n->t.addButton(links,n){open(n)}};body.addView(links)

@@ -111,7 +111,7 @@ class MainActivity:AndroidApplication(){
         scene.launchLids=if(state.battle)state.combat.missiles.lids else emptyList()
         scene.missileLaunchFx=if(state.battle)state.combat.missiles.launchFx else emptyList()
         scene.missileFlights=if(state.battle)state.combat.missiles.projectiles else emptyList()
-        scene.mode=if(state.external)1 else if(state.battle)2 else 0
+        scene.mode=if(state.external)1 else 0
     }
     private fun changed(){
         syncScene();hud.refresh();store.save(state)

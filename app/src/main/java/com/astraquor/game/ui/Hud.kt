@@ -17,7 +17,6 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var slots:LinearLayout
     private val slotLabels=mutableListOf<TextView>()
     private lateinit var camera:Button
-    private lateinit var mode:Button
     private lateinit var nav:LinearLayout
     private lateinit var navScroll:ScrollView
     private lateinit var compass:FlightCompass
@@ -47,7 +46,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 y=m.y*hudRoot.height-origin[1]+rootOrigin[1],
                 radiusX=m.radiusX*hudRoot.width,radiusY=m.radiusY*hudRoot.height)
         }
-        glass.selectedId=s.targeting.selected?.id
+        glass.selectedId=if(s.battle)s.targeting.selected?.id else null
         val next=TargetNavigation.layout(projected,glass.width.toFloat(),glass.height.toFloat(),t.c.resources.displayMetrics.density,if(s.external)t.dp(30).toFloat() else 0f,glass.selectedId,previousEdges)
         previousEdges=next.filter{it.edge}.map{it.id}.toSet()
         if(glass.targetMarks!=next)glass.targetMarks=next
@@ -89,7 +88,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         parent.addView(button,LinearLayout.LayoutParams(-1,t.dp(compactHeight)).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
         return button
     }
-    private var renderedBattle:Boolean?=null
+    private var controlsBuilt=false
+    private var retreatButton:Button?=null
     private val abilityButtons=mutableListOf<View>()
     private val cardLabels=mutableListOf<TextView>()
     private fun abilityColor(i:Int)=when(i){
@@ -126,10 +126,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             PopupMenu(t.c,menu).apply{
                 val names=listOf("Главное меню","Ангар","Модули","Фракции","Магазин","Задания","Инвентарь","Карта","Сканер","Добыча","Настройки")
                 names.forEach{this.menu.add(it)}
+                if(!s.battle)this.menu.add("Учебная атака")
                 setOnMenuItemClickListener{item->
                     when(item.title.toString()){
                         "Сканер"->{s.scan();changed()}
                         "Добыча"->{if(!s.battle)s.mine();changed()}
+                        "Учебная атака"->{s.beginBattle();changed()}
                         else->open(item.title.toString())
                     };true
                 }
@@ -211,10 +213,6 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         sideTools.add(sideButton(info,"Карта","pin"){open("Карта")})
         sideTools.add(sideButton(info,"Сканер","radar"){s.scan();changed()})
         sideTools.add(sideButton(info,"Добыча","mine"){s.mine();changed()})
-        mode=sideButton(info,"Бой","battle",0xffff7885.toInt()){
-            if(s.battle)s.retreat() else s.beginBattle()
-            changed()
-        }
         val infoScroll=ScrollView(t.c).apply{addView(info);isVerticalScrollBarEnabled=false}
         mid.addView(infoScroll,LinearLayout.LayoutParams(t.dp(if(shortScreen)100 else 114),-1).apply{topMargin=t.dp(5)})
         root.addView(mid,LinearLayout.LayoutParams(-1,0,1f))
@@ -282,7 +280,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 })
             }
             rollBox.addView(rollBar!!,LinearLayout.LayoutParams(-1,t.dp(32)))
-            row.addView(rollBox,LinearLayout.LayoutParams(0,height,if(s.battle).65f else .9f))
+            row.addView(rollBox,LinearLayout.LayoutParams(0,height,.65f))
             val throttleBox=t.column().apply{gravity=Gravity.CENTER}
             thrustLabel=t.text("ТЯГА  0%",10f,t.cyan,true).apply{gravity=Gravity.CENTER;setPadding(0,0,0,0);includeFontPadding=false;maxLines=1}
             throttleBox.addView(thrustLabel)
@@ -299,9 +297,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 })
             }
             throttleBox.addView(thrustBar!!,LinearLayout.LayoutParams(-1,t.dp(32)))
-            row.addView(throttleBox,LinearLayout.LayoutParams(0,height,if(s.battle)1.25f else 1.65f))
+            row.addView(throttleBox,LinearLayout.LayoutParams(0,height,1.25f))
             control("СТОП","stop",orange,.72f){s.stopFlight();thrustBar?.progress=100;rollBar?.progress=100;changed()}
-            if(s.battle){
+            run{
                 battleToggle=hudButton("АВТОБОЙ","",green){s.combat.automatic=!s.combat.automatic;changed()}
                 row.addView(battleToggle,LinearLayout.LayoutParams(0,t.dp(controlHeight),1.05f))
                 fire=hudButton("ОГОНЬ","",0xffff7885.toInt()){s.combat.action(s,0);changed()}
@@ -347,14 +345,15 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                     }
                 }
                 row.addView(abilities,LinearLayout.LayoutParams(0,t.dp(controlHeight),.84f))
-                control("ОТХОД","",orange,.8f){s.retreat();changed()}
-            }else control("Инвентарь","box",t.cyan,1f){open("Инвентарь")}
+                retreatButton=hudButton("ОТХОД","",orange){if(s.battle){s.retreat();changed()}}
+                row.addView(retreatButton,LinearLayout.LayoutParams(0,t.dp(controlHeight),.8f))
+            }
             actions.addView(row)
         }
-        renderedBattle=s.battle
+        controlsBuilt=true
     }
     private fun refreshMissileDots(){
-        if(!s.battle||missileDots.size!=8)return
+        if(missileDots.size!=8)return
         val states=s.combat.missiles.states(s)
         if(states==previousMissileStates)return
         previousMissileStates=states
@@ -378,7 +377,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     fun refreshFlight(){
         refreshMissileDots()
         val q=s.pose
-        val value=if(s.battle) s.speed.toString()+" м/с • "+s.heading+"°\n"+s.combat.lastAction else s.sector+"\n"+s.speed+" м/с\nКурс "+s.heading+"°\nТангаж "+q.pitch+"°  Крен "+q.roll+"°\nX "+q.x.toLong()+" Y "+q.y.toLong()+"\nZ "+q.z.toLong()+" м"
+        val value=s.sector+"\n"+s.speed+" м/с • "+s.heading+"°\nТангаж "+q.pitch+"°  Крен "+q.roll+"°\nX "+q.x.toLong()+" Y "+q.y.toLong()+"\nZ "+q.z.toLong()+" м"
         if(flight.text.toString()!=value)flight.text=value
         speedBar.progress=kotlin.math.abs(s.speed)
         if(compass.heading!=s.heading)compass.heading=s.heading
@@ -390,30 +389,29 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val values=listOf("Корпус" to s.hp,"Броня" to s.armor,"Щит" to s.shield,"Энергия" to s.energy)
         values.forEachIndexed{i,(name,v)->meters[i].value.text=v.toString();meters[i].bar.value=v;meters[i].bar.contentDescription="$name: $v"}
         wallet.text="КР "+s.credits+"  •  Руда "+s.cargo[0]
-        navScroll.visibility=if(s.compact||s.battle)View.GONE else View.VISIBLE
-        sideTools.forEach{it.visibility=if(s.battle)View.GONE else View.VISIBLE}
-        mode.visibility=if(s.battle)View.GONE else View.VISIBLE
+        // Identical viewport geometry in free flight and combat.
+        navScroll.visibility=View.GONE
+        sideTools.forEach{it.visibility=View.GONE}
         refreshFlight()
         val nextMode=if(s.external)1 else 0
         if(viewMode!=nextMode){viewMode=nextMode;previousEdges=emptySet();resetLook()}
         glass.battle=s.battle
         glass.cockpit=!s.external
         placeCompass()
-        val target=s.targeting.selected
-        targetLabel.text=if(target==null)"Цель: —" else target.name+"\n"+(if(s.targeting.manualId!=null)"РУЧНОЙ" else "АВТО")+" • "+target.hp+"\n"+(s.targeting.distance(target).toInt())+" м"
-        targetLabel.visibility=if(s.battle)View.VISIBLE else View.GONE
-        targetBar.visibility=targetLabel.visibility
-        targetBar.max=target?.maxHp?:16500;targetBar.progress=s.enemyHp
-        autoTarget.visibility=targetLabel.visibility
-        autoTarget.isEnabled=s.targeting.manualId!=null
+        val target=if(s.battle)s.targeting.selected else null
+        targetLabel.text=if(target==null)"Цель: —\nНет контактов\n—" else target.name+"\n"+(if(s.targeting.manualId!=null)"РУЧНОЙ" else "АВТО")+" • "+target.hp+"\n"+(s.targeting.distance(target).toInt())+" м"
+        targetLabel.visibility=View.VISIBLE
+        targetBar.visibility=View.VISIBLE
+        targetBar.max=target?.maxHp?:16500;targetBar.progress=target?.hp?:0
+        autoTarget.visibility=View.VISIBLE
+        autoTarget.isEnabled=s.battle&&s.targeting.manualId!=null
         bigStick.visibility=View.VISIBLE
         if(!s.battle)updateTargetMarks(emptyList())
         else glass.selectedId=target?.id
         camera.text=if(s.external)"Мостик" else "Внешний вид"
         camera.isEnabled=true
-        modeLabel.text=if(s.battle)"БОЕВОЙ РЕЖИМ" else if(s.external)"ВНЕШНИЙ ВИД" else "МОСТИК М7"
+        modeLabel.text=if(s.battle)"КОНТАКТ" else "СВОБОДНЫЙ ПОЛЁТ"
         modeLabel.setTextColor(if(s.battle)0xfff97b85.toInt() else t.cyan)
-        mode.text=if(s.battle)"Полёт" else if(s.hp<=0)"Повторить бой" else "Бой"
         combo.text=if(s.battle) "КОМБО "+s.queue.size+"/3   •   Нажмите слот, чтобы убрать действие" else "НАВИГАЦИЯ  /  "+if(s.external)"Внешняя камера" else "Командный мостик"
         combo.visibility=View.GONE
         battleControls.visibility=View.GONE
@@ -424,14 +422,16 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             label.background=if(ability==null)t.panel() else t.activePanel(0xff102637.toInt(),abilityColor(ability))
             label.contentDescription=if(ability==null)"Пустой слот "+(i+1) else "Удалить "+Catalog.abilities[ability]
         }
-        if(renderedBattle!=s.battle){rebuildActions();refreshFlight()}
+        if(!controlsBuilt){rebuildActions();refreshFlight()}
         thrustBar?.progress=s.motion.thrust+100
         if(s.motion.rollInput==0f)rollBar?.progress=100
-        if(s.battle){
+        run{
+            retreatButton?.isEnabled=s.battle
             battleToggle?.text=if(s.combat.automatic)"АВТО: ВКЛ" else "АВТО: ВЫКЛ"
             val aligned=target?.let{s.combat.turrets.alignedFor(it.id)}==true
-            fire?.text=if(aligned)"ОГОНЬ" else "НАВЕДЕНИЕ"
-            fire?.isEnabled=aligned&&s.combat.canFire(s)
+            fire?.text=if(!s.battle||aligned)"ОГОНЬ" else "НАВЕДЕНИЕ"
+            fire?.isEnabled=s.battle&&aligned&&s.combat.canFire(s)
+            missileLaunch?.isEnabled=s.battle&&s.combat.missileBlockReason(s)==null
             val ammo=s.missileTotal(s.selectedMissile)
             missileSelect?.text=s.selectedMissile.label.take(5).uppercase()+" ▾"
             missileSelect?.contentDescription="Тип ракеты: "+s.selectedMissile.label+", запас "+ammo
