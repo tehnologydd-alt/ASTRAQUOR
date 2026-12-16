@@ -99,6 +99,29 @@ class TargonFleetTest {
             assertTrue("Broad angled armor: "+ship.name,inclined.size>30)
         }
     }
+    @Test fun rearArmorFillsGapsWithoutCoveringNozzles(){
+        val lengths=listOf(3.4f,4.4f,5.9f,7.0f,8.8f,10.8f)
+        TargonFleet.ships.forEachIndexed{i,ship->
+            val z=-lengths[i]*.50f+.010f
+            val panel=ship.faces.filter{f->f.surface==VektarFleet.Surface.TARGON_ARMOR&&
+                listOf(f.a,f.b,f.c).all{kotlin.math.abs(it.z-z)<1e-5f}}
+            assertTrue("Closed outer stern: "+ship.name,panel.size>=12)
+            assertTrue(panel.all{it.normal().z<-.99f})
+            fun covered(x:Float,y:Float):Boolean=panel.any{f->
+                fun edge(a:com.badlogic.gdx.math.Vector3,b:com.badlogic.gdx.math.Vector3)=
+                    (b.x-a.x)*(y-a.y)-(b.y-a.y)*(x-a.x)
+                val a=edge(f.a,f.b);val b=edge(f.b,f.c);val c=edge(f.c,f.a)
+                (a>=-1e-7f&&b>=-1e-7f&&c>=-1e-7f)||(a<=1e-7f&&b<=1e-7f&&c<=1e-7f)
+            }
+            val points=panel.flatMap{listOf(it.a,it.b,it.c)}
+            val top=points.maxOf{it.y};val bottom=points.minOf{it.y}
+            val cy=ship.nozzles.first().y
+            assertTrue(covered(0f,top-(top-bottom)*.025f))
+            assertTrue(covered(0f,bottom+(top-bottom)*.025f))
+            ship.nozzles.zipWithNext().forEach{(a,b)->assertTrue(covered((a.x+b.x)/2,cy))}
+            ship.nozzles.forEach{n->assertFalse("Exhaust open: "+ship.name,covered(n.x,n.y))}
+        }
+    }
     @Test fun trialRetainsTargonSelection(){
         val t=FleetTrial();t.start(2);t.next();t.restart()
         assertEquals(2,t.snapshot()!!.faction)

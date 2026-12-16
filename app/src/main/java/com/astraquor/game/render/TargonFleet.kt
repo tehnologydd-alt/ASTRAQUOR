@@ -333,6 +333,45 @@ object TargonFleet {
                 box(side*(face+w*.07f),y,z+k*l*.405f,w*.14f,h*.70f,l*.055f,Surface.FASTENER)
             }
         }
+        /** Outer armored transom with exact cutouts for the existing collars.
+         * Fill horizontal strips between polygon edges; the engine openings
+         * stay empty, and all remaining space is solid opaque armor. */
+        fun transom(outer:List<Vector3>,holes:List<List<Vector3>>,z:Float){
+            fun span(poly:List<Vector3>,y:Float):Pair<Float,Float>{
+                val xs=mutableListOf<Float>()
+                for(j in poly.indices){
+                    val a=poly[j];val b=poly[(j+1)%poly.size]
+                    if(y<min(a.y,b.y)-1e-6f||y>max(a.y,b.y)+1e-6f)continue
+                    if(abs(a.y-b.y)<1e-7f){xs.add(a.x);xs.add(b.x)}
+                    else xs.add(a.x+(b.x-a.x)*((y-a.y)/(b.y-a.y)).coerceIn(0f,1f))
+                }
+                check(xs.isNotEmpty())
+                return xs.minOrNull()!! to xs.maxOrNull()!!
+            }
+            val levels=(outer+holes.flatten()).map{it.y}.distinct().sorted()
+            for(i in 0 until levels.lastIndex){
+                val y0=levels[i];val y1=levels[i+1]
+                if(y1-y0<1e-7f)continue
+                val mid=(y0+y1)*.5f
+                if(mid<outer.minOf{it.y}||mid>outer.maxOf{it.y})continue
+                val active=holes.filter{mid>it.minOf{v->v.y}&&mid<it.maxOf{v->v.y}}.sortedBy{span(it,mid).first}
+                val a=span(outer,y0);val b=span(outer,y1)
+                var left0=a.first;var left1=b.first
+                fun fill(right0:Float,right1:Float){
+                    val r0=right0.coerceIn(left0,a.second)
+                    val r1=right1.coerceIn(left1,b.second)
+                    quad(v(left0,y0,z),v(r0,y0,z),v(r1,y1,z),v(left1,y1,z),
+                        Surface.TARGON_ARMOR,v(0f,0f,-1f))
+                }
+                for(hole in active){
+                    val c=span(hole,y0);val d=span(hole,y1)
+                    fill(c.first,d.first)
+                    left0=c.second.coerceIn(a.first,a.second)
+                    left1=d.second.coerceIn(b.first,b.second)
+                }
+                fill(a.second,b.second)
+            }
+        }
         fun stern(w:Float,h:Float,l:Float,count:Int,heavy:Boolean){
             val rear=-l*.50f
             val length=l*.25f
@@ -344,6 +383,16 @@ object TargonFleet {
             // cap sits behind the cores and reaches all eight walls.
             sternBulkhead(cy,rear+length*.53f,w,h)
             val r=min(w*.82f/(count*2.35f),h*.30f)
+            // Close the visible rear wall AT the nozzle rims, not merely
+            // deeper inside the engine bay. Match the tapered shell section.
+            val panelZ=rear+.010f
+            val panelScale=.88f+.12f*(.010f/(length*.11f)).coerceIn(0f,1f)
+            val openings=if(heavy)listOf(-1,1).map{side->
+                ring(side*w*.215f,cy,panelZ,w*.39f,h*.72f)
+            }else (0 until count).map{j->
+                ring((j-(count-1)/2f)*r*2.35f,cy,panelZ,r*2.12f,r*1.91f)
+            }
+            transom(ring(0f,cy,panelZ,w*panelScale,h*panelScale),openings,panelZ)
             // Frame around the entire engine bank. Individual rims are flush
             // with this frame, rather than mounted on the back as pods.
             for(side in listOf(-1,1)){
