@@ -420,6 +420,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val current=s.shieldGenerator
                 val installed=detailPanel()
                 installed.addView(t.text("УСТАНОВЛЕН: "+current.label,16f,t.cyan,true))
+                installed.addView(ShieldGeneratorPreview(t,current),LinearLayout.LayoutParams(-1,t.dp(108)))
                 statBar(installed,"Щит",s.shield,s.maxShield,t.cyan)
                 installed.addView(t.text("Регенерация "+s.shieldRecoveryRate+" ед./с · задержка "+current.delay.toInt()+" с · "+current.pointsPerEnergy+" щита / 1 энергии",13f,t.white))
                 installed.addView(t.text("Модернизация системы: "+s.upgrades[3].coerceIn(0,10)+"/10",12f,t.gold))
@@ -428,9 +429,15 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 ShieldGenerator.values().forEach{type->
                     val card=detailPanel()
                     card.addView(t.text(type.label+(if(type==current)" · УСТАНОВЛЕН" else ""),15f,t.cyan,true))
-                    card.addView(t.text("Ёмкость "+type.capacity+" · регенерация "+type.recovery+" ед./с · задержка "+type.delay.toInt()+" с",13f,t.white))
-                    card.addView(t.text("Энергия при восстановлении: "+String.format(java.util.Locale.ROOT,"%.1f",type.recovery.toFloat()/type.pointsPerEnergy)+" ед./с",12f,t.muted))
-                    card.addView(t.text("Цена "+type.price+" кр. · в инвентаре "+s.shieldStock[type.ordinal],12f,t.gold))
+                    val product=t.row()
+                    product.addView(ShieldGeneratorPreview(t,type),LinearLayout.LayoutParams(t.dp(142),t.dp(100)).apply{rightMargin=t.dp(8)})
+                    val stats=t.column()
+                    stats.addView(t.text(ShieldGeneratorPreview.role(type),12f,t.cyan,true))
+                    card.addView(product)
+                    product.addView(stats,LinearLayout.LayoutParams(0,-2,1f))
+                    stats.addView(t.text("Ёмкость "+type.capacity+" · регенерация "+type.recovery+" ед./с · задержка "+type.delay.toInt()+" с",13f,t.white))
+                    stats.addView(t.text("Энергия при восстановлении: "+String.format(java.util.Locale.ROOT,"%.1f",type.recovery.toFloat()/type.pointsPerEnergy)+" ед./с",12f,t.muted))
+                    stats.addView(t.text("Цена "+type.price+" кр. · в инвентаре "+s.shieldStock[type.ordinal],12f,t.gold))
                     val row=t.row()
                     if(type!=ShieldGenerator.BASIC){
                         row.addView(t.goldButton("Купить"){if(s.buyShield(type))update(page)}.apply{isEnabled=s.credits>=type.price},LinearLayout.LayoutParams(0,t.dp(44),1f))

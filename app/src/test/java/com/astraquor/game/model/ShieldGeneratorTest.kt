@@ -3,16 +3,18 @@ import org.junit.Assert.*
 import org.junit.Test
 class ShieldGeneratorTest{
     @Test fun damageRestartsDelayThenRecoveryConsumesEnergy(){
-        val s=GameState();s.shield=4000;s.energy=1250
+        val s=GameState();s.shield=4000;s.energy=600
+        val control=GameState();control.energy=600
         s.recovery.onDamage(s)
-        repeat(30){s.advanceRecovery(.1f)}
+        repeat(30){s.advanceRecovery(.1f);control.advanceRecovery(.1f)}
         assertEquals(4000,s.shield)
         s.recovery.onDamage(s)
-        repeat(49){s.advanceRecovery(.1f)}
+        repeat(49){s.advanceRecovery(.1f);control.advanceRecovery(.1f)}
         assertEquals(4000,s.shield)
-        repeat(11){s.advanceRecovery(.1f)}
+        repeat(11){s.advanceRecovery(.1f);control.advanceRecovery(.1f)}
         assertTrue(s.shield>4000)
-        assertTrue(s.energy<1250)
+        assertTrue(s.energy<control.energy)
+        assertEquals((s.shield-4000)/s.shieldGenerator.pointsPerEnergy,control.energy-s.energy)
         assertEquals(8400,s.armor)
     }
     @Test fun purchaseEquipRepairAndReturnOldGenerator(){
