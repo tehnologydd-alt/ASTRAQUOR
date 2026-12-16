@@ -10,6 +10,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private var moduleTab=0
     private var selectedModule=0
     private var selectedMount=0
+    private var hangarDeck=0
+    private var hangarCraft=1
     private var factionTab=0
     private var racePreview=s.faction
     private var shipPreview=s.shipClass
@@ -199,6 +201,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     if(s.repairForTest()){notice("Корабль восстановлен бесплатно");update(page)}
                     else notice("Сначала завершите бой")
                 }
+                t.addButton(systems,"Ангарные отсеки"){open("Ангарные отсеки")}
                 t.addButton(systems,"Модули"){open("Модули")}
                 t.addButton(systems,"Улучшения"){open("Улучшения")}
                 t.addButton(systems,"Командный мостик"){s.external=false;s.battle=false;changed();resumeFlight()}
@@ -206,6 +209,33 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 split.addView(systems,LinearLayout.LayoutParams(0,-2,2f))
                 body.addView(split)
                 val links=t.row();listOf("Фракции","Экипаж","Магазин","Инвентарь").forEach{n->t.addButton(links,n){open(n)}};body.addView(links)
+            }
+            "Ангарные отсеки"->{
+                val bay=com.astraquor.game.render.CarrierHangar
+                val scale=com.astraquor.game.render.ShipScale
+                val craft=com.astraquor.game.render.VektarFleet.ships[hangarCraft]
+                val dimensions=bay.physicalSize(craft)
+                val metres=scale.sceneMetresPerUnit
+                val capacity=bay.capacity(craft)
+                section(body,"АВИАЦИОННЫЕ ОТСЕКИ М7","Два борта • две палубы на борт • 24 проектных места")
+                tabs(body,listOf("Разведчик 18 м","Истребитель 28 м"),hangarCraft){hangarCraft=it;open(page)}
+                tabs(body,listOf("Нижняя палуба","Верхняя палуба"),hangarDeck){hangarDeck=it;open(page)}
+                val split=t.row()
+                val preview=detailPanel()
+                preview.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.hangarDeckPreview(hangarDeck,craft)),LinearLayout.LayoutParams(-1,t.dp(210)))
+                preview.addView(t.text("3D-разрез одной палубы • реальные пропорции аппаратов",11f,t.muted))
+                split.addView(preview,LinearLayout.LayoutParams(0,-2,3f))
+                val info=detailPanel()
+                info.addView(t.text(craft.name+" · "+craft.lengthMeters+" м",17f,t.cyan,true))
+                fun f(n:Float)=java.lang.String.format(java.util.Locale.ROOT,"%.1f",n)
+                info.addView(t.text("Аппарат (Д × Ш × В): "+f(dimensions.z)+" × "+f(dimensions.x)+" × "+f(dimensions.y)+" м",12f,t.white))
+                info.addView(t.text("Место (Д × Ш × В): "+f(bay.length*metres)+" × "+f(bay.width*metres)+" × "+f(bay.clearanceHeight(hangarDeck)*metres)+" м",12f,t.white))
+                info.addView(t.text("Вместимость по габаритам: "+capacity+" / 24",15f,if(capacity==24)t.cyan else t.gold,true))
+                info.addView(t.text(if(bay.fits(craft,hangarDeck))"Габариты подходят с зазором 1 м" else "Габариты не подходят",12f,t.muted))
+                info.addView(t.text("Это проверка парковочных мест. Запуск, посадка, лифты и покупка эскадрилий ещё не подключены.",11f,t.muted))
+                split.addView(info,LinearLayout.LayoutParams(0,-2,2f))
+                body.addView(split)
+                t.addButton(body,"Назад в ангар"){open("Ангар")}
             }
             "Фракции"->{
                 section(body,"РАСЫ ВСЕЛЕННОЙ ASTRAQUOR","Четыре цивилизации · 24 класса кораблей")

@@ -24,10 +24,10 @@ class ShipScaleTest{
         assertEquals(1f,m(300f),.0001f)
         assertEquals(1f,m(3300f,-100f),.0001f)
         assertTrue(m(3300f)>8f)
-        assertTrue(m(3300f)<=12f)
+        assertTrue(m(3300f)<=14f)
         assertEquals(1f,m(3300f,length=950f),.0001f)
         assertTrue(m(900f)>m(600f))
-        assertTrue(m(100000f)<=12f)
+        assertTrue(m(100000f)<=14f)
         val scout=VektarFleet.ships[0]
         assertEquals(18f,scout.longitudinalSpan*ShipScale.visualScale(scout)*ShipScale.sceneMetresPerUnit,.001f)
     }

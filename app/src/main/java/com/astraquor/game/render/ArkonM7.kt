@@ -270,6 +270,23 @@ object ArkonM7 {
             }
             box(side*2.18f,-.51f,.62f,.065f,.03f,1.70f,Surface.ARKON_AMBER)
             box(side*2.18f,.49f,.62f,.065f,.03f,1.70f,Surface.ARKON_AMBER)
+            // Two parking levels, matching the measured berth plan.
+            val bay=CarrierHangar
+            val mid=side*(bay.INNER+bay.OUTER)/2
+            val centreZ=(bay.Z_MIN+bay.Z_MAX)/2
+            box(mid,bay.UPPER_FLOOR-bay.DECK_THICKNESS/2,centreZ,
+                bay.OUTER-bay.INNER,bay.DECK_THICKNESS,bay.Z_MAX-bay.Z_MIN,Surface.ARKON_GRAPHITE)
+            for(deck in 0 until bay.DECKS)parkingMarks(side,deck)
+        }
+        fun parkingMarks(side:Int,deck:Int){
+            val bay=CarrierHangar
+            for(b in bay.berths.filter{it.side==side&&it.deck==deck}){
+                val y=b.y+.009f
+                for(sign in listOf(-1,1)){
+                    box(b.x+sign*(bay.width/2-.018f),y,b.z,.012f,.008f,bay.length-.06f,Surface.ARKON_AMBER)
+                    box(b.x,y,b.z+sign*(bay.length/2-.025f),bay.width-.036f,.008f,.012f,Surface.ARKON_AMBER)
+                }
+            }
         }
         // Lateral reactor assembly with three stepped concentric rings.
         fun reactor(side:Int){
@@ -426,6 +443,28 @@ object ArkonM7 {
             stroke(.09f,-.015f,.24f,.18f);stroke(.24f,.18f,.24f,-.18f)
             stroke(.36f,.18f,.65f,.18f);stroke(.65f,.18f,.44f,-.18f)
         }
+    }
+    /** Isolated cutaway of one deck, using real-scale catalogue fighter meshes.
+     * No parked craft is added to the flight hull or combat simulation yet. */
+    fun hangarDeckPreview(deck:Int,craft:Ship):Ship{
+        val bay=CarrierHangar
+        val d=deck.coerceIn(0,bay.DECKS-1)
+        val m=Mesh()
+        val cx=(bay.INNER+bay.OUTER)/2
+        val cz=(bay.Z_MIN+bay.Z_MAX)/2
+        m.box(cx,bay.floor(d)-.035f,cz,bay.OUTER-bay.INNER,.07f,bay.Z_MAX-bay.Z_MIN,Surface.ARKON_GRAPHITE)
+        m.parkingMarks(1,d)
+        val faces=m.faces.toMutableList()
+        if(bay.fits(craft,d))for(berth in bay.berths.filter{it.side==1&&it.deck==d}){
+            val (factor,offset)=bay.parkingTransform(craft,berth)
+            fun v(q:Vector3)=q.cpy().scl(factor).add(offset)
+            craft.faces.forEach{f->faces.add(Face(v(f.a),v(f.b),v(f.c),f.surface))}
+        }
+        // Recenter isolated view for the rotating preview camera.
+        fun recenter(q:Vector3)=q.cpy().sub(cx,bay.floor(d),cz)
+        val centred=faces.map{f->Face(recenter(f.a),recenter(f.b),recenter(f.c),f.surface)}
+        val radius=centred.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
+        return Ship("Палуба "+(d+1),0,centred,radius,emptyList())
     }
     private fun build(staticHead:Boolean):Ship{
         val m=Mesh()
