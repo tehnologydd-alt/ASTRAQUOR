@@ -187,13 +187,15 @@ class SpaceScene:ApplicationAdapter(){
         if(trial==null){
             camera.far=80f
             val distance=ship.radius*2.7f
-            // Zero look is exactly aft on the longitudinal axis, at the
-            // ship's height. Orbit only when the player requests a look offset.
+            // 35 degrees above the stern, centered horizontally, hull
+            // below the optical center to keep the forward view clear.
             val attitude=pose.rotation()
             ViewLook.aftOffset(camera.position,distance,externalYaw)
             attitude.transform(camera.position)
+            ViewLook.chaseDirection(camera.direction,externalYaw)
+            attitude.transform(camera.direction)
             camera.up.set(0f,1f,0f);attitude.transform(camera.up)
-            camera.lookAt(0f,0f,0f);camera.update()
+            camera.normalizeUp();camera.update()
             current?.transform?.idt()?.rotate(attitude)
             drawPlayerSpace(w,h,camera)
         }else{
