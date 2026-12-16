@@ -5,6 +5,40 @@ class GameState {
     var speed = 0
     var hp = 24800
     var armor = 8400
+    var armorPlate=ArmorPlate.BASIC
+        private set
+    val armorStock=IntArray(ArmorPlate.values().size)
+    val maxArmor get()=armorPlate.capacity*(100+if(armorPlate==ArmorPlate.BASIC)0 else upgrades[2].coerceIn(0,10)*5)/100
+    fun restoreArmorPlate(type:ArmorPlate){armorPlate=type;installed[2]=type!=ArmorPlate.BASIC}
+    fun buyArmor(type:ArmorPlate):Boolean{
+        if(type==ArmorPlate.BASIC||credits<type.price||armorStock[type.ordinal]>=999)return false
+        credits-=type.price;armorStock[type.ordinal]++;log("Куплена броня: "+type.label);return true
+    }
+    fun sellArmor(type:ArmorPlate):Boolean{
+        if(type==ArmorPlate.BASIC||armorStock[type.ordinal]<=0)return false
+        armorStock[type.ordinal]--;credits+=type.price/2;return true
+    }
+    fun equipArmor(type:ArmorPlate):Boolean{
+        if(battle||type==armorPlate||type!=ArmorPlate.BASIC&&armorStock[type.ordinal]<=0)return false
+        if(armorPlate!=ArmorPlate.BASIC&&armorStock[armorPlate.ordinal]>=999)return false
+        if(armorPlate!=ArmorPlate.BASIC)armorStock[armorPlate.ordinal]++
+        if(type!=ArmorPlate.BASIC)armorStock[type.ordinal]--
+        restoreArmorPlate(type);armor=armor.coerceAtMost(maxArmor)
+        log("Броня: "+type.label);return true
+    }
+    fun upgradeArmor():Boolean{
+        if(battle||armorPlate==ArmorPlate.BASIC||upgrades[2]>=10||credits<500)return false
+        credits-=500;upgrades[2]++;return true
+    }
+    /** Resistance protects the armor layer only. Excess damage reaches the hull. */
+    fun absorbArmor(damage:Int):Int{
+        val incoming=damage.coerceAtLeast(0)
+        if(armor<=0||incoming==0)return incoming
+        val wear=100-armorPlate.resistance
+        val absorbed=minOf(incoming.toLong(),armor.toLong()*100/wear).toInt()
+        armor-=(absorbed.toLong()*wear/100+if(absorbed.toLong()*wear%100==0L)0 else 1).toInt()
+        return incoming-absorbed
+    }
     var shield = 6200
     var shieldGenerator=ShieldGenerator.BASIC
         private set
@@ -107,14 +141,14 @@ class GameState {
         val old=turretSlots.getOrNull(slot)?:return false
         turretStock[old.ordinal]++;turretSlots[slot]=null;combat.turrets.configure(turretSlots);return true
     }
-    val needsRepair get()=hp<24800||armor<8400||shield<maxShield||energy<1250
+    val needsRepair get()=hp<24800||armor<maxArmor||shield<maxShield||energy<1250
     fun restoreFlight(p:FlightMotion.Pose){
         pose=motion.restoreStopped(p);heading=pose.heading;speed=0
     }
     /** Training recovery deliberately preserves credits, equipment and progress. */
     fun repairForTest():Boolean{
         if(battle)return false
-        hp=24800;armor=8400;shield=maxShield;energy=1250;recovery.reset()
+        hp=24800;armor=maxArmor;shield=maxShield;energy=1250;recovery.reset()
         restoreFlight(pose)
         queue.clear();combat.begin();combat.turrets.configure(turretSlots)
         log("Полигон: корабль полностью восстановлен")
@@ -134,6 +168,7 @@ class GameState {
         mined=0;scanned=false;kills=0
         fresh.cargo.copyInto(cargo);warehouse.fill(0);stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
+        restoreArmorPlate(fresh.armorPlate);armorStock.fill(0)
         restoreShieldGenerator(fresh.shieldGenerator);shieldStock.fill(0);recovery.reset()
         turretStock.fill(0);fresh.missileStock.copyInto(missileStock);missileCells.indices.forEach{missileCells[it]=fresh.missileCells[it]};selectedMissile=fresh.selectedMissile;missileSalvo=false;autoMissiles=false;queue.clear();journal.clear();journal.addAll(fresh.journal)
         restoreFlight(FlightMotion.Pose());targeting.begin(pose);combat.begin();combat.turrets.configure(turretSlots)
@@ -150,17 +185,20 @@ class GameState {
     val claimed = BooleanArray(3)
     fun log(value: String) { journal.add(0,value); if(journal.size>100) journal.removeAt(journal.lastIndex) }
     fun buy(i: Int): Boolean {
+        if(i==2)return buyArmor(ArmorPlate.REINFORCED)
         if(i==3)return buyShield(ShieldGenerator.BALANCED)
         val cost = Catalog.price(i)
         if(credits < cost) return false
         credits -= cost; stock[i]++; log("Торговля: куплен " + Catalog.modules[i]); return true
     }
     fun install(i: Int): Boolean {
+        if(i==2)return equipArmor(ArmorPlate.REINFORCED)
         if(i==3)return equipShield(ShieldGenerator.BALANCED)
         if(stock[i] == 0 || installed[i]) return false
         stock[i]--; installed[i] = true; log("Торговля: установлен " + Catalog.modules[i]); return true
     }
     fun remove(i: Int): Boolean {
+        if(i==2)return equipArmor(ArmorPlate.BASIC)
         if(i==3)return equipShield(ShieldGenerator.BASIC)
         if(!installed[i]) return false
         installed[i] = false; stock[i]++; return true

@@ -140,7 +140,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         }
         top.addView(menu,LinearLayout.LayoutParams(t.dp(40),t.dp(compactHeight)))
         meter(top,"Корпус",green,24800,"pulse")
-        meter(top,"Броня",t.gold,8400,"armor")
+        meter(top,"Броня",t.gold,s.maxArmor,"armor")
         meter(top,"Щит",t.cyan,s.maxShield,"shield")
         meter(top,"Энергия",violet,1250,"bolt")
         camera=hudButton("Вид","eye"){s.external=!s.external;changed()}
@@ -387,6 +387,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(thrustLabel?.text?.toString()!=label)thrustLabel?.text=label
     }
     fun refresh(){
+        meters[1].bar.maximum=s.maxArmor
         meters[2].bar.maximum=s.maxShield
         val values=listOf("Корпус" to s.hp,"Броня" to s.armor,"Щит" to s.shield,"Энергия" to s.energy)
         values.forEachIndexed{i,(name,v)->if(meters[i].value.text.toString()!=v.toString())meters[i].value.text=v.toString();meters[i].bar.value=v;meters[i].bar.contentDescription="$name: $v"}

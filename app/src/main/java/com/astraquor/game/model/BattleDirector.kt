@@ -171,7 +171,7 @@ class BattleDirector {
             // Current NPC fire is a generic energy attack, not a new NPC loadout.
             if(a>0)impact(WeaponFamily.LASER,0,HitLayer.SHIELD,true,dir)
             if(dmg>0)impact(WeaponFamily.LASER,0,HitLayer.HULL,true,dir)
-            val b=minOf(s.armor,dmg);s.armor-=b;dmg-=b
+            dmg=s.absorbArmor(dmg)
             s.hp=(s.hp-dmg).coerceAtLeast(0)
             if(s.hp==0){missiles.cancelPending(s);s.battle=false;s.stopFlight();s.log("Бой: корабль потерял боеспособность");return}
         }

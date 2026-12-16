@@ -69,10 +69,12 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         }
     }
     private fun openModule(i:Int){
+        if(i==2){open("Бронепластины");return}
         if(i==3){open("Генераторы щитов");return}
         selectedModule=i;moduleTab=0;revealModule=true;open("Модули")
     }
     private fun openShopFor(i:Int){
+        if(i==2){open("Бронепластины");return}
         if(i==3){open("Генераторы щитов");return}
         shopTab=if(i<2)0 else 1
         revealShopItem=i
@@ -198,7 +200,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 systems.addView(t.text("АРКОН-М7",18f,t.cyan,true))
                 systems.addView(t.text("Носитель / линкор · постоянный корабль",12f,t.white))
                 statBar(systems,"Корпус",s.hp,24800,0xff4de7aa.toInt())
-                statBar(systems,"Броня",s.armor,8400,0xff96bfd6.toInt())
+                statBar(systems,"Броня",s.armor,s.maxArmor,0xff96bfd6.toInt())
                 statBar(systems,"Щит",s.shield,s.maxShield,t.cyan)
                 statBar(systems,"Энергия",s.energy,1250,t.gold)
                 systems.addView(t.text("Слоты: "+s.installed.count{it}+" / "+Catalog.modules.size,12f,t.muted))
@@ -415,6 +417,37 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     card.addView(buttons);body.addView(card)
                 }
             }
+            "Бронепластины"->{
+                section(body,"БРОНЕПЛАСТИНЫ М7","Второй рубеж защиты · принимает урон после щита")
+                val current=s.armorPlate
+                val panel=detailPanel()
+                panel.addView(t.text("УСТАНОВЛЕНО: "+current.label,16f,t.cyan,true))
+                panel.addView(ArmorPlatePreview(t,current),LinearLayout.LayoutParams(-1,t.dp(108)))
+                statBar(panel,"Броня",s.armor,s.maxArmor,t.gold)
+                panel.addView(t.text("Сопротивление: "+current.resistance+"% · модернизация "+s.upgrades[2].coerceIn(0,10)+"/10",13f,t.white))
+                panel.addView(t.text("Замена и модернизация не восстанавливают повреждения. Ремонт на полигоне в ангаре; экипаж будет подключён отдельно.",12f,t.muted))
+                panel.addView(t.goldButton("Усилить прочность +5% базовой · 500 кр."){if(s.upgradeArmor())update(page)}.apply{isEnabled=!s.battle&&current!=ArmorPlate.BASIC&&s.upgrades[2]<10&&s.credits>=500})
+                body.addView(panel)
+                ArmorPlate.values().forEach{type->
+                    val card=detailPanel()
+                    card.addView(t.text(type.label+(if(type==current)" · УСТАНОВЛЕНО" else ""),15f,t.cyan,true))
+                    val product=t.row()
+                    product.addView(ArmorPlatePreview(t,type),LinearLayout.LayoutParams(t.dp(142),t.dp(100)).apply{rightMargin=t.dp(8)})
+                    val stats=t.column()
+                    product.addView(stats,LinearLayout.LayoutParams(0,-2,1f))
+                    stats.addView(t.text(type.role,12f,t.cyan,true))
+                    stats.addView(t.text("Базовая прочность "+type.capacity+" · сопротивление "+type.resistance+"%",13f,t.white))
+                    stats.addView(t.text("Цена "+type.price+" кр. · в запасе "+s.armorStock[type.ordinal],12f,t.gold))
+                    card.addView(product)
+                    val row=t.row()
+                    if(type!=ArmorPlate.BASIC){
+                        row.addView(t.goldButton("Купить"){if(s.buyArmor(type))update(page)}.apply{isEnabled=s.credits>=type.price},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                        row.addView(t.button("Продать"){if(s.sellArmor(type))update(page)}.apply{isEnabled=s.armorStock[type.ordinal]>0},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                    }
+                    row.addView(t.button(if(type==current)"Установлено" else "Установить"){if(s.equipArmor(type))update(page)}.apply{isEnabled=!s.battle&&type!=current&&(type==ArmorPlate.BASIC||s.armorStock[type.ordinal]>0)},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                    card.addView(row);body.addView(card)
+                }
+            }
             "Генераторы щитов"->{
                 section(body,"ГЕНЕРАТОРЫ ЩИТОВ М7","Автоматическое восстановление после последнего попадания")
                 val current=s.shieldGenerator
@@ -454,6 +487,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 body.addView(installedLabel)
                 t.addButton(body,"Турели · 9 креплений"){open("Вооружение")}
                 t.addButton(body,"Генератор щита · "+s.shieldGenerator.label){open("Генераторы щитов")}
+                t.addButton(body,"Броня · "+s.armorPlate.label){open("Бронепластины")}
                 val filters=t.row()
                 body.addView(filters)
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
@@ -501,6 +535,12 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     info.removeAllViews()
                     info.addView(t.text("СЛОТ "+(i+1).toString().padStart(2,'0'),12f,t.muted,true))
                     info.addView(t.text(n,18f,t.cyan,true))
+                    if(i==2){
+                        info.addView(ArmorPlatePreview(t,s.armorPlate),LinearLayout.LayoutParams(-1,t.dp(90)))
+                        info.addView(t.text(s.armorPlate.label+" · "+s.armor+" / "+s.maxArmor,14f,t.gold,true))
+                        action.text="Бронепластины";action.isEnabled=true;upgrade.text="Модернизация";upgrade.isEnabled=true
+                        infoScroll.scrollTo(0,0);return
+                    }
                     if(i<2)info.addView(t.image("card"+i),LinearLayout.LayoutParams(-1,t.dp(52)))
                     info.addView(t.text(if(s.installed[i])"● Установлен" else "○ Свободный слот",14f,if(s.installed[i])0xff4de7aa.toInt() else t.muted,true))
                     info.addView(t.text("В инвентаре: "+s.stock[i],13f,t.white))
@@ -541,12 +581,14 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
                 action.setOnClickListener{
                     val i=selectedModule
+                    if(i==2){open("Бронепластины");return@setOnClickListener}
                     if(s.installed[i])s.remove(i) else s.install(i)
                     changed()
                     refreshListSelection();refreshDetail()
                 }
                 upgrade.setOnClickListener{
                     val i=selectedModule
+                    if(i==2){open("Бронепластины");return@setOnClickListener}
                     if(s.credits>=500&&s.installed[i]){
                         s.credits-=500;s.upgrades[i]++
                         s.log("Торговля: улучшен "+Catalog.modules[i])
@@ -582,6 +624,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 t.addButton(body,"Турели S / M / L"){open("Вооружение")}
                 t.addButton(body,"Ракеты и боекомплект"){open("Ракеты")}
                 t.addButton(body,"Генераторы щитов"){open("Генераторы щитов")}
+                t.addButton(body,"Бронепластины"){open("Бронепластины")}
                 tabs(body,listOf("Оружие","Оборудование","Ресурсы","Корабли"),shopTab){if(it!=shopTab){shopTab=it;revealShopItem=null;open(page)}}
                 val goods=t.column()
                 val goodsScroll=ScrollView(t.c).apply{isFillViewport=false;addView(goods,FrameLayout.LayoutParams(-1,-2))}
@@ -596,7 +639,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 var targetCard:View?=null
                 when(shopTab){
                     0,1->{
-                        val items=Catalog.modules.indices.filter{it!=3&&(it<2)==(shopTab==0)}
+                        val items=Catalog.modules.indices.filter{it!=2&&it!=3&&(it<2)==(shopTab==0)}
                         items.chunked(2).forEach{group->
                             val row=t.row().apply{gravity=android.view.Gravity.TOP}
                             group.forEach{i->
@@ -643,6 +686,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val r=t.row();Catalog.resources.forEachIndexed{i,n->tile(r,n,s.cargo[i].toString()+" т")};body.addView(r)
                 t.addButton(body,"Боекомплект ракет · "+s.missileStock.sum()+" в резерве"){open("Ракеты")}
                 t.addButton(body,"Генераторы щитов · "+s.shieldStock.sum()+" в резерве"){open("Генераторы щитов")}
+                t.addButton(body,"Бронепластины · "+s.armorStock.sum()+" в резерве"){open("Бронепластины")}
                 section(body,"Оборудование","Модули в инвентаре")
                 val owned=Catalog.modules.indices.filter{s.stock[it]>0}
                 if(owned.isEmpty())body.addView(t.text("Нет свободного оборудования в инвентаре",13f,t.muted))

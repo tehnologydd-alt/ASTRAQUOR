@@ -10,7 +10,7 @@ class StateStore(context: Context) {
         sound=p.getBoolean("sound",true); effects=p.getBoolean("effects",true); compact=p.getBoolean("compact",false)
         external=p.getBoolean("external",false); volume=p.getInt("volume",50); quality=p.getString("quality",quality) ?: quality
         mined=p.getInt("mined",0); scanned=p.getBoolean("scanned",false); kills=p.getInt("kills",0)
-        hp=p.getInt("hp",hp).coerceIn(0,24800); armor=p.getInt("armor",armor).coerceIn(0,8400)
+        hp=p.getInt("hp",hp).coerceIn(0,24800)
         energy=p.getInt("energy",energy).coerceIn(0,1250)
         fun coordinate(key:String)=Double.fromBits(p.getLong(key,0L)).takeIf{it.isFinite()}?:0.0
         restoreFlight(FlightMotion.Pose(
@@ -18,6 +18,12 @@ class StateStore(context: Context) {
             x=coordinate("pose_x"),y=coordinate("pose_y"),z=coordinate("pose_z")))
         cargo.indices.forEach { cargo[it]=p.getInt("cargo"+it,cargo[it]); warehouse[it]=p.getInt("warehouse"+it,0) }
         stock.indices.forEach { stock[it]=p.getInt("stock"+it,0); installed[it]=p.getBoolean("installed"+it,false); upgrades[it]=p.getInt("upgrade"+it,0) }
+        armorStock.indices.forEach{i->armorStock[i]=p.getInt("armor_stock_"+i,0).coerceIn(0,999)}
+        val savedArmor=if(p.contains("armor_plate"))ArmorPlate.fromId(p.getInt("armor_plate",0))
+            else if(installed[2])ArmorPlate.REINFORCED else ArmorPlate.BASIC
+        if(!p.contains("armor_plate"))armorStock[ArmorPlate.REINFORCED.ordinal]=stock[2].coerceIn(0,999)
+        stock[2]=0;restoreArmorPlate(savedArmor)
+        armor=p.getInt("armor",armor).coerceIn(0,maxArmor)
         shieldStock.indices.forEach{i->shieldStock[i]=p.getInt("shield_stock_"+i,0).coerceIn(0,999)}
         val savedGenerator=if(p.contains("shield_generator"))ShieldGenerator.fromId(p.getInt("shield_generator",0))
             else if(installed[3])ShieldGenerator.BALANCED else ShieldGenerator.BASIC
@@ -47,6 +53,8 @@ class StateStore(context: Context) {
             .putFloat("pose_qx",s.pose.qx).putFloat("pose_qy",s.pose.qy).putFloat("pose_qz",s.pose.qz).putFloat("pose_qw",s.pose.qw)
         s.cargo.indices.forEach { e.putInt("cargo"+it,s.cargo[it]).putInt("warehouse"+it,s.warehouse[it]) }
         s.stock.indices.forEach { e.putInt("stock"+it,s.stock[it]).putBoolean("installed"+it,s.installed[it]).putInt("upgrade"+it,s.upgrades[it]) }
+        e.putInt("armor_plate",s.armorPlate.ordinal)
+        s.armorStock.indices.forEach{i->e.putInt("armor_stock_"+i,s.armorStock[i])}
         e.putInt("shield_generator",s.shieldGenerator.ordinal).putFloat("shield_delay",s.recovery.shieldDelayRemaining)
         s.shieldStock.indices.forEach{i->e.putInt("shield_stock_"+i,s.shieldStock[i])}
         s.turretSlots.forEachIndexed{i,type->e.putInt("turret_slot_"+i,type?.ordinal?:-1)}
