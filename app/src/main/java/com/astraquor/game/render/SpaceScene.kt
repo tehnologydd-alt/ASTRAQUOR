@@ -319,18 +319,32 @@ class SpaceScene:ApplicationAdapter(){
                 target.transform.rotate(Vector3.Y,enemy.yaw).scale(1.1f,1.1f,1.1f)
                 modelBatch.render(target,environment)
                 val delta=position.cpy().sub(cam.position)
-                if(delta.dot(cam.direction)<=0f)continue
-                if(local){
-                    if(delta.z<=0f)continue
-                    val hit=cam.position.cpy().mulAdd(delta,(ArkonBridge.WINDOW_Z-cam.position.z)/delta.z)
-                    if(hit.y !in 2.0f..4.12f||kotlin.math.abs(hit.x)>7.55f)continue
-                }
-                val projected=cam.project(position.cpy(),0f,0f,w,h)
-                if(projected.z !in 0f..1f||projected.x !in 0f..w||projected.y !in 0f..h)continue
                 val right=cam.direction.cpy().crs(cam.up).nor()
-                val edge=cam.project(position.cpy().mulAdd(right,VektarFleet.ships[2].radius*.8f),0f,0f,w,h)
-                val radius=kotlin.math.abs(edge.x-projected.x).coerceIn(w*.019f,w*.075f)
-                marks.add(com.astraquor.game.model.TargetMark(enemy.id,projected.x/w,1f-projected.y/h,radius/w,radius/h,delta.len2()))
+                val forward=delta.dot(cam.direction)
+                val bearing=com.astraquor.game.model.TargetNavigation.bearing(delta.dot(right),delta.dot(cam.up),forward)
+                val metres=(enemyPosition(enemy,false).len()*110f).toInt()
+                var visible=forward>0f
+                if(local&&visible){
+                    if(delta.z<=0f)visible=false
+                    else{
+                        val hit=cam.position.cpy().mulAdd(delta,(ArkonBridge.WINDOW_Z-cam.position.z)/delta.z)
+                        visible=hit.y in 2.0f..4.12f&&kotlin.math.abs(hit.x)<=7.55f
+                    }
+                }
+                if(visible){
+                    val projected=cam.project(position.cpy(),0f,0f,w,h)
+                    if(projected.z in 0f..1f&&projected.x in 0f..w&&projected.y in 0f..h){
+                        val edge=cam.project(position.cpy().mulAdd(right,VektarFleet.ships[2].radius*.8f),0f,0f,w,h)
+                        val radius=kotlin.math.abs(edge.x-projected.x).coerceIn(w*.019f,w*.075f)
+                        marks.add(com.astraquor.game.model.TargetMark(enemy.id,projected.x/w,1f-projected.y/h,radius/w,radius/h,delta.len2(),
+                            dx=bearing.x,dy=bearing.y,name=enemy.name,metres=metres))
+                        continue
+                    }
+                }
+                // Even outside the frustum, behind the camera, or outside the
+                // bridge window, retain an actionable camera-relative bearing.
+                marks.add(com.astraquor.game.model.TargetMark(enemy.id,.5f,.5f,0f,0f,delta.len2(),
+                    edge=true,dx=bearing.x,dy=bearing.y,rear=bearing.rear,name=enemy.name,metres=metres))
             }
         }
         targetMarks=marks.toList()

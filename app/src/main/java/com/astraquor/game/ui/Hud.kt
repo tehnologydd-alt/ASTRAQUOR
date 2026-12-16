@@ -35,12 +35,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         marks=if(s.battle)value else emptyList()
         val origin=IntArray(2);val rootOrigin=IntArray(2)
         glass.getLocationInWindow(origin);hudRoot.getLocationInWindow(rootOrigin)
-        glass.targetMarks=marks.map{m->
+        val projected=marks.map{m->
             m.copy(x=m.x*hudRoot.width-origin[0]+rootOrigin[0],
                 y=m.y*hudRoot.height-origin[1]+rootOrigin[1],
                 radiusX=m.radiusX*hudRoot.width,radiusY=m.radiusY*hudRoot.height)
         }
         glass.selectedId=s.targeting.selected?.id
+        glass.targetMarks=TargetNavigation.layout(projected,glass.width.toFloat(),glass.height.toFloat(),t.c.resources.displayMetrics.density,if(s.external)t.dp(30).toFloat() else 0f,glass.selectedId)
         glass.manualTarget=s.targeting.manualId!=null
     }
     private var lookYaw=0f

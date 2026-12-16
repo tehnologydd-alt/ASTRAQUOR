@@ -43,6 +43,30 @@ class TacticalGlass(private val t:Theme):View(t.c){
     var lookYaw=0f
         set(value){field=value;invalidate()}
     override fun performClick():Boolean{super.performClick();return true}
+    private fun distanceLabel(m:com.astraquor.game.model.TargetMark):String=
+        if(m.metres<1000)m.metres.toString()+" м" else java.lang.String.format(java.util.Locale.ROOT,"%.1f км",m.metres/1000f)
+    private fun drawDirection(c:Canvas,m:com.astraquor.game.model.TargetMark,chosen:Boolean){
+        val x=m.x;val y=m.y
+        val color=if(chosen)0xffffbd59.toInt() else 0xffff6979.toInt()
+        val size=t.dp(10).toFloat()
+        val angle=kotlin.math.atan2(m.dy,m.dx)*180f/kotlin.math.PI.toFloat()+90f
+        c.save();c.translate(x,y-t.dp(9));c.rotate(angle)
+        p.style=Paint.Style.STROKE;p.strokeCap=Paint.Cap.ROUND;p.strokeJoin=Paint.Join.ROUND
+        val arrow=Path().apply{moveTo(-size*.65f,size*.35f);lineTo(0f,-size*.45f);lineTo(size*.65f,size*.35f)}
+        p.strokeWidth=t.dp(5).toFloat();p.color=0x55000000;c.drawPath(arrow,p)
+        p.strokeWidth=t.dp(if(chosen)2 else 1).toFloat();p.color=color;c.drawPath(arrow,p)
+        if(chosen){c.translate(0f,size*.58f);c.drawPath(arrow,p)}
+        c.restore()
+        val half=t.dp(62).toFloat()
+        val rect=RectF(x-half,y+t.dp(3),x+half,y+t.dp(29))
+        p.style=Paint.Style.FILL;p.color=0xe9091927.toInt();c.drawRoundRect(rect,t.dp(4).toFloat(),t.dp(4).toFloat(),p)
+        p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(1).toFloat();p.color=color;c.drawRoundRect(rect,t.dp(4).toFloat(),t.dp(4).toFloat(),p)
+        p.style=Paint.Style.FILL;p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(10).toFloat()
+        c.drawText((if(chosen)"◆ " else "")+m.name,x,y+t.dp(13),p)
+        p.color=0xffd4e6ee.toInt();p.textSize=t.dp(9).toFloat()
+        c.drawText((if(m.rear)"СЗАДИ • " else "")+distanceLabel(m),x,y+t.dp(24),p)
+        p.strokeCap=Paint.Cap.BUTT;p.strokeJoin=Paint.Join.MITER
+    }
     override fun onDraw(c:Canvas){
         super.onDraw(c)
         val w=width.toFloat();val h=height.toFloat();if(w<2||h<2)return
@@ -52,6 +76,7 @@ class TacticalGlass(private val t:Theme):View(t.c){
             for(m in targetMarks){
                 if(m.x !in 0f..w||m.y !in 0f..h)continue
                 val chosen=m.id==selectedId
+                if(m.edge){drawDirection(c,m,chosen);continue}
                 val r=min(m.radiusX,m.radiusY).coerceAtLeast(t.dp(12).toFloat())
                 val x=m.x;val y=m.y
                 p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(if(chosen)2 else 1).toFloat()
@@ -62,7 +87,8 @@ class TacticalGlass(private val t:Theme):View(t.c){
                     c.drawLine(x+sx*r,y+sy*r,x+sx*r,y+sy*(r-k),p)
                 }
                 p.style=Paint.Style.FILL;p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(10).toFloat()
-                c.drawText(if(chosen)(if(manualTarget)"РУЧНОЙ" else "АВТО")+" • "+m.id else "ЦЕЛЬ "+m.id,x,y-r-t.dp(4),p)
+                c.drawText(if(chosen)(if(manualTarget)"РУЧНОЙ" else "АВТО")+" • "+m.name else m.name,x,y-r-t.dp(4),p)
+                if(m.metres>0)c.drawText(distanceLabel(m),x,y+r+t.dp(12),p)
             }
         }
         p.style=Paint.Style.FILL
