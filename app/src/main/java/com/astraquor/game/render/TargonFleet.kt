@@ -40,10 +40,10 @@ object TargonFleet {
          * facets take up most of the height, rather than a tiny edge bevel. */
         fun armorRing(x:Float,y:Float,z:Float,w:Float,h:Float):List<Vector3>{
             val a=w/2;val b=h/2
-            return listOf(v(x-a*.59f,y+b,z),v(x+a*.59f,y+b,z),
-                v(x+a,y+b*.36f,z),v(x+a,y-b*.22f,z),
-                v(x+a*.66f,y-b,z),v(x-a*.66f,y-b,z),
-                v(x-a,y-b*.22f,z),v(x-a,y+b*.36f,z))
+            return listOf(v(x-a*.34f,y+b,z),v(x+a*.34f,y+b,z),
+                v(x+a,y+b*.14f,z),v(x+a,y-b*.08f,z),
+                v(x+a*.40f,y-b,z),v(x-a*.40f,y-b,z),
+                v(x-a,y-b*.08f,z),v(x-a,y+b*.14f,z))
         }
         /** Chamfered armored volume with tapered longitudinal end caps. */
         fun block(x:Float,y:Float,z:Float,w:Float,h:Float,l:Float,s:Surface,trim:Boolean=true,openRear:Boolean=false,sculpted:Boolean=true){
@@ -63,6 +63,29 @@ object TargonFleet {
             }
             for(i in (if(openRear)listOf(3) else listOf(0,3)))for(j in 1..6)
                 tri(rings[i][0],rings[i][j],rings[i][j+1],s,v(0f,0f,if(i==0)-1f else 1f))
+        }
+        /** Continuous closed central hull, with class-specific station
+         * proportions and large bevels extending across the whole side.
+         * z stations are normalized to the nominal length. */
+        fun hull(w:Float,h:Float,l:Float,fore:Float,middle:Float,aft:Float,depth:Float,profile:FloatArray){
+            val zs=floatArrayOf(-.36f,-.27f,-.16f,.02f,.19f,.32f,.42f)
+            val widths=floatArrayOf(aft*.76f,aft*.88f,middle*.94f,middle,middle*.93f,fore*.91f,fore*.70f)
+            val heights=floatArrayOf(depth*.82f,depth*.99f,depth,depth*.94f,depth*.87f,.78f,.66f)
+            val rings=zs.mapIndexed{j,z->
+                armorRing(0f,profile[j]*h,z*l,w*widths[j],h*heights[j])
+            }
+            for(j in 0 until rings.lastIndex)for(k in 0..7){
+                val n=(k+1)%8
+                val a=rings[j][k];val b=rings[j][n];val c=rings[j+1][n];val d=rings[j+1][k]
+                val normal=a.cpy().add(b).add(c).add(d).scl(.25f)
+                normal.z=0f
+                val s=when(k){1,7->Surface.TARGON_ARMOR;3,5->Surface.NOZZLE_RIM;4->Surface.SIDE_DARK;else->Surface.TARGON_ARMOR}
+                quad(a,b,c,d,s,normal)
+            }
+            for(j in listOf(0,rings.lastIndex)){
+                val center=v(0f,profile[j]*h,zs[j]*l)
+                for(k in 0..7)tri(center,rings[j][k],rings[j][(k+1)%8],Surface.TARGON_ARMOR,v(0f,0f,if(j==0)-1f else 1f))
+            }
         }
         fun box(x:Float,y:Float,z:Float,w:Float,h:Float,l:Float,s:Surface){
             val a=v(x-w/2,y-h/2,z-l/2);val b=v(x+w/2,y-h/2,z-l/2)
@@ -100,32 +123,53 @@ object TargonFleet {
                 tri(v(x-side*depth,y,z),rear[k],rear[j],Surface.SIDE_DARK,v(-side.toFloat(),0f,0f))
             }
         }
-        /** Armored shoulders, independent plates and recessed service channel. */
-        fun sideBay(side:Int,x:Float,y:Float,z:Float,w:Float,h:Float,l:Float,index:Int){
-            block(x,y,z,w,h,l,Surface.TARGON_ARMOR)
-            val outer=x+side*w*.5f
-            val panel=if(index%3==1||index==0&&l>.9f)Surface.TARGON_OCHRE else Surface.TARGON_ARMOR
-            // Upper shoulder has a large angled surface instead of a vertical wall.
-            block(x,y+h*.23f,z,w*.89f,h*.53f,l*.93f,panel)
-            val face=outer+side*w*.20f
-            flankPlate(side,face,y+h*.19f,z,h*.39f,l*.91f,w*.39f,panel)
-            flankPlate(side,outer+side*w*.13f,y-h*.41f,z,h*.22f,l*.84f,w*.47f,Surface.TARGON_ARMOR)
-            // Open dark channel between plates; bars sit ahead of the dark back
-            // and behind the exposed armor plane.
-            val recessX=outer+side*w*.035f
-            box(recessX,y-h*.15f,z,w*.05f,h*.26f,l*.74f,Surface.DARK)
-            for(k in 0..4)box(recessX+side*w*.06f,y-h*.15f,z+(k-2)*l*.115f,
-                w*.06f,h*.18f,l*.035f,Surface.FASTENER)
-            for(k in listOf(-1,1)){
-                box(recessX+side*w*.045f,y-h*.15f+k*h*.14f,z,w*.10f,h*.038f,l*.79f,Surface.NOZZLE_RIM)
-                box(face+side*.009f,y+h*.19f,z+k*l*.28f,.015f,h*.042f,l*.041f,Surface.FASTENER)
+        /** Large inclined plates form the visible upper and lower hull,
+         * not a vertical box covered in decorative trim. */
+        fun inclinedPlate(side:Int,x:Float,y:Float,z:Float,h:Float,l:Float,depth:Float,upper:Boolean,s:Surface){
+            val tilt=if(upper)-1f else 1f
+            fun outline(offset:Float,scale:Float):List<Vector3>{
+                val a=h*scale/2;val b=l*scale/2
+                val yz=listOf(a to -b*.67f,a to b*.67f,a*.53f to b,-a*.56f to b,
+                    -a to b*.76f,-a to -b*.76f,-a*.56f to -b,a*.53f to -b)
+                return yz.map{(yy,zz)->v(side*(x+offset+tilt*yy*.91f),y+yy,z+zz)}
             }
-            for(k in 0..2)box(outer+side*w*.14f,y-h*.41f,z+(k-1)*l*.19f,
-                .018f,h*.047f,l*.13f,Surface.TARGON_LIGHT)
-            // A separate upper maintenance lid and narrow deck equipment rails.
-            block(x,y+h*.49f,z,w*.70f,h*.15f,l*.66f,Surface.PLATE_ALT)
-            box(x,y+h*.575f,z,w*.43f,h*.035f,l*.36f,Surface.NOZZLE_BAND)
-            for(k in listOf(-1,1))box(x+k*w*.16f,y+h*.602f,z,w*.06f,h*.025f,l*.28f,Surface.FASTENER)
+            val face=outline(0f,.87f)
+            val shoulder=outline(-depth*.40f,1f)
+            val back=outline(-depth,.90f)
+            val normal=v(side.toFloat(),-tilt*.91f,0f).nor()
+            for(j in 0..7){
+                val k=(j+1)%8
+                val n=face[j].cpy().add(face[k]).scl(.5f).sub(side*(x-depth*.5f),y,z)
+                quad(face[j],face[k],shoulder[k],shoulder[j],Surface.NOZZLE_RIM,n)
+                quad(shoulder[j],shoulder[k],back[k],back[j],Surface.SIDE_DARK,n)
+                tri(v(side*x,y,z),face[j],face[k],s,normal)
+                tri(v(side*(x-depth),y,z),back[k],back[j],Surface.SIDE_DARK,normal.cpy().scl(-1f))
+            }
+            // Two mounting studs actually lie on the angled surface.
+            for(k in listOf(-1,1)){
+                val yy=h*.10f
+                box(side*(x+tilt*yy*.91f+.009f),y+yy,z+k*l*.25f,.022f,h*.052f,l*.043f,Surface.FASTENER)
+            }
+        }
+        /** Deep horizontal service channel separating the upper and lower armor. */
+        fun sideBay(side:Int,x:Float,y:Float,z:Float,w:Float,h:Float,l:Float,index:Int){
+            val outer=abs(x)+w*.5f
+            val panel=if(index%3==1||index==0&&l>.9f)Surface.TARGON_OCHRE else Surface.TARGON_ARMOR
+            // Only the narrow equipment spine is vertical. Broad plates are
+            // tilted inward toward the deck and toward the belly.
+            block(x,y,z,w*.88f,h*.60f,l*.91f,Surface.SIDE_DARK)
+            inclinedPlate(side,outer-w*.08f,y+h*.25f,z,h*.51f,l*.95f,w*.56f,true,panel)
+            inclinedPlate(side,outer-w*.12f,y-h*.32f,z,h*.38f,l*.89f,w*.50f,false,Surface.TARGON_ARMOR)
+            val recessX=outer-w*.19f
+            box(side*recessX,y-h*.025f,z,w*.08f,h*.22f,l*.77f,Surface.DARK)
+            for(k in 0..5){
+                val zz=z+(k-2.5f)*l*.105f
+                box(side*(recessX+w*.07f),y-h*.025f,zz,w*.065f,h*.16f,l*.029f,Surface.FASTENER)
+                if(k%2==0)box(side*(recessX+w*.048f),y-h*.025f,zz+l*.038f,w*.025f,h*.10f,l*.016f,Surface.TARGON_LIGHT)
+            }
+            for(k in listOf(-1,1))box(side*(recessX+w*.07f),y-h*.025f+k*h*.115f,z,w*.10f,h*.035f,l*.85f,Surface.NOZZLE_RIM)
+            // Low maintenance lid along the shoulder; no tall square cover.
+            block(side*(outer-w*.59f),y+h*.49f,z,w*.64f,h*.10f,l*.55f,Surface.PLATE_ALT)
         }
         /** Sculpted command bridge: low armored pedestal, forward-sloping
          * panoramic glazing, faceted roof and independent side equipment. */
@@ -266,6 +310,29 @@ object TargonFleet {
             }
             nozzles.add(Nozzle(x,y,rear-.008f,min(w*.66f,h*.66f)*.49f))
         }
+        /** Closed, full-section bulkhead behind every exhaust throat.
+         * The cap exactly meets the straight portion of the stern shell. */
+        fun sternBulkhead(y:Float,z:Float,w:Float,h:Float){
+            val perimeter=ring(0f,y,z,w,h)
+            val center=v(0f,y,z)
+            for(j in 0..7)tri(center,perimeter[j],perimeter[(j+1)%8],Surface.DARK,v(0f,0f,-1f))
+        }
+        /** Actual side-mounted radiator: closed dark backing, frame, cooling
+         * fins and amber elements between fins. No protruding engine pod. */
+        fun radiator(side:Int,x:Float,y:Float,z:Float,w:Float,h:Float,l:Float,fins:Int){
+            flankPlate(side,side*x,y,z,h,l,w*.52f,Surface.TARGON_ARMOR)
+            val face=x+.010f
+            box(side*face,y,z,w*.075f,h*.60f,l*.73f,Surface.DARK)
+            for(k in 0 until fins){
+                val zz=z+(k-(fins-1)/2f)*l*.63f/fins
+                box(side*(face+w*.10f),y,zz,w*.13f,h*.48f,l*.27f/fins,Surface.NOZZLE_RIM)
+                box(side*(face+w*.065f),y,zz+l*.29f/fins,w*.036f,h*.35f,l*.19f/fins,Surface.TARGON_LIGHT)
+            }
+            for(k in listOf(-1,1)){
+                box(side*(face+w*.07f),y+k*h*.33f,z,w*.14f,h*.07f,l*.81f,Surface.TARGON_OCHRE)
+                box(side*(face+w*.07f),y,z+k*l*.405f,w*.14f,h*.70f,l*.055f,Surface.FASTENER)
+            }
+        }
         fun stern(w:Float,h:Float,l:Float,count:Int,heavy:Boolean){
             val rear=-l*.50f
             val length=l*.25f
@@ -273,7 +340,9 @@ object TargonFleet {
             // The enclosing structural shell is open at the rear. A dark
             // bulkhead sits forward of the actual exhaust cores.
             block(0f,cy,rear+length/2,w,h,length,Surface.TARGON_ARMOR,openRear=true,sculpted=false)
-            box(0f,cy,rear+l*.085f,w*.85f,h*.83f,.025f,Surface.DARK)
+            // The old rectangular box left open corner gaps. This full octagonal
+            // cap sits behind the cores and reaches all eight walls.
+            sternBulkhead(cy,rear+length*.53f,w,h)
             val r=min(w*.82f/(count*2.35f),h*.30f)
             // Frame around the entire engine bank. Individual rims are flush
             // with this frame, rather than mounted on the back as pods.
@@ -281,6 +350,10 @@ object TargonFleet {
                 box(side*w*(if(heavy).43f else .405f),cy,rear+.020f,w*(if(heavy).035f else .065f),h*.70f,.040f,Surface.TARGON_OCHRE)
                 box(0f,cy+side*h*(if(heavy).415f else .385f),rear+.020f,w*.78f,h*.075f,.040f,Surface.NOZZLE_RIM)
                 block(side*w*.39f,cy+h*.18f,rear+length*.47f,w*.21f,h*.65f,length*.85f,Surface.TARGON_ARMOR)
+                // Aft shoulders taper into the hull with prominent facets.
+                inclinedPlate(side,w*.47f,cy+h*.27f,rear+length*.52f,h*.47f,length*.87f,w*.19f,true,Surface.TARGON_ARMOR)
+                inclinedPlate(side,w*.46f,cy-h*.28f,rear+length*.52f,h*.37f,length*.85f,w*.19f,false,Surface.TARGON_ARMOR)
+                radiator(side,w*.51f,cy-h*.035f,rear+length*.49f,w*.12f,h*.38f,length*.68f,if(heavy)9 else 6)
             }
             if(heavy){
                 for(side in listOf(-1,1))heavyDrive(side*w*.215f,cy,rear+.010f,w*.39f,h*.72f)
@@ -321,10 +394,16 @@ object TargonFleet {
         val middle=floatArrayOf(.87f,.96f,1.02f,1.10f,1.14f,1.19f)[i]
         val aft=floatArrayOf(.94f,1.00f,1.05f,1.07f,1.13f,1.14f)[i]
         val depth=floatArrayOf(.90f,1.00f,1.03f,1.12f,1.15f,1.22f)[i]
-        m.block(0f,0f,l*.055f,w*.77f,h*.91f,l*.81f,Surface.TARGON_ARMOR)
-        m.block(0f,-h*.40f,-l*.035f,w*.73f,h*.46f*depth,l*.79f,Surface.SIDE_DARK)
-        m.block(0f,0f,l*.275f,w*fore,h*.89f,l*.30f,Surface.TARGON_ARMOR)
-        m.block(0f,0f,-l*.07f,w*middle*.85f,h*depth,l*.41f,Surface.TARGON_ARMOR)
+        val profile=when(i){
+            0->floatArrayOf(0f,0f,.02f,.04f,.015f,-.02f,-.04f)
+            1->floatArrayOf(0f,.035f,.045f,.02f,-.015f,-.04f,-.06f)
+            2->floatArrayOf(.025f,.06f,.035f,0f,-.025f,-.055f,-.07f)
+            3->floatArrayOf(.04f,.075f,.045f,.015f,-.025f,-.065f,-.08f)
+            4->floatArrayOf(.04f,.08f,.06f,.025f,-.02f,-.06f,-.075f)
+            else->floatArrayOf(.05f,.10f,.065f,.03f,-.015f,-.055f,-.07f)
+        }
+        m.hull(w,h,l,fore,middle,aft,depth,profile)
+        m.block(0f,-h*.36f,-l*.035f,w*.49f,h*.45f*depth,l*.77f,Surface.SIDE_DARK)
         m.stern(w*aft,h*depth,l,s.engines,i>=3)
         if(i<3){
             m.front(0f,0f,l*.425f,w*fore,h*.94f,l*.14f,3,if(i==0)4 else 5)
@@ -344,13 +423,14 @@ object TargonFleet {
         for(side in listOf(-1,1))for(j in 0 until s.bays){
             val z=-l*.30f+(j+.5f)*bayLength
             val shoulder=if(i>=3&&(j==0||j==s.bays-2))1.14f else 1f
-            val width=w*.27f*shoulder
-            val height=h*depth*(if(j%3==0).94f else .81f)
-            m.sideBay(side,side*w*middle*.40f,if(j%3==0)-h*.02f else h*.03f,z,width,height,bayLength*.92f,j)
+            val width=w*.23f*shoulder
+            val height=h*depth*(if(j%3==0)1.06f else .96f)
+            val taper=if(j==s.bays-1).86f else if(j==0).95f else 1f
+            m.sideBay(side,side*w*middle*.36f*taper,if(j%3==0)-h*.02f else h*.03f,z,width,height,bayLength*.94f,j)
         }
         // Long armored deck strips, lower belly equipment and separate hatches.
-        m.block(0f,h*.49f,-l*.045f,w*.54f,h*.24f,l*.62f,Surface.TARGON_ARMOR)
-        m.block(0f,h*.60f,l*.065f,w*.38f,h*.12f,l*.31f,Surface.PLATE_ALT)
+        m.block(0f,h*.49f,-l*.045f,w*.40f,h*.23f,l*.61f,Surface.TARGON_ARMOR)
+        m.block(0f,h*.60f,l*.065f,w*.31f,h*.12f,l*.31f,Surface.PLATE_ALT)
         for(side in listOf(-1,1)){
             for(j in 0 until (if(i<2)2 else 3)){
                 val zz=l*.22f-j*l*.16f
@@ -360,8 +440,8 @@ object TargonFleet {
             }
         }
         for(side in listOf(-1,1)){
-            m.block(side*w*.29f,-h*.54f,-l*.09f,w*.21f,h*.26f,l*.46f,Surface.TARGON_ARMOR)
-            for(j in 0..2)m.box(side*w*.29f,-h*.69f,-l*.23f+j*l*.13f,w*.13f,.028f,l*.060f,Surface.TARGON_LIGHT)
+            m.block(side*w*.20f,-h*.52f,-l*.09f,w*.18f,h*.22f,l*.44f,Surface.TARGON_ARMOR)
+            for(j in 0..2)m.box(side*w*.20f,-h*.65f,-l*.23f+j*l*.13f,w*.10f,.028f,l*.060f,Surface.TARGON_LIGHT)
         }
         val bridgeZ=floatArrayOf(-.05f,-.18f,-.19f,-.16f,-.21f,-.23f)[i]*l
         val bridgeY=h*(if(i<3).65f else .76f)

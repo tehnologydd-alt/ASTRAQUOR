@@ -76,6 +76,29 @@ class TargonFleetTest {
             assertTrue(glass.size>=12)
         }
     }
+    @Test fun fullSternBulkheadAndSideRadiators(){
+        val lengths=listOf(3.4f,4.4f,5.9f,7.0f,8.8f,10.8f)
+        val widths=listOf(1.45f*.94f,1.92f,2.18f*1.05f,2.75f*1.07f,3.32f*1.13f,4.18f*1.14f)
+        TargonFleet.ships.forEachIndexed{i,ship->
+            val rear=-lengths[i]*.50f
+            val cap=rear+lengths[i]*.25f*.53f
+            val faces=ship.faces.filter{f->
+                f.surface==VektarFleet.Surface.DARK&&listOf(f.a,f.b,f.c).all{kotlin.math.abs(it.z-cap)<1e-5f}
+            }
+            assertEquals("Eight solid bulkhead sectors: "+ship.name,8,faces.size)
+            assertTrue(faces.all{it.normal().z<-.99f})
+            val points=faces.flatMap{listOf(it.a,it.b,it.c)}
+            assertEquals(widths[i],points.maxOf{it.x}-points.minOf{it.x},1e-4f)
+            for(side in listOf(-1,1)){
+                val fins=ship.faces.filter{f->f.surface==VektarFleet.Surface.NOZZLE_RIM&&
+                    listOf(f.a,f.b,f.c).all{v->v.x*side>widths[i]*.5f&&v.z<rear+lengths[i]*.22f}}
+                assertTrue("External cooling fins: "+ship.name,fins.size>=36)
+            }
+            val inclined=ship.faces.filter{f->f.surface==VektarFleet.Surface.TARGON_ARMOR&&
+                kotlin.math.abs(f.normal().x)>.55f&&kotlin.math.abs(f.normal().y)>.45f}
+            assertTrue("Broad angled armor: "+ship.name,inclined.size>30)
+        }
+    }
     @Test fun trialRetainsTargonSelection(){
         val t=FleetTrial();t.start(2);t.next();t.restart()
         assertEquals(2,t.snapshot()!!.faction)
