@@ -63,6 +63,19 @@ class TargonFleetTest {
             assertTrue(bow.any{it.surface==VektarFleet.Surface.TARGON_LIGHT})
         }
     }
+    @Test fun armorShouldersAndBridgeHaveRealSlopingFaces(){
+        for(ship in TargonFleet.ships){
+            val sloping=ship.faces.filter{f->
+                (f.surface==VektarFleet.Surface.NOZZLE_RIM||f.surface==VektarFleet.Surface.TARGON_ARMOR)&&
+                kotlin.math.abs(f.normal().x)>.20f&&kotlin.math.abs(f.normal().y)>.20f
+            }
+            assertTrue("Faceted shoulders: "+ship.name,sloping.size>40)
+            val glass=ship.faces.filter{it.surface==VektarFleet.Surface.GLASS}
+            assertTrue("Panoramic sloped glazing: "+ship.name,
+                glass.any{kotlin.math.abs(it.normal().y)>.15f&&kotlin.math.abs(it.normal().z)>.40f})
+            assertTrue(glass.size>=12)
+        }
+    }
     @Test fun trialRetainsTargonSelection(){
         val t=FleetTrial();t.start(2);t.next();t.restart()
         assertEquals(2,t.snapshot()!!.faction)
