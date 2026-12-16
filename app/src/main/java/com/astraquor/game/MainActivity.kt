@@ -29,7 +29,7 @@ class MainActivity:AndroidApplication(){
             if(activePage==null){
                 val wasBattle=state.battle
                 state.advanceFlight(dt)
-                if(wasBattle)state.combat.advance(state,dt)
+                if(wasBattle)state.combat.advance(state,dt) else state.combat.advanceEffects(dt)
                 syncScene();hud.refreshFlight()
                 if(wasBattle&&(now-lastCombatRefresh>=200L||!state.battle)){
                     lastCombatRefresh=now;hud.refresh()
@@ -101,6 +101,7 @@ class MainActivity:AndroidApplication(){
         scene.combatTargets=if(state.battle)state.targeting.targets else emptyList()
         scene.telemetry=ArkonBridge.Telemetry(state.speed,state.heading,state.hp,state.armor,state.shield,state.energy,state.enemyHp,state.battle,state.pose.pitch,state.pose.roll)
         scene.combatPulses=if(state.battle)state.combat.pulses else emptyList()
+        scene.combatImpacts=state.combat.impacts
         scene.turretAim=if(state.battle)state.combat.turrets.snapshot else emptyList()
         scene.turretLoadout=state.turretSlots.toList()
         scene.launchLids=if(state.battle)state.combat.missiles.lids else emptyList()

@@ -19,6 +19,31 @@ class BattleDirectorTest{
         assertTrue(s.energy in 0..1250)
         assertTrue(s.combat.turrets.cooldowns.any{it>0f})
     }
+    @Test fun kineticImpactIsDelayedAndExpires(){
+        val s=GameState()
+        s.turretSlots.indices.forEach{i->s.turretSlots[i]=if(i==0)TurretType.KINETIC_L else null}
+        s.beginBattle();s.combat.automatic=false
+        repeat(20){s.combat.advance(s,.1f)}
+        assertTrue(s.combat.action(s,0))
+        assertTrue(s.combat.impacts.isEmpty())
+        repeat(4){s.combat.advance(s,.1f)}
+        val hit=s.combat.impacts.single{!it.player}
+        assertEquals(WeaponFamily.KINETIC,hit.family)
+        assertEquals(BattleDirector.HitLayer.HULL,hit.layer)
+        assertEquals(2,hit.tier)
+        repeat(10){s.combat.advanceEffects(.1f)}
+        assertTrue(s.combat.impacts.isEmpty())
+    }
+    @Test fun shieldAndUnshieldedHullEffectsFollowActualDamage(){
+        val s=GameState();s.beginBattle();s.combat.automatic=false
+        var shieldSeen=false
+        repeat(65){s.combat.advance(s,.1f);shieldSeen=shieldSeen||s.combat.impacts.any{it.player&&it.layer==BattleDirector.HitLayer.SHIELD}}
+        assertTrue(shieldSeen)
+        s.shield=0
+        var hullSeen=false
+        repeat(65){s.combat.advance(s,.1f);hullSeen=hullSeen||s.combat.impacts.any{it.player&&it.layer==BattleDirector.HitLayer.HULL}}
+        assertTrue(hullSeen)
+    }
     @Test fun manualLockCooldownAndModuleGate(){
         val s=GameState();s.beginBattle();s.combat.automatic=false;s.targeting.select(3)
         assertFalse(s.combat.action(s,1))

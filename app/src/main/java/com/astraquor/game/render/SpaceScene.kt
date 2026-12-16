@@ -28,6 +28,8 @@ class SpaceScene:ApplicationAdapter(){
     private var bridge:ArkonBridge?=null
     @Volatile var combatTargets:List<com.astraquor.game.model.CombatTarget> = emptyList()
     @Volatile var combatPulses:List<com.astraquor.game.model.BattleDirector.Pulse> = emptyList()
+    @Volatile var combatImpacts:List<com.astraquor.game.model.BattleDirector.Impact> = emptyList()
+    private var combatVisuals:CombatVisuals?=null
     @Volatile var targetMarks:List<com.astraquor.game.model.TargetMark> = emptyList()
     private val practiceTargets=mutableMapOf<Int,ModelInstance>()
     private val practiceModels=mutableMapOf<Int,Model>()
@@ -254,8 +256,8 @@ class SpaceScene:ApplicationAdapter(){
         if(trial==null&&telemetry.battle){
             modelBatch.begin(camera);renderEnemies(camera,w,h,false);modelBatch.end()
             renderMissiles(camera,false)
-            drawCombatPulses(camera,false)
         }
+        if(trial==null&&(telemetry.battle||combatImpacts.isNotEmpty()))drawCombatPulses(camera,false)
         if(showEffects){
             val shipTransform=current?.transform
             if(shipTransform!=null){
@@ -412,74 +414,9 @@ class SpaceScene:ApplicationAdapter(){
         targetMarks=marks.toList()
     }
     private fun drawCombatPulses(cam:PerspectiveCamera,local:Boolean){
-        if(!effects||combatPulses.isEmpty())return
-        val p=pose
-        val right=cam.direction.cpy().crs(cam.up).nor()
-        val up=cam.up.cpy().nor()
-        fun origin(m:com.astraquor.game.model.TurretRig.Muzzle):Vector3{
-            val v=Vector3(m.x-ShipScale.fromMetres(p.x),m.y-ShipScale.fromMetres(p.y),m.z-ShipScale.fromMetres(p.z)).scl(ShipScale.worldToScene)
-            if(local)p.rotation().conjugate().transform(v)
-            return v
-        }
-        fun cross(v:Vector3,size:Float){
-            stars.line(v.cpy().mulAdd(right,-size),v.cpy().mulAdd(right,size))
-            stars.line(v.cpy().mulAdd(up,-size),v.cpy().mulAdd(up,size))
-        }
-        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
-        stars.projectionMatrix=cam.combined
-        stars.begin(ShapeRenderer.ShapeType.Line)
-        for(pulse in combatPulses){
-            val enemy=combatTargets.firstOrNull{it.id==pulse.targetId}?:continue
-            val end=enemyPosition(enemy,local)
-            if(pulse.incoming){
-                val start=Vector3(0f,0f,if(local)5.1f else 0f)
-                if(!local)p.rotation().transform(start)
-                stars.setColor(1f,.17f,.12f,1f);stars.line(start,end);continue
-            }
-            val family=pulse.type?.family?:continue
-            val rgb=family.color
-            val red=((rgb shr 16) and 255)/255f
-            val green=((rgb shr 8) and 255)/255f
-            val blue=(rgb and 255)/255f
-            val t=pulse.progress.coerceIn(0f,1f)
-            for(m in pulse.muzzles){
-                val start=origin(m)
-                val v=start.cpy().lerp(end,t)
-                stars.setColor(red,green,blue,1f)
-                when(family){
-                    com.astraquor.game.model.WeaponFamily.LASER->{
-                        stars.line(start,end)
-                        stars.line(start.cpy().mulAdd(right,.018f),end)
-                        stars.line(start.cpy().mulAdd(right,-.018f),end)
-                        stars.setColor(1f,.66f,.70f,1f);stars.line(start,end)
-                    }
-                    com.astraquor.game.model.WeaponFamily.IMPULSE->{
-                        val tail=start.cpy().lerp(end,(t-.10f).coerceAtLeast(0f))
-                        stars.line(tail,v)
-                        stars.line(tail.cpy().mulAdd(right,.025f),v)
-                        stars.line(tail.cpy().mulAdd(right,-.025f),v)
-                        stars.setColor(.74f,.94f,1f,1f);cross(v,.065f)
-                    }
-                    com.astraquor.game.model.WeaponFamily.PLASMA->{
-                        val size=.13f+(pulse.type?.mount?.ordinal?:0)*.035f
-                        for(i in 0 until 12){
-                            val a=i*6.2831855f/12f;val b=(i+1)*6.2831855f/12f
-                            fun point(angle:Float)=v.cpy().mulAdd(right,kotlin.math.cos(angle)*size).mulAdd(up,kotlin.math.sin(angle)*size)
-                            stars.line(point(a),point(b))
-                        }
-                        stars.line(start.cpy().lerp(end,(t-.055f).coerceAtLeast(0f)),v)
-                        stars.setColor(.95f,.72f,1f,1f);cross(v,size*.55f)
-                    }
-                    com.astraquor.game.model.WeaponFamily.KINETIC->{
-                        val tail=start.cpy().lerp(end,(t-.045f).coerceAtLeast(0f))
-                        stars.line(tail,v)
-                        stars.setColor(1f,.90f,.62f,1f);cross(v,.035f)
-                        if(t<.32f){cross(start,.16f*(1f-t));stars.line(start.cpy().mulAdd(up,-.08f),start.cpy().mulAdd(right,.12f))}
-                    }
-                }
-            }
-        }
-        stars.end()
+        if(!effects||(combatPulses.isEmpty()&&combatImpacts.isEmpty()))return
+        val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
+        fx.draw(cam,pose,local,combatTargets,combatPulses,combatImpacts)
     }
     private fun renderBridge(w:Float,h:Float){
         val cockpit=bridge?:ArkonBridge().also{bridge=it}
@@ -520,7 +457,8 @@ class SpaceScene:ApplicationAdapter(){
         renderEnemies(cam,w,h,true)
         modelBatch.render(cockpit.instance,bridgeEnvironment)
         modelBatch.end()
-        if(data.battle){renderMissiles(cam,true);drawCombatPulses(cam,true)}
+        if(data.battle)renderMissiles(cam,true)
+        if(data.battle||combatImpacts.isNotEmpty())drawCombatPulses(cam,true)
     }
     override fun render(){
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
@@ -554,6 +492,7 @@ class SpaceScene:ApplicationAdapter(){
         weaponModels.values.forEach{(h,b)->h.dispose();b.dispose()};weaponModels.clear();weaponInstances.clear()
         lidModel?.dispose();lidModel=null;lidInstances.clear()
         missileModel?.dispose();missileModel=null
+        combatVisuals?.dispose();combatVisuals=null
         modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();stars.dispose()
     }
 }

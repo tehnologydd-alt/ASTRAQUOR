@@ -1,5 +1,8 @@
 package com.astraquor.game.model
 
+import com.badlogic.gdx.math.Vector3
+import com.astraquor.game.render.ShipScale
+
 /** First dynamic training encounter. Timers are simulation seconds, not frames.
  * Basic training laser is available without purchased equipment. */
 class BattleDirector {
@@ -8,6 +11,28 @@ class BattleDirector {
     // Abstract game volleys: fixed world launch origins, normalized travel time and locked NPC ID.
     private data class Volley(val pulse:Pulse,val duration:Float,val damage:Int,var age:Float=0f)
     private val volleys=mutableListOf<Volley>()
+    enum class HitLayer { SHIELD,HULL }
+    // NPC impacts store world coordinates; player impacts store local unit direction.
+    data class Impact(val id:Int,val family:WeaponFamily,val tier:Int,val layer:HitLayer,
+        val player:Boolean,val x:Float,val y:Float,val z:Float,val duration:Float,val progress:Float=0f)
+    private val hitEffects=mutableListOf<Impact>()
+    private var nextHit=1
+    val impacts get()=hitEffects.toList()
+    fun advanceEffects(seconds:Float){
+        val dt=seconds.coerceIn(0f,.1f)
+        for(i in hitEffects.lastIndex downTo 0){
+            val h=hitEffects[i];val t=h.progress+dt/h.duration
+            if(t>=1f)hitEffects.removeAt(i) else hitEffects[i]=h.copy(progress=t)
+        }
+    }
+    private fun impact(family:WeaponFamily,tier:Int,layer:HitLayer,player:Boolean,v:Vector3){
+        if(hitEffects.size>=32)hitEffects.removeAt(0)
+        val duration=if(layer==HitLayer.SHIELD).72f else when(family){
+            WeaponFamily.KINETIC->.48f;WeaponFamily.IMPULSE->.44f
+            WeaponFamily.PLASMA->.80f;WeaponFamily.LASER->.52f
+        }
+        hitEffects.add(Impact(nextHit++,family,tier,layer,player,v.x,v.y,v.z,duration))
+    }
     val activeVolleys get()=volleys.size
     val turrets=TurretRig()
     val missiles=MissileBay()
@@ -22,7 +47,7 @@ class BattleDirector {
     private val flashes=mutableListOf<Pair<Pulse,Float>>()
     val pulses get()=flashes.map{it.first}+volleys.map{it.pulse.copy(progress=(it.age/it.duration).coerceIn(0f,1f))}
     fun begin(){
-        cooldown.fill(0f);age=0f;energyCarry=0f;evade=0f;guard=0f;flashes.clear();volleys.clear()
+        cooldown.fill(0f);age=0f;energyCarry=0f;evade=0f;guard=0f;flashes.clear();volleys.clear();hitEffects.clear();nextHit=1
         automatic=true;lastAction="Построение";turrets.reset();missiles.reset()
     }
     fun ready(i:Int)=i in cooldown.indices&&cooldown[i]<=0f
@@ -83,6 +108,8 @@ class BattleDirector {
             if(target==null){iterator.remove();continue}
             v.age+=dt
             if(v.age>=v.duration){
+                val type=v.pulse.type
+                if(type!=null)impact(type.family,type.mount.ordinal,HitLayer.HULL,false,Vector3(target.x,target.y,target.z))
                 if(s.targeting.damage(target.id,v.damage)){s.kills++;s.log("Бой: уничтожен "+target.name)}
                 iterator.remove()
             }
@@ -90,7 +117,7 @@ class BattleDirector {
     }
     fun advance(s:GameState,seconds:Float){
         if(!s.battle)return
-        val dt=seconds.coerceIn(0f,.1f);age+=dt
+        val dt=seconds.coerceIn(0f,.1f);age+=dt;advanceEffects(dt)
         cooldown.indices.forEach{cooldown[it]=(cooldown[it]-dt).coerceAtLeast(0f)}
         evade=(evade-dt).coerceAtLeast(0f);guard=(guard-dt).coerceAtLeast(0f)
         for(i in flashes.lastIndex downTo 0){
@@ -119,7 +146,14 @@ class BattleDirector {
             if(automatic&&ready(5)&&kotlin.math.abs(s.speed)>80)action(s,5)
             flashes.add(Pulse(id,true) to .26f)
             var dmg=if(evade>0f)80 else if(guard>0f)140 else if(kotlin.math.abs(s.speed)>300)190 else 320
+            val attacker=s.targeting.targets.firstOrNull{it.id==id}
+            val dir=attacker?.let{s.targeting.relative(it)}?:Vector3(0f,0f,1f)
+            s.pose.rotation().conjugate().transform(dir)
+            if(dir.len2()<.0001f)dir.set(0f,0f,1f) else dir.nor()
             val a=minOf(s.shield,dmg);s.shield-=a;dmg-=a
+            // Current NPC fire is a generic energy attack, not a new NPC loadout.
+            if(a>0)impact(WeaponFamily.LASER,0,HitLayer.SHIELD,true,dir)
+            if(dmg>0)impact(WeaponFamily.LASER,0,HitLayer.HULL,true,dir)
             val b=minOf(s.armor,dmg);s.armor-=b;dmg-=b
             s.hp=(s.hp-dmg).coerceAtLeast(0)
             if(s.hp==0){s.battle=false;s.stopFlight();s.log("Бой: корабль потерял боеспособность");return}

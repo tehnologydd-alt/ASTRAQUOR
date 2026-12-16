@@ -1,0 +1,231 @@
+package com.astraquor.game.render
+
+import com.astraquor.game.model.BattleDirector
+import com.astraquor.game.model.CombatTarget
+import com.astraquor.game.model.FlightMotion
+import com.astraquor.game.model.WeaponFamily
+import com.badlogic.gdx.Gdx
+import com.badlogic.gdx.graphics.GL20
+import com.badlogic.gdx.graphics.PerspectiveCamera
+import com.badlogic.gdx.graphics.glutils.ImmediateModeRenderer20
+import com.badlogic.gdx.math.Vector3
+import kotlin.math.*
+
+/** Cosmetic, depth-tested additive triangles. No line-width dependency on GLES.
+ * The same world-space events feed both cameras; never changes collision/damage. */
+class CombatVisuals{
+    private val mesh=ImmediateModeRenderer20(32768,false,true,0)
+    private lateinit var cam:PerspectiveCamera
+    private var count=0
+    private val right=Vector3()
+    private val up=Vector3()
+    private val white=0xfff5dc
+    private fun vertex(v:Vector3,rgb:Int,a:Float){
+        mesh.color(((rgb shr 16) and 255)/255f,((rgb shr 8) and 255)/255f,(rgb and 255)/255f,a.coerceIn(0f,1f))
+        mesh.vertex(v.x,v.y,v.z);count++
+    }
+    private fun tri(a:Vector3,b:Vector3,c:Vector3,rgb:Int,aa:Float,ab:Float=aa,ac:Float=aa){
+        if(count+3>30000){mesh.end();mesh.begin(cam.combined,GL20.GL_TRIANGLES);count=0}
+        vertex(a,rgb,aa);vertex(b,rgb,ab);vertex(c,rgb,ac)
+    }
+    private fun px(v:Vector3):Float{
+        val d=v.cpy().sub(cam.position).dot(cam.direction).coerceAtLeast(.1f)
+        return (2f*d*tan(cam.fieldOfView*PI.toFloat()/360f)/cam.viewportHeight.coerceAtLeast(1f)).coerceIn(.002f,.35f)
+    }
+    private fun disk(c:Vector3,r:Float,rgb:Int,alpha:Float,steps:Int=16){
+        for(i in 0 until steps){
+            fun point(k:Int):Vector3{
+                val t=2f*PI.toFloat()*k/steps
+                return c.cpy().mulAdd(right,r*cos(t)).mulAdd(up,r*sin(t))
+            }
+            tri(c,point(i),point(i+1),rgb,alpha,0f,0f)
+        }
+    }
+    private fun ring(c:Vector3,r:Float,width:Float,rgb:Int,a:Float){
+        for(i in 0 until 20){
+            fun point(k:Int,rad:Float):Vector3{
+                val t=2f*PI.toFloat()*k/20
+                return c.cpy().mulAdd(right,rad*cos(t)).mulAdd(up,rad*sin(t))
+            }
+            val inner=(r-width).coerceAtLeast(0f)
+            val p=point(i,inner);val q=point(i+1,inner)
+            val s=point(i+1,r);val t=point(i,r)
+            tri(p,q,s,rgb,a,a,0f);tri(p,s,t,rgb,a,0f,0f)
+        }
+    }
+    private fun streak(a:Vector3,b:Vector3,r:Float,rgb:Int,alpha:Float,tailAlpha:Float=alpha){
+        val d=b.cpy().sub(a)
+        if(d.len2()<.000001f)return
+        val side=d.crs(cam.position.cpy().sub(a))
+        if(side.len2()<.000001f)side.set(right)
+        side.nor().scl(r)
+        val al=a.cpy().add(side);val ar=a.cpy().sub(side)
+        val bl=b.cpy().add(side);val br=b.cpy().sub(side)
+        tri(a,al,bl,rgb,tailAlpha,0f,0f);tri(a,bl,b,rgb,tailAlpha,0f,alpha)
+        tri(a,b,br,rgb,tailAlpha,alpha,0f);tri(a,br,ar,rgb,tailAlpha,0f,0f)
+    }
+    private fun flash(c:Vector3,size:Float,rgb:Int,a:Float){
+        disk(c,size,rgb,a*.58f)
+        disk(c,size*.48f,white,a)
+        for(i in 0 until 4){
+            val t=i*PI.toFloat()/2f+.24f
+            val dir=right.cpy().scl(cos(t)).mulAdd(up,sin(t))
+            streak(c,c.cpy().mulAdd(dir,size*1.35f),size*.075f,rgb,a*.42f,a*.7f)
+        }
+    }
+    fun draw(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,targets:List<CombatTarget>,
+        pulses:List<BattleDirector.Pulse>,impacts:List<BattleDirector.Impact>){
+        cam=camera;count=0
+        right.set(cam.direction).crs(cam.up).nor();up.set(cam.up).nor()
+        val q=pose.rotation()
+        val inv=pose.rotation().conjugate()
+        fun world(x:Float,y:Float,z:Float):Vector3{
+            val v=Vector3(x-ShipScale.fromMetres(pose.x),y-ShipScale.fromMetres(pose.y),z-ShipScale.fromMetres(pose.z)).scl(ShipScale.worldToScene)
+            if(local)inv.transform(v)
+            return v
+        }
+        fun player(v:Vector3):Vector3{if(!local)q.transform(v);return v}
+        fun contact(v:Vector3):Vector3{
+            // Approximate visible front of the distant magnified NPC; depth-tested.
+            val toCam=cam.position.cpy().sub(v)
+            if(toCam.len2()>.001f)v.mulAdd(toCam.nor(),px(v)*14f)
+            return v
+        }
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
+        Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
+        Gdx.gl.glDepthMask(false)
+        Gdx.gl.glDisable(GL20.GL_CULL_FACE)
+        Gdx.gl.glEnable(GL20.GL_BLEND)
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE)
+        mesh.begin(cam.combined,GL20.GL_TRIANGLES)
+        try{
+            for(p in pulses){
+                val enemy=targets.firstOrNull{it.id==p.targetId}?:continue
+                val end=contact(world(enemy.x,enemy.y,enemy.z))
+                if(p.incoming){
+                    val start=player(Vector3(0f,1.7f,6.5f))
+                    val w=max(.035f,px(end)*1.3f)
+                    streak(end,start,w*2.4f,0xff394d,.24f)
+                    streak(end,start,w,0xffa7a7,.74f)
+                    continue
+                }
+                val type=p.type?:continue
+                val family=type.family
+                val t=p.progress.coerceIn(0f,1f)
+                val tier=1f+type.mount.ordinal*.27f
+                for(m in p.muzzles){
+                    val start=world(m.x,m.y,m.z)
+                    val v=start.cpy().lerp(end,t)
+                    val u=px(v)
+                    val rgb=family.color
+                    val muzzle=(1f-t/.34f).coerceIn(0f,1f)
+                    when(family){
+                        WeaponFamily.KINETIC->{
+                            val tail=start.cpy().lerp(end,(t-.14f).coerceAtLeast(0f))
+                            val width=max(.028f,u*2.0f)*tier
+                            streak(tail,v,width*2.4f,0xff8a20,.34f,0f)
+                            streak(tail,v,width,0xffc447,.9f,.12f)
+                            streak(tail.cpy().lerp(v,.52f),v,width*.45f,white,.98f,.20f)
+                            disk(v,width*1.9f,0xffa62a,.75f);disk(v,width*.72f,white,1f)
+                            if(muzzle>0f)flash(start,max(.23f,px(start)*10f)*tier,rgb,muzzle)
+                        }
+                        WeaponFamily.IMPULSE->{
+                            val tail=start.cpy().lerp(end,(t-.10f).coerceAtLeast(0f))
+                            val width=max(.045f,u*2.4f)*tier
+                            streak(tail,v,width*2.1f,0x158dff,.32f,0f)
+                            streak(tail,v,width,rgb,.85f,.05f)
+                            streak(tail.cpy().lerp(v,.38f),v,width*.37f,0xe9fbff,.95f,.2f)
+                            disk(v,width*1.7f,rgb,.65f);disk(v,width*.55f,0xe9fbff,.95f)
+                            if(muzzle>0f)disk(start,max(.17f,px(start)*7f)*tier,rgb,muzzle*.7f)
+                        }
+                        WeaponFamily.PLASMA->{
+                            val size=max(.12f,u*5.2f)*tier*(1f+.08f*sin(t*28f))
+                            streak(start.cpy().lerp(end,(t-.09f).coerceAtLeast(0f)),v,size*.75f,rgb,.48f,0f)
+                            disk(v,size*1.65f,0x8730ff,.36f)
+                            disk(v,size,rgb,.82f);disk(v,size*.57f,0xe6a2ff,.85f)
+                            disk(v,size*.23f,0xffebff,1f)
+                            ring(v,size*.91f,size*.22f,0xf0a3ff,.52f)
+                            if(muzzle>0f)disk(start,max(.2f,px(start)*8f)*tier,rgb,muzzle*.75f)
+                        }
+                        WeaponFamily.LASER->{
+                            val w=max(.028f,px(end)*1.4f)*tier
+                            val a=(1f-.35f*t)
+                            streak(start,end,w*3.1f,rgb,.22f*a)
+                            streak(start,end,w*1.35f,rgb,.76f*a)
+                            streak(start,end,w*.38f,0xffdfe7,.94f*a)
+                            disk(start,max(.12f,px(start)*5f)*tier,rgb,.65f*a)
+                            disk(end,w*4.0f,rgb,.8f*a);disk(end,w*1.1f,0xffdfe7,.9f*a)
+                        }
+                    }
+                }
+            }
+            for(h in impacts){
+                val t=h.progress.coerceIn(0f,1f);val fade=1f-t
+                val tier=1f+h.tier*.3f
+                val rgb=h.family.color
+                val normal=Vector3(h.x,h.y,h.z)
+                if(h.player&&normal.len2()<.0001f)normal.set(0f,0f,1f)
+                if(h.player)normal.nor()
+                fun shell(d:Vector3,shield:Boolean)=player(d.cpy().scl(if(shield)2.8f else 2.35f,if(shield)2.1f else 1.55f,if(shield)8.35f else 7.5f))
+                val c=if(h.player)shell(normal,h.layer==BattleDirector.HitLayer.SHIELD) else contact(world(h.x,h.y,h.z))
+                val size=max(.14f,px(c)*9f)*tier
+                if(h.layer==BattleDirector.HitLayer.SHIELD&&h.player){
+                    val axis=if(abs(normal.y)<.92f)Vector3.Y else Vector3.X
+                    val tangent=normal.cpy().crs(axis).nor()
+                    val bitangent=normal.cpy().crs(tangent).nor()
+                    val radius=.07f+.66f*t
+                    fun point(k:Int,r:Float):Vector3{
+                        val angle=2f*PI.toFloat()*k/24
+                        val d=normal.cpy().scl(cos(r)).mulAdd(tangent,sin(r)*cos(angle)).mulAdd(bitangent,sin(r)*sin(angle))
+                        return shell(d,true)
+                    }
+                    for(i in 0 until 24){
+                        val a=point(i,radius);val b=point(i+1,radius)
+                        val d=point(i,(radius-.055f).coerceAtLeast(0f));val e=point(i+1,(radius-.055f).coerceAtLeast(0f))
+                        tri(a,b,e,0x37dbff,fade*.7f,fade*.7f,0f);tri(a,e,d,0x37dbff,fade*.7f,0f,0f)
+                    }
+                    disk(c,size*(1.1f+t),0x39cfff,fade*.75f)
+                    disk(c,size*.38f,0xe6fdff,fade)
+                }else{
+                    when(h.family){
+                        WeaponFamily.KINETIC->{
+                            flash(c,size*(.7f+t*.7f),0xffae34,fade)
+                            for(i in 0 until 10){
+                                val a=(i*2.399963f+h.id*.71f)
+                                val dir=right.cpy().scl(cos(a)).mulAdd(up,sin(a))
+                                val d=size*(.45f+1.7f*t)*(1f+(i%4)*.25f)
+                                val tip=c.cpy().mulAdd(dir,d)
+                                streak(c.cpy().mulAdd(dir,d*.63f),tip,max(px(c)*.8f,.015f),if(i%3==0)white else 0xffb349,fade,0f)
+                            }
+                        }
+                        WeaponFamily.IMPULSE->{
+                            disk(c,size*(1f+t),rgb,fade*.8f);disk(c,size*.36f,0xeafaff,fade)
+                            ring(c,size*(.6f+t*1.8f),size*.18f,rgb,fade*.8f)
+                            for(i in 0 until 5){
+                                val angle=i*1.256637f+h.id*.5f
+                                val d=right.cpy().scl(cos(angle)).mulAdd(up,sin(angle))
+                                val mid=c.cpy().mulAdd(d,size*(.5f+t))
+                                val end=mid.cpy().mulAdd(d,size*.5f).mulAdd(up,size*.2f)
+                                streak(c,mid,size*.055f,rgb,fade);streak(mid,end,size*.05f,0xc9f8ff,fade*.7f)
+                            }
+                        }
+                        WeaponFamily.PLASMA->{
+                            disk(c,size*(1.1f+t*2.2f),0x8d32ff,fade*.7f)
+                            disk(c,size*(.7f+t*.75f),rgb,fade*.92f)
+                            disk(c,size*.42f,0xffe2ff,fade)
+                            ring(c,size*(.8f+2.3f*t),size*.23f,0xc77aff,fade*.6f)
+                        }
+                        WeaponFamily.LASER->{
+                            disk(c,size*(.9f+t*.45f),0xff283e,fade*.64f)
+                            disk(c,size*.29f,0xffedea,fade)
+                            ring(c,size*(.42f+t*.8f),size*.10f,rgb,fade*.5f)
+                        }
+                    }
+                }
+            }
+        }finally{
+            mesh.end();Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND)
+        }
+    }
+    fun dispose(){mesh.dispose()}
+}
