@@ -15,7 +15,7 @@ object ArkonArmor {
         val row=y/256;val u=(x+row%2*128) and 511;val v=y and 255
         val edge=min(min(u,511-u),min(v,255-v))
         val f=hash(x,y)
-        var n=202+hash(x/128,y/64)%21;var h=202
+        var n=188+hash(x/128,y/64)%42;var h=202
         when{
             edge<3->{n=35;h=46}
             edge<8->{n=99;h=113}
@@ -30,7 +30,9 @@ object ArkonArmor {
                 if(dx*dx+dy*dy<44){n=if(dx*dx+dy*dy<12)62 else 238;h=155}
             }
         }
-        if(edge in 8..32&&hash(x/4,y/4)>241){n=249;h=152}
+        if(edge in 8..32&&hash(x/4,y/4)>227){n=249;h=152}
+        if(u in 56..440&&v in 190..215&&hash(x/18,y/3)>244){n=102;h=172}
+        if(u in 65..450&&v in 41..49&&u%37<20){n=137;h=155}
         if(f>251&&hash(x/3,y/26)>190)n-=30
         n=(n+(f-128)/18+(hash(x,0)-128)/28).coerceIn(0,255)
         return (h shl 24) or (n shl 16) or (n shl 8) or n
