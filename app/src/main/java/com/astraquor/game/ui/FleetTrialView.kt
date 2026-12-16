@@ -6,13 +6,16 @@ import android.widget.LinearLayout
 import com.astraquor.game.render.FleetTrial
 import com.astraquor.game.render.FleetTrialPath
 import com.astraquor.game.render.RaceFleet
+import com.astraquor.game.render.CivilianFleet
 
 /** Transparent central viewport; test controls do not mutate player state. */
 class FleetTrialView(private val t:Theme,private val trial:FleetTrial,exit:()->Unit):FrameLayout(t.c){
     private val title=t.text("",15f,t.cyan,true)
     private val phase=t.text("",12f,t.white,true)
     private val speed=t.text("",12f,t.gold,true)
-    private val progress=HudMeter(t,when(trial.snapshot()?.faction){1->0xff54dfff.toInt();2->0xffffc873.toInt();3->0xffb58cff.toInt();else->0xffff656c.toInt()},1500)
+    private val shipCount=if(trial.snapshot()?.civilian==true)4 else 6
+    private val maxProgress=shipCount*250
+    private val progress=HudMeter(t,when(trial.snapshot()?.faction){1->0xff54dfff.toInt();2->0xffffc873.toInt();3->0xffb58cff.toInt();else->0xffff656c.toInt()},maxProgress)
     private val pause=t.button("Пауза"){trial.togglePause();refresh()}
     private val next=t.button("Следующий"){trial.next();refresh()}
     private val updater=object:Runnable{
@@ -43,11 +46,12 @@ class FleetTrialView(private val t:Theme,private val trial:FleetTrial,exit:()->U
     }
     private fun refresh(){
         val f=trial.snapshot()?:return
-        title.text="ПОЛИГОН  /  "+(f.index+1)+"/6  ·  "+RaceFleet.ships(f.faction)[f.index].name
-        phase.text=if(f.finished)"Тест завершён · 6 из 6" else
+        val fleet=if(f.civilian)CivilianFleet.ships(f.faction) else RaceFleet.ships(f.faction)
+        title.text=(if(f.civilian)"ГРАЖДАНСКИЙ ПОЛИГОН" else "ПОЛИГОН")+"  /  "+(f.index+1)+"/"+shipCount+"  ·  "+fleet[f.index].name
+        phase.text=if(f.finished)"Тест завершён · "+shipCount+" из "+shipCount else
             (if(f.paused)"Пауза · " else "")+f.sample.phase+" · "+f.sample.time.toInt()+"/25 с"
         speed.text="Тяга "+(f.sample.speed*100/900)+"%"
-        progress.value=if(f.finished)1500 else ((f.index*FleetTrialPath.DURATION+f.sample.time)*10).toInt()
+        progress.value=if(f.finished)maxProgress else ((f.index*FleetTrialPath.DURATION+f.sample.time)*10).toInt()
         pause.text=if(f.paused)"Продолжить" else "Пауза"
         pause.isEnabled=!f.finished;next.isEnabled=!f.finished
     }

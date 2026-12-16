@@ -3,6 +3,7 @@ package com.astraquor.game.ui
 import android.view.View
 import android.widget.*
 import com.astraquor.game.model.*
+import com.astraquor.game.render.CivilianFleet
 
 class Screens(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,private val changed:()->Unit,private val resumeFlight:()->Unit,private val saveGame:()->Boolean){
     private var shopTab=0
@@ -13,6 +14,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private var hangarDeck=0
     private var hangarCraft=1
     private var factionTab=0
+    private var civilianRace=0
+    private var civilianClass=0
     private var racePreview=s.faction
     private var shipPreview=s.shipClass
     private val racePortraits by lazy {
@@ -238,8 +241,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 t.addButton(body,"Назад в ангар"){open("Ангар")}
             }
             "Фракции"->{
-                section(body,"РАСЫ ВСЕЛЕННОЙ ASTRAQUOR","Четыре цивилизации · 24 класса кораблей")
-                tabs(body,listOf("Расы","Флот","История"),factionTab){if(it!=factionTab){factionTab=it;open(page)}}
+                section(body,"РАСЫ ВСЕЛЕННОЙ ASTRAQUOR","Четыре цивилизации · 24 боевых + 16 гражданских кораблей")
+                tabs(body,listOf("Расы","Флот","История","Гражданский флот"),factionTab){if(it!=factionTab){factionTab=it;open(page)}}
                 when(factionTab){
                     0->{
                         val row=t.row().apply{gravity=android.view.Gravity.TOP}
@@ -300,6 +303,35 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         detail.addView(t.goldButton("Личный корабль М7"){open("Ангар")},LinearLayout.LayoutParams(-1,t.dp(44)))
                         if(racePreview in 0..3)detail.addView(t.colorButton("▶ Тест флота",f.color){open(when(racePreview){1->"Тест флота Сиранов";2->"Тест флота Таргонов";3->"Тест флота Элиоров";else->"Тест флота"})},LinearLayout.LayoutParams(-1,t.dp(40)))
                         split.addView(detail,LinearLayout.LayoutParams(0,-2,2f));body.addView(split)
+                    }
+                    3->{
+                        section(body,"ГРАЖДАНСКИЙ ФЛОТ","16 транспортных кораблей · четыре класса каждой расы")
+                        val raceRow=t.row()
+                        Catalog.factions.take(4).forEachIndexed{i,f->
+                            raceRow.addView(selectedButton(f.name,i==civilianRace,f.color){civilianRace=i;open(page)},LinearLayout.LayoutParams(0,t.dp(40),1f))
+                        }
+                        body.addView(raceRow)
+                        val f=Catalog.factions[civilianRace]
+                        val ship=CivilianFleet.ships(civilianRace)[civilianClass]
+                        val split=t.row().apply{gravity=android.view.Gravity.TOP}
+                        val left=detailPanel()
+                        left.addView(ShipPreview(t,civilianClass,civilianRace,ship),LinearLayout.LayoutParams(-1,t.dp(176)))
+                        left.addView(t.text("3D · вращайте модель касанием",11f,t.muted))
+                        val classes=t.row()
+                        CivilianFleet.roles.forEachIndexed{i,name->
+                            classes.addView(selectedButton("T"+(i+1)+" "+name,i==civilianClass,f.color){civilianClass=i;open(page)},LinearLayout.LayoutParams(0,t.dp(43),1f))
+                        }
+                        left.addView(classes)
+                        split.addView(left,LinearLayout.LayoutParams(0,-2,3f).apply{rightMargin=t.dp(6)})
+                        val detail=detailPanel()
+                        detail.addView(factionTitle(civilianRace,f.name,16f))
+                        detail.addView(t.text(ship.name,20f,f.color,true))
+                        detail.addView(t.text("Длина "+ship.lengthMeters+" м · гражданский",13f,t.white))
+                        detail.addView(t.text(CivilianFleet.descriptions[civilianClass],12f,t.muted))
+                        detail.addView(t.text("Без боевых турелей и ракетных шахт",12f,t.muted))
+                        detail.addView(t.colorButton("▶ Полигон гражданского флота",f.color){open("Тест гражданского флота "+civilianRace)},LinearLayout.LayoutParams(-1,t.dp(42)))
+                        split.addView(detail,LinearLayout.LayoutParams(0,-2,2f))
+                        body.addView(split)
                     }
                     2->{
                         val history=detailPanel()

@@ -1,0 +1,227 @@
+package com.astraquor.game.render
+
+import com.badlogic.gdx.math.Vector3
+import com.astraquor.game.render.VektarFleet.Face
+import com.astraquor.game.render.VektarFleet.Nozzle
+import com.astraquor.game.render.VektarFleet.Ship
+import com.astraquor.game.render.VektarFleet.Surface
+import kotlin.math.*
+
+/** Civilian fleet uses the same immutable meshes for the catalog and GL flight trial.
+ * +Z bow. Dimensions in catalogue meters are independent of display geometry. */
+object CivilianFleet{
+    val roles=listOf("Шаттл","Транспорт","Грузовоз","Лайнер")
+    val descriptions=listOf("Малый курьерский и пассажирский корабль.",
+        "Средний транспорт со сменными грузовыми модулями.",
+        "Тяжёлый грузовоз для больших партий ресурсов.",
+        "Межзвёздный пассажирский лайнер с несколькими палубами.")
+    private val lengths=listOf(listOf(38,125,340,680),listOf(42,140,380,740),
+        listOf(48,155,440,820),listOf(35,110,310,650))
+    private val names=listOf("Вектар","Сиран","Таргон","Элиор")
+    private val fleet by lazy{(0..3).map{r->(0..3).map{c->build(r,c)}}}
+    fun ships(faction:Int):List<Ship> = fleet[faction.coerceIn(0,3)]
+    private data class Palette(val body:Surface,val plate:Surface,val trim:Surface,val dark:Surface,
+        val glass:Surface,val light:Surface,val engine:Surface)
+    private val palettes=listOf(
+        Palette(Surface.HULL,Surface.PLATE,Surface.RED,Surface.DARK,Surface.GLASS,Surface.LIGHT,Surface.ENGINE),
+        Palette(Surface.SIRAN_PANEL,Surface.PLATE,Surface.EDGE,Surface.DARK,Surface.GLASS,Surface.SIRAN_LIGHT,Surface.SIRAN_ENGINE),
+        Palette(Surface.TARGON_ARMOR,Surface.PLATE,Surface.TARGON_OCHRE,Surface.DARK,Surface.GLASS,Surface.TARGON_LIGHT,Surface.TARGON_ENGINE),
+        Palette(Surface.ELIOR_HULL,Surface.ELIOR_PLATE,Surface.ELIOR_TRIM,Surface.ELIOR_DARK,Surface.ELIOR_GLASS,Surface.ELIOR_LIGHT,Surface.ELIOR_ENGINE))
+    private data class Section(val z:Float,val w:Float,val h:Float,val y:Float=0f)
+    private class Mesh(val p:Palette){
+        val faces=mutableListOf<Face>()
+        val nozzles=mutableListOf<Nozzle>()
+        fun v(x:Float,y:Float,z:Float)=Vector3(x,y,z)
+        fun tri(a:Vector3,b:Vector3,c:Vector3,s:Surface,n:Vector3){
+            val cross=b.cpy().sub(a).crs(c.cpy().sub(a))
+            if(cross.len2()<1e-12f)return
+            faces.add(if(cross.dot(n)>=0f)Face(a,b,c,s) else Face(a,c,b,s))
+        }
+        fun quad(a:Vector3,b:Vector3,c:Vector3,d:Vector3,s:Surface,n:Vector3){
+            tri(a,b,c,s,n);tri(a,c,d,s,n)
+        }
+        // Elliptical or clipped-octagon sections. Each section has its own width and height.
+        fun loft(x:Float,ss:List<Section>,s:Surface,round:Boolean=false,panels:Boolean=true){
+            val count=if(round)24 else 8
+            fun point(a:Section,i:Int):Vector3{
+                val angle=2f*PI.toFloat()*i/count+if(round)0f else PI.toFloat()/8f
+                return v(x+a.w*cos(angle),a.y+a.h*sin(angle),a.z)
+            }
+            for(j in 0 until ss.lastIndex)for(i in 0 until count){
+                val a=point(ss[j],i);val b=point(ss[j],i+1);val c=point(ss[j+1],i+1);val d=point(ss[j+1],i)
+                val n=a.cpy().add(b).add(c).add(d).scl(.25f).sub(x,(ss[j].y+ss[j+1].y)*.5f, (ss[j].z+ss[j+1].z)*.5f)
+                val mat=if(!panels)s else if(i in 0..(count/2-1)&&j%3==1)p.plate else if(i>count/2&&j%2==0)p.dark else s
+                quad(a,b,c,d,mat,n)
+            }
+            for(j in listOf(0,ss.lastIndex)){
+                val a=ss[j]
+                for(i in 0 until count)tri(v(x,a.y,a.z),point(a,i),point(a,i+1),s,v(0f,0f,if(j==0)-1f else 1f))
+            }
+        }
+        fun block(x:Float,y:Float,z:Float,w:Float,h:Float,l:Float,s:Surface){
+            loft(x,listOf(Section(z-l/2,w*.85f,h*.85f,y),Section(z-l*.39f,w,h,y),
+                Section(z+l*.39f,w,h,y),Section(z+l/2,w*.85f,h*.85f,y)),s,false,false)
+        }
+        fun pod(x:Float,y:Float,z:Float,w:Float,h:Float,l:Float,s:Surface){
+            loft(x,(0..12).map{i->
+                val t=i*PI.toFloat()/12;val k=sin(t).coerceAtLeast(.035f)
+                Section(z-l*cos(t)/2,w*k,h*k,y)
+            },s,true,false)
+        }
+        fun ring(z:Float,r:Float,tube:Float,s:Surface){
+            fun at(i:Int,j:Int):Vector3{
+                val a=2f*PI.toFloat()*i/40;val b=2f*PI.toFloat()*j/8
+                val rr=r+tube*cos(b)
+                return v(rr*cos(a),rr*sin(a),z+tube*sin(b))
+            }
+            for(i in 0 until 40)for(j in 0 until 8){
+                val a=at(i,j);val b=at(i+1,j);val c=at(i+1,j+1);val d=at(i,j+1)
+                val mid=(i+.5f)*2f*PI.toFloat()/40
+                val k=(j+.5f)*2f*PI.toFloat()/8
+                val n=v(cos(mid)*cos(k),sin(mid)*cos(k),sin(k))
+                val mat=if(i%10 in 0..1&&j in 1..3)p.light else if(j==2||j==6)p.plate else s
+                quad(a,b,c,d,mat,n)
+            }
+        }
+        fun engine(x:Float,y:Float,z:Float,r:Float){
+            loft(x,listOf(Section(z-.48f,r*.92f,r*.92f,y),Section(z-.30f,r*1.14f,r*1.14f,y),
+                Section(z+.53f,r,r,y)),p.body,true,false)
+            loft(x,listOf(Section(z-.53f,r*.98f,r*.98f,y),Section(z-.45f,r*1.06f,r*1.06f,y)),p.plate,true,false)
+            loft(x,listOf(Section(z-.55f,r*.70f,r*.70f,y),Section(z-.54f,r*.70f,r*.70f,y)),p.engine,true,false)
+            nozzles.add(Nozzle(x,y,z-.56f,r*.70f))
+        }
+        fun cargo(x:Float,y:Float,z:Float,w:Float,h:Float,l:Float,round:Boolean=false){
+            if(round)pod(x,y,z,w,h,l,p.plate) else block(x,y,z,w,h,l,p.body)
+            if(!round){
+                for(k in listOf(-.39f,.39f))block(x,y,z+l*k,w*1.05f,h*1.04f,.12f,p.trim)
+                for(side in listOf(-1,1)){
+                    block(x+side*w*.98f,y,z,.045f,h*.54f,l*.60f,p.dark)
+                    for(j in 0..2)block(x+side*w*1.02f,y,z+l*(-.23f+j*.23f),.035f,h*.48f,.055f,p.plate)
+                }
+            }else for(k in listOf(-.30f,.30f))loft(x,listOf(Section(z+l*k-.04f,w*.84f,h*.84f,y),Section(z+l*k+.04f,w*.84f,h*.84f,y)),p.trim,true,false)
+            block(x,y+h*.94f,z,w*.26f,.035f,l*.22f,p.light)
+        }
+        fun windows(x:Float,y:Float,z:Float,halfLength:Float,count:Int,side:Int){
+            for(i in 0 until count){
+                val zz=z-halfLength+2f*halfLength*(i+.5f)/count
+                block(x*side,y,zz,.026f,.06f,.11f,Surface.ARKON_AMBER)
+            }
+        }
+        fun docking(x:Float,y:Float,z:Float){
+            block(x,y,z,.29f,.08f,.36f,p.dark)
+            block(x,y+.085f,z,.23f,.025f,.29f,p.trim)
+            block(x,y+.113f,z,.14f,.015f,.20f,p.dark)
+            for(side in listOf(-1,1))block(x+side*.20f,y+.114f,z,.024f,.015f,.09f,p.light)
+        }
+        fun wing(side:Int,z:Float,w:Float,l:Float){
+            val a=v(side*.35f,.05f,z+l*.64f);val b=v(side*w,-.10f,z-l*.56f)
+            val c=v(side*w*.78f,-.06f,z-l*.70f);val d=v(side*.45f,.09f,z-l*.36f)
+            val top=listOf(a,b,c,d);val bottom=top.map{it.cpy().add(0f,-.14f,0f)}
+            quad(a,b,c,d,p.trim,v(0f,1f,0f))
+            quad(bottom[0],bottom[1],bottom[2],bottom[3],p.dark,v(0f,-1f,0f))
+            for(i in 0..3){val k=(i+1)%4;quad(top[i],top[k],bottom[k],bottom[i],p.plate,v(side.toFloat(),0f,0f))}
+        }
+    }
+    private fun build(r:Int,c:Int):Ship{
+        val p=palettes[r];val m=Mesh(p)
+        val l=floatArrayOf(3.8f,5.8f,8.0f,10.5f)[c]
+        val w=floatArrayOf(.82f,1.12f,1.53f,1.85f)[c]
+        val h=floatArrayOf(.48f,.63f,.77f,.92f)[c]
+        fun sec(z:Float,x:Float,y:Float,offset:Float=0f)=Section(z*l,x*w,y*h,offset)
+        val round=r==1||r==3
+        val body=when(r){
+            0->listOf(sec(-.47f,.73f,.80f),sec(-.32f,1f,1f),sec(.05f,.89f,.83f),sec(.31f,.44f,.60f),sec(.50f,.12f,.26f))
+            1->listOf(sec(-.48f,.52f,.74f),sec(-.34f,.78f,.9f),sec(.02f,.80f,.85f),sec(.29f,.90f,.96f),sec(.43f,.63f,.70f),sec(.50f,.15f,.22f))
+            2->listOf(sec(-.48f,.84f,.80f),sec(-.38f,1f,1f),sec(.29f,1f,1f),sec(.44f,.85f,.80f),sec(.50f,.65f,.62f))
+            else->listOf(sec(-.48f,.25f,.48f),sec(-.40f,.71f,.76f),sec(-.24f,1f,1f),sec(0f,.95f,.88f),sec(.24f,.78f,.72f),sec(.42f,.39f,.50f),sec(.50f,.10f,.18f))
+        }
+        m.loft(0f,body,p.body,round)
+        // Pilot cabin and visible front glazing; not a gun mount.
+        if(round){
+            m.pod(0f,h*.67f,l*.31f,w*.56f,h*.48f,l*.26f,p.plate)
+            m.pod(0f,h*.83f,l*.365f,w*.42f,h*.34f,l*.19f,p.glass)
+        }else{
+            m.loft(0f,listOf(sec(.15f,.50f,.22f,h*.73f),sec(.25f,.60f,.40f,h*.78f),
+                sec(.41f,.41f,.22f,h*.49f)),p.plate,false,false)
+            m.loft(0f,listOf(sec(.24f,.48f,.16f,h*1.02f),sec(.30f,.47f,.21f,h*.94f),sec(.42f,.29f,.10f,h*.61f)),p.glass,false,false)
+        }
+        when(r){
+            0->{
+                for(side in listOf(-1,1)){
+                    m.wing(side,-l*.16f,w*1.65f,l*.57f)
+                    m.engine(side*w*.72f,-h*.06f,-l*.46f,.24f+c*.045f)
+                    m.block(side*w*.78f,h*.36f,-l*.32f,.17f,h*.19f,l*.23f,p.trim)
+                    m.block(side*w*.56f,-h*.47f,l*.03f,.045f,.045f,.30f,p.light)
+                }
+                if(c==1||c==2)for(j in 0 until c+1)for(side in listOf(-1,1)){
+                    m.cargo(side*w*.72f,h*.64f,-l*.30f+j*l*.52f/(c+1),w*.39f,h*.42f,l*.44f/(c+1))
+                }
+                if(c==3)for(deck in 0..2){
+                    val k=1f-deck*.21f;val yy=h*(.95f+deck*.40f)
+                    m.loft(0f,listOf(Section(-l*.39f,w*.62f*k,h*.20f,yy),Section(-l*.27f,w*.79f*k,h*.25f,yy),Section(l*.12f,w*.64f*k,h*.25f,yy),Section(l*.26f,w*.22f*k,h*.15f,yy)),p.plate)
+                    for(side in listOf(-1,1))m.windows(w*.63f*k,yy,-l*.07f,l*.18f,12,side)
+                }
+            }
+            1->{
+                if(c==0){m.ring(-l*.12f,w*.85f,.14f,p.body)}
+                else{
+                    m.ring(l*.12f,w*1.19f,.14f+c*.035f,p.body)
+                    if(c>=2)m.ring(-l*.32f,w*1.19f,.14f+c*.035f,p.body)
+                    if(c<3)for(j in 0 until c)for(side in listOf(-1,1)){
+                        m.cargo(side*w*.84f,0f,-l*.16f+j*l*.23f,w*.36f,h*.65f,l*.19f,true)
+                    }
+                    if(c==3){
+                        for(deck in 0..1)for(side in listOf(-1,1)){
+                            m.pod(side*w*.54f,h*(.10f+deck*.50f),0f,w*.42f,h*.38f,l*.68f,p.plate)
+                            m.windows(w*.94f,h*(.12f+deck*.50f),0f,l*.26f,14,side)
+                        }
+                    }
+                }
+                for(side in listOf(-1,1)){
+                    m.engine(side*w*.62f,-h*.16f,-l*.42f,.22f+c*.055f)
+                    m.block(side*w*.57f,-h*.38f,-l*.10f,.08f,.055f,l*.40f,p.light)
+                }
+            }
+            2->{
+                for(side in listOf(-1,1)){
+                    m.block(side*w*.78f,-h*.67f,-l*.04f,.23f,h*.20f,l*.86f,p.trim)
+                    m.engine(side*w*.56f,-h*.08f,-l*.46f,.26f+c*.055f)
+                    m.block(side*w*.75f,h*.55f,-l*.33f,.14f,h*.13f,.42f,p.trim)
+                }
+                if(c==0)m.block(0f,h*.79f,-l*.17f,w*.52f,h*.25f,l*.35f,p.trim)
+                if(c==1||c==2)for(j in 0 until c+1)for(side in listOf(-1,1)){
+                    m.cargo(side*w*.87f,h*.15f,-l*.28f+j*l*.60f/(c+1),w*.46f,h*.72f,l*.53f/(c+1))
+                }
+                if(c==3)for(deck in 0..2){
+                    val yy=h*(.95f+deck*.42f);val k=1f-deck*.17f
+                    m.block(0f,yy,-l*.08f,w*.90f*k,h*.23f,l*.70f*k,p.body)
+                    for(side in listOf(-1,1)){
+                        m.windows(w*.88f*k,yy,-l*.08f,l*.28f*k,16-deck*3,side)
+                        m.block(side*w*.77f*k,yy+h*.22f,-l*.08f,.09f,.05f,l*.65f*k,p.trim)
+                    }
+                }
+            }
+            else->{
+                for(side in listOf(-1,1)){
+                    val x=side*w*.88f
+                    m.loft(x,listOf(Section(-l*.46f,w*.18f,h*.24f,-h*.10f),Section(-l*.31f,w*.38f,h*.38f,-h*.10f),
+                        Section(-l*.05f,w*.36f,h*.33f,-h*.06f),Section(l*.22f,w*.14f,h*.15f,0f)),p.plate,true,false)
+                    m.engine(side*w*.76f,-h*.10f,-l*.44f,.23f+c*.05f)
+                    m.pod(side*w*1.13f,-h*.05f,-l*.13f,.052f,.07f,l*.42f,p.light)
+                }
+                if(c==1||c==2)for(j in 0 until c+1)for(side in listOf(-1,1)){
+                    m.cargo(side*w*.68f,h*.32f,-l*.27f+j*l*.53f/(c+1),w*.32f,h*.44f,l*.43f/(c+1),true)
+                }
+                if(c==3)for(deck in 0..2){
+                    val yy=h*(.75f+deck*.34f);val k=1f-deck*.24f
+                    m.pod(0f,yy,-l*.04f,w*.88f*k,h*.35f,l*.76f*k,p.plate)
+                    for(side in listOf(-1,1))m.windows(w*.82f*k,yy,-l*.04f,l*.22f*k,13-deck*2,side)
+                }
+            }
+        }
+        m.docking(0f,h*(if(c==3)2.03f else .96f),-l*.34f)
+        if(c<3)for(side in listOf(-1,1))m.windows(w*.48f,h*.57f,l*.31f,l*.07f,3,side)
+        val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
+        return Ship(names[r]+" · T"+(c+1)+" "+roles[c],lengths[r][c],m.faces.toList(),radius,m.nozzles.toList())
+    }
+}

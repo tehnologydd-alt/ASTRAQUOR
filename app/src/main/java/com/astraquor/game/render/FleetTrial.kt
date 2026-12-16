@@ -59,15 +59,17 @@ object FleetTrialPath {
 
 /** UI issues commands, GL thread advances time. No reference to GameState. */
 class FleetTrial {
-    data class Frame(val index:Int,val sample:FleetTrialPath.Sample,val paused:Boolean,val finished:Boolean,val faction:Int=0)
+    data class Frame(val index:Int,val sample:FleetTrialPath.Sample,val paused:Boolean,val finished:Boolean,val faction:Int=0,val civilian:Boolean=false)
     private var race=0
+    private var civilian=false
+    private val count get()=if(civilian)4 else FleetTrialPath.SHIPS
     private var active=false
     private var index=0
     private var seconds=0f
     private var paused=false
     private var finished=false
-    @Synchronized fun start(faction:Int=0){race=faction.coerceIn(0,3);active=true;index=0;seconds=0f;paused=false;finished=false}
-    @Synchronized fun restart(){start(race)}
+    @Synchronized fun start(faction:Int=0,civilian:Boolean=false){race=faction.coerceIn(0,3);this.civilian=civilian;active=true;index=0;seconds=0f;paused=false;finished=false}
+    @Synchronized fun restart(){start(race,civilian)}
     @Synchronized fun stop(){active=false}
     @Synchronized fun togglePause(){if(active&&!finished)paused=!paused}
     @Synchronized fun next(){
@@ -75,7 +77,7 @@ class FleetTrial {
         advanceShip()
     }
     private fun advanceShip(){
-        if(index==FleetTrialPath.SHIPS-1){seconds=FleetTrialPath.DURATION;finished=true}
+        if(index==count-1){seconds=FleetTrialPath.DURATION;finished=true}
         else{index++;seconds=0f}
     }
     @Synchronized fun advance(dt:Float):Frame?{
@@ -87,5 +89,5 @@ class FleetTrial {
         return frame()
     }
     @Synchronized fun snapshot():Frame?=if(active)frame() else null
-    private fun frame()=Frame(index,FleetTrialPath.sample(seconds),paused,finished,race)
+    private fun frame()=Frame(index,FleetTrialPath.sample(seconds),paused,finished,race,civilian)
 }

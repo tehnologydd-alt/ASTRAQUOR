@@ -153,9 +153,9 @@ class SpaceScene:ApplicationAdapter(){
     }
     private fun renderVektar(w:Float,h:Float,trial:FleetTrial.Frame?=null){
         val race=trial?.faction?:4
-        val ships=if(trial==null)listOf(ArkonM7.flightHull) else RaceFleet.ships(race)
+        val ships=if(trial==null)listOf(ArkonM7.flightHull) else if(trial.civilian)CivilianFleet.ships(race) else RaceFleet.ships(race)
         val index=(trial?.index?:0).coerceIn(0,ships.lastIndex)
-        val key=race*6+index
+        val key=if(trial?.civilian==true)100+race*4+index else race*6+index
         if(currentIndex!=key){
             val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
             val art=if(race==1)siranArtTexture?:VektarModel.createSiranTexture().also{siranArtTexture=it} else null
