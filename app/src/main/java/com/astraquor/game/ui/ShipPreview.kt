@@ -62,7 +62,7 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null)
             if(normal.z<0f)normal.scl(-1f)
             val intensity=if(surface.emissive)1f else if(siran||targon||elior||arkon) .18f+.82f*normal.dot(light).coerceAtLeast(0f) else .35f+.65f*normal.dot(light).coerceAtLeast(0f)
             val highlight=if(surface.emissive)0f else normal.dot(half).coerceAtLeast(0f).pow(24f)*
-                (when(surface){VektarFleet.Surface.ARKON_WHITE->90f;VektarFleet.Surface.ARKON_GRAPHITE->62f;VektarFleet.Surface.ARKON_ORANGE->45f;VektarFleet.Surface.ELIOR_TRIM->105f;VektarFleet.Surface.ELIOR_HULL,VektarFleet.Surface.ELIOR_PLATE,VektarFleet.Surface.ELIOR_GLASS->82f;VektarFleet.Surface.EDGE->110f;VektarFleet.Surface.PLATE,VektarFleet.Surface.PLATE_ALT,VektarFleet.Surface.GLASS->65f;else->32f})
+                (when(surface){VektarFleet.Surface.ARKON_WHITE->90f;VektarFleet.Surface.ARKON_GRAPHITE->62f;VektarFleet.Surface.ARKON_ORANGE->45f;VektarFleet.Surface.ELIOR_TRIM->105f;VektarFleet.Surface.ELIOR_HULL,VektarFleet.Surface.ELIOR_PLATE,VektarFleet.Surface.ELIOR_GLASS->82f;VektarFleet.Surface.CS_HULL,VektarFleet.Surface.CS_PLATE,VektarFleet.Surface.CS_TRIM->78f;VektarFleet.Surface.CV_HULL,VektarFleet.Surface.CV_PLATE->62f;VektarFleet.Surface.EDGE->110f;VektarFleet.Surface.PLATE,VektarFleet.Surface.PLATE_ALT,VektarFleet.Surface.GLASS->65f;else->32f})
             val rim=if((siran||targon||elior||arkon)&&!surface.emissive) (1f-normal.z.coerceIn(0f,1f)).pow(3f)*24f else 0f
             fun channel(shift:Int)=((((surface.rgb ushr shift)and 255)*intensity+highlight+rim).toInt()).coerceIn(0,255)
             val color=(channel(16) shl 16) or (channel(8) shl 8) or channel(0)
@@ -70,12 +70,13 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null)
                 val q=rotate(v)
                 return ShipDepthBuffer.Vertex(w/2+q.x*scale,h/2-q.y*scale,q.z,uv.u,uv.v)
             }
+            val civil=if(com.astraquor.game.render.CivilianArmor.applies(surface))if(com.astraquor.game.render.CivilianArmor.isSiran(surface))2 else 1 else 0
             val art=siran&&com.astraquor.game.render.SiranArmor.applies(surface)
             val tint=sqrt(listOf(16,8,0).sumOf{shift->
                 val q=((surface.rgb ushr shift)and 255)/255.0;q*q
             }).toFloat()/.76f
             target.triangle(vertex(f.face.a,f.uvA),vertex(f.face.b,f.uvB),vertex(f.face.c,f.uvC),color,f.textured,art,
-                (intensity+highlight/180f+rim/140f).coerceIn(.22f,1.45f),tint.coerceIn(.60f,1.38f),targon&&com.astraquor.game.render.TargonArmor.applies(surface),elior&&com.astraquor.game.render.EliorArmor.applies(surface),arkon&&com.astraquor.game.render.ArkonArmor.applies(surface))
+                (intensity+highlight/180f+rim/140f).coerceIn(.22f,1.45f),tint.coerceIn(.60f,1.38f),targon&&com.astraquor.game.render.TargonArmor.applies(surface),elior&&com.astraquor.game.render.EliorArmor.applies(surface),arkon&&com.astraquor.game.render.ArkonArmor.applies(surface),civil)
         }
     }
     override fun onDraw(canvas:Canvas){

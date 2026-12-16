@@ -36,6 +36,18 @@ class CivilianFleetTest{
             assertTrue(vertices.distinct().count{it in metal}>=4)
         }
     }
+    @Test fun civilianTexturesAreIsolatedAndDeterministic(){
+        for(r in 0..3)for(ship in CivilianFleet.ships(r)){
+            val surfaces=ship.faces.map{it.surface}
+            assertEquals(r<2,surfaces.any{CivilianArmor.applies(it)})
+            if(r<2)assertTrue(surfaces.filter{CivilianArmor.applies(it)}.all{CivilianArmor.isSiran(it)==(r==1)})
+        }
+        val v=CivilianArmor.pixels(false);val s=CivilianArmor.pixels(true)
+        assertEquals(CivilianArmor.SIZE*CivilianArmor.SIZE,v.size)
+        assertFalse(v.contentEquals(s))
+        assertTrue(v.all{(it and 255)>=140})
+        assertTrue(s.all{(it and 255)>=140})
+    }
     @Test fun originalCatalogueDimensionsPreserved(){
         val lengths=listOf(listOf(38,125,340,680),listOf(42,140,380,740),listOf(48,155,440,820),listOf(35,110,310,650))
         for(r in 0..3)assertEquals(lengths[r],CivilianFleet.ships(r).map{it.lengthMeters})

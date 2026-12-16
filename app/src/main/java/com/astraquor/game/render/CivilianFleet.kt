@@ -23,8 +23,8 @@ object CivilianFleet{
     private data class Palette(val body:Surface,val plate:Surface,val trim:Surface,val dark:Surface,
         val glass:Surface,val light:Surface,val engine:Surface)
     private val palettes=listOf(
-        Palette(Surface.HULL,Surface.PLATE,Surface.RED,Surface.DARK,Surface.GLASS,Surface.LIGHT,Surface.ENGINE),
-        Palette(Surface.SIRAN_PANEL,Surface.PLATE,Surface.EDGE,Surface.DARK,Surface.GLASS,Surface.SIRAN_LIGHT,Surface.SIRAN_ENGINE),
+        Palette(Surface.CV_HULL,Surface.CV_PLATE,Surface.CV_RED,Surface.CV_DARK,Surface.GLASS,Surface.LIGHT,Surface.ENGINE),
+        Palette(Surface.CS_HULL,Surface.CS_PLATE,Surface.CS_TRIM,Surface.CS_DARK,Surface.GLASS,Surface.SIRAN_LIGHT,Surface.SIRAN_ENGINE),
         Palette(Surface.TARGON_ARMOR,Surface.PLATE,Surface.TARGON_OCHRE,Surface.DARK,Surface.GLASS,Surface.TARGON_LIGHT,Surface.TARGON_ENGINE),
         Palette(Surface.ELIOR_HULL,Surface.ELIOR_PLATE,Surface.ELIOR_TRIM,Surface.ELIOR_DARK,Surface.ELIOR_GLASS,Surface.ELIOR_LIGHT,Surface.ELIOR_ENGINE))
     private data class Section(val z:Float,val w:Float,val h:Float,val y:Float=0f)
@@ -184,12 +184,28 @@ object CivilianFleet{
             for(side in listOf(-1,1))block(side*mid,0f,z,half*1.15f,.10f,.24f,p.body)
         }
         fun wing(side:Int,z:Float,w:Float,l:Float){
-            val a=v(side*.35f,.05f,z+l*.64f);val b=v(side*w,-.10f,z-l*.56f)
+            // Same root and span; sweep the outer tip aft slightly and taper
+            // the lower skin into the tip instead of a vertical blunt end.
+            val a=v(side*.35f,.05f,z+l*.64f);val b=v(side*w,-.10f,z-l*.63f)
             val c=v(side*w*.78f,-.06f,z-l*.70f);val d=v(side*.45f,.09f,z-l*.36f)
-            val top=listOf(a,b,c,d);val bottom=top.map{it.cpy().add(0f,-.14f,0f)}
-            quad(a,b,c,d,p.trim,v(0f,1f,0f))
+            val top=listOf(a,b,c,d)
+            val bottom=listOf(a.cpy().add(0f,-.14f,0f),
+                b.cpy().lerp(a,.075f).add(0f,-.018f,0f),
+                c.cpy().lerp(d,.045f).add(0f,-.05f,0f),d.cpy().add(0f,-.14f,0f))
+            // Inlaid decorative stripe, partition of the top triangles, no floating overlay.
+            val n=v(0f,1f,0f)
+            val ab=a.cpy().lerp(b,.23f);val dc=d.cpy().lerp(c,.23f)
+            val ac=a.cpy().lerp(c,.23f)
+            tri(a,ab,ac,p.plate,n)
+            quad(ab,b,c,ac,p.trim,n)
+            quad(a,ac,dc,d,p.plate,n)
+            tri(ac,c,dc,p.trim,n)
             quad(bottom[0],bottom[1],bottom[2],bottom[3],p.dark,v(0f,-1f,0f))
-            for(i in 0..3){val k=(i+1)%4;quad(top[i],top[k],bottom[k],bottom[i],p.plate,v(side.toFloat(),0f,0f))}
+            val center=top.fold(Vector3()){sum,q->sum.add(q)}.scl(.25f).add(0f,-.05f,0f)
+            for(i in 0..3){val k=(i+1)%4
+                val normal=top[i].cpy().add(top[k]).add(bottom[k]).add(bottom[i]).scl(.25f).sub(center)
+                quad(top[i],top[k],bottom[k],bottom[i],p.plate,normal)
+            }
         }
     }
     private fun build(r:Int,c:Int):Ship{

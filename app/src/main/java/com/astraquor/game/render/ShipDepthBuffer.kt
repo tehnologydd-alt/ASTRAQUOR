@@ -21,7 +21,7 @@ class ShipDepthBuffer(val width:Int,val height:Int){
             for(i in 1..5){val y=height*i/6;for(x in 0 until width)pixels[y*width+x]=line}
         }
     }
-    fun triangle(a:Vertex,b:Vertex,c:Vertex,rgb:Int,textured:Boolean=false,siranArt:Boolean=false,artLight:Float=1f,artTint:Float=1f,targonArt:Boolean=false,eliorArt:Boolean=false,arkonArt:Boolean=false){
+    fun triangle(a:Vertex,b:Vertex,c:Vertex,rgb:Int,textured:Boolean=false,siranArt:Boolean=false,artLight:Float=1f,artTint:Float=1f,targonArt:Boolean=false,eliorArt:Boolean=false,arkonArt:Boolean=false,civilianArt:Int=0){
         val abx=b.x-a.x;val aby=b.y-a.y
         val acx=c.x-a.x;val acy=c.y-a.y
         val area=abx*acy-aby*acx
@@ -46,7 +46,12 @@ class ShipDepthBuffer(val width:Int,val height:Int){
                 val i=y*width+x
                 if(z<=depth[i])continue
                 depth[i]=z
-                if(arkonArt){
+                if(civilianArt!=0){
+                    val tile=CivilianArmor.sample(wa*a.u+wb*b.u+wc*c.u,wa*a.v+wb*b.v+wc*c.v,civilianArt==2)
+                    val factor=.42f+.67f*(tile and 255)/255f
+                    fun lit(n:Int)=(n*factor).toInt().coerceIn(0,255)
+                    pixels[i]=(0xff shl 24) or (lit(r) shl 16) or (lit(g) shl 8) or lit(bl)
+                }else if(arkonArt){
                     val tile=ArkonArmor.sample(wa*a.u+wb*b.u+wc*c.u,wa*a.v+wb*b.v+wc*c.v)
                     val relief=(tile ushr 24)/255f
                     val cavity=.68f+.32f*((relief-.16f)/.62f).coerceIn(0f,1f)

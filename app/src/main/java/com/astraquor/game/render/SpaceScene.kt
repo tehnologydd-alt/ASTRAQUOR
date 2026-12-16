@@ -61,6 +61,8 @@ class SpaceScene:ApplicationAdapter(){
     private var glowPass:VektarGlow?=null
     private var surfaceFailed=false
     private var metalTexture:Texture?=null
+    private var civilianVektarTexture:Texture?=null
+    private var civilianSiranTexture:Texture?=null
     private var siranArtTexture:Texture?=null
     private var targonArtTexture:Texture?=null
     private var eliorArtTexture:Texture?=null
@@ -162,7 +164,12 @@ class SpaceScene:ApplicationAdapter(){
             val targonArt=if(race==2)targonArtTexture?:VektarModel.createTargonTexture().also{targonArtTexture=it} else null
             val eliorArt=if(race==3)eliorArtTexture?:VektarModel.createEliorTexture().also{eliorArtTexture=it} else null
             val arkonArt=if(race==4)arkonArtTexture?:VektarModel.createArkonTexture().also{arkonArtTexture=it} else null
-            val model=models.getOrPut(key){VektarModel.create(ships[index],metal,art,targonArt,eliorArt,arkonArt)}
+            val civilianArt=if(trial?.civilian==true)when(race){
+                0->civilianVektarTexture?:VektarModel.createCivilianTexture(false).also{civilianVektarTexture=it}
+                1->civilianSiranTexture?:VektarModel.createCivilianTexture(true).also{civilianSiranTexture=it}
+                else->null
+            }else null
+            val model=models.getOrPut(key){VektarModel.create(ships[index],metal,art,targonArt,eliorArt,arkonArt,civilianArt)}
             current=ModelInstance(model);currentIndex=key
             exhausts=emptyList()
         }
@@ -482,6 +489,8 @@ class SpaceScene:ApplicationAdapter(){
     override fun dispose(){
         models.values.forEach{it.dispose()};models.clear()
         metalTexture?.dispose();metalTexture=null
+        civilianVektarTexture?.dispose();civilianVektarTexture=null
+        civilianSiranTexture?.dispose();civilianSiranTexture=null
         siranArtTexture?.dispose();siranArtTexture=null
         targonArtTexture?.dispose();targonArtTexture=null
         eliorArtTexture?.dispose();eliorArtTexture=null

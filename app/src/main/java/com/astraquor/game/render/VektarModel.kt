@@ -77,12 +77,23 @@ object VektarModel {
             }
         }finally{pix.dispose()}
     }
-    fun create(ship:VektarFleet.Ship,metal:Texture,siranArt:Texture?=null,targonArt:Texture?=null,eliorArt:Texture?=null,arkonArt:Texture?=null):Model{
+    fun createCivilianTexture(siran:Boolean):Texture{
+        val pix=Pixmap(CivilianArmor.SIZE,CivilianArmor.SIZE,Pixmap.Format.RGBA8888)
+        try{
+            pix.setBlending(Pixmap.Blending.None)
+            CivilianArmor.pixels(siran).forEachIndexed{i,c->pix.drawPixel(i%CivilianArmor.SIZE,i/CivilianArmor.SIZE,(c shl 8) or (c ushr 24))}
+            return Texture(pix,true).apply{
+                setWrap(Texture.TextureWrap.Repeat,Texture.TextureWrap.Repeat)
+                setFilter(Texture.TextureFilter.MipMapLinearLinear,Texture.TextureFilter.Linear)
+            }
+        }finally{pix.dispose()}
+    }
+    fun create(ship:VektarFleet.Ship,metal:Texture,siranArt:Texture?=null,targonArt:Texture?=null,eliorArt:Texture?=null,arkonArt:Texture?=null,civilianArt:Texture?=null):Model{
         val builder=ModelBuilder()
         builder.begin()
         for((surface,faces) in ship.faces.groupBy{it.surface}){
             val c=color(surface.rgb)
-            val smooth=surface in setOf(VektarFleet.Surface.ELIOR_HULL,VektarFleet.Surface.ELIOR_PLATE,
+            val smooth=CivilianArmor.isSiran(surface)||surface in setOf(VektarFleet.Surface.ELIOR_HULL,VektarFleet.Surface.ELIOR_PLATE,
                 VektarFleet.Surface.ELIOR_DARK,VektarFleet.Surface.ELIOR_GLASS)
             data class Key(val x:Int,val y:Int,val z:Int)
             fun key(v:Vector3)=Key(kotlin.math.round(v.x*100000f).toInt(),kotlin.math.round(v.y*100000f).toInt(),kotlin.math.round(v.z*100000f).toInt())
@@ -91,11 +102,12 @@ object VektarModel {
                 val n=face.normal()
                 for(v in listOf(face.a,face.b,face.c))normals.getOrPut(key(v)){Vector3()}.add(n)
             }
+            val civil=civilianArt!=null&&CivilianArmor.applies(surface)
             val art=siranArt!=null&&SiranArmor.applies(surface)
             val targon=targonArt!=null&&TargonArmor.applies(surface)
             val elior=eliorArt!=null&&EliorArmor.applies(surface)
             val arkon=arkonArt!=null&&ArkonArmor.applies(surface)
-            val material=Material(if(art)"SIRAN_ART_"+surface.name else if(targon)"TARGON_ART_"+surface.name else if(elior)"ELIOR_ART_"+surface.name else if(arkon)"ARKON_ART_"+surface.name else surface.name,ColorAttribute.createDiffuse(c),
+            val material=Material(if(civil)"CIV_ART_"+surface.name else if(art)"SIRAN_ART_"+surface.name else if(targon)"TARGON_ART_"+surface.name else if(elior)"ELIOR_ART_"+surface.name else if(arkon)"ARKON_ART_"+surface.name else surface.name,ColorAttribute.createDiffuse(c),
                 DepthTestAttribute(GL20.GL_LEQUAL,true),IntAttribute.createCullFace(GL20.GL_NONE))
             if(surface.emissive)material.set(ColorAttribute.createEmissive(c))
             else {
@@ -109,13 +121,13 @@ object VektarModel {
                     VektarFleet.Surface.EDGE->.95f
                     VektarFleet.Surface.NOZZLE_RIM->.76f
                     VektarFleet.Surface.SIDE_DARK->.30f
-                    else->.19f
+                    else->if(civil).58f else .19f
                 }
                 material.set(ColorAttribute.createSpecular(strength,strength,strength,1f))
                 material.set(FloatAttribute.createShininess(when(surface){VektarFleet.Surface.GLASS->64f;VektarFleet.Surface.EDGE->54f;else->28f}))
             }
-            val textured=VektarMetal.applies(surface)||elior||arkon
-            if(textured)material.set(TextureAttribute.createDiffuse(if(art)siranArt!! else if(targon)targonArt!! else if(elior)eliorArt!! else if(arkon)arkonArt!! else metal))
+            val textured=VektarMetal.applies(surface)||elior||arkon||civil
+            if(textured)material.set(TextureAttribute.createDiffuse(if(civil)civilianArt!! else if(art)siranArt!! else if(targon)targonArt!! else if(elior)eliorArt!! else if(arkon)arkonArt!! else metal))
             val usage=VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal or (if(textured)VertexAttributes.Usage.TextureCoordinates else 0)
             for((chunkIndex,chunk) in faces.chunked(8000).withIndex()){
             val part=builder.part(surface.name+"_"+chunkIndex,GL20.GL_TRIANGLES,usage.toLong(),material)

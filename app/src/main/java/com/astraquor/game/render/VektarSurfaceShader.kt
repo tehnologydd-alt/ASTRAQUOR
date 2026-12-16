@@ -31,13 +31,15 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
     }
     override fun render(renderable:Renderable){
         val material=renderable.material
+        val civil=material.id.startsWith("CIV_ART_")
         val art=material.id.startsWith("SIRAN_ART_")
         val targon=material.id.startsWith("TARGON_ART_")
         val elior=material.id.startsWith("ELIOR_ART_")
         val arkon=material.id.startsWith("ARKON_ART_")
-        val surface=VektarFleet.Surface.entries.firstOrNull{it.name==material.id.removePrefix("SIRAN_ART_").removePrefix("TARGON_ART_").removePrefix("ELIOR_ART_").removePrefix("ARKON_ART_")}?:VektarFleet.Surface.HULL
+        val surface=VektarFleet.Surface.entries.firstOrNull{it.name==material.id.removePrefix("CIV_ART_").removePrefix("SIRAN_ART_").removePrefix("TARGON_ART_").removePrefix("ELIOR_ART_").removePrefix("ARKON_ART_")}?:VektarFleet.Surface.HULL
         program.setUniformf("u_art",if(arkon)4f else if(elior)3f else if(targon)2f else if(art)1f else 0f)
-        if(art||targon||elior||arkon){
+        program.setUniformf("u_civil",if(civil)1f else 0f)
+        if(civil||art||targon||elior||arkon){
             val tile=material.get(TextureAttribute.Diffuse) as TextureAttribute
             program.setUniformi("u_armor",renderContext.textureBinder.bind(tile.textureDescription))
         }
@@ -68,7 +70,7 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
             VektarFleet.Surface.NOZZLE_RIM,VektarFleet.Surface.FASTENER->.31f
             VektarFleet.Surface.RED,VektarFleet.Surface.RED_ALT->.33f
             VektarFleet.Surface.VENT,VektarFleet.Surface.SEAM->.84f
-            else->.43f
+            else->if(civil).31f else .43f
         }
         val emission=when(surface){
             VektarFleet.Surface.MARK->0f
@@ -133,6 +135,7 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
             uniform vec4 u_properties;
             uniform float u_mark;
             uniform float u_art;
+            uniform float u_civil;
             uniform sampler2D u_armor;
             uniform mat3 u_normalMatrix;
             varying vec3 v_local;
@@ -195,7 +198,17 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
                 vec3 base=pow(max(u_base,vec3(.001)),vec3(2.2))*shade;
                 float m=u_properties.x,rough=u_properties.y;
                 vec3 indicator=vec3(0.0);
-                if(u_art>.5){
+                if(u_civil>.5){
+                    // Clean alloy, shallow seams, subdued panel variation.
+                    vec2 st=uv*.38;
+                    vec4 tile=texture2D(u_armor,st);
+                    float dx=texture2D(u_armor,st+vec2(.0039,0.0)).a-texture2D(u_armor,st-vec2(.0039,0.0)).a;
+                    float dy=texture2D(u_armor,st+vec2(0.0,.0039)).a-texture2D(u_armor,st-vec2(0.0,.0039)).a;
+                    n=normalize(n-.085*(normalize(u_normalMatrix*tu)*dx+normalize(u_normalMatrix*tv)*dy));
+                    base=pow(clamp(u_base*(.42+.67*tile.r),vec3(.001),vec3(1.0)),vec3(2.2));
+                    rough=mix(.42,.27,tile.a);
+                    m=.78;
+                }else if(u_art>.5){
                     // Use the original flat geometric normal for the authored
                     // height tile, not the old generic panel pattern.
                     n=normalize(v_normal);
