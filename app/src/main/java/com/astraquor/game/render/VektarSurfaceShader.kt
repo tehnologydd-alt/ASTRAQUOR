@@ -33,9 +33,10 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
         val material=renderable.material
         val art=material.id.startsWith("SIRAN_ART_")
         val targon=material.id.startsWith("TARGON_ART_")
-        val surface=VektarFleet.Surface.entries.firstOrNull{it.name==material.id.removePrefix("SIRAN_ART_").removePrefix("TARGON_ART_")}?:VektarFleet.Surface.HULL
-        program.setUniformf("u_art",if(targon)2f else if(art)1f else 0f)
-        if(art||targon){
+        val elior=material.id.startsWith("ELIOR_ART_")
+        val surface=VektarFleet.Surface.entries.firstOrNull{it.name==material.id.removePrefix("SIRAN_ART_").removePrefix("TARGON_ART_").removePrefix("ELIOR_ART_")}?:VektarFleet.Surface.HULL
+        program.setUniformf("u_art",if(elior)3f else if(targon)2f else if(art)1f else 0f)
+        if(art||targon||elior){
             val tile=material.get(TextureAttribute.Diffuse) as TextureAttribute
             program.setUniformi("u_armor",renderContext.textureBinder.bind(tile.textureDescription))
         }
@@ -54,6 +55,8 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
             VektarFleet.Surface.ELIOR_HULL->.22f
             VektarFleet.Surface.ELIOR_PLATE->.19f
             VektarFleet.Surface.ELIOR_TRIM->.18f
+            VektarFleet.Surface.ELIOR_MOUNT->.27f
+            VektarFleet.Surface.ELIOR_VENT->.72f
             VektarFleet.Surface.ELIOR_GLASS->.12f
             VektarFleet.Surface.GLASS->.16f
             VektarFleet.Surface.NOZZLE_RIM,VektarFleet.Surface.FASTENER->.31f
@@ -189,19 +192,25 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
                     // height tile, not the old generic panel pattern.
                     n=normalize(v_normal);
                     if(!gl_FrontFacing)n=-n;
-                    vec2 st=uv*(u_art>1.5?.374:.715);
+                    vec2 st=uv*(u_art>2.5?.418:(u_art>1.5?.374:.715));
                     vec4 tile=texture2D(u_armor,st);
                     float delta=u_art>1.5?.00195:.0039;
                     float dx=texture2D(u_armor,st+vec2(delta,0.0)).a-texture2D(u_armor,st-vec2(delta,0.0)).a;
                     float dy=texture2D(u_armor,st+vec2(0.0,delta)).a-texture2D(u_armor,st-vec2(0.0,delta)).a;
-                    n=normalize(n-(u_art>1.5?.62:.40)*(normalize(u_normalMatrix*tu)*dx+normalize(u_normalMatrix*tv)*dy));
+                    n=normalize(n-(u_art>2.5?.32:(u_art>1.5?.62:.40))*(normalize(u_normalMatrix*tu)*dx+normalize(u_normalMatrix*tv)*dy));
                     float tint=clamp(length(u_base)/.76,.60,1.38);
                     base=pow(clamp(tile.rgb*tint,vec3(.001),vec3(1.0)),vec3(2.2));
                     rough=mix(.68,.27,smoothstep(.29,.78,tile.a));
                     m=mix(.32,.88,smoothstep(.25,.70,tile.a));
                     float gold=smoothstep(.16,.38,tile.r-tile.b)*smoothstep(.56,.80,tile.r);
                     indicator=vec3(.65,.27,.055)*gold*.46;
-                    if(u_art>1.5){
+                    if(u_art>2.5){
+                        float cavity=mix(.55,1.0,smoothstep(.20,.77,tile.a));
+                        base=pow(clamp(u_base*(.47+.78*tile.r)*cavity,vec3(.001),vec3(1.0)),vec3(2.2));
+                        rough=mix(.69,.22,smoothstep(.26,.78,tile.a));
+                        m=mix(.31,.88,smoothstep(.25,.75,tile.a));
+                        indicator=vec3(0.0);
+                    }else if(u_art>1.5){
                         float painted=step(.20,u_base.r-u_base.b);
                         float chip=smoothstep(.90,.965,tile.r)*(1.0-smoothstep(.66,.76,tile.a));
                         vec3 worn=mix(u_base,vec3(.72,.75,.79),chip*.82);

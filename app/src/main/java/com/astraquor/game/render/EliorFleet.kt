@@ -163,6 +163,77 @@ object EliorFleet {
             }
             nozzles.add(Nozzle(x,y,rear-.008f,r*.66f))
         }
+        /** Surface-conforming equipment: sample the real armor triangles
+         * under the footprint. The socket is not a floating prop. */
+        fun deckHeight(skin:List<Face>,x:Float,z:Float):Float?{
+            var best=Float.NEGATIVE_INFINITY
+            for(f in skin){
+                val a=f.a;val b=f.b;val c=f.c
+                if(x<min(a.x,min(b.x,c.x))-.00001f||x>max(a.x,max(b.x,c.x))+.00001f||
+                    z<min(a.z,min(b.z,c.z))-.00001f||z>max(a.z,max(b.z,c.z))+.00001f)continue
+                val dx=b.x-a.x;val dz=b.z-a.z
+                val ex=c.x-a.x;val ez=c.z-a.z
+                val d=dx*ez-dz*ex
+                if(abs(d)<1e-10f)continue
+                val u=((x-a.x)*ez-(z-a.z)*ex)/d
+                val v=(dx*(z-a.z)-dz*(x-a.x))/d
+                if(u>=-.0001f&&v>=-.0001f&&u+v<=1.0001f)
+                    best=max(best,a.y+u*(b.y-a.y)+v*(c.y-a.y))
+            }
+            return if(best.isFinite())best else null
+        }
+        fun localSkin(skin:List<Face>,x:Float,z:Float,rx:Float,rz:Float)=skin.filter{f->
+            max(f.a.x,max(f.b.x,f.c.x))>=x-rx&&min(f.a.x,min(f.b.x,f.c.x))<=x+rx&&
+            max(f.a.z,max(f.b.z,f.c.z))>=z-rz&&min(f.a.z,min(f.b.z,f.c.z))<=z+rz
+        }
+        fun socket(skin:List<Face>,x:Float,z:Float,r:Float,id:Int):VektarFleet.Hardpoint?{
+            val local=localSkin(skin,x,z,r*1.1f,r*1.1f)
+            val center=deckHeight(local,x,z)?:return null
+            val n=v(0f,1f,0f)
+            val count=24
+            val outline=(0 until count).map{j->
+                val a=2f*PI.toFloat()*j/count
+                val xx=x+cos(a)*r;val zz=z+sin(a)*r
+                val yy=deckHeight(local,xx,zz)?:return null
+                v(xx,yy,zz)
+            }
+            val top=max(center,outline.maxOf{it.y})+r*.12f
+            fun point(j:Int,k:Float,y:Float):Vector3{
+                val a=2f*PI.toFloat()*j/count
+                return v(x+cos(a)*r*k,y,z+sin(a)*r*k)
+            }
+            for(j in 0 until count){
+                val k=(j+1)%count
+                val a=outline[j];val b=outline[k]
+                val radial=v(a.x+b.x-2*x,0f,a.z+b.z-2*z)
+                quad(v(a.x,a.y-r*.035f,a.z),v(b.x,b.y-r*.035f,b.z),point(k,.88f,top),point(j,.88f,top),Surface.ELIOR_DARK,radial)
+                quad(point(j,.88f,top),point(k,.88f,top),point(k,.70f,top),point(j,.70f,top),Surface.ELIOR_MOUNT,n)
+                quad(point(j,.70f,top),point(k,.70f,top),point(k,.57f,top-r*.035f),point(j,.57f,top-r*.035f),
+                    if(j%6<3)Surface.ELIOR_LIGHT else Surface.ELIOR_DARK,n)
+                tri(v(x,top-r*.035f,z),point(j,.57f,top-r*.035f),point(k,.57f,top-r*.035f),Surface.ELIOR_DARK,n)
+            }
+            return VektarFleet.Hardpoint("elior_"+id,x,top,z,r*.55f)
+        }
+        fun radiator(skin:List<Face>,x:Float,z:Float,w:Float,l:Float):Boolean{
+            val local=localSkin(skin,x,z,w,l)
+            val n=v(0f,1f,0f)
+            // Eight conformal bands follow the shoulder and remain attached
+            // even on the strongly curved heavy hull.
+            val grid=Array(9){j->Array(3){k->
+                val xx=x+(k-1)*w*.5f;val zz=z+(j/8f-.5f)*l
+                val yy=deckHeight(local,xx,zz)?:return false
+                v(xx,yy+w*.025f,zz)
+            }}
+            for(j in 0..7)for(k in 0..1)
+                quad(grid[j][k],grid[j][k+1],grid[j+1][k+1],grid[j+1][k],Surface.ELIOR_VENT,n)
+            for(j in 0..7)for(k in 0..1){
+                fun at(col:Int,t:Float,raise:Float)=grid[j][col].cpy().lerp(grid[j+1][col],t).add(0f,raise,0f)
+                quad(at(k,.20f,w*.043f),at(k+1,.20f,w*.043f),at(k+1,.51f,w*.043f),at(k,.51f,w*.043f),Surface.ELIOR_TRIM,n)
+                quad(at(k,.20f,0f),at(k+1,.20f,0f),at(k+1,.20f,w*.043f),at(k,.20f,w*.043f),Surface.ELIOR_DARK,v(0f,0f,-1f))
+                if(j%3==1)quad(at(k,.70f,w*.012f),at(k+1,.70f,w*.012f),at(k+1,.80f,w*.012f),at(k,.80f,w*.012f),Surface.ELIOR_LIGHT,n)
+            }
+            return true
+        }
         fun badge(body:List<Section>,z:Float,size:Float){
             val skin=profile(body,5)
             fun point(q:VektarInsignia.Point):Vector3{
@@ -181,7 +252,7 @@ object EliorFleet {
      * Each row is z, lateral center, vertical center, half-width, half-height.
      * Longitudinal sections run aft to bow. */
     private fun build(i:Int,s:Spec):Ship{
-        val m=Mesh();val l=s.length;val w=s.width;val h=s.height
+        val m=Mesh();val l=s.length*floatArrayOf(1f,1f,1f,1.10f,1.12f,1.14f)[i];val w=s.width;val h=s.height
         fun sections(vararg rows:FloatArray)=rows.map{r->Section(r[0]*l,r[1]*w,r[2]*h,r[3]*w,r[4]*h)}
         fun r(z:Float,x:Float,y:Float,ww:Float,hh:Float)=floatArrayOf(z,x,y,ww,hh)
         val body=when(i){
@@ -253,9 +324,33 @@ object EliorFleet {
             Section(l*(c-.07f),0f,roof*.99f,w*.106f,h*.14f),
             Section(l*(c+.045f),0f,roof*.87f,w*.115f,h*.13f),
             Section(l*(c+.17f),0f,roof*.44f,w*.008f,h*.01f)),Surface.ELIOR_GLASS,48)
+        // Equipment locations are authored per class and projected onto
+        // the finished upper armor. Keep empty universal weapon sockets.
+        val skin=m.faces.filter{it.surface==Surface.ELIOR_HULL||it.surface==Surface.ELIOR_PLATE||it.surface==Surface.ELIOR_DARK||it.surface==Surface.ELIOR_TRIM}
+        val hardpoints=mutableListOf<VektarFleet.Hardpoint>()
+        val rows=when(i){
+            0->listOf(.16f to .14f)
+            1->listOf(.23f to .12f)
+            2->listOf(.19f to .19f,.26f to -.13f)
+            3->listOf(.20f to .20f,.34f to -.10f)
+            4->listOf(.20f to .22f,.31f to .03f,.41f to -.22f)
+            else->listOf(.20f to .23f,.30f to .08f,.39f to -.09f,.46f to -.26f)
+        }
+        for((xx,zz) in rows)for(side in listOf(-1,1)){
+            val r=min(w*.044f,l*.022f)
+            val socket=m.socket(skin,side*w*xx,l*zz,r,hardpoints.size)
+                ?:m.socket(skin,side*w*.13f,l*zz,r*.75f,hardpoints.size)
+            if(socket!=null)hardpoints.add(socket)
+        }
+        for(side in listOf(-1,1)){
+            val x=w*floatArrayOf(.24f,.32f,.30f,.38f,.42f,.45f)[i]*side
+            if(!m.radiator(skin,x,-l*.31f,w*.085f,l*.12f))
+                m.radiator(skin,side*w*.11f,-l*.29f,w*.065f,l*.085f)
+            if(i>=3)m.radiator(skin,side*w*.30f,-l*.16f,w*.072f,l*.095f)
+        }
         // White faction badge on the exposed centerline nose.
         m.badge(body,l*.39f,min(w*.19f,l*.10f))
         val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
-        return Ship(s.name,s.meters,m.faces.toList(),radius,m.nozzles.toList())
+        return Ship(s.name,s.meters,m.faces.toList(),radius,m.nozzles.toList(),hardpoints.toList())
     }
 }

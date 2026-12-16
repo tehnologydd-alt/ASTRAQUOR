@@ -74,7 +74,7 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0):View(t.c){
                 val q=((surface.rgb ushr shift)and 255)/255.0;q*q
             }).toFloat()/.76f
             target.triangle(vertex(f.face.a,f.uvA),vertex(f.face.b,f.uvB),vertex(f.face.c,f.uvC),color,f.textured,art,
-                (intensity+highlight/180f+rim/140f).coerceIn(.22f,1.45f),tint.coerceIn(.60f,1.38f),targon&&com.astraquor.game.render.TargonArmor.applies(surface))
+                (intensity+highlight/180f+rim/140f).coerceIn(.22f,1.45f),tint.coerceIn(.60f,1.38f),targon&&com.astraquor.game.render.TargonArmor.applies(surface),elior&&com.astraquor.game.render.EliorArmor.applies(surface))
         }
     }
     override fun onDraw(canvas:Canvas){

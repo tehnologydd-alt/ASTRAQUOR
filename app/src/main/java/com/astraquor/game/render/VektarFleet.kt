@@ -12,13 +12,14 @@ object VektarFleet {
         LIGHT(0xff233b,true), ENGINE(0xff6a4d,true), GLASS(0x222e40), MARK(0xffffff,true),
         SEAM(0x202630), PLATE_ALT(0x5d6878), RED_ALT(0x741321),
         NOZZLE_RIM(0x59606c), HATCH(0x495361), VENT(0x151c26), FASTENER(0x919aa7),
-        EDGE(0x9ca7ba), SIDE_DARK(0x262c39), SIDE_LIGHT(0xff293e,true), NOZZLE_BAND(0x303846), SIRAN_LIGHT(0x25cfff,true), SIRAN_ENGINE(0x80ebff,true), SIRAN_PANEL(0x536b83), SIRAN_AMBER(0xffb65a,true), TARGON_ARMOR(0x454b55), TARGON_OCHRE(0xe3a02f), TARGON_LIGHT(0xff8721,true), TARGON_ENGINE(0xffca62,true), ELIOR_HULL(0x343042), ELIOR_PLATE(0x827b9e), ELIOR_DARK(0x161120), ELIOR_TRIM(0xc4b5e1), ELIOR_GLASS(0x231236), ELIOR_LIGHT(0xc248ff,true), ELIOR_ENGINE(0xd28bff,true)
+        EDGE(0x9ca7ba), SIDE_DARK(0x262c39), SIDE_LIGHT(0xff293e,true), NOZZLE_BAND(0x303846), SIRAN_LIGHT(0x25cfff,true), SIRAN_ENGINE(0x80ebff,true), SIRAN_PANEL(0x536b83), SIRAN_AMBER(0xffb65a,true), TARGON_ARMOR(0x454b55), TARGON_OCHRE(0xe3a02f), TARGON_LIGHT(0xff8721,true), TARGON_ENGINE(0xffca62,true), ELIOR_HULL(0x343042), ELIOR_PLATE(0x827b9e), ELIOR_DARK(0x161120), ELIOR_TRIM(0xc4b5e1), ELIOR_GLASS(0x231236), ELIOR_LIGHT(0xc248ff,true), ELIOR_ENGINE(0xd28bff,true), ELIOR_MOUNT(0x9689b0), ELIOR_VENT(0x20182c)
     }
     data class Face(val a:Vector3,val b:Vector3,val c:Vector3,val surface:Surface){
         fun normal()=b.cpy().sub(a).crs(c.cpy().sub(a)).nor()
     }
     data class Nozzle(val x:Float,val y:Float,val z:Float,val radius:Float)
-    data class Ship(val name:String,val lengthMeters:Int,val faces:List<Face>,val radius:Float,val nozzles:List<Nozzle>)
+    data class Hardpoint(val id:String,val x:Float,val y:Float,val z:Float,val radius:Float)
+    data class Ship(val name:String,val lengthMeters:Int,val faces:List<Face>,val radius:Float,val nozzles:List<Nozzle>,val hardpoints:List<Hardpoint> = emptyList())
     private data class Spec(val name:String,val length:Int,val width:Float,val depth:Float,val wing:Float,val engines:Int,val turrets:Int,val decks:Int)
     private val specs=listOf(
         Spec("Разведчик",18,1.42f,.36f,.78f,2,0,0),

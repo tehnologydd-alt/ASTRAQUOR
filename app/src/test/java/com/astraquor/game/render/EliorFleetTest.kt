@@ -55,6 +55,24 @@ class EliorFleetTest {
             f.surface==VektarFleet.Surface.ELIOR_DARK&&f.a.y<-.2f&&f.a.z<0f
         }})
     }
+    @Test fun longerCapitalHullsAndEquipmentSockets(){
+        val lengths=floatArrayOf(7.9f*1.10f,9.9f*1.12f,12f*1.14f)
+        EliorFleet.ships.drop(3).forEachIndexed{i,ship->
+            val maxZ=ship.faces.maxOf{maxOf(it.a.z,it.b.z,it.c.z)}
+            assertTrue(maxZ>lengths[i]*.55f)
+        }
+        EliorFleet.ships.forEach{ship->
+            assertTrue("Weapon sockets: "+ship.name,ship.hardpoints.size>=2)
+            assertEquals(ship.hardpoints.size,ship.hardpoints.map{it.id}.distinct().size)
+            assertTrue(ship.hardpoints.all{it.radius>0f&&it.y.isFinite()})
+            assertTrue(ship.faces.any{it.surface==VektarFleet.Surface.ELIOR_MOUNT})
+            assertTrue("Cooling grilles: "+ship.name,ship.faces.any{it.surface==VektarFleet.Surface.ELIOR_VENT})
+        }
+        assertEquals(1024*1024,EliorArmor.pixels.size)
+        assertTrue(EliorArmor.pixels.any{it ushr 24<80})
+        assertTrue(EliorArmor.pixels.any{it ushr 24>190})
+        assertFalse(EliorArmor.applies(VektarFleet.Surface.MARK))
+    }
     @Test fun fourthRaceSelectedInTrial(){
         assertSame(EliorFleet.ships,RaceFleet.ships(3))
         val trial=FleetTrial();trial.start(3);trial.next();trial.restart()
