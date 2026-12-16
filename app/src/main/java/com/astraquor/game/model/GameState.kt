@@ -6,6 +6,33 @@ class GameState {
     var hp = 24800
     var armor = 8400
     var shield = 6200
+    var shieldGenerator=ShieldGenerator.BASIC
+        private set
+    val shieldStock=IntArray(ShieldGenerator.values().size)
+    val recovery=ShipRecovery()
+    val maxShield get()=shieldGenerator.capacity
+    val shieldRecoveryRate get()=shieldGenerator.recovery*(100+upgrades[3].coerceIn(0,10)*10)/100
+    fun restoreShieldGenerator(type:ShieldGenerator){shieldGenerator=type;installed[3]=type!=ShieldGenerator.BASIC}
+    fun buyShield(type:ShieldGenerator):Boolean{
+        if(type==ShieldGenerator.BASIC||credits<type.price||shieldStock[type.ordinal]>=999)return false
+        credits-=type.price;shieldStock[type.ordinal]++;log("Куплен генератор: "+type.label);return true
+    }
+    fun sellShield(type:ShieldGenerator):Boolean{
+        if(type==ShieldGenerator.BASIC||shieldStock[type.ordinal]<=0)return false
+        shieldStock[type.ordinal]--;credits+=type.price/2;return true
+    }
+    fun equipShield(type:ShieldGenerator):Boolean{
+        if(battle||type==shieldGenerator||type!=ShieldGenerator.BASIC&&shieldStock[type.ordinal]<=0)return false
+        if(shieldGenerator!=ShieldGenerator.BASIC)shieldStock[shieldGenerator.ordinal]++
+        if(type!=ShieldGenerator.BASIC)shieldStock[type.ordinal]--
+        restoreShieldGenerator(type)
+        shield=shield.coerceAtMost(maxShield);recovery.reset();log("Генератор щита: "+type.label);return true
+    }
+    fun upgradeShield():Boolean{
+        if(battle||shieldGenerator==ShieldGenerator.BASIC||upgrades[3]>=10||credits<500)return false
+        credits-=500;upgrades[3]++;return true
+    }
+    fun advanceRecovery(dt:Float){recovery.advance(this,dt)}
     var energy = 1250
     var sector = Catalog.sectors.first()
     var faction = 0
@@ -80,14 +107,14 @@ class GameState {
         val old=turretSlots.getOrNull(slot)?:return false
         turretStock[old.ordinal]++;turretSlots[slot]=null;combat.turrets.configure(turretSlots);return true
     }
-    val needsRepair get()=hp<24800||armor<8400||shield<6200||energy<1250
+    val needsRepair get()=hp<24800||armor<8400||shield<maxShield||energy<1250
     fun restoreFlight(p:FlightMotion.Pose){
         pose=motion.restoreStopped(p);heading=pose.heading;speed=0
     }
     /** Training recovery deliberately preserves credits, equipment and progress. */
     fun repairForTest():Boolean{
         if(battle)return false
-        hp=24800;armor=8400;shield=6200;energy=1250
+        hp=24800;armor=8400;shield=maxShield;energy=1250;recovery.reset()
         restoreFlight(pose)
         queue.clear();combat.begin();combat.turrets.configure(turretSlots)
         log("Полигон: корабль полностью восстановлен")
@@ -107,6 +134,7 @@ class GameState {
         mined=0;scanned=false;kills=0
         fresh.cargo.copyInto(cargo);warehouse.fill(0);stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
+        restoreShieldGenerator(fresh.shieldGenerator);shieldStock.fill(0);recovery.reset()
         turretStock.fill(0);fresh.missileStock.copyInto(missileStock);missileCells.indices.forEach{missileCells[it]=fresh.missileCells[it]};selectedMissile=fresh.selectedMissile;missileSalvo=false;autoMissiles=false;queue.clear();journal.clear();journal.addAll(fresh.journal)
         restoreFlight(FlightMotion.Pose());targeting.begin(pose);combat.begin();combat.turrets.configure(turretSlots)
     }
@@ -122,15 +150,18 @@ class GameState {
     val claimed = BooleanArray(3)
     fun log(value: String) { journal.add(0,value); if(journal.size>100) journal.removeAt(journal.lastIndex) }
     fun buy(i: Int): Boolean {
+        if(i==3)return buyShield(ShieldGenerator.BALANCED)
         val cost = Catalog.price(i)
         if(credits < cost) return false
         credits -= cost; stock[i]++; log("Торговля: куплен " + Catalog.modules[i]); return true
     }
     fun install(i: Int): Boolean {
+        if(i==3)return equipShield(ShieldGenerator.BALANCED)
         if(stock[i] == 0 || installed[i]) return false
         stock[i]--; installed[i] = true; log("Торговля: установлен " + Catalog.modules[i]); return true
     }
     fun remove(i: Int): Boolean {
+        if(i==3)return equipShield(ShieldGenerator.BASIC)
         if(!installed[i]) return false
         installed[i] = false; stock[i]++; return true
     }
@@ -150,7 +181,7 @@ class GameState {
         for(i in queue) when(i) {
             0 -> damage+=1200
             1 -> combat.action(this,1)
-            2 -> shield=(shield+500).coerceAtMost(6200)
+            2 -> Unit // Shield recovery is automatic.
             3 -> hp=(hp+700).coerceAtMost(24800)
             4 -> log("Бой: ЭМИ (интерфейс)")
             5 -> log("Бой: уклонение (интерфейс)")

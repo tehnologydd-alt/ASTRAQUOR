@@ -42,13 +42,11 @@ class BattleDirector {
     private val cooldown=FloatArray(6)
     private var age=0f
     private var autoMissileWait=0f
-    private var energyCarry=0f
     private var evade=0f
-    private var guard=0f
     private val flashes=mutableListOf<Pair<Pulse,Float>>()
     val pulses get()=flashes.map{it.first}+volleys.map{it.pulse.copy(progress=(it.age/it.duration).coerceIn(0f,1f))}
     fun begin(){
-        cooldown.fill(0f);age=0f;autoMissileWait=0f;energyCarry=0f;evade=0f;guard=0f;flashes.clear();volleys.clear();hitEffects.clear();nextHit=1
+        cooldown.fill(0f);age=0f;autoMissileWait=0f;evade=0f;flashes.clear();volleys.clear();hitEffects.clear();nextHit=1
         automatic=true;lastAction="Построение";turrets.reset();missiles.reset()
     }
     fun ready(i:Int)=i in cooldown.indices&&cooldown[i]<=0f
@@ -103,10 +101,9 @@ class BattleDirector {
             cooldown[0]=.15f
             return true
         }
-        val cost=when(i){2->100;3->120;4->85;5->55;else->return false}
+        val cost=when(i){3->120;4->85;5->55;else->return false}
         if(s.energy<cost)return false
         when(i){
-            2->{if(!s.installed[3]||s.shield>=6200)return false;s.shield=(s.shield+650).coerceAtMost(6200);guard=2f}
             3->{if(!s.installed[9]||s.hp>=24800)return false;s.hp=(s.hp+700).coerceAtMost(24800)}
             4->{if(!s.installed[10]||distance>4200f)return false;s.targeting.jam(target.id)}
             5->{evade=2f}
@@ -136,13 +133,12 @@ class BattleDirector {
         val dt=seconds.coerceIn(0f,.1f);age+=dt;advanceEffects(dt)
         autoMissileWait=(autoMissileWait-dt).coerceAtLeast(0f)
         cooldown.indices.forEach{cooldown[it]=(cooldown[it]-dt).coerceAtLeast(0f)}
-        evade=(evade-dt).coerceAtLeast(0f);guard=(guard-dt).coerceAtLeast(0f)
+        evade=(evade-dt).coerceAtLeast(0f)
         for(i in flashes.lastIndex downTo 0){
             val f=flashes[i];if(f.second<=dt)flashes.removeAt(i)else flashes[i]=f.first to f.second-dt
         }
-        energyCarry+=dt*(if(s.installed[4])40f else 22f)
-        val gain=energyCarry.toInt();energyCarry-=gain;s.energy=(s.energy+gain).coerceAtMost(1250)
         val incoming=s.targeting.advance(s.pose,dt)
+        s.advanceRecovery(dt)
         advanceVolleys(s,dt)
         for(hit in missiles.advance(s,dt)){
             val id=hit.targetId;val type=hit.type
@@ -165,11 +161,12 @@ class BattleDirector {
         for(id in incoming){
             if(automatic&&ready(5)&&kotlin.math.abs(s.speed)>80)action(s,5)
             flashes.add(Pulse(id,true) to .26f)
-            var dmg=if(evade>0f)80 else if(guard>0f)140 else if(kotlin.math.abs(s.speed)>300)190 else 320
+            var dmg=if(evade>0f)80 else if(kotlin.math.abs(s.speed)>300)190 else 320
             val attacker=s.targeting.targets.firstOrNull{it.id==id}
             val dir=attacker?.let{s.targeting.relative(it)}?:Vector3(0f,0f,1f)
             s.pose.rotation().conjugate().transform(dir)
             if(dir.len2()<.0001f)dir.set(0f,0f,1f) else dir.nor()
+            s.recovery.onDamage(s)
             val a=minOf(s.shield,dmg);s.shield-=a;dmg-=a
             // Current NPC fire is a generic energy attack, not a new NPC loadout.
             if(a>0)impact(WeaponFamily.LASER,0,HitLayer.SHIELD,true,dir)
@@ -179,7 +176,6 @@ class BattleDirector {
             if(s.hp==0){missiles.cancelPending(s);s.battle=false;s.stopFlight();s.log("Бой: корабль потерял боеспособность");return}
         }
         if(automatic){
-            if(s.shield<4000)action(s,2)
             if(s.hp<18000)action(s,3)
             action(s,4);if(s.autoMissiles&&autoMissileWait<=0f&&missileBlockReason(s)==null)action(s,1)
             // Rotate the first considered slot to avoid starving later mounts at low energy.

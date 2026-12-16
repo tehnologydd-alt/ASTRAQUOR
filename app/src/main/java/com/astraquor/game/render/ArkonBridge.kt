@@ -14,7 +14,7 @@ import kotlin.math.*
  * structural beams, consoles and emissive instruments in the same scene. */
 class ArkonBridge {
     data class Telemetry(val speed:Int=0,val heading:Int=0,val hull:Int=24800,
-        val armor:Int=8400,val shield:Int=6200,val energy:Int=1250,val enemy:Int=16500,val battle:Boolean=false,val pitch:Int=0,val roll:Int=0)
+        val armor:Int=8400,val shield:Int=6200,val energy:Int=1250,val enemy:Int=16500,val battle:Boolean=false,val pitch:Int=0,val roll:Int=0,val maxShield:Int=6200)
     companion object {
         const val EYE_Y=2.12f
         const val EYE_Z=-4.20f
@@ -409,7 +409,7 @@ class ArkonBridge {
         line(512f,160f,512+sin(a)*73,160-cos(a)*73,gold,2f)
         circle(512f,160f,3f,cyan,true)
         if(t.battle&&t.enemy>0)circle(512f,110f,5f,0xff626bff.toInt(),true)
-        val values=listOf(normalized(t.hull,24800),normalized(t.armor,8400),normalized(t.shield,6200),normalized(t.energy,1250))
+        val values=listOf(normalized(t.hull,24800),normalized(t.armor,8400),normalized(t.shield,t.maxShield),normalized(t.energy,1250))
         val colors=intArrayOf(0x4de7aaff,0xffbb57ff.toInt(),0x45d9ffff,0xb78cffff.toInt())
         values.forEachIndexed{i,v->
             for(x in listOf(285,620)){

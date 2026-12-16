@@ -69,9 +69,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         }
     }
     private fun openModule(i:Int){
+        if(i==3){open("Генераторы щитов");return}
         selectedModule=i;moduleTab=0;revealModule=true;open("Модули")
     }
     private fun openShopFor(i:Int){
+        if(i==3){open("Генераторы щитов");return}
         shopTab=if(i<2)0 else 1
         revealShopItem=i
         open("Магазин")
@@ -197,7 +199,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 systems.addView(t.text("Носитель / линкор · постоянный корабль",12f,t.white))
                 statBar(systems,"Корпус",s.hp,24800,0xff4de7aa.toInt())
                 statBar(systems,"Броня",s.armor,8400,0xff96bfd6.toInt())
-                statBar(systems,"Щит",s.shield,6200,t.cyan)
+                statBar(systems,"Щит",s.shield,s.maxShield,t.cyan)
                 statBar(systems,"Энергия",s.energy,1250,t.gold)
                 systems.addView(t.text("Слоты: "+s.installed.count{it}+" / "+Catalog.modules.size,12f,t.muted))
                 t.addButton(systems,"Восстановить корабль"){
@@ -413,12 +415,38 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     card.addView(buttons);body.addView(card)
                 }
             }
+            "Генераторы щитов"->{
+                section(body,"ГЕНЕРАТОРЫ ЩИТОВ М7","Автоматическое восстановление после последнего попадания")
+                val current=s.shieldGenerator
+                val installed=detailPanel()
+                installed.addView(t.text("УСТАНОВЛЕН: "+current.label,16f,t.cyan,true))
+                statBar(installed,"Щит",s.shield,s.maxShield,t.cyan)
+                installed.addView(t.text("Регенерация "+s.shieldRecoveryRate+" ед./с · задержка "+current.delay.toInt()+" с · "+current.pointsPerEnergy+" щита / 1 энергии",13f,t.white))
+                installed.addView(t.text("Модернизация системы: "+s.upgrades[3].coerceIn(0,10)+"/10",12f,t.gold))
+                installed.addView(t.goldButton("Улучшить регенерацию +10% базовой · 500 кр."){if(s.upgradeShield())update(page)}.apply{isEnabled=!s.battle&&current!=ShieldGenerator.BASIC&&s.upgrades[3]<10&&s.credits>=500})
+                body.addView(installed)
+                ShieldGenerator.values().forEach{type->
+                    val card=detailPanel()
+                    card.addView(t.text(type.label+(if(type==current)" · УСТАНОВЛЕН" else ""),15f,t.cyan,true))
+                    card.addView(t.text("Ёмкость "+type.capacity+" · регенерация "+type.recovery+" ед./с · задержка "+type.delay.toInt()+" с",13f,t.white))
+                    card.addView(t.text("Энергия при восстановлении: "+String.format(java.util.Locale.ROOT,"%.1f",type.recovery.toFloat()/type.pointsPerEnergy)+" ед./с",12f,t.muted))
+                    card.addView(t.text("Цена "+type.price+" кр. · в инвентаре "+s.shieldStock[type.ordinal],12f,t.gold))
+                    val row=t.row()
+                    if(type!=ShieldGenerator.BASIC){
+                        row.addView(t.goldButton("Купить"){if(s.buyShield(type))update(page)}.apply{isEnabled=s.credits>=type.price},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                        row.addView(t.button("Продать"){if(s.sellShield(type))update(page)}.apply{isEnabled=s.shieldStock[type.ordinal]>0},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                    }
+                    row.addView(t.button(if(type==current)"Установлен" else "Установить"){if(s.equipShield(type))update(page)}.apply{isEnabled=!s.battle&&type!=current&&(type==ShieldGenerator.BASIC||s.shieldStock[type.ordinal]>0)},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                    card.addView(row);body.addView(card)
+                }
+            }
             "Модули","Улучшения"->{
                 val upgrading=page=="Улучшения"
                 body.addView(t.text(if(upgrading)"МОДЕРНИЗАЦИЯ СИСТЕМ" else "ОСНАЩЕНИЕ КОРАБЛЯ",15f,t.cyan,true))
                 val installedLabel=t.text("",12f,t.muted)
                 body.addView(installedLabel)
                 t.addButton(body,"Турели · 9 креплений"){open("Вооружение")}
+                t.addButton(body,"Генератор щита · "+s.shieldGenerator.label){open("Генераторы щитов")}
                 val filters=t.row()
                 body.addView(filters)
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
@@ -449,7 +477,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
 
                 val moduleButtons=mutableMapOf<Int,Button>()
                 val filterButtons=mutableListOf<Button>()
-                fun visibleModules()=Catalog.modules.indices.filter{i->moduleTab==0||moduleTab==(if(i<2)1 else if(i<4)2 else 3)}
+                fun visibleModules()=Catalog.modules.indices.filter{i->i!=3&&(moduleTab==0||moduleTab==(if(i<2)1 else if(i<4)2 else 3))}
                 fun refreshListSelection(){
                     moduleButtons.forEach{(i,button)->
                         val selected=i==selectedModule
@@ -546,6 +574,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 body.addView(balance)
                 t.addButton(body,"Турели S / M / L"){open("Вооружение")}
                 t.addButton(body,"Ракеты и боекомплект"){open("Ракеты")}
+                t.addButton(body,"Генераторы щитов"){open("Генераторы щитов")}
                 tabs(body,listOf("Оружие","Оборудование","Ресурсы","Корабли"),shopTab){if(it!=shopTab){shopTab=it;revealShopItem=null;open(page)}}
                 val goods=t.column()
                 val goodsScroll=ScrollView(t.c).apply{isFillViewport=false;addView(goods,FrameLayout.LayoutParams(-1,-2))}
@@ -560,7 +589,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 var targetCard:View?=null
                 when(shopTab){
                     0,1->{
-                        val items=Catalog.modules.indices.filter{(it<2)==(shopTab==0)}
+                        val items=Catalog.modules.indices.filter{it!=3&&(it<2)==(shopTab==0)}
                         items.chunked(2).forEach{group->
                             val row=t.row().apply{gravity=android.view.Gravity.TOP}
                             group.forEach{i->
@@ -606,6 +635,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 section(body,"Грузовой отсек","Ресурсы на борту")
                 val r=t.row();Catalog.resources.forEachIndexed{i,n->tile(r,n,s.cargo[i].toString()+" т")};body.addView(r)
                 t.addButton(body,"Боекомплект ракет · "+s.missileStock.sum()+" в резерве"){open("Ракеты")}
+                t.addButton(body,"Генераторы щитов · "+s.shieldStock.sum()+" в резерве"){open("Генераторы щитов")}
                 section(body,"Оборудование","Модули в инвентаре")
                 val owned=Catalog.modules.indices.filter{s.stock[it]>0}
                 if(owned.isEmpty())body.addView(t.text("Нет свободного оборудования в инвентаре",13f,t.muted))

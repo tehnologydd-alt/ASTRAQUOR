@@ -141,7 +141,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         top.addView(menu,LinearLayout.LayoutParams(t.dp(40),t.dp(compactHeight)))
         meter(top,"Корпус",green,24800,"pulse")
         meter(top,"Броня",t.gold,8400,"armor")
-        meter(top,"Щит",t.cyan,6200,"shield")
+        meter(top,"Щит",t.cyan,s.maxShield,"shield")
         meter(top,"Энергия",violet,1250,"bolt")
         camera=hudButton("Вид","eye"){s.external=!s.external;changed()}
         top.addView(camera,LinearLayout.LayoutParams(t.dp(if(shortScreen)90 else 102),t.dp(compactHeight)))
@@ -339,7 +339,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 val abilities=hudButton("СИСТЕМЫ","",t.cyan){}
                 abilities.setOnClickListener{
                     PopupMenu(t.c,abilities).apply{
-                        listOf(2,3,4,5).forEach{i->this.menu.add(0,i,0,Catalog.abilities[i])}
+                        this.menu.add(0,22,0,"Щит: автоматическое восстановление").isEnabled=false
+                        listOf(3,4,5).forEach{i->this.menu.add(0,i,0,Catalog.abilities[i])}
                         setOnMenuItemClickListener{item->s.combat.action(s,item.itemId);changed();true}
                         show()
                     }
@@ -386,8 +387,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(thrustLabel?.text?.toString()!=label)thrustLabel?.text=label
     }
     fun refresh(){
+        meters[2].bar.maximum=s.maxShield
         val values=listOf("Корпус" to s.hp,"Броня" to s.armor,"Щит" to s.shield,"Энергия" to s.energy)
-        values.forEachIndexed{i,(name,v)->meters[i].value.text=v.toString();meters[i].bar.value=v;meters[i].bar.contentDescription="$name: $v"}
+        values.forEachIndexed{i,(name,v)->if(meters[i].value.text.toString()!=v.toString())meters[i].value.text=v.toString();meters[i].bar.value=v;meters[i].bar.contentDescription="$name: $v"}
+        meters[2].bar.contentDescription="Щит: "+s.shield+" / "+s.maxShield+", "+(if(s.recovery.shieldDelayRemaining>0f)"ожидание "+kotlin.math.ceil(s.recovery.shieldDelayRemaining).toInt()+" с" else if(s.shield<s.maxShield)"восстановление" else "полный заряд")
         wallet.text="КР "+s.credits+"  •  Руда "+s.cargo[0]
         // Identical viewport geometry in free flight and combat.
         navScroll.visibility=View.GONE

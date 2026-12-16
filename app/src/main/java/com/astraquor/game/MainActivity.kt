@@ -29,11 +29,11 @@ class MainActivity:AndroidApplication(){
             if(activePage==null){
                 val wasBattle=state.battle
                 state.advanceFlight(dt)
-                if(wasBattle)state.combat.advance(state,dt) else state.combat.advanceEffects(dt)
+                if(wasBattle)state.combat.advance(state,dt) else {state.advanceRecovery(dt);state.combat.advanceEffects(dt)}
                 syncScene();hud.refreshFlight()
-                if(wasBattle&&(now-lastCombatRefresh>=200L||!state.battle)){
+                if(now-lastCombatRefresh>=200L||(wasBattle&&!state.battle)){
                     lastCombatRefresh=now;hud.refresh()
-                    if(!state.battle)store.save(state)
+                    if(wasBattle&&!state.battle)store.save(state)
                 }
                 hud.updateTargetMarks(scene.targetMarks)
             }
@@ -103,7 +103,7 @@ class MainActivity:AndroidApplication(){
         scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects
         scene.pose=state.pose
         scene.combatTargets=if(state.battle)state.targeting.targets else emptyList()
-        scene.telemetry=ArkonBridge.Telemetry(state.speed,state.heading,state.hp,state.armor,state.shield,state.energy,state.enemyHp,state.battle,state.pose.pitch,state.pose.roll)
+        scene.telemetry=ArkonBridge.Telemetry(state.speed,state.heading,state.hp,state.armor,state.shield,state.energy,state.enemyHp,state.battle,state.pose.pitch,state.pose.roll,state.maxShield)
         scene.combatPulses=if(state.battle)state.combat.pulses else emptyList()
         scene.combatImpacts=state.combat.impacts
         scene.turretAim=if(state.battle)state.combat.turrets.snapshot else emptyList()

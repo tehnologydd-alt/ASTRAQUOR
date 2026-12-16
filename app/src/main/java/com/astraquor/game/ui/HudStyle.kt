@@ -38,11 +38,13 @@ class NeonPlate(private val base:Int,private val accent:Int,private val cut:Floa
     @Deprecated("Deprecated in Android") override fun getOpacity()=PixelFormat.TRANSLUCENT
 }
 
-class HudMeter(private val t:Theme,private val accent:Int,private val maximum:Int):View(t.c){
+class HudMeter(private val t:Theme,private val accent:Int,initialMaximum:Int):View(t.c){
+    var maximum=initialMaximum.coerceAtLeast(1)
+        set(v){val next=v.coerceAtLeast(1);if(field!=next){field=next;value=value;invalidate()}}
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private val path=Path()
     var value:Int=0
-        set(v){field=v.coerceIn(0,maximum);invalidate()}
+        set(v){val next=v.coerceIn(0,maximum);if(field!=next){field=next;invalidate()}}
     override fun onDraw(c:Canvas){
         super.onDraw(c)
         val w=width.toFloat();val h=height.toFloat();if(w<2||h<2)return
