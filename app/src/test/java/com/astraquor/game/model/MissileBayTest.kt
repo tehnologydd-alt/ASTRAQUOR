@@ -34,15 +34,34 @@ class MissileBayTest{
         s.installed[1]=true;s.selectedMissile=MissileType.EMP;s.missileSalvo=true
         s.beginBattle();s.combat.automatic=false
         assertTrue(s.combat.action(s,1))
-        assertEquals(4,s.missileCells.count{it==null})
+        assertEquals(8,s.missileCells.count{it==null})
         assertFalse(s.loadMissile(0,MissileType.STANDARD))
         repeat(5){s.combat.advance(s,.1f)}
         assertEquals(4,s.combat.missiles.projectiles.size)
         assertTrue(s.combat.missiles.projectiles.all{it.type==MissileType.EMP})
         s.retreat();assertTrue(s.repairForTest())
-        assertEquals(4,s.missileCells.count{it==null})
+        assertEquals(8,s.missileCells.count{it==null})
         s.selectedMissile=MissileType.STANDARD
-        assertEquals(4,s.refillMissiles())
+        assertEquals(8,s.refillMissiles())
+    }
+    @Test fun selectAndReloadDuringBattleWithoutBuyingMore(){
+        val s=GameState();s.installed[1]=true
+        assertTrue(s.buyMissile(MissileType.HEAVY,8))
+        assertTrue(s.buyMissile(MissileType.HEAVY,2))
+        s.beginBattle();s.combat.automatic=false
+        assertTrue(s.selectMissile(MissileType.HEAVY))
+        assertEquals(8,s.missileCells.count{it==MissileType.HEAVY})
+        assertEquals(24,s.missileTotal(MissileType.STANDARD))
+        assertTrue(s.combat.action(s,1))
+        assertEquals(9,s.missileTotal(MissileType.HEAVY))
+        repeat(16){s.combat.advance(s,.1f)}
+        assertEquals(8,s.missileCells.count{it==MissileType.HEAVY})
+        assertEquals(1,s.missileStock[MissileType.HEAVY.ordinal])
+        assertFalse(s.combat.action(s,1))
+        assertEquals("Перезарядка пусковой системы",s.combat.lastAction)
+        assertTrue(s.selectMissile(MissileType.STANDARD))
+        assertEquals(8,s.missileCells.count{it==MissileType.STANDARD})
+        assertEquals(9,s.missileTotal(MissileType.HEAVY))
     }
     @Test fun closedPreviewAndMovingHull(){
         assertTrue(ArkonM7.launchLid.faces.isNotEmpty())

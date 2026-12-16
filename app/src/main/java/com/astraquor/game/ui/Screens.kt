@@ -380,7 +380,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 t.addButton(body,"Пусковые шахты · "+s.missileCells.count{it!=null}+"/8"){open("Ракеты")}
             }
             "Ракеты"->{
-                section(body,"ПУСКОВЫЕ ШАХТЫ М7","8 ячеек · боекомплект · выбор типа · одиночный запуск / залп")
+                section(body,"ПУСКОВЫЕ ШАХТЫ М7","8 шахт · автоматическая загрузка выбранного типа · резерв")
                 val selected=s.selectedMissile
                 val controls=t.row()
                 t.addButton(controls,if(s.missileSalvo)"Режим: залп до 4" else "Режим: одиночный"){s.missileSalvo=!s.missileSalvo;update(page)}
@@ -394,20 +394,19 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         val card=detailPanel()
                         card.addView(t.text("ШАХТА "+(i+1),12f,t.cyan,true))
                         card.addView(t.text(s.missileCells[i]?.label?:"Пусто",13f,t.white))
-                        card.addView(t.button("Загрузить"){if(s.loadMissile(i,s.selectedMissile))update(page)}.apply{isEnabled=!s.battle&&s.missileCells[i]!=selected&&s.missileStock[selected.ordinal]>0})
-                        card.addView(t.button("Выгрузить"){if(s.unloadMissile(i))update(page)}.apply{isEnabled=!s.battle&&s.missileCells[i]!=null})
+                        card.addView(t.text(if(s.missileCells[i]!=null)"Заряжена" else "Ожидает загрузки",11f,t.muted))
                         row.addView(card,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
                     }
                     body.addView(row)
                 }
-                t.addButton(body,"Заполнить пустые шахты из резерва"){if(s.refillMissiles()>0)update(page)}
+                body.addView(t.text("В бою: выберите тип и нажмите ПУСК. Шахты автоматически пополняются из резерва.",12f,t.muted))
                 section(body,"БОЕКОМПЛЕКТ","Выберите тип ракеты и приобретите боеприпасы")
                 MissileType.values().forEach{type->
                     val card=detailPanel()
                     card.addView(t.text(type.label+" · "+type.price+" кр.",15f,t.cyan,true))
                     card.addView(t.text("Урон "+type.damage+(if(type.shieldBonus>0)" · бонус по щиту "+type.shieldBonus else "")+(if(type.jam)" · подавление атак" else "")+" · резерв "+s.missileStock[type.ordinal],12f,t.white))
                     val buttons=t.row()
-                    t.addButton(buttons,if(selected==type)"Выбрано" else "Выбрать"){s.selectedMissile=type;update(page)}
+                    t.addButton(buttons,if(selected==type)"Выбрано" else "Выбрать и загрузить"){if(s.selectMissile(type))update(page)}
                     t.addButton(buttons,"Купить 1"){if(s.buyMissile(type))update(page)}
                     t.addButton(buttons,"Купить 8"){if(s.buyMissile(type,8))update(page)}
                     t.addButton(buttons,"Продать 1"){if(s.sellMissile(type))update(page)}

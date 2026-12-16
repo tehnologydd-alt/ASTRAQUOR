@@ -32,7 +32,8 @@ class TargetingTest{
         assertEquals(12000,s.targeting.targets.first{it.id==3}.hp)
         assertEquals(16500,s.targeting.targets.first{it.id==1}.hp)
         assertEquals(16500,s.targeting.targets.first{it.id==2}.hp)
-        assertEquals(7,s.missileCells.count{it!=null})
+        assertEquals(8,s.missileCells.count{it!=null})
+        assertEquals(23,s.missileTotal(MissileType.STANDARD))
 
         assertTrue(s.targeting.select(3))
         s.targeting.damage(3,11000)

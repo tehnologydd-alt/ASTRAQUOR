@@ -28,6 +28,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private val sideTools=mutableListOf<View>()
     private var battleToggle:Button?=null
     private var fire:Button?=null
+    private var missileSelect:Button?=null
+    private var missileLaunch:Button?=null
     private var actionStatus:TextView?=null
     private var marks:List<TargetMark> = emptyList()
     private var previousEdges:Set<Int> = emptySet()
@@ -252,7 +254,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         abilityButtons.clear()
         cardLabels.clear()
         while(battleControls.childCount>1)battleControls.removeViewAt(1)
-        battleToggle=null;fire=null;actionStatus=null
+        battleToggle=null;fire=null;missileSelect=null;missileLaunch=null;actionStatus=null
         run{
             val row=t.row()
             fun control(label:String,glyph:String,color:Int,weight:Float,description:String=label,action:()->Unit){
@@ -301,27 +303,41 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 row.addView(battleToggle,LinearLayout.LayoutParams(0,t.dp(controlHeight),1.05f))
                 fire=hudButton("ОГОНЬ","",0xffff7885.toInt()){s.combat.action(s,0);changed()}
                 row.addView(fire,LinearLayout.LayoutParams(0,t.dp(controlHeight),.82f))
-                val abilities=hudButton("СИСТЕМЫ","",t.cyan){}
-                abilities.setOnClickListener{
-                    PopupMenu(t.c,abilities).apply{
-                        this.menu.add(0,1,0,"Ракеты: "+s.selectedMissile.label+" · "+s.combat.missiles.readyCount(s))
-                        listOf(2,3,4,5).forEach{i->this.menu.add(0,i,0,Catalog.abilities[i])}
+                missileSelect=hudButton("ТИП ▾","",t.cyan){}
+                missileSelect!!.setOnClickListener{
+                    PopupMenu(t.c,missileSelect!!).apply{
+                        MissileType.values().forEach{type->
+                            this.menu.add(0,30+type.ordinal,0,(if(type==s.selectedMissile)"✓ " else "")+type.label+" · "+s.missileTotal(type))
+                                .isEnabled=s.missileTotal(type)>0
+                        }
                         this.menu.add(0,20,0,if(s.missileSalvo)"Режим: залп до 4" else "Режим: одиночный")
                         this.menu.add(0,21,0,if(s.autoMissiles)"Автозапуск: ВКЛ" else "Автозапуск: ВЫКЛ")
-                        MissileType.values().forEach{type->this.menu.add(0,30+type.ordinal,0,type.label+" · "+s.missileCells.count{it==type})}
                         setOnMenuItemClickListener{item->
                             when(item.itemId){
                                 20->s.missileSalvo=!s.missileSalvo
                                 21->s.autoMissiles=!s.autoMissiles
-                                in 30..34->s.selectedMissile=MissileType.values()[item.itemId-30]
-                                else->s.combat.action(s,item.itemId)
+                                in 30..34->s.selectMissile(MissileType.values()[item.itemId-30])
                             }
                             changed();true
                         }
                         show()
                     }
                 }
-                row.addView(abilities,LinearLayout.LayoutParams(0,t.dp(controlHeight),1f))
+                row.addView(missileSelect,LinearLayout.LayoutParams(0,t.dp(controlHeight),.86f))
+                missileLaunch=hudButton("ПУСК","",orange){
+                    if(!s.combat.action(s,1))android.widget.Toast.makeText(t.c,s.combat.lastAction,android.widget.Toast.LENGTH_SHORT).show()
+                    changed()
+                }
+                row.addView(missileLaunch,LinearLayout.LayoutParams(0,t.dp(controlHeight),.91f))
+                val abilities=hudButton("СИСТЕМЫ","",t.cyan){}
+                abilities.setOnClickListener{
+                    PopupMenu(t.c,abilities).apply{
+                        listOf(2,3,4,5).forEach{i->this.menu.add(0,i,0,Catalog.abilities[i])}
+                        setOnMenuItemClickListener{item->s.combat.action(s,item.itemId);changed();true}
+                        show()
+                    }
+                }
+                row.addView(abilities,LinearLayout.LayoutParams(0,t.dp(controlHeight),.84f))
                 control("ОТХОД","",orange,.8f){s.retreat();changed()}
             }else control("Инвентарь","box",t.cyan,1f){open("Инвентарь")}
             actions.addView(row)
@@ -384,6 +400,11 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             val aligned=target?.let{s.combat.turrets.alignedFor(it.id)}==true
             fire?.text=if(aligned)"ОГОНЬ" else "НАВЕДЕНИЕ"
             fire?.isEnabled=aligned&&s.combat.canFire(s)
+            val ammo=s.missileTotal(s.selectedMissile)
+            missileSelect?.text=s.selectedMissile.label.take(5).uppercase()+" ▾"
+            missileSelect?.contentDescription="Тип ракеты: "+s.selectedMissile.label+", запас "+ammo
+            missileLaunch?.text=if(s.missileSalvo)"ЗАЛП "+ammo else "ПУСК "+ammo
+            missileLaunch?.contentDescription=s.combat.missileBlockReason(s)?:"Пуск ракет: "+ammo
         }
     }
 }

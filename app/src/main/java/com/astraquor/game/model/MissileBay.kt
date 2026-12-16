@@ -27,9 +27,14 @@ class MissileBay {
     val projectiles get()=flights.map{f->Projectile(f.id,f.targetId,f.position.x,f.position.y,f.position.z,f.direction.x,f.direction.y,f.direction.z,f.type)}
     fun reset(){pending.clear();flights.clear();nextCell=0;nextId=1}
     fun readyCount(s:GameState)=s.missileCells.count{it==s.selectedMissile}
+    fun cancelPending(s:GameState){
+        pending.filter{!it.launched}.forEach{s.missileStock[it.type.ordinal]++}
+        reset()
+    }
     fun request(s:GameState,targetId:Int):Int{
         if(busy||!s.battle||!s.installed[1])return 0
         if(s.targeting.targets.none{it.id==targetId&&it.hp>0})return 0
+        s.prepareMissiles()
         val count=if(s.missileSalvo)4 else 1
         val slots=(s.missileCells.indices).map{(nextCell+it)%s.missileCells.size}
             .filter{s.missileCells[it]==s.selectedMissile}.take(count)
@@ -45,6 +50,7 @@ class MissileBay {
     fun advance(s:GameState,seconds:Float):List<Hit>{
         val dt=seconds.coerceIn(0f,.1f)
         val hits=mutableListOf<Hit>()
+        val wasBusy=busy
         val queue=pending.iterator()
         while(queue.hasNext()){
             val p=queue.next();p.age+=dt
@@ -61,6 +67,7 @@ class MissileBay {
             }
             if(p.age>=1.4f)queue.remove()
         }
+        if(wasBusy&&!busy&&s.installed[1])s.prepareMissiles()
         val iterator=flights.iterator()
         while(iterator.hasNext()){
             val f=iterator.next()

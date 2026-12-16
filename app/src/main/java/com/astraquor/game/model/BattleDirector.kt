@@ -75,7 +75,19 @@ class BattleDirector {
         volleys.add(Volley(Pulse(shot.targetId,false,false,tips,type),duration,type.damage*(if(s.installed[0])2 else 1)))
         lastAction=type.label+" • слот "+(shot.slot+1)
     }
+    fun missileBlockReason(s:GameState):String?=when{
+        !s.battle||s.hp<=0->"Нет активного боя"
+        !s.installed[1]->"Установите ракетную систему"
+        s.missileTotal(s.selectedMissile)<=0->"Нет ракет выбранного типа"
+        missiles.busy->"Шахты открываются / закрываются"
+        !ready(1)->"Перезарядка пусковой системы"
+        s.energy<95->"Недостаточно энергии"
+        s.targeting.selected==null->"Нет цели"
+        s.targeting.selected?.let{s.targeting.distance(it)>6500f}==true->"Цель вне дальности"
+        else->null
+    }
     fun action(s:GameState,i:Int):Boolean{
+        if(i==1){val reason=missileBlockReason(s);if(reason!=null){lastAction=reason;return false}}
         if(!s.battle||s.hp<=0||!ready(i))return false
         val target=s.targeting.selected?:return false
         val distance=s.targeting.distance(target)
@@ -97,7 +109,7 @@ class BattleDirector {
         }
         s.energy-=cost
         cooldown[i]=floatArrayOf(0f,5f,6f,9f,8f,5f)[i]
-        lastAction=Catalog.abilities[i]
+        lastAction=if(i==1)"Пуск: "+s.selectedMissile.label else Catalog.abilities[i]
         return true
     }
     private fun advanceVolleys(s:GameState,dt:Float){
@@ -136,7 +148,7 @@ class BattleDirector {
             if(s.targeting.damage(id,type.damage,type.shieldBonus)){s.kills++;s.log("Бой: уничтожен "+victim.name)}
             lastAction="Попадание: "+type.label
         }
-        if(s.targeting.selected==null){s.battle=false;s.log("Бой: учебный бой завершён");return}
+        if(s.targeting.selected==null){missiles.cancelPending(s);s.battle=false;s.log("Бой: учебный бой завершён");return}
         val target=s.targeting.selected
         val focus=if(!automatic)target?.id else s.targeting.manualId
         val q=s.pose.rotation().conjugate()
@@ -160,12 +172,12 @@ class BattleDirector {
             if(dmg>0)impact(WeaponFamily.LASER,0,HitLayer.HULL,true,dir)
             val b=minOf(s.armor,dmg);s.armor-=b;dmg-=b
             s.hp=(s.hp-dmg).coerceAtLeast(0)
-            if(s.hp==0){s.battle=false;s.stopFlight();s.log("Бой: корабль потерял боеспособность");return}
+            if(s.hp==0){missiles.cancelPending(s);s.battle=false;s.stopFlight();s.log("Бой: корабль потерял боеспособность");return}
         }
         if(automatic){
             if(s.shield<4000)action(s,2)
             if(s.hp<18000)action(s,3)
-            action(s,4);if(s.autoMissiles)action(s,1)
+            action(s,4);if(s.autoMissiles&&missileBlockReason(s)==null)action(s,1)
             // Rotate the first considered slot to avoid starving later mounts at low energy.
             val first=(age*10f).toInt()%turrets.snapshot.size
             for(k in turrets.snapshot.indices){
