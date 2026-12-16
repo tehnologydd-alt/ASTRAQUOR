@@ -15,7 +15,23 @@ class StateStore(context: Context) {
         restoreFlight(FlightMotion.Pose(
             qx=p.getFloat("pose_qx",0f),qy=p.getFloat("pose_qy",0f),qz=p.getFloat("pose_qz",0f),qw=p.getFloat("pose_qw",1f),
             x=coordinate("pose_x"),y=coordinate("pose_y"),z=coordinate("pose_z")))
-        cargo.indices.forEach { cargo[it]=p.getInt("cargo"+it,cargo[it]); warehouse[it]=p.getInt("warehouse"+it,0) }
+        if(p.contains("cargo_schema_2")){
+            CargoItem.values().forEach{item->
+                cargo[item.ordinal]=p.getInt("cargo_item_"+item.name,0).coerceAtLeast(0)
+                warehouse[item.ordinal]=p.getInt("warehouse_item_"+item.name,0).coerceAtLeast(0)
+            }
+            val allocation=CargoGroup.values().map{p.getInt("cargo_share_"+it.name,CargoHold.DEFAULT_SHARES[it.ordinal])}.toIntArray()
+            cargoHold.restoreAllocation(allocation)
+        }else{
+            // The previous abstract resources were counted in tonnes. Preserve quantities and mass.
+            cargo.fill(0);warehouse.fill(0)
+            val legacy=listOf(CargoItem.IRON_ORE,CargoItem.NICKEL_ORE,CargoItem.LEGACY_COMPONENTS)
+            val defaults=intArrayOf(240,56,32)
+            legacy.forEachIndexed{i,item->
+                cargo[item.ordinal]=p.getInt("cargo"+i,defaults[i]).coerceAtLeast(0)
+                warehouse[item.ordinal]=p.getInt("warehouse"+i,0).coerceAtLeast(0)
+            }
+        }
         stock.indices.forEach { stock[it]=p.getInt("stock"+it,0); installed[it]=p.getBoolean("installed"+it,false); upgrades[it]=p.getInt("upgrade"+it,0) }
         reactorStock.indices.forEach{i->reactorStock[i]=p.getInt("reactor_stock_"+i,0).coerceIn(0,999)}
         val savedReactor=if(p.contains("reactor_type"))ReactorType.fromId(p.getInt("reactor_type",0))
@@ -62,7 +78,9 @@ class StateStore(context: Context) {
             .putInt("hp",s.hp).putInt("armor",s.armor).putInt("shield",s.shield).putInt("energy",s.energy).putString("journal",s.journal.joinToString("\n"))
             .putLong("pose_x",s.pose.x.toBits()).putLong("pose_y",s.pose.y.toBits()).putLong("pose_z",s.pose.z.toBits())
             .putFloat("pose_qx",s.pose.qx).putFloat("pose_qy",s.pose.qy).putFloat("pose_qz",s.pose.qz).putFloat("pose_qw",s.pose.qw)
-        s.cargo.indices.forEach { e.putInt("cargo"+it,s.cargo[it]).putInt("warehouse"+it,s.warehouse[it]) }
+        e.putBoolean("cargo_schema_2",true)
+        CargoItem.values().forEach{item->e.putInt("cargo_item_"+item.name,s.cargo[item.ordinal]).putInt("warehouse_item_"+item.name,s.warehouse[item.ordinal])}
+        CargoGroup.values().forEach{group->e.putInt("cargo_share_"+group.name,s.cargoHold.share(group))}
         s.stock.indices.forEach { e.putInt("stock"+it,s.stock[it]).putBoolean("installed"+it,s.installed[it]).putInt("upgrade"+it,s.upgrades[it]) }
         e.putInt("reactor_type",s.reactor.ordinal).putInt("energy_priority",s.energyPriority.ordinal)
         s.reactorStock.indices.forEach{i->e.putInt("reactor_stock_"+i,s.reactorStock[i])}

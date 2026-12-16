@@ -238,7 +238,7 @@ class GameState {
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
         mined=0;scanned=false;kills=0
-        fresh.cargo.copyInto(cargo);warehouse.fill(0);stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
+        fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
         restoreReactor(fresh.reactor);reactorStock.fill(0);energyPriority=EnergyPriority.BALANCED
         restoreEngine(fresh.engine);engineStock.fill(0)
@@ -249,8 +249,27 @@ class GameState {
     }
     fun retreat(){combat.missiles.cancelPending(this);battle=false;queue.clear();log("Бой: выход из учебного боя")}
     var kills = 0
-    val cargo = intArrayOf(240,56,32)
-    val warehouse = IntArray(3)
+    val cargoHold=CargoHold()
+    val cargo=cargoHold.quantities
+    val warehouse=IntArray(CargoItem.values().size)
+    fun canBuyCargo(item:CargoItem,count:Int=item.tradeBatch):Boolean{
+        return !battle&&item.tradeable&&count>0&&item.price.toLong()*count<=credits&&cargoHold.canAdd(item,count)
+    }
+    fun buyCargo(item:CargoItem,count:Int=item.tradeBatch):Boolean{
+        if(!canBuyCargo(item,count))return false
+        if(!cargoHold.add(item,count))return false
+        credits-=(item.price.toLong()*count).toInt();log("Торговля: куплено "+item.label+" × "+count);return true
+    }
+    fun sellCargo(item:CargoItem,count:Int=item.tradeBatch):Boolean{
+        val value=item.price.toLong()*count
+        if(battle||!item.tradeable||count<=0||credits.toLong()+value>Int.MAX_VALUE||!cargoHold.remove(item,count))return false
+        credits+=value.toInt();log("Торговля: продано "+item.label+" × "+count);return true
+    }
+    fun receiveMinedCargo(item:CargoItem,count:Int):Boolean{
+        if(item.group.ordinal>=6||!cargoHold.add(item,count))return false
+        mined=(mined.toLong()+count).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        return true
+    }
     val stock = IntArray(Catalog.modules.size)
     val installed = BooleanArray(Catalog.modules.size)
     val upgrades = IntArray(Catalog.modules.size)
@@ -259,6 +278,7 @@ class GameState {
     val claimed = BooleanArray(3)
     fun log(value: String) { journal.add(0,value); if(journal.size>100) journal.removeAt(journal.lastIndex) }
     fun buy(i: Int): Boolean {
+        if(i==8||i==7)return false
         if(i==4)return buyReactor(ReactorType.BALANCED)
         if(i==5)return buyEngine(EngineType.BALANCED)
         if(i==2)return buyArmor(ArmorPlate.REINFORCED)
@@ -268,6 +288,7 @@ class GameState {
         credits -= cost; stock[i]++; log("Торговля: куплен " + Catalog.modules[i]); return true
     }
     fun install(i: Int): Boolean {
+        if(i==8||i==7)return false
         if(i==4)return equipReactor(ReactorType.BALANCED)
         if(i==5)return equipEngine(EngineType.BALANCED)
         if(i==2)return equipArmor(ArmorPlate.REINFORCED)
@@ -284,13 +305,20 @@ class GameState {
         installed[i] = false; stock[i]++; return true
     }
     fun transfer(i: Int, toWarehouse: Boolean): Boolean {
-        val from = if(toWarehouse) cargo else warehouse
-        val to = if(toWarehouse) warehouse else cargo
-        if(from[i]<10) return false
-        from[i]-=10; to[i]+=10; log("Торговля: перемещение " + Catalog.resources[i]); return true
+        val item=CargoItem.values().getOrNull(i)?:return false
+        val batch=item.tradeBatch
+        if(battle)return false
+        if(toWarehouse){
+            if(warehouse[i]>Int.MAX_VALUE-batch||!cargoHold.remove(item,batch))return false
+            warehouse[i]+=batch
+        }else{
+            if(warehouse[i]<batch||!cargoHold.add(item,batch))return false
+            warehouse[i]-=batch
+        }
+        log("Торговля: перемещение "+item.label);return true
     }
     fun throttle(delta: Int) { speed = (speed + delta).coerceIn(0,flightProfile.forward.toInt()) }
-    fun mine() { cargo[0]+=10; mined+=10; log("Полёт: добыто 10 т руды") }
+    fun mine() { log("Добыча: требуется добывающий дрон") }
     fun scan() { scanned=true; log("Полёт: сектор просканирован") }
     fun executeCombo() {
         if(!battle) return

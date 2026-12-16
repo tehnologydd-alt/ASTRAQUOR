@@ -124,13 +124,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val menu=hudButton("☰",""){}.apply{contentDescription="Выпадающее меню"}
         menu.setOnClickListener{
             PopupMenu(t.c,menu).apply{
-                val names=listOf("Главное меню","Ангар","Модули","Фракции","Магазин","Задания","Инвентарь","Карта","Сканер","Добыча","Настройки")
+                val names=listOf("Главное меню","Ангар","Модули","Фракции","Магазин","Задания","Инвентарь","Грузовой трюм","Карта","Сканер","Добыча","Настройки")
                 names.forEach{this.menu.add(it)}
                 if(!s.battle)this.menu.add("Учебная атака")
                 setOnMenuItemClickListener{item->
                     when(item.title.toString()){
                         "Сканер"->{s.scan();changed()}
-                        "Добыча"->{if(!s.battle)s.mine();changed()}
+                        "Добыча"->{android.widget.Toast.makeText(t.c,"Добывающие дроны ещё не подключены",android.widget.Toast.LENGTH_SHORT).show()}
                         "Учебная атака"->{s.beginBattle();changed()}
                         else->open(item.title.toString())
                     };true
@@ -212,7 +212,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         autoTarget=sideButton(info,"АВТО","radar"){s.targeting.auto();changed()}
         sideTools.add(sideButton(info,"Карта","pin"){open("Карта")})
         sideTools.add(sideButton(info,"Сканер","radar"){s.scan();changed()})
-        sideTools.add(sideButton(info,"Добыча","mine"){s.mine();changed()})
+        sideTools.add(sideButton(info,"Добыча","mine"){android.widget.Toast.makeText(t.c,"Добывающие дроны ещё не подключены",android.widget.Toast.LENGTH_SHORT).show()})
         val infoScroll=ScrollView(t.c).apply{addView(info);isVerticalScrollBarEnabled=false}
         mid.addView(infoScroll,LinearLayout.LayoutParams(t.dp(if(shortScreen)100 else 114),-1).apply{topMargin=t.dp(5)})
         root.addView(mid,LinearLayout.LayoutParams(-1,0,1f))
@@ -400,7 +400,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val values=listOf("Корпус" to s.hp,"Броня" to s.armor,"Щит" to s.shield,"Энергия" to s.energy)
         values.forEachIndexed{i,(name,v)->if(meters[i].value.text.toString()!=v.toString())meters[i].value.text=v.toString();meters[i].bar.value=v;meters[i].bar.contentDescription="$name: $v"}
         meters[2].bar.contentDescription="Щит: "+s.shield+" / "+s.maxShield+", "+(if(s.recovery.shieldDelayRemaining>0f)"ожидание "+kotlin.math.ceil(s.recovery.shieldDelayRemaining).toInt()+" с" else if(s.shield<s.maxShield)"восстановление" else "полный заряд")
-        wallet.text="КР "+s.credits+"  •  Руда "+s.cargo[0]
+        wallet.text="КР "+s.credits+"  •  Трюм "+CargoHold.massText(s.cargoHold.massKg)
         // Identical viewport geometry in free flight and combat.
         navScroll.visibility=View.GONE
         sideTools.forEach{it.visibility=View.GONE}
