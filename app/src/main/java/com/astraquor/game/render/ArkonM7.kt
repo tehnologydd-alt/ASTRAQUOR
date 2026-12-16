@@ -2,7 +2,11 @@ package com.astraquor.game.render
 
 import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
-import com.astraquor.game.render.VektarFleet.*
+import com.astraquor.game.render.VektarFleet.Face
+import com.astraquor.game.render.VektarFleet.Surface
+import com.astraquor.game.render.VektarFleet.Nozzle
+import com.astraquor.game.render.VektarFleet.Hardpoint
+import com.astraquor.game.render.VektarFleet.Ship
 
 /** Independent player flagship. +Z bow, -Z stern. All components are actual
  * closed mesh volumes, except the deliberately open hangar entrances. */
@@ -32,7 +36,7 @@ object ArkonM7 {
         fun loft(rings:List<List<Vector3>>,s:Surface,pattern:Boolean=false){
             for(i in 0 until rings.lastIndex)for(j in 0..7){
                 val a=rings[i][j];val b=rings[i][(j+1)%8];val c=rings[i+1][(j+1)%8];val d=rings[i+1][j]
-                val n=b.cpy().sub(a).crs(d.cpy().sub(a))
+                val n=b.cpy().sub(a).crs(d.cpy().sub(a)).scl(-1f)
                 val mat=if(!pattern)s else when(j){
                     0->Surface.ARKON_WHITE
                     1,7->if(i%3==0)Surface.ARKON_ORANGE else Surface.ARKON_WHITE
@@ -131,8 +135,10 @@ object ArkonM7 {
         // Geometric trace of the triangular, segmented ASTRAQUOR logo.
         // White M7 registration is drawn with polygon strokes, not a font.
         fun marking(side:Int){
-            val x=side*1.475f;val y=.18f;val z=2.95f
-            fun pt(u:Float,vv:Float)=v(x,y+vv*.56f,z+u*.56f)
+            val x=side*1.505f;val y=.18f;val z=2.95f
+            box(side*1.415f,y,2.58f,.17f,.53f,1.45f,Surface.ARKON_GRAPHITE)
+            var center=z
+            fun pt(u:Float,vv:Float)=v(x,y+vv*.56f,center-side*u*.56f)
             val n=v(side.toFloat(),0f,0f)
             fun poly(vararg a:Float){val ps=a.toList().chunked(2).map{pt(it[0],it[1])};for(i in 1 until ps.lastIndex)tri(ps[0],ps[i],ps[i+1],Surface.MARK,n)}
             poly(0f,.56f,-.16f,.23f,-.055f,.28f,.05f,.40f)
@@ -145,10 +151,11 @@ object ArkonM7 {
                 poly(a-dy*k,b+dx*k,c-dy*k,d+dx*k,c+dy*k,d-dx*k,a+dy*k,b-dx*k)
             }
             // The lettering is read bow-to-stern on each side.
-            val off=-1.18f
+            center=2.30f
+            val off=-.28f
             stroke(off-.38f,-.30f,off-.38f,.34f);stroke(off-.38f,.34f,off,-.05f)
             stroke(off,-.05f,off+.38f,.34f);stroke(off+.38f,.34f,off+.38f,-.30f)
-            stroke(off-.98f,.34f,off-.51f,.34f);stroke(off-.51f,.34f,off-.89f,-.30f)
+            stroke(off+.59f,.34f,off+1.06f,.34f);stroke(off+1.06f,.34f,off+.68f,-.30f)
         }
     }
     private fun build():Ship{
