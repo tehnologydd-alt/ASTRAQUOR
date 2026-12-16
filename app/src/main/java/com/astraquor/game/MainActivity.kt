@@ -20,13 +20,21 @@ class MainActivity:AndroidApplication(){
     private val scene=SpaceScene()
     private val flightHandler=android.os.Handler(android.os.Looper.getMainLooper())
     private var lastFlightTick=0L
+    private var lastCombatRefresh=0L
     private val flightTick=object:Runnable{
         override fun run(){
             val now=android.os.SystemClock.elapsedRealtime()
             val dt=if(lastFlightTick==0L)0f else (now-lastFlightTick)/1000f
             lastFlightTick=now
             if(activePage==null){
-                if(!state.battle){state.advanceFlight(dt);syncScene();hud.refreshFlight()}
+                val wasBattle=state.battle
+                state.advanceFlight(dt)
+                if(wasBattle)state.combat.advance(state,dt)
+                syncScene();hud.refreshFlight()
+                if(wasBattle&&(now-lastCombatRefresh>=200L||!state.battle)){
+                    lastCombatRefresh=now;hud.refresh()
+                    if(!state.battle)store.save(state)
+                }
                 hud.updateTargetMarks(scene.targetMarks)
             }
             flightHandler.postDelayed(this,33L)
@@ -91,10 +99,10 @@ class MainActivity:AndroidApplication(){
         scene.pose=state.pose
         scene.combatTargets=if(state.battle)state.targeting.targets else emptyList()
         scene.telemetry=ArkonBridge.Telemetry(state.speed,state.heading,state.hp,state.armor,state.shield,state.energy,state.enemyHp,state.battle,state.pose.pitch,state.pose.roll)
-        scene.mode=if(state.battle)2 else if(state.external)1 else 0
+        scene.combatPulses=if(state.battle)state.combat.pulses else emptyList()
+        scene.mode=if(state.external)1 else if(state.battle)2 else 0
     }
     private fun changed(){
-        if(state.battle)state.motion.releaseSteering()
         syncScene();hud.refresh();store.save(state)
     }
     override fun onResume(){

@@ -1,21 +1,65 @@
 package com.astraquor.game.model
 
-/** Training encounter coordinates use the bridge renderer's local units.
- * IDs, damage and selection are independent of camera projection. */
+import com.badlogic.gdx.math.Vector3
+import kotlin.math.*
+
+/** Encounter positions in world units (110 metres per unit). */
 data class CombatTarget(val id:Int,val name:String,val x:Float,val y:Float,val z:Float,
-    val hp:Int=16500,val maxHp:Int=16500){
+    val hp:Int=16500,val maxHp:Int=16500,val yaw:Float=0f){
     val distanceSquared get()=x*x+y*y+z*z
 }
 data class TargetMark(val id:Int,val x:Float,val y:Float,val radiusX:Float,val radiusY:Float,
     val distance:Float)
 class Targeting {
     private var items=initial()
+    private val player=Vector3()
+    private var elapsed=0f
+    private var spawnRotation=com.badlogic.gdx.math.Quaternion()
+    private val attackTimers=mutableMapOf<Int,Float>()
+    private val jammed=mutableMapOf<Int,Float>()
+    fun jam(id:Int){jammed[id]=4f}
+    fun relative(t:CombatTarget)=Vector3(t.x-player.x,t.y-player.y,t.z-player.z)
+    fun distance(t:CombatTarget)=relative(t).len()*110f
     var manualId:Int?=null
         private set
     val targets:List<CombatTarget> get()=items
     val selected:CombatTarget? get()=items.firstOrNull{it.id==manualId&&it.hp>0}
-        ?:items.filter{it.hp>0}.minWithOrNull(compareBy<CombatTarget>{it.distanceSquared}.thenBy{it.id})
-    fun begin(){if(items.none{it.hp>0})items=initial();manualId=null}
+        ?:items.filter{it.hp>0}.minWithOrNull(compareBy<CombatTarget>{relative(it).len2()}.thenBy{it.id})
+    fun begin(pose:FlightMotion.Pose=FlightMotion.Pose()){
+        player.set((pose.x/110).toFloat(),(pose.y/110).toFloat(),(pose.z/110).toFloat())
+        spawnRotation=pose.rotation()
+        items=initial().map{t->
+            val v=Vector3(t.x,t.y,t.z);spawnRotation.transform(v);v.add(player)
+            t.copy(x=v.x,y=v.y,z=v.z)
+        }
+        elapsed=0f;manualId=null;attackTimers.clear();jammed.clear()
+    }
+    /** Begin in formation, then use distinct orbital slots around M7.
+     * Speed-limited pursuit, vertical offsets and a minimum standoff. */
+    fun advance(pose:FlightMotion.Pose,seconds:Float):List<Int>{
+        val dt=seconds.coerceIn(0f,.1f);elapsed+=dt
+        player.set((pose.x/110).toFloat(),(pose.y/110).toFloat(),(pose.z/110).toFloat())
+        if(elapsed<2f)return emptyList()
+        val attacks=mutableListOf<Int>()
+        items=items.map{t->
+            if(t.hp<=0)return@map t
+            val angle=(t.id-1)*2f*PI.toFloat()/3f+(elapsed-2f)*(.13f+t.id*.018f)
+            val desired=Vector3(sin(angle)*28f,3f+sin(angle*1.7f+t.id)*8f,cos(angle)*28f)
+            spawnRotation.transform(desired);desired.add(player)
+            val pos=Vector3(t.x,t.y,t.z)
+            val step=desired.sub(pos);val len=step.len()
+            if(len>.001f)pos.mulAdd(step, min(1f,5.8f*dt/len))
+            val toPlayer=player.cpy().sub(pos)
+            val yaw=atan2(toPlayer.x,toPlayer.z)*180f/PI.toFloat()
+            val jam=(jammed[t.id]?:0f)-dt;jammed[t.id]=jam.coerceAtLeast(0f)
+            val timer=(attackTimers[t.id]?: (1f+t.id*.65f))-dt
+            if(timer<=0f&&jam<=0f&&toPlayer.len()<43f){
+                attacks.add(t.id);attackTimers[t.id]=3.2f+t.id*.25f
+            }else attackTimers[t.id]=timer.coerceAtLeast(0f)
+            t.copy(x=pos.x,y=pos.y,z=pos.z,yaw=yaw)
+        }
+        return attacks
+    }
     fun auto(){manualId=null}
     fun select(id:Int):Boolean{
         if(items.none{it.id==id&&it.hp>0})return false

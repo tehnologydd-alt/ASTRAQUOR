@@ -27,7 +27,9 @@ class GameState {
     var mined = 0
     val targeting=Targeting()
     val enemyHp get()=targeting.selected?.hp?:0
-    fun beginBattle(){targeting.begin();battle=true}
+    val combat=BattleDirector()
+    fun beginBattle(){if(hp<=0)return;targeting.begin(pose);combat.begin();queue.clear();battle=true}
+    fun retreat(){battle=false;queue.clear();log("Бой: выход из учебного боя")}
     var kills = 0
     val cargo = intArrayOf(240,56,32)
     val warehouse = IntArray(3)

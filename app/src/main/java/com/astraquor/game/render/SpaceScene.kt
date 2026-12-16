@@ -27,6 +27,7 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var pose=com.astraquor.game.model.FlightMotion.Pose()
     private var bridge:ArkonBridge?=null
     @Volatile var combatTargets:List<com.astraquor.game.model.CombatTarget> = emptyList()
+    @Volatile var combatPulses:List<com.astraquor.game.model.BattleDirector.Pulse> = emptyList()
     @Volatile var targetMarks:List<com.astraquor.game.model.TargetMark> = emptyList()
     private val practiceTargets=mutableMapOf<Int,ModelInstance>()
     private var practiceModel:Model?=null
@@ -185,7 +186,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         camera.viewportWidth=w;camera.viewportHeight=h
         if(trial==null){
-            camera.far=80f
+            camera.far=if(telemetry.battle)180f else 80f
             val distance=ship.radius*2.7f
             // 35 degrees above the stern, centered horizontally, hull
             // below the optical center to keep the forward view clear.
@@ -240,6 +241,10 @@ class SpaceScene:ApplicationAdapter(){
             current?.let{modelBatch.render(it,environment)}
             modelBatch.end()
         }
+        if(trial==null&&telemetry.battle){
+            modelBatch.begin(camera);renderEnemies(camera,w,h,false);modelBatch.end()
+            drawCombatPulses(camera,false)
+        }
         if(showEffects){
             val shipTransform=current?.transform
             if(shipTransform!=null){
@@ -260,6 +265,62 @@ class SpaceScene:ApplicationAdapter(){
                 modelBatch.end()
             }
         }
+    }
+    private fun enemyPosition(t:com.astraquor.game.model.CombatTarget,local:Boolean):Vector3{
+        val p=pose
+        val v=Vector3(t.x-(p.x/110).toFloat(),t.y-(p.y/110).toFloat(),t.z-(p.z/110).toFloat())
+        if(local)p.rotation().conjugate().transform(v)
+        return v
+    }
+    // The same encounter is rendered in both cameras; positions are not respawned on a view change.
+    private fun renderEnemies(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean){
+        val marks=mutableListOf<com.astraquor.game.model.TargetMark>()
+        if(telemetry.battle){
+            val m=practiceModel?:run{
+                val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
+                VektarModel.create(VektarFleet.ships[2],metal).also{practiceModel=it}
+            }
+            for(enemy in combatTargets){
+                if(enemy.hp<=0)continue
+                val target=practiceTargets.getOrPut(enemy.id){ModelInstance(m)}
+                val position=enemyPosition(enemy,local)
+                target.transform.idt().translate(position)
+                if(local)target.transform.rotate(pose.rotation().conjugate())
+                target.transform.rotate(Vector3.Y,enemy.yaw).scale(1.1f,1.1f,1.1f)
+                modelBatch.render(target,environment)
+                val delta=position.cpy().sub(cam.position)
+                if(delta.dot(cam.direction)<=0f)continue
+                if(local){
+                    if(delta.z<=0f)continue
+                    val hit=cam.position.cpy().mulAdd(delta,(ArkonBridge.WINDOW_Z-cam.position.z)/delta.z)
+                    if(hit.y !in 2.0f..4.12f||kotlin.math.abs(hit.x)>7.55f)continue
+                }
+                val projected=cam.project(position.cpy(),0f,0f,w,h)
+                if(projected.z !in 0f..1f||projected.x !in 0f..w||projected.y !in 0f..h)continue
+                val right=cam.direction.cpy().crs(cam.up).nor()
+                val edge=cam.project(position.cpy().mulAdd(right,VektarFleet.ships[2].radius*.8f),0f,0f,w,h)
+                val radius=kotlin.math.abs(edge.x-projected.x).coerceIn(w*.019f,w*.075f)
+                marks.add(com.astraquor.game.model.TargetMark(enemy.id,projected.x/w,1f-projected.y/h,radius/w,radius/h,delta.len2()))
+            }
+        }
+        targetMarks=marks.toList()
+    }
+    private fun drawCombatPulses(cam:PerspectiveCamera,local:Boolean){
+        if(!effects||combatPulses.isEmpty())return
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
+        stars.projectionMatrix=cam.combined
+        stars.begin(ShapeRenderer.ShapeType.Line)
+        for(p in combatPulses){
+            val enemy=combatTargets.firstOrNull{it.id==p.targetId}?:continue
+            val v=enemyPosition(enemy,local)
+            val origin=Vector3(0f,0f,if(local)5.1f else 0f)
+            if(!local)pose.rotation().transform(origin)
+            if(p.incoming)stars.setColor(1f,.17f,.12f,1f)
+            else if(p.missile)stars.setColor(1f,.72f,.25f,1f)
+            else stars.setColor(.25f,.85f,1f,1f)
+            stars.line(origin,v)
+        }
+        stars.end()
     }
     private fun renderBridge(w:Float,h:Float){
         val cockpit=bridge?:ArkonBridge().also{bridge=it}
@@ -297,36 +358,10 @@ class SpaceScene:ApplicationAdapter(){
         // Same bridge in flight and battle. The existing training target
         // is visualized as a real NPC model; battle rules remain untouched.
         modelBatch.begin(cam)
-        val marks=mutableListOf<com.astraquor.game.model.TargetMark>()
-        if(data.battle){
-            val m=practiceModel?:run{
-                val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
-                VektarModel.create(VektarFleet.ships[2],metal).also{practiceModel=it}
-            }
-            for(enemy in combatTargets){
-                if(enemy.hp<=0)continue
-                val target=practiceTargets.getOrPut(enemy.id){ModelInstance(m)}
-                target.transform.idt().translate(enemy.x,enemy.y,enemy.z).rotate(Vector3.Y,115f).scale(1.10f,1.10f,1.10f)
-                modelBatch.render(target,environment)
-                val position=Vector3(enemy.x,enemy.y,enemy.z)
-                val delta=position.cpy().sub(cam.position)
-                if(delta.dot(cam.direction)<=0f||delta.z<=0f)continue
-                // Only mark targets visible through the forward window,
-                // not objects hidden by the lower console or solid frames.
-                val hit=cam.position.cpy().mulAdd(delta,(ArkonBridge.WINDOW_Z-cam.position.z)/delta.z)
-                if(hit.y !in 2.0f..4.12f||kotlin.math.abs(hit.x)>7.55f)continue
-                val projected=cam.project(position.cpy(),0f,0f,w,h)
-                if(projected.z !in 0f..1f||projected.x !in 0f..w||projected.y !in 0f..h)continue
-                val right=cam.direction.cpy().crs(cam.up).nor()
-                val edge=cam.project(position.cpy().mulAdd(right,VektarFleet.ships[2].radius*.8f),0f,0f,w,h)
-                val radius=kotlin.math.abs(edge.x-projected.x).coerceIn(w*.019f,w*.075f)
-                marks.add(com.astraquor.game.model.TargetMark(enemy.id,projected.x/w,1f-projected.y/h,
-                    radius/w,radius/h,delta.len2()))
-            }
-        }
-        targetMarks=marks.toList()
+        renderEnemies(cam,w,h,true)
         modelBatch.render(cockpit.instance,bridgeEnvironment)
         modelBatch.end()
+        if(data.battle)drawCombatPulses(cam,true)
     }
     override fun render(){
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
