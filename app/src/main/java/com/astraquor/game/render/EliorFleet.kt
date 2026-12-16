@@ -114,7 +114,7 @@ object EliorFleet {
                 val zshift=-k*l*.035f
                 val thin=1f-k*.19f
                 val wing=listOf(
-                    Section(-l*.46f+zshift,sign*reach,h*.04f+k*h*.10f,w*.012f,h*.025f),
+                    Section(-l*.46f+zshift,sign*(reach+w*.07f+k*w*.025f),h*.04f+k*h*.10f,w*.012f,h*.025f),
                     Section(-l*.35f+zshift,sign*(reach+w*.085f),h*.015f+k*h*.10f,w*.085f*thin,h*.18f*thin),
                     Section(-l*.16f+zshift,sign*(reach+w*.09f),h*.01f+k*h*.10f,w*.12f*thin,h*.23f*thin),
                     Section(l*.04f+zshift,sign*(reach-w*.02f),h*.07f+k*h*.10f,w*.115f*thin,h*.22f*thin),
@@ -123,7 +123,7 @@ object EliorFleet {
                 m.loft(wing,if(j==0)Surface.ELIOR_HULL else Surface.ELIOR_PLATE,40,true)
             }
             val r=min(w*.113f,h*.36f)
-            m.drive(sign*w*.32f,-h*.025f,-l*.38f,r)
+            m.drive(sign*w*.32f,-h*.025f,-l*.47f,r)
         }
         // Dark canopy follows a low teardrop contour instead of a tower.
         val c=if(i<2).09f else -.12f
