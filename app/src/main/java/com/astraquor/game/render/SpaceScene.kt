@@ -422,11 +422,9 @@ class SpaceScene:ApplicationAdapter(){
             if(!local)pose.rotation().transform(origin)
             if(p.incoming)stars.setColor(1f,.17f,.12f,1f)
             else if(p.missile)stars.setColor(1f,.72f,.25f,1f)
-            else when(p.type){
-                com.astraquor.game.model.TurretType.ARTILLERY->stars.setColor(1f,.65f,.25f,1f)
-                com.astraquor.game.model.TurretType.PVO->stars.setColor(.95f,.95f,.55f,1f)
-                com.astraquor.game.model.TurretType.PULSE->stars.setColor(.65f,.40f,1f,1f)
-                else->stars.setColor(.25f,.85f,1f,1f)
+            else {
+                val rgb=p.type?.family?.color?:0x23bfff
+                stars.setColor(((rgb shr 16) and 255)/255f,((rgb shr 8) and 255)/255f,(rgb and 255)/255f,1f)
             }
             if(p.muzzles.isNotEmpty()&&!p.incoming){
                 for(m in p.muzzles){

@@ -333,11 +333,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 currentRow.addView(t.text("Слот "+(slot+1)+" • "+(current?.label?:"Свободен"),14f,t.gold,true),LinearLayout.LayoutParams(0,-2,1f))
                 currentRow.addView(t.button("Снять"){if(s.removeTurret(slot))update(page)}.apply{isEnabled=current!=null},LinearLayout.LayoutParams(t.dp(110),t.dp(42)))
                 body.addView(currentRow)
-                TurretType.values().filter{WeaponLayout.compatible(slot,it)}.forEach{type->
+                TurretType.values().filter{WeaponLayout.compatible(slot,it)}.sortedBy{it.family.ordinal}.forEach{type->
                     val card=detailPanel();val row=t.row()
                     row.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.weaponPreview(type)),LinearLayout.LayoutParams(0,t.dp(115),1f))
                     val info=t.column()
-                    info.addView(t.text(type.mount.toString()+" · "+type.label,15f,t.cyan,true))
+                    info.addView(t.text(type.label+" · "+type.mount.barrels+" ств.",15f,t.cyan,true))
                     info.addView(t.text("Урон "+type.damage+" • цикл "+type.interval+" с • энергия "+type.energy,12f,t.white))
                     info.addView(t.text("Дальность "+type.range.toInt()+" м • запас "+s.turretStock[type.ordinal],12f,t.muted))
                     val buttons=t.row()
@@ -345,7 +345,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     buttons.addView(t.button("Установить"){if(s.equipTurret(slot,type))update(page)}.apply{isEnabled=s.turretStock[type.ordinal]>0&&current!=type},LinearLayout.LayoutParams(0,t.dp(44),1f))
                     info.addView(buttons);row.addView(info,LinearLayout.LayoutParams(0,-2,2f));card.addView(row);body.addView(card)
                 }
-                t.addButton(body,"Ракетные установки"){openModule(1)}
+                t.addButton(body,"Пусковые шахты"){openModule(1)}
             }
             "Модули","Улучшения"->{
                 val upgrading=page=="Улучшения"

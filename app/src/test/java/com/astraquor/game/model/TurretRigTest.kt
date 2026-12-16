@@ -19,7 +19,8 @@ class TurretRigTest{
         repeat(20){r.advance(5,target,.1f)}
         assertTrue(r.alignedFor(5));assertTrue(r.shot(6).isEmpty())
         val tips=r.shot(5)
-        assertEquals(2,tips.size)
+        assertEquals(r.lastFired!!.mount.barrels,tips.size)
+        assertTrue(tips.size>=2)
         assertNotEquals(tips[0],tips[1])
         assertTrue(r.shot(5)!=tips)
     }

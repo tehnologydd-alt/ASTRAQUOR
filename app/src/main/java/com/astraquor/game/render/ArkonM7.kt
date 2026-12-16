@@ -4,6 +4,7 @@ import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
 import com.astraquor.game.model.TurretType
 import com.astraquor.game.model.WeaponLayout
+import com.astraquor.game.model.WeaponFamily
 import com.astraquor.game.render.VektarFleet.Face
 import com.astraquor.game.render.VektarFleet.Surface
 import com.astraquor.game.render.VektarFleet.Nozzle
@@ -61,96 +62,113 @@ object ArkonM7 {
     fun guns(type:TurretType)=barrels.getValue(type)
     val turretHead:Ship get()=head(TurretType.PULSE)
     val turretBarrels:Ship get()=guns(TurretType.PULSE)
+    /** Renderable 12-variant weapon family, not a painted illustration.
+     * Local +Z is forward; X is the elevation hinge; geometry is shared with UI. */
     private fun turretPart(type:TurretType,gun:Boolean):Ship{
         val m=Mesh()
-        val white=Surface.ARKON_WHITE;val dark=Surface.ARKON_GRAPHITE
-        val amber=Surface.ARKON_ORANGE;val blue=Surface.ARKON_BLUE
-        val seam=Surface.ARKON_SEAM;val rim=Surface.ARKON_NOZZLE_RIM
+        val armor=Surface.ARKON_NOZZLE_METAL
+        val edge=Surface.ARKON_SEAM
+        val dark=Surface.ARKON_GRAPHITE
+        val core=Surface.ARKON_DARK
+        val accent=when(type.family){
+            WeaponFamily.IMPULSE->Surface.ARKON_BLUE
+            WeaponFamily.PLASMA->Surface.ARKON_WEAPON_VIOLET
+            WeaponFamily.LASER->Surface.ARKON_WEAPON_RED
+            WeaponFamily.KINETIC->Surface.ARKON_WEAPON_GOLD
+        }
+        val tier=type.mount.ordinal
+        val w=.69f+.34f*tier
+        val h=.43f+.065f*tier
+        val depth=1.65f+.16f*tier
         if(!gun){
-            when(type){
-                TurretType.PVO->{
-                    m.block(0f,.06f,-.18f,.70f,.43f,1.15f,white)
-                    m.box(0f,.49f,-.31f,.49f,.22f,.42f,dark)
-                    m.box(0f,.49f,-.085f,.26f,.13f,.04f,blue)
-                    m.box(0f,.605f,-.31f,.30f,.018f,.23f,seam)
-                    for(side in listOf(-1,1)){
-                        m.box(side*.57f,.12f,-.33f,.18f,.24f,.53f,dark)
-                        m.box(side*.66f,.12f,-.30f,.045f,.12f,.32f,amber)
-                    }
+            // Layered octagonal turntable and dark bearing; compatible with existing mount pads.
+            m.yRing(-.46f,-.30f,1.10f,1.02f,core)
+            m.yRing(-.30f,-.19f,1.02f,.76f,dark)
+            m.yRing(-.19f,-.09f,.76f,.72f,edge)
+            m.yRing(-.10f,.025f,.69f,.69f,core)
+            for(k in 0 until 8){
+                val angle=2f*PI.toFloat()*k/8
+                val x=sin(angle)*.91f;val z=cos(angle)*.91f
+                m.box(x,-.265f,z,.105f,.045f,.105f,if(k%2==0)accent else armor)
+            }
+            // Low rear shoulder, raised roof and chamfered front face.
+            m.loft(listOf(m.ring(0f,.075f,-depth*.72f,w*.68f,h*.76f),
+                m.ring(0f,.10f,-depth*.48f,w,h),
+                m.ring(0f,.06f,-.12f,w*.98f,h),
+                m.ring(0f,.015f,.36f,w*.73f,h*.70f)),dark)
+            m.block(0f,h*.78f,-.47f,w*.66f,.13f,depth*.65f,armor)
+            m.block(0f,h*.97f,-.47f,w*.42f,.065f,depth*.40f,core)
+            m.box(0f,h*1.15f,-.39f,w*.51f,.035f,.36f,accent)
+            for(side in listOf(-1,1)){
+                val x=side*w*.88f
+                m.block(x,.05f,-.43f,.15f,h*.60f,depth*.69f,armor)
+                m.box(side*(w*.88f+.15f),.15f,-.43f,.04f,.10f,.60f,accent)
+                m.hingeCover(side*w,.24f+tier*.025f,.16f,core)
+                m.hingeCover(side*(w+.085f),.17f,.06f,edge)
+                m.hingeCover(side*(w+.12f),.095f,.025f,dark)
+                for(j in 0..(2+tier)){
+                    val z=-.83f+j*.15f
+                    m.box(side*(w*.88f+.14f),-.075f,z,.045f,.09f,.075f,core)
                 }
-                TurretType.LASER->{
-                    m.block(0f,.04f,-.23f,.80f,.37f,1.42f,white)
-                    m.block(0f,.43f,-.32f,.43f,.14f,.65f,dark)
-                    m.box(0f,.53f,-.32f,.35f,.055f,.36f,blue)
-                    for(side in listOf(-1,1)){
-                        m.box(side*.70f,.12f,-.28f,.18f,.22f,.73f,seam)
-                        m.box(side*.79f,.12f,-.28f,.045f,.10f,.45f,blue)
-                    }
-                }
-                TurretType.PULSE->{
-                    m.block(0f,0f,-.18f,.96f,.52f,1.80f,white)
-                    m.block(0f,.45f,-.47f,.79f,.17f,.79f,dark)
-                    m.box(0f,.625f,-.47f,.64f,.025f,.52f,seam)
-                    for(side in listOf(-1,1))m.box(side*.68f,.45f,-.13f,.20f,.065f,.36f,amber)
-                    for(side in listOf(-1,1))for(j in 0..4)
-                        m.box(side*.93f,.02f,-.67f+j*.23f,.045f,.29f,.10f,blue)
-                }
-                TurretType.ARTILLERY->{
-                    m.block(0f,.06f,-.30f,1.10f,.67f,1.98f,white)
-                    m.block(0f,.66f,-.48f,.89f,.15f,1.0f,dark)
-                    m.box(0f,.815f,-.48f,.74f,.028f,.64f,seam)
-                    for(side in listOf(-1,1))m.box(side*.62f,.65f,-.13f,.24f,.07f,.46f,amber)
-                    for(side in listOf(-1,1)){
-                        m.block(side*.94f,.02f,-.36f,.27f,.48f,1.30f,dark)
-                        for(j in 0..4)m.box(side*1.205f,.05f,-.84f+j*.22f,.035f,.30f,.085f,amber)
-                    }
+                for(j in 0..tier){
+                    m.box(side*w*.45f,h*1.03f,-.88f+j*.17f,.15f,.035f,.08f,edge)
                 }
             }
-            for(side in listOf(-1,1))m.box(side*.53f,-.32f,-.58f,.16f,.08f,.26f,amber)
-            // Cosmetic hinge covers remain on the yawing head, not the pitching part.
-            val coverX=when(type){TurretType.PVO->.67f;TurretType.LASER->.77f;TurretType.PULSE->.93f;TurretType.ARTILLERY->1.20f}
-            for(side in listOf(-1,1)){
-                m.hingeCover(side*coverX,.19f,.14f,dark)
-                m.hingeCover(side*(coverX+.065f),.105f,.035f,rim)
+            // Family-specific rear housings and vents remain recognisable across sizes.
+            when(type.family){
+                WeaponFamily.IMPULSE->for(j in 0..tier)m.box(0f,.20f,-depth*.72f-.012f+j*.015f,w*.86f,.075f,.028f,accent)
+                WeaponFamily.PLASMA->{
+                    m.block(0f,.19f,-depth*.58f,w*.48f,.20f,.58f,core)
+                    for(side in listOf(-1,1))m.box(side*w*.39f,.34f,-depth*.58f,.095f,.14f,.43f,accent)
+                }
+                WeaponFamily.LASER->for(side in listOf(-1,1))m.box(side*w*.54f,.25f,-depth*.64f,.15f,.08f,.54f,accent)
+                WeaponFamily.KINETIC->for(side in listOf(-1,1))for(j in 0..(2+tier))
+                    m.box(side*w*.53f,.17f,-depth*.69f+j*.12f,.19f,.095f,.06f,armor)
             }
         }else{
-            when(type){
-                TurretType.PVO->{
-                    for((x,z) in type.tips){
-                        m.block(x,0f,z*.5f,.12f,.15f,z,Surface.ARKON_DARK)
-                        m.box(x,0f,z-.24f,.32f,.34f,.18f,white)
-                        m.box(x,0f,z-.0175f,.16f,.18f,.035f,Surface.ARKON_NOZZLE_LINER)
+            // Separate elevation assembly, every visible barrel ends at its matching game muzzle.
+            for((x,z) in type.tips){
+                m.block(x,0f,.30f,.31f,.31f,.92f,core)
+                when(type.family){
+                    WeaponFamily.IMPULSE->{
+                        m.block(x,0f,z*.48f,.265f,.245f,z*.87f,dark)
+                        m.block(x,0f,z*.52f,.29f,.27f,z*.49f,armor)
+                        for(j in 0..(2+tier))m.box(x,.277f,.85f+j*.17f,.27f,.045f,.085f,accent)
+                        m.block(x,0f,z-.24f,.30f,.28f,.40f,edge)
+                        m.box(x,0f,z-.025f,.38f,.35f,.05f,core)
+                        for(k in -1..1)m.box(x+k*.11f,0f,z-.012f,.045f,.21f,.024f,accent)
                     }
-                    m.box(0f,0f,.53f,.82f,.44f,.45f,dark)
-                }
-                TurretType.LASER->{
-                    m.block(0f,0f,.98f,.30f,.23f,2.78f,dark)
-                    m.block(0f,0f,1.36f,.35f,.26f,1.75f,white)
-                    for(side in listOf(-1,1))m.box(side*.35f,0f,1.25f,.045f,.16f,1.45f,blue)
-                    m.block(0f,0f,2.36f,.24f,.14f,.18f,seam)
-                    m.box(0f,0f,2.43f,.39f,.20f,.04f,blue)
-                }
-                TurretType.PULSE->{
-                    for((x,z) in type.tips){
-                        m.block(x,0f,1.03f,.27f,.29f,2.55f,dark)
-                        m.block(x,0f,1.35f,.29f,.32f,1.45f,white)
-                        for(j in 0..4)m.box(x,.33f,.72f+j*.24f,.28f,.05f,.10f,blue)
-                        m.block(x,0f,z-.09f,.22f,.21f,.18f,rim)
-                        m.box(x,0f,z-.02f,.32f,.30f,.04f,Surface.ARKON_NOZZLE_LINER)
+                    WeaponFamily.PLASMA->{
+                        m.zRing(x,0f,.31f,z-.11f,.21f,.21f,core)
+                        m.zRing(x,0f,.55f,1.26f,.29f,.29f,armor)
+                        m.zRing(x,0f,1.26f,z-.22f,.205f,.205f,accent)
+                        for(side in listOf(-1,1))m.box(x+side*.22f,0f,1.57f,.065f,.19f,.56f,dark)
+                        m.zRing(x,0f,z-.25f,z-.035f,.28f,.28f,edge)
+                        m.zRing(x,0f,z-.035f,z,.18f,.18f,accent)
                     }
-                }
-                TurretType.ARTILLERY->{
-                    for((x,z) in type.tips){
-                        m.block(x,0f,1.16f,.32f,.35f,2.95f,Surface.ARKON_DARK)
-                        for(k in listOf(.65f,1.40f,2.27f))
-                            m.block(x,0f,k,.40f,.42f,.30f,white)
-                        m.block(x,0f,2.46f,.39f,.39f,.48f,dark)
-                        m.box(x,0f,z-.0175f,.43f,.43f,.035f,Surface.ARKON_NOZZLE_LINER)
+                    WeaponFamily.LASER->{
+                        m.block(x,0f,z*.47f,.22f,.18f,z*.90f,dark)
+                        m.block(x,0f,1.09f,.255f,.235f,1.13f,armor)
+                        for(side in listOf(-1,1))m.box(x+side*.225f,.035f,z*.65f,.052f,.13f,z*.48f,accent)
+                        m.block(x,0f,z-.24f,.24f,.22f,.40f,edge)
+                        m.box(x,0f,z-.025f,.29f,.26f,.05f,core)
+                        m.zRing(x,0f,z-.05f,z,.108f,.108f,accent)
+                    }
+                    WeaponFamily.KINETIC->{
+                        m.zRing(x,0f,.24f,z-.10f,.20f,.20f,dark)
+                        m.zRing(x,0f,.35f,1.20f,.29f,.29f,armor)
+                        for(k in listOf(.64f,1.45f,z-.30f))
+                            m.zRing(x,0f,k-.09f,k+.09f,.255f,.255f,edge)
+                        for(side in listOf(-1,1))m.box(x+side*.22f,.04f,1.27f,.035f,.085f,.55f,accent)
+                        m.zRing(x,0f,z-.21f,z,.25f,.25f,core)
+                        // Recess-like dark front disk is a cosmetic mesh, not a physical bore.
+                        m.zRing(x,0f,z-.025f,z,.13f,.13f,Surface.ARKON_NOZZLE_LINER)
                     }
                 }
             }
         }
-        return Ship(type.label,0,m.faces.toList(),3.3f,emptyList())
+        val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
+        return Ship(type.label,0,m.faces.toList(),radius,emptyList())
     }
     fun preview(loadout:List<TurretType?>):Ship{
         val hull=flightHull
@@ -167,10 +185,8 @@ object ArkonM7 {
         return hull.copy(faces=faces.toList())
     }
     fun weaponPreview(type:TurretType):Ship{
-        val m=Mesh()
-        m.block(0f,-.52f,0f,1.26f,.17f,2.6f,Surface.ARKON_GRAPHITE)
-        m.box(0f,-.31f,0f,1.65f,.10f,1.65f,Surface.ARKON_ORANGE)
-        return Ship(type.label,0,m.faces.toList()+head(type).faces+guns(type).faces,3.3f,emptyList())
+        val faces=head(type).faces+guns(type).faces
+        return Ship(type.label,0,faces,faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))},emptyList())
     }
     private class Mesh{
         val faces=mutableListOf<Face>()
@@ -264,6 +280,33 @@ object ArkonM7 {
                 quad(a,b,c,d,s,n)
                 tri(v(left,0f,0f),b,a,s,v(-1f,0f,0f))
                 tri(v(right,0f,0f),d,c,s,v(1f,0f,0f))
+            }
+        }
+        // Small closed faceted rings; same mesh in flight and in the software preview.
+        fun yRing(y0:Float,y1:Float,r0:Float,r1:Float,s:Surface){
+            fun pt(y:Float,r:Float,i:Int):Vector3{
+                val a=2f*PI.toFloat()*i/12
+                return v(r*cos(a),y,r*sin(a))
+            }
+            for(i in 0 until 12){
+                val a=pt(y0,r0,i);val b=pt(y0,r0,i+1)
+                val c=pt(y1,r1,i+1);val d=pt(y1,r1,i)
+                quad(a,b,c,d,s,v(a.x+b.x,0f,a.z+b.z))
+                tri(v(0f,y0,0f),b,a,s,v(0f,-1f,0f))
+                tri(v(0f,y1,0f),d,c,s,v(0f,1f,0f))
+            }
+        }
+        fun zRing(x:Float,y:Float,z0:Float,z1:Float,r0:Float,r1:Float,s:Surface){
+            fun pt(z:Float,r:Float,i:Int):Vector3{
+                val a=2f*PI.toFloat()*i/12
+                return v(x+r*cos(a),y+r*sin(a),z)
+            }
+            for(i in 0 until 12){
+                val a=pt(z0,r0,i);val b=pt(z0,r0,i+1)
+                val c=pt(z1,r1,i+1);val d=pt(z1,r1,i)
+                quad(a,b,c,d,s,v(a.x+b.x-2*x,a.y+b.y-2*y,0f))
+                tri(v(x,y,z0),b,a,s,v(0f,0f,-1f))
+                tri(v(x,y,z1),d,c,s,v(0f,0f,1f))
             }
         }
         fun lid(x:Float,y:Float,z:Float){

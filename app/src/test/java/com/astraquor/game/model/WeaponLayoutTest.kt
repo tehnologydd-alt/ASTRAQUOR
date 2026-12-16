@@ -18,6 +18,18 @@ class WeaponLayoutTest{
         assertTrue(s.removeTurret(6));assertNull(s.turretSlots[6])
         assertTrue(s.equipTurret(6,TurretType.PVO))
     }
+    @Test fun fullFamilyMatrixAndLegacyIds(){
+        assertEquals(12,TurretType.values().size)
+        for(family in WeaponFamily.values())for(mount in MountClass.values()){
+            val type=TurretType.values().single{it.family==family&&it.mount==mount}
+            assertEquals(mount.barrels,type.tips.size)
+            assertEquals(mount.barrels,type.tips.map{it.first}.distinct().size)
+        }
+        assertEquals(TurretType.KINETIC_S,TurretType.fromId(0))
+        assertEquals(TurretType.LASER_S,TurretType.fromId(1))
+        assertEquals(TurretType.IMPULSE_M,TurretType.fromId(2))
+        assertEquals(TurretType.KINETIC_L,TurretType.fromId(3))
+    }
     @Test fun gunGeometryMatchesVisualMuzzleTips(){
         for(type in TurretType.values()){
             val vertices=ArkonM7.guns(type).faces.flatMap{listOf(it.a,it.b,it.c)}
