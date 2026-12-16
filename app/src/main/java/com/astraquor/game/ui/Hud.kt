@@ -416,9 +416,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val targetText=if(waypoint!=null&&bearing!=null){
             val turn=if(kotlin.math.abs(bearing.yaw)<3f)"↑" else if(bearing.yaw>0f)"→" else "←"
             val vertical=if(bearing.pitch>3f)" ↑" else if(bearing.pitch < -3f)" ↓" else ""
-            waypoint.name+"\n"+turn+" "+kotlin.math.abs(bearing.yaw).toInt()+"°"+vertical+" "+kotlin.math.abs(bearing.pitch).toInt()+"°\n"+bearing.distance.toInt()+" м"
+            waypoint.name+"\n"+turn+" "+kotlin.math.abs(bearing.yaw).toInt()+"°"+vertical+" "+kotlin.math.abs(bearing.pitch).toInt()+"°\n"+bearing.distance.toInt()+" м"+(if(waypoint.depleted)" · ИСТОЩЁН" else if(waypoint.readyForDrones(s.pose))" · ЗОНА ДОБЫЧИ" else "")
         }else if(target==null)"Цель: —\nНет контактов\n—" else target.name+"\n"+(if(s.targeting.manualId!=null)"РУЧНОЙ" else "АВТО")+" • "+target.hp+"\n"+(s.targeting.distance(target).toInt())+" м"
-        if(targetLabel.text.toString()!=targetText)targetLabel.text=targetText
+        val navText=if(!s.battle&&s.approachWarning!=null)targetText+"\n"+s.approachWarning else targetText
+        if(targetLabel.text.toString()!=navText)targetLabel.text=navText
         targetLabel.visibility=View.VISIBLE
         targetBar.visibility=View.VISIBLE
         targetBar.max=target?.maxHp?:16500;targetBar.progress=target?.hp?:0

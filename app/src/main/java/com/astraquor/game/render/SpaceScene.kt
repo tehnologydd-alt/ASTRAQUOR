@@ -26,6 +26,9 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var lookYaw=0f
     @Volatile var pose=com.astraquor.game.model.FlightMotion.Pose()
     private var bridge:ArkonBridge?=null
+    @Volatile var asteroids:List<com.astraquor.game.model.AsteroidSnapshot> = emptyList()
+    private val asteroidModels=mutableMapOf<Int,Model>()
+    private val asteroidInstances=mutableMapOf<Int,ModelInstance>()
     @Volatile var combatTargets:List<com.astraquor.game.model.CombatTarget> = emptyList()
     @Volatile var combatPulses:List<com.astraquor.game.model.BattleDirector.Pulse> = emptyList()
     @Volatile var combatImpacts:List<com.astraquor.game.model.BattleDirector.Impact> = emptyList()
@@ -209,7 +212,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         camera.viewportWidth=w;camera.viewportHeight=h
         if(trial==null){
-            camera.far=(if(telemetry.battle)180f else 80f)*ShipScale.worldToScene
+            camera.far=max(180f*ShipScale.worldToScene,35000f/ShipScale.sceneMetresPerUnit)
             val distance=ArkonM7.ship.radius*2.7f
             // 35 degrees above the stern, centered horizontally, hull
             // below the optical center to keep the forward view clear.
@@ -264,7 +267,10 @@ class SpaceScene:ApplicationAdapter(){
             current?.let{modelBatch.render(it,environment)}
             modelBatch.end()
         }
-        if(trial==null){renderPlayerTurrets(camera);renderLaunchLids(camera)}
+        if(trial==null){
+            modelBatch.begin(camera);renderAsteroids(camera,false);modelBatch.end()
+            renderPlayerTurrets(camera);renderLaunchLids(camera)
+        }
         if(trial==null&&telemetry.battle){
             modelBatch.begin(camera);renderEnemies(camera,w,h,false);modelBatch.end()
             renderMissiles(camera,false)
@@ -364,6 +370,25 @@ class SpaceScene:ApplicationAdapter(){
         return v
     }
     // The same encounter is rendered in both cameras; positions are not respawned on a view change.
+    private fun renderAsteroids(cam:PerspectiveCamera,local:Boolean){
+        val p=pose
+        val inverse=if(local)p.rotation().conjugate() else null
+        val unit=ShipScale.sceneMetresPerUnit
+        for(rock in asteroids){
+            val position=Vector3(((rock.x-p.x)/unit).toFloat(),((rock.y-p.y)/unit).toFloat(),((rock.z-p.z)/unit).toFloat())
+            inverse?.transform(position)
+            val scale=rock.radiusMetres/unit
+            // Model radii are unit sized; never exaggerate the actual collision size.
+            if(!cam.frustum.sphereInFrustum(position,scale*1.05f))continue
+            val key=rock.id*2+if(rock.depleted)1 else 0
+            val model=asteroidModels.getOrPut(key){AsteroidModel.create(rock.id,rock.mineralType,rock.depleted)}
+            val instance=asteroidInstances.getOrPut(key){ModelInstance(model)}
+            instance.transform.idt().translate(position)
+            if(inverse!=null)instance.transform.rotate(inverse)
+            instance.transform.rotate(Vector3.Y,rock.id*37f).rotate(Vector3.X,rock.id*19f).scale(scale,scale,scale)
+            modelBatch.render(instance,environment)
+        }
+    }
     private fun renderEnemies(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean){
         val marks=mutableListOf<com.astraquor.game.model.TargetMark>()
         if(telemetry.battle){
@@ -430,7 +455,7 @@ class SpaceScene:ApplicationAdapter(){
         val data=telemetry
         cockpit.update(data)
         val cam=bridgeCamera
-        cam.viewportWidth=w;cam.viewportHeight=h;cam.near=.08f;cam.far=180f*ShipScale.worldToScene
+        cam.viewportWidth=w;cam.viewportHeight=h;cam.near=.08f;cam.far=max(180f*ShipScale.worldToScene,35000f/ShipScale.sceneMetresPerUnit)
         cam.position.set(0f,ArkonBridge.EYE_Y,ArkonBridge.EYE_Z)
         cameraYaw=ViewLook.approach(cameraYaw,lookYaw,Gdx.graphics.deltaTime)
         cam.up.set(0f,1f,0f);cam.direction.set(0f,0f,1f).rotate(Vector3.Y,-cameraYaw);cam.update()
@@ -461,6 +486,7 @@ class SpaceScene:ApplicationAdapter(){
         // Same bridge in flight and battle. The existing training target
         // is visualized as a real NPC model; battle rules remain untouched.
         modelBatch.begin(cam)
+        renderAsteroids(cam,true)
         renderEnemies(cam,w,h,true)
         modelBatch.render(cockpit.instance,bridgeEnvironment)
         modelBatch.end()
@@ -488,6 +514,7 @@ class SpaceScene:ApplicationAdapter(){
     }
     override fun dispose(){
         models.values.forEach{it.dispose()};models.clear()
+        asteroidModels.values.forEach{it.dispose()};asteroidModels.clear();asteroidInstances.clear()
         metalTexture?.dispose();metalTexture=null
         civilianVektarTexture?.dispose();civilianVektarTexture=null
         civilianSiranTexture?.dispose();civilianSiranTexture=null

@@ -144,7 +144,7 @@ class GameState {
     }
     fun changeSector(destination:String):Boolean{
         if(battle||destination !in Catalog.sectors||destination==sector)return false
-        sector=destination;restoreFlight(FlightMotion.Pose())
+        sector=destination;approachWarning=null;restoreFlight(FlightMotion.Pose())
         log("Навигация: тестовый переход в "+destination);return true
     }
     fun resourceContacts()=survey.contacts(sector,pose,productionPlan().raw,cargoHold)
@@ -187,7 +187,24 @@ class GameState {
     }
     var pose=motion.pose()
         private set
-    fun advanceFlight(dt:Float){motion.profile=poweredFlightProfile();pose=motion.advance(dt);heading=pose.heading;speed=pose.speed}
+    var approachWarning:String?=null
+        private set
+    fun advanceFlight(dt:Float){
+        motion.profile=poweredFlightProfile()
+        val before=pose
+        val next=motion.advance(dt)
+        val hit=AsteroidApproach.firstIntersection(before,next,survey.all(sector))
+        if(hit!=null){
+            val f=(hit.fraction-0.0001).coerceAtLeast(0.0)
+            pose=motion.restoreStopped(next.copy(x=before.x+(next.x-before.x)*f,y=before.y+(next.y-before.y)*f,z=before.z+(next.z-before.z)*f))
+            approachWarning="Защитное торможение · "+hit.deposit.name
+        }else{
+            pose=next
+            if(absSpeedAboveWarning())approachWarning=null
+        }
+        heading=pose.heading;speed=pose.speed
+    }
+    private fun absSpeedAboveWarning()=kotlin.math.abs(pose.speed)>10
     fun stopFlight(){motion.stop()}
     var scanned = false
     var mined = 0
@@ -273,7 +290,7 @@ class GameState {
         mined=0;scanned=false;kills=0
         fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
-        survey.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
+        approachWarning=null;survey.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
         restoreReactor(fresh.reactor);reactorStock.fill(0);energyPriority=EnergyPriority.BALANCED
         restoreEngine(fresh.engine);engineStock.fill(0)
         restoreArmorPlate(fresh.armorPlate);armorStock.fill(0)

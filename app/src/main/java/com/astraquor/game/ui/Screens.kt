@@ -1066,6 +1066,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         val selected=s.navigationContact?.id==d.id
                         card.addView(t.text((if(contact.useful>0)"ПРИОРИТЕТ "+(index+1)+" · " else "")+d.name+(if(selected)" · МАРШРУТ" else ""),14f,if(contact.useful>0)t.gold else t.cyan,true))
                         card.addView(t.text("X "+d.x.toInt()+" · Y "+d.y.toInt()+" · Z "+d.z.toInt()+" · "+contact.distance.toInt()+" м",12f,t.white))
+                        card.addView(t.text("Астероид · диаметр "+(d.radiusMetres*2).toInt()+" м · до поверхности "+d.surfaceDistance(s.pose).toInt()+" м",12f,t.muted))
+                        card.addView(t.text(if(d.depleted)"Месторождение истощено" else if(d.readyForDrones(s.pose))"В зоне запуска · остановка подтверждена" else "Зона запуска: "+d.safetyRadius.toInt()+"–"+d.droneRange.toInt()+" м от центра · скорость до 10 м/с",12f,if(d.readyForDrones(s.pose))t.cyan else t.muted))
                         CargoItem.values().take(6).forEach{item->
                             val amount=d.remaining[item.ordinal]
                             if(amount>0){
@@ -1079,7 +1081,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         body.addView(card)
                     }
                 }
-                body.addView(t.text("Пока это разведка и навигация. Видимые 3D-астероиды, бурение и вылет дронов будут подключены отдельно.",12f,t.muted))
+                body.addView(t.text("Астероиды видимы в полёте. Защитное торможение предотвращает пересечение корпуса. Добывающие дроны подключаются следующим этапом.",12f,t.muted))
             }
             "Карта"->{
                 section(body,"НАВИГАЦИОННАЯ СЕТЬ","Карта секторов · тестовая схема")

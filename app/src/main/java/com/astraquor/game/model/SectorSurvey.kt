@@ -12,6 +12,18 @@ enum class ScannerType(val label:String,val role:String,val resolution:Int,val c
 }
 data class SurveyBearing(val distance:Double,val yaw:Float,val pitch:Float)
 class Deposit(val id:Int,val name:String,val x:Double,val y:Double,val z:Double,val remaining:IntArray){
+    // Physical geometry is stable and independent of depleted ore or scanner upgrades.
+    val mineralType get()=id%6
+    val radiusMetres get()=180f+((id*73+mineralType*31)%240)
+    val depleted get()=remaining.all{it<=0}
+    val safetyRadius get()=radiusMetres+AsteroidApproach.SHIP_CLEARANCE
+    val droneRange get()=safetyRadius+1000f
+    fun surfaceDistance(p:FlightMotion.Pose)=(bearing(p).distance-radiusMetres).coerceAtLeast(0.0)
+    fun readyForDrones(p:FlightMotion.Pose):Boolean{
+        val distance=bearing(p).distance
+        return !depleted&&distance>=safetyRadius-1&&distance<=droneRange&&abs(p.speed)<=10
+    }
+    fun snapshot()=AsteroidSnapshot(id,x,y,z,radiusMetres,mineralType,depleted)
     fun bearing(p:FlightMotion.Pose):SurveyBearing{
         val dx=x-p.x;val dy=y-p.y;val dz=z-p.z
         val local=Vector3(dx.toFloat(),dy.toFloat(),dz.toFloat())
