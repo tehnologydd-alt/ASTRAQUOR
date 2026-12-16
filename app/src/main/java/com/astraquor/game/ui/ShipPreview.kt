@@ -15,6 +15,7 @@ import kotlin.math.*
 /** Opaque, depth-tested software viewport. Shares geometry with flight view. */
 class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null):View(t.c){
     private val arkon=faction==4
+    private val civilian=custom!=null&&faction in 0..3
     private val ship=custom?:if(arkon)com.astraquor.game.render.ArkonM7.ship else com.astraquor.game.render.RaceFleet.ships(faction)[index.coerceIn(0,5)]
     private val paint=Paint(Paint.FILTER_BITMAP_FLAG)
     private val destination=Rect()
@@ -31,6 +32,16 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null)
     private var moved=false
     private data class Prepared(val face:VektarFleet.Face,val normal:Vector3,val textured:Boolean,
         val uvA:VektarMetal.UV,val uvB:VektarMetal.UV,val uvC:VektarMetal.UV)
+    private data class Key(val x:Int,val y:Int,val z:Int,val surface:VektarFleet.Surface)
+    private fun key(v:Vector3,s:VektarFleet.Surface)=Key((v.x*100000f).roundToInt(),(v.y*100000f).roundToInt(),(v.z*100000f).roundToInt(),s)
+    private fun smoothSurface(s:VektarFleet.Surface)=civilian&&(com.astraquor.game.render.CivilianArmor.smooth(s)||
+        ((siran||elior)&&(s==VektarFleet.Surface.GLASS||s==VektarFleet.Surface.ELIOR_GLASS)))
+    private val smoothNormals=HashMap<Key,Vector3>().apply{
+        if(civilian)for(f in ship.faces)if(smoothSurface(f.surface)){
+            val n=f.normal()
+            for(v in listOf(f.a,f.b,f.c))getOrPut(key(v,f.surface)){Vector3()}.add(n)
+        }
+    }
     private val prepared=ship.faces.map{f->
         val n=f.normal()
         Prepared(f,n,VektarMetal.applies(f.surface),VektarMetal.uv(f.a,n),VektarMetal.uv(f.b,n),VektarMetal.uv(f.c,n))
@@ -60,17 +71,28 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null)
             val normal=rotate(f.normal)
             // Two-sided solid armor prevents holes from inverted winding.
             if(normal.z<0f)normal.scl(-1f)
-            val intensity=if(surface.emissive)1f else if(siran||targon||elior||arkon) .18f+.82f*normal.dot(light).coerceAtLeast(0f) else .35f+.65f*normal.dot(light).coerceAtLeast(0f)
+            val intensity=if(surface.emissive)1f else if(civilian) .40f+.60f*normal.dot(light).coerceAtLeast(0f) else if(siran||targon||elior||arkon) .18f+.82f*normal.dot(light).coerceAtLeast(0f) else .35f+.65f*normal.dot(light).coerceAtLeast(0f)
             val highlight=if(surface.emissive)0f else normal.dot(half).coerceAtLeast(0f).pow(24f)*
-                (when(surface){VektarFleet.Surface.ARKON_WHITE->90f;VektarFleet.Surface.ARKON_GRAPHITE->62f;VektarFleet.Surface.ARKON_ORANGE->45f;VektarFleet.Surface.ELIOR_TRIM->105f;VektarFleet.Surface.ELIOR_HULL,VektarFleet.Surface.ELIOR_PLATE,VektarFleet.Surface.ELIOR_GLASS->82f;VektarFleet.Surface.CS_HULL,VektarFleet.Surface.CS_PLATE,VektarFleet.Surface.CS_TRIM->78f;VektarFleet.Surface.CV_HULL,VektarFleet.Surface.CV_PLATE->62f;VektarFleet.Surface.EDGE->110f;VektarFleet.Surface.PLATE,VektarFleet.Surface.PLATE_ALT,VektarFleet.Surface.GLASS->65f;else->32f})
+                (when(surface){VektarFleet.Surface.ARKON_WHITE->90f;VektarFleet.Surface.ARKON_GRAPHITE->62f;VektarFleet.Surface.ARKON_ORANGE->45f;VektarFleet.Surface.ELIOR_TRIM->105f;VektarFleet.Surface.ELIOR_HULL,VektarFleet.Surface.ELIOR_PLATE,VektarFleet.Surface.ELIOR_GLASS->82f;VektarFleet.Surface.CS_HULL,VektarFleet.Surface.CS_PLATE,VektarFleet.Surface.CS_TRIM->78f;VektarFleet.Surface.CV_HULL,VektarFleet.Surface.CV_PLATE,VektarFleet.Surface.CT_HULL,VektarFleet.Surface.CT_PLATE->68f;VektarFleet.Surface.CE_HULL,VektarFleet.Surface.CE_PLATE,VektarFleet.Surface.CE_TRIM->91f;VektarFleet.Surface.EDGE->110f;VektarFleet.Surface.PLATE,VektarFleet.Surface.PLATE_ALT,VektarFleet.Surface.GLASS->65f;else->32f})
             val rim=if((siran||targon||elior||arkon)&&!surface.emissive) (1f-normal.z.coerceIn(0f,1f)).pow(3f)*24f else 0f
             fun channel(shift:Int)=((((surface.rgb ushr shift)and 255)*intensity+highlight+rim).toInt()).coerceIn(0,255)
             val color=(channel(16) shl 16) or (channel(8) shl 8) or channel(0)
             fun vertex(v:Vector3,uv:VektarMetal.UV):ShipDepthBuffer.Vertex{
                 val q=rotate(v)
-                return ShipDepthBuffer.Vertex(w/2+q.x*scale,h/2-q.y*scale,q.z,uv.u,uv.v)
+                val n0=if(smoothSurface(surface))smoothNormals[key(v,surface)]?.cpy()?.nor() else null
+                val rgb=if(n0!=null&&n0.dot(f.normal)>.70f){
+                    val nn=rotate(n0)
+                    if(nn.z<0f)nn.scl(-1f)
+                    val diffuse=.40f+.60f*nn.dot(light).coerceAtLeast(0f)
+                    val glass=surface==VektarFleet.Surface.GLASS||surface==VektarFleet.Surface.ELIOR_GLASS
+                    val spec=nn.dot(half).coerceAtLeast(0f).pow(if(glass)36f else 22f)*(if(glass)110f else 83f)
+                    val rim=(1f-nn.z.coerceIn(0f,1f)).pow(3f)*20f
+                    fun c(shift:Int)=((((surface.rgb ushr shift)and 255)*diffuse+spec+rim).toInt()).coerceIn(0,255)
+                    (c(16) shl 16) or (c(8) shl 8) or c(0)
+                }else -1
+                return ShipDepthBuffer.Vertex(w/2+q.x*scale,h/2-q.y*scale,q.z,uv.u,uv.v,rgb)
             }
-            val civil=if(com.astraquor.game.render.CivilianArmor.applies(surface))if(com.astraquor.game.render.CivilianArmor.isSiran(surface))2 else 1 else 0
+            val civil=com.astraquor.game.render.CivilianArmor.style(surface)
             val art=siran&&com.astraquor.game.render.SiranArmor.applies(surface)
             val tint=sqrt(listOf(16,8,0).sumOf{shift->
                 val q=((surface.rgb ushr shift)and 255)/255.0;q*q

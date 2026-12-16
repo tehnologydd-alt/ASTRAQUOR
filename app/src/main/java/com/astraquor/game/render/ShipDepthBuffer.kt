@@ -5,7 +5,7 @@ import kotlin.math.*
 /** Orthographic opaque triangle rasterizer. Larger camera-space Z is nearer.
  * No painter sorting and no alpha compositing between solid faces. */
 class ShipDepthBuffer(val width:Int,val height:Int){
-    data class Vertex(val x:Float,val y:Float,val z:Float,val u:Float=0f,val v:Float=0f)
+    data class Vertex(val x:Float,val y:Float,val z:Float,val u:Float=0f,val v:Float=0f,val rgb:Int=-1)
     val pixels=IntArray(width*height)
     private val depth=FloatArray(width*height)
     companion object {
@@ -34,6 +34,7 @@ class ShipDepthBuffer(val width:Int,val height:Int){
         if(x0>x1||y0>y1)return
         val r=(rgb ushr 16)and 255;val g=(rgb ushr 8)and 255;val bl=rgb and 255
         val opaque=rgb or (0xff shl 24)
+        val smooth=a.rgb>=0&&b.rgb>=0&&c.rgb>=0
         for(y in y0..y1){
             val dy=y+.5f-a.y
             for(x in x0..x1){
@@ -46,11 +47,16 @@ class ShipDepthBuffer(val width:Int,val height:Int){
                 val i=y*width+x
                 if(z<=depth[i])continue
                 depth[i]=z
-                if(civilianArt!=0){
-                    val tile=CivilianArmor.sample(wa*a.u+wb*b.u+wc*c.u,wa*a.v+wb*b.v+wc*c.v,civilianArt==2)
-                    val factor=.42f+.67f*(tile and 255)/255f
-                    fun lit(n:Int)=(n*factor).toInt().coerceIn(0,255)
-                    pixels[i]=(0xff shl 24) or (lit(r) shl 16) or (lit(g) shl 8) or lit(bl)
+                if(civilianArt!=0||smooth){
+                    val factor=if(civilianArt==0)1f else {
+                        val tile=CivilianArmor.sample(wa*a.u+wb*b.u+wc*c.u,wa*a.v+wb*b.v+wc*c.v,civilianArt)
+                        .42f+.67f*(tile and 255)/255f
+                    }
+                    fun ch(shift:Int,flat:Int):Int{
+                        val value=if(smooth)wa*((a.rgb ushr shift)and 255)+wb*((b.rgb ushr shift)and 255)+wc*((c.rgb ushr shift)and 255) else flat.toFloat()
+                        return (value*factor).roundToInt().coerceIn(0,255)
+                    }
+                    pixels[i]=(0xff shl 24) or (ch(16,r) shl 16) or (ch(8,g) shl 8) or ch(0,bl)
                 }else if(arkonArt){
                     val tile=ArkonArmor.sample(wa*a.u+wb*b.u+wc*c.u,wa*a.v+wb*b.v+wc*c.v)
                     val relief=(tile ushr 24)/255f

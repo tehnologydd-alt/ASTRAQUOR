@@ -25,8 +25,8 @@ object CivilianFleet{
     private val palettes=listOf(
         Palette(Surface.CV_HULL,Surface.CV_PLATE,Surface.CV_RED,Surface.CV_DARK,Surface.GLASS,Surface.LIGHT,Surface.ENGINE),
         Palette(Surface.CS_HULL,Surface.CS_PLATE,Surface.CS_TRIM,Surface.CS_DARK,Surface.GLASS,Surface.SIRAN_LIGHT,Surface.SIRAN_ENGINE),
-        Palette(Surface.TARGON_ARMOR,Surface.PLATE,Surface.TARGON_OCHRE,Surface.DARK,Surface.GLASS,Surface.TARGON_LIGHT,Surface.TARGON_ENGINE),
-        Palette(Surface.ELIOR_HULL,Surface.ELIOR_PLATE,Surface.ELIOR_TRIM,Surface.ELIOR_DARK,Surface.ELIOR_GLASS,Surface.ELIOR_LIGHT,Surface.ELIOR_ENGINE))
+        Palette(Surface.CT_HULL,Surface.CT_PLATE,Surface.CT_OCHRE,Surface.CT_DARK,Surface.GLASS,Surface.TARGON_LIGHT,Surface.TARGON_ENGINE),
+        Palette(Surface.CE_HULL,Surface.CE_PLATE,Surface.CE_TRIM,Surface.CE_DARK,Surface.ELIOR_GLASS,Surface.ELIOR_LIGHT,Surface.ELIOR_ENGINE))
     private data class Section(val z:Float,val w:Float,val h:Float,val y:Float=0f)
     /** Glazing is a material region of the bow shell, not a separate raised pod. */
     private data class Canopy(val start:Float,val end:Float,val frame:Float,val halfAngle:Float)

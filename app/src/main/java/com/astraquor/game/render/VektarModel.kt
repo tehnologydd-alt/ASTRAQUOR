@@ -77,11 +77,11 @@ object VektarModel {
             }
         }finally{pix.dispose()}
     }
-    fun createCivilianTexture(siran:Boolean):Texture{
+    fun createCivilianTexture(style:Int):Texture{
         val pix=Pixmap(CivilianArmor.SIZE,CivilianArmor.SIZE,Pixmap.Format.RGBA8888)
         try{
             pix.setBlending(Pixmap.Blending.None)
-            CivilianArmor.pixels(siran).forEachIndexed{i,c->pix.drawPixel(i%CivilianArmor.SIZE,i/CivilianArmor.SIZE,(c shl 8) or (c ushr 24))}
+            CivilianArmor.pixels(style).forEachIndexed{i,c->pix.drawPixel(i%CivilianArmor.SIZE,i/CivilianArmor.SIZE,(c shl 8) or (c ushr 24))}
             return Texture(pix,true).apply{
                 setWrap(Texture.TextureWrap.Repeat,Texture.TextureWrap.Repeat)
                 setFilter(Texture.TextureFilter.MipMapLinearLinear,Texture.TextureFilter.Linear)
@@ -93,7 +93,7 @@ object VektarModel {
         builder.begin()
         for((surface,faces) in ship.faces.groupBy{it.surface}){
             val c=color(surface.rgb)
-            val smooth=CivilianArmor.isSiran(surface)||surface in setOf(VektarFleet.Surface.ELIOR_HULL,VektarFleet.Surface.ELIOR_PLATE,
+            val smooth=CivilianArmor.smooth(surface)||surface in setOf(VektarFleet.Surface.ELIOR_HULL,VektarFleet.Surface.ELIOR_PLATE,
                 VektarFleet.Surface.ELIOR_DARK,VektarFleet.Surface.ELIOR_GLASS)
             data class Key(val x:Int,val y:Int,val z:Int)
             fun key(v:Vector3)=Key(kotlin.math.round(v.x*100000f).toInt(),kotlin.math.round(v.y*100000f).toInt(),kotlin.math.round(v.z*100000f).toInt())

@@ -39,14 +39,23 @@ class CivilianFleetTest{
     @Test fun civilianTexturesAreIsolatedAndDeterministic(){
         for(r in 0..3)for(ship in CivilianFleet.ships(r)){
             val surfaces=ship.faces.map{it.surface}
-            assertEquals(r<2,surfaces.any{CivilianArmor.applies(it)})
-            if(r<2)assertTrue(surfaces.filter{CivilianArmor.applies(it)}.all{CivilianArmor.isSiran(it)==(r==1)})
+            assertTrue(surfaces.any{CivilianArmor.applies(it)})
+            assertTrue(surfaces.filter{CivilianArmor.applies(it)}.all{CivilianArmor.style(it)==r+1})
         }
         val v=CivilianArmor.pixels(false);val s=CivilianArmor.pixels(true)
         assertEquals(CivilianArmor.SIZE*CivilianArmor.SIZE,v.size)
         assertFalse(v.contentEquals(s))
         assertTrue(v.all{(it and 255)>=140})
         assertTrue(s.all{(it and 255)>=140})
+        val tiles=(1..4).map{CivilianArmor.pixels(it)}
+        for(i in tiles.indices)for(j in i+1 until tiles.size)assertFalse(tiles[i].contentEquals(tiles[j]))
+        for(i in 1..4){
+            assertTrue(CivilianArmor.pixels(i).all{(it and 255)>=140})
+            val period=1.1f/.38f
+            val a=CivilianArmor.sample(.13f,.29f,i) and 255
+            val b=CivilianArmor.sample(.13f+period,.29f,i) and 255
+            assertTrue(kotlin.math.abs(a-b)<=1)
+        }
     }
     @Test fun originalCatalogueDimensionsPreserved(){
         val lengths=listOf(listOf(38,125,340,680),listOf(42,140,380,740),listOf(48,155,440,820),listOf(35,110,310,650))

@@ -63,6 +63,8 @@ class SpaceScene:ApplicationAdapter(){
     private var metalTexture:Texture?=null
     private var civilianVektarTexture:Texture?=null
     private var civilianSiranTexture:Texture?=null
+    private var civilianTargonTexture:Texture?=null
+    private var civilianEliorTexture:Texture?=null
     private var siranArtTexture:Texture?=null
     private var targonArtTexture:Texture?=null
     private var eliorArtTexture:Texture?=null
@@ -165,8 +167,10 @@ class SpaceScene:ApplicationAdapter(){
             val eliorArt=if(race==3)eliorArtTexture?:VektarModel.createEliorTexture().also{eliorArtTexture=it} else null
             val arkonArt=if(race==4)arkonArtTexture?:VektarModel.createArkonTexture().also{arkonArtTexture=it} else null
             val civilianArt=if(trial?.civilian==true)when(race){
-                0->civilianVektarTexture?:VektarModel.createCivilianTexture(false).also{civilianVektarTexture=it}
-                1->civilianSiranTexture?:VektarModel.createCivilianTexture(true).also{civilianSiranTexture=it}
+                0->civilianVektarTexture?:VektarModel.createCivilianTexture(1).also{civilianVektarTexture=it}
+                1->civilianSiranTexture?:VektarModel.createCivilianTexture(2).also{civilianSiranTexture=it}
+                2->civilianTargonTexture?:VektarModel.createCivilianTexture(3).also{civilianTargonTexture=it}
+                3->civilianEliorTexture?:VektarModel.createCivilianTexture(4).also{civilianEliorTexture=it}
                 else->null
             }else null
             val model=models.getOrPut(key){VektarModel.create(ships[index],metal,art,targonArt,eliorArt,arkonArt,civilianArt)}
@@ -491,6 +495,8 @@ class SpaceScene:ApplicationAdapter(){
         metalTexture?.dispose();metalTexture=null
         civilianVektarTexture?.dispose();civilianVektarTexture=null
         civilianSiranTexture?.dispose();civilianSiranTexture=null
+        civilianTargonTexture?.dispose();civilianTargonTexture=null
+        civilianEliorTexture?.dispose();civilianEliorTexture=null
         siranArtTexture?.dispose();siranArtTexture=null
         targonArtTexture?.dispose();targonArtTexture=null
         eliorArtTexture?.dispose();eliorArtTexture=null

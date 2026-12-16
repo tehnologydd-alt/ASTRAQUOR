@@ -206,8 +206,8 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
                     float dy=texture2D(u_armor,st+vec2(0.0,.0039)).a-texture2D(u_armor,st-vec2(0.0,.0039)).a;
                     n=normalize(n-.085*(normalize(u_normalMatrix*tu)*dx+normalize(u_normalMatrix*tv)*dy));
                     base=pow(clamp(u_base*(.42+.67*tile.r),vec3(.001),vec3(1.0)),vec3(2.2));
-                    rough=mix(.42,.27,tile.a);
-                    m=.78;
+                    rough=mix(.49,.30,tile.a);
+                    m=.72;
                 }else if(u_art>.5){
                     // Use the original flat geometric normal for the authored
                     // height tile, not the old generic panel pattern.
