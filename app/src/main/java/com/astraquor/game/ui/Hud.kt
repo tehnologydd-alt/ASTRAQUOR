@@ -188,7 +188,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val lp=compass.layoutParams as FrameLayout.LayoutParams
         // Place navigation scale at the lower window edge in cockpit,
         // retaining the top strip outside. Do not block the touch region.
-        val top=if(s.external&&!s.battle)0 else (viewFrame.height*.58f).toInt().coerceAtMost((viewFrame.height-lp.height).coerceAtLeast(0))
+        compass.visibility=if(s.external&&!s.battle)View.VISIBLE else View.GONE
+        val top=0
         if(lp.topMargin!=top){lp.topMargin=top;compass.layoutParams=lp}
     }
     private fun rebuildActions(){

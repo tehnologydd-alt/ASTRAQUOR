@@ -31,6 +31,10 @@ class SpaceScene:ApplicationAdapter(){
     private lateinit var bridgeEnvironment:Environment
     private var skyTravel=0f
     private val skyPoint=Vector3()
+    private val bridgeStars=Array(1300){Vector3()}.also{points->
+        val rng=kotlin.random.Random(109)
+        points.forEach{p->p.set(rng.nextFloat()*2f-1f,rng.nextFloat()*2f-1f,rng.nextFloat()*2f-1f).nor().scl(110f+rng.nextFloat()*25f)}
+    }
     private lateinit var modelBatch:ModelBatch
     private lateinit var surfaceBatch:ModelBatch
     private var glowPass:VektarGlow?=null
@@ -239,17 +243,16 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
         stars.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
         stars.begin(ShapeRenderer.ShapeType.Filled)
-        for(i in trialStars.indices){
-            val source=trialStars[i]
-            skyPoint.set(source.x*3f,source.y*3f,source.z*3f)
-            skyPoint.z=((skyPoint.z-skyTravel+210f)%140f)-70f
+        for(i in bridgeStars.indices){
+            skyPoint.set(bridgeStars[i])
+            skyPoint.z-=skyTravel*.10f
             skyPoint.rotate(Vector3.Y,-ArkonBridge.course(data.heading).toFloat())
-            if(skyPoint.cpy().sub(cam.position).dot(cam.direction)<5f)continue
+            if(skyPoint.dot(cam.direction)<8f)continue
             cam.project(skyPoint,0f,0f,w,h)
             if(skyPoint.z in 0f..1f&&skyPoint.x in 0f..w&&skyPoint.y in 0f..h){
                 val bright=i%9==0
                 stars.setColor(if(bright).72f else .44f,if(bright).86f else .56f,1f,1f)
-                stars.circle(skyPoint.x,skyPoint.y,if(bright)1.9f else .9f,6)
+                stars.circle(skyPoint.x,skyPoint.y,if(bright)1.65f else .75f,6)
             }
         }
         stars.end()
