@@ -32,6 +32,11 @@ class SpaceScene:ApplicationAdapter(){
     private val practiceTargets=mutableMapOf<Int,ModelInstance>()
     private var practiceModel:Model?=null
     @Volatile var turretAim:List<com.astraquor.game.model.TurretRig.Aim> = emptyList()
+    @Volatile var launchLids:List<Float> = emptyList()
+    @Volatile var missileFlights:List<com.astraquor.game.model.MissileBay.Projectile> = emptyList()
+    private var lidModel:Model?=null
+    private var missileModel:Model?=null
+    private val lidInstances=mutableListOf<ModelInstance>()
     private var turretHeadModel:Model?=null
     private var turretBarrelModel:Model?=null
     private val turretHeads=mutableListOf<ModelInstance>()
@@ -246,9 +251,10 @@ class SpaceScene:ApplicationAdapter(){
             current?.let{modelBatch.render(it,environment)}
             modelBatch.end()
         }
-        if(trial==null){renderPlayerTurrets(camera)}
+        if(trial==null){renderPlayerTurrets(camera);renderLaunchLids(camera)}
         if(trial==null&&telemetry.battle){
             modelBatch.begin(camera);renderEnemies(camera,w,h,false);modelBatch.end()
+            renderMissiles(camera,false)
             drawCombatPulses(camera,false)
         }
         if(showEffects){
@@ -270,6 +276,51 @@ class SpaceScene:ApplicationAdapter(){
                 }
                 modelBatch.end()
             }
+        }
+    }
+    private fun renderLaunchLids(cam:PerspectiveCamera){
+        val transform=current?.transform?:return
+        val metal=metalTexture?:return
+        val model=lidModel?:VektarModel.create(ArkonM7.launchLid,metal).also{lidModel=it}
+        val cells=ArkonM7.launchCells
+        if(lidInstances.size!=cells.size){lidInstances.clear();cells.forEach{lidInstances.add(ModelInstance(model))}}
+        val lids=launchLids
+        modelBatch.begin(cam)
+        cells.forEachIndexed{i,c->
+            val part=lidInstances[i]
+            part.transform.set(transform).translate(c.x,c.y+.105f,c.z-.215f)
+                .rotate(Vector3.X,-(lids.getOrNull(i)?:0f))
+            modelBatch.render(part,environment)
+        }
+        modelBatch.end()
+    }
+    private fun renderMissiles(cam:PerspectiveCamera,local:Boolean){
+        val flights=missileFlights
+        if(flights.isEmpty())return
+        val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
+        val model=missileModel?:VektarModel.create(ArkonM7.missile,metal).also{missileModel=it}
+        // Each renderable needs its own transform until ModelBatch.end().
+        val p=pose
+        modelBatch.begin(cam)
+        for(f in flights){
+            val v=Vector3(f.x-(p.x/110).toFloat(),f.y-(p.y/110).toFloat(),f.z-(p.z/110).toFloat())
+            val dir=Vector3(f.dx,f.dy,f.dz)
+            if(local){val q=p.rotation().conjugate();q.transform(v);q.transform(dir)}
+            val instance=ModelInstance(model)
+            instance.transform.idt().translate(v).rotate(com.badlogic.gdx.math.Quaternion().setFromCross(Vector3.Z,dir))
+            modelBatch.render(instance,environment)
+        }
+        modelBatch.end()
+        if(effects){
+            Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
+            stars.projectionMatrix=cam.combined;stars.begin(ShapeRenderer.ShapeType.Line)
+            for(f in flights){
+                val v=Vector3(f.x-(p.x/110).toFloat(),f.y-(p.y/110).toFloat(),f.z-(p.z/110).toFloat())
+                val dir=Vector3(f.dx,f.dy,f.dz)
+                if(local){val q=p.rotation().conjugate();q.transform(v);q.transform(dir)}
+                stars.setColor(1f,.65f,.20f,1f);stars.line(v.cpy().mulAdd(dir,-.24f),v.cpy().mulAdd(dir,-1.6f))
+            }
+            stars.end()
         }
     }
     private fun renderPlayerTurrets(cam:PerspectiveCamera){
@@ -411,7 +462,7 @@ class SpaceScene:ApplicationAdapter(){
         renderEnemies(cam,w,h,true)
         modelBatch.render(cockpit.instance,bridgeEnvironment)
         modelBatch.end()
-        if(data.battle)drawCombatPulses(cam,true)
+        if(data.battle){renderMissiles(cam,true);drawCombatPulses(cam,true)}
     }
     override fun render(){
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
@@ -444,6 +495,8 @@ class SpaceScene:ApplicationAdapter(){
         practiceModel?.dispose();practiceModel=null;practiceTargets.clear();targetMarks=emptyList()
         turretHeadModel?.dispose();turretHeadModel=null;turretBarrelModel?.dispose();turretBarrelModel=null
         turretHeads.clear();turretBarrels.clear()
+        lidModel?.dispose();lidModel=null;lidInstances.clear()
+        missileModel?.dispose();missileModel=null
         modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();stars.dispose()
     }
 }

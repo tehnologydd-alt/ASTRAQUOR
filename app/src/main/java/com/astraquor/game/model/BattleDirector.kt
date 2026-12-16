@@ -5,6 +5,7 @@ package com.astraquor.game.model
 class BattleDirector {
     data class Pulse(val targetId:Int,val incoming:Boolean,val missile:Boolean=false,val muzzles:List<TurretRig.Muzzle> = emptyList())
     val turrets=TurretRig()
+    val missiles=MissileBay()
     var automatic=true
     var lastAction="Ожидание"
         private set
@@ -17,7 +18,7 @@ class BattleDirector {
     val pulses get()=flashes.map{it.first}
     fun begin(){
         cooldown.fill(0f);age=0f;energyCarry=0f;evade=0f;guard=0f;flashes.clear()
-        automatic=true;lastAction="Построение";turrets.reset()
+        automatic=true;lastAction="Построение";turrets.reset();missiles.reset()
     }
     fun ready(i:Int)=i in cooldown.indices&&cooldown[i]<=0f
     fun action(s:GameState,i:Int):Boolean{
@@ -28,13 +29,17 @@ class BattleDirector {
         val distance=s.targeting.distance(target)
         when(i){
             0,1->{
-                if(i==1&&!s.installed[1])return false
+                if(i==1&&(!s.installed[1]||missiles.busy))return false
                 if(distance>(if(i==0)4600f else 6500f))return false
                 val muzzles=if(i==0)turrets.shot(target.id) else emptyList()
                 if(i==0&&muzzles.isEmpty())return false
-                flashes.add(Pulse(target.id,false,i==1,muzzles) to .26f)
-                val dmg=if(i==0) (if(s.installed[0])1200 else 650) else 2100
-                if(s.targeting.damage(target.id,dmg)){s.kills++;s.log("Бой: уничтожен "+target.name)}
+                if(i==1){
+                    if(!missiles.request(target.id))return false
+                }else{
+                    flashes.add(Pulse(target.id,false,false,muzzles) to .26f)
+                    val dmg=if(s.installed[0])1200 else 650
+                    if(s.targeting.damage(target.id,dmg)){s.kills++;s.log("Бой: уничтожен "+target.name)}
+                }
             }
             2->{if(!s.installed[3]||s.shield>=6200)return false;s.shield=(s.shield+650).coerceAtMost(6200);guard=2f}
             3->{if(!s.installed[9]||s.hp>=24800)return false;s.hp=(s.hp+700).coerceAtMost(24800)}
@@ -58,6 +63,12 @@ class BattleDirector {
         energyCarry+=dt*(if(s.installed[4])40f else 22f)
         val gain=energyCarry.toInt();energyCarry-=gain;s.energy=(s.energy+gain).coerceAtMost(1250)
         val incoming=s.targeting.advance(s.pose,dt)
+        for(id in missiles.advance(s,dt)){
+            val victim=s.targeting.targets.firstOrNull{it.id==id&&it.hp>0}?:continue
+            if(s.targeting.damage(id,2100)){s.kills++;s.log("Бой: уничтожен "+victim.name)}
+            lastAction="Попадание ракеты"
+        }
+        if(s.targeting.selected==null){s.battle=false;s.log("Бой: учебный бой завершён");return}
         val target=s.targeting.selected
         val local=target?.let{s.targeting.relative(it)}
         if(local!=null)s.pose.rotation().conjugate().transform(local)

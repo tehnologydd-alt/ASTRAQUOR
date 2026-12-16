@@ -36,6 +36,22 @@ object ArkonM7 {
         Station(7.50f,.25f,.07f,-.18f))
     val ship:Ship by lazy{build(true)}
     val flightHull:Ship by lazy{build(false)}
+    data class LaunchCell(val x:Float,val y:Float,val z:Float)
+    val launchCells=listOf(-2.72f,-3.30f).flatMap{z->
+        listOf(-.81f,-.27f,.27f,.81f).map{x->LaunchCell(x,if(z> -3f)1.035f else .975f,z)}
+    }
+    // The local origin is the rear hinge; positive Z extends across the opening.
+    val launchLid:Ship by lazy{
+        val m=Mesh();m.lid(0f,0f,0f)
+        Ship("M7 launch lid",0,m.faces.toList(),1f,emptyList())
+    }
+    val missile:Ship by lazy{
+        val m=Mesh()
+        m.block(0f,0f,0f,.08f,.08f,.49f,Surface.ARKON_WHITE)
+        m.loft(listOf(m.ring(0f,0f,.19f,.08f,.08f),m.ring(0f,0f,.35f,.008f,.008f)),Surface.ARKON_ORANGE)
+        m.box(0f,0f,-.21f,.12f,.12f,.06f,Surface.ARKON_BLUE)
+        Ship("M7 game missile",0,m.faces.toList(),.4f,emptyList())
+    }
     // Shared geometry at unit mount radius; reused for all rotating installations.
     val turretHead:Ship by lazy{turretPart(false)}
     val turretBarrels:Ship by lazy{turretPart(true)}
@@ -133,6 +149,12 @@ object ArkonM7 {
         fun block(x:Float,y:Float,z:Float,w:Float,h:Float,l:Float,s:Surface){
             loft(listOf(ring(x,y,z-l*.5f,w*.76f,h*.76f),ring(x,y,z-l*.35f,w,h),
                 ring(x,y,z+l*.35f,w,h),ring(x,y,z+l*.5f,w*.76f,h*.76f)),s)
+        }
+        fun lid(x:Float,y:Float,z:Float){
+            block(x,y+.025f,z+.215f,.218f,.035f,.43f,Surface.ARKON_HATCH)
+            box(x,y+.068f,z+.365f,.27f,.016f,.034f,Surface.ARKON_ORANGE)
+            for(side in listOf(-1,1))
+                box(x+side*.176f,y+.066f,z+.085f,.045f,.017f,.08f,Surface.ARKON_NOZZLE_RIM)
         }
         fun box(x:Float,y:Float,z:Float,w:Float,h:Float,l:Float,s:Surface){
             val a=w/2;val b=h/2;val c=l/2
@@ -409,15 +431,16 @@ object ArkonM7 {
         }
         m.box(0f,2.03f,-1.72f,.075f,.49f,.075f,Surface.ARKON_WHITE)
         m.box(0f,2.29f,-1.72f,.08f,.05f,.08f,Surface.ARKON_BLUE)
-        // Eight closed launch-cell covers on the aft deck between bridge and gun mounts.
-        // Visual model only; opening animation and missile launch routing are separate.
-        for(z in listOf(-2.72f,-3.30f))for(x in listOf(-.81f,-.27f,.27f,.81f)){
-            val y=if(z> -3f)1.035f else .975f
-            m.box(x,y,z,.50f,.10f,.49f,Surface.ARKON_SEAM)
-            m.block(x,y+.065f,z,.218f,.042f,.43f,Surface.ARKON_HATCH)
-            m.box(x,y+.112f,z+.15f,.27f,.016f,.034f,Surface.ARKON_ORANGE)
-            for(side in listOf(-1,1))
-                m.box(x+side*.176f,y+.111f,z-.13f,.045f,.017f,.08f,Surface.ARKON_NOZZLE_RIM)
+        // Raised recessed launch wells; static preview has the same covers closed.
+        for(c in launchCells){
+            val x=c.x;val y=c.y;val z=c.z
+            m.box(x,y,z,.50f,.08f,.49f,Surface.ARKON_SEAM)
+            m.box(x,y+.045f,z,.37f,.012f,.35f,Surface.ARKON_NOZZLE_LINER)
+            for(side in listOf(-1,1)){
+                m.box(x+side*.225f,y+.065f,z,.05f,.075f,.49f,Surface.ARKON_GRAPHITE)
+                m.box(x,y+.065f,z+side*.22f,.40f,.075f,.05f,Surface.ARKON_GRAPHITE)
+            }
+            if(staticHead)m.lid(x,y+.105f,z-.215f)
         }
         val positions=listOf(Triple(0f,.88f,3.28f),Triple(0f,1.04f,.99f),
             Triple(-1.13f,.64f,2.60f),Triple(1.13f,.64f,2.60f),
