@@ -41,10 +41,12 @@ class MainActivity:AndroidApplication(){
         }
     }
     private var activePage:String?=null
+    private var suppressSave=false
+    private val testMode get()=intent.getBooleanExtra("astraquor_test",false)
     private val pageHistory=mutableListOf<String>()
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
-        store=StateStore(this);state=store.load()
+        store=StateStore(this,if(testMode)"astraquor.test" else "astraquor.v1");state=store.load()
         val config=AndroidApplicationConfiguration().apply{useGL30=true;useImmersiveMode=true;disableAudio=true;numSamples=4}
         val gl=initializeForView(scene,config)
         val theme=Theme(this)
@@ -54,10 +56,19 @@ class MainActivity:AndroidApplication(){
         root.addView(overlay,FrameLayout.LayoutParams(-1,-1))
         hud=Hud(theme,state,::openPage,::changed){yaw->scene.lookYaw=yaw}
         overlay.addView(hud.build(),FrameLayout.LayoutParams(-1,-1))
-        screens=Screens(theme,state,::openPage,::backPage,::changed,::closePage){store.save(state,true)}
+        screens=Screens(theme,state,::openPage,::backPage,::changed,::closePage,
+            {store.saveCheckpoint(state)},{store.hasSave()},{store.hasCheckpoint()},::loadCheckpoint,::toggleTest,testMode)
         setContentView(root)
-        changed()
-        showPage("Главное меню")
+        syncScene();hud.refresh()
+        showPage("Титульный экран")
+    }
+    private fun loadCheckpoint(){
+        if(store.restoreCheckpoint()){suppressSave=true;recreate()}
+        else android.widget.Toast.makeText(this,"Не удалось загрузить сохранение",android.widget.Toast.LENGTH_SHORT).show()
+    }
+    private fun toggleTest(){
+        if(activePage!="Титульный экран"&&store.hasSave())store.save(state,true)
+        suppressSave=true;intent.putExtra("astraquor_test",!testMode);recreate()
     }
     private fun openPage(page:String){
         if(activePage!=null&&activePage!=page){
@@ -88,7 +99,8 @@ class MainActivity:AndroidApplication(){
     }
     private fun backPage(){
         if(pageHistory.isNotEmpty())showPage(pageHistory.removeAt(pageHistory.lastIndex))
-        else closePage()
+        else if(activePage!="Титульный экран")showPage("Титульный экран")
+        else super.onBackPressed()
     }
     private fun closePage(){
         scene.fleetTrial.stop()
@@ -115,7 +127,7 @@ class MainActivity:AndroidApplication(){
         scene.mode=if(state.external)1 else 0
     }
     private fun changed(){
-        syncScene();hud.refresh();store.save(state)
+        syncScene();hud.refresh();if(!suppressSave)store.save(state)
     }
     override fun onResume(){
         super.onResume()
@@ -123,5 +135,5 @@ class MainActivity:AndroidApplication(){
     }
     @Deprecated("Legacy Android back navigation")
     override fun onBackPressed(){if(activePage!=null)backPage() else openPage("Главное меню")}
-    override fun onPause(){flightHandler.removeCallbacks(flightTick);if(::store.isInitialized){state.motion.releaseSteering();store.save(state)};super.onPause()}
+    override fun onPause(){flightHandler.removeCallbacks(flightTick);if(::store.isInitialized){state.motion.releaseSteering();if(!suppressSave&&(store.hasSave()||activePage!="Титульный экран"))store.save(state)};super.onPause()}
 }

@@ -5,8 +5,11 @@ import android.widget.*
 import com.astraquor.game.model.*
 import com.astraquor.game.render.CivilianFleet
 
-class Screens(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,private val changed:()->Unit,private val resumeFlight:()->Unit,private val saveGame:()->Boolean){
+class Screens(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,private val changed:()->Unit,private val resumeFlight:()->Unit,private val saveGame:()->Boolean,private val hasSave:()->Boolean,private val hasCheckpoint:()->Boolean,private val loadCheckpoint:()->Unit,private val toggleTest:()->Unit,private val testMode:Boolean){
     private var shopTab=0
+    private var marketCategory="Вооружение"
+    private var marketSelection=""
+    private var marketFilter=0
     private var journalTab="Все"
     private var moduleTab=0
     private var selectedModule=0
@@ -84,9 +87,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         if(i==5){open("Двигатели");return}
         if(i==2){open("Бронепластины");return}
         if(i==3){open("Генераторы щитов");return}
-        shopTab=if(i<2)0 else 1
-        revealShopItem=i
-        open("Магазин")
+        marketCategory=when(i){0->"Вооружение";1->"Ракеты";2->"Броня";3->"Щиты";4->"Реакторы";5->"Двигатели";6->"Сканеры";else->"Оборудование"}
+        marketSelection="";marketFilter=0;open("Магазин")
     }
     private fun statBar(parent:LinearLayout,name:String,value:Int,maxValue:Int,color:Int){
         val label=t.row()
@@ -131,26 +133,46 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         parent.addView(r,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(4)})
     }
     private fun art(parent:LinearLayout,name:String){parent.addView(t.image(name),LinearLayout.LayoutParams(-1,t.dp(150)))}
+    private fun startNew(){
+        val start={
+            s.newGame();racePreview=s.faction;shipPreview=s.shipClass;selectedMount=0;selectedModule=0
+            changed();saveGame();open("Главное меню")
+        }
+        if(hasSave())android.app.AlertDialog.Builder(t.c).setTitle("Начать новую экспедицию?")
+            .setMessage("Текущий автосейв будет заменён. Отдельное ручное сохранение останется доступным.")
+            .setNegativeButton("Отмена",null).setPositiveButton("Начать"){_,_->start()}.show()
+        else start()
+    }
     fun build(page:String):View {
+        val menu=NeonMenu(t,s,open,close,changed,resumeFlight)
+        if(page=="Титульный экран")return menu.title(hasSave(),hasCheckpoint(),testMode,::startNew,loadCheckpoint,toggleTest)
+        if(page=="Главное меню")return menu.command(saveGame,testMode)
+        if(page=="Магазин"){
+            return MarketScreen(t,s,open,close,changed).build(marketCategory,marketSelection,marketFilter,
+                {category->marketCategory=category;marketSelection="";marketFilter=0;open(page)},
+                {key->marketSelection=key;open(page)},
+                {filter->marketFilter=filter;marketSelection="";open(page)})
+        }
         val root=t.column().apply { background=t.panel(0xfc061523.toInt(),t.cyan);setPadding(t.dp(8),t.dp(6),t.dp(8),t.dp(6));isClickable=true }
         val header=t.row()
-        header.addView(t.text(page.uppercase(),18f,t.cyan,true),LinearLayout.LayoutParams(0,-2,1f))
+        header.addView(t.text("ASTRAQUOR  /  "+page.uppercase(),14f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
         val creditsLabel=t.text("КР "+s.credits,13f,t.gold,true)
         header.addView(creditsLabel)
-        header.addView(t.button("Назад",close),LinearLayout.LayoutParams(t.dp(86),t.dp(40)))
+        header.addView(t.button("‹ Назад",close),LinearLayout.LayoutParams(t.dp(72),t.dp(34)))
         root.addView(header)
         val workspace=t.row().apply{gravity=android.view.Gravity.TOP}
         val rail=t.column().apply{background=t.panel();setPadding(t.dp(3),t.dp(3),t.dp(3),t.dp(3))}
         val navScroll=ScrollView(t.c).apply{addView(rail)}
-        (listOf("Главное меню")+Catalog.pages).forEach{n->
-            val button=t.iconButton(if(n=="Главное меню")"Меню" else n,t.navGlyph(n)){if(n!=page)open(n)}
-            if(n==page){button.setTextColor(t.cyan);button.background=t.buttonSurface(t.cyan,true)}
-            rail.addView(button,LinearLayout.LayoutParams(-1,t.dp(38)).apply{bottomMargin=t.dp(3)})
+        val sections=listOf("Главное меню" to "Командный центр","Ангар" to "Корабль","Модули" to "Модули","Вооружение" to "Вооружение","Бортовой ИИ" to "Производство","Грузовой трюм" to "Трюм","Склад" to "Склад","Магазин" to "Магазин","Фракции" to "Фракции","Карта" to "Карта","Сканер" to "Сканер","Инвентарь" to "Инвентарь","Экипаж" to "Экипаж","Задания" to "Задания","Журнал" to "Журнал","Настройки" to "Настройки")
+        sections.forEach{(n,label)->
+            val button=t.iconButton(label,t.navGlyph(n)){if(n!=page)open(n)}
+            if(n==page){button.setTextColor(t.orange);button.background=t.buttonSurface(t.orange,true)}
+            rail.addView(button,LinearLayout.LayoutParams(-1,t.dp(32)).apply{bottomMargin=t.dp(2)})
         }
-        workspace.addView(navScroll,LinearLayout.LayoutParams(t.dp(if(t.c.resources.configuration.screenHeightDp<400)104 else 112),-1))
+        workspace.addView(navScroll,LinearLayout.LayoutParams(t.dp(if(t.c.resources.configuration.screenWidthDp<760)104 else 128),-1))
         trackScroll("navigation",navScroll)
         val body=t.column().apply{setPadding(t.dp(8),t.dp(2),t.dp(2),t.dp(6))}
-        if(page=="Модули"||page=="Улучшения"||page=="Магазин"||page=="Карта"){
+        if(page=="Модули"||page=="Улучшения"||page=="Карта"){
             workspace.addView(body,LinearLayout.LayoutParams(0,-1,1f))
         }else{
             val scroll=ScrollView(t.c).apply{isFillViewport=true;addView(body)}
@@ -159,42 +181,18 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         }
         root.addView(workspace,LinearLayout.LayoutParams(-1,0,1f))
         when(page){
-            "Главное меню"->{
-                section(body,"ASTRAQUOR  /  КОМАНДНЫЙ ЦЕНТР",s.sector+"  •  "+if(s.hp<=0)"Требуется восстановление" else "Системы корабля онлайн")
-                val gameActions=t.row()
-                t.addButton(gameActions,"Продолжить игру",resumeFlight)
-                t.addButton(gameActions,"Сохранить игру"){
-                    notice(if(saveGame())"Игра сохранена" else "Не удалось сохранить игру")
+            "Полигон"->{
+                section(body,"ИСПЫТАТЕЛЬНЫЙ ПОЛИГОН",if(testMode)"Изолированное тестовое сохранение" else "Для испытаний откройте отдельный тестовый режим")
+                if(!testMode){t.addButton(body,"Запустить тестовый режим",toggleTest)}
+                else{
+                    t.addButton(body,if(s.battle)"Продолжить тест боя" else "Начать тест боя"){if(!s.battle){s.repairForTest();s.beginBattle();changed()};resumeFlight()}
+                    t.addButton(body,"Восстановить корабль"){if(s.repairForTest()){changed();notice("Восстановлено")}else notice("Сначала завершите бой")}
+                    t.addButton(body,"Тест флота Вектаров"){open("Тест флота")}
+                    t.addButton(body,"Тест флота Сиранов"){open("Тест флота Сиранов")}
+                    t.addButton(body,"Тест флота Таргонов"){open("Тест флота Таргонов")}
+                    t.addButton(body,"Тест флота Элиоров"){open("Тест флота Элиоров")}
+                    t.addButton(body,"Вернуться в основную игру",toggleTest)
                 }
-                t.addButton(gameActions,"Начать заново"){
-                    android.app.AlertDialog.Builder(t.c).setTitle("Начать новую игру?")
-                        .setMessage("Текущий прогресс, кредиты, покупки, оборудование и задания будут сброшены. Настройки звука и графики сохранятся.")
-                        .setNegativeButton("Отмена",null)
-                        .setPositiveButton("Начать заново"){_,_->
-                            s.newGame();racePreview=s.faction;shipPreview=s.shipClass;selectedMount=0;selectedModule=0
-                            changed()
-                            notice(if(saveGame())"Новая игра начата" else "Новая игра начата, сохранение не удалось")
-                            resumeFlight()
-                        }.show()
-                }
-                body.addView(gameActions)
-                val trialActions=t.row()
-                t.addButton(trialActions,"Восстановить корабль"){
-                    if(s.repairForTest()){notice("Корабль восстановлен бесплатно");update(page)}
-                    else notice("Сначала завершите бой")
-                }
-                t.addButton(trialActions,if(s.battle)"Продолжить бой" else "Начать тест боя"){
-                    if(!s.battle){s.repairForTest();s.beginBattle();changed()}
-                    resumeFlight()
-                }
-                body.addView(trialActions)
-                body.addView(t.text("Полигон: бесплатное восстановление без сброса прогресса. Сохранение не включает активное сражение.",11f,t.muted))
-                val overview=t.row()
-                tile(overview,"Кредиты",s.credits.toString(),t.gold)
-                tile(overview,"Трюм",CargoHold.massText(s.cargoHold.massKg))
-                tile(overview,"Задачи",s.claimed.count{it}.toString()+"/3")
-                body.addView(overview)
-                Catalog.pages.chunked(3).forEach { items->val r=t.row();items.forEach { p->t.addButton(r,p){open(p)} };body.addView(r) }
             }
             "Ангар"->{
                 section(body,"ЛИЧНЫЙ КОРАБЛЬ","АРКОН-М7 · универсальный флагман")
@@ -209,7 +207,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 systems.addView(t.text("Носитель / линкор · постоянный корабль",12f,t.white))
                 statBar(systems,"Корпус",s.hp,24800,0xff4de7aa.toInt())
                 statBar(systems,"Броня",s.armor,s.maxArmor,0xff96bfd6.toInt())
-                statBar(systems,"Щит",s.shield,s.maxShield,t.cyan)
+                statBar(systems,"Щит",s.shield,s.maxShield,t.shield)
                 statBar(systems,"Энергия",s.energy,s.maxEnergy,t.gold)
                 systems.addView(t.text("Слоты: "+s.installed.count{it}+" / "+Catalog.modules.size,12f,t.muted))
                 t.addButton(systems,"Восстановить корабль"){
@@ -526,7 +524,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val installed=detailPanel()
                 installed.addView(t.text("УСТАНОВЛЕН: "+current.label,16f,t.cyan,true))
                 installed.addView(ShieldGeneratorPreview(t,current),LinearLayout.LayoutParams(-1,t.dp(108)))
-                statBar(installed,"Щит",s.shield,s.maxShield,t.cyan)
+                statBar(installed,"Щит",s.shield,s.maxShield,t.shield)
                 installed.addView(t.text("Регенерация "+s.shieldRecoveryRate+" ед./с · задержка "+current.delay.toInt()+" с · "+current.pointsPerEnergy+" щита / 1 энергии",13f,t.white))
                 installed.addView(t.text("Модернизация системы: "+s.upgrades[3].coerceIn(0,10)+"/10",12f,t.gold))
                 installed.addView(t.goldButton("Улучшить регенерацию +10% базовой · 500 кр."){if(s.upgradeShield())update(page)}.apply{isEnabled=!s.battle&&current!=ShieldGenerator.BASIC&&s.upgrades[3]<10&&s.credits>=500})
@@ -729,74 +727,6 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     if(group.size==1)r.addView(View(t.c),LinearLayout.LayoutParams(0,1,1f))
                     body.addView(r)
                 }
-            }
-            "Магазин"->{
-                body.addView(t.text("ТОРГОВАЯ СТАНЦИЯ",15f,t.cyan,true))
-                val balance=t.text("",12f,t.gold,true)
-                body.addView(balance)
-                t.addButton(body,"Турели S / M / L"){open("Вооружение")}
-                t.addButton(body,"Ракеты и боекомплект"){open("Ракеты")}
-                t.addButton(body,"Генераторы щитов"){open("Генераторы щитов")}
-                t.addButton(body,"Бронепластины"){open("Бронепластины")}
-                t.addButton(body,"Двигатели"){open("Двигатели")}
-                t.addButton(body,"Реакторы"){open("Реакторы")}
-                t.addButton(body,"Сканеры"){open("Сканеры")}
-                tabs(body,listOf("Оружие","Оборудование","Ресурсы","Корабли"),shopTab){if(it!=shopTab){shopTab=it;revealShopItem=null;open(page)}}
-                val goods=t.column()
-                val goodsScroll=ScrollView(t.c).apply{isFillViewport=false;addView(goods,FrameLayout.LayoutParams(-1,-2))}
-                body.addView(goodsScroll,LinearLayout.LayoutParams(-1,0,1f))
-                val refreshers=mutableListOf<()->Unit>()
-                fun refreshTrade(){
-                    balance.text="Доступно: "+s.credits+" кр.  •  Тестовые цены"
-                    creditsLabel.text="КР "+s.credits
-                    refreshers.forEach{it()}
-                }
-                fun tradeChanged(){changed();refreshTrade()}
-                var targetCard:View?=null
-                when(shopTab){
-                    0,1->{
-                        val items=Catalog.modules.indices.filter{it!=2&&it!=3&&it!=4&&it!=5&&it!=6&&it!=7&&it!=8&&(it<2)==(shopTab==0)}
-                        items.chunked(2).forEach{group->
-                            val row=t.row().apply{gravity=android.view.Gravity.TOP}
-                            group.forEach{i->
-                                val card=detailPanel()
-                                if(i==revealShopItem){card.background=t.panel(0xff123448.toInt(),t.gold);targetCard=card}
-                                if(i<2)card.addView(t.image("card"+i),LinearLayout.LayoutParams(-1,t.dp(74)))
-                                card.addView(t.text(Catalog.modules[i],14f,t.cyan,true))
-                                val stock=t.text("",12f,t.muted)
-                                card.addView(stock)
-                                card.addView(t.text(Catalog.price(i).toString()+" кр.",17f,t.gold,true))
-                                val actions=t.row()
-                                val buy=t.goldButton("Купить"){if(s.buy(i))tradeChanged()}
-                                val module=t.button("К модулю"){openModule(i)}
-                                listOf(buy,module).forEach{button->actions.addView(button,LinearLayout.LayoutParams(0,t.dp(44),1f).apply{setMargins(t.dp(2),0,t.dp(2),0)})}
-                                card.addView(actions)
-                                refreshers.add{stock.text="В инвентаре: "+s.stock[i];buy.isEnabled=s.credits>=Catalog.price(i)}
-                                row.addView(card,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(t.dp(3),t.dp(3),t.dp(3),t.dp(3))})
-                            }
-                            if(group.size==1)row.addView(View(t.c),LinearLayout.LayoutParams(0,1,1f))
-                            goods.addView(row)
-                        }
-                    }
-                    2->CargoItem.values().filter{it.tradeable}.forEach{item->
-                        val card=detailPanel();val batch=item.tradeBatch;val cost=batch*item.price
-                        card.addView(t.text(item.label,14f,t.cyan,true))
-                        card.addView(t.text(item.description+" · "+CargoHold.massText(item.kg.toLong())+" / "+CargoHold.volumeText(item.litres.toLong())+" за "+item.unit,11f,t.muted))
-                        val stock=t.text("",13f,t.muted);card.addView(stock)
-                        val row=t.row()
-                        val buy=t.goldButton("Купить "+batch+" · "+cost+" кр."){if(s.buyCargo(item))tradeChanged()}
-                        val sell=t.button("Продать "+batch+" · "+cost+" кр."){if(s.sellCargo(item))tradeChanged()}
-                        listOf(buy,sell).forEach{button->row.addView(button,LinearLayout.LayoutParams(0,t.dp(44),1f).apply{setMargins(t.dp(2),0,t.dp(2),0)})}
-                        card.addView(row)
-                        refreshers.add{stock.text="Трюм: "+s.cargo[item.ordinal]+" "+item.unit+" · можно принять "+s.cargoHold.freeUnits(item)+" "+item.unit;buy.isEnabled=s.canBuyCargo(item);sell.isEnabled=!s.battle&&s.cargo[item.ordinal]>=batch&&s.credits.toLong()+cost<=Int.MAX_VALUE}
-                        goods.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(5)})
-                    }
-                    3->Catalog.factions.forEachIndexed{i,f->line(goods,f.name,f.classes.joinToString(" · "),listOf("Каталог" to {previewFleet(i)}))}
-                }
-                refreshTrade()
-                trackScroll("shop:"+shopTab,goodsScroll)
-                targetCard?.let{reveal(goodsScroll,it)}
-                revealShopItem=null
             }
             "Инвентарь"->{
                 section(body,"Грузовой отсек",CargoHold.volumeText(s.cargoHold.volumeLitres)+" · "+CargoHold.massText(s.cargoHold.massKg))

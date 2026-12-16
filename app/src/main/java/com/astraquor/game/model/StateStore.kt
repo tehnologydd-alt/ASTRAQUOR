@@ -2,8 +2,21 @@ package com.astraquor.game.model
 
 import android.content.Context
 
-class StateStore(context: Context) {
-    private val p = context.getSharedPreferences("astraquor.v1", Context.MODE_PRIVATE)
+class StateStore(private val context: Context,private val namespace:String="astraquor.v1") {
+    private val p = context.getSharedPreferences(namespace, Context.MODE_PRIVATE)
+    private val checkpoint get()=context.getSharedPreferences(namespace+".checkpoint",Context.MODE_PRIVATE)
+    fun hasSave()=p.contains("credits")
+    fun hasCheckpoint()=checkpoint.contains("credits")
+    private fun copy(from:android.content.SharedPreferences,to:android.content.SharedPreferences):Boolean{
+        val e=to.edit().clear()
+        from.all.forEach{(key,value)->when(value){
+            is Int->e.putInt(key,value);is Long->e.putLong(key,value);is Float->e.putFloat(key,value)
+            is Boolean->e.putBoolean(key,value);is String->e.putString(key,value)
+        }}
+        return e.commit()
+    }
+    fun saveCheckpoint(s:GameState)=save(s,true)&&copy(p,checkpoint)
+    fun restoreCheckpoint()=hasCheckpoint()&&copy(checkpoint,p)
     fun load() = GameState().apply {
         credits=p.getInt("credits",credits); faction=p.getInt("faction",0).coerceIn(0,3)
         shipClass=p.getInt("shipClass",3).coerceIn(0,5); sector=p.getString("sector",sector) ?: sector

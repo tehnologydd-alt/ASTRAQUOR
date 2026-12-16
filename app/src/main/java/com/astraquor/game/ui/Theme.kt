@@ -11,25 +11,32 @@ import android.view.Gravity
 import android.widget.*
 
 class Theme(val c: Context) {
-    val cyan=0xff54dfff.toInt()
-    val muted=0xffa1c4d5.toInt()
-    val gold=0xffffc873.toInt()
-    val white=0xffe7f6ff.toInt()
+    // ASTRAQUOR approved permanent UI palette. System/faction colours remain semantic.
+    val orange=0xffff8a18.toInt()
+    val cyan=orange // Legacy UI accent identifier, not a faction/shield colour.
+    val shield=0xff54dfff.toInt()
+    val muted=0xffb7b5b2.toInt()
+    val gold=0xffffbd68.toInt()
+    val white=0xfff2efeb.toInt()
+    private fun neutral(fill:Int):Int{
+        val r=Color.red(fill);val g=Color.green(fill);val b=Color.blue(fill)
+        return if(b>r+8&&b>g&&b<110)Color.argb(Color.alpha(fill),g.coerceAtMost(38),((r+g)/2).coerceAtMost(35),((r+g)/2+2).coerceAtMost(38)) else fill
+    }
     fun dp(x:Int)=(x*c.resources.displayMetrics.density+0.5f).toInt()
-    fun panel(fill:Int=0xee061a2c.toInt(), edge:Int=0xff328ca9.toInt()):android.graphics.drawable.Drawable=NeonPlate(fill,edge,dp(7).toFloat(),false)
-    fun activePanel(fill:Int=0xff174052.toInt(),edge:Int=cyan):android.graphics.drawable.Drawable=NeonPlate(fill,edge,dp(7).toFloat(),true)
+    fun panel(fill:Int=0xf0121317.toInt(), edge:Int=0xffa85a20.toInt()):android.graphics.drawable.Drawable=NeonPlate(neutral(fill),edge,dp(7).toFloat(),false)
+    fun activePanel(fill:Int=0xff3d2314.toInt(),edge:Int=orange):android.graphics.drawable.Drawable=NeonPlate(neutral(fill),edge,dp(7).toFloat(),true)
     fun colorButton(value:String,color:Int,action:()->Unit)=button(value,action).apply{
         background=buttonSurface(color)
     }
     fun buttonSurface(color:Int=cyan,selected:Boolean=false)=StateListDrawable().apply{
-        addState(intArrayOf(-android.R.attr.state_enabled),panel(0xff17232e.toInt(),0xff405764.toInt()))
-        addState(intArrayOf(android.R.attr.state_pressed),activePanel(0xff29435a.toInt(),color))
-        addState(intArrayOf(),activePanel(if(selected)0xff174052.toInt() else 0xf008192a.toInt(),color))
+        addState(intArrayOf(-android.R.attr.state_enabled),panel(0xff18181c.toInt(),0xff55504c.toInt()))
+        addState(intArrayOf(android.R.attr.state_pressed),activePanel(0xff5b2b10.toInt(),color))
+        addState(intArrayOf(),if(selected)activePanel(0xff49250d.toInt(),color) else panel(0xfa141519.toInt(),color))
     }
     fun navGlyph(name:String)=when(name){
-        "Главное меню"->"menu";"Ангар"->"hangar";"Модули","Улучшения","Настройки"->"gear"
-        "Экипаж","Фракции"->"fleet";"Магазин"->"cart";"Инвентарь","Склад"->"box"
-        "Задания","Журнал"->"tasks";"Карта"->"pin";else->""
+        "Главное меню","Титульный экран"->"menu";"Ангар","Корабль"->"hangar";"Модули","Улучшения","Настройки"->"gear"
+        "Экипаж","Фракции","Дроны"->"fleet";"Магазин"->"cart";"Инвентарь","Склад","Грузовой трюм"->"box"
+        "Задания","Журнал","Бортовой ИИ","Производство"->"tasks";"Карта"->"pin";"Сканер"->"radar";"Вооружение","Бой","Полигон"->"battle";"Полёт"->"up";else->""
     }
     fun iconButton(value:String,glyph:String,action:()->Unit)=button(value,action).apply{
         if(glyph.isNotEmpty()){
@@ -38,7 +45,7 @@ class Theme(val c: Context) {
         }
     }
     fun goldButton(value:String,action:()->Unit)=button(value,action).apply{
-        background=buttonSurface(gold)
+        background=buttonSurface(orange,true)
         setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled),intArrayOf()),intArrayOf(0xffa59b8a.toInt(),0xffffedcc.toInt())))
     }
     fun text(value:String,size:Float=13f,color:Int=white,bold:Boolean=false)=TextView(c).apply {
@@ -55,7 +62,7 @@ class Theme(val c: Context) {
     fun column()=LinearLayout(c).apply { orientation=LinearLayout.VERTICAL }
     fun row()=LinearLayout(c).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
     fun addButton(parent:LinearLayout,label:String,action:()->Unit) {
-        parent.addView(button(label,action),LinearLayout.LayoutParams(if(parent.orientation==LinearLayout.HORIZONTAL) 0 else -1,dp(42),if(parent.orientation==LinearLayout.HORIZONTAL) 1f else 0f).apply { setMargins(dp(2),dp(2),dp(2),dp(2)) })
+        parent.addView(button(label,action),LinearLayout.LayoutParams(if(parent.orientation==LinearLayout.HORIZONTAL) 0 else -1,dp(36),if(parent.orientation==LinearLayout.HORIZONTAL) 1f else 0f).apply { setMargins(dp(2),dp(2),dp(2),dp(2)) })
     }
     fun image(name:String)=ImageView(c).apply {
         scaleType=ImageView.ScaleType.FIT_CENTER

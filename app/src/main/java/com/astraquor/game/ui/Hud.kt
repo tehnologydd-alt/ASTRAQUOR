@@ -68,7 +68,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private val green=0xff48e4a0.toInt()
     private val orange=0xffff9c36.toInt()
     private val violet=0xffb58cff.toInt()
-    private fun glassPanel()=NeonPlate(0xe8071828.toInt(),t.cyan,t.dp(7).toFloat(),false)
+    private fun glassPanel()=NeonPlate(0xe8141519.toInt(),t.orange,t.dp(7).toFloat(),false)
     private fun hudButton(label:String,glyph:String,color:Int=t.cyan,action:()->Unit)=t.button(label,action).apply{
         textSize=if(shortScreen)11f else 12f
         setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD)
@@ -141,7 +141,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         top.addView(menu,LinearLayout.LayoutParams(t.dp(40),t.dp(compactHeight)))
         meter(top,"Корпус",green,24800,"pulse")
         meter(top,"Броня",t.gold,s.maxArmor,"armor")
-        meter(top,"Щит",t.cyan,s.maxShield,"shield")
+        meter(top,"Щит",t.shield,s.maxShield,"shield")
         meter(top,"Энергия",violet,s.maxEnergy,"bolt")
         camera=hudButton("Вид","eye"){s.external=!s.external;changed()}
         top.addView(camera,LinearLayout.LayoutParams(t.dp(if(shortScreen)90 else 102),t.dp(compactHeight)))
