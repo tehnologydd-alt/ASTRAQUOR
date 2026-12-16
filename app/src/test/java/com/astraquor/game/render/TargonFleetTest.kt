@@ -19,6 +19,21 @@ class TargonFleetTest {
             assertTrue(ship.faces.all{it.normal().len2()>.9f})
         }
     }
+    @Test fun enginesAreIntegratedIntoArmoredStern(){
+        val lengths=listOf(3.4f,4.4f,5.9f,7.0f,8.8f,10.8f)
+        TargonFleet.ships.forEachIndexed{i,ship->
+            val rear=-lengths[i]*.50f
+            val vertices=ship.faces.flatMap{listOf(it.a,it.b,it.c)}
+            assertTrue("No projecting nacelles: "+ship.name,vertices.minOf{it.z}>=rear-.001f)
+            assertTrue(ship.nozzles.all{kotlin.math.abs(it.z-rear)<.02f})
+            val cores=ship.faces.filter{it.surface==VektarFleet.Surface.TARGON_ENGINE}
+            ship.nozzles.forEach{n->
+                assertTrue(cores.any{f->listOf(f.a,f.b,f.c).any{v->
+                    kotlin.math.abs(v.x-n.x)<n.radius&&kotlin.math.abs(v.y-n.y)<n.radius&&v.z>n.z
+                }})
+            }
+        }
+    }
     @Test fun trialRetainsTargonSelection(){
         val t=FleetTrial();t.start(2);t.next();t.restart()
         assertEquals(2,t.snapshot()!!.faction)
