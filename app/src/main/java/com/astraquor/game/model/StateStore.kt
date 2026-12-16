@@ -23,6 +23,10 @@ class StateStore(context: Context) {
             turretSlots[i]=TurretType.fromId(id)?.takeIf{WeaponLayout.compatible(i,it)}
         }
         turretStock.indices.forEach{i->turretStock[i]=p.getInt("turret_stock_"+i,0).coerceAtLeast(0)}
+        missileCells.indices.forEach{i->missileCells[i]=MissileType.fromId(p.getInt("missile_cell_"+i,MissileType.STANDARD.ordinal))}
+        missileStock.indices.forEach{i->missileStock[i]=p.getInt("missile_stock_"+i,missileStock[i]).coerceIn(0,9999)}
+        selectedMissile=MissileType.fromId(p.getInt("missile_selected",MissileType.STANDARD.ordinal))?:MissileType.STANDARD
+        missileSalvo=p.getBoolean("missile_salvo",false);autoMissiles=p.getBoolean("missile_auto",false)
         combat.turrets.configure(turretSlots)
         claimed.indices.forEach { claimed[it]=p.getBoolean("claimed"+it,false) }
         p.getString("journal",null)?.let { journal.clear(); journal.addAll(it.split("\n").take(100)) }
@@ -38,6 +42,9 @@ class StateStore(context: Context) {
         s.stock.indices.forEach { e.putInt("stock"+it,s.stock[it]).putBoolean("installed"+it,s.installed[it]).putInt("upgrade"+it,s.upgrades[it]) }
         s.turretSlots.forEachIndexed{i,type->e.putInt("turret_slot_"+i,type?.ordinal?:-1)}
         s.turretStock.indices.forEach{i->e.putInt("turret_stock_"+i,s.turretStock[i])}
+        s.missileCells.forEachIndexed{i,type->e.putInt("missile_cell_"+i,type?.ordinal?:-1)}
+        s.missileStock.indices.forEach{i->e.putInt("missile_stock_"+i,s.missileStock[i])}
+        e.putInt("missile_selected",s.selectedMissile.ordinal).putBoolean("missile_salvo",s.missileSalvo).putBoolean("missile_auto",s.autoMissiles)
         s.claimed.indices.forEach { e.putBoolean("claimed"+it,s.claimed[it]) }
         return if(immediate)e.commit() else {e.apply();true}
     }

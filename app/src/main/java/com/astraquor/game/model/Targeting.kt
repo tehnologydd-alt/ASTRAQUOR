@@ -6,7 +6,7 @@ import kotlin.math.*
 
 /** Encounter positions in world units (110 metres per unit). */
 data class CombatTarget(val id:Int,val name:String,val x:Float,val y:Float,val z:Float,
-    val hp:Int=16500,val maxHp:Int=16500,val yaw:Float=0f,val faction:Int=0,val shipClass:Int=0){
+    val hp:Int=16500,val maxHp:Int=16500,val yaw:Float=0f,val faction:Int=0,val shipClass:Int=0,val shield:Int=0){
     val distanceSquared get()=x*x+y*y+z*z
 }
 data class TargetMark(val id:Int,val x:Float,val y:Float,val radiusX:Float,val radiusY:Float,
@@ -69,9 +69,12 @@ class Targeting {
     }
     /** A complete combo stays on its original target; never leaks damage
      * onto the next automatically selected enemy. */
-    fun damage(id:Int,amount:Int):Boolean{
+    fun damage(id:Int,amount:Int,shieldBonus:Int=0):Boolean{
         val old=items.firstOrNull{it.id==id&&it.hp>0}?:return false
-        val next=old.copy(hp=(old.hp-amount.coerceIn(0,old.hp)).coerceAtLeast(0))
+        val extra=shieldBonus.coerceAtLeast(0)
+        val remainingShield=(old.shield-extra).coerceAtLeast(0)
+        val absorbed=min(remainingShield,amount.coerceAtLeast(0))
+        val next=old.copy(shield=remainingShield-absorbed,hp=(old.hp-(amount-absorbed).coerceIn(0,old.hp)).coerceAtLeast(0))
         items=items.map{if(it.id==id)next else it}
         if(next.hp==0&&manualId==id)manualId=null
         return next.hp==0

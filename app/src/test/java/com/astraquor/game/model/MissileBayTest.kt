@@ -6,15 +6,15 @@ class MissileBayTest{
     @Test fun eightCellsAndOpeningSequence(){
         assertEquals(8,ArkonM7.launchCells.size)
         val s=GameState();s.beginBattle();s.combat.automatic=false
-        val bay=MissileBay()
-        assertTrue(bay.request(1));assertFalse(bay.request(2))
+        val bay=MissileBay();s.installed[1]=true
+        assertEquals(1,bay.request(s,1));assertEquals(0,bay.request(s,2))
         repeat(2){bay.advance(s,.1f)}
         assertTrue(bay.lids[0] in 1f..94f);assertTrue(bay.projectiles.isEmpty())
         repeat(3){bay.advance(s,.1f)}
         assertEquals(95f,bay.lids[0],.01f);assertEquals(1,bay.projectiles.size)
         repeat(10){bay.advance(s,.1f)}
         assertFalse(bay.busy);assertTrue(bay.lids.all{it==0f})
-        assertTrue(bay.request(2));bay.advance(s,.1f)
+        assertEquals(1,bay.request(s,2));bay.advance(s,.1f)
         assertTrue(bay.lids[1]>0f);assertEquals(0f,bay.lids[0],.001f)
     }
     @Test fun damageDelayedAndLockedToOriginalTarget(){
@@ -24,6 +24,25 @@ class MissileBayTest{
         repeat(70){s.combat.advance(s,.1f)}
         assertEquals(14400,s.targeting.targets.first{it.id==1}.hp)
         assertEquals(16500,s.targeting.targets.first{it.id==2}.hp)
+    }
+    @Test fun purchaseLoadingSalvoAndNoFreeReload(){
+        val s=GameState();val credits=s.credits
+        assertTrue(s.buyMissile(MissileType.EMP,4))
+        assertEquals(credits-MissileType.EMP.price*4,s.credits)
+        for(i in 0..3)assertTrue(s.loadMissile(i,MissileType.EMP))
+        assertEquals(0,s.missileStock[MissileType.EMP.ordinal])
+        s.installed[1]=true;s.selectedMissile=MissileType.EMP;s.missileSalvo=true
+        s.beginBattle();s.combat.automatic=false
+        assertTrue(s.combat.action(s,1))
+        assertEquals(4,s.missileCells.count{it==null})
+        assertFalse(s.loadMissile(0,MissileType.STANDARD))
+        repeat(5){s.combat.advance(s,.1f)}
+        assertEquals(4,s.combat.missiles.projectiles.size)
+        assertTrue(s.combat.missiles.projectiles.all{it.type==MissileType.EMP})
+        s.retreat();assertTrue(s.repairForTest())
+        assertEquals(4,s.missileCells.count{it==null})
+        s.selectedMissile=MissileType.STANDARD
+        assertEquals(4,s.refillMissiles())
     }
     @Test fun closedPreviewAndMovingHull(){
         assertTrue(ArkonM7.launchLid.faces.isNotEmpty())

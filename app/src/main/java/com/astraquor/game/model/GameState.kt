@@ -30,6 +30,34 @@ class GameState {
     val combat=BattleDirector()
     val turretSlots=WeaponLayout.defaults.map<TurretType,TurretType?>{it}.toMutableList()
     val turretStock=IntArray(TurretType.values().size)
+    val missileCells=MutableList<MissileType?>(8){MissileType.STANDARD}
+    val missileStock=IntArray(MissileType.values().size){if(it==MissileType.STANDARD.ordinal)16 else 0}
+    var selectedMissile=MissileType.STANDARD
+    var missileSalvo=false
+    var autoMissiles=false
+    fun buyMissile(type:MissileType,count:Int=1):Boolean{
+        if(count !in 1..8||credits<type.price*count||missileStock[type.ordinal]>9999-count)return false
+        credits-=type.price*count;missileStock[type.ordinal]+=count;return true
+    }
+    fun sellMissile(type:MissileType):Boolean{
+        if(missileStock[type.ordinal]<=0)return false
+        missileStock[type.ordinal]--;credits+=type.price/2;return true
+    }
+    fun loadMissile(cell:Int,type:MissileType):Boolean{
+        if(battle||cell !in missileCells.indices||missileCells[cell]==type||missileStock[type.ordinal]<=0)return false
+        missileCells[cell]?.let{missileStock[it.ordinal]++}
+        missileStock[type.ordinal]--;missileCells[cell]=type;return true
+    }
+    fun unloadMissile(cell:Int):Boolean{
+        if(battle)return false
+        val old=missileCells.getOrNull(cell)?:return false
+        missileStock[old.ordinal]++;missileCells[cell]=null;return true
+    }
+    fun refillMissiles():Int{
+        if(battle)return 0
+        return missileCells.indices.count{missileCells[it]==null&&loadMissile(it,selectedMissile)}
+    }
+
     fun buyTurret(type:TurretType):Boolean{
         if(credits<type.price)return false
         credits-=type.price;turretStock[type.ordinal]++;log("Куплена турель: "+type.label);return true
@@ -70,7 +98,7 @@ class GameState {
         mined=0;scanned=false;kills=0
         fresh.cargo.copyInto(cargo);warehouse.fill(0);stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
-        turretStock.fill(0);queue.clear();journal.clear();journal.addAll(fresh.journal)
+        turretStock.fill(0);fresh.missileStock.copyInto(missileStock);missileCells.indices.forEach{missileCells[it]=fresh.missileCells[it]};selectedMissile=fresh.selectedMissile;missileSalvo=false;autoMissiles=false;queue.clear();journal.clear();journal.addAll(fresh.journal)
         restoreFlight(FlightMotion.Pose());targeting.begin(pose);combat.begin();combat.turrets.configure(turretSlots)
     }
     fun retreat(){battle=false;queue.clear();log("Бой: выход из учебного боя")}
@@ -112,7 +140,7 @@ class GameState {
         var damage=0
         for(i in queue) when(i) {
             0 -> damage+=1200
-            1 -> damage+=2100
+            1 -> combat.action(this,1)
             2 -> shield=(shield+500).coerceAtMost(6200)
             3 -> hp=(hp+700).coerceAtMost(24800)
             4 -> log("Бой: ЭМИ (интерфейс)")

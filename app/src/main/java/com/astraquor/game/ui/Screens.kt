@@ -377,7 +377,42 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     buttons.addView(t.button("Установить"){if(s.equipTurret(slot,type))update(page)}.apply{isEnabled=s.turretStock[type.ordinal]>0&&current!=type},LinearLayout.LayoutParams(0,t.dp(44),1f))
                     info.addView(buttons);row.addView(info,LinearLayout.LayoutParams(0,-2,2f));card.addView(row);body.addView(card)
                 }
-                t.addButton(body,"Пусковые шахты"){openModule(1)}
+                t.addButton(body,"Пусковые шахты · "+s.missileCells.count{it!=null}+"/8"){open("Ракеты")}
+            }
+            "Ракеты"->{
+                section(body,"ПУСКОВЫЕ ШАХТЫ М7","8 ячеек · боекомплект · выбор типа · одиночный запуск / залп")
+                val selected=s.selectedMissile
+                val controls=t.row()
+                t.addButton(controls,if(s.missileSalvo)"Режим: залп до 4" else "Режим: одиночный"){s.missileSalvo=!s.missileSalvo;update(page)}
+                t.addButton(controls,if(s.autoMissiles)"Автозапуск: ВКЛ" else "Автозапуск: ВЫКЛ"){s.autoMissiles=!s.autoMissiles;update(page)}
+                body.addView(controls)
+                if(!s.installed[1])t.addButton(body,"Установить систему запуска"){openModule(1)}
+                body.addView(t.text("Выбранный тип: "+selected.label+" · в шахтах "+s.missileCells.count{it==selected}+" · резерв "+s.missileStock[selected.ordinal],14f,t.gold,true))
+                s.missileCells.indices.chunked(4).forEach{group->
+                    val row=t.row()
+                    group.forEach{i->
+                        val card=detailPanel()
+                        card.addView(t.text("ШАХТА "+(i+1),12f,t.cyan,true))
+                        card.addView(t.text(s.missileCells[i]?.label?:"Пусто",13f,t.white))
+                        card.addView(t.button("Загрузить"){if(s.loadMissile(i,s.selectedMissile))update(page)}.apply{isEnabled=!s.battle&&s.missileCells[i]!=selected&&s.missileStock[selected.ordinal]>0})
+                        card.addView(t.button("Выгрузить"){if(s.unloadMissile(i))update(page)}.apply{isEnabled=!s.battle&&s.missileCells[i]!=null})
+                        row.addView(card,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
+                    }
+                    body.addView(row)
+                }
+                t.addButton(body,"Заполнить пустые шахты из резерва"){if(s.refillMissiles()>0)update(page)}
+                section(body,"БОЕКОМПЛЕКТ","Выберите тип ракеты и приобретите боеприпасы")
+                MissileType.values().forEach{type->
+                    val card=detailPanel()
+                    card.addView(t.text(type.label+" · "+type.price+" кр.",15f,t.cyan,true))
+                    card.addView(t.text("Урон "+type.damage+(if(type.shieldBonus>0)" · бонус по щиту "+type.shieldBonus else "")+(if(type.jam)" · подавление атак" else "")+" · резерв "+s.missileStock[type.ordinal],12f,t.white))
+                    val buttons=t.row()
+                    t.addButton(buttons,if(selected==type)"Выбрано" else "Выбрать"){s.selectedMissile=type;update(page)}
+                    t.addButton(buttons,"Купить 1"){if(s.buyMissile(type))update(page)}
+                    t.addButton(buttons,"Купить 8"){if(s.buyMissile(type,8))update(page)}
+                    t.addButton(buttons,"Продать 1"){if(s.sellMissile(type))update(page)}
+                    card.addView(buttons);body.addView(card)
+                }
             }
             "Модули","Улучшения"->{
                 val upgrading=page=="Улучшения"
@@ -511,6 +546,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val balance=t.text("",12f,t.gold,true)
                 body.addView(balance)
                 t.addButton(body,"Турели S / M / L"){open("Вооружение")}
+                t.addButton(body,"Ракеты и боекомплект"){open("Ракеты")}
                 tabs(body,listOf("Оружие","Оборудование","Ресурсы","Корабли"),shopTab){if(it!=shopTab){shopTab=it;revealShopItem=null;open(page)}}
                 val goods=t.column()
                 val goodsScroll=ScrollView(t.c).apply{isFillViewport=false;addView(goods,FrameLayout.LayoutParams(-1,-2))}
@@ -570,6 +606,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             "Инвентарь"->{
                 section(body,"Грузовой отсек","Ресурсы на борту")
                 val r=t.row();Catalog.resources.forEachIndexed{i,n->tile(r,n,s.cargo[i].toString()+" т")};body.addView(r)
+                t.addButton(body,"Боекомплект ракет · "+s.missileStock.sum()+" в резерве"){open("Ракеты")}
                 section(body,"Оборудование","Модули в инвентаре")
                 val owned=Catalog.modules.indices.filter{s.stock[it]>0}
                 if(owned.isEmpty())body.addView(t.text("Нет свободного оборудования в инвентаре",13f,t.muted))

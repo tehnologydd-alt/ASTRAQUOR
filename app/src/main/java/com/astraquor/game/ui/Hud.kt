@@ -304,8 +304,20 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 val abilities=hudButton("СИСТЕМЫ","",t.cyan){}
                 abilities.setOnClickListener{
                     PopupMenu(t.c,abilities).apply{
-                        listOf(1,2,3,4,5).forEach{i->this.menu.add(0,i,0,Catalog.abilities[i])}
-                        setOnMenuItemClickListener{item->s.combat.action(s,item.itemId);changed();true}
+                        this.menu.add(0,1,0,"Ракеты: "+s.selectedMissile.label+" · "+s.combat.missiles.readyCount(s))
+                        listOf(2,3,4,5).forEach{i->this.menu.add(0,i,0,Catalog.abilities[i])}
+                        this.menu.add(0,20,0,if(s.missileSalvo)"Режим: залп до 4" else "Режим: одиночный")
+                        this.menu.add(0,21,0,if(s.autoMissiles)"Автозапуск: ВКЛ" else "Автозапуск: ВЫКЛ")
+                        MissileType.values().forEach{type->this.menu.add(0,30+type.ordinal,0,type.label+" · "+s.missileCells.count{it==type})}
+                        setOnMenuItemClickListener{item->
+                            when(item.itemId){
+                                20->s.missileSalvo=!s.missileSalvo
+                                21->s.autoMissiles=!s.autoMissiles
+                                in 30..34->s.selectedMissile=MissileType.values()[item.itemId-30]
+                                else->s.combat.action(s,item.itemId)
+                            }
+                            changed();true
+                        }
                         show()
                     }
                 }

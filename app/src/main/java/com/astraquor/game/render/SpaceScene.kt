@@ -319,7 +319,7 @@ class SpaceScene:ApplicationAdapter(){
             val dir=Vector3(f.dx,f.dy,f.dz)
             if(local){val q=p.rotation().conjugate();q.transform(v);q.transform(dir)}
             val instance=ModelInstance(model)
-            instance.transform.idt().translate(v).rotate(com.badlogic.gdx.math.Quaternion().setFromCross(Vector3.Z,dir))
+            instance.transform.idt().translate(v).rotate(com.badlogic.gdx.math.Quaternion().setFromCross(Vector3.Z,dir)).scale(f.type.visualScale,f.type.visualScale,f.type.visualScale)
             modelBatch.render(instance,environment)
         }
         modelBatch.end()
@@ -330,7 +330,8 @@ class SpaceScene:ApplicationAdapter(){
                 val v=Vector3(f.x-ShipScale.fromMetres(p.x),f.y-ShipScale.fromMetres(p.y),f.z-ShipScale.fromMetres(p.z)).scl(ShipScale.worldToScene)
                 val dir=Vector3(f.dx,f.dy,f.dz)
                 if(local){val q=p.rotation().conjugate();q.transform(v);q.transform(dir)}
-                stars.setColor(1f,.65f,.20f,1f);stars.line(v.cpy().mulAdd(dir,-.24f),v.cpy().mulAdd(dir,-1.6f))
+                val rgb=f.type.color
+                stars.setColor(((rgb shr 16)and 255)/255f,((rgb shr 8)and 255)/255f,(rgb and 255)/255f,1f);stars.line(v.cpy().mulAdd(dir,-.24f),v.cpy().mulAdd(dir,-1.6f))
             }
             stars.end()
         }

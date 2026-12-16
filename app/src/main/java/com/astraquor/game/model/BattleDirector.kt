@@ -89,7 +89,7 @@ class BattleDirector {
         val cost=when(i){1->95;2->100;3->120;4->85;5->55;else->return false}
         if(s.energy<cost)return false
         when(i){
-            1->{if(!s.installed[1]||missiles.busy||distance>6500f||!missiles.request(target.id))return false}
+            1->{if(!s.installed[1]||missiles.busy||distance>6500f||missiles.request(s,target.id)==0)return false}
             2->{if(!s.installed[3]||s.shield>=6200)return false;s.shield=(s.shield+650).coerceAtMost(6200);guard=2f}
             3->{if(!s.installed[9]||s.hp>=24800)return false;s.hp=(s.hp+700).coerceAtMost(24800)}
             4->{if(!s.installed[10]||distance>4200f)return false;s.targeting.jam(target.id)}
@@ -127,10 +127,14 @@ class BattleDirector {
         val gain=energyCarry.toInt();energyCarry-=gain;s.energy=(s.energy+gain).coerceAtMost(1250)
         val incoming=s.targeting.advance(s.pose,dt)
         advanceVolleys(s,dt)
-        for(id in missiles.advance(s,dt)){
+        for(hit in missiles.advance(s,dt)){
+            val id=hit.targetId;val type=hit.type
             val victim=s.targeting.targets.firstOrNull{it.id==id&&it.hp>0}?:continue
-            if(s.targeting.damage(id,2100)){s.kills++;s.log("Бой: уничтожен "+victim.name)}
-            lastAction="Попадание ракеты"
+            val layer=if(victim.shield>0)HitLayer.SHIELD else HitLayer.HULL
+            impact(type.effect,if(type==MissileType.HEAVY)2 else 1,layer,false,Vector3(victim.x,victim.y,victim.z))
+            if(type.jam)s.targeting.jam(id)
+            if(s.targeting.damage(id,type.damage,type.shieldBonus)){s.kills++;s.log("Бой: уничтожен "+victim.name)}
+            lastAction="Попадание: "+type.label
         }
         if(s.targeting.selected==null){s.battle=false;s.log("Бой: учебный бой завершён");return}
         val target=s.targeting.selected
@@ -161,7 +165,7 @@ class BattleDirector {
         if(automatic){
             if(s.shield<4000)action(s,2)
             if(s.hp<18000)action(s,3)
-            action(s,4);action(s,1)
+            action(s,4);if(s.autoMissiles)action(s,1)
             // Rotate the first considered slot to avoid starving later mounts at low energy.
             val first=(age*10f).toInt()%turrets.snapshot.size
             for(k in turrets.snapshot.indices){
