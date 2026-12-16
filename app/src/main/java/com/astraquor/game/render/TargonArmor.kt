@@ -2,11 +2,13 @@ package com.astraquor.game.render
 
 import kotlin.math.*
 
-/** Industrial Targon albedo multiplier and relief tile. A channel holds height,
- * never opacity. The painted ochre and graphite share the pattern but retain
- * their respective base colors. */
+/** Designed industrial texture atlas (1024 square), repeated in hull space.
+ * RGB is a neutral albedo multiplier; alpha is relief, never opacity.
+ * Different plate patterns, exposed edges, corrosion/pitting, paint chips,
+ * bolt heads and warning stencils are generated deterministically offline. */
 object TargonArmor {
-    const val SIZE=512
+    const val SIZE=1024
+    private const val MASK=SIZE-1
     fun applies(s:VektarFleet.Surface)=when(s){
         VektarFleet.Surface.TARGON_ARMOR,VektarFleet.Surface.TARGON_OCHRE->true
         else->false
@@ -16,42 +18,74 @@ object TargonArmor {
         h=(h xor (h ushr 13))*1274126177
         return (h xor (h ushr 16)) and 255
     }
+    private fun noise(x:Int,y:Int,cell:Int):Int{
+        val ix=x/cell;val iy=y/cell
+        val fx=x%cell;val fy=y%cell
+        val period=SIZE/cell
+        val a=hash(ix%period,iy%period)
+        val b=hash((ix+1)%period,iy%period)
+        val c=hash(ix%period,(iy+1)%period)
+        val d=hash((ix+1)%period,(iy+1)%period)
+        return ((a*(cell-fx)+b*fx)*(cell-fy)+(c*(cell-fx)+d*fx)*fy)/(cell*cell)
+    }
     private fun pixel(x:Int,y:Int):Int{
-        val row=y/128
-        val xx=(x+if(row%2==0)0 else 128) and 511
-        val u=xx%256;val v=y%128;val variant=hash(xx/256,row)%4
-        val edge=min(min(u,255-u),min(v,127-v))
-        var n=178+variant*12;var height=190
+        val row=y/256
+        val xx=(x+if(row%2==0)0 else 256) and MASK
+        val u=xx%512;val v=y%256;val variant=hash(xx/512,row)%6
+        val edge=min(min(u,511-u),min(v,255-v))
+        val grime=noise(x,y,32)
+        val fine=hash(x,y)
+        var n=174+variant*8+(grime-128)/12
+        var h=194
         when{
-            edge<2->{n=35;height=43}
-            edge<5->{n=90;height=102}
-            edge<8->{n=232;height=175}
-            v in 12..26&&u in 22..233->{
-                n=if(v in 15..23)48 else 116;height=if(v in 15..23)68 else 135
-                if(u%19 in 3..7&&v in 16..22){n=151;height=148}
+            edge<4->{n=27+(grime/12);h=35}
+            edge<8->{n=71;h=86}
+            edge<14->{n=139+(grime/5);h=146}
+            edge<19->{n=190;h=181}
+            v in 25..48&&u in 42..469->{
+                val e=min(min(v-25,48-v),min(u-42,469-u))
+                n=when{e<2->220;e<5->78;else->42}
+                h=when{e<2->195;e<5->114;else->66}
+                if(u%35 in 7..12&&v in 33..40){n=155;h=142}
             }
-            variant%2==0&&u in 177..231&&v in 43..92->{
-                val e=min(min(u-177,231-u),min(v-43,92-v))
-                n=if(e<3)225 else if(e<6)60 else 127;height=if(e<3)210 else if(e<6)83 else 155
-                if(u in 190..218&&v in 61..65){n=43;height=88}
+            variant%3==0&&u in 340..460&&v in 87..187->{
+                val e=min(min(u-340,460-u),min(v-87,187-v))
+                n=when{e<4->227;e<9->55;else->119}
+                h=when{e<4->214;e<9->79;else->151}
+                if(u in 369..430&&v in 128..137){n=39;h=75}
+            }
+            variant==3&&u in 65..203&&v in 181..204->{
+                n=if((u+v)/13%2==0)204 else 62
+                h=184
             }
             else->{
-                val dx=min(abs(u-15),abs(u-240));val dy=min(abs(v-39),abs(v-113))
-                if(dx*dx+dy*dy<13){n=62;height=94}
-                else if(dx*dx+dy*dy<25){n=238;height=205}
-                else if(variant==3&&v in 96..105&&u in 40..113){n=if((u+v)/8%2==0)224 else 80;height=181}
+                val dx=min(abs(u-30),abs(u-481))
+                val dy=min(abs(v-76),abs(v-228))
+                val rr=dx*dx+dy*dy
+                if(rr<=81){
+                    n=if(rr<20)57 else if(rr<45)126 else 225
+                    h=if(rr<20)97 else 211
+                }
+                // Scattered maintenance stencil marks on selected plates.
+                if(variant==4&&v in 93..98&&u in 63..113&&u%13<8){n=225;h=193}
             }
         }
-        val grain=(hash(x,y)-128)/15+(hash(x,0)-128)/20
-        val scratch=if(hash(x/2,7)>248&&hash(x,y/19)>128)-38 else 0
-        val wear=if(edge in 5..11&&hash(x/3,y/4)>210)33 else 0
-        n=(n+grain+scratch+wear).coerceIn(0,255)
-        return (height shl 24) or (n shl 16) or (n shl 8) or n
+        // Clustered edge chips, exposed steel and sparse short scratches.
+        // Do not blanket the painted face in bright white noise.
+        val chip= edge in 10..30&&noise(x,y,8)>195&&fine>85
+        val isolated= edge>30&&noise(x,y,8)>226&&fine>70
+        if(chip||isolated){n=244-(fine%8);h=min(h,166)}
+        val brush=(hash(x,0)-128)/31
+        val grain=(fine-128)/26
+        val scratch=if(hash(x/2,7)>251&&hash(x/4,y/23)>190)-35 else 0
+        val pit=if(fine>252&&grime<110)-22 else 0
+        n=(n+brush+grain+scratch+pit).coerceIn(0,255)
+        return (h shl 24) or (n shl 16) or (n shl 8) or n
     }
     val pixels:IntArray by lazy{IntArray(SIZE*SIZE){i->pixel(i%SIZE,i/SIZE)}}
     fun sample(u:Float,v:Float):Int{
-        val x=floor(u*SIZE*.34f).toInt() and 511
-        val y=floor(v*SIZE*.34f).toInt() and 511
+        val x=floor(u*SIZE*.34f).toInt() and MASK
+        val y=floor(v*SIZE*.34f).toInt() and MASK
         return pixels[y*SIZE+x]
     }
 }

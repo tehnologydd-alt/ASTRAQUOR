@@ -14,9 +14,9 @@ object TargonFleet {
         Spec("Штурмовик",24,3.4f,1.45f,.84f,2,2,0),
         Spec("Канонерка",42,4.4f,1.92f,1.02f,3,2,1),
         Spec("Эсминец",85,5.9f,2.18f,1.24f,4,3,1),
-        Spec("Корвет",160,7.0f,2.75f,1.55f,4,4,2),
-        Spec("Крейсер",340,8.8f,3.32f,1.83f,5,4,2),
-        Spec("Линкор",720,10.8f,4.18f,2.25f,6,6,3)
+        Spec("Корвет",160,7.0f,2.75f,1.55f,4,2,2),
+        Spec("Крейсер",340,8.8f,3.32f,1.83f,5,2,2),
+        Spec("Линкор",720,10.8f,4.18f,2.25f,6,2,3)
     )
     val ships:List<Ship> by lazy{specs.mapIndexed{index,s->build(index,s)}}
     private class Mesh{
@@ -146,7 +146,34 @@ object TargonFleet {
             }
             nozzles.add(Nozzle(x,y,rear-.008f,r*.58f))
         }
-        fun stern(w:Float,h:Float,l:Float,count:Int){
+        /** Broad rectangular heavy drive, integrated in the aft transom.
+         * Its deep octagonal aperture, stepped collar and internal bars are
+         * actual mesh geometry rather than a painted engine decal. */
+        fun heavyDrive(x:Float,y:Float,rear:Float,w:Float,h:Float){
+            val rings=listOf(
+                ring(x,y,rear,w,h),
+                ring(x,y,rear+.025f*h,w*.84f,h*.84f),
+                ring(x,y,rear+.15f*h,w*.74f,h*.74f),
+                ring(x,y,rear+.24f*h,w*.66f,h*.66f))
+            for(i in 0..2)for(j in 0..7){
+                val k=(j+1)%8
+                val mat=when(i){0->Surface.NOZZLE_RIM;1->Surface.TARGON_OCHRE;else->Surface.DARK}
+                quad(rings[i][j],rings[i][k],rings[i+1][k],rings[i+1][j],mat,v(0f,0f,-1f))
+            }
+            val coreZ=rear+.24f*h
+            for(j in 0..7)tri(v(x,y,coreZ),rings[3][j],rings[3][(j+1)%8],Surface.TARGON_ENGINE,v(0f,0f,-1f))
+            // Dark separator ribs on the rear aperture, leaving broad amber bands.
+            for(j in -1..1){
+                box(x,y+j*h*.165f,rear+.14f*h,w*.58f,h*.028f,h*.046f,Surface.NOZZLE_BAND)
+            }
+            // Recessed amber guide strips along the two long aperture edges.
+            for(side in listOf(-1,1)){
+                for(j in -1..1)box(x+side*w*.395f,y+j*h*.20f,rear+.035f*h,
+                    w*.037f,h*.12f,h*.034f,Surface.TARGON_LIGHT)
+            }
+            nozzles.add(Nozzle(x,y,rear-.008f,min(w*.66f,h*.66f)*.49f))
+        }
+        fun stern(w:Float,h:Float,l:Float,count:Int,heavy:Boolean){
             val rear=-l*.50f
             val length=l*.25f
             val cy=-h*.04f
@@ -158,11 +185,14 @@ object TargonFleet {
             // Frame around the entire engine bank. Individual rims are flush
             // with this frame, rather than mounted on the back as pods.
             for(side in listOf(-1,1)){
-                box(side*w*.405f,cy,rear+.020f,w*.065f,h*.70f,.040f,Surface.TARGON_OCHRE)
-                box(0f,cy+side*h*.385f,rear+.020f,w*.78f,h*.075f,.040f,Surface.NOZZLE_RIM)
+                box(side*w*(if(heavy).43f else .405f),cy,rear+.020f,w*(if(heavy).035f else .065f),h*.70f,.040f,Surface.TARGON_OCHRE)
+                box(0f,cy+side*h*(if(heavy).415f else .385f),rear+.020f,w*.78f,h*.075f,.040f,Surface.NOZZLE_RIM)
                 block(side*w*.39f,cy+h*.18f,rear+length*.47f,w*.21f,h*.65f,length*.85f,Surface.TARGON_ARMOR)
             }
-            for(j in 0 until count){
+            if(heavy){
+                for(side in listOf(-1,1))heavyDrive(side*w*.215f,cy,rear+.010f,w*.39f,h*.72f)
+                box(0f,cy,rear+.025f,w*.033f,h*.75f,.05f,Surface.TARGON_ARMOR)
+            }else for(j in 0 until count){
                 val x=(j-(count-1)/2f)*r*2.35f
                 engine(x,cy,rear+.010f,r)
             }
@@ -202,7 +232,7 @@ object TargonFleet {
         m.block(0f,-h*.40f,-l*.035f,w*.73f,h*.46f*depth,l*.79f,Surface.SIDE_DARK)
         m.block(0f,0f,l*.275f,w*fore,h*.89f,l*.30f,Surface.TARGON_ARMOR)
         m.block(0f,0f,-l*.07f,w*middle*.85f,h*depth,l*.41f,Surface.TARGON_ARMOR)
-        m.stern(w*aft,h*depth,l,s.engines)
+        m.stern(w*aft,h*depth,l,s.engines,i>=3)
         if(i<3){
             m.front(0f,0f,l*.425f,w*fore,h*.94f,l*.14f,3,if(i==0)4 else 5)
         }else if(i<5){

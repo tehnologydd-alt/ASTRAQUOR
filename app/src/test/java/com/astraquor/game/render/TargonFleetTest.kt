@@ -7,7 +7,7 @@ class TargonFleetTest {
     @Test fun sixIndustrialClassesWithCompleteMarksAndAftEngines(){
         val ships=TargonFleet.ships
         assertEquals(listOf("Штурмовик","Канонерка","Эсминец","Корвет","Крейсер","Линкор"),ships.map{it.name})
-        assertEquals(listOf(2,2,3,4,4,6),ships.map{it.nozzles.size})
+        assertEquals(listOf(2,2,3,2,2,2),ships.map{it.nozzles.size})
         assertTrue(ships.zipWithNext().all{it.first.lengthMeters<it.second.lengthMeters&&it.first.radius<it.second.radius})
         ships.forEach{ship->
             assertEquals(TargonInsignia.triangles.size,ship.faces.count{it.surface==VektarFleet.Surface.MARK})
@@ -34,11 +34,26 @@ class TargonFleetTest {
             }
         }
     }
+    @Test fun heavyDrivesGrowWithHullAndDoNotOverlap(){
+        val ships=TargonFleet.ships
+        for(i in 3..5){
+            val ship=ships[i]
+            val a=ship.nozzles[0];val b=ship.nozzles[1]
+            assertTrue(a.radius>ships[2].nozzles.maxOf{it.radius}*1.5f)
+            assertTrue(b.x-a.x>a.radius+b.radius)
+            assertEquals(a.radius,b.radius,1e-6f)
+            assertEquals(a.z,b.z,1e-6f)
+        }
+        assertTrue(ships[5].nozzles[0].radius>ships[4].nozzles[0].radius)
+        assertTrue(ships[4].nozzles[0].radius>ships[3].nozzles[0].radius)
+    }
     @Test fun industrialMaterialAndRecessedBow(){
         val tile=TargonArmor.pixels
-        assertEquals(512*512,tile.size)
+        assertEquals(1024*1024,tile.size)
         assertTrue(tile.any{it ushr 24<70})
         assertTrue(tile.any{it ushr 24>180})
+        assertTrue(tile.any{(it and 255)>235&&(it ushr 24)<180})
+        assertEquals(TargonArmor.sample(.2f,.7f),TargonArmor.sample(.2f,.7f))
         assertTrue(TargonArmor.applies(VektarFleet.Surface.TARGON_OCHRE))
         assertFalse(TargonArmor.applies(VektarFleet.Surface.MARK))
         val lengths=listOf(3.4f,4.4f,5.9f,7.0f,8.8f,10.8f)

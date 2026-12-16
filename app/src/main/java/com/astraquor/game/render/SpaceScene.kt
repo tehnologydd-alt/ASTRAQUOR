@@ -191,8 +191,10 @@ class SpaceScene:ApplicationAdapter(){
                 modelBatch.begin(camera)
                 ship.nozzles.forEachIndexed{i,n->
                     val plume=exhausts[i]
+                    val heavyTargon=race==2&&index>=3
+                    val width=n.radius*VektarExhaust.width(flightSpeed)
                     plume.transform.set(shipTransform).translate(n.x,n.y,n.z)
-                        .scale(n.radius*VektarExhaust.width(flightSpeed),n.radius*VektarExhaust.width(flightSpeed),length)
+                        .scale(width*(if(heavyTargon)1.20f else 1f),width,length*(if(heavyTargon)1.08f else 1f))
                     modelBatch.render(plume)
                 }
                 modelBatch.end()

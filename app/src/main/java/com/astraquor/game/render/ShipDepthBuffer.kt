@@ -49,8 +49,10 @@ class ShipDepthBuffer(val width:Int,val height:Int){
                 if(targonArt){
                     val tile=TargonArmor.sample(wa*a.u+wb*b.u+wc*c.u,wa*a.v+wb*b.v+wc*c.v)
                     val value=(tile and 255)/255f
-                    val factor=.35f+value*1.03f
-                    val wear=((value-.86f)/.13f).coerceIn(0f,1f)*.55f
+                    val relief=(tile ushr 24)/255f
+                    val cavity=.48f+.52f*((relief-.16f)/.54f).coerceIn(0f,1f)
+                    val factor=(.42f+value*.98f)*cavity
+                    val wear=((value-.90f)/.065f).coerceIn(0f,1f)*(1f-((relief-.66f)/.10f).coerceIn(0f,1f))*.82f
                     fun lit(n:Int,metal:Int)=((n*(1f-wear)+metal*artLight*wear)*factor).toInt().coerceIn(0,255)
                     pixels[i]=(0xff shl 24) or (lit(r,164) shl 16) or (lit(g,171) shl 8) or lit(bl,181)
                 }else if(siranArt){

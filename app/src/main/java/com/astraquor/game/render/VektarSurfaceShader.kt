@@ -185,9 +185,10 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
                     if(!gl_FrontFacing)n=-n;
                     vec2 st=uv*(u_art>1.5?.374:.715);
                     vec4 tile=texture2D(u_armor,st);
-                    float dx=texture2D(u_armor,st+vec2(.0039,0.0)).a-texture2D(u_armor,st-vec2(.0039,0.0)).a;
-                    float dy=texture2D(u_armor,st+vec2(0.0,.0039)).a-texture2D(u_armor,st-vec2(0.0,.0039)).a;
-                    n=normalize(n-.40*(normalize(u_normalMatrix*tu)*dx+normalize(u_normalMatrix*tv)*dy));
+                    float delta=u_art>1.5?.00195:.0039;
+                    float dx=texture2D(u_armor,st+vec2(delta,0.0)).a-texture2D(u_armor,st-vec2(delta,0.0)).a;
+                    float dy=texture2D(u_armor,st+vec2(0.0,delta)).a-texture2D(u_armor,st-vec2(0.0,delta)).a;
+                    n=normalize(n-(u_art>1.5?.62:.40)*(normalize(u_normalMatrix*tu)*dx+normalize(u_normalMatrix*tv)*dy));
                     float tint=clamp(length(u_base)/.76,.60,1.38);
                     base=pow(clamp(tile.rgb*tint,vec3(.001),vec3(1.0)),vec3(2.2));
                     rough=mix(.68,.27,smoothstep(.29,.78,tile.a));
@@ -196,10 +197,14 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
                     indicator=vec3(.65,.27,.055)*gold*.46;
                     if(u_art>1.5){
                         float painted=step(.20,u_base.r-u_base.b);
-                        vec3 worn=mix(u_base,vec3(.64,.67,.71),smoothstep(.86,.99,tile.r)*.55);
-                        base=pow(clamp(worn*(.35+tile.r*1.03),vec3(.001),vec3(1.0)),vec3(2.2));
-                        rough=mix(.78,mix(.25,.43,painted),smoothstep(.30,.80,tile.a));
-                        m=mix(.42,mix(.91,.42,painted),smoothstep(.30,.74,tile.a));
+                        float chip=smoothstep(.90,.965,tile.r)*(1.0-smoothstep(.66,.76,tile.a));
+                        vec3 worn=mix(u_base,vec3(.72,.75,.79),chip*.82);
+                        float cavity=mix(.48,1.0,smoothstep(.16,.70,tile.a));
+                        base=pow(clamp(worn*(.42+tile.r*.98)*cavity,vec3(.001),vec3(1.0)),vec3(2.2));
+                        rough=mix(.78,mix(.23,.39,painted),smoothstep(.30,.80,tile.a));
+                        rough=mix(rough,.29,chip);
+                        m=mix(.42,mix(.92,.38,painted),smoothstep(.30,.74,tile.a));
+                        m=mix(m,.93,chip);
                         indicator=vec3(0.0);
                     }
                 }
