@@ -13,9 +13,9 @@ import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
 
 /** Opaque, depth-tested software viewport. Shares geometry with flight view. */
-class ShipPreview(t:Theme,index:Int,faction:Int=0):View(t.c){
-    private val arkon=faction==4
-    private val ship=if(arkon)com.astraquor.game.render.ArkonM7.ship else com.astraquor.game.render.RaceFleet.ships(faction)[index.coerceIn(0,5)]
+class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null):View(t.c){
+    private val arkon=faction==4||custom!=null
+    private val ship=custom?:if(arkon)com.astraquor.game.render.ArkonM7.ship else com.astraquor.game.render.RaceFleet.ships(faction)[index.coerceIn(0,5)]
     private val paint=Paint(Paint.FILTER_BITMAP_FLAG)
     private val destination=Rect()
     private var buffer:ShipDepthBuffer?=null

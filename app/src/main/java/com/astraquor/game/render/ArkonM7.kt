@@ -2,6 +2,8 @@ package com.astraquor.game.render
 
 import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
+import com.astraquor.game.model.TurretType
+import com.astraquor.game.model.WeaponLayout
 import com.astraquor.game.render.VektarFleet.Face
 import com.astraquor.game.render.VektarFleet.Surface
 import com.astraquor.game.render.VektarFleet.Nozzle
@@ -34,7 +36,7 @@ object ArkonM7 {
         Station(5.65f,.77f,.36f,-.39f),
         Station(6.70f,.48f,.20f,-.29f),
         Station(7.50f,.25f,.07f,-.18f))
-    val ship:Ship by lazy{build(true)}
+    val ship:Ship by lazy{preview(WeaponLayout.defaults)}
     val flightHull:Ship by lazy{build(false)}
     data class LaunchCell(val x:Float,val y:Float,val z:Float)
     val launchCells=listOf(-2.72f,-3.30f).flatMap{z->
@@ -52,25 +54,101 @@ object ArkonM7 {
         m.box(0f,0f,-.21f,.12f,.12f,.06f,Surface.ARKON_BLUE)
         Ship("M7 game missile",0,m.faces.toList(),.4f,emptyList())
     }
-    // Shared geometry at unit mount radius; reused for all rotating installations.
-    val turretHead:Ship by lazy{turretPart(false)}
-    val turretBarrels:Ship by lazy{turretPart(true)}
-    private fun turretPart(barrels:Boolean):Ship{
+    // Shared local-coordinate assemblies, used by all compatible hulls.
+    private val heads by lazy{TurretType.values().associateWith{turretPart(it,false)}}
+    private val barrels by lazy{TurretType.values().associateWith{turretPart(it,true)}}
+    fun head(type:TurretType)=heads.getValue(type)
+    fun guns(type:TurretType)=barrels.getValue(type)
+    val turretHead:Ship get()=head(TurretType.PULSE)
+    val turretBarrels:Ship get()=guns(TurretType.PULSE)
+    private fun turretPart(type:TurretType,gun:Boolean):Ship{
         val m=Mesh()
-        if(barrels){
-            for(side in listOf(-1,1)){
-                val x=side*.41f
-                m.block(x,0f,1.14f,.20f,.24f,2.35f,Surface.ARKON_DARK)
-                m.box(x,0f,1.67f,.30f,.48f,.23f,Surface.ARKON_WHITE)
-                m.box(x,0f,2.30f,.21f,.25f,.04f,Surface.ARKON_NOZZLE_LINER)
-                m.box(x,.19f,.78f,.24f,.065f,.42f,Surface.ARKON_GRAPHITE)
+        val white=Surface.ARKON_WHITE;val dark=Surface.ARKON_GRAPHITE
+        val amber=Surface.ARKON_ORANGE;val blue=Surface.ARKON_BLUE
+        if(!gun){
+            when(type){
+                TurretType.PVO->{
+                    m.block(0f,.06f,-.18f,.70f,.43f,1.15f,white)
+                    m.box(0f,.49f,-.31f,.49f,.22f,.42f,dark)
+                    m.box(0f,.49f,-.085f,.26f,.13f,.04f,blue)
+                }
+                TurretType.LASER->{
+                    m.block(0f,.04f,-.23f,.80f,.37f,1.42f,white)
+                    m.block(0f,.43f,-.32f,.43f,.14f,.65f,dark)
+                    m.box(0f,.53f,-.32f,.35f,.055f,.36f,blue)
+                }
+                TurretType.PULSE->{
+                    m.block(0f,0f,-.18f,.96f,.52f,1.80f,white)
+                    m.block(0f,.45f,-.47f,.79f,.17f,.79f,dark)
+                    for(side in listOf(-1,1))for(j in 0..4)
+                        m.box(side*.93f,.02f,-.67f+j*.23f,.045f,.29f,.10f,blue)
+                }
+                TurretType.ARTILLERY->{
+                    m.block(0f,.06f,-.30f,1.10f,.67f,1.98f,white)
+                    m.block(0f,.66f,-.48f,.89f,.15f,1.0f,dark)
+                    for(side in listOf(-1,1)){
+                        m.block(side*.94f,.02f,-.36f,.27f,.48f,1.30f,dark)
+                        for(j in 0..4)m.box(side*1.205f,.05f,-.84f+j*.22f,.035f,.30f,.085f,amber)
+                    }
+                }
             }
+            for(side in listOf(-1,1))m.box(side*.53f,-.32f,-.58f,.16f,.08f,.26f,amber)
         }else{
-            m.block(0f,0f,0f,.96f,.48f,1.85f,Surface.ARKON_WHITE)
-            m.box(0f,.43f,-.39f,1.12f,.13f,.52f,Surface.ARKON_GRAPHITE)
-            for(side in listOf(-1,1))m.box(side*.79f,.02f,-.18f,.07f,.15f,.56f,Surface.ARKON_AMBER)
+            when(type){
+                TurretType.PVO->{
+                    for((x,z) in type.tips){
+                        m.block(x,0f,z*.46f,.12f,.15f,z,Surface.ARKON_DARK)
+                        m.box(x,0f,z-.24f,.32f,.34f,.18f,white)
+                        m.box(x,0f,z,.16f,.18f,.035f,Surface.ARKON_NOZZLE_LINER)
+                    }
+                    m.box(0f,0f,.53f,.82f,.44f,.45f,dark)
+                }
+                TurretType.LASER->{
+                    m.block(0f,0f,.98f,.30f,.23f,2.78f,dark)
+                    m.block(0f,0f,1.36f,.35f,.26f,1.75f,white)
+                    for(side in listOf(-1,1))m.box(side*.35f,0f,1.25f,.045f,.16f,1.45f,blue)
+                    m.box(0f,0f,2.45f,.39f,.20f,.04f,blue)
+                }
+                TurretType.PULSE->{
+                    for((x,z) in type.tips){
+                        m.block(x,0f,1.03f,.27f,.29f,2.55f,dark)
+                        m.block(x,0f,1.35f,.29f,.32f,1.45f,white)
+                        for(j in 0..4)m.box(x,.33f,.72f+j*.24f,.28f,.05f,.10f,blue)
+                        m.box(x,0f,z,.32f,.30f,.04f,Surface.ARKON_NOZZLE_LINER)
+                    }
+                }
+                TurretType.ARTILLERY->{
+                    for((x,z) in type.tips){
+                        m.block(x,0f,1.16f,.32f,.35f,2.95f,Surface.ARKON_DARK)
+                        for(k in listOf(.65f,1.40f,2.27f))
+                            m.block(x,0f,k,.40f,.42f,.30f,white)
+                        m.block(x,0f,2.46f,.39f,.39f,.46f,dark)
+                        m.box(x,0f,z,.43f,.43f,.035f,Surface.ARKON_NOZZLE_LINER)
+                    }
+                }
+            }
         }
-        return Ship(if(barrels)"Universal barrels" else "Universal turret",0,m.faces.toList(),3f,emptyList())
+        return Ship(type.label,0,m.faces.toList(),3.3f,emptyList())
+    }
+    fun preview(loadout:List<TurretType?>):Ship{
+        val hull=flightHull
+        val faces=hull.faces.toMutableList()
+        fun append(part:Ship,x:Float,y:Float,z:Float,r:Float){
+            fun v(q:Vector3)=q.cpy().scl(r).add(x,y,z)
+            part.faces.forEach{f->faces.add(Face(v(f.a),v(f.b),v(f.c),f.surface))}
+        }
+        hull.hardpoints.forEachIndexed{i,m->loadout.getOrNull(i)?.let{
+            append(head(it),m.x,m.y+.12f,m.z,m.radius)
+            append(guns(it),m.x,m.y+.12f,m.z,m.radius)
+        }}
+        launchCells.forEach{c->append(launchLid,c.x,c.y+.105f,c.z-.215f,1f)}
+        return hull.copy(faces=faces.toList())
+    }
+    fun weaponPreview(type:TurretType):Ship{
+        val m=Mesh()
+        m.block(0f,-.52f,0f,1.26f,.17f,2.6f,Surface.ARKON_GRAPHITE)
+        m.box(0f,-.31f,0f,1.65f,.10f,1.65f,Surface.ARKON_ORANGE)
+        return Ship(type.label,0,m.faces.toList()+head(type).faces+guns(type).faces,3.3f,emptyList())
     }
     private class Mesh{
         val faces=mutableListOf<Face>()

@@ -28,7 +28,23 @@ class GameState {
     val targeting=Targeting()
     val enemyHp get()=targeting.selected?.hp?:0
     val combat=BattleDirector()
-    fun beginBattle(){if(hp<=0)return;targeting.begin(pose);combat.begin();queue.clear();battle=true}
+    val turretSlots=WeaponLayout.defaults.map<TurretType,TurretType?>{it}.toMutableList()
+    val turretStock=IntArray(TurretType.values().size)
+    fun buyTurret(type:TurretType):Boolean{
+        if(credits<type.price)return false
+        credits-=type.price;turretStock[type.ordinal]++;log("Куплена турель: "+type.label);return true
+    }
+    fun equipTurret(slot:Int,type:TurretType):Boolean{
+        if(!WeaponLayout.compatible(slot,type)||turretStock[type.ordinal]<=0||turretSlots[slot]==type)return false
+        turretSlots[slot]?.let{turretStock[it.ordinal]++}
+        turretStock[type.ordinal]--;turretSlots[slot]=type;combat.turrets.configure(turretSlots)
+        log("Турель "+(slot+1)+": "+type.label);return true
+    }
+    fun removeTurret(slot:Int):Boolean{
+        val old=turretSlots.getOrNull(slot)?:return false
+        turretStock[old.ordinal]++;turretSlots[slot]=null;combat.turrets.configure(turretSlots);return true
+    }
+    fun beginBattle(){if(hp<=0)return;targeting.begin(pose);combat.begin();combat.turrets.configure(turretSlots);queue.clear();battle=true}
     fun retreat(){battle=false;queue.clear();log("Бой: выход из учебного боя")}
     var kills = 0
     val cargo = intArrayOf(240,56,32)

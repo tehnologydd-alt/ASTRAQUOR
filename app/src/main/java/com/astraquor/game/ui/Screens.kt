@@ -9,6 +9,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private var journalTab="Все"
     private var moduleTab=0
     private var selectedModule=0
+    private var selectedMount=0
     private var factionTab=0
     private var racePreview=s.faction
     private var shipPreview=s.shipClass
@@ -156,7 +157,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
                 val preview=detailPanel()
                 preview.addView(t.text("ASTRAQUOR / M7",15f,t.cyan,true))
-                preview.addView(ShipPreview(t,0,4),LinearLayout.LayoutParams(-1,t.dp(184)))
+                preview.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots)),LinearLayout.LayoutParams(-1,t.dp(184)))
                 preview.addView(t.text("3D · вращайте касанием · 950 × 320 × 180 м (концепт)",11f,t.muted))
                 split.addView(preview,LinearLayout.LayoutParams(0,-2,3f).apply{rightMargin=t.dp(6)})
                 val systems=detailPanel()
@@ -254,11 +255,43 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     }
                 }
             }
+            "Вооружение"->{
+                section(body,"ОРУЖЕЙНЫЕ КРЕПЛЕНИЯ М7","9 точек • 2 L / 4 M / 3 S • 8 отдельных ракетных шахт")
+                val slotRows=WeaponLayout.classes.indices.chunked(3)
+                slotRows.forEach{group->
+                    val row=t.row()
+                    group.forEach{i->
+                        val button=selectedButton((i+1).toString()+" · "+WeaponLayout.classes[i]+" · "+(s.turretSlots[i]?.label?:"Пусто"),selectedMount==i){selectedMount=i;open(page)}
+                        row.addView(button,LinearLayout.LayoutParams(0,t.dp(44),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
+                    }
+                    body.addView(row)
+                }
+                val slot=selectedMount.coerceIn(0,WeaponLayout.classes.lastIndex)
+                val current=s.turretSlots[slot]
+                val currentRow=t.row()
+                currentRow.addView(t.text("Слот "+(slot+1)+" • "+(current?.label?:"Свободен"),14f,t.gold,true),LinearLayout.LayoutParams(0,-2,1f))
+                currentRow.addView(t.button("Снять"){if(s.removeTurret(slot))update(page)}.apply{isEnabled=current!=null},LinearLayout.LayoutParams(t.dp(110),t.dp(42)))
+                body.addView(currentRow)
+                TurretType.values().filter{WeaponLayout.compatible(slot,it)}.forEach{type->
+                    val card=detailPanel();val row=t.row()
+                    row.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.weaponPreview(type)),LinearLayout.LayoutParams(0,t.dp(115),1f))
+                    val info=t.column()
+                    info.addView(t.text(type.mount.toString()+" · "+type.label,15f,t.cyan,true))
+                    info.addView(t.text("Урон "+type.damage+" • цикл "+type.interval+" с • энергия "+type.energy,12f,t.white))
+                    info.addView(t.text("Дальность "+type.range.toInt()+" м • запас "+s.turretStock[type.ordinal],12f,t.muted))
+                    val buttons=t.row()
+                    buttons.addView(t.goldButton("Купить "+type.price){if(s.buyTurret(type))update(page)}.apply{isEnabled=s.credits>=type.price},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                    buttons.addView(t.button("Установить"){if(s.equipTurret(slot,type))update(page)}.apply{isEnabled=s.turretStock[type.ordinal]>0&&current!=type},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                    info.addView(buttons);row.addView(info,LinearLayout.LayoutParams(0,-2,2f));card.addView(row);body.addView(card)
+                }
+                t.addButton(body,"Ракетные установки"){openModule(1)}
+            }
             "Модули","Улучшения"->{
                 val upgrading=page=="Улучшения"
                 body.addView(t.text(if(upgrading)"МОДЕРНИЗАЦИЯ СИСТЕМ" else "ОСНАЩЕНИЕ КОРАБЛЯ",15f,t.cyan,true))
                 val installedLabel=t.text("",12f,t.muted)
                 body.addView(installedLabel)
+                t.addButton(body,"Турели · 9 креплений"){open("Вооружение")}
                 val filters=t.row()
                 body.addView(filters)
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
@@ -384,6 +417,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 body.addView(t.text("ТОРГОВАЯ СТАНЦИЯ",15f,t.cyan,true))
                 val balance=t.text("",12f,t.gold,true)
                 body.addView(balance)
+                t.addButton(body,"Турели S / M / L"){open("Вооружение")}
                 tabs(body,listOf("Оружие","Оборудование","Ресурсы","Корабли"),shopTab){if(it!=shopTab){shopTab=it;revealShopItem=null;open(page)}}
                 val goods=t.column()
                 val goodsScroll=ScrollView(t.c).apply{isFillViewport=false;addView(goods,FrameLayout.LayoutParams(-1,-2))}

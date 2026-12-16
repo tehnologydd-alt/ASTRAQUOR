@@ -3,7 +3,7 @@ package com.astraquor.game.model
 /** First dynamic training encounter. Timers are simulation seconds, not frames.
  * Basic training laser is available without purchased equipment. */
 class BattleDirector {
-    data class Pulse(val targetId:Int,val incoming:Boolean,val missile:Boolean=false,val muzzles:List<TurretRig.Muzzle> = emptyList())
+    data class Pulse(val targetId:Int,val incoming:Boolean,val missile:Boolean=false,val muzzles:List<TurretRig.Muzzle> = emptyList(),val type:TurretType?=null)
     val turrets=TurretRig()
     val missiles=MissileBay()
     var automatic=true
@@ -24,20 +24,22 @@ class BattleDirector {
     fun action(s:GameState,i:Int):Boolean{
         if(!s.battle||s.hp<=0||!ready(i))return false
         val target=s.targeting.selected?:return false
-        val cost=when(i){0->35;1->95;2->100;3->120;4->85;5->55;else->return false}
+        var cost=when(i){0->0;1->95;2->100;3->120;4->85;5->55;else->return false}
         if(s.energy<cost)return false
         val distance=s.targeting.distance(target)
         when(i){
             0,1->{
                 if(i==1&&(!s.installed[1]||missiles.busy))return false
-                if(distance>(if(i==0)4600f else 6500f))return false
-                val muzzles=if(i==0)turrets.shot(target.id) else emptyList()
+                if(i==1&&distance>6500f)return false
+                val muzzles=if(i==0)turrets.shot(target.id,distance,s.energy) else emptyList()
                 if(i==0&&muzzles.isEmpty())return false
                 if(i==1){
                     if(!missiles.request(target.id))return false
                 }else{
-                    flashes.add(Pulse(target.id,false,false,muzzles) to .26f)
-                    val dmg=if(s.installed[0])1200 else 650
+                    val type=turrets.lastFired?:return false
+                    cost=type.energy
+                    flashes.add(Pulse(target.id,false,false,muzzles,type) to .26f)
+                    val dmg=type.damage*(if(s.installed[0])2 else 1)
                     if(s.targeting.damage(target.id,dmg)){s.kills++;s.log("Бой: уничтожен "+target.name)}
                 }
             }
@@ -47,8 +49,8 @@ class BattleDirector {
             5->{evade=2f}
         }
         s.energy-=cost
-        cooldown[i]=floatArrayOf(1.2f,5f,6f,9f,8f,5f)[i]
-        lastAction=Catalog.abilities[i]
+        cooldown[i]=if(i==0)turrets.lastFired?.interval?:1.2f else floatArrayOf(1.2f,5f,6f,9f,8f,5f)[i]
+        lastAction=if(i==0)turrets.lastFired?.label?:"Огонь" else Catalog.abilities[i]
         if(s.targeting.selected==null){s.battle=false;s.log("Бой: учебный бой завершён")}
         return true
     }

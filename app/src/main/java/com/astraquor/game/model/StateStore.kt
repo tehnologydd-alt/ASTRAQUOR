@@ -13,6 +13,12 @@ class StateStore(context: Context) {
         hp=p.getInt("hp",hp); shield=p.getInt("shield",shield); armor=p.getInt("armor",armor)
         cargo.indices.forEach { cargo[it]=p.getInt("cargo"+it,cargo[it]); warehouse[it]=p.getInt("warehouse"+it,0) }
         stock.indices.forEach { stock[it]=p.getInt("stock"+it,0); installed[it]=p.getBoolean("installed"+it,false); upgrades[it]=p.getInt("upgrade"+it,0) }
+        turretSlots.indices.forEach{i->
+            val id=p.getInt("turret_slot_"+i,WeaponLayout.defaults[i].ordinal)
+            turretSlots[i]=TurretType.fromId(id)?.takeIf{WeaponLayout.compatible(i,it)}
+        }
+        turretStock.indices.forEach{i->turretStock[i]=p.getInt("turret_stock_"+i,0).coerceAtLeast(0)}
+        combat.turrets.configure(turretSlots)
         claimed.indices.forEach { claimed[it]=p.getBoolean("claimed"+it,false) }
         p.getString("journal",null)?.let { journal.clear(); journal.addAll(it.split("\n").take(100)) }
     }
@@ -23,6 +29,8 @@ class StateStore(context: Context) {
             .putInt("hp",s.hp).putInt("armor",s.armor).putInt("shield",s.shield).putString("journal",s.journal.joinToString("\n"))
         s.cargo.indices.forEach { e.putInt("cargo"+it,s.cargo[it]).putInt("warehouse"+it,s.warehouse[it]) }
         s.stock.indices.forEach { e.putInt("stock"+it,s.stock[it]).putBoolean("installed"+it,s.installed[it]).putInt("upgrade"+it,s.upgrades[it]) }
+        s.turretSlots.forEachIndexed{i,type->e.putInt("turret_slot_"+i,type?.ordinal?:-1)}
+        s.turretStock.indices.forEach{i->e.putInt("turret_stock_"+i,s.turretStock[i])}
         s.claimed.indices.forEach { e.putBoolean("claimed"+it,s.claimed[it]) }
         e.apply()
     }

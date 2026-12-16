@@ -37,10 +37,9 @@ class SpaceScene:ApplicationAdapter(){
     private var lidModel:Model?=null
     private var missileModel:Model?=null
     private val lidInstances=mutableListOf<ModelInstance>()
-    private var turretHeadModel:Model?=null
-    private var turretBarrelModel:Model?=null
-    private val turretHeads=mutableListOf<ModelInstance>()
-    private val turretBarrels=mutableListOf<ModelInstance>()
+    @Volatile var turretLoadout:List<com.astraquor.game.model.TurretType?> = com.astraquor.game.model.WeaponLayout.defaults
+    private val weaponModels=mutableMapOf<com.astraquor.game.model.TurretType,Pair<Model,Model>>()
+    private val weaponInstances=mutableMapOf<Int,Triple<com.astraquor.game.model.TurretType,ModelInstance,ModelInstance>>()
     private lateinit var bridgeCamera:PerspectiveCamera
     private lateinit var bridgeEnvironment:Environment
     private var skyTravel=0f
@@ -326,18 +325,19 @@ class SpaceScene:ApplicationAdapter(){
     private fun renderPlayerTurrets(cam:PerspectiveCamera){
         val transform=current?.transform?:return
         val metal=metalTexture?:return
-        val head=turretHeadModel?:VektarModel.create(ArkonM7.turretHead,metal,arkonArt=arkonArtTexture).also{turretHeadModel=it}
-        val barrels=turretBarrelModel?:VektarModel.create(ArkonM7.turretBarrels,metal,arkonArt=arkonArtTexture).also{turretBarrelModel=it}
         val mounts=ArkonM7.flightHull.hardpoints
-        if(turretHeads.size!=mounts.size){
-            turretHeads.clear();turretBarrels.clear()
-            mounts.forEach{turretHeads.add(ModelInstance(head));turretBarrels.add(ModelInstance(barrels))}
-        }
         val aims=turretAim
+        val layout=turretLoadout
         modelBatch.begin(cam)
         mounts.forEachIndexed{i,m->
+            val type=layout.getOrNull(i)?:return@forEachIndexed
+            val models=weaponModels.getOrPut(type){
+                VektarModel.create(ArkonM7.head(type),metal,arkonArt=arkonArtTexture) to
+                    VektarModel.create(ArkonM7.guns(type),metal,arkonArt=arkonArtTexture)
+            }
+            val item=weaponInstances[i]?.takeIf{it.first==type}?:Triple(type,ModelInstance(models.first),ModelInstance(models.second)).also{weaponInstances[i]=it}
             val a=aims.getOrNull(i)
-            val h=turretHeads[i];val b=turretBarrels[i]
+            val h=item.second;val b=item.third
             h.transform.set(transform).translate(m.x,m.y+com.astraquor.game.model.TurretRig.PIVOT,m.z)
                 .rotate(Vector3.Y,a?.yaw?:0f)
             b.transform.set(h.transform).rotate(Vector3.X,-(a?.pitch?:0f))
@@ -412,7 +412,12 @@ class SpaceScene:ApplicationAdapter(){
             if(!local)pose.rotation().transform(origin)
             if(p.incoming)stars.setColor(1f,.17f,.12f,1f)
             else if(p.missile)stars.setColor(1f,.72f,.25f,1f)
-            else stars.setColor(.25f,.85f,1f,1f)
+            else when(p.type){
+                com.astraquor.game.model.TurretType.ARTILLERY->stars.setColor(1f,.65f,.25f,1f)
+                com.astraquor.game.model.TurretType.PVO->stars.setColor(.95f,.95f,.55f,1f)
+                com.astraquor.game.model.TurretType.PULSE->stars.setColor(.65f,.40f,1f,1f)
+                else->stars.setColor(.25f,.85f,1f,1f)
+            }
             if(p.muzzles.isNotEmpty()&&!p.incoming){
                 for(m in p.muzzles){
                     val tip=Vector3(m.x,m.y,m.z)
@@ -493,8 +498,7 @@ class SpaceScene:ApplicationAdapter(){
         exhausts=emptyList();exhaustModels.values.forEach{it.dispose()};exhaustModels.clear()
         bridge?.dispose();bridge=null
         practiceModel?.dispose();practiceModel=null;practiceTargets.clear();targetMarks=emptyList()
-        turretHeadModel?.dispose();turretHeadModel=null;turretBarrelModel?.dispose();turretBarrelModel=null
-        turretHeads.clear();turretBarrels.clear()
+        weaponModels.values.forEach{(h,b)->h.dispose();b.dispose()};weaponModels.clear();weaponInstances.clear()
         lidModel?.dispose();lidModel=null;lidInstances.clear()
         missileModel?.dispose();missileModel=null
         modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();stars.dispose()
