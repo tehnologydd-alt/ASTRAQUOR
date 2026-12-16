@@ -9,9 +9,10 @@ class FlightStick(private val t:Theme,private val change:(Float,Float)->Unit):Vi
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private var sx=0f;private var sy=0f;private var pointer=-1
     init{contentDescription="Джойстик: курс и тангаж";isClickable=true}
-    private fun radius()=min(width*.38f,height*.39f).coerceAtLeast(1f)
+    private fun centerX()=min(width*.32f,height*.57f)
+    private fun radius()=min(width*.28f,height*.44f).coerceAtLeast(1f)
     override fun onDraw(c:Canvas){
-        val x=width/2f;val y=height/2f;val r=radius()
+        val x=centerX();val y=height/2f;val r=radius()
         p.style=Paint.Style.FILL;p.color=0xc5092030.toInt();c.drawCircle(x,y,r,p)
         p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(1).toFloat();p.color=0xff32667d.toInt()
         c.drawCircle(x,y,r,p);c.drawCircle(x,y,r*.67f,p)
@@ -20,12 +21,14 @@ class FlightStick(private val t:Theme,private val change:(Float,Float)->Unit):Vi
         p.style=Paint.Style.FILL;p.shader=RadialGradient(dx,dy,r*.29f,intArrayOf(0xff467e9f.toInt(),0xff102b40.toInt()),null,Shader.TileMode.CLAMP)
         c.drawCircle(dx,dy,r*.29f,p);p.shader=null
         p.style=Paint.Style.STROKE;p.color=t.cyan;p.strokeWidth=t.dp(2).toFloat();c.drawCircle(dx,dy,r*.29f,p)
-        p.style=Paint.Style.FILL;p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(9).toFloat();p.color=t.cyan
-        c.drawText("КУРС / ТАНГАЖ",x,height-t.dp(1).toFloat(),p)
+        p.style=Paint.Style.FILL;p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(8).toFloat();p.color=t.cyan
+        val labelX=(x+r+width)/2f
+        c.drawText("КУРС",labelX,y-t.dp(2),p)
+        c.drawText("ТАНГАЖ",labelX,y+t.dp(8),p)
     }
     private fun update(x:Float,y:Float){
         val r=radius()*.72f
-        var a=(x-width/2f)/r;var b=(height/2f-y)/r
+        var a=(x-centerX())/r;var b=(height/2f-y)/r
         val l=sqrt(a*a+b*b);if(l>1f){a/=l;b/=l}
         sx=if(abs(a)<.06f)0f else a;sy=if(abs(b)<.06f)0f else b
         change(sx,sy);invalidate()
@@ -33,7 +36,7 @@ class FlightStick(private val t:Theme,private val change:(Float,Float)->Unit):Vi
     private fun release(){pointer=-1;sx=0f;sy=0f;change(0f,0f);invalidate();parent?.requestDisallowInterceptTouchEvent(false)}
     override fun onTouchEvent(e:MotionEvent):Boolean{
         when(e.actionMasked){
-            MotionEvent.ACTION_DOWN->{pointer=e.getPointerId(0);parent?.requestDisallowInterceptTouchEvent(true);update(e.x,e.y)}
+            MotionEvent.ACTION_DOWN->{if(e.x>centerX()+radius()+t.dp(4))return false;pointer=e.getPointerId(0);parent?.requestDisallowInterceptTouchEvent(true);update(e.x,e.y)}
             MotionEvent.ACTION_MOVE->{val i=e.findPointerIndex(pointer);if(i>=0)update(e.getX(i),e.getY(i))}
             MotionEvent.ACTION_POINTER_UP->{if(e.getPointerId(e.actionIndex)==pointer)release()}
             MotionEvent.ACTION_UP->{release();performClick()}

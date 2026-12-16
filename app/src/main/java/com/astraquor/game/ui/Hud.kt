@@ -230,11 +230,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 row.addView(button,LinearLayout.LayoutParams(0,t.dp(controlHeight),weight).apply{setMargins(t.dp(2),0,t.dp(2),0)})
             }
             row.gravity=Gravity.CENTER_VERTICAL
-            val height=t.dp(if(shortScreen)74 else 90)
+            val height=t.dp(if(shortScreen)48 else 54)
+            // Horizontal axis = course, vertical axis = pitch; neither moves the head camera.
             row.addView(FlightStick(t){x,y->s.motion.yawInput=x;s.motion.pitchInput=y},
-                LinearLayout.LayoutParams(t.dp(if(shortScreen)93 else 112),height))
+                LinearLayout.LayoutParams(t.dp(if(shortScreen)88 else 102),height))
             val rollBox=t.column().apply{gravity=Gravity.CENTER}
-            rollBox.addView(t.text("КРЕН",10f,t.cyan,true).apply{gravity=Gravity.CENTER})
+            rollBox.addView(t.text("◀  КРЕН  ▶",10f,t.cyan,true).apply{gravity=Gravity.CENTER;setPadding(0,0,0,0);includeFontPadding=false;maxLines=1})
             rollBar=SeekBar(t.c).apply{
                 max=200;progress=100;contentDescription="Крен влево и вправо"
                 progressTintList=android.content.res.ColorStateList.valueOf(blue)
@@ -245,11 +246,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                     override fun onStopTrackingTouch(bar:SeekBar){s.motion.rollInput=0f;bar.progress=100}
                 })
             }
-            rollBox.addView(rollBar!!,LinearLayout.LayoutParams(-1,t.dp(34)))
-            rollBox.addView(t.text("◀     0     ▶",10f,t.muted).apply{gravity=Gravity.CENTER})
+            rollBox.addView(rollBar!!,LinearLayout.LayoutParams(-1,t.dp(32)))
             row.addView(rollBox,LinearLayout.LayoutParams(0,height,.9f))
             val throttleBox=t.column().apply{gravity=Gravity.CENTER}
-            thrustLabel=t.text("ТЯГА  0%",11f,t.cyan,true).apply{gravity=Gravity.CENTER}
+            thrustLabel=t.text("ТЯГА  0%",10f,t.cyan,true).apply{gravity=Gravity.CENTER;setPadding(0,0,0,0);includeFontPadding=false;maxLines=1}
             throttleBox.addView(thrustLabel)
             thrustBar=SeekBar(t.c).apply{
                 max=200;progress=s.motion.thrust+100;contentDescription="Тяга: назад, ноль, вперёд"
@@ -263,8 +263,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                     override fun onStopTrackingTouch(bar:SeekBar){bar.progress=s.motion.thrust+100}
                 })
             }
-            throttleBox.addView(thrustBar!!,LinearLayout.LayoutParams(-1,t.dp(34)))
-            throttleBox.addView(t.text("НАЗАД     0     ВПЕРЁД",10f,t.muted).apply{gravity=Gravity.CENTER})
+            throttleBox.addView(thrustBar!!,LinearLayout.LayoutParams(-1,t.dp(32)))
             row.addView(throttleBox,LinearLayout.LayoutParams(0,height,1.65f))
             control("СТОП","stop",orange,.72f){s.stopFlight();thrustBar?.progress=100;rollBar?.progress=100;changed()}
             control("Инвентарь","box",t.cyan,1f){open("Инвентарь")}
@@ -279,7 +278,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         speedBar.progress=kotlin.math.abs(s.speed)
         if(compass.heading!=s.heading)compass.heading=s.heading
         val thrust=s.motion.thrust
-        val label="ТЯГА  "+(if(thrust>0)"+" else "")+thrust+"%"
+        val label="ТЯГА  "+(if(thrust>0)"+" else "")+thrust+"%  "+when{thrust>0->"▶ ВПЕРЁД";thrust<0->"◀ НАЗАД";else->"• НЕЙТРАЛЬ"}
         if(thrustLabel?.text?.toString()!=label)thrustLabel?.text=label
     }
     fun refresh(){
@@ -303,6 +302,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         modeLabel.setTextColor(if(s.battle)0xfff97b85.toInt() else t.cyan)
         mode.text=if(s.battle)"Полёт" else "Бой"
         combo.text=if(s.battle) "КОМБО "+s.queue.size+"/3   •   Нажмите слот, чтобы убрать действие" else "НАВИГАЦИЯ  /  "+if(s.external)"Внешняя камера" else "Командный мостик"
+        combo.visibility=if(s.battle)View.VISIBLE else View.GONE
         battleControls.visibility=if(s.battle)View.VISIBLE else View.GONE
         slotLabels.forEachIndexed{i,label->
             val ability=s.queue.getOrNull(i)
