@@ -60,6 +60,15 @@ object VektarModel {
         builder.begin()
         for((surface,faces) in ship.faces.groupBy{it.surface}){
             val c=color(surface.rgb)
+            val smooth=surface in setOf(VektarFleet.Surface.ELIOR_HULL,VektarFleet.Surface.ELIOR_PLATE,
+                VektarFleet.Surface.ELIOR_DARK,VektarFleet.Surface.ELIOR_GLASS)
+            data class Key(val x:Int,val y:Int,val z:Int)
+            fun key(v:Vector3)=Key(kotlin.math.round(v.x*100000f).toInt(),kotlin.math.round(v.y*100000f).toInt(),kotlin.math.round(v.z*100000f).toInt())
+            val normals=HashMap<Key,Vector3>()
+            if(smooth)for(face in faces){
+                val n=face.normal()
+                for(v in listOf(face.a,face.b,face.c))normals.getOrPut(key(v)){Vector3()}.add(n)
+            }
             val art=siranArt!=null&&SiranArmor.applies(surface)
             val targon=targonArt!=null&&TargonArmor.applies(surface)
             val material=Material(if(art)"SIRAN_ART_"+surface.name else if(targon)"TARGON_ART_"+surface.name else surface.name,ColorAttribute.createDiffuse(c),
@@ -88,8 +97,12 @@ object VektarModel {
             val part=builder.part(surface.name+"_"+chunkIndex,GL20.GL_TRIANGLES,usage.toLong(),material)
             for(face in chunk){
                 val n=face.normal()
-                fun vert(v:Vector3)=MeshPartBuilder.VertexInfo().setPos(v.x,v.y,v.z).setNor(n.x,n.y,n.z).apply{
+                fun vert(v:Vector3):MeshPartBuilder.VertexInfo{
+                    val avg=if(smooth)normals[key(v)]?.cpy()?.nor()?:n else n
+                    val nn=if(avg.dot(n)>.5f)avg else n
+                    return MeshPartBuilder.VertexInfo().setPos(v.x,v.y,v.z).setNor(nn.x,nn.y,nn.z).apply{
                     if(textured){val uv=VektarMetal.uv(v,n);setUV(uv.u,uv.v)}
+                    }
                 }
                 part.triangle(vert(face.a),vert(face.b),vert(face.c))
             }

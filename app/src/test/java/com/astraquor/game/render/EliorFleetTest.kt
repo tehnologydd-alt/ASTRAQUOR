@@ -17,6 +17,16 @@ class EliorFleetTest {
             assertTrue(ship.faces.count{it.surface==VektarFleet.Surface.ELIOR_HULL}>1000)
         }
     }
+    @Test fun heavyShipsHaveBilateralFieldNodesAndLayeredShells(){
+        EliorFleet.ships.drop(2).forEach{ship->
+            for(side in listOf(-1,1)){
+                assertTrue(ship.faces.count{f->f.surface==VektarFleet.Surface.ELIOR_LIGHT&&
+                    f.normal().x*side>.98f&&f.a.x*side>0f&&f.b.x*side>0f&&f.c.x*side>0f}>80)
+            }
+            assertTrue(ship.faces.count{it.surface==VektarFleet.Surface.ELIOR_PLATE}>1000)
+        }
+        assertTrue(EliorFleet.ships.last().faces.size>EliorFleet.ships.first().faces.size*2)
+    }
     @Test fun fourthRaceSelectedInTrial(){
         assertSame(EliorFleet.ships,RaceFleet.ships(3))
         val trial=FleetTrial();trial.start(3);trial.next();trial.restart()

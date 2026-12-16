@@ -51,8 +51,8 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
             VektarFleet.Surface.SIRAN_PANEL->.29f
             VektarFleet.Surface.TARGON_ARMOR->.46f
             VektarFleet.Surface.TARGON_OCHRE->.35f
-            VektarFleet.Surface.ELIOR_HULL->.24f
-            VektarFleet.Surface.ELIOR_PLATE->.22f
+            VektarFleet.Surface.ELIOR_HULL->.22f
+            VektarFleet.Surface.ELIOR_PLATE->.19f
             VektarFleet.Surface.ELIOR_TRIM->.18f
             VektarFleet.Surface.ELIOR_GLASS->.12f
             VektarFleet.Surface.GLASS->.16f
@@ -66,7 +66,7 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
             VektarFleet.Surface.SIRAN_AMBER->1.2f
             VektarFleet.Surface.TARGON_LIGHT->1.35f
             VektarFleet.Surface.TARGON_ENGINE->1.8f
-            VektarFleet.Surface.ELIOR_LIGHT->1.75f
+            VektarFleet.Surface.ELIOR_LIGHT->2.0f
             VektarFleet.Surface.ELIOR_ENGINE->1.8f
             VektarFleet.Surface.SIDE_LIGHT,VektarFleet.Surface.LIGHT,VektarFleet.Surface.SIRAN_LIGHT->2.7f
             VektarFleet.Surface.ENGINE,VektarFleet.Surface.SIRAN_ENGINE->1.8f
