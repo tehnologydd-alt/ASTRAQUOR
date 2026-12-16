@@ -47,8 +47,8 @@ class MainActivity:AndroidApplication(){
         if(overlay.childCount>1)overlay.removeViewAt(1)
         activePage=page
         val theme=Theme(this)
-        if(page=="Тест флота"||page=="Тест флота Сиранов"||page=="Тест флота Таргонов"){
-            scene.fleetTrial.start(when(page){"Тест флота Сиранов"->1;"Тест флота Таргонов"->2;else->0})
+        if(page=="Тест флота"||page=="Тест флота Сиранов"||page=="Тест флота Таргонов"||page=="Тест флота Элиоров"){
+            scene.fleetTrial.start(when(page){"Тест флота Сиранов"->1;"Тест флота Таргонов"->2;"Тест флота Элиоров"->3;else->0})
             overlay.addView(FleetTrialView(theme,scene.fleetTrial,::backPage),FrameLayout.LayoutParams(-1,-1))
         }else{
             scene.fleetTrial.stop()

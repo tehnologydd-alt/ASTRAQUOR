@@ -20,9 +20,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         }
     }
     private fun factionTitle(index:Int,value:String,size:Float)=t.text(
-        if(index in 0..2)value else Catalog.factions[index].symbol+"  "+value,size,Catalog.factions[index].color,true
+        if(index in 0..3)value else Catalog.factions[index].symbol+"  "+value,size,Catalog.factions[index].color,true
     ).apply{
-        if(index in 0..2){
+        if(index in 0..3){
             val badge=VektarBadge(Catalog.factions[index].color,index)
             badge.setBounds(0,0,t.dp(24),t.dp(24))
             setCompoundDrawables(badge,null,null,null)
@@ -157,7 +157,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
                 val preview=detailPanel()
                 preview.addView(factionTitle(s.faction,f.classes[s.shipClass].uppercase(),13f))
-                if(s.faction in 0..2){
+                if(s.faction in 0..3){
                     preview.addView(ShipPreview(t,s.shipClass,s.faction),LinearLayout.LayoutParams(-1,t.dp(184)))
                     preview.addView(t.text("3D · вращайте касанием · "+com.astraquor.game.render.RaceFleet.ships(s.faction)[s.shipClass].lengthMeters+" м (концепт)",11f,t.muted))
                 }else{
@@ -174,7 +174,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 systems.addView(t.text("Слоты: "+s.installed.count{it}+" / "+Catalog.modules.size,12f,t.muted))
                 t.addButton(systems,"Модули"){open("Модули")}
                 t.addButton(systems,"Улучшения"){open("Улучшения")}
-                if(s.faction in 0..2)t.addButton(systems,"Тест флота"){open(when(s.faction){1->"Тест флота Сиранов";2->"Тест флота Таргонов";else->"Тест флота"})}
+                if(s.faction in 0..3)t.addButton(systems,"Тест флота"){open(when(s.faction){1->"Тест флота Сиранов";2->"Тест флота Таргонов";3->"Тест флота Элиоров";else->"Тест флота"})}
                 split.addView(systems,LinearLayout.LayoutParams(0,-2,2f))
                 body.addView(split)
                 val links=t.row();listOf("Фракции","Экипаж","Магазин","Инвентарь").forEach{n->t.addButton(links,n){open(n)}};body.addView(links)
@@ -220,7 +220,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         val f=Catalog.factions[racePreview]
                         val split=t.row().apply{gravity=android.view.Gravity.TOP}
                         val fleet=detailPanel()
-                        if(racePreview in 0..2){
+                        if(racePreview in 0..3){
                             fleet.addView(ShipPreview(t,shipPreview,racePreview),LinearLayout.LayoutParams(-1,t.dp(160)))
                             fleet.addView(t.text("Вращайте модель касанием",11f,t.muted))
                         }else fleet.addView(t.image("fleet"+racePreview),LinearLayout.LayoutParams(-1,t.dp(160)))
@@ -237,13 +237,13 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         detail.addView(t.text(f.classes[shipPreview],20f,f.color,true))
                         detail.addView(t.text(f.geometry,13f,t.white))
                         detail.addView(t.text("Класс "+(shipPreview+1)+" из "+f.classes.size,12f,t.muted))
-                        detail.addView(t.text(if(racePreview in 0..2)"3D · "+com.astraquor.game.render.RaceFleet.ships(racePreview)[shipPreview].lengthMeters+" м (концепт) · баланс позже" else "Концепт флота · 3D-модели и баланс позже.",12f,t.muted))
+                        detail.addView(t.text(if(racePreview in 0..3)"3D · "+com.astraquor.game.render.RaceFleet.ships(racePreview)[shipPreview].lengthMeters+" м (концепт) · баланс позже" else "Концепт флота · 3D-модели и баланс позже.",12f,t.muted))
                         val active=racePreview==s.faction&&shipPreview==s.shipClass
                         detail.addView(t.goldButton(if(active)"В ангар" else "Выбрать корабль"){
                             if(!active){s.faction=racePreview;s.shipClass=shipPreview;changed()}
                             open("Ангар")
                         },LinearLayout.LayoutParams(-1,t.dp(44)))
-                        if(racePreview in 0..2)detail.addView(t.colorButton("▶ Тест флота",f.color){open(when(racePreview){1->"Тест флота Сиранов";2->"Тест флота Таргонов";else->"Тест флота"})},LinearLayout.LayoutParams(-1,t.dp(40)))
+                        if(racePreview in 0..3)detail.addView(t.colorButton("▶ Тест флота",f.color){open(when(racePreview){1->"Тест флота Сиранов";2->"Тест флота Таргонов";3->"Тест флота Элиоров";else->"Тест флота"})},LinearLayout.LayoutParams(-1,t.dp(40)))
                         split.addView(detail,LinearLayout.LayoutParams(0,-2,2f));body.addView(split)
                     }
                     2->{

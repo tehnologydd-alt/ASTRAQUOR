@@ -23,6 +23,7 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0):View(t.c){
     private var yaw=-1.03f
     private val siran=faction==1
     private val targon=faction==2
+    private val elior=faction==3
     private var pitch=if(siran)1.01f else .72f
     private var lastX=0f
     private var lastY=0f
@@ -44,7 +45,7 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0):View(t.c){
         }
         // Clamp the actual rotated extent, so spheres and tall towers never
         // leave the preview area. Preserve the previously approved Vektar scale.
-        val scale=if(siran||targon){
+        val scale=if(siran||targon||elior){
             var mx=.001f;var my=.001f
             for(f in prepared)for(v in listOf(f.face.a,f.face.b,f.face.c)){
                 val q=rotate(v);mx=max(mx,abs(q.x));my=max(my,abs(q.y))
@@ -58,10 +59,10 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0):View(t.c){
             val normal=rotate(f.normal)
             // Two-sided solid armor prevents holes from inverted winding.
             if(normal.z<0f)normal.scl(-1f)
-            val intensity=if(surface.emissive)1f else if(siran||targon) .18f+.82f*normal.dot(light).coerceAtLeast(0f) else .35f+.65f*normal.dot(light).coerceAtLeast(0f)
+            val intensity=if(surface.emissive)1f else if(siran||targon||elior) .18f+.82f*normal.dot(light).coerceAtLeast(0f) else .35f+.65f*normal.dot(light).coerceAtLeast(0f)
             val highlight=if(surface.emissive)0f else normal.dot(half).coerceAtLeast(0f).pow(24f)*
-                (when(surface){VektarFleet.Surface.EDGE->110f;VektarFleet.Surface.PLATE,VektarFleet.Surface.PLATE_ALT,VektarFleet.Surface.GLASS->65f;else->32f})
-            val rim=if((siran||targon)&&!surface.emissive) (1f-normal.z.coerceIn(0f,1f)).pow(3f)*24f else 0f
+                (when(surface){VektarFleet.Surface.ELIOR_TRIM->105f;VektarFleet.Surface.ELIOR_HULL,VektarFleet.Surface.ELIOR_PLATE,VektarFleet.Surface.ELIOR_GLASS->82f;VektarFleet.Surface.EDGE->110f;VektarFleet.Surface.PLATE,VektarFleet.Surface.PLATE_ALT,VektarFleet.Surface.GLASS->65f;else->32f})
+            val rim=if((siran||targon||elior)&&!surface.emissive) (1f-normal.z.coerceIn(0f,1f)).pow(3f)*24f else 0f
             fun channel(shift:Int)=((((surface.rgb ushr shift)and 255)*intensity+highlight+rim).toInt()).coerceIn(0,255)
             val color=(channel(16) shl 16) or (channel(8) shl 8) or channel(0)
             fun vertex(v:Vector3,uv:VektarMetal.UV):ShipDepthBuffer.Vertex{

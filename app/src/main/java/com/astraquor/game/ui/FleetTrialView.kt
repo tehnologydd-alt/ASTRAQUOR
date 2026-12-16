@@ -12,7 +12,7 @@ class FleetTrialView(private val t:Theme,private val trial:FleetTrial,exit:()->U
     private val title=t.text("",15f,t.cyan,true)
     private val phase=t.text("",12f,t.white,true)
     private val speed=t.text("",12f,t.gold,true)
-    private val progress=HudMeter(t,when(trial.snapshot()?.faction){1->0xff54dfff.toInt();2->0xffffc873.toInt();else->0xffff656c.toInt()},1500)
+    private val progress=HudMeter(t,when(trial.snapshot()?.faction){1->0xff54dfff.toInt();2->0xffffc873.toInt();3->0xffb58cff.toInt();else->0xffff656c.toInt()},1500)
     private val pause=t.button("Пауза"){trial.togglePause();refresh()}
     private val next=t.button("Следующий"){trial.next();refresh()}
     private val updater=object:Runnable{

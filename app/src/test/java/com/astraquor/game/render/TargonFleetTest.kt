@@ -127,6 +127,7 @@ class TargonFleetTest {
         assertEquals(2,t.snapshot()!!.faction)
         assertEquals(0,t.snapshot()!!.index)
         assertSame(TargonFleet.ships,RaceFleet.ships(2))
-        assertFalse(RaceFleet.supported(3))
+        assertTrue(RaceFleet.supported(3))
+        assertFalse(RaceFleet.supported(4))
     }
 }
