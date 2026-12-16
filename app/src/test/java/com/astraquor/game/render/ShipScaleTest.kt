@@ -18,6 +18,19 @@ class ShipScaleTest{
         val ratio=scout.longitudinalSpan*ShipScale.visualScale(scout)/ArkonM7.flightHull.longitudinalSpan
         assertEquals(18f/950f,ratio,.00001f)
     }
+    @Test fun combatReadabilityPreservesNearScaleAndBounds(){
+        fun m(d:Float,depth:Float=d,length:Float=18f)=ShipScale.combatMagnification(d,depth,length,46f)
+        assertEquals(1f,m(100f),.0001f)
+        assertEquals(1f,m(300f),.0001f)
+        assertEquals(1f,m(3300f,-100f),.0001f)
+        assertTrue(m(3300f)>8f)
+        assertTrue(m(3300f)<=12f)
+        assertEquals(1f,m(3300f,length=950f),.0001f)
+        assertTrue(m(900f)>m(600f))
+        assertTrue(m(100000f)<=12f)
+        val scout=VektarFleet.ships[0]
+        assertEquals(18f,scout.longitudinalSpan*ShipScale.visualScale(scout)*ShipScale.sceneMetresPerUnit,.001f)
+    }
     @Test fun physicsAndCameraUseSameMetres(){
         assertEquals(1f,ShipScale.worldToScene*ShipScale.sceneToWorld,.00001f)
         val metres=1336.0

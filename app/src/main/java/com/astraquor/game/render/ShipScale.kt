@@ -13,6 +13,17 @@ object ShipScale{
         require(ship.lengthMeters>0)
         return ship.lengthMeters/(ship.longitudinalSpan*sceneMetresPerUnit)
     }
+    /** Visual accessibility only. At close range use true dimensions; at
+     * distance, preserve readable silhouettes with bounded, continuous
+     * magnification. Never use this multiplier for docking or hit tests. */
+    fun combatMagnification(distanceMetres:Float,depthMetres:Float,lengthMetres:Float,verticalFov:Float):Float{
+        if(distanceMetres<=300f||depthMetres<=0f||lengthMetres<=0f)return 1f
+        val fov=verticalFov.coerceIn(10f,120f)*kotlin.math.PI.toFloat()/360f
+        // Aim for a nominal projected long dimension of 7% of screen height.
+        val required=(.07f*2f*depthMetres*kotlin.math.tan(fov)/lengthMetres).coerceIn(1f,12f)
+        val t=((distanceMetres-300f)/600f).coerceIn(0f,1f)
+        return 1f+(required-1f)*t*t*(3f-2f*t)
+    }
     fun radiusWorld(ship:VektarFleet.Ship)=ship.radius*visualScale(ship)*sceneToWorld
     fun fromMetres(m:Double)=(m/WORLD_METRES).toFloat()
     fun ship(faction:Int,index:Int)=if(faction==4)ArkonM7.flightHull else RaceFleet.ships(faction)[index.coerceIn(0,5)]

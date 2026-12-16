@@ -360,7 +360,7 @@ class SpaceScene:ApplicationAdapter(){
             for(enemy in combatTargets){
                 if(enemy.hp<=0)continue
                 val ship=ShipScale.ship(enemy.faction,enemy.shipClass)
-                val scale=ShipScale.visualScale(ship)
+                val physicalScale=ShipScale.visualScale(ship)
                 val key=enemy.faction*6+enemy.shipClass
                 val m=practiceModels.getOrPut(key){
                     val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
@@ -372,15 +372,18 @@ class SpaceScene:ApplicationAdapter(){
                 }
                 val target=practiceTargets[enemy.id]?.takeIf{it.model===m}?:ModelInstance(m).also{practiceTargets[enemy.id]=it}
                 val position=enemyPosition(enemy,local)
+                val delta=position.cpy().sub(cam.position)
+                val right=cam.direction.cpy().crs(cam.up).nor()
+                val forward=delta.dot(cam.direction)
+                val distance=position.len()*ShipScale.sceneMetresPerUnit
+                val magnification=ShipScale.combatMagnification(distance,forward*ShipScale.sceneMetresPerUnit,ship.lengthMeters.toFloat(),cam.fieldOfView)
+                val scale=physicalScale*magnification
                 target.transform.idt().translate(position)
                 if(local)target.transform.rotate(pose.rotation().conjugate())
                 target.transform.rotate(Vector3.Y,enemy.yaw).scale(scale,scale,scale)
                 modelBatch.render(target,environment)
-                val delta=position.cpy().sub(cam.position)
-                val right=cam.direction.cpy().crs(cam.up).nor()
-                val forward=delta.dot(cam.direction)
                 val bearing=com.astraquor.game.model.TargetNavigation.bearing(delta.dot(right),delta.dot(cam.up),forward)
-                val metres=(enemyPosition(enemy,false).len()*ShipScale.sceneMetresPerUnit).toInt()
+                val metres=distance.toInt()
                 var visible=forward>0f
                 if(local&&visible){
                     if(delta.z<=0f)visible=false
