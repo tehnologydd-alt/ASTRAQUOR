@@ -26,7 +26,8 @@ class SpaceScene:ApplicationAdapter(){
     private var bridge:ArkonBridge?=null
     private var practiceTarget:ModelInstance?=null
     private var practiceModel:Model?=null
-    private val bridgeCamera=PerspectiveCamera(ArkonBridge.FOV,1f,1f)
+    private lateinit var bridgeCamera:PerspectiveCamera
+    private lateinit var bridgeEnvironment:Environment
     private var skyTravel=0f
     private val skyPoint=Vector3()
     private lateinit var modelBatch:ModelBatch
@@ -83,6 +84,12 @@ class SpaceScene:ApplicationAdapter(){
             add(DirectionalLight().set(.43f,.22f,.26f,.8f,.1f,.65f))
             add(DirectionalLight().set(.45f,.52f,.64f,.2f,-.6f,.8f))
             add(engineGlow)
+        }
+        bridgeCamera=PerspectiveCamera(ArkonBridge.FOV,1f,1f)
+        bridgeEnvironment=Environment().apply{
+            set(ColorAttribute(ColorAttribute.AmbientLight,.42f,.47f,.53f,1f))
+            add(DirectionalLight().set(.72f,.82f,1f,-.3f,-.8f,.4f))
+            add(DirectionalLight().set(.38f,.26f,.15f,.6f,-.3f,-.7f))
         }
         stars=ShapeRenderer()
     }
@@ -255,7 +262,7 @@ class SpaceScene:ApplicationAdapter(){
             target.transform.idt().translate(0f,2.4f,24f).rotate(Vector3.Y,115f).scale(1.10f,1.10f,1.10f)
             modelBatch.render(target,environment)
         }
-        modelBatch.render(cockpit.instance,environment)
+        modelBatch.render(cockpit.instance,bridgeEnvironment)
         modelBatch.end()
     }
     override fun render(){

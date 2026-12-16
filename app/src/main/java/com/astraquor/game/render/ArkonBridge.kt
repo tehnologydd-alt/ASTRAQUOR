@@ -47,6 +47,17 @@ class ArkonBridge {
         for(i in 0..3){val j=(i+1)%4;quad(part,r[i],r[j],s[j],s[i])}
         quad(part,r[3],r[2],r[1],r[0]);quad(part,s[0],s[1],s[2],s[3])
     }
+    // ModelBuilder may reuse a MeshBuilder for all equal vertex layouts.
+    // Collect by material and emit each part consecutively, never interleave.
+    private class PartQueue(val name:String,val material:Material){
+        val commands=mutableListOf<(MeshPartBuilder)->Unit>()
+        fun box(x:Float,y:Float,z:Float,w:Float,h:Float,l:Float){
+            commands.add{it.box(x,y,z,w,h,l)}
+        }
+    }
+    private fun beam(part:PartQueue,a:Vector3,b:Vector3,width:Float,depth:Float){
+        part.commands.add{beam(it,a,b,width,depth)}
+    }
     private val pixels=Pixmap(512,256,Pixmap.Format.RGBA8888)
     private val display=Texture(pixels).apply{setFilter(Texture.TextureFilter.Linear,Texture.TextureFilter.Linear)}
     private var last:Telemetry?=null
@@ -54,12 +65,12 @@ class ArkonBridge {
     val instance:ModelInstance
     init{
         builder.begin()
-        val dark=builder.part("interior_graphite",GL20.GL_TRIANGLES,usage,material("graphite",0x192532))
-        val steel=builder.part("structural_alloy",GL20.GL_TRIANGLES,usage,material("alloy",0x536174))
-        val trim=builder.part("panel_trim",GL20.GL_TRIANGLES,usage,material("trim",0x8798a6))
-        val amber=builder.part("amber_lighting",GL20.GL_TRIANGLES,usage,material("amber",0xffaa45,true))
-        val blue=builder.part("blue_lighting",GL20.GL_TRIANGLES,usage,material("blue",0x29c9ff,true))
-        val screen=builder.part("side_screen_glass",GL20.GL_TRIANGLES,usage,material("screen",0x08394f,true))
+        val dark=PartQueue("interior_graphite",material("graphite",0x192532))
+        val steel=PartQueue("structural_alloy",material("alloy",0x536174))
+        val trim=PartQueue("panel_trim",material("trim",0x8798a6))
+        val amber=PartQueue("amber_lighting",material("amber",0xffaa45,true))
+        val blue=PartQueue("blue_lighting",material("blue",0x29c9ff,true))
+        val screen=PartQueue("side_screen_glass",material("screen",0x08394f,true))
         // Wide forward bay: clear central window; angular mullions and roof.
         dark.box(0f,-.27f,.2f,18f,.45f,11f)
         dark.box(0f,5.03f,.2f,18f,.48f,11f)
@@ -122,6 +133,10 @@ class ArkonBridge {
             blue.box(side*1.69f,1.32f,.005f,.065f,.42f,.03f)
             for(i in 0..5)trim.box(side*(.35f+i*.21f),1.14f,-.88f,.13f,.045f,.18f)
         }
+        for(queue in listOf(dark,steel,trim,amber,blue,screen)){
+            val part=builder.part(queue.name,GL20.GL_TRIANGLES,usage,queue.material)
+            queue.commands.forEach{it(part)}
+        }
         // Single live instrument texture mapped to the screen facing the eye.
         val panel=builder.part("live_telemetry",GL20.GL_TRIANGLES,
             usage or VertexAttributes.Usage.TextureCoordinates.toLong(),
@@ -135,7 +150,6 @@ class ArkonBridge {
         panel.triangle(a,b,c);panel.triangle(a,c,d)
         structure=builder.end()
         instance=ModelInstance(structure)
-        update(Telemetry())
     }
     private fun rect(x:Int,y:Int,w:Int,h:Int,rgba:Int){
         pixels.setColor(rgba);pixels.fillRectangle(x,y,w,h)
@@ -164,7 +178,7 @@ class ArkonBridge {
         pixels.setColor(0x2689adff);pixels.drawCircle(256,67,43);pixels.drawCircle(256,67,28)
         pixels.drawLine(208,67,304,67);pixels.drawLine(256,19,256,115)
         val r=course(t.heading)*PI.toFloat()/180f
-        pixels.setColor(0xffb54aff);pixels.drawLine(256,67,256+(sin(r)*38).toInt(),67-(cos(r)*38).toInt())
+        pixels.setColor(0xffb54aff.toInt());pixels.drawLine(256,67,256+(sin(r)*38).toInt(),67-(cos(r)*38).toInt())
         val values=listOf(normalized(t.hull,24800),normalized(t.armor,8400),normalized(t.shield,6200),normalized(t.energy,1250))
         val colors=intArrayOf(0x4de7aaff,0xffbb57ff.toInt(),0x45d9ffff,0xb78cffff.toInt())
         values.forEachIndexed{i,f->
