@@ -23,6 +23,19 @@ class CivilianFleetTest{
             }
         }
     }
+    @Test fun integratedCabinIsPartOfBowSurface(){
+        for(r in listOf(0,1,3))for((c,ship) in CivilianFleet.ships(r).withIndex()){
+            val surface=if(r==3)VektarFleet.Surface.ELIOR_GLASS else VektarFleet.Surface.GLASS
+            val glass=ship.faces.filter{it.surface==surface}
+            assertTrue(glass.size>=4)
+            val h=floatArrayOf(.48f,.63f,.77f,.92f)[c]
+            val l=floatArrayOf(3.8f,5.8f,8.0f,10.5f)[c]
+            val metal=ship.faces.filter{it.surface!=surface}.flatMap{listOf(it.a,it.b,it.c)}.toHashSet()
+            val vertices=glass.flatMap{listOf(it.a,it.b,it.c)}
+            assertTrue(vertices.all{it.y in 0f..h&&it.z>l*.20f&&it.z<l*.48f})
+            assertTrue(vertices.distinct().count{it in metal}>=4)
+        }
+    }
     @Test fun originalCatalogueDimensionsPreserved(){
         val lengths=listOf(listOf(38,125,340,680),listOf(42,140,380,740),listOf(48,155,440,820),listOf(35,110,310,650))
         for(r in 0..3)assertEquals(lengths[r],CivilianFleet.ships(r).map{it.lengthMeters})

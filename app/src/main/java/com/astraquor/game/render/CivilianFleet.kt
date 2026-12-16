@@ -28,6 +28,8 @@ object CivilianFleet{
         Palette(Surface.TARGON_ARMOR,Surface.PLATE,Surface.TARGON_OCHRE,Surface.DARK,Surface.GLASS,Surface.TARGON_LIGHT,Surface.TARGON_ENGINE),
         Palette(Surface.ELIOR_HULL,Surface.ELIOR_PLATE,Surface.ELIOR_TRIM,Surface.ELIOR_DARK,Surface.ELIOR_GLASS,Surface.ELIOR_LIGHT,Surface.ELIOR_ENGINE))
     private data class Section(val z:Float,val w:Float,val h:Float,val y:Float=0f)
+    /** Glazing is a material region of the bow shell, not a separate raised pod. */
+    private data class Canopy(val start:Float,val end:Float,val frame:Float,val halfAngle:Float)
     private class Mesh(val p:Palette){
         val faces=mutableListOf<Face>()
         val nozzles=mutableListOf<Nozzle>()
@@ -41,20 +43,45 @@ object CivilianFleet{
             tri(a,b,c,s,n);tri(a,c,d,s,n)
         }
         // Elliptical or clipped-octagon sections. Each section has its own width and height.
-        fun loft(x:Float,ss:List<Section>,s:Surface,round:Boolean=false,panels:Boolean=true){
+        fun loft(x:Float,ss:List<Section>,s:Surface,round:Boolean=false,panels:Boolean=true,canopy:Canopy?=null){
+            // Split only the bow intervals at window boundaries, preserving all
+            // original hull stations and the linear exterior profile.
+            val slices=if(canopy==null)ss else buildList{
+                val cuts=listOf(canopy.start-canopy.frame,canopy.start,canopy.end,canopy.end+canopy.frame)
+                for(j in 0 until ss.lastIndex){
+                    val a=ss[j];val b=ss[j+1];add(a)
+                    for(z in cuts.filter{it>a.z+.00001f&&it<b.z-.00001f}){
+                        val t=(z-a.z)/(b.z-a.z)
+                        add(Section(z,a.w+(b.w-a.w)*t,a.h+(b.h-a.h)*t,a.y+(b.y-a.y)*t))
+                    }
+                }
+                add(ss.last())
+            }
             val count=if(round)32 else 8
             fun point(a:Section,i:Int):Vector3{
                 val angle=2f*PI.toFloat()*(i%count)/count+if(round)0f else PI.toFloat()/8f
                 return v(x+a.w*cos(angle),a.y+a.h*sin(angle),a.z)
             }
-            for(j in 0 until ss.lastIndex)for(i in 0 until count){
-                val a=point(ss[j],i);val b=point(ss[j],i+1);val c=point(ss[j+1],i+1);val d=point(ss[j+1],i)
-                val n=a.cpy().add(b).add(c).add(d).scl(.25f).sub(x,(ss[j].y+ss[j+1].y)*.5f, (ss[j].z+ss[j+1].z)*.5f)
-                val mat=if(!panels)s else if(i in 0..(count/2-1)&&j%3==1)p.plate else if(i>count/2&&j%2==0)p.dark else s
+            for(j in 0 until slices.lastIndex)for(i in 0 until count){
+                val a=point(slices[j],i);val b=point(slices[j],i+1);val c=point(slices[j+1],i+1);val d=point(slices[j+1],i)
+                val midZ=(slices[j].z+slices[j+1].z)*.5f
+                val n=a.cpy().add(b).add(c).add(d).scl(.25f).sub(x,(slices[j].y+slices[j+1].y)*.5f,midZ)
+                // Retain original panel colours even when an interval is subdivided.
+                val original=if(canopy==null)j else ss.indexOfLast{it.z<=midZ}.coerceIn(0,ss.lastIndex-1)
+                val angle=2f*PI.toFloat()*(i+.5f)/count+if(round)0f else PI.toFloat()/8f
+                val upper=abs(angle-PI.toFloat()/2f)
+                val mat=when{
+                    canopy!=null&&midZ in canopy.start..canopy.end&&upper<=canopy.halfAngle->p.glass
+                    canopy!=null&&midZ in (canopy.start-canopy.frame)..(canopy.end+canopy.frame)&&upper<=canopy.halfAngle->p.plate
+                    !panels->s
+                    i in 0..(count/2-1)&&original%3==1->p.plate
+                    i>count/2&&original%2==0->p.dark
+                    else->s
+                }
                 quad(a,b,c,d,mat,n)
             }
-            for(j in listOf(0,ss.lastIndex)){
-                val a=ss[j]
+            for(j in listOf(0,slices.lastIndex)){
+                val a=slices[j]
                 for(i in 0 until count)tri(v(x,a.y,a.z),point(a,i),point(a,i+1),s,v(0f,0f,if(j==0)-1f else 1f))
             }
         }
@@ -178,12 +205,16 @@ object CivilianFleet{
             2->listOf(sec(-.48f,.84f,.80f),sec(-.38f,1f,1f),sec(.29f,1f,1f),sec(.44f,.85f,.80f),sec(.50f,.65f,.62f))
             else->listOf(sec(-.48f,.25f,.48f),sec(-.40f,.71f,.76f),sec(-.24f,1f,1f),sec(0f,.95f,.88f),sec(.24f,.78f,.72f),sec(.42f,.39f,.50f),sec(.50f,.10f,.18f))
         }
-        m.loft(0f,body,p.body,round)
-        // Pilot cabin and visible front glazing; not a gun mount.
-        if(round){
-            m.pod(0f,h*.67f,l*.31f,w*.56f,h*.48f,l*.26f,p.plate)
-            m.pod(0f,h*.83f,l*.365f,w*.42f,h*.34f,l*.19f,p.glass)
-        }else{
+        // Preserve the Targon cockpit exactly. For the other three races, the
+        // bow itself carries the glazing with a flush narrow metallic surround.
+        val canopy=when(r){
+            0->Canopy(l*.22f,l*.43f,l*.012f,.80f)
+            1->Canopy(l*.255f,l*.462f,l*.012f,1.10f)
+            3->Canopy(l*.225f,l*.446f,l*.012f,.92f)
+            else->null
+        }
+        m.loft(0f,body,p.body,round,canopy=canopy)
+        if(r==2){
             m.loft(0f,listOf(sec(.15f,.50f,.22f,h*.73f),sec(.25f,.60f,.40f,h*.78f),
                 sec(.41f,.41f,.22f,h*.49f)),p.plate,false,false)
             m.loft(0f,listOf(sec(.24f,.48f,.16f,h*1.02f),sec(.30f,.47f,.21f,h*.94f),sec(.42f,.29f,.10f,h*.61f)),p.glass,false,false)
