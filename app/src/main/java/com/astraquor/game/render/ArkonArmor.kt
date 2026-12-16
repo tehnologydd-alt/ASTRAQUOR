@@ -28,26 +28,25 @@ object ArkonArmor {
         val grain=hash(x,y)
         var n=219+variant*6;var height=215
         when{
-            edge<2->{n=24;height=35}
-            edge<6->{n=58;height=65}
-            edge<10->{n=132;height=132}
-            edge<15->{n=246;height=195}
-            v in 26..49&&u in 40..471->{
-                n=if(v in 32..43)48 else 117
-                height=if(v in 32..43)60 else 136
+            edge<3->{n=175;height=180}
+            edge<7->{n=198;height=193}
+            edge<10->{n=235;height=210}
+            v in 32..45&&u in 105..250->{
+                n=if(v in 36..40)105 else 160
+                height=if(v in 36..40)125 else 165
                 if(u%31 in 4..8&&v in 32..43){n=151;height=170}
             }
             variant==0&&u in 331..453&&v in 76..180->{
                 val d=min(min(u-331,453-u),min(v-76,180-v))
-                n=if(d<3)245 else if(d<9)46 else if(d<14)126 else 179
-                height=if(d<3)205 else if(d<9)57 else if(d<14)125 else 186
+                n=if(d<3)245 else if(d<6)95 else if(d<10)160 else 179
+                height=if(d<3)205 else if(d<6)100 else if(d<10)155 else 186
                 if(u in 348..436&&v in 96..158&&u%16 in 1..5){n=69;height=85}
             }
             variant==1&&u in 65..184&&v in 89..164->{
                 val d=min(min(u-65,184-u),min(v-89,164-v))
-                n=if(d<3)248 else if(d<8)54 else 196
-                height=if(d<3)202 else if(d<8)65 else 201
-                if(v in 114..119&&u in 87..162){n=45;height=72}
+                n=if(d<3)248 else if(d<5)105 else 210
+                height=if(d<3)202 else if(d<5)110 else 201
+                if(v in 114..119&&u in 87..162){n=115;height=132}
             }
             variant>=2&&u in 300..458&&v in 115..145->{
                 val d=min(min(u-300,458-u),min(v-115,145-v))
@@ -57,7 +56,7 @@ object ArkonArmor {
             else->{
                 val dx=min(abs(u-27),abs(u-484));val dy=min(abs(v-70),abs(v-220))
                 val d=dx*dx+dy*dy
-                if(d<49){n=if(d<12)65 else if(dx<2)122 else 249;height=if(d<12)77 else 186}
+                if(d<49){n=if(d<8)38 else if(dx<2)122 else 249;height=if(d<8)55 else 186}
                 if(u in 45..467&&v in 232..237&&u%39<17){n=120;height=156}
             }
         }

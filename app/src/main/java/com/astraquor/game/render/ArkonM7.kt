@@ -75,9 +75,9 @@ object ArkonM7 {
         fun plate(a:Vector3,b:Vector3,c:Vector3,d:Vector3,n:Vector3,s:Surface){
             val normal=n.cpy().nor()
             fun at(u:Float,t:Float)=a.cpy().lerp(b,u).lerp(d.cpy().lerp(c,u),t)
-            val base=listOf(at(.035f,.035f),at(.965f,.035f),at(.965f,.965f),at(.035f,.965f))
+            val base=listOf(at(.012f,.012f),at(.988f,.012f),at(.988f,.988f),at(.012f,.988f))
             val rim=base.map{it.cpy().mulAdd(normal,.014f)}
-            val top=listOf(at(.11f,.10f),at(.89f,.10f),at(.89f,.90f),at(.11f,.90f)).map{it.mulAdd(normal,.075f)}
+            val top=listOf(at(.041f,.04f),at(.959f,.04f),at(.959f,.96f),at(.041f,.96f)).map{it.mulAdd(normal,.055f)}
             quad(top[0],top[1],top[2],top[3],s,normal)
             for(i in 0..3){
                 val j=(i+1)%4
@@ -85,12 +85,12 @@ object ArkonM7 {
                 val center=top[i].cpy().add(top[j]).scl(.5f).sub(at(.5f,.5f))
                 if(outward.dot(center)<0f)outward.scl(-1f)
                 quad(rim[i],rim[j],top[j],top[i],Surface.ARKON_GRAPHITE,outward)
-                quad(base[i],base[j],rim[j],rim[i],Surface.ARKON_DARK,outward)
+                quad(base[i],base[j],rim[j],rim[i],Surface.ARKON_GRAPHITE,outward)
             }
             quad(base[3],base[2],base[1],base[0],Surface.ARKON_DARK,normal.cpy().scl(-1f))
         }
         fun skin(rings:List<List<Vector3>>,accent:Int=0){
-            loft(rings,Surface.ARKON_DARK)
+            loft(rings,Surface.ARKON_GRAPHITE)
             for(i in 0 until rings.lastIndex)for(j in 0..7){
                 val a=rings[i][j];val b=rings[i][(j+1)%8]
                 val c=rings[i+1][(j+1)%8];val d=rings[i+1][j]
@@ -175,22 +175,65 @@ object ArkonM7 {
                 tri(v(side*xs.first(),0f,-1.92f),pt(0,(j+1)%64),pt(0,j),Surface.ARKON_DARK,n.cpy().scl(-1f))
             }
         }
+        // Clip existing hull triangles out of the exhaust aperture before
+        // adding the closed nozzle. Removes even partially overlapping plates.
+        fun clip(poly:List<Vector3>,distance:(Vector3)->Float,inside:Boolean):List<Vector3>{
+            if(poly.isEmpty())return emptyList()
+            val result=mutableListOf<Vector3>()
+            var a=poly.last();var da=distance(a)
+            for(b in poly){
+                val db=distance(b)
+                val ia=if(inside)da<=0f else da>=0f
+                val ib=if(inside)db<=0f else db>=0f
+                if(ia!=ib)result.add(a.cpy().lerp(b,(da/(da-db)).coerceIn(0f,1f)))
+                if(ib)result.add(b)
+                a=b;da=db
+            }
+            return result
+        }
+        fun clearExhaust(x:Float,y:Float,z:Float,r:Float){
+            val original=faces.toList();faces.clear()
+            val radius=r*.99f
+            val end=z+.26f*r
+            val planes=mutableListOf<(Vector3)->Float>({q->q.z-end})
+            for(j in 0 until 48){
+                val a=2f*PI.toFloat()*(j+.5f)/48
+                val dx=cos(a);val dy=sin(a)
+                planes.add{q->(q.x-x)*dx+(q.y-y)*dy-radius*cos(PI.toFloat()/48)}
+            }
+            for(face in original){
+                val pts=listOf(face.a,face.b,face.c)
+                if(pts.minOf{it.z}>end||pts.maxOf{it.x}<x-radius||pts.minOf{it.x}>x+radius||
+                    pts.maxOf{it.y}<y-radius||pts.minOf{it.y}>y+radius){faces.add(face);continue}
+                var remaining=pts
+                val n=face.normal()
+                for(plane in planes){
+                    if(remaining.size<3)break
+                    val outside=clip(remaining,plane,false)
+                    for(k in 1 until outside.lastIndex)tri(outside[0],outside[k],outside[k+1],face.surface,n)
+                    remaining=clip(remaining,plane,true)
+                }
+            }
+        }
         fun engine(x:Float,y:Float,z:Float,r:Float){
-            val rad=floatArrayOf(1.20f,1.18f,.97f,.82f,.74f,.52f)
-            val zz=floatArrayOf(z+.60f*r,z+.15f*r,z,z,z+.14f*r,z+.25f*r)
-            val mats=listOf(Surface.ARKON_GRAPHITE,Surface.ARKON_WHITE,Surface.ARKON_BLUE,Surface.ARKON_DARK,Surface.ARKON_DARK)
+            val rad=floatArrayOf(1.20f,1.18f,1.04f,.97f,.86f,.80f,.67f,.54f,.44f,.24f)
+            val zz=floatArrayOf(z+.60f*r,z+.15f*r,z,z,z+.035f*r,z+.08f*r,z+.18f*r,z+.22f*r,z+.25f*r,z+.25f*r)
+            val mats=listOf(Surface.ARKON_NOZZLE_METAL,Surface.ARKON_NOZZLE_METAL,
+                Surface.ARKON_NOZZLE_RIM,Surface.ARKON_BLUE,Surface.ARKON_NOZZLE_LINER,
+                Surface.ARKON_NOZZLE_LINER,Surface.ARKON_NOZZLE_RIM,Surface.ARKON_BLUE,Surface.ARKON_ENGINE)
             fun pt(k:Int,j:Int):Vector3{
-                val a=2f*PI.toFloat()*j/48
+                val a=2f*PI.toFloat()*j/64
                 return v(x+cos(a)*rad[k]*r,y+sin(a)*rad[k]*r,zz[k])
             }
-            for(k in mats.indices)for(j in 0 until 48){
-                val a=pt(k,j);val b=pt(k,(j+1)%48)
+            for(k in mats.indices)for(j in 0 until 64){
+                val a=pt(k,j);val b=pt(k,(j+1)%64)
                 val n=if(k==0)v(a.x-x,a.y-y,0f)else v(0f,0f,-1f)
-                quad(a,b,pt(k+1,(j+1)%48),pt(k+1,j),mats[k],n)
+                val mat=if(k==5&&j%8 in 0..1)Surface.ARKON_NOZZLE_RIM else mats[k]
+                quad(a,b,pt(k+1,(j+1)%64),pt(k+1,j),mat,n)
             }
-            for(j in 0 until 48){
-                tri(v(x,y,zz.last()),pt(5,j),pt(5,(j+1)%48),Surface.ARKON_ENGINE,v(0f,0f,-1f))
-                tri(v(x,y,zz.first()),pt(0,(j+1)%48),pt(0,j),Surface.ARKON_DARK,v(0f,0f,1f))
+            for(j in 0 until 64){
+                tri(v(x,y,zz.last()),pt(9,j),pt(9,(j+1)%64),Surface.ARKON_ENGINE,v(0f,0f,-1f))
+                tri(v(x,y,zz.first()),pt(0,(j+1)%64),pt(0,j),Surface.ARKON_NOZZLE_LINER,v(0f,0f,1f))
             }
             nozzles.add(Nozzle(x,y,z-.016f,r*.77f))
         }
@@ -208,29 +251,56 @@ object ArkonM7 {
         // Geometric trace of the triangular, segmented ASTRAQUOR logo.
         // White M7 registration is drawn with polygon strokes, not a font.
         fun marking(side:Int){
-            val x=side*1.775f;val y=.22f;val z=3.00f
-            block(side*1.63f,y,2.64f,.14f,.34f,1.48f,Surface.ARKON_GRAPHITE)
-            // Flat emblem carrier is recessed into the bevel, with a dark border.
-            box(side*1.72f,y,2.66f,.10f,.49f,1.26f,Surface.ARKON_GRAPHITE)
-            var center=z
-            fun pt(u:Float,vv:Float)=v(x,y+vv*.56f,center-side*u*.56f)
-            val n=v(side.toFloat(),0f,0f)
-            fun poly(vararg a:Float){val ps=a.toList().chunked(2).map{pt(it[0],it[1])};for(i in 1 until ps.lastIndex)tri(ps[0],ps[i],ps[i+1],Surface.MARK,n)}
-            poly(0f,.56f,-.16f,.23f,-.055f,.28f,.05f,.40f)
-            poly(-.20f,.16f,-.48f,-.38f,-.11f,-.18f,-.22f,-.13f,-.10f,.13f)
-            poly(.16f,.22f,.48f,-.38f,.09f,-.19f,.19f,-.10f,.09f,.13f)
-            poly(-.08f,.16f,.08f,.16f,.14f,-.10f,0f,-.04f,-.14f,-.10f)
-            poly(-.08f,-.18f,.08f,-.18f,0f,-.34f)
+            // Fit a single clean nameplate to the real forebody envelope.
+            // Evaluate clipped triangles, not just their vertices, so no
+            // overlapping panel can hide a letter at an oblique angle.
+            val center=2.87f;val cy=.25f
+            val halfZ=.77f;val halfY=.29f;val slope=.20f
+            val n=v(side.toFloat(),0f,slope).nor()
+            val bounds=listOf<(Vector3)->Float>(
+                {q->q.z-center-halfZ},{q->center-halfZ-q.z},
+                {q->q.y-cy-halfY},{q->cy-halfY-q.y})
+            var front=1.30f
+            for(face in faces){
+                var polygon=listOf(face.a,face.b,face.c)
+                for(bound in bounds){polygon=clip(polygon,bound,true);if(polygon.isEmpty())break}
+                for(q in polygon)front=max(front,side*q.x+slope*(q.z-center))
+            }
+            front+=.024f
+            fun pt(z:Float,y:Float,offset:Float=0f)=v(side*(front-slope*(z-center)+offset),y,z)
+            val corners=listOf(pt(center-halfZ,cy-halfY),pt(center+halfZ,cy-halfY),
+                pt(center+halfZ,cy+halfY),pt(center-halfZ,cy+halfY))
+            quad(corners[0],corners[1],corners[2],corners[3],Surface.ARKON_BADGE_BACK,n)
+            val inner=corners.map{q->q.cpy().add(-side*.30f,0f,0f)}
+            for(i in 0..3){
+                val j=(i+1)%4
+                val outward=corners[j].cpy().sub(corners[i]).crs(inner[i].cpy().sub(corners[i]))
+                quad(corners[i],corners[j],inner[j],inner[i],Surface.ARKON_NOZZLE_METAL,outward)
+            }
+            quad(inner[3],inner[2],inner[1],inner[0],Surface.ARKON_BADGE_BACK,n.cpy().scl(-1f))
+            // White original triangular emblem on the left and bold M7 on
+            // the right, untextured and unaffected by lighting.
+            fun point(u:Float,vv:Float)=pt(center-side*u,cy+vv,.006f)
+            fun poly(vararg a:Float){
+                val ps=a.toList().chunked(2).map{point(it[0],it[1])}
+                for(i in 1 until ps.lastIndex)tri(ps[0],ps[i],ps[i+1],Surface.MARK,n)
+            }
+            fun emblem(vararg a:Float){
+                val mapped=a.mapIndexed{i,q->if(i%2==0)-.43f+q*.53f else q*.43f}.toFloatArray()
+                poly(*mapped)
+            }
+            emblem(0f,.56f,-.16f,.23f,-.055f,.28f,.05f,.40f)
+            emblem(-.20f,.16f,-.48f,-.38f,-.11f,-.18f,-.22f,-.13f,-.10f,.13f)
+            emblem(.16f,.22f,.48f,-.38f,.09f,-.19f,.19f,-.10f,.09f,.13f)
+            emblem(-.08f,.16f,.08f,.16f,.14f,-.10f,0f,-.04f,-.14f,-.10f)
+            emblem(-.08f,-.18f,.08f,-.18f,0f,-.34f)
             fun stroke(a:Float,b:Float,c:Float,d:Float){
-                val dx=c-a;val dy=d-b;val k=.047f/sqrt(dx*dx+dy*dy)
+                val dx=c-a;val dy=d-b;val k=.031f/sqrt(dx*dx+dy*dy)
                 poly(a-dy*k,b+dx*k,c-dy*k,d+dx*k,c+dy*k,d-dx*k,a+dy*k,b-dx*k)
             }
-            // The lettering is read bow-to-stern on each side.
-            center=2.30f
-            val off=-.28f
-            stroke(off-.38f,-.30f,off-.38f,.34f);stroke(off-.38f,.34f,off,-.05f)
-            stroke(off,-.05f,off+.38f,.34f);stroke(off+.38f,.34f,off+.38f,-.30f)
-            stroke(off+.59f,.34f,off+1.06f,.34f);stroke(off+1.06f,.34f,off+.68f,-.30f)
+            stroke(-.06f,-.18f,-.06f,.18f);stroke(-.06f,.18f,.09f,-.015f)
+            stroke(.09f,-.015f,.24f,.18f);stroke(.24f,.18f,.24f,-.18f)
+            stroke(.36f,.18f,.65f,.18f);stroke(.65f,.18f,.44f,-.18f)
         }
     }
     private fun build():Ship{
@@ -297,7 +367,6 @@ object ArkonM7 {
                 val z=-5.72f+j*.31f
                 m.box(x*(1.57f+j*.087f),-.045f,z,.05f,.05f,.21f,Surface.ARKON_BLUE)
             }
-            m.marking(side)
         }
         // Stepped deck and tall, wide command bridge (side/front reference).
         m.block(0f,.72f,3.02f,.67f,.15f,2.18f,Surface.ARKON_WHITE)
@@ -325,9 +394,13 @@ object ArkonM7 {
         // Three large recessed round cores, center largest and farther aft.
         m.block(0f,-.06f,-6.32f,.88f,.66f,1.12f,Surface.ARKON_GRAPHITE)
         for(side in listOf(-1,1))m.block(side*1.18f,-.08f,-5.56f,.62f,.51f,.93f,Surface.ARKON_GRAPHITE)
+        m.clearExhaust(0f,-.06f,-6.93f,.73f)
+        m.clearExhaust(-1.18f,-.08f,-6.06f,.52f)
+        m.clearExhaust(1.18f,-.08f,-6.06f,.52f)
         m.engine(0f,-.06f,-6.93f,.73f)
         m.engine(-1.18f,-.08f,-6.06f,.52f)
         m.engine(1.18f,-.08f,-6.06f,.52f)
+        m.marking(-1);m.marking(1)
         val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
         return Ship(NAME,LENGTH,m.faces.toList(),radius,m.nozzles.toList(),m.mounts.toList())
     }

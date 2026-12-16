@@ -35,6 +35,46 @@ class ArkonM7Test{
         assertTrue(s.nozzles.first().z<s.nozzles[1].z)
         assertTrue(s.faces.count{it.surface==VektarFleet.Surface.ARKON_WHITE}>300)
     }
+    @Test fun exhaustAperturesAndMarkingsAreNotCovered(){
+        val s=ArkonM7.ship
+        // Ray intersection in the projected triangle. Check from the stern
+        // for all three actual engine cores, not just the presence of a material.
+        fun hit(a:Float,b:Float,ax:Float,ay:Float,bx:Float,by:Float,cx:Float,cy:Float):Pair<Float,Float>?{
+            val dx=bx-ax;val dy=by-ay;val ex=cx-ax;val ey=cy-ay
+            val d=dx*ey-dy*ex
+            if(kotlin.math.abs(d)<1e-9f)return null
+            val u=((a-ax)*ey-(b-ay)*ex)/d
+            val v=(dx*(b-ay)-dy*(a-ax))/d
+            return if(u>=-.00001f&&v>=-.00001f&&u+v<=1.00001f)u to v else null
+        }
+        for(nozzle in s.nozzles){
+            for(ox in listOf(-.12f,0f,.12f))for(oy in listOf(-.12f,0f,.12f)){
+                val x=nozzle.x+ox*nozzle.radius;val y=nozzle.y+oy*nozzle.radius
+                val nearest=s.faces.mapNotNull{f->
+                    val h=hit(x,y,f.a.x,f.a.y,f.b.x,f.b.y,f.c.x,f.c.y)?:return@mapNotNull null
+                    (f.a.z+h.first*(f.b.z-f.a.z)+h.second*(f.c.z-f.a.z)) to f.surface
+                }.minByOrNull{it.first}
+                assertEquals(VektarFleet.Surface.ARKON_ENGINE,nearest?.second)
+            }
+        }
+        val marks=s.faces.filter{it.surface==VektarFleet.Surface.MARK}
+        assertTrue(marks.isNotEmpty())
+        for(mark in marks){
+            val y=(mark.a.y+mark.b.y+mark.c.y)/3f
+            val z=(mark.a.z+mark.b.z+mark.c.z)/3f
+            val side=if(mark.a.x>0f)1f else -1f
+            val nearest=s.faces.mapNotNull{f->
+                val h=hit(y,z,f.a.y,f.a.z,f.b.y,f.b.z,f.c.y,f.c.z)?:return@mapNotNull null
+                side*(f.a.x+h.first*(f.b.x-f.a.x)+h.second*(f.c.x-f.a.x)) to f.surface
+            }.maxByOrNull{it.first}
+            assertEquals(VektarFleet.Surface.MARK,nearest?.second)
+        }
+        for(surface in listOf(VektarFleet.Surface.ARKON_NOZZLE_METAL,VektarFleet.Surface.ARKON_NOZZLE_RIM,
+            VektarFleet.Surface.ARKON_NOZZLE_LINER,VektarFleet.Surface.ARKON_BADGE_BACK)){
+            assertFalse(ArkonArmor.applies(surface))
+            assertTrue(s.faces.any{it.surface==surface})
+        }
+    }
     @Test fun dedicatedArmor(){
         assertEquals(1024*1024,ArkonArmor.pixels.size)
         assertTrue(ArkonArmor.pixels.any{it ushr 24<70})

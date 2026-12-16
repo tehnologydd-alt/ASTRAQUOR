@@ -49,7 +49,7 @@ class ShipDepthBuffer(val width:Int,val height:Int){
                 if(arkonArt){
                     val tile=ArkonArmor.sample(wa*a.u+wb*b.u+wc*c.u,wa*a.v+wb*b.v+wc*c.v)
                     val relief=(tile ushr 24)/255f
-                    val cavity=.36f+.64f*((relief-.16f)/.62f).coerceIn(0f,1f)
+                    val cavity=.68f+.32f*((relief-.16f)/.62f).coerceIn(0f,1f)
                     val value=((tile ushr 16)and 255)/255f
                     val chip=((value-.91f)/.065f).coerceIn(0f,1f)*(1f-((relief-.64f)/.11f).coerceIn(0f,1f))
                     val wear=chip*(if(r-bl>30).90f else .35f)
