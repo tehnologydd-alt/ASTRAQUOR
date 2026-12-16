@@ -26,7 +26,9 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var lookYaw=0f
     @Volatile var pose=com.astraquor.game.model.FlightMotion.Pose()
     private var bridge:ArkonBridge?=null
-    private var practiceTarget:ModelInstance?=null
+    @Volatile var combatTargets:List<com.astraquor.game.model.CombatTarget> = emptyList()
+    @Volatile var targetMarks:List<com.astraquor.game.model.TargetMark> = emptyList()
+    private val practiceTargets=mutableMapOf<Int,ModelInstance>()
     private var practiceModel:Model?=null
     private lateinit var bridgeCamera:PerspectiveCamera
     private lateinit var bridgeEnvironment:Environment
@@ -293,16 +295,34 @@ class SpaceScene:ApplicationAdapter(){
         // Same bridge in flight and battle. The existing training target
         // is visualized as a real NPC model; battle rules remain untouched.
         modelBatch.begin(cam)
-        if(data.battle&&data.enemy>0){
-            val target=practiceTarget?:run{
+        val marks=mutableListOf<com.astraquor.game.model.TargetMark>()
+        if(data.battle){
+            val m=practiceModel?:run{
                 val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
-                val m=VektarModel.create(VektarFleet.ships[2],metal)
-                practiceModel=m
-                ModelInstance(m).also{practiceTarget=it}
+                VektarModel.create(VektarFleet.ships[2],metal).also{practiceModel=it}
             }
-            target.transform.idt().translate(0f,2.4f,24f).rotate(Vector3.Y,115f).scale(1.10f,1.10f,1.10f)
-            modelBatch.render(target,environment)
+            for(enemy in combatTargets){
+                if(enemy.hp<=0)continue
+                val target=practiceTargets.getOrPut(enemy.id){ModelInstance(m)}
+                target.transform.idt().translate(enemy.x,enemy.y,enemy.z).rotate(Vector3.Y,115f).scale(1.10f,1.10f,1.10f)
+                modelBatch.render(target,environment)
+                val position=Vector3(enemy.x,enemy.y,enemy.z)
+                val delta=position.cpy().sub(cam.position)
+                if(delta.dot(cam.direction)<=0f||delta.z<=0f)continue
+                // Only mark targets visible through the forward window,
+                // not objects hidden by the lower console or solid frames.
+                val hit=cam.position.cpy().mulAdd(delta,(ArkonBridge.WINDOW_Z-cam.position.z)/delta.z)
+                if(hit.y !in 2.0f..4.12f||kotlin.math.abs(hit.x)>7.55f)continue
+                val projected=cam.project(position.cpy(),0f,0f,w,h)
+                if(projected.z !in 0f..1f||projected.x !in 0f..w||projected.y !in 0f..h)continue
+                val right=cam.direction.cpy().crs(cam.up).nor()
+                val edge=cam.project(position.cpy().mulAdd(right,VektarFleet.ships[2].radius*.8f),0f,0f,w,h)
+                val radius=kotlin.math.abs(edge.x-projected.x).coerceIn(w*.019f,w*.075f)
+                marks.add(com.astraquor.game.model.TargetMark(enemy.id,projected.x/w,1f-projected.y/h,
+                    radius/w,radius/h,delta.len2()))
+            }
         }
+        targetMarks=marks.toList()
         modelBatch.render(cockpit.instance,bridgeEnvironment)
         modelBatch.end()
     }
@@ -317,6 +337,7 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glClearColor(.005f,.009f,.018f,1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
         if(isShip){
+            targetMarks=emptyList()
             try{renderVektar(w,h,trial)}
             finally{if(offscreen)glow?.end(w.toInt(),h.toInt(),trial==null||trial.faction==1,trial?.faction==2,trial?.faction==3)}
             return
@@ -332,7 +353,7 @@ class SpaceScene:ApplicationAdapter(){
         arkonArtTexture?.dispose();arkonArtTexture=null
         exhausts=emptyList();exhaustModels.values.forEach{it.dispose()};exhaustModels.clear()
         bridge?.dispose();bridge=null
-        practiceModel?.dispose();practiceModel=null;practiceTarget=null
+        practiceModel?.dispose();practiceModel=null;practiceTargets.clear();targetMarks=emptyList()
         modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();stars.dispose()
     }
 }

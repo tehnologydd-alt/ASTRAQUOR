@@ -25,10 +25,9 @@ class MainActivity:AndroidApplication(){
             val now=android.os.SystemClock.elapsedRealtime()
             val dt=if(lastFlightTick==0L)0f else (now-lastFlightTick)/1000f
             lastFlightTick=now
-            if(activePage==null&&!state.battle){
-                state.advanceFlight(dt)
-                syncScene()
-                hud.refreshFlight()
+            if(activePage==null){
+                if(!state.battle){state.advanceFlight(dt);syncScene();hud.refreshFlight()}
+                hud.updateTargetMarks(scene.targetMarks)
             }
             flightHandler.postDelayed(this,33L)
         }
@@ -90,6 +89,7 @@ class MainActivity:AndroidApplication(){
         scene.faction=state.faction;scene.shipClass=state.shipClass
         scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects
         scene.pose=state.pose
+        scene.combatTargets=if(state.battle)state.targeting.targets else emptyList()
         scene.telemetry=ArkonBridge.Telemetry(state.speed,state.heading,state.hp,state.armor,state.shield,state.energy,state.enemyHp,state.battle,state.pose.pitch,state.pose.roll)
         scene.mode=if(state.battle)2 else if(state.external)1 else 0
     }

@@ -9,8 +9,8 @@ class FlightStick(private val t:Theme,private val change:(Float,Float)->Unit):Vi
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private var sx=0f;private var sy=0f;private var pointer=-1
     init{contentDescription="Джойстик: курс и тангаж";isClickable=true}
-    private fun centerX()=min(width*.32f,height*.57f)
-    private fun radius()=min(width*.28f,height*.44f).coerceAtLeast(1f)
+    private fun centerX()=width/2f
+    private fun radius()=min(width*.44f,height*.44f).coerceAtLeast(1f)
     override fun onDraw(c:Canvas){
         val x=centerX();val y=height/2f;val r=radius()
         p.style=Paint.Style.FILL;p.color=0xc5092030.toInt();c.drawCircle(x,y,r,p)
@@ -22,9 +22,10 @@ class FlightStick(private val t:Theme,private val change:(Float,Float)->Unit):Vi
         c.drawCircle(dx,dy,r*.29f,p);p.shader=null
         p.style=Paint.Style.STROKE;p.color=t.cyan;p.strokeWidth=t.dp(2).toFloat();c.drawCircle(dx,dy,r*.29f,p)
         p.style=Paint.Style.FILL;p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(8).toFloat();p.color=t.cyan
-        val labelX=(x+r+width)/2f
-        c.drawText("КУРС",labelX,y-t.dp(2),p)
-        c.drawText("ТАНГАЖ",labelX,y+t.dp(8),p)
+        c.drawText("▲",x,y-r*.78f,p)
+        c.drawText("▼",x,y+r*.87f,p)
+        c.drawText("◀",x-r*.82f,y+t.dp(3),p)
+        c.drawText("▶",x+r*.82f,y+t.dp(3),p)
     }
     private fun update(x:Float,y:Float){
         val r=radius()*.72f
@@ -36,7 +37,7 @@ class FlightStick(private val t:Theme,private val change:(Float,Float)->Unit):Vi
     private fun release(){pointer=-1;sx=0f;sy=0f;change(0f,0f);invalidate();parent?.requestDisallowInterceptTouchEvent(false)}
     override fun onTouchEvent(e:MotionEvent):Boolean{
         when(e.actionMasked){
-            MotionEvent.ACTION_DOWN->{if(e.x>centerX()+radius()+t.dp(4))return false;pointer=e.getPointerId(0);parent?.requestDisallowInterceptTouchEvent(true);update(e.x,e.y)}
+            MotionEvent.ACTION_DOWN->{if(hypot(e.x-centerX(),e.y-height/2f)>radius()+t.dp(4))return false;pointer=e.getPointerId(0);parent?.requestDisallowInterceptTouchEvent(true);update(e.x,e.y)}
             MotionEvent.ACTION_MOVE->{val i=e.findPointerIndex(pointer);if(i>=0)update(e.getX(i),e.getY(i))}
             MotionEvent.ACTION_POINTER_UP->{if(e.getPointerId(e.actionIndex)==pointer)release()}
             MotionEvent.ACTION_UP->{release();performClick()}

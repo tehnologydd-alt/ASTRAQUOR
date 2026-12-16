@@ -22,6 +22,23 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var navScroll:ScrollView
     private lateinit var compass:FlightCompass
     private lateinit var viewFrame:FrameLayout
+    private lateinit var hudRoot:FrameLayout
+    private lateinit var bigStick:FlightStick
+    private lateinit var autoTarget:Button
+    private var marks:List<TargetMark> = emptyList()
+    fun updateTargetMarks(value:List<TargetMark>){
+        if(!::glass.isInitialized)return
+        marks=if(s.battle)value else emptyList()
+        val origin=IntArray(2);val rootOrigin=IntArray(2)
+        glass.getLocationInWindow(origin);hudRoot.getLocationInWindow(rootOrigin)
+        glass.targetMarks=marks.map{m->
+            m.copy(x=m.x*hudRoot.width-origin[0]+rootOrigin[0],
+                y=m.y*hudRoot.height-origin[1]+rootOrigin[1],
+                radiusX=m.radiusX*hudRoot.width,radiusY=m.radiusY*hudRoot.height)
+        }
+        glass.selectedId=s.targeting.selected?.id
+        glass.manualTarget=s.targeting.manualId!=null
+    }
     private var lookYaw=0f
     private var viewMode=-1
     private fun resetLook(){lookYaw=0f;lookChanged(0f);if(::glass.isInitialized)glass.lookYaw=0f}
@@ -87,6 +104,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         parent.addView(cell,LinearLayout.LayoutParams(0,-2,1f));meters.add(Meter(value,bar))
     }
     fun build():View {
+        hudRoot=FrameLayout(t.c)
         val root=t.column().apply { setPadding(t.dp(4),t.dp(4),t.dp(4),t.dp(4)) }
         val top=t.row().apply { background=glassPanel();setPadding(t.dp(2),0,t.dp(2),0) }
         top.addView(hudButton("☰",""){open("Главное меню")}.apply{contentDescription="Главное меню"},LinearLayout.LayoutParams(t.dp(40),t.dp(compactHeight)))
@@ -116,15 +134,15 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         viewFrame.addView(compass,FrameLayout.LayoutParams(-1,t.dp(30),Gravity.TOP))
         viewFrame.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->placeCompass()}
         center.addView(viewFrame,LinearLayout.LayoutParams(-1,0,1f))
-        var downX=0f;var lastX=0f;var moved=false
+        var downX=0f;var downY=0f;var lastX=0f;var moved=false
         glass.setOnTouchListener{v,event->
             when(event.actionMasked){
                 android.view.MotionEvent.ACTION_DOWN->{
-                    downX=event.x;lastX=event.x;moved=false
+                    downX=event.x;downY=event.y;lastX=event.x;moved=false
                     v.parent.requestDisallowInterceptTouchEvent(true);true
                 }
                 android.view.MotionEvent.ACTION_MOVE->{
-                    if(kotlin.math.abs(event.x-downX)>t.dp(5))moved=true
+                    if(kotlin.math.abs(event.x-downX)>t.dp(5)||kotlin.math.abs(event.y-downY)>t.dp(5))moved=true
                     if(moved){
                         lookYaw=com.astraquor.game.render.ViewLook.drag(lookYaw,event.x-lastX,v.width.toFloat())
                         lookChanged(lookYaw);glass.lookYaw=lookYaw
@@ -132,7 +150,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                     lastX=event.x;true
                 }
                 android.view.MotionEvent.ACTION_UP->{
-                    if(!moved){resetLook();v.performClick()}
+                    if(!moved){
+                        val hit=if(s.battle)Targeting.hit(glass.targetMarks,event.x,event.y) else null
+                        if(hit!=null&&s.targeting.select(hit)){changed()}
+                        else if(!s.battle)resetLook()
+                        v.performClick()
+                    }
                     v.parent.requestDisallowInterceptTouchEvent(false);true
                 }
                 android.view.MotionEvent.ACTION_CANCEL->{
@@ -141,7 +164,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 else->true
             }
         }
-        glass.contentDescription="Обзор: проведите пальцем влево или вправо, коснитесь для возврата"
+        glass.contentDescription="Обзор: проведите пальцем; в бою коснитесь цели для захвата"
         mid.addView(center,LinearLayout.LayoutParams(0,-1,1f))
         val info=t.column().apply { background=glassPanel();setPadding(t.dp(2),t.dp(2),t.dp(2),t.dp(2)) }
         flight=t.text("",11f,t.white,true); info.addView(flight)
@@ -155,13 +178,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             max=16500;progressTintList=android.content.res.ColorStateList.valueOf(0xffff777b.toInt())
         }
         info.addView(targetBar,LinearLayout.LayoutParams(-1,t.dp(7)))
+        autoTarget=sideButton(info,"АВТО","radar"){s.targeting.auto();changed()}
         sideButton(info,"Карта","pin"){open("Карта")}
         sideButton(info,"Сканер","radar"){s.scan();changed()}
         sideButton(info,"Добыча","mine"){s.mine();changed()}
         mode=sideButton(info,"Бой","battle",0xffff7885.toInt()){
-            s.battle=!s.battle
-            if(s.battle&&s.enemyHp==0)s.enemyHp=16500
-            if(!s.battle)s.queue.clear()
+            if(s.battle){s.battle=false;s.queue.clear()}else s.beginBattle()
             changed()
         }
         val infoScroll=ScrollView(t.c).apply{addView(info);isVerticalScrollBarEnabled=false}
@@ -183,8 +205,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         bottom.addView(battleControls)
         actions=t.column(); bottom.addView(actions)
         root.addView(bottom)
+        hudRoot.addView(root,FrameLayout.LayoutParams(-1,-1))
+        bigStick=FlightStick(t){x,y->s.motion.yawInput=x;s.motion.pitchInput=y}
+        val stickSize=t.dp(if(shortScreen)94 else 108)
+        hudRoot.addView(bigStick,FrameLayout.LayoutParams(stickSize,stickSize,Gravity.BOTTOM or Gravity.LEFT).apply{leftMargin=t.dp(6);bottomMargin=t.dp(6)})
         refresh()
-        return root
+        return hudRoot
     }
     private fun placeCompass(){
         if(!::viewFrame.isInitialized)return
@@ -232,8 +258,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             row.gravity=Gravity.CENTER_VERTICAL
             val height=t.dp(if(shortScreen)48 else 54)
             // Horizontal axis = course, vertical axis = pitch; neither moves the head camera.
-            row.addView(FlightStick(t){x,y->s.motion.yawInput=x;s.motion.pitchInput=y},
-                LinearLayout.LayoutParams(t.dp(if(shortScreen)88 else 102),height))
+            // Reserve the footprint, while the larger stick floats above this thin row.
+            row.addView(View(t.c),LinearLayout.LayoutParams(t.dp(if(shortScreen)100 else 114),height))
             val rollBox=t.column().apply{gravity=Gravity.CENTER}
             rollBox.addView(t.text("◀  КРЕН  ▶",10f,t.cyan,true).apply{gravity=Gravity.CENTER;setPadding(0,0,0,0);includeFontPadding=false;maxLines=1})
             rollBar=SeekBar(t.c).apply{
@@ -292,10 +318,16 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         glass.battle=s.battle
         glass.cockpit=!s.external||s.battle
         placeCompass()
-        targetLabel.text="Цель: "+s.enemyHp
+        val target=s.targeting.selected
+        targetLabel.text=if(target==null)"Цель: —" else target.name+"\n"+(if(s.targeting.manualId!=null)"РУЧНОЙ" else "АВТО")+" • "+target.hp
         targetLabel.visibility=if(s.battle)View.VISIBLE else View.GONE
         targetBar.visibility=targetLabel.visibility
-        targetBar.progress=s.enemyHp
+        targetBar.max=target?.maxHp?:16500;targetBar.progress=s.enemyHp
+        autoTarget.visibility=targetLabel.visibility
+        autoTarget.isEnabled=s.targeting.manualId!=null
+        bigStick.visibility=if(s.battle)View.GONE else View.VISIBLE
+        if(!s.battle)updateTargetMarks(emptyList())
+        else glass.selectedId=target?.id
         camera.text=if(s.external)"Мостик" else "Внешний вид"
         camera.isEnabled=!s.battle
         modeLabel.text=if(s.battle)"БОЕВОЙ РЕЖИМ" else if(s.external)"ВНЕШНИЙ ВИД" else "МОСТИК М7"

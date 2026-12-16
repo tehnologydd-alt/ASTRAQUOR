@@ -25,7 +25,9 @@ class GameState {
     fun stopFlight(){motion.stop()}
     var scanned = false
     var mined = 0
-    var enemyHp = 16500
+    val targeting=Targeting()
+    val enemyHp get()=targeting.selected?.hp?:0
+    fun beginBattle(){targeting.begin();battle=true}
     var kills = 0
     val cargo = intArrayOf(240,56,32)
     val warehouse = IntArray(3)
@@ -59,17 +61,21 @@ class GameState {
     fun mine() { cargo[0]+=10; mined+=10; log("Полёт: добыто 10 т руды") }
     fun scan() { scanned=true; log("Полёт: сектор просканирован") }
     fun executeCombo() {
-        if(!battle || enemyHp<=0) return
+        if(!battle) return
+        val target=targeting.selected?:return
+        var damage=0
         for(i in queue) when(i) {
-            0 -> enemyHp=(enemyHp-1200).coerceAtLeast(0)
-            1 -> enemyHp=(enemyHp-2100).coerceAtLeast(0)
+            0 -> damage+=1200
+            1 -> damage+=2100
             2 -> shield=(shield+500).coerceAtMost(6200)
             3 -> hp=(hp+700).coerceAtMost(24800)
             4 -> log("Бой: ЭМИ (интерфейс)")
             5 -> log("Бой: уклонение (интерфейс)")
         }
         queue.clear()
-        if(enemyHp==0){ kills++; battle=false; log("Бой: учебная цель уничтожена") }
-        else log("Бой: выполнено тестовое комбо")
+        if(targeting.damage(target.id,damage)){
+            kills++;log("Бой: уничтожен "+target.name)
+            if(targeting.selected==null){battle=false;log("Бой: учебный бой завершён")}
+        }else log("Бой: выполнено тестовое комбо по "+target.name)
     }
 }

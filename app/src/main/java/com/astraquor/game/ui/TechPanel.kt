@@ -30,6 +30,12 @@ class TechPanel(private val base:Int,private val edge:Int,private val cut:Float)
 /** Radar instrument and aiming reference, not a source of simulated enemies. */
 class TacticalGlass(private val t:Theme):View(t.c){
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
+    var targetMarks:List<com.astraquor.game.model.TargetMark> = emptyList()
+        set(value){field=value;invalidate()}
+    var selectedId:Int?=null
+        set(value){field=value;invalidate()}
+    var manualTarget=false
+        set(value){field=value;invalidate()}
     var battle=false
         set(value){field=value;invalidate()}
     var cockpit=true
@@ -43,9 +49,21 @@ class TacticalGlass(private val t:Theme):View(t.c){
         // No duplicate floating radar: the bridge console carries the
         // navigation display. Only the battle aim remains on the window.
         if(battle){
-            val x=w/2;val y=h*.40f;val r=min(t.dp(18).toFloat(),min(w/6,h/6))
-            p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(1).toFloat();p.color=0xfff97b85.toInt()
-            c.drawCircle(x,y,r,p);c.drawLine(x-r*.5f,y,x+r*.5f,y,p);c.drawLine(x,y-r*.5f,x,y+r*.5f,p)
+            for(m in targetMarks){
+                if(m.x !in 0f..w||m.y !in 0f..h)continue
+                val chosen=m.id==selectedId
+                val r=min(m.radiusX,m.radiusY).coerceAtLeast(t.dp(12).toFloat())
+                val x=m.x;val y=m.y
+                p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(if(chosen)2 else 1).toFloat()
+                p.color=if(chosen)0xffffb64d.toInt() else 0xfff97b85.toInt()
+                val k=r*.35f
+                for(sx in listOf(-1f,1f))for(sy in listOf(-1f,1f)){
+                    c.drawLine(x+sx*r,y+sy*r,x+sx*(r-k),y+sy*r,p)
+                    c.drawLine(x+sx*r,y+sy*r,x+sx*r,y+sy*(r-k),p)
+                }
+                p.style=Paint.Style.FILL;p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(10).toFloat()
+                c.drawText(if(chosen)(if(manualTarget)"РУЧНОЙ" else "АВТО")+" • "+m.id else "ЦЕЛЬ "+m.id,x,y-r-t.dp(4),p)
+            }
         }
         p.style=Paint.Style.FILL
         p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(10).toFloat()
