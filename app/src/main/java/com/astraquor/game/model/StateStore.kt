@@ -11,13 +11,19 @@ class StateStore(context: Context) {
         external=p.getBoolean("external",false); volume=p.getInt("volume",50); quality=p.getString("quality",quality) ?: quality
         mined=p.getInt("mined",0); scanned=p.getBoolean("scanned",false); kills=p.getInt("kills",0)
         hp=p.getInt("hp",hp).coerceIn(0,24800)
-        energy=p.getInt("energy",energy).coerceIn(0,1250)
         fun coordinate(key:String)=Double.fromBits(p.getLong(key,0L)).takeIf{it.isFinite()}?:0.0
         restoreFlight(FlightMotion.Pose(
             qx=p.getFloat("pose_qx",0f),qy=p.getFloat("pose_qy",0f),qz=p.getFloat("pose_qz",0f),qw=p.getFloat("pose_qw",1f),
             x=coordinate("pose_x"),y=coordinate("pose_y"),z=coordinate("pose_z")))
         cargo.indices.forEach { cargo[it]=p.getInt("cargo"+it,cargo[it]); warehouse[it]=p.getInt("warehouse"+it,0) }
         stock.indices.forEach { stock[it]=p.getInt("stock"+it,0); installed[it]=p.getBoolean("installed"+it,false); upgrades[it]=p.getInt("upgrade"+it,0) }
+        reactorStock.indices.forEach{i->reactorStock[i]=p.getInt("reactor_stock_"+i,0).coerceIn(0,999)}
+        val savedReactor=if(p.contains("reactor_type"))ReactorType.fromId(p.getInt("reactor_type",0))
+            else if(installed[4])ReactorType.BALANCED else ReactorType.BASIC
+        if(!p.contains("reactor_type"))reactorStock[ReactorType.BALANCED.ordinal]=stock[4].coerceIn(0,999)
+        stock[4]=0;restoreReactor(savedReactor)
+        energy=p.getInt("energy",energy).coerceIn(0,maxEnergy)
+        energyPriority=EnergyPriority.values().getOrNull(p.getInt("energy_priority",0))?:EnergyPriority.BALANCED
         engineStock.indices.forEach{i->engineStock[i]=p.getInt("engine_stock_"+i,0).coerceIn(0,999)}
         val savedEngine=if(p.contains("engine_type"))EngineType.fromId(p.getInt("engine_type",0))
             else if(installed[5])EngineType.BALANCED else EngineType.BASIC
@@ -58,6 +64,8 @@ class StateStore(context: Context) {
             .putFloat("pose_qx",s.pose.qx).putFloat("pose_qy",s.pose.qy).putFloat("pose_qz",s.pose.qz).putFloat("pose_qw",s.pose.qw)
         s.cargo.indices.forEach { e.putInt("cargo"+it,s.cargo[it]).putInt("warehouse"+it,s.warehouse[it]) }
         s.stock.indices.forEach { e.putInt("stock"+it,s.stock[it]).putBoolean("installed"+it,s.installed[it]).putInt("upgrade"+it,s.upgrades[it]) }
+        e.putInt("reactor_type",s.reactor.ordinal).putInt("energy_priority",s.energyPriority.ordinal)
+        s.reactorStock.indices.forEach{i->e.putInt("reactor_stock_"+i,s.reactorStock[i])}
         e.putInt("engine_type",s.engine.ordinal)
         s.engineStock.indices.forEach{i->e.putInt("engine_stock_"+i,s.engineStock[i])}
         e.putInt("armor_plate",s.armorPlate.ordinal)

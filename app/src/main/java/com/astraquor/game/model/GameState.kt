@@ -68,6 +68,54 @@ class GameState {
     }
     fun advanceRecovery(dt:Float){recovery.advance(this,dt)}
     var energy = 1250
+    var reactor=ReactorType.BASIC
+        private set
+    val reactorStock=IntArray(ReactorType.values().size)
+    var energyPriority=EnergyPriority.BALANCED
+    val maxEnergy get()=reactor.capacity
+    val energyRecoveryRate get()=reactor.generation*(100+if(reactor==ReactorType.BASIC)0 else upgrades[4].coerceIn(0,10)*10)/100
+    fun restoreReactor(type:ReactorType){reactor=type;installed[4]=type!=ReactorType.BASIC}
+    fun buyReactor(type:ReactorType):Boolean{
+        if(type==ReactorType.BASIC||credits<type.price||reactorStock[type.ordinal]>=999)return false
+        credits-=type.price;reactorStock[type.ordinal]++;log("Куплен реактор: "+type.label);return true
+    }
+    fun sellReactor(type:ReactorType):Boolean{
+        if(type==ReactorType.BASIC||reactorStock[type.ordinal]<=0)return false
+        reactorStock[type.ordinal]--;credits+=type.price/2;return true
+    }
+    fun equipReactor(type:ReactorType):Boolean{
+        if(battle||type==reactor||type!=ReactorType.BASIC&&reactorStock[type.ordinal]<=0)return false
+        if(reactor!=ReactorType.BASIC&&reactorStock[reactor.ordinal]>=999)return false
+        if(reactor!=ReactorType.BASIC)reactorStock[reactor.ordinal]++
+        if(type!=ReactorType.BASIC)reactorStock[type.ordinal]--
+        restoreReactor(type);energy=energy.coerceAtMost(maxEnergy)
+        log("Реактор: "+type.label);return true
+    }
+    fun upgradeReactor():Boolean{
+        if(battle||reactor==ReactorType.BASIC||upgrades[4]>=10||credits<500)return false
+        credits-=500;upgrades[4]++;return true
+    }
+    val engineDemand get()=if(hp<=0)0f else engine.energyDraw*kotlin.math.abs(motion.thrust)/100f+
+        3f*maxOf(kotlin.math.abs(motion.yawInput),kotlin.math.abs(motion.pitchInput),kotlin.math.abs(motion.rollInput)).coerceIn(0f,1f)
+    private fun protectedEnergy(forSystem:EnergyPriority):Int{
+        if(energyPriority==EnergyPriority.BALANCED||energyPriority==forSystem)return 0
+        val active=when(energyPriority){
+            EnergyPriority.SHIELDS->shield<maxShield
+            EnergyPriority.WEAPONS->battle
+            EnergyPriority.ENGINES->engineDemand>0f
+            else->false
+        }
+        return if(active)maxEnergy/4 else 0
+    }
+    fun availableEnergy(system:EnergyPriority)=(energy-protectedEnergy(system)).coerceAtLeast(0)
+    val weaponEnergy get()=availableEnergy(EnergyPriority.WEAPONS)
+    val enginePower get()=if(engineDemand<=0f)1f else
+        (availableEnergy(EnergyPriority.ENGINES)/(maxEnergy*.08f)).coerceIn(.20f,1f)
+    fun poweredFlightProfile():FlightProfile{
+        val p=flightProfile;val f=enginePower
+        return p.copy(forward=p.forward*f,reverse=p.reverse*f,acceleration=p.acceleration*f,
+            yaw=p.yaw*f,pitch=p.pitch*f,roll=p.roll*f,angularAcceleration=p.angularAcceleration*f)
+    }
     var sector = Catalog.sectors.first()
     var faction = 0
     var shipClass = 3
@@ -106,7 +154,7 @@ class GameState {
     }
     var pose=motion.pose()
         private set
-    fun advanceFlight(dt:Float){motion.profile=flightProfile;pose=motion.advance(dt);heading=pose.heading;speed=pose.speed}
+    fun advanceFlight(dt:Float){motion.profile=poweredFlightProfile();pose=motion.advance(dt);heading=pose.heading;speed=pose.speed}
     fun stopFlight(){motion.stop()}
     var scanned = false
     var mined = 0
@@ -165,14 +213,14 @@ class GameState {
         val old=turretSlots.getOrNull(slot)?:return false
         turretStock[old.ordinal]++;turretSlots[slot]=null;combat.turrets.configure(turretSlots);return true
     }
-    val needsRepair get()=hp<24800||armor<maxArmor||shield<maxShield||energy<1250
+    val needsRepair get()=hp<24800||armor<maxArmor||shield<maxShield||energy<maxEnergy
     fun restoreFlight(p:FlightMotion.Pose){
         pose=motion.restoreStopped(p);heading=pose.heading;speed=0
     }
     /** Training recovery deliberately preserves credits, equipment and progress. */
     fun repairForTest():Boolean{
         if(battle)return false
-        hp=24800;armor=maxArmor;shield=maxShield;energy=1250;recovery.reset()
+        hp=24800;armor=maxArmor;shield=maxShield;energy=maxEnergy;recovery.reset()
         restoreFlight(pose)
         queue.clear();combat.begin();combat.turrets.configure(turretSlots)
         log("Полигон: корабль полностью восстановлен")
@@ -192,6 +240,7 @@ class GameState {
         mined=0;scanned=false;kills=0
         fresh.cargo.copyInto(cargo);warehouse.fill(0);stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
+        restoreReactor(fresh.reactor);reactorStock.fill(0);energyPriority=EnergyPriority.BALANCED
         restoreEngine(fresh.engine);engineStock.fill(0)
         restoreArmorPlate(fresh.armorPlate);armorStock.fill(0)
         restoreShieldGenerator(fresh.shieldGenerator);shieldStock.fill(0);recovery.reset()
@@ -210,6 +259,7 @@ class GameState {
     val claimed = BooleanArray(3)
     fun log(value: String) { journal.add(0,value); if(journal.size>100) journal.removeAt(journal.lastIndex) }
     fun buy(i: Int): Boolean {
+        if(i==4)return buyReactor(ReactorType.BALANCED)
         if(i==5)return buyEngine(EngineType.BALANCED)
         if(i==2)return buyArmor(ArmorPlate.REINFORCED)
         if(i==3)return buyShield(ShieldGenerator.BALANCED)
@@ -218,6 +268,7 @@ class GameState {
         credits -= cost; stock[i]++; log("Торговля: куплен " + Catalog.modules[i]); return true
     }
     fun install(i: Int): Boolean {
+        if(i==4)return equipReactor(ReactorType.BALANCED)
         if(i==5)return equipEngine(EngineType.BALANCED)
         if(i==2)return equipArmor(ArmorPlate.REINFORCED)
         if(i==3)return equipShield(ShieldGenerator.BALANCED)
@@ -225,6 +276,7 @@ class GameState {
         stock[i]--; installed[i] = true; log("Торговля: установлен " + Catalog.modules[i]); return true
     }
     fun remove(i: Int): Boolean {
+        if(i==4)return equipReactor(ReactorType.BASIC)
         if(i==5)return equipEngine(EngineType.BASIC)
         if(i==2)return equipArmor(ArmorPlate.BASIC)
         if(i==3)return equipShield(ShieldGenerator.BASIC)

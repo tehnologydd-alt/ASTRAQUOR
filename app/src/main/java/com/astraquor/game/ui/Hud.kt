@@ -142,7 +142,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         meter(top,"Корпус",green,24800,"pulse")
         meter(top,"Броня",t.gold,s.maxArmor,"armor")
         meter(top,"Щит",t.cyan,s.maxShield,"shield")
-        meter(top,"Энергия",violet,1250,"bolt")
+        meter(top,"Энергия",violet,s.maxEnergy,"bolt")
         camera=hudButton("Вид","eye"){s.external=!s.external;changed()}
         top.addView(camera,LinearLayout.LayoutParams(t.dp(if(shortScreen)90 else 102),t.dp(compactHeight)))
         root.addView(top)
@@ -341,7 +341,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                     PopupMenu(t.c,abilities).apply{
                         this.menu.add(0,22,0,"Щит: автоматическое восстановление").isEnabled=false
                         listOf(3,4,5).forEach{i->this.menu.add(0,i,0,Catalog.abilities[i])}
-                        setOnMenuItemClickListener{item->s.combat.action(s,item.itemId);changed();true}
+                        val power=this.menu.addSubMenu("Энергия · "+s.energyPriority.label)
+                        EnergyPriority.values().forEach{priority->power.add(0,50+priority.ordinal,0,(if(s.energyPriority==priority)"✓ " else "")+priority.label)}
+                        setOnMenuItemClickListener{item->
+                            if(item.itemId in 50..53)s.energyPriority=EnergyPriority.values()[item.itemId-50]
+                            else s.combat.action(s,item.itemId)
+                            changed();true
+                        }
                         show()
                     }
                 }
@@ -390,6 +396,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     fun refresh(){
         meters[1].bar.maximum=s.maxArmor
         meters[2].bar.maximum=s.maxShield
+        meters[3].bar.maximum=s.maxEnergy
         val values=listOf("Корпус" to s.hp,"Броня" to s.armor,"Щит" to s.shield,"Энергия" to s.energy)
         values.forEachIndexed{i,(name,v)->if(meters[i].value.text.toString()!=v.toString())meters[i].value.text=v.toString();meters[i].bar.value=v;meters[i].bar.contentDescription="$name: $v"}
         meters[2].bar.contentDescription="Щит: "+s.shield+" / "+s.maxShield+", "+(if(s.recovery.shieldDelayRemaining>0f)"ожидание "+kotlin.math.ceil(s.recovery.shieldDelayRemaining).toInt()+" с" else if(s.shield<s.maxShield)"восстановление" else "полный заряд")

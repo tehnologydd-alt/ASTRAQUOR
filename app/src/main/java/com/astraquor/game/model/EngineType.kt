@@ -10,6 +10,9 @@ enum class EngineType(val label:String,val role:String,val price:Int,private val
     MANEUVER("Маневровый","Точный разворот и торможение",34000,FlightProfile(560f,260f,120f,600f,23f,20f,27f,72f)),
     CRUISE("Маршевый","Высокая скорость перелёта",38000,FlightProfile(880f,180f,100f,400f,12f,10f,15f,36f)),
     HEAVY("Тяговый","Плавный мощный разгон",46000,FlightProfile(680f,280f,155f,680f,16f,13f,20f,48f));
+    val energyDraw get()=when(this){
+        BASIC->8f;BALANCED->10f;MANEUVER->12f;CRUISE->16f;HEAVY->18f
+    }
     fun profile(level:Int):FlightProfile{
         val f=1f+if(this==BASIC)0f else level.coerceIn(0,10)*.04f
         return base.copy(acceleration=base.acceleration*f,braking=base.braking*f,yaw=base.yaw*f,

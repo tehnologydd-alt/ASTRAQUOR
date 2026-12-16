@@ -13,28 +13,35 @@ enum class ShieldGenerator(val label:String,val capacity:Int,val recovery:Int,va
 class ShipRecovery{
     private var energyCarry=0f
     private var shieldCarry=0f
+    private var engineCarry=0f
     var shieldDelayRemaining=0f
         private set
-    fun reset(){energyCarry=0f;shieldCarry=0f;shieldDelayRemaining=0f}
+    fun reset(){energyCarry=0f;shieldCarry=0f;engineCarry=0f;shieldDelayRemaining=0f}
     fun restoreDelay(seconds:Float){shieldDelayRemaining=seconds.takeIf{it.isFinite()}?.coerceIn(0f,7f)?:0f}
     fun onDamage(s:GameState){shieldDelayRemaining=s.shieldGenerator.delay;shieldCarry=0f}
     fun advance(s:GameState,seconds:Float){
         if(s.hp<=0)return
         val dt=seconds.coerceIn(0f,.1f)
-        if(s.energy<1250){
-            energyCarry+=dt*(if(s.installed[4])40f else 22f)
+        if(s.energy<s.maxEnergy){
+            energyCarry+=dt*s.energyRecoveryRate
             val gain=energyCarry.toInt();energyCarry-=gain
-            s.energy=(s.energy+gain).coerceAtMost(1250)
+            s.energy=(s.energy+gain).coerceAtMost(s.maxEnergy)
         }else energyCarry=0f
+        if(s.engineDemand>0f){
+            engineCarry+=dt*s.engineDemand*s.enginePower
+            val requested=engineCarry.toInt()
+            engineCarry-=requested
+            s.energy-=minOf(requested,s.availableEnergy(EnergyPriority.ENGINES))
+        }else engineCarry=0f
         val activeDt=(dt-shieldDelayRemaining).coerceAtLeast(0f)
         shieldDelayRemaining=(shieldDelayRemaining-dt).coerceAtLeast(0f)
         if(activeDt<=0f)return
-        if(s.shield>=s.maxShield||s.energy<=0){shieldCarry=0f;return}
+        if(s.shield>=s.maxShield||s.availableEnergy(EnergyPriority.SHIELDS)<=0){shieldCarry=0f;return}
         val generator=s.shieldGenerator
         shieldCarry+=s.shieldRecoveryRate*activeDt
         val unit=generator.pointsPerEnergy
         val missing=s.maxShield-s.shield
-        val groups=minOf(s.energy,(shieldCarry/unit).toInt(),(missing+unit-1)/unit)
+        val groups=minOf(s.availableEnergy(EnergyPriority.SHIELDS),(shieldCarry/unit).toInt(),(missing+unit-1)/unit)
         if(groups<=0)return
         s.energy-=groups;s.shield+=minOf(missing,groups*unit)
         shieldCarry=(shieldCarry-groups*unit).coerceAtLeast(0f)

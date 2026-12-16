@@ -52,7 +52,7 @@ class BattleDirector {
     fun ready(i:Int)=i in cooldown.indices&&cooldown[i]<=0f
     fun canFire(s:GameState):Boolean{
         val target=s.targeting.selected?:return false
-        return s.battle&&ready(0)&&turrets.canFireAt(target.id,s.targeting.distance(target),s.energy)
+        return s.battle&&ready(0)&&turrets.canFireAt(target.id,s.targeting.distance(target),s.weaponEnergy)
     }
     private fun launch(s:GameState,shot:TurretRig.Shot,distance:Float){
         val type=shot.type
@@ -95,14 +95,14 @@ class BattleDirector {
         val target=s.targeting.selected?:return false
         val distance=s.targeting.distance(target)
         if(i==0){
-            val shot=turrets.fireAt(target.id,distance,s.energy)?:return false
+            val shot=turrets.fireAt(target.id,distance,s.weaponEnergy)?:return false
             launch(s,shot,distance)
             // Only the manual button is debounced. Automatic slots have independent cycles.
             cooldown[0]=.15f
             return true
         }
         val cost=when(i){3->120;4->85;5->55;else->return false}
-        if(s.energy<cost)return false
+        if(s.availableEnergy(if(i==5)EnergyPriority.ENGINES else EnergyPriority.WEAPONS)<cost)return false
         when(i){
             3->{if(!s.installed[9]||s.hp>=24800)return false;s.hp=(s.hp+700).coerceAtMost(24800)}
             4->{if(!s.installed[10]||distance>4200f)return false;s.targeting.jam(target.id)}
@@ -185,7 +185,7 @@ class BattleDirector {
                 val id=turrets.snapshot[i].targetId?:continue
                 val victim=s.targeting.targets.firstOrNull{it.id==id&&it.hp>0}?:continue
                 val distance=s.targeting.distance(victim)
-                val shot=turrets.fireSlot(i,id,distance,s.energy)?:continue
+                val shot=turrets.fireSlot(i,id,distance,s.weaponEnergy)?:continue
                 launch(s,shot,distance)
             }
         }
