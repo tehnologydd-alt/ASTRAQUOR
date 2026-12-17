@@ -152,7 +152,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val item=contacts.firstOrNull{it.deposit.id==scannerCandidate}
         scannerMap.update(s.pose,contacts,s.navigationContact?.id)
         scannerMap.preview(item?.deposit?.id)
-        val text=s.scanner.label+" · "+contacts.size+" контактов"
+        val text="СКАНЕР · "+contacts.size+" контактов"
         if(scannerStatus.text.toString()!=text)scannerStatus.text=text
         val detail=if(item==null)"Выберите контакт на карте или в списке" else item.deposit.name+" · "+item.distance.toInt()+" м"+(if(item.deposit.depleted)" · истощён" else if(item.useful>0)" · приоритет ИИ" else "")
         if(scannerDetail.text.toString()!=detail)scannerDetail.text=detail
@@ -382,8 +382,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         navigationPanel.addView(navigationBody)
         navigationPanel.visibility=View.GONE
         scannerPanel=t.column().apply{background=glassPanel();setPadding(t.dp(4),t.dp(3),t.dp(4),t.dp(4));isClickable=true;visibility=View.GONE}
-        scannerPanel.addView(t.text("СКАНЕР · РЕСУРСЫ",11f,t.orange,true))
-        scannerStatus=t.text("",9f,t.muted)
+        scannerStatus=t.text("СКАНЕР · РЕСУРСЫ",10f,t.orange,true).apply{maxLines=1}
         scannerPanel.addView(scannerStatus)
         scannerMap=ResourceSurveyMap(t,s.pose,emptyList(),null){id->pickScanner(id)}
         val scale=t.row()
@@ -397,8 +396,11 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         scannerFocus=scaleButton("Сектор",2f){scannerMap.toggleFocus();scannerFocus.text=if(scannerMap.sectorFocus)"Сектор" else "М7"}
         scaleButton("Авто",1.5f){scannerMap.resetZoom()}
         scannerPanel.addView(scale)
-        scannerPanel.addView(scannerMap,LinearLayout.LayoutParams(-1,t.dp(if(shortScreen)93 else 120)))
-        scannerDetail=t.text("Выберите контакт",9f,t.gold,true).apply{maxLines=2}
+        val sh=t.c.resources.configuration.screenHeightDp
+        val available=sh-(18+compactHeight+8)-(sh*.34f).toInt().coerceIn(112,176)-20
+        val mapHeight=(available-92).coerceIn(48,150)
+        scannerPanel.addView(scannerMap,LinearLayout.LayoutParams(-1,t.dp(mapHeight)))
+        scannerDetail=t.text("Выберите контакт",9f,t.gold,true).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
         scannerPanel.addView(scannerDetail)
         val routeRow=t.row()
         scannerChoice=hudButton("Цель ▾",""){}.apply{textSize=9f;maxLines=1}

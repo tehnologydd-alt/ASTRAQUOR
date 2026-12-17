@@ -12,7 +12,7 @@ class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var c
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private val points=mutableListOf<Triple<Int,Float,Float>>()
     private val density=resources.displayMetrics.density
-    private var zoomLevel=0
+    private var manualRange:Double?=null
     var sectorFocus=true
         private set
     private var candidate:Int?=null
@@ -22,14 +22,15 @@ class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var c
         val z=if(sectorFocus)0.0 else pose.z
         return maxOf(1000.0,contacts.maxOfOrNull{hypot(it.deposit.x-x,it.deposit.z-z)}?:1000.0)*1.12
     }
-    private fun range():Double{
-        val auto=autoRange()
-        val i=levels.indexOfFirst{it>=auto}.let{if(it<0)levels.lastIndex else it}
-        return if(zoomLevel==0)auto.coerceAtLeast(if(sectorFocus)25000.0 else 1000.0) else levels[(i+zoomLevel).coerceIn(levels.indices)]
+    private fun range():Double=manualRange?:autoRange().coerceAtLeast(if(sectorFocus)25000.0 else 1000.0)
+    fun zoom(inward:Boolean){
+        val current=range()
+        manualRange=if(inward)levels.lastOrNull{it<current*.98}?:levels.first()
+        else levels.firstOrNull{it>current*1.02}?:maxOf(current,levels.last())
+        invalidate()
     }
-    fun zoom(inward:Boolean){zoomLevel=(zoomLevel+if(inward)-1 else 1).coerceIn(-levels.size,levels.size);invalidate()}
-    fun toggleFocus(){sectorFocus=!sectorFocus;zoomLevel=0;invalidate()}
-    fun resetZoom(){zoomLevel=0;invalidate()}
+    fun toggleFocus(){sectorFocus=!sectorFocus;resetZoom()}
+    fun resetZoom(){manualRange=null;invalidate()}
     fun scaleText()=if(range()<1000)range().toInt().toString()+" м" else (range()/1000).roundToInt().toString()+" км"
     fun preview(id:Int?){candidate=id;invalidate()}
     fun update(pose:FlightMotion.Pose,contacts:List<ResourceContact>,selected:Int?){
