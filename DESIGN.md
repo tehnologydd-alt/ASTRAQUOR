@@ -38,3 +38,5 @@ Mining: 4 installed starter drones, 10 t cargo each, automatic priority by produ
 Scanner fixed landscape workspace: icon rail, map left, selected actual mineral contact right, compact controls and scroll confined to ore list. Gold color means production priority, not a gold resource. Mining HUD shows real four drone phases/progress. Smooth asteroid mesh and procedural mineral albedo; blue exhaust and drilling sparks cosmetic, ship geometry unchanged.
 
 Asteroid v0.1.106: independent asymmetric fracture shapes, large planes and concave recesses, finer ridges, close/far mesh LOD. 1024x512 diffuse and specular maps shared per mineral (depleted neutral), with baked relief, dark fracture seams and concentrated mineral veins. Collision sphere and mining state remain unchanged. Not a photographic or PBR asset; artistic tuning on device required.
+
+Asteroids v0.1.107: approved matte finish; weak localized specular only in concentrated mineral patches, reduced baked highlight contrast, no shine on depleted rock. Preserve silhouette, UVs, ore palette, texture resolution and collision geometry.

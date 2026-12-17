@@ -235,3 +235,5 @@
 - 0.1.105: compact scanner split-screen, persistent preview/route selection and fixed actions, 6 ore-specific procedural textures with smooth normals and relief, detailed drone panels and engine nozzles, additive launch/flight trails and drilling sparks, four drone progress cells. CI and device verification required; no new material types or ship geometry changes.
 
 - 0.1.106: replace nearly spherical rocks with four distinct fractured shape families, high-resolution ore materials and separate metallic reflection masks, near/far mesh LOD with hysteresis and shared texture cache. Regression tests for bounded/deterministic non-spherical shape. Device visual/performance validation required.
+
+- 0.1.107: asteroid-only material adjustment, reduced baked glints and specular response, localized mineral highlights, regression tests for matte masks and bounded lighting. No changes to ship, HUD or mining logic.

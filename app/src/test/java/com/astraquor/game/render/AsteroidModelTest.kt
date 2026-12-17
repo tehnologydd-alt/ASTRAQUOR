@@ -6,6 +6,18 @@ import org.junit.Test
 import kotlin.math.*
 
 class AsteroidModelTest{
+    @Test fun matteMaterialsHaveOnlyLocalizedMineralHighlights(){
+        for(mineral in 0 until 6){
+            assertEquals(0f,AsteroidModel.mineralGloss(mineral,true,1f),0f)
+            assertTrue(AsteroidModel.mineralGloss(mineral,false,.5f)<.005f)
+            assertTrue(AsteroidModel.mineralGloss(mineral,false,1f) in .04f.. .18f)
+            assertTrue(AsteroidModel.mineralGloss(mineral,false,.75f)<AsteroidModel.mineralGloss(mineral,false,1f))
+        }
+        assertEquals(1f,AsteroidModel.reliefLighting(0f,0f),0f)
+        assertTrue(AsteroidModel.reliefLighting(1f,-1f)<=1.28f)
+        assertTrue(AsteroidModel.reliefLighting(-1f,1f)>=.62f)
+    }
+
     @Test fun variedFracturedShapesStayWithinCollisionRadius(){
         for(id in 0 until 12){
             val values=(0 until 240).map{i->

@@ -70,6 +70,15 @@ object AsteroidModel{
     data class Maps(val diffuse:Texture,val specular:Texture){
         fun dispose(){diffuse.dispose();specular.dispose()}
     }
+    // The rock is matte; only the strongest mineral patches have a faint
+    // reflection. Keep the baked highlights bounded as well as the live shader.
+    internal fun mineralGloss(mineral:Int,depleted:Boolean,ore:Float):Float{
+        if(depleted)return 0f
+        val peak=when(mineral){0->.10f;1->.17f;2->.13f;3->.16f;4->.045f;else->.15f}
+        val local=((ore-.58f)/.42f).coerceIn(0f,1f)
+        return .002f+peak*local*local
+    }
+    internal fun reliefLighting(du:Float,dv:Float):Float=(1f+du*2.0f-dv*2.7f).coerceIn(.62f,1.28f)
     /** 1024x512 spherical material atlas. Shared by mineral; seam-free sampling
      * in 3D, baked microrelief, reflective ore separated from matte rock. */
     fun createMaps(mineral:Int,depleted:Boolean):Maps{
@@ -111,15 +120,15 @@ object AsteroidModel{
             // Directional baked relief gives sharp mineral flake edges even
             // when the mobile renderer uses only its standard diffuse shader.
             val du=at(i+1,j)-at(i-1,j);val dv=at(i,j+1)-at(i,j-1)
-            val light=(1f+du*4.5f-dv*6.2f).coerceIn(.35f,1.9f)
-            val glint=(max(0f,du-dv)*8f).coerceIn(0f,.45f)*m
+            val light=reliefLighting(du,dv)
+            val glint=(max(0f,du-dv)*1.6f).coerceIn(0f,.035f)*mineralGloss(mineral,depleted,m)
             fun c(shift:Int):Int{
                 val stone=channel(base,shift)*shade[k]
                 val mineralColor=channel(ore,shift)*(.65f+shade[k]*.6f)
                 return (((stone+(mineralColor-stone)*m)*light+glint).coerceIn(0f,1f)*255).toInt()
             }
             diffuse.drawPixel(i,j,(c(16) shl 24) or (c(8) shl 16) or (c(0) shl 8) or 255)
-            val gloss=((.035f+m*.72f)*255).toInt().coerceIn(0,255)
+            val gloss=(mineralGloss(mineral,depleted,m)*255).toInt().coerceIn(0,255)
             spec.drawPixel(i,j,(gloss shl 24) or (gloss shl 16) or (gloss shl 8) or 255)
         }
         fun upload(p:Pixmap):Texture{
@@ -134,7 +143,7 @@ object AsteroidModel{
         val rings=if(near)48 else 20;val sides=if(near)80 else 32
         val builder=ModelBuilder();builder.begin()
         val material=Material("ore",ColorAttribute.createDiffuse(Color.WHITE),TextureAttribute.createDiffuse(maps.diffuse),
-            TextureAttribute.createSpecular(maps.specular),ColorAttribute.createSpecular(.88f,.88f,.88f,1f),FloatAttribute.createShininess(if(mineral==4||depleted)9f else 23f))
+            TextureAttribute.createSpecular(maps.specular),ColorAttribute.createSpecular(.28f,.28f,.28f,1f),FloatAttribute.createShininess(if(mineral==4||depleted)8f else 17f))
         val usage=VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal or VertexAttributes.Usage.TextureCoordinates
         val part=builder.part("asteroid",GL20.GL_TRIANGLES,usage.toLong(),material)
         fun point(d:Vector3)=d.cpy().scl(radial(d,id))
