@@ -52,9 +52,16 @@ class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var c
             return cx+dx*k to cy+dy*k
         }
         color(0xff07121b.toInt());c.drawRoundRect(RectF(0f,0f,w,h),5*density,5*density,p)
-        p.style=Paint.Style.STROKE;p.strokeWidth=.7f*density;p.color=0xff20515b.toInt()
+        p.style=Paint.Style.STROKE;p.strokeWidth=.7f*density;p.color=0xff236d7b.toInt()
         for(i in 1..4)c.drawCircle(cx,cy,radius*i/4,p)
         c.drawLine(cx-radius,cy,cx+radius,cy,p);c.drawLine(cx,cy-radius,cx,cy+radius,p)
+        p.color=0xff36bac7.toInt();p.strokeWidth=density
+        c.drawCircle(cx,cy,radius,p)
+        for(k in 0 until 72){
+            val a=k*2*PI.toFloat()/72
+            val inner=radius-(if(k%6==0)5 else 2)*density
+            c.drawLine(cx+cos(a)*inner,cy+sin(a)*inner,cx+cos(a)*radius,cy+sin(a)*radius,p)
+        }
         val shipX=x(pose.x);val shipY=y(pose.z)
         val (px,py)=clampPoint(shipX,shipY)
         val shipOutside=hypot(shipX-cx,shipY-cy)>radius

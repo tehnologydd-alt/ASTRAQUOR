@@ -99,6 +99,7 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var cruiseIntensity=0f
     private var cruiseVisual=0f
     private var cruiseTime=0f
+    private var miningClock=0f
     private val cruiseForward=Vector3()
     private val trialStars=Array(240){Vector3()}.also{points->
         val r=kotlin.random.Random(87)
@@ -324,6 +325,7 @@ class SpaceScene:ApplicationAdapter(){
             renderMissiles(camera,false)
         }
         if(trial==null&&(telemetry.battle||combatImpacts.isNotEmpty()))drawCombatPulses(camera,false)
+        if(trial==null)drawMiningEffects(camera,false)
         if(showEffects){
             val shipTransform=current?.transform
             if(shipTransform!=null){
@@ -536,6 +538,11 @@ class SpaceScene:ApplicationAdapter(){
         }
         targetMarks=marks.toList()
     }
+    private fun drawMiningEffects(cam:PerspectiveCamera,local:Boolean){
+        if(!effects||miningDrones.isEmpty())return
+        val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
+        fx.drawMining(cam,pose,local,miningDrones,miningClock)
+    }
     private fun drawCombatPulses(cam:PerspectiveCamera,local:Boolean){
         if(!effects||(combatPulses.isEmpty()&&combatImpacts.isEmpty()))return
         val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
@@ -586,12 +593,14 @@ class SpaceScene:ApplicationAdapter(){
         modelBatch.end()
         if(data.battle)renderMissiles(cam,true)
         if(data.battle||combatImpacts.isNotEmpty())drawCombatPulses(cam,true)
+        drawMiningEffects(cam,true)
     }
     override fun render(){
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
         if(w<=0||h<=0)return
         val trial=fleetTrial.advance(Gdx.graphics.deltaTime)
         val fxDt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
+        miningClock=(miningClock+fxDt)%1000f
         val fxGoal=if(trial==null&&effects&&!telemetry.battle)cruiseIntensity.coerceIn(0f,1f) else 0f
         cruiseVisual+=(fxGoal-cruiseVisual)*(1f-kotlin.math.exp(-5f*fxDt))
         if(cruiseVisual<.005f)cruiseVisual=0f

@@ -25,6 +25,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var autoTarget:Button
     private lateinit var miningButton:Button
     private lateinit var miningStatus:TextView
+    private lateinit var miningStrip:LinearLayout
+    private val droneLabels=mutableListOf<TextView>()
+    private val droneBars=mutableListOf<HudMeter>()
     private var battleToggle:Button?=null
     private var fire:Button?=null
     private var missileSelect:Button?=null
@@ -502,6 +505,16 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         hudRoot.addView(reticle,FrameLayout.LayoutParams(t.dp(38),t.dp(38),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=t.dp((t.c.resources.configuration.screenHeightDp*.285f).toInt())})
         reticle.isClickable=false
         glass.externalReticle=reticle
+        miningStrip=t.row().apply{background=glassPanel();setPadding(t.dp(3),t.dp(2),t.dp(3),t.dp(2));visibility=View.GONE}
+        repeat(MiningFleet.COUNT){i->
+            val cell=t.column().apply{background=FlightChrome(0xff08141e.toInt(),0xff3c6670.toInt(),t.dp(4).toFloat(),false);setPadding(t.dp(2),0,t.dp(2),0)}
+            val label=t.text("D-0"+(i+1),8f,t.white,true).apply{maxLines=1}
+            val bar=HudMeter(t,t.cyan,100)
+            droneLabels.add(label);droneBars.add(bar)
+            cell.addView(label);cell.addView(bar,LinearLayout.LayoutParams(-1,t.dp(3)))
+            miningStrip.addView(cell,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(t.dp(1),0,t.dp(1),0)})
+        }
+        hudRoot.addView(miningStrip,FrameLayout.LayoutParams(t.dp((screenWidth*.57f).toInt()),t.dp(23),Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply{bottomMargin=t.dp(controlHeight+16)})
         readout=FlightReadout(t)
         hudRoot.addView(readout,FrameLayout.LayoutParams(t.dp(154),t.dp(38),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=t.dp((t.c.resources.configuration.screenHeightDp*.285f).toInt())})
         bigStick=FlightStick(t,{s.manualFlightInput()}){x,y->s.motion.yawInput=x;s.motion.pitchInput=y}
@@ -653,6 +666,15 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         refreshNavigationTab()
         refreshScanner()
         refreshMiningControls()
+        if(::miningStrip.isInitialized){
+            miningStrip.visibility=if(s.mining.active&&!s.battle)View.VISIBLE else View.GONE
+            if(s.mining.active)s.mining.statuses().forEach{d->
+                val phase=when(d.phase){MiningFleet.Phase.DOCKED->"АНГАР";MiningFleet.Phase.OUTBOUND->"ВЫЛЕТ";MiningFleet.Phase.DRILL->"БУР";MiningFleet.Phase.RETURN->"ВОЗВРАТ"}
+                val label="D-0"+(d.id+1)+" "+phase+" "+d.progress+"%"
+                if(droneLabels[d.id].text.toString()!=label)droneLabels[d.id].text=label
+                droneBars[d.id].value=d.progress
+            }
+        }
         val nextMode=if(s.external)1 else 0
         if(viewMode!=nextMode){viewMode=nextMode;previousEdges=emptySet();resetLook();releaseCameraControls()}
         glass.battle=s.battle

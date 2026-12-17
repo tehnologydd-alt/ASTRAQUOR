@@ -34,6 +34,19 @@ object MiningDroneModel{
             lamps.box(side*3.25f,0f,-4.35f,1.1f,1.1f,.18f)
             lamps.box(side*1.5f,.65f,4.45f,.6f,.5f,.2f)
         }
+        val steel=part("metal",.42f,.50f,.56f)
+        val inset=part("inset",.065f,.09f,.12f)
+        for(side in listOf(-1f,1f)){
+            steel.box(side*3.25f,0f,-4.4f,1.6f,1.5f,.35f)
+            inset.box(side*3.25f,0f,-4.62f,1.22f,1.15f,.18f)
+            for(k in 0..4)steel.box(side*3.25f,1.45f,-3.1f+k*.82f,1.35f,.14f,.30f)
+            steel.box(side*2.3f,-1.6f,2.8f,.85f,.8f,2.5f)
+            armor.box(side*2.5f,.1f,2.45f,.55f,2.3f,1.1f)
+        }
+        lamps.box(-3.25f,0f,-4.74f,.92f,.86f,.12f)
+        lamps.box(3.25f,0f,-4.74f,.92f,.86f,.12f)
+        inset.box(0f,2.14f,-.9f,2.3f,.10f,3.4f)
+        for(k in 0..3)steel.box(0f,2.23f,-2.1f+k*.8f,2.1f,.12f,.22f)
         val warning=part("warning",1f,.55f,.1f,true)
         warning.box(0f,2.2f,-1f,.7f,.25f,.7f)
         return b.end()

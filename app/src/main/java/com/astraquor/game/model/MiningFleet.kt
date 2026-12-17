@@ -4,7 +4,7 @@ import com.badlogic.gdx.math.Vector3
 import com.astraquor.game.render.CarrierHangar
 import kotlin.math.*
 
-data class MiningDroneSnapshot(val id:Int,val x:Float,val y:Float,val z:Float,val dx:Float,val dy:Float,val dz:Float,val drilling:Boolean)
+data class MiningDroneSnapshot(val id:Int,val x:Float,val y:Float,val z:Float,val dx:Float,val dy:Float,val dz:Float,val drilling:Boolean,val launching:Boolean=false)
 class MiningFleet{
     companion object{const val COUNT=4;const val CAPACITY=10;const val SPEED=90f;const val DRILL_SECONDS=5f}
     enum class Phase{DOCKED,OUTBOUND,DRILL,RETURN}
@@ -12,6 +12,19 @@ class MiningFleet{
         var phase=Phase.DOCKED;var distance=0f;var timer=0f
         var item:CargoItem?=null;var load=0
         val total get()=lengths.last()
+    }
+    data class Status(val id:Int,val phase:Phase,val progress:Int,val cargo:Int)
+    fun statuses():List<Status> = (0 until COUNT).map{i->
+        val d=drones.getOrNull(i)
+        if(d==null||!active)Status(i,Phase.DOCKED,0,0) else{
+            val progress=when(d.phase){
+                Phase.DOCKED->0
+                Phase.OUTBOUND->(100*d.distance/d.total.coerceAtLeast(1f)).toInt()
+                Phase.DRILL->(100*(1-d.timer/DRILL_SECONDS)).toInt()
+                Phase.RETURN->(100*(1-d.distance/d.total.coerceAtLeast(1f))).toInt()
+            }
+            Status(i,d.phase,progress.coerceIn(0,100),d.load)
+        }
     }
     private val drones=mutableListOf<Drone>()
     private var sector=""
@@ -113,7 +126,7 @@ class MiningFleet{
             val pos=d.path[k-1].cpy().lerp(d.path[k],f)
             val dir=d.path[k].cpy().sub(d.path[k-1]).nor()
             if(d.phase==Phase.RETURN)dir.scl(-1f)
-            MiningDroneSnapshot(d.id,pos.x,pos.y,pos.z,dir.x,dir.y,dir.z,d.phase==Phase.DRILL)
+            MiningDroneSnapshot(d.id,pos.x,pos.y,pos.z,dir.x,dir.y,dir.z,d.phase==Phase.DRILL,d.phase==Phase.OUTBOUND&&d.distance<d.lengths[2])
         }
     }
 }

@@ -318,5 +318,53 @@ class CombatVisuals{
             Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND)
         }
     }
+    /** Mining-only visual effects, in the same carrier-local coordinates as the drone path. */
+    fun drawMining(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,drones:List<com.astraquor.game.model.MiningDroneSnapshot>,clock:Float){
+        if(drones.isEmpty())return
+        cam=camera;count=0
+        right.set(cam.direction).crs(cam.up).nor();up.set(cam.up).nor()
+        val attitude=pose.rotation();val unit=ShipScale.sceneMetresPerUnit
+        fun localToScene(v:Vector3):Vector3{v.scl(1f/unit);if(!local)attitude.transform(v);return v}
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
+        Gdx.gl.glDepthMask(false);Gdx.gl.glDisable(GL20.GL_CULL_FACE);Gdx.gl.glEnable(GL20.GL_BLEND)
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE)
+        mesh.begin(cam.combined,GL20.GL_TRIANGLES)
+        try{
+            for(d in drones){
+                val c=localToScene(Vector3(d.x,d.y,d.z))
+                val dir=Vector3(d.dx,d.dy,d.dz).nor()
+                if(!local)attitude.transform(dir)
+                val pixel=px(c)
+                if(d.drilling){
+                    val tip=c.cpy().mulAdd(dir,7f/unit)
+                    val impact=c.cpy().mulAdd(dir,35f/unit)
+                    val glow=max(2f/unit,pixel*1.5f)
+                    val flicker=.65f+.35f*sin(clock*31f+d.id)
+                    streak(tip,impact,glow*.75f,0xff8a24,.55f*flicker)
+                    streak(tip,impact,glow*.24f,0xffe4a0,.95f)
+                    flash(impact,glow*2.1f,0xff9f36,.8f)
+                    for(k in 0 until 11){
+                        val t=(clock*2.8f+k*.137f+d.id*.21f)%1f
+                        val angle=k*2.39996f
+                        val v=right.cpy().scl(cos(angle)).mulAdd(up,sin(angle)).mulAdd(dir,-.45f).nor()
+                        val end=impact.cpy().mulAdd(v,(3+24*t)/unit)
+                        val start=end.cpy().mulAdd(v,-(2+6*t)/unit)
+                        streak(start,end,max(pixel*.5f,.4f/unit),0xffbc52,1-t,0f)
+                    }
+                }else{
+                    val tail=c.cpy().mulAdd(dir,-4.5f/unit)
+                    val power=if(d.launching)1.5f else 1f
+                    val length=(25f+7f*sin(clock*14f+d.id))*power/unit
+                    val end=tail.cpy().mulAdd(dir,-length)
+                    val glow=max(1.1f/unit,pixel*.8f)
+                    streak(end,tail,glow*2.2f,0x169fff,.55f,0f)
+                    streak(end.cpy().lerp(tail,.42f),tail,glow*.85f,0xa8efff,.9f,0f)
+                    disk(tail,glow*2f,0x32d8ff,.8f,12)
+                    if(d.launching)ring(tail,glow*(2.5f+(clock*3f%1f)*2),glow*.35f,0x44caff,.45f)
+                }
+            }
+            mesh.end()
+        }finally{Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND)}
+    }
     fun dispose(){mesh.dispose()}
 }
