@@ -16,3 +16,5 @@
 
 ## HUD v0.1.95
 Утверждённый макет управления: верхние показатели, компактный правый блок навигации и режимов, индикатор угла 15–55° слева, левый стик курса/тангажа с тягой и креном, правый независимый стик обзора и сброс, центральная панель боя из семи действий. Свободная орбита 360°, плавный переход через границу угла; стандартный задний, свободный и приближённый боевой режимы плюс прежний мостик. Сохранять семантические цвета. Вёрстка адаптируется к экрану; реальное визуальное сравнение необходимо.
+
+HUD revision .96: reference proportions, a centered brand/compass, separate rounded stick rings overlapping inset control panels, centered equal combat cells with all eight silo indicators, dark glass with localized bright orange edges, green active auto button. Keep ship fully above controls through adjusted external framing; do not change ship mesh or physics. Neutral navigation contacts are not threats.

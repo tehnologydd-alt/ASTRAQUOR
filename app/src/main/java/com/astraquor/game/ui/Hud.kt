@@ -33,6 +33,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private val missileDots=mutableListOf<View>()
     private var previousMissileStates:List<MissileBay.CellState> = emptyList()
     private var actionStatus:TextView?=null
+    private var pendingDots:LinearLayout?=null
     private var marks:List<TargetMark> = emptyList()
     private var previousEdges:Set<Int> = emptySet()
     fun updateTargetMarks(value:List<TargetMark>){
@@ -81,7 +82,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val selection=if(s.external)cameraPreset else -1
         if(previousCameraSelection!=selection){
             previousCameraSelection=selection
-            cameraModes.forEachIndexed{i,b->b.background=t.buttonSurface(t.orange,i==selection)}
+            cameraModes.forEachIndexed{i,b->b.background=if(i==selection)glassPanel() else controlPanel(0xff56707d.toInt())}
         }
         cameraPanel.visibility=if(s.external)View.VISIBLE else View.GONE
         angleScale.visibility=if(s.external)View.VISIBLE else View.GONE
@@ -119,15 +120,17 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private val green=0xff48e4a0.toInt()
     private val orange=0xffff9c36.toInt()
     private val violet=0xffb58cff.toInt()
-    private fun glassPanel()=NeonPlate(0xe8141519.toInt(),t.orange,t.dp(7).toFloat(),false)
+    private fun glassPanel()=FlightChrome(0xf0060c12.toInt(),0xffff991f.toInt(),t.dp(8).toFloat(),true)
+    private fun edgePanel()=FlightChrome(0xf0060c12.toInt(),0xffff991f.toInt(),t.dp(10).toFloat(),false)
+    private fun controlPanel(color:Int,active:Boolean=false)=FlightChrome(if(active)0xff102b23.toInt() else 0xff0b141c.toInt(),color,t.dp(6).toFloat(),active)
     private fun hudButton(label:String,glyph:String,color:Int=t.cyan,action:()->Unit)=t.button(label,action).apply{
         textSize=if(shortScreen)10f else 11f
         setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD)
         setPadding(t.dp(2),0,t.dp(2),0)
         background=android.graphics.drawable.StateListDrawable().apply{
-            addState(intArrayOf(-android.R.attr.state_enabled),NeonPlate(0xdd15232e.toInt(),0xff405764.toInt(),t.dp(7).toFloat(),false))
-            addState(intArrayOf(android.R.attr.state_pressed),NeonPlate(0xff29435a.toInt(),color,t.dp(7).toFloat(),true))
-            addState(intArrayOf(),NeonPlate(0xf008192a.toInt(),color,t.dp(7).toFloat(),true))
+            addState(intArrayOf(-android.R.attr.state_enabled),controlPanel(0xff45606d.toInt()))
+            addState(intArrayOf(android.R.attr.state_pressed),controlPanel(color,true))
+            addState(intArrayOf(),controlPanel(0xff56707d.toInt()))
         }
         if(glyph.isNotEmpty()){
             val icon=HudGlyph(glyph,color,t.dp(16));icon.setBounds(0,0,t.dp(16),t.dp(16))
@@ -181,8 +184,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     }
     fun build():View {
         hudRoot=FrameLayout(t.c)
-        val root=t.column().apply { setPadding(t.dp(4),t.dp(4),t.dp(4),t.dp(4)) }
-        val top=t.row().apply { background=glassPanel();setPadding(t.dp(2),0,t.dp(2),0) }
+        val root=t.column().apply { setPadding(t.dp(5),0,t.dp(5),t.dp(5)) }
+        val brand=FlightBrand(t)
+        root.addView(brand,LinearLayout.LayoutParams(-1,t.dp(18)))
+        val top=t.row().apply { background=edgePanel();setPadding(t.dp(3),t.dp(2),t.dp(3),t.dp(2)) }
         val menu=hudButton("☰",""){}.apply{contentDescription="Выпадающее меню"}
         menu.setOnClickListener{
             val names=listOf("Главное меню","Ангар","Модули","Вооружение","Фракции","Магазин","Задания","Инвентарь","Грузовой трюм","Бортовой ИИ","Карта","Сканер","Настройки")
@@ -190,6 +195,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             if(!s.battle)items.add(NeonPopup.Entry("Учебная атака","battle"){s.beginBattle();changed()})
             NeonPopup.show(t,menu,"КОМАНДНОЕ МЕНЮ",items,2)
         }
+        menu.background=glassPanel();menu.textSize=17f
         top.addView(menu,LinearLayout.LayoutParams(t.dp(40),t.dp(compactHeight)))
         meter(top,"Корпус",green,24800,"pulse")
         meter(top,"Броня",t.gold,s.maxArmor,"armor")
@@ -204,7 +210,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 NeonPopup.Entry("Мостик","hangar"){selectCamera(3)}
             ),2)
         }
-        top.addView(camera,LinearLayout.LayoutParams(t.dp(if(shortScreen)90 else 102),t.dp(compactHeight)))
+        camera.background=glassPanel()
+        top.addView(camera,LinearLayout.LayoutParams(t.dp(if(shortScreen)76 else 90),t.dp(compactHeight)))
         root.addView(top)
         val mid=t.row().apply { gravity=Gravity.TOP }
         nav=t.column().apply { background=glassPanel();setPadding(t.dp(2),t.dp(2),t.dp(2),t.dp(2)) }
@@ -212,17 +219,20 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         navScroll=ScrollView(t.c).apply{isFillViewport=false;addView(nav);isVerticalScrollBarEnabled=false}
         mid.addView(navScroll,LinearLayout.LayoutParams(t.dp(if(shortScreen)88 else 100),-1).apply{topMargin=t.dp(5)})
         val center=t.column().apply{gravity=Gravity.CENTER_HORIZONTAL}
-        wallet=t.text("",11f,t.gold,true).apply{background=t.panel();gravity=Gravity.CENTER}
-        val centerHeader=t.row().apply{gravity=Gravity.CENTER}
-        modeLabel=t.text("",11f,t.cyan,true).apply{background=t.panel();gravity=Gravity.CENTER}
-        centerHeader.addView(modeLabel,LinearLayout.LayoutParams(-2,-2).apply{rightMargin=t.dp(4)})
+        wallet=t.text("",10.5f,t.white,true).apply{gravity=Gravity.CENTER}
+        val centerHeader=t.row().apply{gravity=Gravity.CENTER; background=glassPanel();setPadding(t.dp(12),0,t.dp(12),0)}
+        modeLabel=t.text("",10.5f,t.orange,true).apply{gravity=Gravity.CENTER}
+        centerHeader.addView(modeLabel,LinearLayout.LayoutParams(-2,-2))
+        centerHeader.addView(t.text("  │  ",11f,t.muted))
         centerHeader.addView(wallet,LinearLayout.LayoutParams(-2,-2))
-        center.addView(centerHeader,LinearLayout.LayoutParams(-1,-2))
+        val headerFrame=FrameLayout(t.c)
+        headerFrame.addView(centerHeader,FrameLayout.LayoutParams(-2,t.dp(21),Gravity.CENTER))
+        root.addView(headerFrame,LinearLayout.LayoutParams(-1,t.dp(25)))
         compass=FlightCompass(t)
         glass=TacticalGlass(t)
         viewFrame=FrameLayout(t.c)
         viewFrame.addView(glass,FrameLayout.LayoutParams(-1,-1))
-        viewFrame.addView(compass,FrameLayout.LayoutParams(-1,t.dp(30),Gravity.TOP))
+        // Compass is attached to the full-width HUD, not the asymmetric viewport.
         angleScale=CameraAngleScale(t)
         viewFrame.addView(angleScale,FrameLayout.LayoutParams(t.dp(if(shortScreen)43 else 52),t.dp(if(shortScreen)105 else 132),Gravity.TOP or Gravity.LEFT).apply{topMargin=t.dp(37)})
         viewFrame.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->placeCompass()}
@@ -265,12 +275,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         mid.addView(center,LinearLayout.LayoutParams(0,-1,1f))
         val info=t.column().apply { setPadding(t.dp(2),t.dp(2),t.dp(2),t.dp(2)) }
         val targetPanel=t.column().apply{background=glassPanel();setPadding(t.dp(4),t.dp(3),t.dp(4),t.dp(3))}
-        targetPanel.addView(t.text("НАВИГАЦИЯ / ЦЕЛЬ",10f,t.orange,true))
-        flight=t.text("",10f,t.white,true); targetPanel.addView(flight)
+        targetPanel.addView(t.text("◎  НАВИГАЦИЯ / ЦЕЛЬ",10f,t.orange,true))
+        targetPanel.addView(View(t.c).apply{setBackgroundColor(0xff35414a.toInt())},LinearLayout.LayoutParams(-1,t.dp(1)).apply{topMargin=t.dp(2);bottomMargin=t.dp(3)})
+        flight=t.text("",10f,t.white,false); targetPanel.addView(flight)
         speedBar=ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{
             max=s.flightProfile.forward.toInt();progressTintList=android.content.res.ColorStateList.valueOf(t.cyan)
         }
-        targetPanel.addView(speedBar,LinearLayout.LayoutParams(-1,t.dp(4)))
+        targetPanel.addView(speedBar,LinearLayout.LayoutParams(-1,t.dp(2)).apply{topMargin=t.dp(3);bottomMargin=t.dp(3)})
         targetLabel=t.text("Цель",11f,0xffff777b.toInt(),true)
         targetPanel.addView(targetLabel)
         targetBar=ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{
@@ -283,9 +294,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         cameraStatus=t.text("КАМЕРА 360°",10f,t.orange,true)
         cameraPanel.addView(cameraStatus)
         val presets=t.row()
-        listOf("Сзади","Обзор","Бой").forEachIndexed{i,label->
-            val b=t.button(label){selectCamera(i)}.apply{textSize=10f;setPadding(0,0,0,0);maxLines=1}
-            cameraModes.add(b);presets.addView(b,LinearLayout.LayoutParams(0,t.dp(27),1f).apply{setMargins(t.dp(1),0,t.dp(1),0)})
+        listOf("Вид сзади","Свободная","Боевая").forEachIndexed{i,label->
+            val b=combatIcon(hudButton(label,""){selectCamera(i)},listOf("fleet","radar","crosshair")[i]).apply{textSize=8.5f;maxLines=1}
+            cameraModes.add(b);presets.addView(b,LinearLayout.LayoutParams(0,t.dp(35),1f).apply{setMargins(t.dp(1),0,t.dp(1),0)})
         }
         cameraPanel.addView(presets)
         info.addView(cameraPanel,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(4)})
@@ -312,6 +323,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         actions=t.column(); bottom.addView(actions)
         root.addView(bottom)
         hudRoot.addView(root,FrameLayout.LayoutParams(-1,-1))
+        val compassWidth=(t.c.resources.configuration.screenWidthDp*.57f).toInt()
+        hudRoot.addView(compass,FrameLayout.LayoutParams(t.dp(compassWidth),t.dp(30),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=t.dp(18+compactHeight+4+25)})
         bigStick=FlightStick(t){x,y->s.motion.yawInput=x;s.motion.pitchInput=y}
         cameraStick=FlightStick(t){x,y->cameraX=x;cameraY=y}.apply{contentDescription="Камера: круговой обзор и угол возвышения"}
         resetCamera=t.button("СБРОС ВИДА"){resetLook()}.apply{textSize=9f;setPadding(0,0,0,0)}
@@ -337,20 +350,21 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         missileDots.clear();previousMissileStates=emptyList()
         run{
             val bottomRow=t.row().apply{gravity=Gravity.BOTTOM}
-            val left=t.row().apply{background=glassPanel();gravity=Gravity.CENTER_VERTICAL}
-            val row=t.row().apply{gravity=Gravity.BOTTOM}
+            val left=FrameLayout(t.c)
+            val row=t.row().apply{gravity=Gravity.CENTER_VERTICAL}
             fun control(label:String,glyph:String,color:Int,weight:Float,description:String=label,action:()->Unit){
                 val button=combatIcon(hudButton(label,"",color,action),glyph.ifEmpty{"stop"}).apply{contentDescription=description}
                 row.addView(button,LinearLayout.LayoutParams(0,t.dp(controlHeight),weight).apply{setMargins(t.dp(2),0,t.dp(2),0)})
             }
-            val height=t.dp(if(shortScreen)82 else 105)
             val width=t.c.resources.configuration.screenWidthDp
-            val stick=t.dp(if(width<760)64 else if(shortScreen)82 else 105)
-            left.addView(bigStick,LinearLayout.LayoutParams(stick,stick))
-            val movement=t.column().apply{gravity=Gravity.CENTER;setPadding(t.dp(2),0,t.dp(2),0)}
-            movement.addView(t.text("ДВИЖЕНИЕ",9f,t.orange,true).apply{gravity=Gravity.CENTER})
+            val heightDp=t.c.resources.configuration.screenHeightDp
+            val stick=t.dp((heightDp*.235f).toInt().coerceIn(78,118))
+            val height=stick
+            val sideWidth=t.dp((width*.237f).toInt())
+            val movement=t.column().apply{background=edgePanel();gravity=Gravity.CENTER;setPadding(stick/2+t.dp(4),t.dp(3),t.dp(5),t.dp(3))}
+            movement.addView(t.text("ДВИЖЕНИЕ",9.5f,t.orange,true).apply{gravity=Gravity.CENTER})
             val rollBox=t.column().apply{gravity=Gravity.CENTER}
-            rollBox.addView(t.text("◀  КРЕН  ▶",10f,t.cyan,true).apply{gravity=Gravity.CENTER;setPadding(0,0,0,0);includeFontPadding=false;maxLines=1})
+            rollBox.addView(t.text("↻  КРЕН",9.5f,t.white,true).apply{gravity=Gravity.CENTER;setPadding(0,0,0,0);includeFontPadding=false;maxLines=1})
             rollBar=SeekBar(t.c).apply{
                 max=200;progress=100;contentDescription="Крен влево и вправо"
                 progressTintList=android.content.res.ColorStateList.valueOf(blue)
@@ -379,8 +393,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             }
             throttleBox.addView(thrustBar!!,LinearLayout.LayoutParams(-1,t.dp(if(shortScreen)20 else 26)))
             movement.addView(throttleBox);movement.addView(rollBox)
-            left.addView(movement,LinearLayout.LayoutParams(t.dp(if(width<760)65 else 90),-2))
-            bottomRow.addView(left,LinearLayout.LayoutParams(-2,height).apply{rightMargin=t.dp(2)})
+            left.addView(movement,FrameLayout.LayoutParams(-1,stick*4/5,Gravity.CENTER_VERTICAL).apply{leftMargin=stick/2})
+            left.addView(bigStick,FrameLayout.LayoutParams(stick,stick,Gravity.LEFT or Gravity.CENTER_VERTICAL))
+            bottomRow.addView(left,LinearLayout.LayoutParams(sideWidth,height).apply{rightMargin=t.dp(2);bottomMargin=t.dp(8)})
             control("СТОП","",orange,.85f){s.stopFlight();thrustBar?.progress=100;rollBar?.progress=100;changed()}
             run{
                 battleToggle=combatIcon(hudButton("АВТОБОЙ","",green){s.combat.automatic=!s.combat.automatic;changed()},"play",green)
@@ -396,16 +411,15 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 }
                 row.addView(missileSelect,LinearLayout.LayoutParams(0,t.dp(controlHeight),.86f))
                 missileLaunch=combatIcon(hudButton("ПУСК","",orange){s.combat.action(s,1);changed()},"salvo")
-                val launchBox=t.column().apply{gravity=Gravity.CENTER}
                 val dots=t.row().apply{gravity=Gravity.CENTER}
                 for(i in 0..7){
                     val dot=View(t.c)
                     dots.addView(dot,LinearLayout.LayoutParams(0,t.dp(5),1f).apply{setMargins(t.dp(1),0,t.dp(1),0)})
                     missileDots.add(dot)
                 }
-                launchBox.addView(dots,LinearLayout.LayoutParams(-1,t.dp(7)))
-                launchBox.addView(missileLaunch,LinearLayout.LayoutParams(-1,t.dp(controlHeight)))
-                row.addView(launchBox,LinearLayout.LayoutParams(0,t.dp(controlHeight+7),.91f))
+                row.addView(missileLaunch,LinearLayout.LayoutParams(0,t.dp(controlHeight),.91f))
+                actionStatus=null
+                pendingDots=dots
                 val abilities=combatIcon(hudButton("СИСТЕМЫ","",t.cyan){},"gear")
                 abilities.setOnClickListener{
                     val items=EnergyPriority.values().map{priority->NeonPopup.Entry((if(s.energyPriority==priority)"● " else "")+priority.label,"bolt"){s.energyPriority=priority;changed()}}.toMutableList()
@@ -416,16 +430,21 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 retreatButton=combatIcon(hudButton("ОТХОД","",orange){if(s.battle){s.retreat();changed()}},"return")
                 row.addView(retreatButton,LinearLayout.LayoutParams(0,t.dp(controlHeight),.8f))
             }
-            val combat=t.column().apply{background=NeonPlate(0xf00a131e.toInt(),orange,t.dp(8).toFloat(),true);setPadding(t.dp(2),t.dp(3),t.dp(2),t.dp(3))}
+            val combat=t.column().apply{background=glassPanel();setPadding(t.dp(5),t.dp(3),t.dp(5),t.dp(5));gravity=Gravity.CENTER_HORIZONTAL}
+            pendingDots?.let{combat.addView(it,LinearLayout.LayoutParams(t.dp(78),t.dp(7)).apply{bottomMargin=t.dp(2)})}
+            // Equal cells and common baseline, separate from the sticks.
+            for(i in 0 until row.childCount){val v=row.getChildAt(i);v.layoutParams=LinearLayout.LayoutParams(0,t.dp(controlHeight),1f).apply{setMargins(t.dp(1),0,t.dp(1),0)}}
             combat.addView(row,LinearLayout.LayoutParams(-1,-2))
-            bottomRow.addView(combat,LinearLayout.LayoutParams(0,-2,1f).apply{bottomMargin=t.dp(1)})
-            val right=t.row().apply{background=glassPanel();gravity=Gravity.CENTER_VERTICAL}
-            val camControls=t.column().apply{gravity=Gravity.CENTER;setPadding(t.dp(2),0,t.dp(2),0)}
-            camControls.addView(t.text("ОБЗОР 360°",9f,t.orange,true).apply{gravity=Gravity.CENTER})
-            camControls.addView(resetCamera,LinearLayout.LayoutParams(-1,t.dp(28)))
-            right.addView(camControls,LinearLayout.LayoutParams(t.dp(if(width<760)62 else 84),-2))
-            right.addView(cameraStick,LinearLayout.LayoutParams(stick,stick))
-            bottomRow.addView(right,LinearLayout.LayoutParams(-2,height).apply{leftMargin=t.dp(2)})
+            bottomRow.addView(combat,LinearLayout.LayoutParams(0,-2,1f))
+            val right=FrameLayout(t.c)
+            val camControls=t.column().apply{background=edgePanel();gravity=Gravity.CENTER;setPadding(t.dp(5),t.dp(3),stick/2+t.dp(4),t.dp(3))}
+            camControls.addView(t.text("КАМЕРА",9.5f,t.orange,true).apply{gravity=Gravity.CENTER})
+            camControls.addView(t.text("Свободный\nобзор (360°)",9f,t.white).apply{gravity=Gravity.CENTER})
+            resetCamera.background=controlPanel(0xff56707d.toInt())
+            camControls.addView(resetCamera,LinearLayout.LayoutParams(-1,t.dp(24)))
+            right.addView(camControls,FrameLayout.LayoutParams(-1,stick*4/5,Gravity.CENTER_VERTICAL).apply{rightMargin=stick/2})
+            right.addView(cameraStick,FrameLayout.LayoutParams(stick,stick,Gravity.RIGHT or Gravity.CENTER_VERTICAL))
+            bottomRow.addView(right,LinearLayout.LayoutParams(sideWidth,height).apply{leftMargin=t.dp(2);bottomMargin=t.dp(8)})
             actions.addView(bottomRow)
         }
         controlsBuilt=true
@@ -455,7 +474,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     fun refreshFlight(){
         refreshMissileDots()
         val q=s.pose
-        val value=s.sector+"\nСкорость "+s.speed+" м/с · курс "+s.heading+"°\nТангаж "+q.pitch+"° · крен "+q.roll+"°\nX "+q.x.toLong()+" · Y "+q.y.toLong()+"\nZ "+q.z.toLong()+" м"
+        val value=s.sector+"\nСкорость       "+s.speed+" м/с\nКурс                "+s.heading+"°\nТангаж "+q.pitch+"° · крен "+q.roll+"°\nX "+q.x.toLong()+"  Y "+q.y.toLong()+"\nZ "+q.z.toLong()+" м"
         if(flight.text.toString()!=value)flight.text=value
         speedBar.max=s.flightProfile.forward.toInt()
         speedBar.progress=kotlin.math.abs(s.speed)
@@ -471,7 +490,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val values=listOf("Корпус" to s.hp,"Броня" to s.armor,"Щит" to s.shield,"Энергия" to s.energy)
         values.forEachIndexed{i,(name,v)->if(meters[i].value.text.toString()!=v.toString())meters[i].value.text=v.toString();meters[i].bar.value=v;meters[i].bar.contentDescription="$name: $v"}
         meters[2].bar.contentDescription="Щит: "+s.shield+" / "+s.maxShield+", "+(if(s.recovery.shieldDelayRemaining>0f)"ожидание "+kotlin.math.ceil(s.recovery.shieldDelayRemaining).toInt()+" с" else if(s.shield<s.maxShield)"восстановление" else "полный заряд")
-        wallet.text="КР "+s.credits+"  •  Трюм "+CargoHold.massText(s.cargoHold.massKg)
+        wallet.text="КР "+s.credits+"  │  Трюм "+CargoHold.massText(s.cargoHold.massKg)
         // Identical viewport geometry in free flight and combat.
         navScroll.visibility=View.GONE
         sideTools.forEach{it.visibility=View.GONE}
@@ -523,7 +542,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             battleToggle?.text=if(s.combat.automatic)"АВТО ✓" else "АВТО"
             if(previousAutoState!=s.combat.automatic){
                 previousAutoState=s.combat.automatic
-                battleToggle?.background=t.buttonSurface(if(s.combat.automatic)green else t.orange,s.combat.automatic)
+                battleToggle?.background=if(s.combat.automatic)controlPanel(green,true) else controlPanel(0xff56707d.toInt())
                 battleToggle?.setTextColor(if(s.combat.automatic)green else t.white)
             }
             val aligned=target?.let{s.combat.turrets.alignedFor(it.id)}==true

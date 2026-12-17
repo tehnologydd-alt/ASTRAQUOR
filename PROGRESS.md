@@ -213,3 +213,5 @@
 - 0.1.95: HUD по утверждённому макету, независимые стики полёта и обзора, горизонтальная орбита 360°, вертикальный угол 15–55° (35° по умолчанию), плавное вращение по кратчайшей дуге, три внешних пресета и мостик, сброс, индикатор угла. Правый блок навигации не выдаёт месторождение за угрозу; центральные действия сохранены. Камера не меняет движение, бой и сохранения. CI и точность макета на устройстве пока не проверены.
 
 - HUD polish: pictograms above combat labels, visible selected rocket and count, stable camera selection background, bridge reset preserved.
+
+- 0.1.96: HUD reference correction, native glow and header, centered compass and flight status, proportional rounded sticks with inset side controls, common combat baseline and centered silo indicators, dark/green active controls, camera framing adjusted to lift hull clear of lower controls. Orbital limits and combat mechanics unchanged. CI and handset screenshot verification pending.

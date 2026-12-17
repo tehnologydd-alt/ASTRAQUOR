@@ -9,7 +9,7 @@ class CameraAngleScale(private val t:Theme):View(t.c){
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     var angle=35f
         set(value){val v=ViewLook.elevation(value);if(field!=v){field=v;invalidate()}}
-    init{background=t.panel(0xf008101a.toInt(),t.orange);contentDescription="Угол камеры от 15 до 55 градусов"}
+    init{background=FlightChrome(0xf0060c12.toInt(),t.orange,t.dp(8).toFloat(),true);contentDescription="Угол камеры от 15 до 55 градусов"}
     override fun onDraw(c:Canvas){
         super.onDraw(c);val w=width.toFloat();val h=height.toFloat()
         if(w<=0||h<=0)return

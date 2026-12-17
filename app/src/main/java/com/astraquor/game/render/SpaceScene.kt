@@ -27,7 +27,7 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var lookElevation=ViewLook.CHASE_ELEVATION
     @Volatile var closeCombatView=false
     private var externalElevation=ViewLook.CHASE_ELEVATION
-    private var externalDistanceFactor=2.7f
+    private var externalDistanceFactor=3.10f
     @Volatile var pose=com.astraquor.game.model.FlightMotion.Pose()
     private var bridge:ArkonBridge?=null
     @Volatile var asteroids:List<com.astraquor.game.model.AsteroidSnapshot> = emptyList()
@@ -192,7 +192,7 @@ class SpaceScene:ApplicationAdapter(){
         if(trial==null){
             externalYaw=ViewLook.approachOrbit(externalYaw,lookYaw,dt)
             externalElevation=ViewLook.approachElevation(externalElevation,lookElevation,dt)
-            val goal=if(closeCombatView)2.15f else 2.7f
+            val goal=if(closeCombatView)2.70f else 3.10f
             externalDistanceFactor+=(goal-externalDistanceFactor)*(1f-kotlin.math.exp(-12f*dt))
             enginePhase=(enginePhase+dt*(3f+flightSpeed.coerceIn(0,900)/180f))%(2f*kotlin.math.PI.toFloat())
         }
@@ -226,7 +226,7 @@ class SpaceScene:ApplicationAdapter(){
             val attitude=pose.rotation()
             ViewLook.orbitOffset(camera.position,distance,externalYaw,externalElevation)
             attitude.transform(camera.position)
-            ViewLook.orbitDirection(camera.direction,externalYaw,externalElevation,if(closeCombatView)5f else 9f)
+            ViewLook.orbitDirection(camera.direction,externalYaw,externalElevation,if(closeCombatView)2f else 3f)
             attitude.transform(camera.direction)
             camera.up.set(0f,1f,0f);attitude.transform(camera.up)
             camera.normalizeUp();camera.update()

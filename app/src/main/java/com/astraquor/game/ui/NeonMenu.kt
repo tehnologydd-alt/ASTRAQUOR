@@ -57,7 +57,7 @@ class NeonMenu(private val t:Theme,private val s:GameState,private val open:(Str
         val foot=t.row().apply{background=t.panel(0xf008101a.toInt())}
         foot.addView(t.text(if(test)"ПОЛИГОН · отдельное сохранение" else "КОМАНДИР · Аркон-М7",11f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
         foot.addView(t.text(if(saved)"Сектор "+s.sector+"  ·  "+s.credits+" кр." else "Новая экспедиция",11f,t.white),LinearLayout.LayoutParams(0,-2,1f))
-        foot.addView(t.text("v0.1.95",10f,t.muted));layout.addView(foot)
+        foot.addView(t.text("v0.1.96",10f,t.muted));layout.addView(foot)
         return root
     }
     fun command(save:()->Boolean,test:Boolean):View{

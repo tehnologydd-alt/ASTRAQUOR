@@ -17,24 +17,26 @@ class FlightCompass(private val t:Theme):View(t.c){
         super.onDraw(canvas)
         val mid=width/2f
         val y=height*0.64f
-        val spacing=width/12f
+        val spacing=width/16f
         pen.strokeWidth=t.dp(1).toFloat()
         pen.textAlign=Paint.Align.CENTER
         pen.textSize=t.dp(10).toFloat()
-        val base=(heading/10)*10
-        for(i in -7..7){
-            val angle=base+i*10
+        val base=(heading/5)*5
+        pen.color=0xff50616b.toInt();canvas.drawLine(0f,y+1,width.toFloat(),y+1,pen)
+        for(i in -18..18){
+            val angle=base+i*5
             val offset=(angle-heading)/10f*spacing
             val x=mid+offset
             if(x<0||x>width)continue
             val major=angle%30==0
             pen.color=if(major)t.cyan else t.muted
             canvas.drawLine(x,y,x,y+t.dp(if(major)8 else 4),pen)
-            if(major)canvas.drawText((((angle%360)+360)%360).toString(),x,y-t.dp(4),pen)
+            if(major)canvas.drawText((((angle%360)+360)%360).toString()+"°",x,y-t.dp(4),pen)
         }
         pen.color=0xdd071a27.toInt()
         val label=heading.toString().padStart(3,'0')+"°"
-        canvas.drawRoundRect(mid-t.dp(23),0f,mid+t.dp(23),y+t.dp(10),t.dp(3).toFloat(),t.dp(3).toFloat(),pen)
+        val plate=FlightChrome(0xf0081520.toInt(),0xff469fba.toInt(),t.dp(4).toFloat(),false)
+        plate.setBounds((mid-t.dp(22)).toInt(),0,(mid+t.dp(22)).toInt(),(y+t.dp(10)).toInt());plate.draw(canvas)
         pen.color=t.gold;pen.textSize=t.dp(12).toFloat()
         canvas.drawText(label,mid,y-t.dp(3),pen)
         val marker=Path().apply{moveTo(mid,y+t.dp(2));lineTo(mid-t.dp(4),y+t.dp(8));lineTo(mid+t.dp(4),y+t.dp(8));close()}
