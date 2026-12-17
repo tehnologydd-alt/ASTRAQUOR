@@ -41,4 +41,4 @@ Asteroid v0.1.106: independent asymmetric fracture shapes, large planes and conc
 
 Asteroids v0.1.107: approved matte finish; weak localized specular only in concentrated mineral patches, reduced baked highlight contrast, no shine on depleted rock. Preserve silhouette, UVs, ore palette, texture resolution and collision geometry.
 
-Item artwork integration: MaterialGlyph uses cached offline PNG from art/items/<lowercase CargoItem.name>.png in cargo, warehouse, inventory, market, scanner and production. Existing vector fallback remains if an asset is absent. No catalogue/economy changes. 21 approved PNGs supplied separately; five products await model-consistent art.
+Item artwork integration: MaterialGlyph uses cached offline PNG from art/items/<lowercase CargoItem.name>.png in cargo, warehouse, inventory, market, scanner and production. Existing vector fallback remains if an asset is absent. No catalogue/economy changes. 21 approved PNGs bundled in app/src/main/assets/art/items; five products await model-consistent art.

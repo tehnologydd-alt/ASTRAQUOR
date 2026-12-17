@@ -238,4 +238,6 @@
 
 - 0.1.107: asteroid-only material adjustment, reduced baked glints and specular response, localized mineral highlights, regression tests for matte masks and bounded lighting. No changes to ship, HUD or mining logic.
 
-- Item art preparation: shared offline PNG loader and production target/list thumbnails; existing catalogue, recipes and economy unchanged. Approved 21 binary assets are not yet committed; loader falls back to prior icons until asset files are copied into app/src/main/assets/art/items/. No new release version assigned until complete assets are present.
+- Item art preparation: shared offline PNG loader and production target/list thumbnails; existing catalogue, recipes and economy unchanged. Approved 21 binary assets are now bundled in v0.1.108; five finished products retain fallback glyphs.
+
+- 0.1.108: 21 approved 256x256 PNGs for all six raw ores, six refined materials and nine components. Shared cached item art in inventory, hold, warehouse, shop, scanner and production. No economic or gameplay changes. Device visual verification required.
