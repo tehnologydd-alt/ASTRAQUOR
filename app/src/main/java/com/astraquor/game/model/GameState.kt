@@ -209,6 +209,7 @@ class GameState {
             pose=next
             if(absSpeedAboveWarning())approachWarning=null
         }
+        autopilot.validateArrival(sector,navigationContact,pose,motion)
         heading=pose.heading;speed=pose.speed
     }
     private fun absSpeedAboveWarning()=kotlin.math.abs(pose.speed)>10

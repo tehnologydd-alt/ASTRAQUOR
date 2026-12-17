@@ -21,7 +21,10 @@ class ResourceAutopilot{
         phase=if(deposit.readyForDrones(pose)&&pose.speed==0)Phase.ARRIVED else Phase.TURN
         return true
     }
-    fun cancel(motion:FlightMotion){if(active){motion.stop();phase=Phase.CANCELLED}}
+    fun cancel(motion:FlightMotion){if(active){motion.stop();phase=Phase.CANCELLED}else if(phase!=Phase.OFF)reset(motion)}
+    fun validateArrival(currentSector:String,deposit:Deposit?,pose:FlightMotion.Pose,motion:FlightMotion){
+        if(phase==Phase.ARRIVED&&(currentSector!=sector||deposit==null||deposit.id!=id||!deposit.readyForDrones(pose)))reset(motion)
+    }
     fun reset(motion:FlightMotion){if(active)motion.stop();phase=Phase.OFF;id=-1;sector="";obstruction=""}
     fun block(motion:FlightMotion,name:String){if(active){motion.stop();phase=Phase.BLOCKED;obstruction=name}}
     fun command(currentSector:String,deposit:Deposit?,pose:FlightMotion.Pose,motion:FlightMotion,rocks:List<Deposit>,battle:Boolean,alive:Boolean){

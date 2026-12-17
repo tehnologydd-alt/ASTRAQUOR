@@ -36,6 +36,18 @@ class ResourceAutopilotTest{
         assertTrue(pilot.start("A",target,motion.pose(),motion,false,true))
         pilot.cancel(motion);assertFalse(pilot.active);assertEquals(0,motion.thrust)
     }
+    @Test fun arrivalDoesNotSurviveManualDeparture(){
+        val motion=FlightMotion()
+        val target=deposit(0,0.0,0.0,1200.0)
+        val pilot=ResourceAutopilot()
+        assertTrue(pilot.start("A",target,motion.pose(),motion,false,true))
+        assertEquals(ResourceAutopilot.Phase.ARRIVED,pilot.phase)
+        pilot.cancel(motion)
+        assertEquals(ResourceAutopilot.Phase.OFF,pilot.phase)
+        assertTrue(pilot.start("A",target,motion.pose(),motion,false,true))
+        pilot.validateArrival("A",target,motion.pose().copy(z=-2000.0),motion)
+        assertEquals(ResourceAutopilot.Phase.OFF,pilot.phase)
+    }
     @Test fun routeChangeAndCombatCancel(){
         val motion=FlightMotion()
         val target=deposit(0,0.0,0.0,8000.0)
