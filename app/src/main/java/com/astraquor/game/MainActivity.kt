@@ -28,7 +28,6 @@ class MainActivity:AndroidApplication(){
             lastFlightTick=now
             if(activePage==null){
                 val wasBattle=state.battle
-                hud.advanceCamera(dt)
                 state.advanceFlight(dt)
                 if(wasBattle)state.combat.advance(state,dt) else {state.advanceRecovery(dt);state.combat.advanceEffects(dt)}
                 syncScene();hud.refreshFlight()
