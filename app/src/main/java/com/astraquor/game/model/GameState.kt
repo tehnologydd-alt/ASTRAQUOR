@@ -143,6 +143,7 @@ class GameState {
         credits-=500;upgrades[6]++;return true
     }
     fun changeSector(destination:String):Boolean{
+        if(repairDrone.active){repairDrone.recall();return false}
         if(fighters.active){fighters.recall();return false}
         if(scout.active){scout.recall();return false}
         if(mining.active){mining.recall();return false}
@@ -171,14 +172,21 @@ class GameState {
     val autopilot=ResourceAutopilot()
     val mining=MiningFleet()
     val scout=ScoutDrone()
+    val repairDrone=RepairDrone()
+    val canLaunchRepair get()=!battle&&hp>0&&(hp<24800||armor<maxArmor)&&pose.speed==0&&energy>=RepairDrone.LAUNCH_ENERGY+RepairDrone.WORK_ENERGY&&!autopilot.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
+    fun toggleRepairDrone():Boolean{
+        if(repairDrone.active){repairDrone.recall();return true}
+        if(!canLaunchRepair||!repairDrone.start(this))return false
+        energy-=RepairDrone.LAUNCH_ENERGY;pose=motion.restoreStopped(pose);log("Ремонтный дрон: выпуск");return true
+    }
     val fighters=FighterWing()
-    fun canLaunchFighters(kind:FighterWing.Kind)=hp>0&&pose.speed==0&&!autopilot.active&&!mining.active&&!scout.active&&fighters.airborne(kind)==0
+    fun canLaunchFighters(kind:FighterWing.Kind)=hp>0&&pose.speed==0&&!autopilot.active&&!mining.active&&!scout.active&&!repairDrone.active&&fighters.airborne(kind)==0
     fun toggleFighters(kind:FighterWing.Kind):Boolean{
         if(fighters.airborne(kind)>0){fighters.recall(kind);return true}
         if(!canLaunchFighters(kind)||!fighters.start(this,kind))return false
         pose=motion.restoreStopped(pose);log(kind.label+": выпуск звена");return true
     }
-    val canLaunchScout get()=!battle&&hp>0&&!autopilot.active&&!mining.active&&!scout.active&&!fighters.active&&pose.speed==0&&energy>=ScoutDrone.COST
+    val canLaunchScout get()=!battle&&hp>0&&!autopilot.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&energy>=ScoutDrone.COST
     fun toggleScout():Boolean{
         if(scout.active){scout.recall();return true}
         if(!canLaunchScout)return false
@@ -191,7 +199,7 @@ class GameState {
         if(!scout.advance(dt,sector))return false
         survey.discover(sector,2);scanned=true;log("Разведчик: данные сектора · "+survey.known(sector).size+" месторождений");return true
     }
-    val canLaunchDrones get()=!battle&&hp>0&&!autopilot.active&&!mining.active&&!scout.active&&!fighters.active&&pose.speed==0&&navigationContact?.readyForDrones(pose)==true&&mining.hasCapacity(navigationContact,cargoHold)
+    val canLaunchDrones get()=!battle&&hp>0&&!autopilot.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&navigationContact?.readyForDrones(pose)==true&&mining.hasCapacity(navigationContact,cargoHold)
     fun toggleMining():Boolean{
         if(mining.active){mining.recall();return true}
         if(!canLaunchDrones)return false
@@ -200,7 +208,7 @@ class GameState {
         if(result){pose=motion.restoreStopped(pose);log("Добыча: выпуск дронов · "+target.name)}
         return result
     }
-    fun manualFlightInput(){cancelAutopilot();if(mining.active)mining.recall();if(scout.active)scout.recall();if(fighters.active)fighters.recall()}
+    fun manualFlightInput(){cancelAutopilot();if(mining.active)mining.recall();if(scout.active)scout.recall();if(fighters.active)fighters.recall();if(repairDrone.active)repairDrone.recall()}
     fun advanceMining(dt:Float):Boolean{
         val before=mining.revision
         if(mining.active){
@@ -213,10 +221,10 @@ class GameState {
     }
     var cruiseEnabled=true
     val cruiseIntensity get()=if(battle)0f else CruiseDrive.effectIntensity(pose.speed,flightProfile.forward,autopilot.cruising)
-    fun startAutopilot():Boolean=!mining.active&&!scout.active&&!fighters.active&&autopilot.start(sector,navigationContact,pose,motion,battle,hp>0)
+    fun startAutopilot():Boolean=!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&autopilot.start(sector,navigationContact,pose,motion,battle,hp>0)
     fun cancelAutopilot(){autopilot.cancel(motion)}
     fun toggleAutopilot():Boolean{if(autopilot.active){cancelAutopilot();return true};return startAutopilot()}
-    val canStartAutopilot get()=!mining.active&&!scout.active&&!fighters.active&&!battle&&hp>0&&navigationContact?.depleted==false
+    val canStartAutopilot get()=!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&!battle&&hp>0&&navigationContact?.depleted==false
     fun restoreEngine(type:EngineType){engine=type;installed[5]=type!=EngineType.BASIC;motion.profile=flightProfile}
     fun buyEngine(type:EngineType):Boolean{
         if(type==EngineType.BASIC||credits<type.price||engineStock[type.ordinal]>=999)return false
@@ -242,7 +250,7 @@ class GameState {
     var approachWarning:String?=null
         private set
     fun advanceFlight(dt:Float){
-        if(mining.active||scout.active||fighters.active){pose=motion.restoreStopped(pose);heading=pose.heading;speed=0;return}
+        if(mining.active||scout.active||fighters.active||repairDrone.active){pose=motion.restoreStopped(pose);heading=pose.heading;speed=0;return}
         val normal=poweredFlightProfile()
         motion.profile=CruiseDrive.exitProfile(normal,pose.speed)
         val before=pose
@@ -263,7 +271,7 @@ class GameState {
         heading=pose.heading;speed=pose.speed
     }
     private fun absSpeedAboveWarning()=kotlin.math.abs(pose.speed)>10
-    fun stopFlight(){cancelAutopilot();if(mining.active)mining.recall();if(scout.active)scout.recall();if(fighters.active)fighters.recall();motion.stop()}
+    fun stopFlight(){cancelAutopilot();if(mining.active)mining.recall();if(scout.active)scout.recall();if(fighters.active)fighters.recall();if(repairDrone.active)repairDrone.recall();motion.stop()}
     var scanned = false
     var mined = 0
     val targeting=Targeting()
@@ -324,11 +332,12 @@ class GameState {
     val needsRepair get()=hp<24800||armor<maxArmor||shield<maxShield||energy<maxEnergy
     fun restoreFlight(p:FlightMotion.Pose){
         autopilot.reset(motion)
-        mining.reset();scout.reset();fighters.reset()
+        mining.reset();scout.reset();fighters.reset();repairDrone.reset()
         pose=motion.restoreStopped(p);heading=pose.heading;speed=0
     }
     /** Training recovery deliberately preserves credits, equipment and progress. */
     fun repairForTest():Boolean{
+        if(repairDrone.active){repairDrone.recall();return false}
         if(fighters.active){fighters.recall();return false}
         if(scout.active){scout.recall();return false}
         if(mining.active){mining.recall();return false}
@@ -340,6 +349,7 @@ class GameState {
         return true
     }
     fun beginBattle(){
+        if(repairDrone.active){repairDrone.recall();return}
         if(scout.active){scout.recall();return}
         if(mining.active){mining.recall();return}
         if(battle)return

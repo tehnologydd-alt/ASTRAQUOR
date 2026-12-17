@@ -35,7 +35,7 @@ object CraftIcons {
         val pts=ship.faces.flatMap{listOf(rot(it.a),rot(it.b),rot(it.c))}
         val minX=pts.minOf{it.x};val maxX=pts.maxOf{it.x};val minY=pts.minOf{it.y};val maxY=pts.maxOf{it.y}
         val scale=n*.88f/max(maxX-minX,maxY-minY).coerceAtLeast(.01f)
-        val light=Vector3(-.4f,.7f,.8f).nor()
+        val light=Vector3(-.45f,.65f,.8f).nor()
         for(f in ship.faces){
             val s=f.surface
             val base=when(s){
@@ -47,7 +47,7 @@ object CraftIcons {
                 else->s.rgb
             }
             val normal=rot(f.normal());if(normal.z<0f)normal.scl(-1f)
-            val intensity=if(s.emissive)1f else .70f+.62f*normal.dot(light).coerceAtLeast(0f)
+            val intensity=if(s.emissive)1f else .85f+.65f*normal.dot(light).coerceAtLeast(0f)
             val spec=if(s.emissive)0f else normal.dot(Vector3(-.2f,.35f,1f).nor()).coerceAtLeast(0f).pow(22f)*(if(s==VektarFleet.Surface.ARKON_GLASS)85f else 22f)
             fun ch(shift:Int)=(((base ushr shift and 255)*intensity+spec).toInt()).coerceIn(0,255)
             val rgb=(ch(16) shl 16) or (ch(8) shl 8) or ch(0)
@@ -55,7 +55,7 @@ object CraftIcons {
                 val q=rot(p);val uv=DroneMaterials.uv(p,f.normal())
                 return ShipDepthBuffer.Vertex(n/2f+(q.x-(minX+maxX)/2f)*scale,n/2f-(q.y-(minY+maxY)/2f)*scale,q.z,uv.first,uv.second)
             }
-            buffer.triangle(v(f.a),v(f.b),v(f.c),rgb,DroneMaterials.textured(s)&&s!=VektarFleet.Surface.ARKON_GLASS)
+            buffer.triangle(v(f.a),v(f.b),v(f.c),rgb,false)
         }
         for(i in buffer.pixels.indices)if(buffer.pixels[i]==bg)buffer.pixels[i]=0
         return Bitmap.createBitmap(buffer.pixels,n,n,Bitmap.Config.ARGB_8888).also{cache[item]=it}

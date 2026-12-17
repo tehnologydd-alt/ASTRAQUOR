@@ -14,7 +14,7 @@ class MarketScreen(private val t:Theme,private val s:GameState,private val open:
         val owned:()->Int,val installed:()->Boolean={false},val art:()->View,
         val buy:(()->Boolean)?=null,val sell:(()->Boolean)?=null,val equip:(()->Boolean)?=null,
         val link:String?=null,val comparison:String="",val canBuy:(()->Boolean)?=null)
-    private val categories=listOf("Вооружение","Ракеты","Щиты","Реакторы","Двигатели","Броня","Дроны","Сканеры","Ресурсы","Оборудование","Фракции")
+    private val categories=listOf("Вооружение","Ракеты","Щиты","Реакторы","Двигатели","Броня","Дроны","Истребители","Сканеры","Ресурсы","Оборудование","Фракции")
     private val compact=t.c.resources.configuration.screenHeightDp<420
     private val bh=if(compact)25 else 32
     private fun panel()=t.column().apply{background=t.panel(0xf008101a.toInt());setPadding(t.dp(4),t.dp(4),t.dp(4),t.dp(4))}
@@ -38,7 +38,11 @@ class MarketScreen(private val t:Theme,private val s:GameState,private val open:
             if(m==ScannerType.BASIC)null else {{s.buyScanner(m)}},if(m==ScannerType.BASIC)null else {{s.sellScanner(m)}},{s.equipScanner(m)},"Сканеры")}
         "Ресурсы"->CargoItem.values().filter{it.tradeable}.map{m->Item("cargo_"+m.name,m.label,m.tradeBatch.toString()+" "+m.unit+" / партия",m.description+"\nМасса "+CargoHold.massText(m.kg.toLong())+"\nОбъём "+CargoHold.volumeText(m.litres.toLong())+"\nМожно принять "+s.cargoHold.freeUnits(m)+" "+m.unit,m.price*m.tradeBatch,{s.cargo[m.ordinal]},art={MaterialGlyph(t,m)},buy={s.buyCargo(m)},sell={s.sellCargo(m)},link="Грузовой трюм",canBuy={s.canBuyCargo(m)})}
         "Оборудование"->listOf(0,9,10).map{i->Item("module_"+i,Catalog.modules[i],"Слот "+(i+1),"Модуль корабля · установка через оборудование",Catalog.price(i),{s.stock[i]},{s.installed[i]},{glyph("▣")},{s.buy(i)},equip={s.install(i)},link="Модули")}
-        "Дроны"->listOf(CargoItem.MINING_DRONE,CargoItem.REPAIR_DRONE,CargoItem.PROBE).map{m->Item("future_"+m.name,m.label,"Чертёж · в разработке",m.description,0,{s.cargo[m.ordinal]},art={glyph("◇")},link="Бортовой ИИ")}
+        "Дроны","Истребители"->(if(category=="Дроны")listOf(CargoItem.MINING_DRONE,CargoItem.REPAIR_DRONE,CargoItem.PROBE) else listOf(CargoItem.LIGHT_FIGHTER,CargoItem.HEAVY_FIGHTER)).map{m->
+            val count=when(m){CargoItem.MINING_DRONE->MiningFleet.COUNT;CargoItem.REPAIR_DRONE->RepairDrone.COUNT;CargoItem.PROBE->1;else->FighterWing.COUNT_PER_KIND}
+            val info=when(m){CargoItem.MINING_DRONE->"Добыча · 10 т / рейс";CargoItem.REPAIR_DRONE->"Ремонт · 90 м/с";CargoItem.PROBE->"Разведка · 180 м/с";CargoItem.LIGHT_FIGHTER->"L-F7 · 13 м";else->"HF-7 · 25 м"}
+            Item("future_"+m.name,m.label.removeSuffix(" (в упаковке)"),info,"Штатных аппаратов: "+count+"\nВ упаковке: "+s.cargo[m.ordinal]+"\nПроизводство: планирование по чертежу",0,{s.cargo[m.ordinal]}, {count>0}, art={MaterialGlyph(t,m)},link="Дроны")
+        }
         "Фракции"->Catalog.factions.mapIndexed{i,f->Item("faction_"+i,f.name,f.geometry,f.epithet+"\n"+f.classes.joinToString(" · "),0,{0},art={t.text(f.symbol,28f,f.color,true).apply{gravity=Gravity.CENTER}},link="Фракции")}
         else->emptyList()
     }
@@ -53,7 +57,7 @@ class MarketScreen(private val t:Theme,private val s:GameState,private val open:
         val workspace=t.row().apply{gravity=Gravity.TOP}
         val rail=panel()
         val railScroll=ScrollView(t.c).apply{addView(rail)}
-        categories.forEach{n->val b=t.iconButton(n,when(n){"Щиты"->"shield";"Реакторы"->"bolt";"Броня"->"armor";"Двигатели"->"up";"Сканеры"->"radar";"Ресурсы"->"box";"Фракции","Дроны"->"fleet";"Оборудование"->"gear";else->"battle"}){selectCategory(n)}.apply{textSize=11f;maxLines=1;if(n==category)background=t.buttonSurface(t.orange,true)}
+        categories.forEach{n->val b=t.iconButton(n,when(n){"Щиты"->"shield";"Реакторы"->"bolt";"Броня"->"armor";"Двигатели"->"up";"Сканеры"->"radar";"Ресурсы"->"box";"Фракции","Дроны","Истребители"->"fleet";"Оборудование"->"gear";else->"battle"}){selectCategory(n)}.apply{textSize=11f;maxLines=1;if(n==category)background=t.buttonSurface(t.orange,true)}
             rail.addView(b,LinearLayout.LayoutParams(-1,t.dp(bh)).apply{bottomMargin=t.dp(2)})}
         workspace.addView(railScroll,LinearLayout.LayoutParams(t.dp(if(compact)100 else 128),-1))
         trackScroll("market:rail",railScroll)
@@ -73,7 +77,7 @@ class MarketScreen(private val t:Theme,private val s:GameState,private val open:
                 card.addView(item.art(),LinearLayout.LayoutParams(-1,t.dp(if(compact)42 else 60)))
                 card.addView(t.text(item.name,11f,t.white,true).apply{maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END})
                 card.addView(t.text(item.info,10f,t.muted).apply{maxLines=2})
-                val value=if(item.installed())"Установлено" else if(item.price>0)item.price.toString()+" кр." else "Каталог"
+                val value=if(item.key.startsWith("future_"))"Штатный аппарат" else if(item.installed())"Установлено" else if(item.price>0)item.price.toString()+" кр." else "Каталог"
                 card.addView(t.text(value,11f,t.gold,true))
                 card.setOnClickListener{selectItem(item.key)}
                 card.addView(t.button("Подробнее"){selectItem(item.key)}.apply{textSize=10f},LinearLayout.LayoutParams(-1,t.compactHeight(26,22)))
@@ -94,7 +98,7 @@ class MarketScreen(private val t:Theme,private val s:GameState,private val open:
             details.addView(preview,LinearLayout.LayoutParams(-1,t.dp(if(compact)60 else 90)))
             details.addView(t.text("ХАРАКТЕРИСТИКИ",10f,t.gold,true))
             details.addView(t.text(item.detail,11f,t.white))
-            details.addView(t.text("В наличии: "+item.owned()+(if(item.installed())" · установлено" else ""),11f,t.gold))
+            details.addView(t.text((if(item.key.startsWith("future_"))"В трюме: " else "В наличии: ")+item.owned()+(if(item.installed()&&!item.key.startsWith("future_"))" · установлено" else ""),11f,t.gold))
             if(item.comparison.isNotEmpty()){details.addView(t.text("СРАВНЕНИЕ С УСТАНОВЛЕННЫМ",10f,t.orange,true));details.addView(t.text(item.comparison,11f,t.white))}
             fun action(label:String,enabled:Boolean,primary:Boolean=false,run:()->Boolean){
                 val b=(if(primary)t.goldButton(label){if(run()){changed();selectItem(item.key)}else Toast.makeText(t.c,"Действие недоступно",Toast.LENGTH_SHORT).show()} else t.button(label){if(run()){changed();selectItem(item.key)}else Toast.makeText(t.c,"Действие недоступно",Toast.LENGTH_SHORT).show()}).apply{isEnabled=enabled;textSize=11f}
