@@ -6,6 +6,8 @@ import com.astraquor.game.render.CarrierHangar
 /** One independent reconnaissance sortie, in carrier-local metres. */
 class ScoutDrone {
     companion object { const val SPEED=180f; const val SCAN_SECONDS=5f; const val COST=60 }
+    val integrity=DroneHull(1,650)
+    fun damage(amount:Int):Boolean{if(!integrity.damage(0,amount))return false;if(integrity[0]==0){reset();status="Разведчик уничтожен"};return true}
     enum class Phase(val label:String){ DOCKED("Ангар"), OUTBOUND("Вылет"), SCAN("Сканирование"), RETURN("Возврат") }
     var phase=Phase.DOCKED
         private set
@@ -19,7 +21,7 @@ class ScoutDrone {
     private var timer=0f
     private val total get()=lengths.lastOrNull()?:0f
     fun start(current:String,pose:FlightMotion.Pose,unit:Float,rocks:List<Deposit>):Boolean {
-        if(active||pose.speed!=0)return false
+        if(active||integrity.available==0||pose.speed!=0)return false
         val inverse=pose.rotation().conjugate()
         val obstacles=rocks.map{r->inverse.transform(Vector3((r.x-pose.x).toFloat(),(r.y-pose.y).toFloat(),(r.z-pose.z).toFloat())) to (r.radiusMetres+20f)}
         fun clear(a:Vector3,b:Vector3):Boolean {
@@ -69,6 +71,6 @@ class ScoutDrone {
         val p=path[i-1].cpy().lerp(path[i],f)
         val d=path[i].cpy().sub(path[i-1]).nor()
         if(phase==Phase.RETURN)d.scl(-1f)
-        return MiningDroneSnapshot(0,p.x,p.y,p.z,d.x,d.y,d.z,false,phase==Phase.OUTBOUND&&distance<lengths[2])
+        return MiningDroneSnapshot(0,p.x,p.y,p.z,d.x,d.y,d.z,false,phase==Phase.OUTBOUND&&distance<lengths[2],integrity[0],integrity.maxHull)
     }
 }

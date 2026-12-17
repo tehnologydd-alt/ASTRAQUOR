@@ -4,9 +4,15 @@ import com.badlogic.gdx.math.Vector3
 import com.astraquor.game.render.CarrierHangar
 import kotlin.math.*
 
-data class MiningDroneSnapshot(val id:Int,val x:Float,val y:Float,val z:Float,val dx:Float,val dy:Float,val dz:Float,val drilling:Boolean,val launching:Boolean=false)
+data class MiningDroneSnapshot(val id:Int,val x:Float,val y:Float,val z:Float,val dx:Float,val dy:Float,val dz:Float,val drilling:Boolean,val launching:Boolean=false,val hull:Int=1,val maxHull:Int=1)
 class MiningFleet{
     companion object{const val COUNT=4;const val CAPACITY=10;const val SPEED=90f;const val DRILL_SECONDS=5f}
+    val integrity=DroneHull(COUNT,900)
+    fun damage(id:Int,amount:Int):Boolean{
+        if(!integrity.damage(id,amount))return false
+        if(integrity[id]==0){drones.firstOrNull{it.id==id}?.let{it.phase=Phase.DOCKED;it.item=null;it.load=0};if(integrity.available==0)reset()}
+        return true
+    }
     enum class Phase{DOCKED,OUTBOUND,DRILL,RETURN}
     private class Drone(val id:Int,val path:List<Vector3>,val lengths:FloatArray){
         var phase=Phase.DOCKED;var distance=0f;var timer=0f
@@ -15,7 +21,7 @@ class MiningFleet{
     }
     data class Status(val id:Int,val phase:Phase,val progress:Int,val cargo:Int)
     fun statuses():List<Status> = (0 until COUNT).map{i->
-        val d=drones.getOrNull(i)
+        val d=drones.firstOrNull{it.id==i}
         if(d==null||!active)Status(i,Phase.DOCKED,0,0) else{
             val progress=when(d.phase){
                 Phase.DOCKED->0
@@ -42,13 +48,14 @@ class MiningFleet{
     val status get()=if(active)(if(recalling)"Возвращение" else "Вылет "+drones.count{it.phase==Phase.OUTBOUND}+" · бурение "+drones.count{it.phase==Phase.DRILL}+" · обратно "+drones.count{it.phase==Phase.RETURN})+"\nДоставлено "+delivered+" т" else finalStatus
     fun hasCapacity(target:Deposit?,hold:CargoHold)=target!=null&&CargoItem.values().take(6).any{target.remaining[it.ordinal]>0&&hold.freeUnits(it)>0}
     fun start(sector:String,target:Deposit,pose:FlightMotion.Pose,unit:Float,hold:CargoHold):Boolean{
-        if(active||pose.speed!=0||!target.readyForDrones(pose)||!hasCapacity(target,hold))return false
+        if(active||integrity.available==0||pose.speed!=0||!target.readyForDrones(pose)||!hasCapacity(target,hold))return false
         drones.clear();this.sector=sector;targetId=target.id;delivered=0;recalling=false
         val center=Vector3((target.x-pose.x).toFloat(),(target.y-pose.y).toFloat(),(target.z-pose.z).toFloat())
         pose.rotation().conjugate().transform(center)
         val side=if(center.x<0)-1 else 1
         val berths=CarrierHangar.berths.filter{it.side==side&&it.column==CarrierHangar.COLS-1}.take(COUNT)
         for((i,b) in berths.withIndex()){
+            if(integrity[i]==0)continue
             val berth=Vector3(b.x*unit,(b.y+.10f)*unit,b.z*unit)
             val mouth=Vector3(side*(CarrierHangar.OUTER+.15f)*unit,berth.y,berth.z)
             val clear=Vector3(side*520f,berth.y,berth.z)
@@ -87,7 +94,7 @@ class MiningFleet{
             when(d.phase){
                 Phase.DOCKED->{
                     d.timer-=seconds
-                    if(!recalling&&d.timer<=0f&&hasCapacity(target,hold)){
+                    if(!recalling&&integrity[d.id]>0&&d.timer<=0f&&hasCapacity(target,hold)){
                         // Avoid empty sorties while all remaining ore is reserved.
                         if(CargoItem.values().take(6).any{target.remaining[it.ordinal]>reserved(it)&&hold.freeUnits(it)>reserved(it)})d.phase=Phase.OUTBOUND
                     }
@@ -126,7 +133,7 @@ class MiningFleet{
             val pos=d.path[k-1].cpy().lerp(d.path[k],f)
             val dir=d.path[k].cpy().sub(d.path[k-1]).nor()
             if(d.phase==Phase.RETURN)dir.scl(-1f)
-            MiningDroneSnapshot(d.id,pos.x,pos.y,pos.z,dir.x,dir.y,dir.z,d.phase==Phase.DRILL,d.phase==Phase.OUTBOUND&&d.distance<d.lengths[2])
+            MiningDroneSnapshot(d.id,pos.x,pos.y,pos.z,dir.x,dir.y,dir.z,d.phase==Phase.DRILL,d.phase==Phase.OUTBOUND&&d.distance<d.lengths[2],integrity[d.id],integrity.maxHull)
         }
     }
 }

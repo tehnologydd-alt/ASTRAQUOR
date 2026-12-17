@@ -1,0 +1,17 @@
+package com.astraquor.game.model
+
+/** Per-airframe integrity, independent of sortie state and carrier energy. */
+class DroneHull(val count:Int,val maxHull:Int){
+    private val values=IntArray(count){maxHull}
+    var dirty=false
+        private set
+    operator fun get(id:Int)=values[id]
+    val available get()=values.count{it>0}
+    fun restore(id:Int,hp:Int){values[id]=hp.coerceIn(0,maxHull)}
+    fun fresh(){values.fill(maxHull);dirty=true}
+    fun damage(id:Int,amount:Int):Boolean{
+        if(id !in values.indices||amount<=0||values[id]==0)return false
+        values[id]=(values[id]-amount).coerceAtLeast(0);dirty=true;return true
+    }
+    fun consumeChange():Boolean{val changed=dirty;dirty=false;return changed}
+}

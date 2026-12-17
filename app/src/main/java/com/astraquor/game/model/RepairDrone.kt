@@ -28,6 +28,8 @@ class RepairDrone{
             return hull+armor
         }
     }
+    val integrity=DroneHull(COUNT,1000)
+    fun damage(id:Int,amount:Int):Boolean{if(!integrity.damage(id,amount))return false;if(integrity[id]==0)crew.firstOrNull{it.id==id}?.phase=Phase.DOCKED;return true}
     enum class Phase{OUTBOUND,WORK,RETURN,DOCKED}
     data class Snapshot(val flight:MiningDroneSnapshot,val impactX:Float,val impactY:Float,val impactZ:Float)
     private class Craft(val id:Int,val side:Int,val path:List<Vector3>,val lengths:FloatArray,val impact:Vector3){
@@ -43,7 +45,7 @@ class RepairDrone{
     var restored=0
         private set
     private var sector=""
-    val status get()=if(!active)"В ангаре: "+COUNT+(if(restored>0)" · восстановлено "+restored else "")
+    val status get()=if(!active)"В ангаре: "+integrity.available+(if(restored>0)" · восстановлено "+restored else "")
         else "Вылет "+crew.count{it.phase==Phase.OUTBOUND}+" · ремонт "+working+" · возврат "+crew.count{it.phase==Phase.RETURN}+" · восстановлено "+restored
     private fun outsideX(side:Int,y:Float,z:Float):Float?{
         var outer=Float.NEGATIVE_INFINITY
@@ -62,7 +64,7 @@ class RepairDrone{
         return if(outer.isFinite()&&outer>0f)outer else null
     }
     fun start(s:GameState):Boolean{
-        if(active||s.pose.speed!=0||s.hp<=0||s.battle||s.hp>=24800&&s.armor>=s.maxArmor)return false
+        if(active||integrity.available==0||s.pose.speed!=0||s.hp<=0||s.battle||s.hp>=24800&&s.armor>=s.maxArmor)return false
         val unit=ShipScale.sceneMetresPerUnit
         val inv=s.pose.rotation().conjugate()
         val rocks=s.survey.all(s.sector).map{r->inv.transform(Vector3((r.x-s.pose.x).toFloat(),(r.y-s.pose.y).toFloat(),(r.z-s.pose.z).toFloat())) to (r.radiusMetres+10f)}
@@ -75,6 +77,8 @@ class RepairDrone{
         val planned=mutableListOf<Craft>()
         // Two separate doors per side, one fore and one aft work station. No shared berth.
         for(side in listOf(-1,1))for(row in listOf(0,2)){
+            val id=(if(side<0)0 else 2)+(if(row==0)0 else 1)
+            if(integrity[id]==0)continue
             val berth=CarrierHangar.berths.first{it.side==side&&it.deck==0&&it.column==CarrierHangar.COLS-1&&it.row==row}
             val a=Vector3(berth.x*unit,(berth.y+.10f)*unit,berth.z*unit)
             val mouth=Vector3(side*(CarrierHangar.OUTER+.15f)*unit,a.y,a.z)
@@ -98,11 +102,12 @@ class RepairDrone{
                 if(!path.zipWithNext().all{(p,q)->clear(p,q)})continue
                 val lengths=FloatArray(path.size)
                 for(i in 1 until path.size)lengths[i]=lengths[i-1]+path[i].dst(path[i-1])
-                chosen=Craft(planned.size,side,path,lengths,hit);break
+                chosen=Craft(id,side,path,lengths,hit);break
             }
             // All four launch together or none if a route is obstructed.
             planned.add(chosen?:return false)
         }
+        if(planned.isEmpty())return false
         crew.clear();crew.addAll(planned);sector=s.sector;restored=0
         return true
     }
@@ -145,6 +150,6 @@ class RepairDrone{
         val d=c.path[i].cpy().sub(c.path[i-1]).nor()
         if(c.phase==Phase.RETURN)d.scl(-1f)
         if(c.phase==Phase.WORK)d.set(-c.side.toFloat(),0f,0f)
-        Snapshot(MiningDroneSnapshot(c.id,p.x,p.y,p.z,d.x,d.y,d.z,c.phase==Phase.WORK,c.phase==Phase.OUTBOUND&&c.distance<c.lengths[2]),c.impact.x,c.impact.y,c.impact.z)
+        Snapshot(MiningDroneSnapshot(c.id,p.x,p.y,p.z,d.x,d.y,d.z,c.phase==Phase.WORK,c.phase==Phase.OUTBOUND&&c.distance<c.lengths[2],integrity[c.id],integrity.maxHull),c.impact.x,c.impact.y,c.impact.z)
     }
 }
