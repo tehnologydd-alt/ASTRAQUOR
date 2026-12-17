@@ -93,6 +93,11 @@ class HudGlyph(private val kind:String,color:Int,private val size:Int):Drawable(
             "up"->{shape(4f,12f,12f,4f,20f,12f);shape(4f,20f,12f,12f,20f,20f)}
             "down"->{shape(4f,4f,12f,12f,20f,4f);shape(4f,12f,12f,20f,20f,12f)}
             "stop"->{p.style=Paint.Style.FILL;c.drawRect(5f,5f,19f,19f,p);p.style=Paint.Style.STROKE}
+            "play"->{shape(7f,3f,21f,12f,7f,21f,7f,3f)}
+            "crosshair"->{c.drawCircle(12f,12f,7f,p);line(12f,1f,12f,6f);line(12f,18f,12f,23f);line(1f,12f,6f,12f);line(18f,12f,23f,12f)}
+            "rocket"->{shape(6f,17f,8f,8f,21f,3f,17f,16f,6f,17f);line(5f,18f,2f,22f);line(11f,18f,7f,22f)}
+            "salvo"->{line(2f,18f,15f,5f);line(8f,21f,21f,8f);line(2f,10f,10f,2f)}
+            "return"->{shape(9f,5f,3f,11f,9f,17f);shape(3f,11f,15f,11f,21f,15f,21f,20f)}
             "box"->{shape(12f,2f,22f,7f,22f,17f,12f,22f,2f,17f,2f,7f,12f,2f);shape(2f,7f,12f,12f,22f,7f);line(12f,12f,12f,22f)}
         }
         c.restore()
