@@ -12,6 +12,22 @@ class VektarBadge(private val badgeColor:Int,private val faction:Int=0):Drawable
     override fun draw(canvas:Canvas){
         val b=bounds;val size=minOf(b.width(),b.height()).toFloat()
         val cx=b.exactCenterX();val cy=b.exactCenterY()
+        if(faction==4){
+            val k=size*.62f
+            val shapes=arrayOf(floatArrayOf(0f,.72f,-.17f,-.08f,.17f,-.08f),
+                floatArrayOf(-.22f,.07f,-.70f,-.24f,-.32f,-.15f),
+                floatArrayOf(.22f,.07f,.70f,-.24f,.32f,-.15f),
+                floatArrayOf(0f,-.18f,-.13f,-.38f,0f,-.60f),
+                floatArrayOf(0f,-.18f,.13f,-.38f,0f,-.60f),
+                floatArrayOf(-.27f,-.22f,-.61f,-.47f,-.22f,-.34f),
+                floatArrayOf(.27f,-.22f,.61f,-.47f,.22f,-.34f))
+            for(a in shapes){
+                path.reset();path.moveTo(cx+a[0]*k,cy-a[1]*k)
+                path.lineTo(cx+a[2]*k,cy-a[3]*k);path.lineTo(cx+a[4]*k,cy-a[5]*k);path.close()
+                canvas.drawPath(path,paint)
+            }
+            return
+        }
         path.reset()
         for(t in triangles){
             path.moveTo(cx+t.a.x*size,cy+t.a.y*size)

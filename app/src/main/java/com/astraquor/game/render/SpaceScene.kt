@@ -578,14 +578,14 @@ class SpaceScene:ApplicationAdapter(){
                         val edge=cam.project(position.cpy().mulAdd(right,ship.radius*scale*.8f),0f,0f,w,h)
                         val radius=kotlin.math.abs(edge.x-projected.x).coerceIn(h*.009f,h*.029f)
                         marks.add(com.astraquor.game.model.TargetMark(enemy.id,projected.x/w,1f-projected.y/h,radius/w,radius/h,delta.len2(),
-                            dx=bearing.x,dy=bearing.y,name=enemy.name,metres=metres,hullFraction=(enemy.hp.toFloat()/enemy.maxHp.coerceAtLeast(1)).coerceIn(0f,1f)))
+                            dx=bearing.x,dy=bearing.y,name=enemy.name,metres=metres,faction=enemy.faction,unitName=ship.name,hullFraction=(enemy.hp.toFloat()/enemy.maxHp.coerceAtLeast(1)).coerceIn(0f,1f)))
                         continue
                     }
                 }
                 // Even outside the frustum, behind the camera, or outside the
                 // bridge window, retain an actionable camera-relative bearing.
                 marks.add(com.astraquor.game.model.TargetMark(enemy.id,.5f,.5f,0f,0f,delta.len2(),
-                    edge=true,dx=bearing.x,dy=bearing.y,rear=bearing.rear,name=enemy.name,metres=metres,hullFraction=(enemy.hp.toFloat()/enemy.maxHp.coerceAtLeast(1)).coerceIn(0f,1f)))
+                    edge=true,dx=bearing.x,dy=bearing.y,rear=bearing.rear,name=enemy.name,metres=metres,faction=enemy.faction,unitName=ship.name,hullFraction=(enemy.hp.toFloat()/enemy.maxHp.coerceAtLeast(1)).coerceIn(0f,1f)))
             }
         }
         for(f in fighterFlights){
@@ -612,7 +612,7 @@ class SpaceScene:ApplicationAdapter(){
             val edge=cam.project(pos.cpy().mulAdd(right,ship.radius*ShipScale.visualScale(ship)*factor*.8f),0f,0f,w,h)
             val radius=kotlin.math.abs(edge.x-p.x).coerceIn(h*.009f,h*.029f)
             marks.add(com.astraquor.game.model.TargetMark(1000+d.id,p.x/w,1f-p.y/h,radius/w,radius/h,delta.len2(),
-                name=label,metres=(pos.len()*unit).toInt(),allied=true,hullFraction=(f.hull.toFloat()/f.maxHull).coerceIn(0f,1f)))
+                name=label,metres=(pos.len()*unit).toInt(),allied=true,faction=4,unitName=if(f.kind==com.astraquor.game.model.FighterWing.Kind.LIGHT)"Лёгкий истребитель" else "Тяжёлый истребитель",hullFraction=(f.hull.toFloat()/f.maxHull).coerceIn(0f,1f)))
         }
         fun markDrone(d:com.astraquor.game.model.MiningDroneSnapshot,ship:VektarFleet.Ship,id:Int,label:String){
             if(d.hull<=0)return
@@ -634,7 +634,7 @@ class SpaceScene:ApplicationAdapter(){
             val edge=cam.project(pos.cpy().mulAdd(right,ship.radius/unit*mag*.8f),0f,0f,w,h)
             val radius=kotlin.math.abs(edge.x-p.x).coerceIn(h*.009f,h*.029f)
             marks.add(com.astraquor.game.model.TargetMark(id,p.x/w,1f-p.y/h,radius/w,radius/h,delta.len2(),name=label,
-                metres=(pos.len()*unit).toInt(),allied=true,hullFraction=(d.hull.toFloat()/d.maxHull.coerceAtLeast(1)).coerceIn(0f,1f)))
+                metres=(pos.len()*unit).toInt(),allied=true,faction=4,unitName=ship.name,hullFraction=(d.hull.toFloat()/d.maxHull.coerceAtLeast(1)).coerceIn(0f,1f)))
         }
         for(d in miningDrones)markDrone(d,DroneGeometry.mining,2000+d.id,"Добыча-"+(d.id+1))
         scoutDrone?.let{markDrone(it,DroneGeometry.scout,2100,"Разведчик")}

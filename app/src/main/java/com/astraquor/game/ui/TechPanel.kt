@@ -34,6 +34,9 @@ class TacticalGlass(private val t:Theme):View(t.c){
         set(value){field=value;invalidate()}
     var resourceMark:com.astraquor.game.model.TargetMark?=null
         set(value){if(field!=value){field=value;invalidate()}}
+    var inspectedId:Int?=null
+        set(value){if(field!=value){field=value;invalidate()}}
+    private val contactBadges=Array(5){VektarBadge(0xffe7edf2.toInt(),it)}
     var selectedId:Int?=null
         set(value){field=value;invalidate()}
     var manualTarget=false
@@ -112,6 +115,49 @@ class TacticalGlass(private val t:Theme):View(t.c){
         c.drawRect(x-half,top,x-half+2*half*fraction,top+t.dp(3),p)
         if(fraction<.25f||chosen){p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(8).toFloat();c.drawText(m.name,x,y-r-t.dp(3),p)}
     }
+    /** One small, live card; no permanent labels or touch interception. */
+    private fun drawContactCard(c:Canvas,m:com.astraquor.game.model.TargetMark){
+        val margin=t.dp(6).toFloat()
+        val cw=t.dp(174).toFloat().coerceAtMost(width-2*margin)
+        val ch=t.dp(66).toFloat()
+        if(cw<t.dp(110)||height<ch+2*margin)return
+        val r=min(m.radiusX,m.radiusY).coerceIn(t.dp(7).toFloat(),t.dp(16).toFloat())
+        val gap=t.dp(8).toFloat()
+        val right=m.x+r+gap
+        val left=if(right+cw<=width-margin)right else m.x-r-gap-cw
+        val x=left.coerceIn(margin,width-margin-cw)
+        val safeTop=if(height>ch+t.dp(115))t.dp(48).toFloat() else margin
+        val safeBottom=(height-ch-t.dp(55)).coerceAtLeast(safeTop)
+        val y=(m.y-ch*.5f).coerceIn(safeTop,safeBottom)
+        val rect=RectF(x,y,x+cw,y+ch)
+        val color=if(m.allied)0xff45ed82.toInt() else 0xfff97b85.toInt()
+        p.style=Paint.Style.FILL;p.color=0xf20a1420.toInt()
+        c.drawRoundRect(rect,t.dp(4).toFloat(),t.dp(4).toFloat(),p)
+        p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(1).toFloat();p.color=color
+        c.drawRoundRect(rect,t.dp(4).toFloat(),t.dp(4).toFloat(),p)
+        val faction=m.faction.coerceIn(0,4)
+        val badge=contactBadges[faction]
+        badge.setBounds((x+t.dp(5)).toInt(),(y+t.dp(7)).toInt(),(x+t.dp(34)).toInt(),(y+t.dp(36)).toInt())
+        badge.draw(c)
+        val tx=x+t.dp(39);val maxWidth=cw-t.dp(45)
+        fun line(value:String,baseline:Float,size:Int,col:Int,bold:Boolean=false){
+            p.style=Paint.Style.FILL;p.textAlign=Paint.Align.LEFT;p.textSize=t.dp(size).toFloat()
+            p.typeface=if(bold)Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            p.color=col
+            val safe=if(p.measureText(value)<=maxWidth)value else value.take(p.breakText(value,true,(maxWidth-p.measureText("…")).coerceAtLeast(0f),null))+"…"
+            c.drawText(safe,tx,baseline,p)
+        }
+        line(m.name,y+t.dp(13),10,color,true)
+        line(m.unitName.ifBlank{m.name},y+t.dp(25),9,0xffe0e9ef.toInt())
+        line(if(faction==4)"АРКОН-М7 · союзник" else com.astraquor.game.model.Catalog.factions[faction].name,y+t.dp(36),9,0xffadbfcc.toInt())
+        val hp=m.hullFraction.coerceIn(0f,1f)
+        line(distanceLabel(m)+"  ·  корпус "+(hp*100f).toInt()+"%",y+t.dp(48),10,0xffe9f2f7.toInt())
+        val bx=x+t.dp(7);val by=y+t.dp(56);val bw=cw-t.dp(14)
+        p.style=Paint.Style.FILL;p.color=0xff263742.toInt();c.drawRect(bx,by,bx+bw,by+t.dp(4),p)
+        p.color=if(hp>.55f)0xff45ed82.toInt() else if(hp>.25f)0xffffbe4e.toInt() else 0xffff5968.toInt()
+        c.drawRect(bx,by,bx+bw*hp,by+t.dp(4),p)
+        p.typeface=Typeface.DEFAULT;p.textAlign=Paint.Align.CENTER
+    }
     override fun onDraw(c:Canvas){
         super.onDraw(c)
         val w=width.toFloat();val h=height.toFloat();if(w<2||h<2)return
@@ -135,6 +181,7 @@ class TacticalGlass(private val t:Theme):View(t.c){
                 drawCompactTarget(c,m,chosen)
             }
         }
+        inspectedId?.let{id->targetMarks.firstOrNull{it.id==id&&!it.edge}?.let{drawContactCard(c,it)}}
         if(!cockpit)return // External view already shows orbit angles in the camera panel.
         p.style=Paint.Style.FILL
         p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(10).toFloat()

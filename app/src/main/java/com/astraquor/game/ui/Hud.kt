@@ -58,6 +58,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val next=visible+direction
         previousEdges=next.filter{it.edge}.map{it.id}.toSet()
         if(glass.targetMarks!=next)glass.targetMarks=next
+        if(glass.inspectedId!=null&&next.none{it.id==glass.inspectedId&&!it.edge})glass.inspectedId=null
         glass.manualTarget=s.targeting.manualId!=null
     }
     private var resourceEdge=false
@@ -378,8 +379,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 }
                 android.view.MotionEvent.ACTION_UP->{
                     if(!moved){
-                        val hit=if(s.battle)Targeting.hit(glass.targetMarks,event.x,event.y) else null
-                        if(hit!=null&&s.targeting.select(hit)){changed()}
+                        val hit=Targeting.inspect(glass.targetMarks,event.x,event.y,t.dp(6).toFloat())
+                        if(hit!=null){
+                            val same=glass.inspectedId==hit.id
+                            glass.inspectedId=if(same)null else hit.id
+                            if(!hit.allied&&s.battle&&!same&&s.targeting.select(hit.id))changed()
+                        }else if(glass.inspectedId!=null){glass.inspectedId=null}
                         else if(!closeEdgePanels()&&!s.external)resetLook() // Free-space taps close drawers first.
                         v.performClick()
                     }
@@ -391,7 +396,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 else->true
             }
         }
-        glass.contentDescription="Обзор: проведите пальцем; в бою коснитесь цели для захвата"
+        glass.contentDescription="Обзор: проведите пальцем; коснитесь рамки аппарата для информации; повторный тап закрывает карточку"
         mid.addView(center,LinearLayout.LayoutParams(0,-1,1f))
         navigationPanel=t.column().apply{background=glassPanel();setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4));isClickable=true}
         navHeading=t.text("ЦЕЛЬ",11f,t.orange,true)

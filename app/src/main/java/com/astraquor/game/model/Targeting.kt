@@ -11,7 +11,7 @@ data class CombatTarget(val id:Int,val name:String,val x:Float,val y:Float,val z
 }
 data class TargetMark(val id:Int,val x:Float,val y:Float,val radiusX:Float,val radiusY:Float,
     val distance:Float,val edge:Boolean=false,val dx:Float=0f,val dy:Float=0f,
-    val rear:Boolean=false,val name:String="",val metres:Int=0,val allied:Boolean=false,val hullFraction:Float=1f)
+    val rear:Boolean=false,val name:String="",val metres:Int=0,val allied:Boolean=false,val hullFraction:Float=1f,val faction:Int=0,val unitName:String="")
 class Targeting {
     private var items=initial()
     private val player=Vector3()
@@ -87,6 +87,13 @@ class Targeting {
             CombatTarget(1,"Вектар 01",0f,3.2f,27f),
             CombatTarget(2,"Вектар 02",9.8f,4.8f,35f),
             CombatTarget(3,"Вектар 03",-10.5f,4.1f,37f))
+        /** Inspect either side without changing hostile target acquisition. */
+        fun inspect(marks:List<TargetMark>,x:Float,y:Float,padding:Float=0f):TargetMark? =
+            marks.asSequence().filter{!it.edge}.map{m->
+                val dx=(x-m.x)/(m.radiusX.coerceAtLeast(1f)+padding.coerceAtLeast(0f))
+                val dy=(y-m.y)/(m.radiusY.coerceAtLeast(1f)+padding.coerceAtLeast(0f))
+                m to (dx*dx+dy*dy)
+            }.filter{it.second<=1f}.minWithOrNull(compareBy<Pair<TargetMark,Float>>{it.second}.thenBy{it.first.distance}.thenBy{it.first.id})?.first
         fun hit(marks:List<TargetMark>,x:Float,y:Float):Int?=marks.filter{
             if(it.allied)return@filter false
             val dx=(x-it.x)/it.radiusX.coerceAtLeast(.001f)
