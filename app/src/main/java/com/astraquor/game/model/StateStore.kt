@@ -29,6 +29,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         restoreFlight(FlightMotion.Pose(
             qx=p.getFloat("pose_qx",0f),qy=p.getFloat("pose_qy",0f),qz=p.getFloat("pose_qz",0f),qw=p.getFloat("pose_qw",1f),
             x=coordinate("pose_x"),y=coordinate("pose_y"),z=coordinate("pose_z")))
+        for(kind in FighterWing.Kind.values())for(i in 0 until FighterWing.COUNT_PER_KIND)fighters.restoreHull(kind,i,p.getInt("fighter_hull_"+kind.name+"_"+i,kind.maxHull))
         if(p.contains("cargo_schema_2")){
             CargoItem.values().forEach{item->
                 cargo[item.ordinal]=p.getInt("cargo_item_"+item.name,0).coerceAtLeast(0)
@@ -106,6 +107,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
             .putInt("hp",s.hp).putInt("armor",s.armor).putInt("shield",s.shield).putInt("energy",s.energy).putString("journal",s.journal.joinToString("\n"))
             .putLong("pose_x",s.pose.x.toBits()).putLong("pose_y",s.pose.y.toBits()).putLong("pose_z",s.pose.z.toBits())
             .putFloat("pose_qx",s.pose.qx).putFloat("pose_qy",s.pose.qy).putFloat("pose_qz",s.pose.qz).putFloat("pose_qw",s.pose.qw)
+        for(kind in FighterWing.Kind.values())for(i in 0 until FighterWing.COUNT_PER_KIND)e.putInt("fighter_hull_"+kind.name+"_"+i,s.fighters.hull(kind,i))
         e.putBoolean("cargo_schema_2",true).putBoolean("cargo_automatic",s.automaticCargo)
         ProductionPlanner.targets.forEach{item->e.putInt("production_goal_"+item.name,s.productionGoals[item.ordinal])}
         CargoItem.values().forEach{item->e.putInt("cargo_item_"+item.name,s.cargo[item.ordinal]).putInt("warehouse_item_"+item.name,s.warehouse[item.ordinal])}

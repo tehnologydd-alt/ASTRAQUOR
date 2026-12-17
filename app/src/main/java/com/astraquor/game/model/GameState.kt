@@ -180,7 +180,7 @@ class GameState {
         pose=motion.restoreStopped(pose);log("Ремонтная бригада: выпуск "+RepairDrone.COUNT+" аппаратов");return true
     }
     val fighters=FighterWing()
-    fun canLaunchFighters(kind:FighterWing.Kind)=hp>0&&pose.speed==0&&!autopilot.active&&!mining.active&&!scout.active&&!repairDrone.active&&fighters.airborne(kind)==0
+    fun canLaunchFighters(kind:FighterWing.Kind)=hp>0&&pose.speed==0&&!autopilot.active&&!mining.active&&!scout.active&&!repairDrone.active&&fighters.airborne(kind)==0&&fighters.available(kind)>0
     fun toggleFighters(kind:FighterWing.Kind,count:Int=2):Boolean{
         if(fighters.airborne(kind)>0){fighters.recall(kind);return true}
         if(!canLaunchFighters(kind)||!fighters.start(this,kind,count))return false
@@ -363,7 +363,7 @@ class GameState {
         val fresh=GameState()
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
-        mined=0;scanned=false;kills=0
+        mined=0;scanned=false;kills=0;fighters.freshRoster()
         fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
         approachWarning=null;survey.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)

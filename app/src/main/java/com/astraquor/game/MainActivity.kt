@@ -35,7 +35,8 @@ class MainActivity:AndroidApplication(){
                 val repaired=state.repairDrone.advance(state,dt)
                 if(wasBattle&&!state.battle)state.fighters.recall()
                 state.fighters.advance(state,dt)
-                if((delivered||surveyed||repaired)&&!suppressSave)store.save(state)
+                val fighterChanged=state.fighters.consumeRosterChange()
+                if((delivered||surveyed||repaired||fighterChanged)&&!suppressSave)store.save(state)
                 syncScene();hud.refreshFlight()
                 if(now-lastCombatRefresh>=200L||(wasBattle&&!state.battle)){
                     lastCombatRefresh=now;hud.refresh()

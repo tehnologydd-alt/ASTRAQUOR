@@ -160,9 +160,10 @@ class BattleDirector {
         if(age<2f)return
         for(id in incoming){
             if(automatic&&ready(5)&&kotlin.math.abs(s.speed)>80)action(s,5)
-            flashes.add(Pulse(id,true) to .26f)
             var dmg=if(evade>0f)80 else if(kotlin.math.abs(s.speed)>300)190 else 320
-            val attacker=s.targeting.targets.firstOrNull{it.id==id}
+            val attacker=s.targeting.targets.firstOrNull{it.id==id&&it.hp>0}?:continue
+            if(s.fighters.interceptAttack(s,attacker,dmg))continue
+            flashes.add(Pulse(id,true) to .26f)
             val dir=attacker?.let{s.targeting.relative(it)}?:Vector3(0f,0f,1f)
             s.pose.rotation().conjugate().transform(dir)
             if(dir.len2()<.0001f)dir.set(0f,0f,1f) else dir.nor()
