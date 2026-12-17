@@ -51,9 +51,11 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 radiusX=m.radiusX*hudRoot.width,radiusY=m.radiusY*hudRoot.height)
         }
         glass.selectedId=if(s.battle)s.targeting.selected?.id else null
-        val enemies=TargetNavigation.layout(projected.filterNot{it.allied},glass.width.toFloat(),glass.height.toFloat(),t.c.resources.displayMetrics.density,if(s.external)t.dp(30).toFloat() else 0f,glass.selectedId,previousEdges)
-        val allies=projected.filter{it.allied&&!it.edge&&it.x in t.dp(35).toFloat()..(glass.width-t.dp(35)).toFloat()&&it.y in t.dp(55).toFloat()..(glass.height-t.dp(65)).toFloat()}
-        val next=enemies+allies
+        val visible=projected.filter{!it.edge&&it.x in t.dp(35).toFloat()..(glass.width-t.dp(35)).toFloat()&&it.y in t.dp(55).toFloat()..(glass.height-t.dp(65)).toFloat()}
+        // Only the currently selected enemy retains a small direction cue.
+        val selected=projected.firstOrNull{!it.allied&&it.id==glass.selectedId&&visible.none{v->v.id==it.id}}
+        val direction=if(selected!=null)TargetNavigation.layout(listOf(selected),glass.width.toFloat(),glass.height.toFloat(),t.c.resources.displayMetrics.density,if(s.external)t.dp(30).toFloat() else 0f,glass.selectedId,previousEdges).map{it.copy(edge=true,radiusX=t.dp(12).toFloat(),radiusY=t.dp(12).toFloat())} else emptyList()
+        val next=visible+direction
         previousEdges=next.filter{it.edge}.map{it.id}.toSet()
         if(glass.targetMarks!=next)glass.targetMarks=next
         glass.manualTarget=s.targeting.manualId!=null

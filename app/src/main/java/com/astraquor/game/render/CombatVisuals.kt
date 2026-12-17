@@ -395,7 +395,10 @@ class CombatVisuals{
                 val dir=Vector3(d.dx,d.dy,d.dz).nor()
                 val rotation=com.badlogic.gdx.math.Quaternion().setFromCross(Vector3.Z,dir)
                 val nozzle=DroneGeometry.repair.nozzles.single()
-                val tail=scene(rotation.transform(Vector3(nozzle.x,nozzle.y,nozzle.z)).add(center))
+                val cp=scene(center)
+                val depth=cp.cpy().sub(cam.position).dot(cam.direction)*unit
+                val mag=ShipScale.droneMagnification(center.len(),depth,DroneGeometry.repair.lengthMeters.toFloat(),cam.fieldOfView,d.drilling,d.launching)
+                val tail=scene(rotation.transform(Vector3(nozzle.x,nozzle.y,nozzle.z).scl(mag)).add(center))
                 val forward=dir.cpy();if(!local)attitude.transform(forward)
                 val pix=px(tail)
                 val radius=max(.65f/unit,pix*1.25f)

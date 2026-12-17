@@ -881,7 +881,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 smallAction(reserve2,"Трюм"){open("Грузовой трюм")}
                 body.addView(reserve2)
                 val deck=t.row()
-                val craft=listOf(CargoItem.MINING_DRONE to MiningFleet.COUNT,CargoItem.PROBE to 1,CargoItem.REPAIR_DRONE to RepairDrone.COUNT,CargoItem.LIGHT_FIGHTER to s.fighters.total(FighterWing.Kind.LIGHT),CargoItem.HEAVY_FIGHTER to s.fighters.total(FighterWing.Kind.HEAVY))
+                val craft=listOf(CargoItem.MINING_DRONE to s.mining.integrity.available,CargoItem.PROBE to s.scout.integrity.available,CargoItem.REPAIR_DRONE to s.repairDrone.integrity.available,CargoItem.LIGHT_FIGHTER to s.fighters.total(FighterWing.Kind.LIGHT),CargoItem.HEAVY_FIGHTER to s.fighters.total(FighterWing.Kind.HEAVY))
                 for((item,count) in craft){
                     val cell=t.row().apply{background=t.panel();setOnClickListener{open("Дроны")}}
                     cell.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(32),t.dp(30)))
@@ -1089,7 +1089,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
                 craftRow(CargoItem.MINING_DRONE,s.mining.status,s.mining.active,s.mining.active||s.canLaunchDrones,s::toggleMining)
                 craftRow(CargoItem.PROBE,s.scout.status,s.scout.active,s.scout.active||s.canLaunchScout,s::toggleScout)
-                craftRow(CargoItem.REPAIR_DRONE,"Бригада: "+RepairDrone.COUNT+" · "+(if(s.repairDrone.active)s.repairDrone.status else if(s.hp>=24800&&s.armor>=s.maxArmor)"Корпус и броня исправны" else s.repairDrone.status),s.repairDrone.active,s.repairDrone.active||s.canLaunchRepair,s::toggleRepairDrone)
+                craftRow(CargoItem.REPAIR_DRONE,"Бригада: "+s.repairDrone.integrity.available+" · "+(if(s.repairDrone.active)s.repairDrone.status else if(s.hp>=24800&&s.armor>=s.maxArmor)"Корпус и броня исправны" else s.repairDrone.status),s.repairDrone.active,s.repairDrone.active||s.canLaunchRepair,s::toggleRepairDrone)
                 for(kind in FighterWing.Kind.values()){
                     val item=if(kind==FighterWing.Kind.LIGHT)CargoItem.LIGHT_FIGHTER else CargoItem.HEAVY_FIGHTER
                     val card=t.column().apply{background=t.panel();setPadding(t.dp(3),t.dp(2),t.dp(3),t.dp(2))}

@@ -24,6 +24,9 @@ object ShipScale{
         val t=((distanceMetres-300f)/600f).coerceIn(0f,1f)
         return 1f+(required-1f)*t*t*(3f-2f*t)
     }
+    /** Same distant visibility rule for drones; tools and bay clearance retain physical scale. */
+    fun droneMagnification(distance:Float,depth:Float,length:Float,fov:Float,working:Boolean,launching:Boolean)=
+        if(working||launching)1f else combatMagnification(distance,depth,length,fov)
     fun radiusWorld(ship:VektarFleet.Ship)=ship.radius*visualScale(ship)*sceneToWorld
     fun fromMetres(m:Double)=(m/WORLD_METRES).toFloat()
     fun ship(faction:Int,index:Int)=if(faction==4)ArkonM7.flightHull else RaceFleet.ships(faction)[index.coerceIn(0,5)]

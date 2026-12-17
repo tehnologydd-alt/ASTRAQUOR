@@ -96,10 +96,10 @@ class TacticalGlass(private val t:Theme):View(t.c){
         p.style=Paint.Style.FILL;c.drawText(title,x,baseline,p)
         p.color=0xffb5d8db.toInt();p.textSize=t.dp(8).toFloat();c.drawText(hint,x,baseline+t.dp(10),p)
     }
-    private fun drawAlly(c:Canvas,m:com.astraquor.game.model.TargetMark){
+    private fun drawCompactTarget(c:Canvas,m:com.astraquor.game.model.TargetMark,chosen:Boolean){
         val x=m.x;val y=m.y;val r=min(m.radiusX,m.radiusY).coerceIn(t.dp(7).toFloat(),t.dp(16).toFloat())
         val k=r*.40f
-        p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(1).toFloat();p.color=0xff45ed82.toInt()
+        p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(if(chosen)2 else 1).toFloat();p.color=if(m.allied)0xff45ed82.toInt() else if(chosen)0xffffb64d.toInt() else 0xfff97b85.toInt()
         for(sx in listOf(-1f,1f))for(sy in listOf(-1f,1f)){
             c.drawLine(x+sx*r,y+sy*r,x+sx*(r-k),y+sy*r,p)
             c.drawLine(x+sx*r,y+sy*r,x+sx*r,y+sy*(r-k),p)
@@ -110,7 +110,7 @@ class TacticalGlass(private val t:Theme):View(t.c){
         c.drawRect(x-half,top,x+half,top+t.dp(3),p)
         p.color=if(fraction>.55f)0xff45ed82.toInt() else if(fraction>.25f)0xffffbe4e.toInt() else 0xffff5968.toInt()
         c.drawRect(x-half,top,x-half+2*half*fraction,top+t.dp(3),p)
-        if(fraction<.25f){p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(8).toFloat();c.drawText(m.name,x,y-r-t.dp(3),p)}
+        if(fraction<.25f||chosen){p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(8).toFloat();c.drawText(m.name,x,y-r-t.dp(3),p)}
     }
     override fun onDraw(c:Canvas){
         super.onDraw(c)
@@ -123,20 +123,16 @@ class TacticalGlass(private val t:Theme):View(t.c){
                 if(!battle&&!m.allied)continue
                 if(m.x !in 0f..w||m.y !in 0f..h)continue
                 val chosen=!m.allied&&m.id==selectedId
-                if(m.allied){if(!m.edge)drawAlly(c,m);continue}
-                if(m.edge){drawDirection(c,m,chosen);continue}
-                val r=min(m.radiusX,m.radiusY).coerceAtLeast(t.dp(if(m.allied)8 else 12).toFloat())
-                val x=m.x;val y=m.y
-                p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(if(chosen)2 else 1).toFloat()
-                p.color=if(m.allied)0xff45ed82.toInt() else if(chosen)0xffffb64d.toInt() else 0xfff97b85.toInt()
-                val k=r*.35f
-                for(sx in listOf(-1f,1f))for(sy in listOf(-1f,1f)){
-                    c.drawLine(x+sx*r,y+sy*r,x+sx*(r-k),y+sy*r,p)
-                    c.drawLine(x+sx*r,y+sy*r,x+sx*r,y+sy*(r-k),p)
+                if(m.edge){
+                    if(chosen){
+                        val r=t.dp(6).toFloat()
+                        c.save();c.translate(m.x,m.y);c.rotate(kotlin.math.atan2(m.dy,m.dx)*180f/kotlin.math.PI.toFloat()+90f)
+                        p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(2).toFloat();p.color=0xffffb64d.toInt()
+                        c.drawLine(-r,r*.5f,0f,-r,p);c.drawLine(0f,-r,r,r*.5f,p);c.restore()
+                    }
+                    continue
                 }
-                p.style=Paint.Style.FILL;p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(if(m.allied)8 else 10).toFloat()
-                c.drawText(if(chosen)(if(manualTarget)"РУЧНОЙ" else "АВТО")+" • "+m.name else m.name,x,y-r-t.dp(4),p)
-                if(m.metres>0&&!m.allied)c.drawText(distanceLabel(m),x,y+r+t.dp(12),p)
+                drawCompactTarget(c,m,chosen)
             }
         }
         if(!cockpit)return // External view already shows orbit angles in the camera panel.
