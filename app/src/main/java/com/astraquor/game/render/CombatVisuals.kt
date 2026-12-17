@@ -458,9 +458,12 @@ class CombatVisuals{
                 val q=com.badlogic.gdx.math.Quaternion().setFromCross(Vector3.Z,forward)
                 val ship=if(f.kind==com.astraquor.game.model.FighterWing.Kind.LIGHT)FighterGeometry.light else FighterGeometry.heavy
                 val dir=forward.cpy();if(!local)attitude.transform(dir)
+                val cp=scene(center)
+                val depth=cp.cpy().sub(cam.position).dot(cam.direction)*unit
+                val mag=ShipScale.combatMagnification(center.len(),depth,ship.lengthMeters.toFloat(),cam.fieldOfView)
                 for(n in ship.nozzles){
-                    val tail=scene(q.transform(Vector3(n.x,n.y,n.z)).add(center))
-                    val w=max(n.radius/unit,px(tail)*.8f)
+                    val tail=scene(q.transform(Vector3(n.x,n.y,n.z).scl(mag)).add(center))
+                    val w=max(n.radius*mag/unit,px(tail)*.8f)
                     val end=tail.cpy().mulAdd(dir,-(if(d.launching)24f else 11f+2f*sin(clock*14f+d.id))/unit)
                     streak(end,tail,w*2.3f,0x159dff,.66f,0f)
                     streak(end.cpy().lerp(tail,.48f),tail,w*.74f,0xcaf5ff,.96f,0f)

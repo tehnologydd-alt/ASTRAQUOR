@@ -96,6 +96,22 @@ class TacticalGlass(private val t:Theme):View(t.c){
         p.style=Paint.Style.FILL;c.drawText(title,x,baseline,p)
         p.color=0xffb5d8db.toInt();p.textSize=t.dp(8).toFloat();c.drawText(hint,x,baseline+t.dp(10),p)
     }
+    private fun drawAlly(c:Canvas,m:com.astraquor.game.model.TargetMark){
+        val x=m.x;val y=m.y;val r=min(m.radiusX,m.radiusY).coerceIn(t.dp(7).toFloat(),t.dp(16).toFloat())
+        val k=r*.40f
+        p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(1).toFloat();p.color=0xff45ed82.toInt()
+        for(sx in listOf(-1f,1f))for(sy in listOf(-1f,1f)){
+            c.drawLine(x+sx*r,y+sy*r,x+sx*(r-k),y+sy*r,p)
+            c.drawLine(x+sx*r,y+sy*r,x+sx*r,y+sy*(r-k),p)
+        }
+        val half=maxOf(r,t.dp(10).toFloat());val top=y+r+t.dp(3)
+        val fraction=m.hullFraction.coerceIn(0f,1f)
+        p.style=Paint.Style.FILL;p.color=0xcc10221c.toInt()
+        c.drawRect(x-half,top,x+half,top+t.dp(3),p)
+        p.color=if(fraction>.55f)0xff45ed82.toInt() else if(fraction>.25f)0xffffbe4e.toInt() else 0xffff5968.toInt()
+        c.drawRect(x-half,top,x-half+2*half*fraction,top+t.dp(3),p)
+        if(fraction<.25f){p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(8).toFloat();c.drawText(m.name,x,y-r-t.dp(3),p)}
+    }
     override fun onDraw(c:Canvas){
         super.onDraw(c)
         val w=width.toFloat();val h=height.toFloat();if(w<2||h<2)return
@@ -107,6 +123,7 @@ class TacticalGlass(private val t:Theme):View(t.c){
                 if(!battle&&!m.allied)continue
                 if(m.x !in 0f..w||m.y !in 0f..h)continue
                 val chosen=!m.allied&&m.id==selectedId
+                if(m.allied){if(!m.edge)drawAlly(c,m);continue}
                 if(m.edge){drawDirection(c,m,chosen);continue}
                 val r=min(m.radiusX,m.radiusY).coerceAtLeast(t.dp(if(m.allied)8 else 12).toFloat())
                 val x=m.x;val y=m.y

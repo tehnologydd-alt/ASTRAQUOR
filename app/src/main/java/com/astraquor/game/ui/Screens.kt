@@ -881,7 +881,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 smallAction(reserve2,"Трюм"){open("Грузовой трюм")}
                 body.addView(reserve2)
                 val deck=t.row()
-                val craft=listOf(CargoItem.MINING_DRONE to MiningFleet.COUNT,CargoItem.PROBE to 1,CargoItem.REPAIR_DRONE to RepairDrone.COUNT,CargoItem.LIGHT_FIGHTER to FighterWing.COUNT_PER_KIND,CargoItem.HEAVY_FIGHTER to FighterWing.COUNT_PER_KIND)
+                val craft=listOf(CargoItem.MINING_DRONE to MiningFleet.COUNT,CargoItem.PROBE to 1,CargoItem.REPAIR_DRONE to RepairDrone.COUNT,CargoItem.LIGHT_FIGHTER to s.fighters.total(FighterWing.Kind.LIGHT),CargoItem.HEAVY_FIGHTER to s.fighters.total(FighterWing.Kind.HEAVY))
                 for((item,count) in craft){
                     val cell=t.row().apply{background=t.panel();setOnClickListener{open("Дроны")}}
                     cell.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(32),t.dp(30)))
@@ -1097,7 +1097,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     line.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(48),t.dp(36)))
                     val labels=t.column()
                     labels.addView(t.text(kind.label+" · "+(if(kind==FighterWing.Kind.LIGHT)"Кинетические пулемёты" else "Лазеры + ракеты"),11f,t.orange,true))
-                    labels.addView(t.text("В ангаре "+s.fighters.available(kind)+" · вылет "+s.fighters.airborne(kind)+" · "+s.fighters.status(kind),10f,t.white))
+                    labels.addView(t.text("В ангаре "+s.fighters.available(kind)+" · вылет "+s.fighters.airborne(kind)+" · потери "+(FighterWing.COUNT_PER_KIND-s.fighters.total(kind))+" · "+s.fighters.status(kind),10f,t.white))
                     line.addView(labels,LinearLayout.LayoutParams(0,-2,1f));card.addView(line)
                     val actions=t.row()
                     for(n in FighterWing.launchSizes+listOf(-1)){

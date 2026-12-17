@@ -502,11 +502,9 @@ class SpaceScene:ApplicationAdapter(){
                 val grain=fighterGrain?:FighterMaterials.texture().also{fighterGrain=it}
                 FighterMaterials.create(if(c==DeckGallery.Craft.LIGHT)FighterGeometry.light else FighterGeometry.heavy,grain)
             }
-            val d=f.flight;val unit=ShipScale.sceneMetresPerUnit
-            val p=Vector3(d.x,d.y,d.z).scl(1f/unit);val dir=Vector3(d.dx,d.dy,d.dz)
-            if(!local){val q=pose.rotation();q.transform(p);q.transform(dir)}
+            val d=f.flight
             val instance=flightFighterInstances.getOrPut(d.id){ModelInstance(model)}
-            instance.transform.idt().translate(p).rotate(com.badlogic.gdx.math.Quaternion().setFromCross(Vector3.Z,dir.nor())).scale(1f/unit,1f/unit,1f/unit)
+            instance.transform.set(fighterTransform(f,cam,local))
             modelBatch.render(instance,droneLight)
         }
         val drones=miningDrones
@@ -618,10 +616,15 @@ class SpaceScene:ApplicationAdapter(){
                     visible=hit.y in 2f..4.12f&&kotlin.math.abs(hit.x)<=7.55f
                 }
             }
+            // No off-screen ally cards.
+            if(!visible)continue
             val label=f.kind.label+"-"+(d.id%100+1)
-            val radius=(h*.016f).coerceAtLeast(7f)
-            marks.add(com.astraquor.game.model.TargetMark(1000+d.id,if(visible)p.x/w else .5f,if(visible)1f-p.y/h else .5f,radius/w,radius/h,delta.len2(),
-                edge=!visible,dx=bearing.x,dy=bearing.y,rear=bearing.rear,name=label,metres=(pos.len()*unit).toInt(),allied=true))
+            val ship=if(f.kind==com.astraquor.game.model.FighterWing.Kind.LIGHT)FighterGeometry.light else FighterGeometry.heavy
+            val factor=ShipScale.combatMagnification(pos.len()*unit,forward*unit,ship.lengthMeters.toFloat(),cam.fieldOfView)
+            val edge=cam.project(pos.cpy().mulAdd(right,ship.radius*ShipScale.visualScale(ship)*factor*.8f),0f,0f,w,h)
+            val radius=kotlin.math.abs(edge.x-p.x).coerceIn(h*.009f,h*.029f)
+            marks.add(com.astraquor.game.model.TargetMark(1000+d.id,p.x/w,1f-p.y/h,radius/w,radius/h,delta.len2(),
+                name=label,metres=(pos.len()*unit).toInt(),allied=true,hullFraction=(f.hull.toFloat()/f.maxHull).coerceIn(0f,1f)))
         }
         targetMarks=marks.toList()
     }
@@ -639,6 +642,17 @@ class SpaceScene:ApplicationAdapter(){
             modelBatch.render(jet)
         }
         return index
+    }
+    private fun fighterTransform(f:com.astraquor.game.model.FighterWing.Snapshot,cam:PerspectiveCamera,local:Boolean):Matrix4{
+        val d=f.flight;val unit=ShipScale.sceneMetresPerUnit
+        val ship=if(f.kind==com.astraquor.game.model.FighterWing.Kind.LIGHT)FighterGeometry.light else FighterGeometry.heavy
+        val p=Vector3(d.x,d.y,d.z).scl(1f/unit)
+        val q=com.badlogic.gdx.math.Quaternion().setFromCross(Vector3.Z,Vector3(d.dx,d.dy,d.dz).nor())
+        if(!local){val attitude=pose.rotation();attitude.transform(p);q.mulLeft(attitude)}
+        val depth=p.cpy().sub(cam.position).dot(cam.direction)*unit
+        val magnification=ShipScale.combatMagnification(p.len()*unit,depth,ship.lengthMeters.toFloat(),cam.fieldOfView)
+        val scale=ShipScale.visualScale(ship)*magnification
+        return Matrix4().translate(p).rotate(q).scale(scale,scale,scale)
     }
     private fun repairTransform(d:com.astraquor.game.model.MiningDroneSnapshot,local:Boolean):Matrix4{
         val unit=ShipScale.sceneMetresPerUnit
@@ -665,7 +679,7 @@ class SpaceScene:ApplicationAdapter(){
         var offset=0
         for(d in drones)if(!d.drilling)offset=droneJets(transform(d),DroneGeometry.mining,if(d.launching)1f else .76f,miningClock+d.id,offset)
         if(scout!=null)offset=droneJets(transform(scout),DroneGeometry.scout,if(scout.launching)1f else .88f,miningClock,offset)
-        for(f in fighterFlights)offset=droneJets(transform(f.flight),if(f.kind==com.astraquor.game.model.FighterWing.Kind.LIGHT)FighterGeometry.light else FighterGeometry.heavy,if(f.flight.launching)1.5f else .85f,miningClock+f.flight.id,offset)
+        for(f in fighterFlights)offset=droneJets(fighterTransform(f,cam,local),if(f.kind==com.astraquor.game.model.FighterWing.Kind.LIGHT)FighterGeometry.light else FighterGeometry.heavy,if(f.flight.launching)1.5f else .85f,miningClock+f.flight.id,offset)
         for(snapshot in services){
             val d=snapshot.flight
             offset=droneJets(repairTransform(d,local),DroneGeometry.repair,if(d.drilling).38f else 1.8f,miningClock+d.id,offset)
