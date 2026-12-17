@@ -58,8 +58,38 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val next=visible+direction
         previousEdges=next.filter{it.edge}.map{it.id}.toSet()
         if(glass.targetMarks!=next)glass.targetMarks=next
-        if(glass.inspectedId!=null&&next.none{it.id==glass.inspectedId&&!it.edge})glass.inspectedId=null
+        val id=glass.inspectedId
+        if(id!=null){
+            val live=inspectionContact(id)
+            if(live==null)glass.inspectedId=null
+            else glass.inspectedMark=(visible.firstOrNull{it.id==id}?:live.copy(x=glass.width-t.dp(40).toFloat(),y=t.dp(88).toFloat(),edge=true)).copy(
+                metres=live.metres,hullFraction=live.hullFraction)
+        }else glass.inspectedMark=null
         glass.manualTarget=s.targeting.manualId!=null
+    }
+    private fun inspectionContact(id:Int):TargetMark?{
+        if(id<1000){
+            val e=if(s.battle)s.targeting.targets.firstOrNull{it.id==id&&it.hp>0} else null
+            return e?.let{TargetMark(id,0f,0f,0f,0f,0f,name=it.name,metres=s.targeting.distance(it).toInt(),
+                hullFraction=it.hp.toFloat()/it.maxHp.coerceAtLeast(1),faction=it.faction)}
+        }
+        fun drone(d:MiningDroneSnapshot,name:String,hull:Int=d.hull,maxHull:Int=d.maxHull):TargetMark?{
+            if(hull<=0)return null
+            val metres=kotlin.math.sqrt(d.x*d.x+d.y*d.y+d.z*d.z).toInt()
+            return TargetMark(id,0f,0f,0f,0f,0f,name=name,metres=metres,allied=true,faction=4,hullFraction=hull.toFloat()/maxHull.coerceAtLeast(1))
+        }
+        return when(id){
+            in 1000..1999->s.fighters.snapshots().firstOrNull{1000+it.flight.id==id}?.let{drone(it.flight,it.kind.label+"-"+(it.flight.id%100+1),it.hull,it.maxHull)}
+            in 2000..2099->s.mining.snapshots().firstOrNull{2000+it.id==id}?.let{drone(it,"Добыча-"+(it.id+1))}
+            2100->s.scout.snapshot()?.let{drone(it,"Разведчик")}
+            in 2200..2299->s.repairDrone.snapshots().firstOrNull{2200+it.flight.id==id}?.let{drone(it.flight,"Ремонт-"+(it.flight.id+1))}
+            else->null
+        }
+    }
+    private fun clearInspection(){
+        val id=glass.inspectedId
+        glass.inspectedId=null
+        if(id!=null&&id<1000&&s.targeting.manualId==id){s.targeting.auto();changed()}
     }
     private var resourceEdge=false
     fun updateResourceMark(value:WaypointProjection?){
@@ -380,11 +410,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 android.view.MotionEvent.ACTION_UP->{
                     if(!moved){
                         val hit=Targeting.inspect(glass.targetMarks,event.x,event.y,t.dp(6).toFloat())
-                        if(hit!=null){
-                            val same=glass.inspectedId==hit.id
-                            glass.inspectedId=if(same)null else hit.id
-                            if(!hit.allied&&s.battle&&!same&&s.targeting.select(hit.id))changed()
-                        }else if(glass.inspectedId!=null){glass.inspectedId=null}
+                        if(hit!=null&&inspectionContact(hit.id)!=null){
+                            val previous=glass.inspectedId
+                            glass.inspectedId=hit.id
+                            glass.inspectedMark=hit
+                            if(!hit.allied&&s.battle&&s.targeting.manualId!=hit.id&&s.targeting.select(hit.id))changed()
+                            else if(hit.allied&&previous!=null&&previous<1000&&s.targeting.manualId==previous){s.targeting.auto();changed()}
+                        }else if(glass.inspectedId!=null){clearInspection()}
                         else if(!closeEdgePanels()&&!s.external)resetLook() // Free-space taps close drawers first.
                         v.performClick()
                     }
@@ -396,7 +428,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 else->true
             }
         }
-        glass.contentDescription="Обзор: проведите пальцем; коснитесь рамки аппарата для информации; повторный тап закрывает карточку"
+        glass.contentDescription="Обзор: проведите пальцем; коснитесь рамки аппарата для информации; тап в пустоту закрывает карточку"
         mid.addView(center,LinearLayout.LayoutParams(0,-1,1f))
         navigationPanel=t.column().apply{background=glassPanel();setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4));isClickable=true}
         navHeading=t.text("ЦЕЛЬ",11f,t.orange,true)
@@ -422,7 +454,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         target.addView(targetLabel)
         targetBar=ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{max=16500;progressTintList=android.content.res.ColorStateList.valueOf(0xffff777b.toInt())}
         target.addView(targetBar,LinearLayout.LayoutParams(-1,t.dp(3)))
-        autoTarget=hudButton("АВТОЦЕЛЬ",""){if(s.battle){s.targeting.auto();changed()}else toggleFlightAuto()}.apply{textSize=9f;maxLines=1}
+        autoTarget=hudButton("АВТОЦЕЛЬ",""){if(s.battle){glass.inspectedId=null;s.targeting.auto();changed()}else toggleFlightAuto()}.apply{textSize=9f;maxLines=1}
         target.addView(autoTarget,LinearLayout.LayoutParams(-1,t.dp(24)).apply{topMargin=t.dp(3)})
         targetContent.addView(target,LinearLayout.LayoutParams(0,-2,1f))
         navigationPanel.addView(targetContent)

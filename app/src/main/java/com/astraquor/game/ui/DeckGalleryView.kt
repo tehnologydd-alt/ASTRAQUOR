@@ -84,7 +84,7 @@ class DeckGalleryView(private val t:Theme,private val gallery:DeckGallery,exit:(
             DeckGallery.Craft.SCOUT->"На борту: 1 · Скорость: "+ScoutDrone.SPEED.toInt()+" м/с · Скан: "+ScoutDrone.SCAN_SECONDS.toInt()+" с · Запуск: "+ScoutDrone.COST+" Э"
             DeckGallery.Craft.LIGHT->"L-F7 · 13 м · 2 двигателя · кинетические пулемёты"
             DeckGallery.Craft.HEAVY->"HF-7 Гарун · 25 м · 4 двигателя · лазеры + 4 ракеты"
-            DeckGallery.Craft.REPAIR->"М7 · 5,6 м · 90 м/с · ремонт без расхода энергии · 4 аппарата"
+            DeckGallery.Craft.REPAIR->"М7 · 5,6 м · 90 м/с · ремонт за бронепластины · без энергии"
         }
         note.text=if(!c.ready)"Ожидает разработки" else if(f.testing){
             if(f.seconds>=FleetTrialPath.DURATION)"Демонстрация завершена" else FleetTrialPath.sample(f.seconds).phase+" · "+f.seconds.toInt()+"/25 с"

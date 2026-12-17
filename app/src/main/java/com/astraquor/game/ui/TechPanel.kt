@@ -34,8 +34,10 @@ class TacticalGlass(private val t:Theme):View(t.c){
         set(value){field=value;invalidate()}
     var resourceMark:com.astraquor.game.model.TargetMark?=null
         set(value){if(field!=value){field=value;invalidate()}}
-    var inspectedId:Int?=null
+    var inspectedMark:com.astraquor.game.model.TargetMark?=null
         set(value){if(field!=value){field=value;invalidate()}}
+    var inspectedId:Int?=null
+        set(value){if(field!=value){field=value;inspectedMark=null;invalidate()}}
     private val contactBadges=Array(5){VektarBadge(0xffe7edf2.toInt(),it)}
     var selectedId:Int?=null
         set(value){field=value;invalidate()}
@@ -178,7 +180,7 @@ class TacticalGlass(private val t:Theme):View(t.c){
                 drawCompactTarget(c,m,chosen)
             }
         }
-        inspectedId?.let{id->targetMarks.firstOrNull{it.id==id&&!it.edge}?.let{drawContactCard(c,it)}}
+        inspectedMark?.takeIf{it.id==inspectedId}?.let{drawContactCard(c,it)}
         if(!cockpit)return // External view already shows orbit angles in the camera panel.
         p.style=Paint.Style.FILL
         p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(10).toFloat()

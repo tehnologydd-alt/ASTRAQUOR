@@ -1019,6 +1019,13 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 tile(totals,"На складе",CargoHold.massText(CargoItem.values().sumOf{it.kg.toLong()*s.warehouse[it.ordinal]}),t.gold)
                 smallAction(totals,"Настроить трюм"){open("Грузовой трюм")}
                 body.addView(totals)
+                section(body,"РЕМОНТНЫЕ МАТЕРИАЛЫ","Бронепластины на складе: "+s.warehouse[CargoItem.ARMOR_PANEL.ordinal]+" шт. · автоматический ремонт аппаратов")
+                val workshop=t.row()
+                for((item,label) in listOf(CargoItem.STEEL to "Сталь +1",CargoItem.NICKEL_ALLOY to "Сплав +1",CargoItem.ARMOR_PANEL to "Пластины +2")){
+                    workshop.addView(t.button(label){if(s.manufactureRepairMaterial(item)){changed();update(page)}else notice("Недостаточно материалов на складе")}.apply{textSize=10f;isEnabled=!s.battle},LinearLayout.LayoutParams(0,t.dp(30),1f))
+                }
+                body.addView(workshop)
+                body.addView(t.text("2 т железной руды → 1 т стали · 2 т никелевой руды → 1 т сплава · 2 т стали + 1 т сплава → 2 пластины",9f,t.muted))
                 cargoTable(body,true,page)
             }
             "Задания"->{
@@ -1076,7 +1083,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     "Снизить расход",s::upgradeScanner,s::buyScanner,s::sellScanner,s::equipScanner)
             }
             "Дроны"->{
-                section(body,"ПАЛУБНАЯ ГРУППА М7","Выпуск и отзыв аппаратов · носитель должен остановиться")
+                section(body,"ПАЛУБНАЯ ГРУППА М7","Автоматический ремонт в ангаре · пластин на складе: "+s.warehouse[CargoItem.ARMOR_PANEL.ordinal])
                 fun craftRow(item:CargoItem,status:String,active:Boolean,enabled:Boolean,action:()->Boolean){
                     val row=t.row().apply{background=t.panel()}
                     row.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(56),t.dp(45)))
@@ -1089,7 +1096,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
                 craftRow(CargoItem.MINING_DRONE,s.mining.status,s.mining.active,s.mining.active||s.canLaunchDrones,s::toggleMining)
                 craftRow(CargoItem.PROBE,s.scout.status,s.scout.active,s.scout.active||s.canLaunchScout,s::toggleScout)
-                craftRow(CargoItem.REPAIR_DRONE,"Бригада: "+s.repairDrone.integrity.available+" · "+(if(s.repairDrone.active)s.repairDrone.status else if(s.hp>=24800&&s.armor>=s.maxArmor)"Корпус и броня исправны" else s.repairDrone.status),s.repairDrone.active,s.repairDrone.active||s.canLaunchRepair,s::toggleRepairDrone)
+                craftRow(CargoItem.REPAIR_DRONE,"Бригада: "+s.repairDrone.integrity.available+" · "+(if(s.repairDrone.active)s.repairDrone.status else if(s.hp>=24800&&s.armor>=s.maxArmor)"Корпус и броня исправны" else if(s.warehouse[CargoItem.ARMOR_PANEL.ordinal]<=0)"Нет бронепластин на складе" else s.repairDrone.status),s.repairDrone.active,s.repairDrone.active||s.canLaunchRepair,s::toggleRepairDrone)
                 for(kind in FighterWing.Kind.values()){
                     val item=if(kind==FighterWing.Kind.LIGHT)CargoItem.LIGHT_FIGHTER else CargoItem.HEAVY_FIGHTER
                     val card=t.column().apply{background=t.panel();setPadding(t.dp(3),t.dp(2),t.dp(3),t.dp(2))}
