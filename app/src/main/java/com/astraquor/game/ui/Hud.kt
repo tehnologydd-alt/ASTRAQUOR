@@ -4,8 +4,9 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import com.astraquor.game.model.*
+import com.astraquor.game.render.ViewLook
 
-class Hud(private val t:Theme, private val s:GameState, private val open:(String)->Unit, private val changed:()->Unit, private val lookChanged:(Float)->Unit={}) {
+class Hud(private val t:Theme, private val s:GameState, private val open:(String)->Unit, private val changed:()->Unit, private val lookChanged:(Float,Float,Boolean)->Unit={_,_,_->}) {
     private data class Meter(val value:TextView,val bar:HudMeter)
     private val meters=mutableListOf<Meter>()
     private lateinit var wallet:TextView
@@ -53,26 +54,70 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         glass.manualTarget=s.targeting.manualId!=null
     }
     private var lookYaw=0f
+    private var lookElevation=ViewLook.CHASE_ELEVATION
+    private var cameraPreset=1 // 0 rear, 1 free orbit, 2 close combat
     private var viewMode=-1
-    private fun resetLook(){lookYaw=0f;lookChanged(0f);if(::glass.isInitialized)glass.lookYaw=0f}
+    private var cameraX=0f
+    private var cameraY=0f
+    private lateinit var cameraStick:FlightStick
+    private lateinit var angleScale:CameraAngleScale
+    private lateinit var cameraStatus:TextView
+    private lateinit var cameraPanel:LinearLayout
+    private lateinit var resetCamera:Button
+    private val cameraModes=mutableListOf<Button>()
+    private fun publishLook(){
+        lookChanged(lookYaw,lookElevation,cameraPreset==2&&s.external)
+        if(::glass.isInitialized)glass.lookYaw=lookYaw
+        if(::angleScale.isInitialized)angleScale.angle=lookElevation
+        if(::cameraStatus.isInitialized){
+            val text="КАМЕРА 360° · "+((lookYaw.toInt()%360+360)%360)+"° / "+lookElevation.toInt()+"°"
+            if(cameraStatus.text.toString()!=text)cameraStatus.text=text
+        }
+    }
+    private fun resetLook(){lookYaw=0f;lookElevation=ViewLook.CHASE_ELEVATION;publishLook()}
+    private fun refreshCameraModes(){
+        cameraModes.forEachIndexed{i,b->b.background=t.buttonSurface(t.orange,s.external&&i==cameraPreset)}
+        cameraPanel.visibility=if(s.external)View.VISIBLE else View.GONE
+        angleScale.visibility=if(s.external)View.VISIBLE else View.GONE
+        cameraStick.visibility=if(s.external)View.VISIBLE else View.INVISIBLE
+        resetCamera.isEnabled=s.external
+    }
+    private fun selectCamera(preset:Int){
+        if(preset==3){s.external=false}
+        else{s.external=true;cameraPreset=preset}
+        viewMode=if(s.external)1 else 0
+        previousEdges=emptySet();resetLook();refreshCameraModes();changed()
+    }
+    fun releaseCameraControls(){
+        cameraX=0f;cameraY=0f
+        if(::cameraStick.isInitialized)cameraStick.cancelInput()
+        if(::bigStick.isInitialized)bigStick.cancelInput()
+    }
+    fun advanceCamera(dt:Float){
+        if(!s.external||(cameraX==0f&&cameraY==0f))return
+        if(cameraPreset==0){cameraPreset=1;refreshCameraModes()}
+        lookYaw=ViewLook.orbitStep(lookYaw,cameraX,dt)
+        lookElevation=ViewLook.tiltStep(lookElevation,cameraY,dt)
+        publishLook()
+    }
     private var thrustBar:SeekBar?=null
     private var thrustLabel:TextView?=null
     private var rollBar:SeekBar?=null
     private lateinit var speedBar:ProgressBar
     private lateinit var targetBar:ProgressBar
     private lateinit var targetLabel:TextView
-    private val shortScreen get()=t.c.resources.configuration.screenHeightDp<400
-    private val compactHeight get()=if(shortScreen)34 else 40
-    private val controlHeight get()=if(shortScreen)36 else 42
+    private val shortScreen get()=t.c.resources.configuration.screenHeightDp<420
+    private val compactHeight get()=if(shortScreen)30 else 36
+    private val controlHeight get()=if(shortScreen)37 else 44
     private val blue=0xff399cff.toInt()
     private val green=0xff48e4a0.toInt()
     private val orange=0xffff9c36.toInt()
     private val violet=0xffb58cff.toInt()
     private fun glassPanel()=NeonPlate(0xe8141519.toInt(),t.orange,t.dp(7).toFloat(),false)
     private fun hudButton(label:String,glyph:String,color:Int=t.cyan,action:()->Unit)=t.button(label,action).apply{
-        textSize=if(shortScreen)11f else 12f
+        textSize=if(shortScreen)10f else 11f
         setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD)
-        setPadding(t.dp(5),0,t.dp(5),0)
+        setPadding(t.dp(2),0,t.dp(2),0)
         background=android.graphics.drawable.StateListDrawable().apply{
             addState(intArrayOf(-android.R.attr.state_enabled),NeonPlate(0xdd15232e.toInt(),0xff405764.toInt(),t.dp(7).toFloat(),false))
             addState(intArrayOf(android.R.attr.state_pressed),NeonPlate(0xff29435a.toInt(),color,t.dp(7).toFloat(),true))
@@ -133,7 +178,15 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         meter(top,"Броня",t.gold,s.maxArmor,"armor")
         meter(top,"Щит",t.shield,s.maxShield,"shield")
         meter(top,"Энергия",violet,s.maxEnergy,"bolt")
-        camera=hudButton("Вид","eye"){s.external=!s.external;changed()}
+        camera=hudButton("КАМЕРА ▾","eye"){}
+        camera.setOnClickListener{
+            NeonPopup.show(t,camera,"РЕЖИМ КАМЕРЫ",listOf(
+                NeonPopup.Entry("Вид сзади","eye"){selectCamera(0)},
+                NeonPopup.Entry("Свободная 360°","radar"){selectCamera(1)},
+                NeonPopup.Entry("Боевой вид","battle"){selectCamera(2)},
+                NeonPopup.Entry("Мостик","hangar"){selectCamera(3)}
+            ),2)
+        }
         top.addView(camera,LinearLayout.LayoutParams(t.dp(if(shortScreen)90 else 102),t.dp(compactHeight)))
         root.addView(top)
         val mid=t.row().apply { gravity=Gravity.TOP }
@@ -153,28 +206,34 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         viewFrame=FrameLayout(t.c)
         viewFrame.addView(glass,FrameLayout.LayoutParams(-1,-1))
         viewFrame.addView(compass,FrameLayout.LayoutParams(-1,t.dp(30),Gravity.TOP))
+        angleScale=CameraAngleScale(t)
+        viewFrame.addView(angleScale,FrameLayout.LayoutParams(t.dp(if(shortScreen)43 else 52),t.dp(if(shortScreen)105 else 132),Gravity.TOP or Gravity.LEFT).apply{topMargin=t.dp(37)})
         viewFrame.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->placeCompass()}
         center.addView(viewFrame,LinearLayout.LayoutParams(-1,0,1f))
-        var downX=0f;var downY=0f;var lastX=0f;var moved=false
+        var downX=0f;var downY=0f;var lastX=0f;var lastY=0f;var moved=false
         glass.setOnTouchListener{v,event->
             when(event.actionMasked){
                 android.view.MotionEvent.ACTION_DOWN->{
-                    downX=event.x;downY=event.y;lastX=event.x;moved=false
+                    downX=event.x;downY=event.y;lastX=event.x;lastY=event.y;moved=false
                     v.parent.requestDisallowInterceptTouchEvent(true);true
                 }
                 android.view.MotionEvent.ACTION_MOVE->{
                     if(kotlin.math.abs(event.x-downX)>t.dp(5)||kotlin.math.abs(event.y-downY)>t.dp(5))moved=true
                     if(moved){
-                        lookYaw=com.astraquor.game.render.ViewLook.drag(lookYaw,event.x-lastX,v.width.toFloat())
-                        lookChanged(lookYaw);glass.lookYaw=lookYaw
+                        if(s.external){
+                            if(cameraPreset==0){cameraPreset=1;refreshCameraModes()}
+                            lookYaw=ViewLook.orbitDrag(lookYaw,event.x-lastX,v.width.toFloat())
+                            lookElevation=ViewLook.tiltDrag(lookElevation,event.y-lastY,v.height.toFloat())
+                        }else lookYaw=ViewLook.drag(lookYaw,event.x-lastX,v.width.toFloat())
+                        publishLook()
                     }
-                    lastX=event.x;true
+                    lastX=event.x;lastY=event.y;true
                 }
                 android.view.MotionEvent.ACTION_UP->{
                     if(!moved){
                         val hit=if(s.battle)Targeting.hit(glass.targetMarks,event.x,event.y) else null
                         if(hit!=null&&s.targeting.select(hit)){changed()}
-                        else resetLook()
+                        // Empty taps do not reset the selected orbital view.
                         v.performClick()
                     }
                     v.parent.requestDisallowInterceptTouchEvent(false);true
@@ -187,26 +246,39 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         }
         glass.contentDescription="Обзор: проведите пальцем; в бою коснитесь цели для захвата"
         mid.addView(center,LinearLayout.LayoutParams(0,-1,1f))
-        val info=t.column().apply { background=glassPanel();setPadding(t.dp(2),t.dp(2),t.dp(2),t.dp(2)) }
-        flight=t.text("",11f,t.white,true); info.addView(flight)
+        val info=t.column().apply { setPadding(t.dp(2),t.dp(2),t.dp(2),t.dp(2)) }
+        val targetPanel=t.column().apply{background=glassPanel();setPadding(t.dp(4),t.dp(3),t.dp(4),t.dp(3))}
+        targetPanel.addView(t.text("НАВИГАЦИЯ / ЦЕЛЬ",10f,t.orange,true))
+        flight=t.text("",10f,t.white,true); targetPanel.addView(flight)
         speedBar=ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{
             max=s.flightProfile.forward.toInt();progressTintList=android.content.res.ColorStateList.valueOf(t.cyan)
         }
-        info.addView(speedBar,LinearLayout.LayoutParams(-1,t.dp(6)))
+        targetPanel.addView(speedBar,LinearLayout.LayoutParams(-1,t.dp(4)))
         targetLabel=t.text("Цель",11f,0xffff777b.toInt(),true)
-        info.addView(targetLabel)
+        targetPanel.addView(targetLabel)
         targetBar=ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{
             max=16500;progressTintList=android.content.res.ColorStateList.valueOf(0xffff777b.toInt())
         }
-        info.addView(targetBar,LinearLayout.LayoutParams(-1,t.dp(7)))
-        autoTarget=sideButton(info,"АВТО","radar"){s.targeting.auto();changed()}
+        targetPanel.addView(targetBar,LinearLayout.LayoutParams(-1,t.dp(5)))
+        autoTarget=sideButton(targetPanel,"АВТОЦЕЛЬ","radar"){s.targeting.auto();changed()}
+        info.addView(targetPanel)
+        cameraPanel=t.column().apply{background=glassPanel();setPadding(t.dp(3),t.dp(3),t.dp(3),t.dp(3))}
+        cameraStatus=t.text("КАМЕРА 360°",10f,t.orange,true)
+        cameraPanel.addView(cameraStatus)
+        val presets=t.row()
+        listOf("Сзади","Обзор","Бой").forEachIndexed{i,label->
+            val b=t.button(label){selectCamera(i)}.apply{textSize=10f;setPadding(0,0,0,0);maxLines=1}
+            cameraModes.add(b);presets.addView(b,LinearLayout.LayoutParams(0,t.dp(27),1f).apply{setMargins(t.dp(1),0,t.dp(1),0)})
+        }
+        cameraPanel.addView(presets)
+        info.addView(cameraPanel,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(4)})
         sideTools.add(sideButton(info,"Карта","pin"){open("Карта")})
         sideTools.add(sideButton(info,"Сканер","radar"){open("Сканер")})
         sideTools.add(sideButton(info,"Добыча","mine"){android.widget.Toast.makeText(t.c,"Добывающие дроны ещё не подключены",android.widget.Toast.LENGTH_SHORT).show()})
         val infoScroll=ScrollView(t.c).apply{addView(info);isVerticalScrollBarEnabled=false}
-        mid.addView(infoScroll,LinearLayout.LayoutParams(t.dp(if(shortScreen)100 else 114),-1).apply{topMargin=t.dp(5)})
+        mid.addView(infoScroll,LinearLayout.LayoutParams(t.dp(if(shortScreen)142 else 170),-1).apply{topMargin=t.dp(5)})
         root.addView(mid,LinearLayout.LayoutParams(-1,0,1f))
-        val bottom=t.column().apply { background=glassPanel();setPadding(t.dp(3),t.dp(1),t.dp(3),t.dp(2)) }
+        val bottom=t.column().apply { setPadding(t.dp(2),0,t.dp(2),t.dp(2)) }
         combo=t.text("",11f,t.gold,true).apply{setPadding(t.dp(5),0,t.dp(5),0)}; bottom.addView(combo)
         slots=t.row()
         repeat(3){i->
@@ -215,7 +287,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 setOnClickListener{if(i<s.queue.size){s.queue.removeAt(i);changed()}}
             }
             slotLabels.add(label)
-            slots.addView(label,LinearLayout.LayoutParams(0,t.dp(36),1f).apply{setMargins(t.dp(2),0,t.dp(2),0)})
+            slots.addView(label,LinearLayout.LayoutParams(0,t.dp(36),1f).apply{setMargins(t.dp(1),0,t.dp(1),0)})
         }
         battleControls=t.row()
         battleControls.addView(slots,LinearLayout.LayoutParams(0,-2,3f))
@@ -224,8 +296,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         root.addView(bottom)
         hudRoot.addView(root,FrameLayout.LayoutParams(-1,-1))
         bigStick=FlightStick(t){x,y->s.motion.yawInput=x;s.motion.pitchInput=y}
-        val stickSize=t.dp(if(shortScreen)94 else 108)
-        hudRoot.addView(bigStick,FrameLayout.LayoutParams(stickSize,stickSize,Gravity.BOTTOM or Gravity.LEFT).apply{leftMargin=t.dp(6);bottomMargin=t.dp(6)})
+        cameraStick=FlightStick(t){x,y->cameraX=x;cameraY=y}.apply{contentDescription="Камера: круговой обзор и угол возвышения"}
+        resetCamera=t.button("СБРОС ВИДА"){resetLook()}.apply{textSize=9f;setPadding(0,0,0,0)}
         refresh()
         return hudRoot
     }
@@ -247,16 +319,19 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         battleToggle=null;fire=null;missileSelect=null;missileLaunch=null;actionStatus=null
         missileDots.clear();previousMissileStates=emptyList()
         run{
-            val row=t.row()
+            val bottomRow=t.row().apply{gravity=Gravity.BOTTOM}
+            val left=t.row().apply{background=glassPanel();gravity=Gravity.CENTER_VERTICAL}
+            val row=t.row().apply{gravity=Gravity.BOTTOM}
             fun control(label:String,glyph:String,color:Int,weight:Float,description:String=label,action:()->Unit){
                 val button=hudButton(label,glyph,color,action).apply{contentDescription=description}
                 row.addView(button,LinearLayout.LayoutParams(0,t.dp(controlHeight),weight).apply{setMargins(t.dp(2),0,t.dp(2),0)})
             }
-            row.gravity=Gravity.CENTER_VERTICAL
-            val height=t.dp(if(shortScreen)48 else 54)
-            // Horizontal axis = course, vertical axis = pitch; neither moves the head camera.
-            // Reserve the footprint, while the larger stick floats above this thin row.
-            row.addView(View(t.c),LinearLayout.LayoutParams(t.dp(if(shortScreen)100 else 114),height))
+            val height=t.dp(if(shortScreen)82 else 105)
+            val width=t.c.resources.configuration.screenWidthDp
+            val stick=t.dp(if(width<760)64 else if(shortScreen)82 else 105)
+            left.addView(bigStick,LinearLayout.LayoutParams(stick,stick))
+            val movement=t.column().apply{gravity=Gravity.CENTER;setPadding(t.dp(2),0,t.dp(2),0)}
+            movement.addView(t.text("ДВИЖЕНИЕ",9f,t.orange,true).apply{gravity=Gravity.CENTER})
             val rollBox=t.column().apply{gravity=Gravity.CENTER}
             rollBox.addView(t.text("◀  КРЕН  ▶",10f,t.cyan,true).apply{gravity=Gravity.CENTER;setPadding(0,0,0,0);includeFontPadding=false;maxLines=1})
             rollBar=SeekBar(t.c).apply{
@@ -269,8 +344,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                     override fun onStopTrackingTouch(bar:SeekBar){s.motion.rollInput=0f;bar.progress=100}
                 })
             }
-            rollBox.addView(rollBar!!,LinearLayout.LayoutParams(-1,t.dp(32)))
-            row.addView(rollBox,LinearLayout.LayoutParams(0,height,.65f))
+            rollBox.addView(rollBar!!,LinearLayout.LayoutParams(-1,t.dp(if(shortScreen)20 else 26)))
             val throttleBox=t.column().apply{gravity=Gravity.CENTER}
             thrustLabel=t.text("ТЯГА  0%",10f,t.cyan,true).apply{gravity=Gravity.CENTER;setPadding(0,0,0,0);includeFontPadding=false;maxLines=1}
             throttleBox.addView(thrustLabel)
@@ -286,9 +360,11 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                     override fun onStopTrackingTouch(bar:SeekBar){bar.progress=s.motion.thrust+100}
                 })
             }
-            throttleBox.addView(thrustBar!!,LinearLayout.LayoutParams(-1,t.dp(32)))
-            row.addView(throttleBox,LinearLayout.LayoutParams(0,height,1.25f))
-            control("СТОП","stop",orange,.72f){s.stopFlight();thrustBar?.progress=100;rollBar?.progress=100;changed()}
+            throttleBox.addView(thrustBar!!,LinearLayout.LayoutParams(-1,t.dp(if(shortScreen)20 else 26)))
+            movement.addView(throttleBox);movement.addView(rollBox)
+            left.addView(movement,LinearLayout.LayoutParams(t.dp(if(width<760)65 else 90),-2))
+            bottomRow.addView(left,LinearLayout.LayoutParams(-2,height).apply{rightMargin=t.dp(2)})
+            control("СТОП","",orange,.85f){s.stopFlight();thrustBar?.progress=100;rollBar?.progress=100;changed()}
             run{
                 battleToggle=hudButton("АВТОБОЙ","",green){s.combat.automatic=!s.combat.automatic;changed()}
                 row.addView(battleToggle,LinearLayout.LayoutParams(0,t.dp(controlHeight),1.05f))
@@ -323,7 +399,17 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 retreatButton=hudButton("ОТХОД","",orange){if(s.battle){s.retreat();changed()}}
                 row.addView(retreatButton,LinearLayout.LayoutParams(0,t.dp(controlHeight),.8f))
             }
-            actions.addView(row)
+            val combat=t.column().apply{background=NeonPlate(0xf00a131e.toInt(),orange,t.dp(8).toFloat(),true);setPadding(t.dp(2),t.dp(3),t.dp(2),t.dp(3))}
+            combat.addView(row,LinearLayout.LayoutParams(-1,-2))
+            bottomRow.addView(combat,LinearLayout.LayoutParams(0,-2,1f).apply{bottomMargin=t.dp(1)})
+            val right=t.row().apply{background=glassPanel();gravity=Gravity.CENTER_VERTICAL}
+            val camControls=t.column().apply{gravity=Gravity.CENTER;setPadding(t.dp(2),0,t.dp(2),0)}
+            camControls.addView(t.text("ОБЗОР 360°",9f,t.orange,true).apply{gravity=Gravity.CENTER})
+            camControls.addView(resetCamera,LinearLayout.LayoutParams(-1,t.dp(28)))
+            right.addView(camControls,LinearLayout.LayoutParams(t.dp(if(width<760)62 else 84),-2))
+            right.addView(cameraStick,LinearLayout.LayoutParams(stick,stick))
+            bottomRow.addView(right,LinearLayout.LayoutParams(-2,height).apply{leftMargin=t.dp(2)})
+            actions.addView(bottomRow)
         }
         controlsBuilt=true
     }
@@ -352,13 +438,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     fun refreshFlight(){
         refreshMissileDots()
         val q=s.pose
-        val value=s.sector+"\n"+s.speed+" м/с • "+s.heading+"°\nТангаж "+q.pitch+"°  Крен "+q.roll+"°\nX "+q.x.toLong()+" Y "+q.y.toLong()+"\nZ "+q.z.toLong()+" м"
+        val value=s.sector+"\nСкорость "+s.speed+" м/с · курс "+s.heading+"°\nТангаж "+q.pitch+"° · крен "+q.roll+"°\nX "+q.x.toLong()+" · Y "+q.y.toLong()+"\nZ "+q.z.toLong()+" м"
         if(flight.text.toString()!=value)flight.text=value
         speedBar.max=s.flightProfile.forward.toInt()
         speedBar.progress=kotlin.math.abs(s.speed)
         if(compass.heading!=s.heading)compass.heading=s.heading
         val thrust=s.motion.thrust
-        val label="ТЯГА  "+(if(thrust>0)"+" else "")+thrust+"%  "+when{thrust>0->"▶ ВПЕРЁД";thrust<0->"◀ НАЗАД";else->"• НЕЙТРАЛЬ"}
+        val label="ТЯГА "+(if(thrust>0)"+" else "")+thrust+"%"
         if(thrustLabel?.text?.toString()!=label)thrustLabel?.text=label
     }
     fun refresh(){
@@ -374,7 +460,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         sideTools.forEach{it.visibility=View.GONE}
         refreshFlight()
         val nextMode=if(s.external)1 else 0
-        if(viewMode!=nextMode){viewMode=nextMode;previousEdges=emptySet();resetLook()}
+        if(viewMode!=nextMode){viewMode=nextMode;previousEdges=emptySet();resetLook();releaseCameraControls()}
         glass.battle=s.battle
         glass.cockpit=!s.external
         placeCompass()
@@ -390,14 +476,14 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(targetLabel.text.toString()!=navText)targetLabel.text=navText
         targetLabel.setTextColor(if(s.battle)0xffff777b.toInt() else if(s.approachWarning!=null)t.gold else t.orange)
         targetLabel.visibility=View.VISIBLE
-        targetBar.visibility=View.VISIBLE
+        targetBar.visibility=if(s.battle&&target!=null)View.VISIBLE else View.GONE
         targetBar.max=target?.maxHp?:16500;targetBar.progress=target?.hp?:0
-        autoTarget.visibility=View.VISIBLE
+        autoTarget.visibility=if(s.battle)View.VISIBLE else View.GONE
         autoTarget.isEnabled=s.battle&&s.targeting.manualId!=null
         bigStick.visibility=View.VISIBLE
         if(!s.battle)updateTargetMarks(emptyList())
         else glass.selectedId=target?.id
-        camera.text=if(s.external)"Мостик" else "Внешний вид"
+        camera.text=if(s.external)"КАМЕРА ▾" else "МОСТИК ▾"
         camera.isEnabled=true
         modeLabel.text=if(s.battle)"КОНТАКТ" else "СВОБОДНЫЙ ПОЛЁТ"
         modeLabel.setTextColor(if(s.battle)0xfff97b85.toInt() else t.cyan)
@@ -412,19 +498,21 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             label.contentDescription=if(ability==null)"Пустой слот "+(i+1) else "Удалить "+Catalog.abilities[ability]
         }
         if(!controlsBuilt){rebuildActions();refreshFlight()}
+        refreshCameraModes()
         thrustBar?.progress=s.motion.thrust+100
         if(s.motion.rollInput==0f)rollBar?.progress=100
         run{
             retreatButton?.isEnabled=s.battle
-            battleToggle?.text=if(s.combat.automatic)"АВТО: ВКЛ" else "АВТО: ВЫКЛ"
+            battleToggle?.text=if(s.combat.automatic)"АВТО ✓" else "АВТО"
+            battleToggle?.setTextColor(if(s.combat.automatic)green else t.white)
             val aligned=target?.let{s.combat.turrets.alignedFor(it.id)}==true
-            fire?.text=if(!s.battle||aligned)"ОГОНЬ" else "НАВЕДЕНИЕ"
+            fire?.text=if(!s.battle||aligned)"ОГОНЬ" else "НАВОД."
             fire?.isEnabled=s.battle&&aligned&&s.combat.canFire(s)
             missileLaunch?.isEnabled=s.battle&&s.combat.missileBlockReason(s)==null
             val ammo=s.missileTotal(s.selectedMissile)
-            missileSelect?.text=s.selectedMissile.label.take(5).uppercase()+" ▾"
+            missileSelect?.text="РАКЕТА ▾"
             missileSelect?.contentDescription="Тип ракеты: "+s.selectedMissile.label+", запас "+ammo
-            missileLaunch?.text=if(s.missileSalvo)"ЗАЛП "+ammo else "ПУСК "+ammo
+            missileLaunch?.text=if(s.missileSalvo)"ЗАЛП" else "ПУСК"
             missileLaunch?.contentDescription="Пуск ракет: "+ammo
             refreshMissileDots()
         }

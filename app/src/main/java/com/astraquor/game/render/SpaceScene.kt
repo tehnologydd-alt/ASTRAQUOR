@@ -24,6 +24,10 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var effects=true
     @Volatile var telemetry=ArkonBridge.Telemetry()
     @Volatile var lookYaw=0f
+    @Volatile var lookElevation=ViewLook.CHASE_ELEVATION
+    @Volatile var closeCombatView=false
+    private var externalElevation=ViewLook.CHASE_ELEVATION
+    private var externalDistanceFactor=2.7f
     @Volatile var pose=com.astraquor.game.model.FlightMotion.Pose()
     private var bridge:ArkonBridge?=null
     @Volatile var asteroids:List<com.astraquor.game.model.AsteroidSnapshot> = emptyList()
@@ -186,7 +190,10 @@ class SpaceScene:ApplicationAdapter(){
         val flightSpeed=trial?.sample?.speed?:kotlin.math.abs(pose.speed)
         val showEffects=trial!=null||effects
         if(trial==null){
-            externalYaw=ViewLook.approach(externalYaw,lookYaw,dt)
+            externalYaw=ViewLook.approachOrbit(externalYaw,lookYaw,dt)
+            externalElevation=ViewLook.approachElevation(externalElevation,lookElevation,dt)
+            val goal=if(closeCombatView)2.15f else 2.7f
+            externalDistanceFactor+=(goal-externalDistanceFactor)*(1f-kotlin.math.exp(-12f*dt))
             enginePhase=(enginePhase+dt*(3f+flightSpeed.coerceIn(0,900)/180f))%(2f*kotlin.math.PI.toFloat())
         }
         val phase=trial?.sample?.let{it.time*(3f+it.speed/180f)}?:enginePhase
@@ -213,13 +220,13 @@ class SpaceScene:ApplicationAdapter(){
         camera.viewportWidth=w;camera.viewportHeight=h
         if(trial==null){
             camera.far=max(180f*ShipScale.worldToScene,35000f/ShipScale.sceneMetresPerUnit)
-            val distance=ArkonM7.ship.radius*2.7f
+            val distance=ArkonM7.ship.radius*externalDistanceFactor
             // 35 degrees above the stern, centered horizontally, hull
             // below the optical center to keep the forward view clear.
             val attitude=pose.rotation()
-            ViewLook.aftOffset(camera.position,distance,externalYaw)
+            ViewLook.orbitOffset(camera.position,distance,externalYaw,externalElevation)
             attitude.transform(camera.position)
-            ViewLook.chaseDirection(camera.direction,externalYaw)
+            ViewLook.orbitDirection(camera.direction,externalYaw,externalElevation,if(closeCombatView)5f else 9f)
             attitude.transform(camera.direction)
             camera.up.set(0f,1f,0f);attitude.transform(camera.up)
             camera.normalizeUp();camera.update()

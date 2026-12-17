@@ -28,6 +28,7 @@ class MainActivity:AndroidApplication(){
             lastFlightTick=now
             if(activePage==null){
                 val wasBattle=state.battle
+                hud.advanceCamera(dt)
                 state.advanceFlight(dt)
                 if(wasBattle)state.combat.advance(state,dt) else {state.advanceRecovery(dt);state.combat.advanceEffects(dt)}
                 syncScene();hud.refreshFlight()
@@ -55,7 +56,7 @@ class MainActivity:AndroidApplication(){
         root.addView(gl,FrameLayout.LayoutParams(-1,-1))
         overlay=FrameLayout(this)
         root.addView(overlay,FrameLayout.LayoutParams(-1,-1))
-        hud=Hud(theme,state,::openPage,::changed){yaw->scene.lookYaw=yaw}
+        hud=Hud(theme,state,::openPage,::changed){yaw,elevation,close->scene.lookYaw=yaw;scene.lookElevation=elevation;scene.closeCombatView=close}
         overlay.addView(hud.build(),FrameLayout.LayoutParams(-1,-1))
         screens=Screens(theme,state,::openPage,::backPage,::changed,::closePage,
             {store.saveCheckpoint(state)},{store.hasSave()},{store.hasCheckpoint()},::loadCheckpoint,::toggleTest,testMode)
@@ -84,7 +85,7 @@ class MainActivity:AndroidApplication(){
         showPage(page)
     }
     private fun showPage(page:String){
-        state.motion.releaseSteering()
+        hud.releaseCameraControls();state.motion.releaseSteering()
         screens.rememberScrolls()
         if(overlay.childCount>1)overlay.removeViewAt(1)
         activePage=page
@@ -142,5 +143,5 @@ class MainActivity:AndroidApplication(){
     }
     @Deprecated("Legacy Android back navigation")
     override fun onBackPressed(){if(activePage!=null)backPage() else openPage("Главное меню")}
-    override fun onPause(){flightHandler.removeCallbacks(flightTick);if(::store.isInitialized){state.motion.releaseSteering();if(!suppressSave&&(store.hasSave()||activePage!="Титульный экран"))store.save(state)};super.onPause()}
+    override fun onPause(){flightHandler.removeCallbacks(flightTick);if(::store.isInitialized){if(::hud.isInitialized)hud.releaseCameraControls();state.motion.releaseSteering();if(!suppressSave&&(store.hasSave()||activePage!="Титульный экран"))store.save(state)};super.onPause()}
 }

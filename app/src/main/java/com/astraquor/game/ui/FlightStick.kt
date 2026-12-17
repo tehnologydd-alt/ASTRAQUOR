@@ -13,7 +13,8 @@ class FlightStick(private val t:Theme,private val change:(Float,Float)->Unit):Vi
     private fun radius()=min(width*.44f,height*.44f).coerceAtLeast(1f)
     override fun onDraw(c:Canvas){
         val x=centerX();val y=height/2f;val r=radius()
-        p.style=Paint.Style.FILL;p.color=0xc5092030.toInt();c.drawCircle(x,y,r,p)
+        p.style=Paint.Style.FILL;p.shader=RadialGradient(x,y,r,intArrayOf(0xff0e2635.toInt(),0xf807101a.toInt()),null,Shader.TileMode.CLAMP);c.drawCircle(x,y,r,p);p.shader=null
+        p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(1).toFloat();p.color=t.orange;c.drawCircle(x,y,r*.99f,p)
         p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(1).toFloat();p.color=0xff32667d.toInt()
         c.drawCircle(x,y,r,p);c.drawCircle(x,y,r*.67f,p)
         c.drawLine(x-r,y,x+r,y,p);c.drawLine(x,y-r,x,y+r,p)
@@ -34,6 +35,7 @@ class FlightStick(private val t:Theme,private val change:(Float,Float)->Unit):Vi
         sx=if(abs(a)<.06f)0f else a;sy=if(abs(b)<.06f)0f else b
         change(sx,sy);invalidate()
     }
+    fun cancelInput(){release()}
     private fun release(){pointer=-1;sx=0f;sy=0f;change(0f,0f);invalidate();parent?.requestDisallowInterceptTouchEvent(false)}
     override fun onTouchEvent(e:MotionEvent):Boolean{
         when(e.actionMasked){

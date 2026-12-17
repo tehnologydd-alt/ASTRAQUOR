@@ -8,6 +8,32 @@ object ViewLook {
     fun drag(yaw:Float,deltaX:Float,width:Float)=
         if(width>0f)clamp(yaw-deltaX/width*(LIMIT*2f)) else clamp(yaw)
     const val CHASE_ELEVATION=35f
+    const val MIN_ELEVATION=15f
+    const val MAX_ELEVATION=55f
+    fun wrap(yaw:Float):Float=if(yaw.isFinite())((yaw%360f+540f)%360f)-180f else 0f
+    fun elevation(value:Float)=if(value.isFinite())value.coerceIn(MIN_ELEVATION,MAX_ELEVATION) else CHASE_ELEVATION
+    fun orbitDrag(yaw:Float,dx:Float,width:Float)=if(width>0f)wrap(yaw-dx/width*360f) else wrap(yaw)
+    fun tiltDrag(pitch:Float,dy:Float,height:Float)=if(height>0f)elevation(pitch-dy/height*65f) else elevation(pitch)
+    fun orbitStep(yaw:Float,axis:Float,dt:Float)=wrap(yaw+axis.coerceIn(-1f,1f)*120f*dt.coerceIn(0f,.1f))
+    fun tiltStep(pitch:Float,axis:Float,dt:Float)=elevation(pitch+axis.coerceIn(-1f,1f)*40f*dt.coerceIn(0f,.1f))
+    fun approachOrbit(current:Float,target:Float,dt:Float):Float{
+        val delta=wrap(target-current)
+        return if(abs(delta)<.04f)wrap(target) else wrap(current+delta*(1f-exp(-15f*dt.coerceIn(0f,.1f))))
+    }
+    fun approachElevation(current:Float,target:Float,dt:Float):Float{
+        val goal=elevation(target)
+        return if(abs(goal-current)<.04f)goal else elevation(current+(goal-current)*(1f-exp(-15f*dt.coerceIn(0f,.1f))))
+    }
+    fun orbitOffset(out:com.badlogic.gdx.math.Vector3,distance:Float,yaw:Float,pitch:Float):com.badlogic.gdx.math.Vector3{
+        val angle=wrap(yaw)*PI.toFloat()/180f;val elev=elevation(pitch)*PI.toFloat()/180f
+        val horizontal=distance*cos(elev)
+        return out.set(horizontal*sin(angle),distance*sin(elev),-horizontal*cos(angle))
+    }
+    fun orbitDirection(out:com.badlogic.gdx.math.Vector3,yaw:Float,pitch:Float,framing:Float=CHASE_FRAMING):com.badlogic.gdx.math.Vector3{
+        val angle=wrap(yaw)*PI.toFloat()/180f
+        val depression=(elevation(pitch)-framing)*PI.toFloat()/180f
+        return out.set(-sin(angle)*cos(depression),-sin(depression),cos(angle)*cos(depression))
+    }
     // Aim above the hull by 9 degrees to leave clear space ahead.
     const val CHASE_FRAMING=9f
     /** Ship-local chase camera: +Z is bow, -Z is stern. */
