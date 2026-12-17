@@ -405,7 +405,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         reticle.isClickable=false
         glass.externalReticle=reticle
         readout=FlightReadout(t)
-        hudRoot.addView(readout,FrameLayout.LayoutParams(t.dp((screenWidth*.36f).toInt().coerceIn(188,320)),t.dp(38),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=t.dp((t.c.resources.configuration.screenHeightDp*.285f).toInt())})
+        hudRoot.addView(readout,FrameLayout.LayoutParams(t.dp(154),t.dp(38),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=t.dp((t.c.resources.configuration.screenHeightDp*.285f).toInt())})
         bigStick=FlightStick(t){x,y->s.motion.yawInput=x;s.motion.pitchInput=y}
         thrustSlider=VerticalFlightControl(t,"ТЯГА","up",green,false){v->s.motion.thrust=if(kotlin.math.abs(v)<=3)0 else v}
         rollSlider=VerticalFlightControl(t,"КРЕН","return",blue,true){v->s.motion.rollInput=v/100f}

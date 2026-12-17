@@ -29,18 +29,57 @@ class VerticalFlightControl(private val t:Theme,private val label:String,private
         icon.setBounds(ix,t.dp(5),ix+size,t.dp(5)+size);icon.draw(c)
         p.style=Paint.Style.FILL;p.typeface=Typeface.create("sans-serif",Typeface.BOLD);p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(9).toFloat();p.color=t.white
         c.drawText(label,width/2f,t.dp(29).toFloat(),p)
-        p.strokeWidth=t.dp(2).toFloat();p.color=0xff40515d.toInt();c.drawLine(x,top,x,bottom,p)
-        for(i in 0..8){val y=top+(bottom-top)*i/8f;p.color=0xff7592a0.toInt();p.strokeWidth=t.dp(1).toFloat();c.drawLine(x,y,x+t.dp(if(i%4==0)6 else 3),y,p)}
+        // Recessed instrument rail, inner bevels and restrained luminous corner accents.
+        val inset=t.dp(5).toFloat()
+        val right=width-inset
+        p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(1).toFloat();p.color=0xff344652.toInt()
+        val frame=Path().apply{
+            moveTo(inset+t.dp(5),t.dp(5).toFloat());lineTo(inset,t.dp(10).toFloat())
+            lineTo(inset, height-t.dp(10).toFloat());lineTo(inset+t.dp(5),height-t.dp(5).toFloat())
+            moveTo(right-t.dp(5),t.dp(5).toFloat());lineTo(right,t.dp(10).toFloat())
+            lineTo(right,height-t.dp(10).toFloat());lineTo(right-t.dp(5),height-t.dp(5).toFloat())
+        }
+        c.drawPath(frame,p)
+        p.color=t.orange
+        for(edge in listOf(inset,right)){
+            c.drawLine(edge,top+t.dp(2),edge,top+t.dp(11),p)
+            c.drawLine(edge,bottom-t.dp(11),edge,bottom-t.dp(2),p)
+        }
+        p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(4).toFloat();p.color=0xff192b36.toInt();c.drawLine(x,top,x,bottom,p)
+        p.strokeWidth=t.dp(1).toFloat();p.color=t.orange;c.drawLine(x,top,x,bottom,p)
+        val divisions=if(spring)6 else 8
+        val fine=divisions*2
+        for(i in 0..fine){
+            val tick=top+(bottom-top)*i/fine
+            val major=i%2==0
+            p.color=if(major)t.orange else 0xff79542e.toInt()
+            c.drawLine(x,tick,x+t.dp(if(i==fine/2)8 else if(major)6 else 3),tick,p)
+        }
         val y=FlightControlScale.position(command,top,bottom)
         p.strokeWidth=t.dp(2).toFloat();p.color=accent;c.drawLine(x,mid,x,y,p)
-        p.style=Paint.Style.FILL;p.color=t.orange;c.drawCircle(x,y,t.dp(5).toFloat(),p)
-        p.textAlign=Paint.Align.LEFT;p.textSize=t.dp(8).toFloat()
+        p.style=Paint.Style.FILL;p.color=0xffff9c25.toInt();p.alpha=38;c.drawCircle(x,y,t.dp(8).toFloat(),p);p.alpha=255
+        p.shader=RadialGradient(x,y,t.dp(5).toFloat(),intArrayOf(0xffffd17a.toInt(),0xffff8a18.toInt()),null,Shader.TileMode.CLAMP)
+        c.drawCircle(x,y,t.dp(5).toFloat(),p);p.shader=null
+        p.style=Paint.Style.STROKE;p.color=0xffffd17a.toInt();p.strokeWidth=t.dp(1).toFloat();c.drawCircle(x,y,t.dp(5).toFloat(),p)
+        p.style=Paint.Style.FILL;p.textAlign=Paint.Align.LEFT
         fun textValue(v:Int)=if(spring){val n=(v/100f*rateLimit).roundToInt();(if(n>0)"+" else "")+n+"°/с"}else (if(v>0)"+" else "")+v+"%"
-        val tx=x+t.dp(7)
-        c.drawText(textValue(100),tx,top+t.dp(3),p)
-        c.drawText(textValue(-100),tx,bottom+t.dp(3),p)
-        if(abs(command)<75)c.drawText(textValue(command),tx,y+t.dp(3),p)
-        else if(command!=100&&command!=-100)c.drawText(textValue(command),tx,if(command>0)top+t.dp(14) else bottom-t.dp(12),p)
+        val tx=x+t.dp(8)
+        val font=t.dp(8).toFloat()
+        val room=(right-tx-t.dp(2)).coerceAtLeast(1f)
+        fun number(v:Int,at:Float,color:Int){
+            val label=textValue(v);p.textSize=font;p.textSize*=min(1f,room/p.measureText(label).coerceAtLeast(1f));p.color=color
+            c.drawText(label,tx,at+t.dp(3),p)
+        }
+        // Keep intermediate labels readable on short screens and away from the live value.
+        val stride=if((bottom-top)/divisions>=t.dp(10))1 else 2
+        for(i in 0..divisions){
+            val tick=top+(bottom-top)*i/divisions
+            val v=(100f-200f*i/divisions).roundToInt()
+            val endpoint=i==0||i==divisions
+            if((endpoint||i%stride==0||v==0)&&abs(tick-y)>=t.dp(10))
+                number(v,tick,if(endpoint||v==0)t.orange else t.muted)
+        }
+        number(command,y,t.orange)
     }
     private fun update(y:Float){
         command=FlightControlScale.command(y,top(),bottom(),if(spring)4 else 3)

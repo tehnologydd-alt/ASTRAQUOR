@@ -26,7 +26,7 @@ class FlightEdgeTab(private val t:Theme,private val label:String,private val lef
         val maxWidth=h-t.dp(10)
         if(p.measureText(label)>maxWidth)p.textSize*=maxWidth.coerceAtLeast(1f)/p.measureText(label)
         p.color=if(active)t.orange else t.white;p.textAlign=Paint.Align.CENTER
-        c.save();c.translate(w/2,h/2);c.rotate(if(left)-90f else 90f)
+        c.save();c.translate(w/2,h/2);c.rotate(if(left)90f else -90f) // Left: top to bottom. Right: bottom to top.
         c.drawText(label,0f,-(p.ascent()+p.descent())/2,p)
         c.restore()
     }
@@ -47,20 +47,26 @@ class FlightReadout(private val t:Theme):View(t.c){
     init{isClickable=false;isFocusable=false}
     override fun onDraw(c:Canvas){
         val w=width.toFloat();val h=height.toFloat()
-        val mid=w/2;val gap=t.dp(23).toFloat();val lineY=h*.32f
-        val inset=t.dp(3).toFloat()
-        if(mid-gap<=inset)return
+        val mid=w/2;val gap=t.dp(19).toFloat();val lineY=h*.32f
+        val diagonal=t.dp(10).toFloat()
+        val bend=mid-gap-diagonal
+        val start=(bend-t.dp(43)).coerceAtLeast(t.dp(2).toFloat())
+        if(bend<=start)return
         p.color=t.orange;p.strokeWidth=t.dp(1).toFloat();p.style=Paint.Style.STROKE
-        c.drawLine(inset,lineY,mid-gap,lineY,p)
-        c.drawLine(mid+gap,lineY,w-inset,lineY,p)
+        p.strokeJoin=Paint.Join.ROUND
+        val path=Path().apply{
+            moveTo(start,lineY);lineTo(bend,lineY);lineTo(mid-gap,lineY+diagonal)
+            moveTo(w-start,lineY);lineTo(w-bend,lineY);lineTo(mid+gap,lineY+diagonal)
+        }
+        c.drawPath(path,p)
         p.style=Paint.Style.FILL;p.typeface=Typeface.create("sans-serif",Typeface.BOLD)
-        p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(12).toFloat()
-        val y=lineY+t.dp(14)
+        p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(10).toFloat()
+        val y=lineY+t.dp(12)
         val a=speed.toString()+" м/с";val b=pitch.toString()+"° / "+roll+"°"
-        val available=mid-gap-inset
-        val fit=min(1f,available/minOf(Float.MAX_VALUE,maxOf(p.measureText(a),p.measureText(b))).coerceAtLeast(1f))
+        val available=bend-start+t.dp(6)
+        val fit=min(1f,available/maxOf(p.measureText(a),p.measureText(b)).coerceAtLeast(1f))
         p.textSize*=fit
-        c.drawText(a,(inset+mid-gap)/2,y,p)
-        c.drawText(b,(mid+gap+w-inset)/2,y,p)
+        c.drawText(a,(start+bend)/2,y,p)
+        c.drawText(b,w-(start+bend)/2,y,p)
     }
 }
