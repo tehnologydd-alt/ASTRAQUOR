@@ -11,8 +11,8 @@ import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder
 import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
 
-/** Seam-free mineral-specific albedo, smooth irregular geometry and fine relief.
- * Physical bounding radius is unchanged. Texture generated once per cached model. */
+/** Fractured, asymmetric asteroid geometry. All surfaces fit the original
+ * collision sphere. Mineral maps are shared across rocks and detail levels. */
 object AsteroidModel{
     private fun hash(x:Int,y:Int,z:Int,seed:Int):Float{
         var h=x*73856093 xor y*19349663 xor z*83492791 xor seed*1597334677
@@ -28,75 +28,137 @@ object AsteroidModel{
         return lerp(plane(iz),plane(iz+1),w)
     }
     private fun fbm(x:Float,y:Float,z:Float,seed:Int):Float{
-        var frequency=1f;var amplitude=.55f;var value=0f
-        repeat(5){value+=noise(x*frequency,y*frequency,z*frequency,seed+it*37)*amplitude;frequency*=2.13f;amplitude*=.48f}
-        return value
+        val n=noise(x,y,z,seed)
+        val m=noise(x*2.13f,y*2.13f,z*2.13f,seed+37)
+        val f=noise(x*4.53f,y*4.53f,z*4.53f,seed+74)
+        return .57f*n+.28f*m+.15f*f
+    }
+    private data class Cut(val n:Vector3,val offset:Float)
+    private data class Shape(val ax:Float,val ay:Float,val az:Float,val cuts:List<Cut>,val hollow:Vector3)
+    private val shapes=mutableMapOf<Int,Shape>()
+    private fun shape(id:Int)=shapes.getOrPut(id){
+        val axes=when(id%4){
+            0->floatArrayOf(.98f,.57f,.76f)
+            1->floatArrayOf(.59f,.91f,.98f)
+            2->floatArrayOf(.90f,.49f,.98f)
+            else->floatArrayOf(.93f,.78f,.66f)
+        }
+        val cuts=(0 until 9).map{k->
+            val y=1f-2f*(k+.5f)/9
+            val phi=k*2.3999632f+id*.71f
+            val r=sqrt(1-y*y)
+            val n=Vector3(cos(phi)*r,y,sin(phi)*r)
+            Cut(n,.48f+hash(id,k,4,39)*.39f)
+        }
+        val hollow=Vector3(.65f-hash(id,3,2,37),.45f-hash(id,9,2,37),.60f-hash(id,5,3,37)).nor()
+        Shape(axes[0],axes[1],axes[2],cuts,hollow)
     }
     fun radial(d:Vector3,id:Int):Float{
-        val large=fbm(d.x*2.4f,d.y*2.4f,d.z*2.4f,id+87)
-        val cut=noise(d.x*6,d.y*6,d.z*6,id+19)
-        return (.76f+.26f*large+.10f*cut).coerceIn(.72f,1f)
+        val s=shape(id)
+        val x=d.x;val y=d.y;val z=d.z
+        var r=1f/sqrt(x*x/(s.ax*s.ax)+y*y/(s.ay*s.ay)+z*z/(s.az*s.az)).coerceAtLeast(.001f)
+        // Sharp planar fracture surfaces, rather than uniform spherical dents.
+        for(c in s.cuts){val q=d.dot(c.n);if(q>.08f)r=min(r,c.offset/q)}
+        val broad=fbm(x*3.6f,y*3.6f,z*3.6f,id+87)
+        val ridge=1f-abs(2f*noise(x*9f,y*9f,z*9f,id+19)-1f)
+        val chip=noise(x*23f,y*23f,z*23f,id+53)
+        val hollow=((d.dot(s.hollow)-.78f)/.22f).coerceIn(0f,1f)
+        r=r*(.84f+.29f*broad+.13f*ridge.pow(3))-.13f*hollow*hollow+.065f*(chip-.5f)
+        return r.coerceIn(.29f,1f)
     }
-    private fun texture(id:Int,mineral:Int,depleted:Boolean):Texture{
-        val width=256;val height=128
-        val pix=Pixmap(width,height,Pixmap.Format.RGBA8888)
-        val base=when(mineral){0->0x49403a;1->0x50565b;2->0x333d4d;3->0x4c3930;4->0x77736a;else->0x39314d}
-        val ore=when(mineral){0->0xb86b39;1->0xc7d0d4;2->0x487bc6;3->0xd58b49;4->0xd5d2bc;else->0xa88bfa}
-        fun channel(rgb:Int,shift:Int)=(rgb shr shift and 255)/255f
-        for(y in 0 until height){
-            val theta=PI.toFloat()*y/(height-1)
-            for(x in 0 until width){
-                val phi=2f*PI.toFloat()*x/(width-1)
-                val dx=sin(theta)*cos(phi);val dy=cos(theta);val dz=sin(theta)*sin(phi)
-                val n=fbm(dx*7,dy*7,dz*7,id+13)
-                val grain=noise(dx*95,dy*95,dz*95,id+321)
-                val seam=abs(noise(dx*13+n*2,dy*13,dz*13,id+7)-.5f)
-                val vein=if(depleted)0f else ((.105f-seam)/.085f).coerceIn(0f,1f).pow(2)*(.45f+.55f*grain)
-                val crack=if(seam<.013f).46f else 1f
-                val shade=(.53f+n*.83f+grain*.22f)*crack
-                fun c(shift:Int):Int{
-                    val a=channel(if(depleted)0x494746 else base,shift)*shade
-                    val b=channel(ore,shift)*(.65f+grain*.45f)
-                    return ((a+(b-a)*vein).coerceIn(0f,1f)*255).toInt()
-                }
-                pix.drawPixel(x,y,(c(16) shl 24) or (c(8) shl 16) or (c(0) shl 8) or 255)
+
+    data class Maps(val diffuse:Texture,val specular:Texture){
+        fun dispose(){diffuse.dispose();specular.dispose()}
+    }
+    /** 1024x512 spherical material atlas. Shared by mineral; seam-free sampling
+     * in 3D, baked microrelief, reflective ore separated from matte rock. */
+    fun createMaps(mineral:Int,depleted:Boolean):Maps{
+        val w=1024;val h=512
+        val seed=if(depleted)931 else 771+mineral*71
+        val base=if(depleted)0x3c3936 else when(mineral){0->0x34302d;1->0x343c42;2->0x252b38;3->0x392c27;4->0x55544c;else->0x28243a}
+        val ore=when(mineral){0->0xc17640;1->0xe0e6ea;2->0x377bde;3->0xe89a53;4->0xd6cfb8;else->0xbda0ff}
+        val relief=FloatArray(w*h)
+        val metal=FloatArray(w*h)
+        val shade=FloatArray(w*h)
+        val cs=FloatArray(w){cos(2*PI.toFloat()*it/(w-1))}
+        val sn=FloatArray(w){sin(2*PI.toFloat()*it/(w-1))}
+        for(j in 0 until h){
+            val t=PI.toFloat()*j/(h-1)
+            val sy=cos(t);val sr=sin(t)
+            for(i in 0 until w){
+                val x=cs[i]*sr;val y=sy;val z=sn[i]*sr
+                val coarse=fbm(x*5f,y*5f,z*5f,seed)
+                val strata=noise(x*9f+coarse*2.8f,y*18f+coarse,z*9f,seed+19)
+                val seam=abs(strata-.5f)
+                val fracture=noise(x*26f+coarse*3,y*26f,z*26f,seed+47)
+                val grit=noise(x*137f,y*137f,z*137f,seed+83)
+                val ridge=1f-abs(fracture*2-1)
+                val crack=(1f-seam/.022f).coerceIn(0f,1f)
+                val veins=if(depleted)0f else ((.125f-seam)/.105f).coerceIn(0f,1f).pow(1.5f)*(.45f+.55f*coarse)
+                val clusters=if(depleted)0f else ((coarse-.62f)*4.4f).coerceIn(0f,1f)*(.30f+.70f*fracture)
+                val k=j*w+i
+                metal[k]=max(veins,clusters).coerceIn(0f,1f)
+                relief[k]=coarse*.47f+ridge*.15f+grit*.07f+metal[k]*.22f-crack*.20f
+                shade[k]=(.42f+.65f*coarse+.23f*grit)*(1f-crack*.66f)
             }
         }
-        val tex=Texture(pix,true);pix.dispose()
-        tex.setFilter(Texture.TextureFilter.MipMapLinearLinear,Texture.TextureFilter.Linear)
-        tex.setWrap(Texture.TextureWrap.Repeat,Texture.TextureWrap.ClampToEdge)
-        return tex
+        val diffuse=Pixmap(w,h,Pixmap.Format.RGBA8888)
+        val spec=Pixmap(w,h,Pixmap.Format.RGBA8888)
+        fun channel(rgb:Int,shift:Int)=((rgb shr shift) and 255)/255f
+        fun at(x:Int,y:Int)=relief[y.coerceIn(0,h-1)*w+((x%(w-1)+(w-1))%(w-1))]
+        for(j in 0 until h)for(i in 0 until w){
+            val k=j*w+i;val m=metal[k]
+            // Directional baked relief gives sharp mineral flake edges even
+            // when the mobile renderer uses only its standard diffuse shader.
+            val du=at(i+1,j)-at(i-1,j);val dv=at(i,j+1)-at(i,j-1)
+            val light=(1f+du*4.5f-dv*6.2f).coerceIn(.35f,1.9f)
+            val glint=(max(0f,du-dv)*8f).coerceIn(0f,.45f)*m
+            fun c(shift:Int):Int{
+                val stone=channel(base,shift)*shade[k]
+                val mineralColor=channel(ore,shift)*(.65f+shade[k]*.6f)
+                return (((stone+(mineralColor-stone)*m)*light+glint).coerceIn(0f,1f)*255).toInt()
+            }
+            diffuse.drawPixel(i,j,(c(16) shl 24) or (c(8) shl 16) or (c(0) shl 8) or 255)
+            val gloss=((.035f+m*.72f)*255).toInt().coerceIn(0,255)
+            spec.drawPixel(i,j,(gloss shl 24) or (gloss shl 16) or (gloss shl 8) or 255)
+        }
+        fun upload(p:Pixmap):Texture{
+            val t=Texture(p,true);p.dispose()
+            t.setFilter(Texture.TextureFilter.MipMapLinearLinear,Texture.TextureFilter.Linear)
+            t.setWrap(Texture.TextureWrap.Repeat,Texture.TextureWrap.ClampToEdge)
+            return t
+        }
+        return Maps(upload(diffuse),upload(spec))
     }
-    fun create(id:Int,mineral:Int,depleted:Boolean):Model{
-        val tex=texture(id,mineral,depleted)
-        val rings=28;val sides=48
+    fun create(id:Int,mineral:Int,depleted:Boolean,maps:Maps,near:Boolean):Model{
+        val rings=if(near)48 else 20;val sides=if(near)80 else 32
         val builder=ModelBuilder();builder.begin()
-        val material=Material("rock",ColorAttribute.createDiffuse(Color.WHITE),TextureAttribute.createDiffuse(tex),
-            ColorAttribute.createSpecular(if(depleted).08f else .26f,if(depleted).08f else .25f,if(depleted).08f else .27f,1f),FloatAttribute.createShininess(12f))
+        val material=Material("ore",ColorAttribute.createDiffuse(Color.WHITE),TextureAttribute.createDiffuse(maps.diffuse),
+            TextureAttribute.createSpecular(maps.specular),ColorAttribute.createSpecular(.88f,.88f,.88f,1f),FloatAttribute.createShininess(if(mineral==4||depleted)9f else 23f))
         val usage=VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal or VertexAttributes.Usage.TextureCoordinates
         val part=builder.part("asteroid",GL20.GL_TRIANGLES,usage.toLong(),material)
         fun point(d:Vector3)=d.cpy().scl(radial(d,id))
         fun direction(theta:Float,phi:Float)=Vector3(sin(theta)*cos(phi),cos(theta),sin(theta)*sin(phi))
         val vertices=Array(rings+1){i->Array(sides+1){j->
-            val theta=PI.toFloat()*i/rings;val phi=2f*PI.toFloat()*j/sides
-            val d=direction(theta,phi);val pos=point(d)
+            val d=direction(PI.toFloat()*i/rings,2f*PI.toFloat()*j/sides)
+            val pos=point(d)
             val tangent=if(abs(d.y)>.99f)Vector3(1f,0f,0f) else Vector3.Y.cpy().crs(d).nor()
             val bitangent=d.cpy().crs(tangent).nor()
-            val e=.008f
+            val e=if(near).012f else .035f
             val a=point(d.cpy().mulAdd(tangent,e).nor()).sub(point(d.cpy().mulAdd(tangent,-e).nor()))
             val b=point(d.cpy().mulAdd(bitangent,e).nor()).sub(point(d.cpy().mulAdd(bitangent,-e).nor()))
             val normal=a.crs(b).nor()
             if(normal.dot(d)<0f)normal.scl(-1f)
-            normal.lerp(d,.22f).nor()
+            if(normal.len2()<.001f)normal.set(d)
+            normal.lerp(d,.06f).nor()
             MeshPartBuilder.VertexInfo().setPos(pos).setNor(normal).setUV(j.toFloat()/sides,i.toFloat()/rings)
         }}
-        // With theta increasing toward south, phi increasing around +Y,
-        // this winding faces outward. Degenerate pole triangles omitted.
         for(i in 0 until rings)for(j in 0 until sides){
             val a=vertices[i][j];val b=vertices[i+1][j];val c=vertices[i][j+1];val d=vertices[i+1][j+1]
             if(i>0)part.triangle(a,c,b)
             if(i<rings-1)part.triangle(c,d,b)
         }
-        return builder.end().also{it.manageDisposable(tex)}
+        // Scene owns and releases the shared textures, not each mesh.
+        return builder.end()
     }
 }

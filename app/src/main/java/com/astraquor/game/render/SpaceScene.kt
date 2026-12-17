@@ -38,6 +38,8 @@ class SpaceScene:ApplicationAdapter(){
     private val miningDroneInstances=mutableMapOf<Int,ModelInstance>()
     @Volatile var asteroids:List<com.astraquor.game.model.AsteroidSnapshot> = emptyList()
     private val asteroidModels=mutableMapOf<Int,Model>()
+    private val asteroidMaterials=mutableMapOf<Int,AsteroidModel.Maps>()
+    private val asteroidNear=mutableMapOf<Int,Boolean>()
     private val asteroidInstances=mutableMapOf<Int,ModelInstance>()
     @Volatile var combatTargets:List<com.astraquor.game.model.CombatTarget> = emptyList()
     @Volatile var combatPulses:List<com.astraquor.game.model.BattleDirector.Pulse> = emptyList()
@@ -474,8 +476,13 @@ class SpaceScene:ApplicationAdapter(){
             val scale=rock.radiusMetres/unit
             // Model radii are unit sized; never exaggerate the actual collision size.
             if(!cam.frustum.sphereInFrustum(position,scale*1.05f))continue
-            val key=rock.id*2+if(rock.depleted)1 else 0
-            val model=asteroidModels.getOrPut(key){AsteroidModel.create(rock.id,rock.mineralType,rock.depleted)}
+            val metres=position.dst(cam.position)*unit
+            val near=metres<if(asteroidNear[rock.id]==true)4500f else 3500f
+            asteroidNear[rock.id]=near
+            val key=rock.id*4+(if(rock.depleted)2 else 0)+(if(near)1 else 0)
+            val mineralKey=if(rock.depleted)6 else rock.mineralType
+            val maps=asteroidMaterials.getOrPut(mineralKey){AsteroidModel.createMaps(rock.mineralType,rock.depleted)}
+            val model=asteroidModels.getOrPut(key){AsteroidModel.create(rock.id,rock.mineralType,rock.depleted,maps,near)}
             val instance=asteroidInstances.getOrPut(key){ModelInstance(model)}
             instance.transform.idt().translate(position)
             if(inverse!=null)instance.transform.rotate(inverse)
@@ -624,7 +631,8 @@ class SpaceScene:ApplicationAdapter(){
     }
     override fun dispose(){
         models.values.forEach{it.dispose()};models.clear()
-        asteroidModels.values.forEach{it.dispose()};asteroidModels.clear();asteroidInstances.clear()
+        asteroidModels.values.forEach{it.dispose()};asteroidModels.clear();asteroidInstances.clear();asteroidNear.clear()
+        asteroidMaterials.values.forEach{it.dispose()};asteroidMaterials.clear()
         miningDroneModel?.dispose();miningDroneModel=null;miningDroneInstances.clear()
         metalTexture?.dispose();metalTexture=null
         civilianVektarTexture?.dispose();civilianVektarTexture=null
