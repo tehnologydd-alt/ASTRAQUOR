@@ -32,13 +32,13 @@ object AsteroidModel{
         repeat(5){value+=noise(x*frequency,y*frequency,z*frequency,seed+it*37)*amplitude;frequency*=2.13f;amplitude*=.48f}
         return value
     }
-    private fun radial(d:Vector3,id:Int):Float{
+    fun radial(d:Vector3,id:Int):Float{
         val large=fbm(d.x*2.4f,d.y*2.4f,d.z*2.4f,id+87)
         val cut=noise(d.x*6,d.y*6,d.z*6,id+19)
         return (.76f+.26f*large+.10f*cut).coerceIn(.72f,1f)
     }
     private fun texture(id:Int,mineral:Int,depleted:Boolean):Texture{
-        val width=512;val height=256
+        val width=256;val height=128
         val pix=Pixmap(width,height,Pixmap.Format.RGBA8888)
         val base=when(mineral){0->0x49403a;1->0x50565b;2->0x333d4d;3->0x4c3930;4->0x77736a;else->0x39314d}
         val ore=when(mineral){0->0xb86b39;1->0xc7d0d4;2->0x487bc6;3->0xd58b49;4->0xd5d2bc;else->0xa88bfa}

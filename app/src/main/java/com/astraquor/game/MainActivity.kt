@@ -125,6 +125,7 @@ class MainActivity:AndroidApplication(){
         scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects
         scene.pose=state.pose
         scene.miningDrones=state.mining.snapshots()
+        scene.miningTargetId=state.mining.targetId
         scene.cruiseIntensity=state.cruiseIntensity
         scene.resourceWaypoint=state.navigationContact?.let{ResourceWaypoint(state.sector,it.id,it.name,it.x,it.y,it.z)}
         scene.asteroids=state.survey.all(state.sector).map{it.snapshot()}

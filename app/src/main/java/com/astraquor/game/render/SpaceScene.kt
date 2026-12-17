@@ -32,6 +32,7 @@ class SpaceScene:ApplicationAdapter(){
     private var bridge:ArkonBridge?=null
     @Volatile var resourceWaypoint:com.astraquor.game.model.ResourceWaypoint?=null
     @Volatile var resourceMark:com.astraquor.game.model.WaypointProjection?=null
+    @Volatile var miningTargetId=-1
     @Volatile var miningDrones:List<com.astraquor.game.model.MiningDroneSnapshot> = emptyList()
     private var miningDroneModel:Model?=null
     private val miningDroneInstances=mutableMapOf<Int,ModelInstance>()
@@ -541,7 +542,7 @@ class SpaceScene:ApplicationAdapter(){
     private fun drawMiningEffects(cam:PerspectiveCamera,local:Boolean){
         if(!effects||miningDrones.isEmpty())return
         val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
-        fx.drawMining(cam,pose,local,miningDrones,miningClock)
+        fx.drawMining(cam,pose,local,miningDrones,asteroids.firstOrNull{it.id==miningTargetId},miningClock)
     }
     private fun drawCombatPulses(cam:PerspectiveCamera,local:Boolean){
         if(!effects||(combatPulses.isEmpty()&&combatImpacts.isEmpty()))return

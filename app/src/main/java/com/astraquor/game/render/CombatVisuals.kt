@@ -319,7 +319,7 @@ class CombatVisuals{
         }
     }
     /** Mining-only visual effects, in the same carrier-local coordinates as the drone path. */
-    fun drawMining(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,drones:List<com.astraquor.game.model.MiningDroneSnapshot>,clock:Float){
+    fun drawMining(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,drones:List<com.astraquor.game.model.MiningDroneSnapshot>,rock:com.astraquor.game.model.AsteroidSnapshot?,clock:Float){
         if(drones.isEmpty())return
         cam=camera;count=0
         right.set(cam.direction).crs(cam.up).nor();up.set(cam.up).nor()
@@ -337,7 +337,15 @@ class CombatVisuals{
                 val pixel=px(c)
                 if(d.drilling){
                     val tip=c.cpy().mulAdd(dir,7f/unit)
-                    val impact=c.cpy().mulAdd(dir,35f/unit)
+                    val impact=if(rock!=null){
+                        val center=Vector3((rock.x-pose.x).toFloat(),(rock.y-pose.y).toFloat(),(rock.z-pose.z).toFloat())
+                        val worldDrone=attitude.transform(Vector3(d.x,d.y,d.z))
+                        val normal=worldDrone.sub(center).nor()
+                        val rockLocal=normal.cpy().rotate(Vector3.Y,-rock.id*37f).rotate(Vector3.X,-rock.id*19f)
+                        val surface=center.mulAdd(normal,rock.radiusMetres*AsteroidModel.radial(rockLocal,rock.id)+2f)
+                        if(local)pose.rotation().conjugate().transform(surface)
+                        surface.scl(1f/unit)
+                    }else c.cpy().mulAdd(dir,35f/unit)
                     val glow=max(2f/unit,pixel*1.5f)
                     val flicker=.65f+.35f*sin(clock*31f+d.id)
                     streak(tip,impact,glow*.75f,0xff8a24,.55f*flicker)

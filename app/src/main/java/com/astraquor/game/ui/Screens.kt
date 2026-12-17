@@ -326,7 +326,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 CargoItem.values().take(6).filter{d.remaining[it.ordinal]>0}.forEach{item->
                     val row=t.row()
                     row.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(18),t.dp(18)))
-                    row.addView(t.text(item.label+" · "+s.survey.quantityText(s.sector,d.remaining[item.ordinal])+" т",10f,if((contact.need[item]?:0)>0)t.gold else t.white),LinearLayout.LayoutParams(0,-2,1f))
+                    row.addView(t.text(item.label+" · "+s.survey.quantityText(s.sector,d.remaining[item.ordinal])+" т",10f,if((contact?.need?.get(item)?:0)>0)t.gold else t.white),LinearLayout.LayoutParams(0,-2,1f))
                     ore.addView(row)
                 }
             }
