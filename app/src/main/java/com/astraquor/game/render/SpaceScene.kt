@@ -37,6 +37,10 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var miningTargetId=-1
     @Volatile var miningDrones:List<com.astraquor.game.model.MiningDroneSnapshot> = emptyList()
     @Volatile var scoutDrone:com.astraquor.game.model.MiningDroneSnapshot?=null
+    private var droneGrain:Texture?=null
+    private var dronePlume:Model?=null
+    private val dronePlumes=mutableListOf<ModelInstance>()
+    private lateinit var droneLight:Environment
     private var scoutModel:Model?=null
     private var scoutInstance:ModelInstance?=null
     private var miningDroneModel:Model?=null
@@ -201,6 +205,12 @@ class SpaceScene:ApplicationAdapter(){
             add(DirectionalLight().set(.43f,.22f,.26f,.8f,.1f,.65f))
             add(DirectionalLight().set(.45f,.52f,.64f,.2f,-.6f,.8f))
             add(engineGlow)
+        }
+        droneLight=Environment().apply{
+            set(ColorAttribute(ColorAttribute.AmbientLight,.39f,.39f,.40f,1f))
+            add(DirectionalLight().set(.87f,.84f,.80f,-.55f,-1f,-.45f))
+            add(DirectionalLight().set(.45f,.48f,.52f,.8f,-.35f,.7f))
+            add(DirectionalLight().set(.25f,.27f,.30f,.1f,.4f,-1f))
         }
         bridgeCamera=PerspectiveCamera(ArkonBridge.FOV,1f,1f)
         bridgeEnvironment=Environment().apply{
@@ -455,12 +465,11 @@ class SpaceScene:ApplicationAdapter(){
         val mark=com.astraquor.game.model.TargetMark(target.id,if(onScreen)screen.x/w else .5f,if(onScreen)1f-screen.y/h else .5f,.012f,.024f,delta.len2(),edge=!onScreen,dx=bearing.x,dy=bearing.y,rear=bearing.rear,name=target.name,metres=metres)
         resourceMark=com.astraquor.game.model.WaypointProjection(target,mark)
     }
-    private fun droneMetal()=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
-    private fun droneArmor()=arkonArtTexture?:VektarModel.createArkonTexture().also{arkonArtTexture=it}
+    private fun droneTexture()=droneGrain?:DroneMaterials.texture().also{droneGrain=it}
     private fun renderMiningDrones(cam:PerspectiveCamera,local:Boolean){
         val scout=scoutDrone
         if(scout!=null){
-            val model=scoutModel?:ScoutDroneModel.create(droneMetal(),droneArmor()).also{scoutModel=it}
+            val model=scoutModel?:ScoutDroneModel.create(droneTexture()).also{scoutModel=it}
             val instance=scoutInstance?:ModelInstance(model).also{scoutInstance=it}
             val unit=ShipScale.sceneMetresPerUnit
             val p=Vector3(scout.x,scout.y,scout.z).scl(1f/unit)
@@ -468,12 +477,12 @@ class SpaceScene:ApplicationAdapter(){
             if(!local){val q=pose.rotation();q.transform(p);q.transform(d)}
             if(cam.frustum.sphereInFrustum(p,7f/unit)){
                 instance.transform.idt().translate(p).rotate(com.badlogic.gdx.math.Quaternion().setFromCross(Vector3.Z,d.nor())).scale(1f/unit,1f/unit,1f/unit)
-                modelBatch.render(instance,environment)
+                modelBatch.render(instance,droneLight)
             }
         }
         val drones=miningDrones
         if(drones.isEmpty())return
-        val model=miningDroneModel?:MiningDroneModel.create(droneMetal(),droneArmor()).also{miningDroneModel=it}
+        val model=miningDroneModel?:MiningDroneModel.create(droneTexture()).also{miningDroneModel=it}
         val unit=ShipScale.sceneMetresPerUnit
         val attitude=pose.rotation()
         for(drone in drones){
@@ -483,7 +492,7 @@ class SpaceScene:ApplicationAdapter(){
             if(!local){attitude.transform(position);attitude.transform(direction)}
             val orientation=com.badlogic.gdx.math.Quaternion().setFromCross(Vector3.Z,direction.nor())
             instance.transform.idt().translate(position).rotate(orientation).scale(1f/unit,1f/unit,1f/unit)
-            modelBatch.render(instance,environment)
+            modelBatch.render(instance,droneLight)
         }
     }
     private fun renderAsteroids(cam:PerspectiveCamera,local:Boolean){
@@ -566,10 +575,44 @@ class SpaceScene:ApplicationAdapter(){
         }
         targetMarks=marks.toList()
     }
+    private fun droneJets(transform:Matrix4,ship:VektarFleet.Ship,power:Float,phase:Float,offset:Int):Int{
+        if(power<=0f)return offset
+        val model=dronePlume?:VektarExhaust.create(blue=true).also{dronePlume=it}
+        var index=offset
+        for((i,n) in ship.nozzles.withIndex()){
+            while(dronePlumes.size<=index)dronePlumes.add(ModelInstance(model))
+            val jet=dronePlumes[index++]
+            val pulse=1f+.075f*sin(phase*16f+i*1.7f)
+            val width=n.radius*(.86f+.20f*power)
+            val length=n.radius*(1.6f+7.0f*power)*pulse
+            jet.transform.set(transform).translate(n.x,n.y,n.z).scale(width,width,length)
+            modelBatch.render(jet)
+        }
+        return index
+    }
     private fun drawMiningEffects(cam:PerspectiveCamera,local:Boolean){
-        if(!effects||miningDrones.isEmpty())return
-        val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
-        fx.drawMining(cam,pose,local,miningDrones,asteroids.firstOrNull{it.id==miningTargetId},miningClock)
+        if(!effects)return
+        val drones=miningDrones
+        val scout=scoutDrone
+        if(drones.isEmpty()&&scout==null)return
+        val unit=ShipScale.sceneMetresPerUnit
+        val attitude=pose.rotation()
+        fun transform(d:com.astraquor.game.model.MiningDroneSnapshot):Matrix4{
+            val p=Vector3(d.x,d.y,d.z).scl(1f/unit)
+            val dir=Vector3(d.dx,d.dy,d.dz)
+            if(!local){attitude.transform(p);attitude.transform(dir)}
+            return Matrix4().translate(p).rotate(com.badlogic.gdx.math.Quaternion().setFromCross(Vector3.Z,dir.nor())).scale(1f/unit,1f/unit,1f/unit)
+        }
+        modelBatch.begin(cam)
+        var offset=0
+        for(d in drones)if(!d.drilling)offset=droneJets(transform(d),DroneGeometry.mining,if(d.launching)1f else .76f,miningClock+d.id,offset)
+        if(scout!=null)droneJets(transform(scout),DroneGeometry.scout,if(scout.launching)1f else .88f,miningClock,offset)
+        modelBatch.end()
+        val drilling=drones.filter{it.drilling}
+        if(drilling.isNotEmpty()){
+            val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
+            fx.drawMining(cam,pose,local,drilling,asteroids.firstOrNull{it.id==miningTargetId},miningClock)
+        }
     }
     private fun drawCombatPulses(cam:PerspectiveCamera,local:Boolean){
         if(!effects||(combatPulses.isEmpty()&&combatImpacts.isEmpty()))return
@@ -639,8 +682,8 @@ class SpaceScene:ApplicationAdapter(){
         drawTrialSpace(w,h,r)
         if(!f.craft.ready)return
         val model=when(f.craft){
-            DeckGallery.Craft.MINER->miningDroneModel?:MiningDroneModel.create(droneMetal(),droneArmor()).also{miningDroneModel=it}
-            DeckGallery.Craft.SCOUT->scoutModel?:ScoutDroneModel.create(droneMetal(),droneArmor()).also{scoutModel=it}
+            DeckGallery.Craft.MINER->miningDroneModel?:MiningDroneModel.create(droneTexture()).also{miningDroneModel=it}
+            DeckGallery.Craft.SCOUT->scoutModel?:ScoutDroneModel.create(droneTexture()).also{scoutModel=it}
             else->return
         }
         val instance=galleryInstances.getOrPut(f.craft){ModelInstance(model)}
@@ -651,8 +694,15 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
         modelBatch.begin(camera)
-        modelBatch.render(instance,environment)
+        modelBatch.render(instance,droneLight)
         modelBatch.end()
+        if(effects){
+            val ship=if(f.craft==DeckGallery.Craft.MINER)DroneGeometry.mining else DroneGeometry.scout
+            val power=if(sample==null).18f else sample.speed.coerceIn(0,900)/900f
+            modelBatch.begin(camera)
+            droneJets(instance.transform,ship,power,if(f.testing)f.seconds else 0f,0)
+            modelBatch.end()
+        }
     }
     override fun render(){
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
@@ -686,6 +736,8 @@ class SpaceScene:ApplicationAdapter(){
         asteroidModels.values.forEach{it.dispose()};asteroidModels.clear();asteroidInstances.clear();asteroidNear.clear()
         asteroidMaterials.values.forEach{it.dispose()};asteroidMaterials.clear()
         galleryInstances.clear()
+        dronePlumes.clear();dronePlume?.dispose();dronePlume=null
+        droneGrain?.dispose();droneGrain=null
         scoutModel?.dispose();scoutModel=null;scoutInstance=null
         miningDroneModel?.dispose();miningDroneModel=null;miningDroneInstances.clear()
         metalTexture?.dispose();metalTexture=null

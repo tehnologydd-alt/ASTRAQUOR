@@ -37,7 +37,7 @@ object DroneGeometry {
                     v(x-w*.72f,q.y-h,q.z),v(x-w,q.y-h*.48f,q.z),v(x-w,q.y+h*.48f,q.z))
             }
             val rings=sections.map(::ring)
-            cap(rings.first().reversed(),side);cap(rings.last(),side)
+            cap(rings.first(),side);cap(rings.last().reversed(),side)
             for(i in 0 until rings.lastIndex)for(j in 0..7){
                 val k=(j+1)%8
                 val mat=when(j){0->top;1,7->side;4->bottom;else->side}
@@ -47,10 +47,11 @@ object DroneGeometry {
         /** Raised polygonal armour plates with real sloped bevels, not coplanar decals. */
         fun panel(points:List<Vector3>,thick:Float,s:Surface,bevel:Float=.10f){
             val center=Vector3();points.forEach{center.add(it)};center.scl(1f/points.size)
-            val outer=points.map{it.cpy()}
-            val upper=points.map{it.cpy().lerp(center,bevel).add(0f,thick,0f)}
+            val signed=points.indices.sumOf{i->val a=points[i];val b=points[(i+1)%points.size];(a.z*b.x-a.x*b.z).toDouble()}
+            val outer=(if(signed>=0.0)points else points.reversed()).map{it.cpy()}
+            val upper=outer.map{it.cpy().lerp(center,bevel).add(0f,thick,0f)}
             cap(outer.reversed(),dark);cap(upper,s)
-            for(i in outer.indices){val j=(i+1)%outer.size;quad(outer[i],outer[j],upper[j],upper[i],if(s==orange)orange else gray)}
+            for(i in outer.indices){val j=(i+1)%outer.size;quad(outer[i],upper[i],upper[j],outer[j],if(s==orange)orange else gray)}
         }
         fun plate(x:Float,y:Float,z:Float,w:Float,l:Float,s:Surface,t:Float=.09f){
             val a=w*.5f;val b=l*.5f;val c=min(a,b)*.23f
@@ -79,14 +80,15 @@ object DroneGeometry {
         }
         fun nozzle(x:Float,y:Float,z:Float,r:Float,round:Boolean){
             val n=if(round)28 else 8
-            val a=v(x,y,z+.30f);val b=v(x,y,z);val c=v(x,y,z-.13f)
+            // The throat must be aft of the closed nacelle cap, otherwise its core is occluded.
+            val exit=z-.38f
+            val a=v(x,y,z+.025f);val b=v(x,y,exit+.10f);val c=v(x,y,exit)
             radial(a,b,r*.98f,r,rim,n,false)
             radial(b,c,r,r*.86f,edge,n,false)
-            // Recessed inner wall, rear-facing luminous core. Housing stays opaque.
-            radial(c,v(x,y,z+.20f),r*.70f,r*.55f,liner,n,false)
-            radial(v(x,y,z+.23f),v(x,y,z+.19f),r*.53f,r*.53f,engine,n)
-            nozzles.add(VektarFleet.Nozzle(x,y,z-.14f,r*.68f))
-            if(!round)for(k in -1..1)block(x,y+k*r*.31f,z+.11f,r*.85f,.07f,.07f,blue)
+            radial(c,v(x,y,exit+.19f),r*.70f,r*.55f,liner,n,false)
+            radial(v(x,y,exit+.19f),v(x,y,exit+.16f),r*.53f,r*.53f,engine,n)
+            nozzles.add(VektarFleet.Nozzle(x,y,exit-.015f,r*.68f))
+            if(!round)for(k in -1..1)block(x,y+k*r*.25f,exit+.10f,r*.78f,.06f,.035f,blue)
         }
         fun lens(x:Float,y:Float,z:Float,r:Float){
             radial(v(x,y,z-.22f),v(x,y,z),r*1.20f,r*1.12f,rim,24,false)
@@ -119,9 +121,10 @@ object DroneGeometry {
         // Broad industrial chassis, sloping front, two separate cargo side pods.
         m.loft(0f,listOf(Section(-4.6f,2.15f,1.23f),Section(-3.9f,2.85f,1.65f),Section(-1.9f,2.95f,1.83f),
             Section(1.05f,2.85f,1.72f),Section(2.55f,2.35f,1.25f),Section(3.15f,1.82f,.93f)),steel,gray,dark)
-        m.panel(listOf(v(-1.6f,1.78f,-1.85f),v(1.6f,1.78f,-1.85f),v(1.55f,1.68f,.85f),
-            v(1.25f,1.12f,2.55f),v(-1.25f,1.12f,2.55f),v(-1.55f,1.68f,.85f)),.14f,gray,.035f)
-        m.badge(0f,1.895f,-.32f,.98f)
+        // Separate plates follow the actual roof sections instead of crossing the hull.
+        m.panel(listOf(v(-1.6f,1.88f,-1.85f),v(1.6f,1.88f,-1.85f),v(1.55f,1.77f,1.01f),v(-1.55f,1.77f,1.01f)),.10f,gray,.025f)
+        m.panel(listOf(v(-1.55f,1.77f,1.09f),v(1.55f,1.77f,1.09f),v(1.25f,1.31f,2.52f),v(-1.25f,1.31f,2.52f)),.10f,gray,.025f)
+        m.badge(0f,1.985f,-.32f,.98f)
         m.vent(0f,1.83f,-2.8f,1.35f,.95f)
         m.block(0f,.02f,3.13f,1.6f,.90f,.35f,recess)
         m.block(0f,.02f,3.34f,1.13f,.46f,.09f,blue)
@@ -179,9 +182,11 @@ object DroneGeometry {
         m.loft(0f,listOf(Section(-4.9f,.52f,.48f),Section(-4.0f,.86f,.65f),Section(-2.6f,1.24f,.75f),
             Section(-.9f,1.48f,.78f),Section(.95f,1.29f,.64f),Section(2.5f,.94f,.52f),
             Section(4.0f,.61f,.40f),Section(5.25f,.63f,.40f)),gray,gray,dark)
-        m.panel(listOf(v(-.89f,.77f,-1.85f),v(.89f,.77f,-1.85f),v(1.02f,.77f,-.42f),
-            v(.79f,.62f,1.25f),v(.44f,.47f,3.15f),v(-.44f,.47f,3.15f),v(-.79f,.62f,1.25f),v(-1.02f,.77f,-.42f)),.09f,steel,.035f)
-        m.badge(0f,.876f,-.55f,.70f)
+        m.panel(listOf(v(-.89f,.83f,-1.85f),v(.89f,.83f,-1.85f),v(1.02f,.83f,-.90f),v(-1.02f,.83f,-.90f)),.08f,steel,.025f)
+        m.panel(listOf(v(-1.02f,.83f,-.86f),v(1.02f,.83f,-.86f),v(.79f,.69f,.91f),v(-.79f,.69f,.91f)),.08f,steel,.025f)
+        m.panel(listOf(v(-.79f,.69f,.97f),v(.79f,.69f,.97f),v(.61f,.57f,2.46f),v(-.61f,.57f,2.46f)),.08f,steel,.025f)
+        m.panel(listOf(v(-.61f,.57f,2.53f),v(.61f,.57f,2.53f),v(.44f,.51f,3.15f),v(-.44f,.51f,3.15f)),.08f,steel,.025f)
+        m.badge(0f,.926f,-.55f,.70f)
         m.plate(0f,.46f,3.83f,.48f,1.35f,recess,.05f)
         m.plate(0f,.49f,3.55f,.35f,.35f,gray,.08f)
         m.lens(0f,-.01f,5.30f,.33f)
