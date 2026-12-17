@@ -117,12 +117,12 @@ class TacticalGlass(private val t:Theme):View(t.c){
     }
     /** One small, live card; no permanent labels or touch interception. */
     private fun drawContactCard(c:Canvas,m:com.astraquor.game.model.TargetMark){
-        val margin=t.dp(6).toFloat()
-        val cw=t.dp(174).toFloat().coerceAtMost(width-2*margin)
-        val ch=t.dp(66).toFloat()
-        if(cw<t.dp(110)||height<ch+2*margin)return
+        val margin=t.dp(4).toFloat()
+        val cw=t.dp(124).toFloat().coerceAtMost(width-2*margin)
+        val ch=t.dp(34).toFloat()
+        if(cw<t.dp(100)||height<ch+2*margin)return
         val r=min(m.radiusX,m.radiusY).coerceIn(t.dp(7).toFloat(),t.dp(16).toFloat())
-        val gap=t.dp(8).toFloat()
+        val gap=t.dp(5).toFloat()
         val right=m.x+r+gap
         val left=if(right+cw<=width-margin)right else m.x-r-gap-cw
         val x=left.coerceIn(margin,width-margin-cw)
@@ -131,31 +131,28 @@ class TacticalGlass(private val t:Theme):View(t.c){
         val y=(m.y-ch*.5f).coerceIn(safeTop,safeBottom)
         val rect=RectF(x,y,x+cw,y+ch)
         val color=if(m.allied)0xff45ed82.toInt() else 0xfff97b85.toInt()
-        p.style=Paint.Style.FILL;p.color=0xf20a1420.toInt()
-        c.drawRoundRect(rect,t.dp(4).toFloat(),t.dp(4).toFloat(),p)
+        p.style=Paint.Style.FILL;p.color=0xe50a1420.toInt()
+        c.drawRoundRect(rect,t.dp(3).toFloat(),t.dp(3).toFloat(),p)
         p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(1).toFloat();p.color=color
-        c.drawRoundRect(rect,t.dp(4).toFloat(),t.dp(4).toFloat(),p)
-        val faction=m.faction.coerceIn(0,4)
-        val badge=contactBadges[faction]
-        badge.setBounds((x+t.dp(5)).toInt(),(y+t.dp(7)).toInt(),(x+t.dp(34)).toInt(),(y+t.dp(36)).toInt())
+        c.drawRoundRect(rect,t.dp(3).toFloat(),t.dp(3).toFloat(),p)
+        val badge=contactBadges[m.faction.coerceIn(0,4)]
+        badge.setBounds((x+t.dp(4)).toInt(),(y+t.dp(4)).toInt(),(x+t.dp(23)).toInt(),(y+t.dp(23)).toInt())
         badge.draw(c)
-        val tx=x+t.dp(39);val maxWidth=cw-t.dp(45)
-        fun line(value:String,baseline:Float,size:Int,col:Int,bold:Boolean=false){
-            p.style=Paint.Style.FILL;p.textAlign=Paint.Align.LEFT;p.textSize=t.dp(size).toFloat()
+        val tx=x+t.dp(27);val maxWidth=cw-t.dp(32)
+        fun line(value:String,baseline:Float,col:Int,bold:Boolean=false){
+            p.style=Paint.Style.FILL;p.textAlign=Paint.Align.LEFT;p.textSize=t.dp(9).toFloat()
             p.typeface=if(bold)Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             p.color=col
             val safe=if(p.measureText(value)<=maxWidth)value else value.take(p.breakText(value,true,(maxWidth-p.measureText("…")).coerceAtLeast(0f),null))+"…"
             c.drawText(safe,tx,baseline,p)
         }
-        line(m.name,y+t.dp(13),10,color,true)
-        line(m.unitName.ifBlank{m.name},y+t.dp(25),9,0xffe0e9ef.toInt())
-        line(if(faction==4)"АРКОН-М7 · союзник" else com.astraquor.game.model.Catalog.factions[faction].name,y+t.dp(36),9,0xffadbfcc.toInt())
         val hp=m.hullFraction.coerceIn(0f,1f)
-        line(distanceLabel(m)+"  ·  корпус "+(hp*100f).toInt()+"%",y+t.dp(48),10,0xffe9f2f7.toInt())
-        val bx=x+t.dp(7);val by=y+t.dp(56);val bw=cw-t.dp(14)
-        p.style=Paint.Style.FILL;p.color=0xff263742.toInt();c.drawRect(bx,by,bx+bw,by+t.dp(4),p)
+        line(m.name,y+t.dp(11),color,true)
+        line(distanceLabel(m)+" · "+(hp*100f).toInt()+"%",y+t.dp(22),0xffe9f2f7.toInt())
+        val bx=x+t.dp(4);val by=y+t.dp(28);val bw=cw-t.dp(8)
+        p.style=Paint.Style.FILL;p.color=0xff263742.toInt();c.drawRect(bx,by,bx+bw,by+t.dp(3),p)
         p.color=if(hp>.55f)0xff45ed82.toInt() else if(hp>.25f)0xffffbe4e.toInt() else 0xffff5968.toInt()
-        c.drawRect(bx,by,bx+bw*hp,by+t.dp(4),p)
+        c.drawRect(bx,by,bx+bw*hp,by+t.dp(3),p)
         p.typeface=Typeface.DEFAULT;p.textAlign=Paint.Align.CENTER
     }
     override fun onDraw(c:Canvas){
