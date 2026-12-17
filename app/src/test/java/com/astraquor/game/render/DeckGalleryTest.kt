@@ -2,9 +2,9 @@ package com.astraquor.game.render
 import org.junit.Assert.*
 import org.junit.Test
 class DeckGalleryTest {
-    @Test fun unavailableCraftCannotStartTrial(){
+    @Test fun heavyCraftCanStartTrial(){
         val g=DeckGallery();g.start();g.select(DeckGallery.Craft.HEAVY);g.toggleTest()
-        assertFalse(g.snapshot()!!.testing)
+        assertTrue(g.snapshot()!!.testing)
     }
     @Test fun inspectionAndTrialAreIndependent(){
         val g=DeckGallery();g.start();g.select(DeckGallery.Craft.MINER);g.zoomBy(10f)

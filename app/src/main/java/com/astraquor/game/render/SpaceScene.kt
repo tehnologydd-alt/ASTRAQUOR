@@ -37,6 +37,8 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var miningTargetId=-1
     @Volatile var miningDrones:List<com.astraquor.game.model.MiningDroneSnapshot> = emptyList()
     @Volatile var scoutDrone:com.astraquor.game.model.MiningDroneSnapshot?=null
+    private var fighterGrain:Texture?=null
+    private val fighterModels=mutableMapOf<DeckGallery.Craft,Model>()
     private var droneGrain:Texture?=null
     private var dronePlume:Model?=null
     private val dronePlumes=mutableListOf<ModelInstance>()
@@ -684,7 +686,10 @@ class SpaceScene:ApplicationAdapter(){
         val model=when(f.craft){
             DeckGallery.Craft.MINER->miningDroneModel?:MiningDroneModel.create(droneTexture()).also{miningDroneModel=it}
             DeckGallery.Craft.SCOUT->scoutModel?:ScoutDroneModel.create(droneTexture()).also{scoutModel=it}
-            else->return
+            DeckGallery.Craft.LIGHT,DeckGallery.Craft.HEAVY->fighterModels.getOrPut(f.craft){
+                val grain=fighterGrain?:FighterMaterials.texture().also{fighterGrain=it}
+                FighterMaterials.create(if(f.craft==DeckGallery.Craft.LIGHT)FighterGeometry.light else FighterGeometry.heavy,grain)
+            }
         }
         val instance=galleryInstances.getOrPut(f.craft){ModelInstance(model)}
         instance.transform.idt().translate(position)
@@ -697,7 +702,12 @@ class SpaceScene:ApplicationAdapter(){
         modelBatch.render(instance,droneLight)
         modelBatch.end()
         if(effects){
-            val ship=if(f.craft==DeckGallery.Craft.MINER)DroneGeometry.mining else DroneGeometry.scout
+            val ship=when(f.craft){
+                DeckGallery.Craft.MINER->DroneGeometry.mining
+                DeckGallery.Craft.SCOUT->DroneGeometry.scout
+                DeckGallery.Craft.LIGHT->FighterGeometry.light
+                DeckGallery.Craft.HEAVY->FighterGeometry.heavy
+            }
             val power=if(sample==null).18f else sample.speed.coerceIn(0,900)/900f
             modelBatch.begin(camera)
             droneJets(instance.transform,ship,power,if(f.testing)f.seconds else 0f,0)
@@ -736,6 +746,8 @@ class SpaceScene:ApplicationAdapter(){
         asteroidModels.values.forEach{it.dispose()};asteroidModels.clear();asteroidInstances.clear();asteroidNear.clear()
         asteroidMaterials.values.forEach{it.dispose()};asteroidMaterials.clear()
         galleryInstances.clear()
+        fighterModels.values.forEach{it.dispose()};fighterModels.clear()
+        fighterGrain?.dispose();fighterGrain=null
         dronePlumes.clear();dronePlume?.dispose();dronePlume=null
         droneGrain?.dispose();droneGrain=null
         scoutModel?.dispose();scoutModel=null;scoutInstance=null

@@ -77,7 +77,8 @@ class DeckGalleryView(private val t:Theme,private val gallery:DeckGallery,exit:(
         details.text=when(c){
             DeckGallery.Craft.MINER->"На борту: "+MiningFleet.COUNT+" · Груз: "+MiningFleet.CAPACITY+" т/дрон · Скорость: "+MiningFleet.SPEED.toInt()+" м/с"
             DeckGallery.Craft.SCOUT->"На борту: 1 · Скорость: "+ScoutDrone.SPEED.toInt()+" м/с · Скан: "+ScoutDrone.SCAN_SECONDS.toInt()+" с · Запуск: "+ScoutDrone.COST+" Э"
-            else->"Модель ещё не создана. Характеристики будут добавлены после реализации."
+            DeckGallery.Craft.LIGHT->"L-F7 · 13 м · 2 двигателя · лёгкое вооружение · 3D-полигон"
+            DeckGallery.Craft.HEAVY->"HF-7 Гарун · 25 м · 4 двигателя · усиленная броня · 3D-полигон"
         }
         note.text=if(!c.ready)"Ожидает разработки" else if(f.testing){
             if(f.seconds>=FleetTrialPath.DURATION)"Демонстрация завершена" else FleetTrialPath.sample(f.seconds).phase+" · "+f.seconds.toInt()+"/25 с"

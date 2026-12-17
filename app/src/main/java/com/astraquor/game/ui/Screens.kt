@@ -437,12 +437,12 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             "Ангарные отсеки"->{
                 val bay=com.astraquor.game.render.CarrierHangar
                 val scale=com.astraquor.game.render.ShipScale
-                val craft=com.astraquor.game.render.VektarFleet.ships[hangarCraft]
+                val craft=if(hangarCraft==0)com.astraquor.game.render.FighterGeometry.light else com.astraquor.game.render.FighterGeometry.heavy
                 val dimensions=bay.physicalSize(craft)
                 val metres=scale.sceneMetresPerUnit
                 val capacity=bay.capacity(craft)
                 section(body,"АВИАЦИОННЫЕ ОТСЕКИ М7","Два борта • две палубы на борт • 24 проектных места")
-                tabs(body,listOf("Разведчик 18 м","Истребитель 28 м"),hangarCraft){hangarCraft=it;open(page)}
+                tabs(body,listOf("L-F7 · 13 м","HF-7 · 25 м"),hangarCraft){hangarCraft=it;open(page)}
                 tabs(body,listOf("Нижняя палуба","Верхняя палуба"),hangarDeck){hangarDeck=it;open(page)}
                 val split=t.row()
                 val preview=detailPanel()
