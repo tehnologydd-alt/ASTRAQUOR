@@ -7,8 +7,11 @@ import com.astraquor.game.model.*
 import kotlin.math.*
 
 /** Top-down local sector survey, using the same coordinates as the flight model. */
-class ResourceSurveyMap(t:Theme,private val pose:FlightMotion.Pose,private val contacts:List<ResourceContact>,
-    private val selected:Int?,private val choose:(Int)->Unit):View(t.c){
+class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var contacts:List<ResourceContact>,
+    private var selected:Int?,private val choose:(Int)->Unit):View(t.c){
+    fun update(pose:FlightMotion.Pose,contacts:List<ResourceContact>,selected:Int?){
+        this.pose=pose;this.contacts=contacts;this.selected=selected;invalidate()
+    }
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private val points=mutableListOf<Triple<Int,Float,Float>>()
     private val density=resources.displayMetrics.density

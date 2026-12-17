@@ -217,3 +217,5 @@
 - 0.1.96: HUD reference correction, native glow and header, centered compass and flight status, proportional rounded sticks with inset side controls, common combat baseline and centered silo indicators, dark/green active controls, camera framing adjusted to lift hull clear of lower controls. Orbital limits and combat mechanics unchanged. CI and handset screenshot verification pending.
 
 - 0.1.97: один левый стик курса/тангажа, справа вертикальная тяга (с реверсом) и пружинный крен (шкала в фактических градусах/с). Камера только в верхнем меню, сброс и свайп 360°/15–55°. Навигационные вкладки слева с реальными данными. Автопилот и межзвёздный перелёт пока не реализованы. Боевые системы и сохранения без изменений. CI и телефон требуют проверки.
+
+- 0.1.98: боковые вертикальные закладки вместо горизонтальных вкладок, выдвижная навигация и сканер справа, повторный тап/свободный экран закрывает панели. Реальный сканер ресурсов и выбор обнаруженного месторождения. Числовая телеметрия у прицела, без повторов в навигации. Тестирование CI и устройства требуется.

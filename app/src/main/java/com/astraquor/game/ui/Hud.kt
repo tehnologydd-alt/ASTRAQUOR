@@ -62,8 +62,16 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var targetContent:LinearLayout
     private lateinit var tabText:TextView
     private lateinit var tabAction:Button
-    private val navigationTabs=mutableListOf<Button>()
-    private var navigationTab=0
+    private val navigationTabs=mutableListOf<FlightEdgeTab>()
+    private var navigationTab=-1
+    private lateinit var navHeading:TextView
+    private lateinit var scannerPanel:LinearLayout
+    private lateinit var scannerTab:FlightEdgeTab
+    private lateinit var scannerMap:ResourceSurveyMap
+    private lateinit var scannerStatus:TextView
+    private lateinit var scannerAction:Button
+    private lateinit var readout:FlightReadout
+    private var scannerOpen=false
     private var previousAutoState:Boolean?=null
     private fun publishLook(){
         lookChanged(lookYaw,lookElevation,cameraPreset==2&&s.external)
@@ -81,16 +89,58 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(::rollSlider.isInitialized)rollSlider.cancelInput()
         if(::thrustSlider.isInitialized)thrustSlider.cancelInput()
     }
+    private fun reveal(panel:View,show:Boolean,left:Boolean,wasOpen:Boolean){
+        panel.animate().cancel()
+        if(show){
+            panel.visibility=View.VISIBLE
+            if(!wasOpen){
+                panel.translationX=t.dp(28).toFloat()*(if(left)-1 else 1)
+                panel.alpha=0f
+            }
+            panel.animate().translationX(0f).alpha(1f).setDuration(160).start()
+        }else{
+            // Hide immediately so the invisible panel cannot intercept flight gestures.
+            panel.visibility=View.GONE;panel.translationX=0f;panel.alpha=1f
+        }
+    }
     private fun selectNavigationTab(index:Int){
-        navigationTab=index
-        navigationTabs.forEachIndexed{i,b->b.background=if(i==index)glassPanel() else controlPanel(0xff405563.toInt());b.setTextColor(if(i==index)t.orange else t.white)}
-        targetContent.visibility=if(index==0)View.VISIBLE else View.GONE
-        navigationBody.visibility=if(index==0)View.GONE else View.VISIBLE
-        tabAction.text=when(index){1->"План производства";2->"Карта месторождений";3->"Карта секторов";else->""}
-        refreshNavigationTab()
+        val wasOpen=navigationTab>=0
+        navigationTab=if(index==navigationTab)-1 else index
+        val selected=navigationTab
+        navigationTabs.forEachIndexed{i,b->b.active=i==selected}
+        if(selected>=0){
+            navHeading.text=listOf("ЦЕЛЬ","ЗАДАНИЯ","МАРШРУТ","ПЕРЕХОД")[selected]
+            targetContent.visibility=if(selected==0)View.VISIBLE else View.GONE
+            navigationBody.visibility=if(selected==0)View.GONE else View.VISIBLE
+            tabAction.text=when(selected){1->"План производства";2->"Карта месторождений";3->"Карта секторов";else->""}
+            refreshNavigationTab()
+        }
+        reveal(navigationPanel,selected>=0,true,wasOpen)
+    }
+    private fun toggleScanner(){
+        val wasOpen=scannerOpen
+        scannerOpen=!scannerOpen
+        scannerTab.active=scannerOpen
+        if(scannerOpen)refreshScanner()
+        reveal(scannerPanel,scannerOpen,false,wasOpen)
+    }
+    private fun closeEdgePanels():Boolean{
+        val hadOpen=navigationTab>=0||scannerOpen
+        if(navigationTab>=0)selectNavigationTab(navigationTab)
+        if(scannerOpen)toggleScanner()
+        return hadOpen
+    }
+    private fun refreshScanner(){
+        if(!scannerOpen||!::scannerMap.isInitialized)return
+        val contacts=s.resourceContacts()
+        scannerMap.update(s.pose,contacts,s.navigationContact?.id)
+        val text=s.scanner.label+" · "+contacts.size+" контактов"
+        if(scannerStatus.text.toString()!=text)scannerStatus.text=text
+        scannerAction.text="Сканировать · "+s.scanCost+" Э"
+        scannerAction.isEnabled=!s.battle&&s.hp>0&&s.energy>=s.scanCost
     }
     private fun refreshNavigationTab(){
-        if(navigationTab==0||!::tabText.isInitialized)return
+        if(navigationTab<=0||!::tabText.isInitialized)return
         val value=when(navigationTab){
             1->{
                 val plan=s.productionPlan()
@@ -113,7 +163,6 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         }
         if(tabText.text.toString()!=value)tabText.text=value
     }
-    private lateinit var speedBar:ProgressBar
     private lateinit var targetBar:ProgressBar
     private lateinit var targetLabel:TextView
     private val shortScreen get()=t.c.resources.configuration.screenHeightDp<420
@@ -258,7 +307,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                     if(!moved){
                         val hit=if(s.battle)Targeting.hit(glass.targetMarks,event.x,event.y) else null
                         if(hit!=null&&s.targeting.select(hit)){changed()}
-                        else if(!s.external)resetLook() // Preserve the bridge's tap-to-center behavior.
+                        else if(!closeEdgePanels()&&!s.external)resetLook() // Free-space taps close drawers first.
                         v.performClick()
                     }
                     v.parent.requestDisallowInterceptTouchEvent(false);true
@@ -271,20 +320,21 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         }
         glass.contentDescription="Обзор: проведите пальцем; в бою коснитесь цели для захвата"
         mid.addView(center,LinearLayout.LayoutParams(0,-1,1f))
-        navigationPanel=t.column().apply{background=glassPanel();setPadding(t.dp(4),t.dp(3),t.dp(4),t.dp(4))}
-        val tabs=t.row()
-        listOf("Цель","Задания","Маршрут","Переход").forEachIndexed{i,label->
-            val b=hudButton(label,""){selectNavigationTab(i)}.apply{textSize=if(shortScreen)8f else 9f;maxLines=1;setPadding(0,0,0,0);includeFontPadding=false;minimumWidth=0;minWidth=0}
-            navigationTabs.add(b);tabs.addView(b,LinearLayout.LayoutParams(0,t.dp(24),1f))
+        navigationPanel=t.column().apply{background=glassPanel();setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4));isClickable=true}
+        navHeading=t.text("ЦЕЛЬ",11f,t.orange,true)
+        navigationPanel.addView(navHeading)
+        navigationPanel.addView(View(t.c).apply{setBackgroundColor(0xff35414a.toInt())},LinearLayout.LayoutParams(-1,t.dp(1)).apply{topMargin=t.dp(2);bottomMargin=t.dp(3)})
+        val tabs=t.column()
+        val tabHeight=((t.c.resources.configuration.screenHeightDp-130)/4).coerceIn(36,62)
+        listOf("ЦЕЛЬ","ЗАДАНИЯ","МАРШРУТ","ПЕРЕХОД").forEachIndexed{i,label->
+            val b=FlightEdgeTab(t,label,true){selectNavigationTab(i)}
+            navigationTabs.add(b);tabs.addView(b,LinearLayout.LayoutParams(-1,t.dp(tabHeight)).apply{bottomMargin=t.dp(1)})
         }
-        navigationPanel.addView(tabs)
-        navigationPanel.addView(View(t.c).apply{setBackgroundColor(0xff35414a.toInt())},LinearLayout.LayoutParams(-1,t.dp(1)).apply{topMargin=t.dp(2);bottomMargin=t.dp(2)})
         targetContent=t.row().apply{gravity=Gravity.TOP}
         val telemetry=t.column().apply{setPadding(t.dp(2),0,t.dp(3),0)}
         flight=t.text("",9f,t.white,false).apply{includeFontPadding=false}
         telemetry.addView(flight)
-        speedBar=ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{max=s.flightProfile.forward.toInt();progressTintList=android.content.res.ColorStateList.valueOf(green)}
-        telemetry.addView(speedBar,LinearLayout.LayoutParams(-1,t.dp(2)))
+        // Speed, pitch and roll now live beside the reticle, not in the drawer.
         targetContent.addView(telemetry,LinearLayout.LayoutParams(0,-2,1.12f))
         targetContent.addView(View(t.c).apply{setBackgroundColor(0xff35414a.toInt())},LinearLayout.LayoutParams(t.dp(1),t.dp(77)).apply{setMargins(t.dp(2),0,t.dp(2),0)})
         val target=t.column().apply{setPadding(t.dp(3),0,t.dp(1),0)}
@@ -303,7 +353,19 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         tabAction=hudButton("Открыть",""){open(when(navigationTab){1->"Бортовой ИИ";2->"Сканер";else->"Карта"})}.apply{textSize=9f}
         navigationBody.addView(tabAction,LinearLayout.LayoutParams(-1,t.dp(24)))
         navigationPanel.addView(navigationBody)
-        selectNavigationTab(0)
+        navigationPanel.visibility=View.GONE
+        scannerPanel=t.column().apply{background=glassPanel();setPadding(t.dp(4),t.dp(3),t.dp(4),t.dp(4));isClickable=true;visibility=View.GONE}
+        scannerPanel.addView(t.text("СКАНЕР · РЕСУРСЫ",11f,t.orange,true))
+        scannerStatus=t.text("",9f,t.muted)
+        scannerPanel.addView(scannerStatus)
+        scannerMap=ResourceSurveyMap(t,s.pose,emptyList(),null){id->if(s.survey.select(s.sector,id))changed()}
+        scannerPanel.addView(scannerMap,LinearLayout.LayoutParams(-1,t.dp(if(shortScreen)76 else 100)))
+        val scannerButtons=t.row()
+        scannerAction=hudButton("Сканировать",""){if(s.scan())changed()}.apply{textSize=9f;maxLines=1}
+        scannerButtons.addView(scannerAction,LinearLayout.LayoutParams(0,t.dp(24),1.5f))
+        scannerButtons.addView(hudButton("Карта",""){open("Сканер")}.apply{textSize=9f},LinearLayout.LayoutParams(0,t.dp(24),1f))
+        scannerPanel.addView(scannerButtons)
+        scannerTab=FlightEdgeTab(t,"СКАНЕР",false){toggleScanner()}
         root.addView(mid,LinearLayout.LayoutParams(-1,0,1f))
         val bottom=t.column().apply { setPadding(t.dp(2),0,t.dp(2),t.dp(2)) }
         combo=t.text("",11f,t.gold,true).apply{setPadding(t.dp(5),0,t.dp(5),0)}; bottom.addView(combo)
@@ -323,13 +385,21 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         root.addView(bottom)
         hudRoot.addView(root,FrameLayout.LayoutParams(-1,-1))
         val compassWidth=(t.c.resources.configuration.screenWidthDp*.45f).toInt()
-        val navWidth=(t.c.resources.configuration.screenWidthDp*.27f).toInt().coerceIn(178,280)
-        hudRoot.addView(navigationPanel,FrameLayout.LayoutParams(t.dp(navWidth),-2,Gravity.TOP or Gravity.LEFT).apply{leftMargin=t.dp(6);topMargin=t.dp(18+compactHeight+8)})
+        val screenWidth=t.c.resources.configuration.screenWidthDp
+        val navWidth=(screenWidth*.215f).toInt().coerceIn(138,210)
+        val railWidth=t.dp(27)
+        val panelTop=t.dp(18+compactHeight+8)
+        hudRoot.addView(navigationPanel,FrameLayout.LayoutParams(t.dp(navWidth),-2,Gravity.TOP or Gravity.LEFT).apply{leftMargin=railWidth+t.dp(2);topMargin=panelTop})
+        hudRoot.addView(scannerPanel,FrameLayout.LayoutParams(t.dp(navWidth),-2,Gravity.TOP or Gravity.RIGHT).apply{rightMargin=railWidth+t.dp(2);topMargin=panelTop})
+        hudRoot.addView(tabs,FrameLayout.LayoutParams(railWidth,-2,Gravity.TOP or Gravity.LEFT).apply{topMargin=panelTop})
+        hudRoot.addView(scannerTab,FrameLayout.LayoutParams(railWidth,t.dp((tabHeight*1.8f).toInt()),Gravity.TOP or Gravity.RIGHT).apply{topMargin=panelTop})
         hudRoot.addView(compass,FrameLayout.LayoutParams(t.dp(compassWidth),t.dp(30),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=t.dp(18+compactHeight+4+25)})
         val reticle=FlightReticle(t)
         hudRoot.addView(reticle,FrameLayout.LayoutParams(t.dp(38),t.dp(38),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=t.dp((t.c.resources.configuration.screenHeightDp*.285f).toInt())})
         reticle.isClickable=false
         glass.externalReticle=reticle
+        readout=FlightReadout(t)
+        hudRoot.addView(readout,FrameLayout.LayoutParams(t.dp((screenWidth*.36f).toInt().coerceIn(188,320)),t.dp(38),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=t.dp((t.c.resources.configuration.screenHeightDp*.285f).toInt())})
         bigStick=FlightStick(t){x,y->s.motion.yawInput=x;s.motion.pitchInput=y}
         thrustSlider=VerticalFlightControl(t,"ТЯГА","up",green,false){v->s.motion.thrust=if(kotlin.math.abs(v)<=3)0 else v}
         rollSlider=VerticalFlightControl(t,"КРЕН","return",blue,true){v->s.motion.rollInput=v/100f}
@@ -444,10 +514,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     fun refreshFlight(){
         refreshMissileDots()
         val q=s.pose
-        val value=s.sector+"\nСкорость "+s.speed+" м/с\nКурс "+s.heading+"°\nТангаж "+q.pitch+"° · крен "+q.roll+"°\nX "+q.x.toLong()+"\nY "+q.y.toLong()+"\nZ "+q.z.toLong()+" м"
+        val value=s.sector+"\nX "+q.x.toLong()+"\nY "+q.y.toLong()+"\nZ "+q.z.toLong()+" м"
         if(flight.text.toString()!=value)flight.text=value
-        speedBar.max=s.flightProfile.forward.toInt()
-        speedBar.progress=kotlin.math.abs(s.speed)
+        if(::readout.isInitialized)readout.update(s.speed,q.pitch,q.roll)
         if(compass.heading!=s.heading)compass.heading=s.heading
         val thrust=s.motion.thrust
         if(::thrustSlider.isInitialized)thrustSlider.setCommand(thrust)
@@ -467,10 +536,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         // Identical viewport geometry in free flight and combat.
         refreshFlight()
         refreshNavigationTab()
+        refreshScanner()
         val nextMode=if(s.external)1 else 0
         if(viewMode!=nextMode){viewMode=nextMode;previousEdges=emptySet();resetLook();releaseCameraControls()}
         glass.battle=s.battle
         glass.cockpit=!s.external
+        readout.visibility=if(s.external)View.VISIBLE else View.GONE
         placeCompass()
         val target=if(s.battle)s.targeting.selected else null
         val waypoint=if(!s.battle)s.navigationContact else null
