@@ -18,4 +18,22 @@ class RepairDroneTest{
         val s=GameState();s.hp=24800;s.armor=s.maxArmor
         assertFalse(s.canLaunchRepair);assertFalse(s.toggleRepairDrone())
     }
+    @Test fun fourCraftLaunchWorkAndReturnWithoutEnergy(){
+        val s=GameState();s.hp=24000;s.armor=s.maxArmor-900;s.energy=0
+        assertTrue(s.toggleRepairDrone())
+        val crew=s.repairDrone
+        assertEquals(4,crew.airborne)
+        assertEquals(4,crew.snapshots().map{it.flight.id}.toSet().size)
+        assertEquals(4,crew.snapshots().map{Triple(it.impactX,it.impactY,it.impactZ)}.toSet().size)
+        assertEquals(0,s.energy)
+        repeat(2000){crew.advance(s,.1f)}
+        assertEquals(24800,s.hp);assertEquals(s.maxArmor,s.armor)
+        assertEquals(0,s.energy);assertFalse(crew.active);assertTrue(crew.snapshots().isEmpty())
+    }
+    @Test fun recallBeforeArrivalDoesNotRepair(){
+        val s=GameState();s.hp=24000;s.energy=0
+        assertTrue(s.toggleRepairDrone());s.repairDrone.recall()
+        repeat(30){s.repairDrone.advance(s,.1f)}
+        assertFalse(s.repairDrone.active);assertEquals(24000,s.hp);assertEquals(0,s.energy)
+    }
 }

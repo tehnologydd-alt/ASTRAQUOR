@@ -1,21 +1,24 @@
 package com.astraquor.game.model
 
 import com.badlogic.gdx.math.Vector3
+import com.badlogic.gdx.math.Quaternion
 import com.astraquor.game.render.ArkonM7
 import com.astraquor.game.render.CarrierHangar
 import com.astraquor.game.render.ShipScale
 import kotlin.math.abs
 
-/** Single service craft. Real repairs are applied only at the hull, not on launch.
- * Distances are carrier-local metres; path is reversed on recall. */
+/** Four independent service craft, one crew command. All distances are carrier-local metres.
+ * Repair has no dependency on carrier energy. */
 class RepairDrone{
     companion object{
-        const val COUNT=1
+        const val COUNT=4
         const val SPEED=90f
         const val WORK_SECONDS=2f
         const val HULL_POINTS=120
         const val ARMOR_POINTS=180
         const val MAX_CYCLES=30
+        // The approved mesh is normalized to a 5.6 m span.
+        fun toolOffset()=Vector3(1.17f,-.44f,2.94f).scl(5.6f/5.63f)
         fun repairStep(s:GameState):Int{
             if(s.hp<=0||s.battle)return 0
             val hull=minOf(HULL_POINTS,(24800-s.hp).coerceAtLeast(0))
@@ -25,22 +28,24 @@ class RepairDrone{
             return hull+armor
         }
     }
-    enum class Phase(val label:String){DOCKED("В ангаре"),OUTBOUND("Вылет"),WORK("Ремонт корпуса / брони"),RETURN("Возврат")}
-    var phase=Phase.DOCKED
-        private set
-    val active get()=phase!=Phase.DOCKED
+    enum class Phase{OUTBOUND,WORK,RETURN,DOCKED}
+    data class Snapshot(val flight:MiningDroneSnapshot,val impactX:Float,val impactY:Float,val impactZ:Float)
+    private class Craft(val id:Int,val side:Int,val path:List<Vector3>,val lengths:FloatArray,val impact:Vector3){
+        var phase=Phase.OUTBOUND
+        var distance=0f
+        var timer=WORK_SECONDS
+        var cycles=0
+    }
+    private val crew=mutableListOf<Craft>()
+    val active get()=crew.any{it.phase!=Phase.DOCKED}
+    val airborne get()=crew.count{it.phase!=Phase.DOCKED}
+    val working get()=crew.count{it.phase==Phase.WORK}
     var restored=0
         private set
     private var sector=""
-    private var path=emptyList<Vector3>()
-    private var lengths=floatArrayOf()
-    private var distance=0f
-    private var timer=0f
-    private var cycles=0
-    private var side=1
-    val status get()=phase.label+(if(restored>0)" · восстановлено "+restored else "")
+    val status get()=if(!active)"В ангаре: "+COUNT+(if(restored>0)" · восстановлено "+restored else "")
+        else "Вылет "+crew.count{it.phase==Phase.OUTBOUND}+" · ремонт "+working+" · возврат "+crew.count{it.phase==Phase.RETURN}+" · восстановлено "+restored
     private fun outsideX(side:Int,y:Float,z:Float):Float?{
-        // Intersect a transverse ray with the actual carrier triangle mesh.
         var outer=Float.NEGATIVE_INFINITY
         for(face in ArkonM7.flightHull.faces){
             val a=face.a;val b=face.b;val c=face.c
@@ -57,7 +62,7 @@ class RepairDrone{
         return if(outer.isFinite()&&outer>0f)outer else null
     }
     fun start(s:GameState):Boolean{
-        if(active||s.pose.speed!=0||s.hp<=0||s.battle)return false
+        if(active||s.pose.speed!=0||s.hp<=0||s.battle||s.hp>=24800&&s.armor>=s.maxArmor)return false
         val unit=ShipScale.sceneMetresPerUnit
         val inv=s.pose.rotation().conjugate()
         val rocks=s.survey.all(s.sector).map{r->inv.transform(Vector3((r.x-s.pose.x).toFloat(),(r.y-s.pose.y).toFloat(),(r.z-s.pose.z).toFloat())) to (r.radiusMetres+10f)}
@@ -65,63 +70,81 @@ class RepairDrone{
             val delta=b.cpy().sub(a)
             return rocks.none{(center,r)->val t=(center.cpy().sub(a).dot(delta)/delta.len2().coerceAtLeast(.001f)).coerceIn(0f,1f);a.cpy().mulAdd(delta,t).dst2(center)<r*r}
         }
-        val outside= maxOf(520f,ArkonM7.flightHull.faces.maxOf{maxOf(abs(it.a.x),abs(it.b.x),abs(it.c.x))}*unit+20f)
-        var chosen:List<Vector3>?=null
-        for(sign in listOf(1,-1)){
-            val berth=CarrierHangar.berths.first{it.side==sign&&it.deck==0&&it.column==CarrierHangar.COLS-1&&it.row==1}
+        val extent=ArkonM7.flightHull.faces.maxOf{maxOf(abs(it.a.x),abs(it.b.x),abs(it.c.x))}*unit
+        val outside=maxOf((CarrierHangar.OUTER+.45f)*unit,extent+22f)
+        val planned=mutableListOf<Craft>()
+        // Two separate doors per side, one fore and one aft work station. No shared berth.
+        for(side in listOf(-1,1))for(row in listOf(0,2)){
+            val berth=CarrierHangar.berths.first{it.side==side&&it.deck==0&&it.column==CarrierHangar.COLS-1&&it.row==row}
             val a=Vector3(berth.x*unit,(berth.y+.10f)*unit,berth.z*unit)
-            val mouth=Vector3(sign*(CarrierHangar.OUTER+.15f)*unit,a.y,a.z)
-            val exit=Vector3(sign*outside,a.y,a.z)
-            // A clear external route to a point on the aft side armour.
-            for(z in listOf(-2.8f,-3.5f,-4.2f)){
-                val y=.15f
-                val x=outsideX(sign,y,z)?:continue
-                val work=Vector3(sign*(x*unit+4.4f),y*unit,z*unit)
-                val approach=Vector3(sign*outside,work.y,work.z)
-                val candidate=listOf(a,mouth,exit,approach,work)
-                if(candidate.zipWithNext().all{(p,q)->clear(p,q)}){chosen=candidate;side=sign;break}
+            val mouth=Vector3(side*(CarrierHangar.OUTER+.15f)*unit,a.y,a.z)
+            val lane=outside+if(row==0)0f else 18f
+            val exit=Vector3(side*lane,a.y,a.z)
+            val dir=Vector3(-side.toFloat(),0f,0f)
+            val tool=Quaternion().setFromCross(Vector3.Z,dir).transform(toolOffset())
+            var chosen:Craft?=null
+            // Work on opposite ends, on the upper flank so repair is visible from the chase camera.
+            val stations=if(row==0)listOf(-2.8f,-3.5f,-4.2f) else listOf(3.1f,4.45f,5.65f)
+            for(z in stations){
+                val y=.42f
+                val contactY=y*unit+tool.y
+                val contactZ=z*unit+tool.z
+                val x=outsideX(side,contactY/unit,contactZ/unit)?:continue
+                val hit=Vector3(side*(x*unit+.22f),contactY,contactZ)
+                // Stand off 12 m from the plating, allowing a visible tool-to-hull laser.
+                val work=Vector3(side*(x*unit+12f),y*unit,z*unit)
+                val approach=Vector3(side*lane,work.y,work.z)
+                val path=listOf(a,mouth,exit,approach,work)
+                if(!path.zipWithNext().all{(p,q)->clear(p,q)})continue
+                val lengths=FloatArray(path.size)
+                for(i in 1 until path.size)lengths[i]=lengths[i-1]+path[i].dst(path[i-1])
+                chosen=Craft(planned.size,side,path,lengths,hit);break
             }
-            if(chosen!=null)break
+            // All four launch together or none if a route is obstructed.
+            planned.add(chosen?:return false)
         }
-        path=chosen?:return false
-        lengths=FloatArray(path.size)
-        for(i in 1 until path.size)lengths[i]=lengths[i-1]+path[i].dst(path[i-1])
-        sector=s.sector;distance=0f;timer=0f;cycles=0;restored=0;phase=Phase.OUTBOUND
+        crew.clear();crew.addAll(planned);sector=s.sector;restored=0
         return true
     }
-    fun recall(){if(active)phase=Phase.RETURN}
-    fun reset(){phase=Phase.DOCKED;path=emptyList();lengths=floatArrayOf();distance=0f;timer=0f;cycles=0;restored=0}
+    fun recall(){crew.filter{it.phase!=Phase.DOCKED}.forEach{it.phase=Phase.RETURN}}
+    fun reset(){crew.clear();sector="";restored=0}
     fun advance(s:GameState,seconds:Float):Boolean{
         if(!active)return false
         if(s.hp<=0||s.sector!=sector){reset();return false}
-        if(s.battle)recall()
+        if(s.battle||s.hp>=24800&&s.armor>=s.maxArmor)recall()
         val dt=seconds.coerceIn(0f,.1f)
-        when(phase){
-            Phase.OUTBOUND->{distance=(distance+SPEED*dt).coerceAtMost(lengths.last());if(distance>=lengths.last()){phase=Phase.WORK;timer=WORK_SECONDS}}
+        var changed=false
+        for(c in crew)when(c.phase){
+            Phase.OUTBOUND->{
+                c.distance=(c.distance+SPEED*dt).coerceAtMost(c.lengths.last())
+                if(c.distance>=c.lengths.last()){c.phase=Phase.WORK;c.timer=WORK_SECONDS}
+            }
             Phase.WORK->{
-                if(s.hp>=24800&&s.armor>=s.maxArmor){recall();return false}
-                timer-=dt
-                if(timer<=0f){
+                c.timer-=dt
+                if(c.timer<=0f){
                     val points=repairStep(s)
-                    if(points==0){recall();return false}
-                    restored+=points;cycles++;timer=WORK_SECONDS
-                    if(cycles>=MAX_CYCLES||s.hp>=24800&&s.armor>=s.maxArmor)recall()
-                    return true
+                    restored+=points;c.cycles++;c.timer=WORK_SECONDS
+                    if(points>0)changed=true
+                    if(points==0||c.cycles>=MAX_CYCLES)c.phase=Phase.RETURN
                 }
             }
-            Phase.RETURN->{distance=(distance-SPEED*dt).coerceAtLeast(0f);if(distance<=0f){phase=Phase.DOCKED;s.log("Ремонтный дрон в ангаре · восстановлено "+restored)}}
+            Phase.RETURN->{
+                c.distance=(c.distance-SPEED*dt).coerceAtLeast(0f)
+                if(c.distance<=0f)c.phase=Phase.DOCKED
+            }
             Phase.DOCKED->Unit
         }
-        return false
+        if(s.hp>=24800&&s.armor>=s.maxArmor)recall()
+        if(!active)s.log("Ремонтная бригада в ангаре · восстановлено "+restored)
+        return changed
     }
-    fun snapshot():MiningDroneSnapshot?{
-        if(!active)return null
-        val i=(1 until lengths.size).firstOrNull{distance<=lengths[it]}?:lengths.lastIndex
-        val t=((distance-lengths[i-1])/(lengths[i]-lengths[i-1]).coerceAtLeast(.001f)).coerceIn(0f,1f)
-        val p=path[i-1].cpy().lerp(path[i],t)
-        val d=path[i].cpy().sub(path[i-1]).nor()
-        if(phase==Phase.RETURN)d.scl(-1f)
-        if(phase==Phase.WORK)d.set(-side.toFloat(),0f,0f)
-        return MiningDroneSnapshot(0,p.x,p.y,p.z,d.x,d.y,d.z,phase==Phase.WORK,phase==Phase.OUTBOUND&&distance<lengths[2])
+    fun snapshots():List<Snapshot> = crew.filter{it.phase!=Phase.DOCKED}.map{c->
+        val i=(1 until c.lengths.size).firstOrNull{c.distance<=c.lengths[it]}?:c.lengths.lastIndex
+        val t=((c.distance-c.lengths[i-1])/(c.lengths[i]-c.lengths[i-1]).coerceAtLeast(.001f)).coerceIn(0f,1f)
+        val p=c.path[i-1].cpy().lerp(c.path[i],t)
+        val d=c.path[i].cpy().sub(c.path[i-1]).nor()
+        if(c.phase==Phase.RETURN)d.scl(-1f)
+        if(c.phase==Phase.WORK)d.set(-c.side.toFloat(),0f,0f)
+        Snapshot(MiningDroneSnapshot(c.id,p.x,p.y,p.z,d.x,d.y,d.z,c.phase==Phase.WORK,c.phase==Phase.OUTBOUND&&c.distance<c.lengths[2]),c.impact.x,c.impact.y,c.impact.z)
     }
 }

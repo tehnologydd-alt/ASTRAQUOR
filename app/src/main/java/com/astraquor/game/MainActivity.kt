@@ -134,7 +134,7 @@ class MainActivity:AndroidApplication(){
         scene.pose=state.pose
         scene.miningDrones=state.mining.snapshots()
         scene.scoutDrone=state.scout.snapshot()
-        scene.repairFlight=state.repairDrone.snapshot()
+        scene.repairFlights=state.repairDrone.snapshots()
         scene.fighterFlights=state.fighters.snapshots()
         scene.miningTargetId=state.mining.targetId
         scene.cruiseIntensity=state.cruiseIntensity

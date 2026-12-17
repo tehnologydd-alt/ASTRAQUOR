@@ -177,7 +177,7 @@ class GameState {
     fun toggleRepairDrone():Boolean{
         if(repairDrone.active){repairDrone.recall();return true}
         if(!canLaunchRepair||!repairDrone.start(this))return false
-        pose=motion.restoreStopped(pose);log("Ремонтный дрон: выпуск");return true
+        pose=motion.restoreStopped(pose);log("Ремонтная бригада: выпуск "+RepairDrone.COUNT+" аппаратов");return true
     }
     val fighters=FighterWing()
     fun canLaunchFighters(kind:FighterWing.Kind)=hp>0&&pose.speed==0&&!autopilot.active&&!mining.active&&!scout.active&&!repairDrone.active&&fighters.airborne(kind)==0

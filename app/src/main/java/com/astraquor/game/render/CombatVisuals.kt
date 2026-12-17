@@ -374,5 +374,72 @@ class CombatVisuals{
             mesh.end()
         }finally{Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND)}
     }
+    /** World-space welding beams and contact sparks; depth test prevents see-through hull FX.
+     * Minimum screen-space footprint preserves readability of small service craft. */
+    fun drawRepairCrew(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,
+        crew:List<com.astraquor.game.model.RepairDrone.Snapshot>,clock:Float){
+        if(crew.isEmpty())return
+        cam=camera;count=0
+        right.set(cam.direction).crs(cam.up).nor();up.set(cam.up).nor()
+        val unit=ShipScale.sceneMetresPerUnit
+        val attitude=pose.rotation()
+        fun scene(v:Vector3):Vector3{v.scl(1f/unit);if(!local)attitude.transform(v);return v}
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
+        Gdx.gl.glDepthMask(false);Gdx.gl.glDisable(GL20.GL_CULL_FACE);Gdx.gl.glEnable(GL20.GL_BLEND)
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE)
+        mesh.begin(cam.combined,GL20.GL_TRIANGLES)
+        try{
+            for(snapshot in crew){
+                val d=snapshot.flight
+                val center=Vector3(d.x,d.y,d.z)
+                val dir=Vector3(d.dx,d.dy,d.dz).nor()
+                val rotation=com.badlogic.gdx.math.Quaternion().setFromCross(Vector3.Z,dir)
+                val nozzle=DroneGeometry.repair.nozzles.single()
+                val tail=scene(rotation.transform(Vector3(nozzle.x,nozzle.y,nozzle.z)).add(center))
+                val forward=dir.cpy();if(!local)attitude.transform(forward)
+                val pix=px(tail)
+                val radius=max(.65f/unit,pix*1.25f)
+                val length=(if(d.drilling)5f else 20f+4f*sin(clock*13f+d.id))*1f/unit
+                val end=tail.cpy().mulAdd(forward,-length)
+                streak(end,tail,radius*2.5f,0x159dff,.72f,0f)
+                streak(end.cpy().lerp(tail,.42f),tail,radius*.85f,0xbbf4ff,.98f,0f)
+                disk(tail,radius*2.7f,0x30caff,.9f)
+                disk(tail,radius*.83f,0xe1faff,1f)
+                if(!d.drilling)continue
+                val tip=scene(rotation.transform(com.astraquor.game.model.RepairDrone.toolOffset()).add(center))
+                val hit=scene(Vector3(snapshot.impactX,snapshot.impactY,snapshot.impactZ))
+                val outward=forward.cpy().scl(-1f)
+                val pixel=max(px(tip),px(hit))
+                val core=max(.12f/unit,pixel*.65f)
+                val flicker=.76f+.24f*sin(clock*53f+d.id*2.3f)
+                // Three overlapping beam layers, from actual tool aperture to plating.
+                streak(tip,hit,core*3.8f,0x178dff,.42f*flicker)
+                streak(tip,hit,core*1.65f,0x43dcff,.90f*flicker)
+                streak(tip,hit,core*.65f,0xeaffff,1f)
+                disk(tip,core*2f,0x80e8ff,.95f)
+                // Lift the visual contact a fraction of a metre outside the solid surface.
+                val impact=hit.cpy().mulAdd(outward,.45f/unit)
+                val flashSize=max(2.6f/unit,pixel*4.6f)
+                flash(impact,flashSize,0xffbc55,.92f*flicker)
+                disk(impact,flashSize*.45f,0xe7faff,.98f)
+                val tangent=outward.cpy().crs(Vector3.Y).nor()
+                if(tangent.len2()<.01f)tangent.set(right)
+                val binormal=outward.cpy().crs(tangent).nor()
+                // Bright short-lived hot metal particles travel away from the hull.
+                for(k in 0 until 22){
+                    val t=(clock*(2.1f+(k%3)*.32f)+k*.137f+d.id*.19f)%1f
+                    val angle=k*2.399963f+d.id*.71f
+                    val spread=tangent.cpy().scl(cos(angle)).mulAdd(binormal,sin(angle))
+                    val velocity=spread.scl(.48f+.12f*(k%4)).mulAdd(outward,.42f+.13f*(k%3)).nor()
+                    val reach=max(8f/unit,pixel*9f)*(1f+(k%5)*.19f)
+                    val head=impact.cpy().mulAdd(velocity,reach*t)
+                    val tailSpark=head.cpy().mulAdd(velocity,-min(reach*t,max(.8f/unit,pixel*2.5f)))
+                    val color=if(k%4==0)0xfff4c9 else if(k%3==0)0xff7a24 else 0xffbc54
+                    streak(tailSpark,head,max(.075f/unit,pixel*.45f),color,(1f-t)*.95f,0f)
+                }
+            }
+            mesh.end()
+        }finally{Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND)}
+    }
     fun dispose(){mesh.dispose()}
 }

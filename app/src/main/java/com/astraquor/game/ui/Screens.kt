@@ -1089,7 +1089,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
                 craftRow(CargoItem.MINING_DRONE,s.mining.status,s.mining.active,s.mining.active||s.canLaunchDrones,s::toggleMining)
                 craftRow(CargoItem.PROBE,s.scout.status,s.scout.active,s.scout.active||s.canLaunchScout,s::toggleScout)
-                craftRow(CargoItem.REPAIR_DRONE,if(s.repairDrone.active)s.repairDrone.status else if(s.hp>=24800&&s.armor>=s.maxArmor)"Корпус и броня исправны" else s.repairDrone.status,s.repairDrone.active,s.repairDrone.active||s.canLaunchRepair,s::toggleRepairDrone)
+                craftRow(CargoItem.REPAIR_DRONE,"Бригада: "+RepairDrone.COUNT+" · "+(if(s.repairDrone.active)s.repairDrone.status else if(s.hp>=24800&&s.armor>=s.maxArmor)"Корпус и броня исправны" else s.repairDrone.status),s.repairDrone.active,s.repairDrone.active||s.canLaunchRepair,s::toggleRepairDrone)
                 for(kind in FighterWing.Kind.values()){
                     val item=if(kind==FighterWing.Kind.LIGHT)CargoItem.LIGHT_FIGHTER else CargoItem.HEAVY_FIGHTER
                     craftRow(item,"Штатное звено: "+FighterWing.COUNT_PER_KIND+" · "+s.fighters.status(kind),s.fighters.airborne(kind)>0,s.fighters.airborne(kind)>0||s.canLaunchFighters(kind)){s.toggleFighters(kind)}
