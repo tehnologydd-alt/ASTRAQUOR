@@ -15,21 +15,23 @@ object CraftIcons {
         DeckGallery.Craft.SCOUT->CargoItem.PROBE
         DeckGallery.Craft.LIGHT->CargoItem.LIGHT_FIGHTER
         DeckGallery.Craft.HEAVY->CargoItem.HEAVY_FIGHTER
+        DeckGallery.Craft.REPAIR->CargoItem.REPAIR_DRONE
     }
     @Synchronized fun get(item:CargoItem):Bitmap?{
         cache[item]?.let{return it}
         val ship=when(item){
             CargoItem.MINING_DRONE->DroneGeometry.mining
             CargoItem.PROBE->DroneGeometry.scout
+            CargoItem.REPAIR_DRONE->DroneGeometry.repair
             CargoItem.LIGHT_FIGHTER->FighterGeometry.light
             CargoItem.HEAVY_FIGHTER->FighterGeometry.heavy
             else->return null
         }
         val n=256;val bg=0xff010203.toInt()
         val buffer=ShipDepthBuffer(n,n);buffer.clear(bg)
-        val yaw=-.78f;val pitch=.59f
+        val yaw=-.78f;val pitch=.65f
         val cy=cos(yaw);val sy=sin(yaw);val cp=cos(pitch);val sp=sin(pitch)
-        fun rot(v:Vector3):Vector3{val x=v.x*cy+v.z*sy;val z=-v.x*sy+v.z*cy;return Vector3(x,v.y*cp+z*sp,-v.y*sp+z*cp)}
+        fun rot(v:Vector3):Vector3{val x=v.x*cy+v.z*sy;val z=-v.x*sy+v.z*cy;return Vector3(x,v.y*cp-z*sp,v.y*sp+z*cp)}
         val pts=ship.faces.flatMap{listOf(rot(it.a),rot(it.b),rot(it.c))}
         val minX=pts.minOf{it.x};val maxX=pts.maxOf{it.x};val minY=pts.minOf{it.y};val maxY=pts.maxOf{it.y}
         val scale=n*.88f/max(maxX-minX,maxY-minY).coerceAtLeast(.01f)
@@ -45,7 +47,7 @@ object CraftIcons {
                 else->s.rgb
             }
             val normal=rot(f.normal());if(normal.z<0f)normal.scl(-1f)
-            val intensity=if(s.emissive)1f else .40f+.72f*normal.dot(light).coerceAtLeast(0f)
+            val intensity=if(s.emissive)1f else .70f+.62f*normal.dot(light).coerceAtLeast(0f)
             val spec=if(s.emissive)0f else normal.dot(Vector3(-.2f,.35f,1f).nor()).coerceAtLeast(0f).pow(22f)*(if(s==VektarFleet.Surface.ARKON_GLASS)85f else 22f)
             fun ch(shift:Int)=(((base ushr shift and 255)*intensity+spec).toInt()).coerceIn(0,255)
             val rgb=(ch(16) shl 16) or (ch(8) shl 8) or ch(0)

@@ -34,10 +34,10 @@ class DeckGalleryView(private val t:Theme,private val gallery:DeckGallery,exit:(
         val work=t.row()
         val rail=t.column().apply{background=t.panel();setPadding(t.dp(3),t.dp(3),t.dp(3),t.dp(3))}
         for(c in DeckGallery.Craft.values()){
-            val button=t.button(c.label+(if(c.ready)"" else "\nВ разработке")){gallery.select(c);refresh()}
+            val button=t.button(c.label+(if(c.ready)"" else "\nВ разработке")){gallery.select(c);refresh()}.apply{textSize=10f;maxLines=2}
             CraftIcons.get(CraftIcons.item(c))?.let{bitmap->
                 val icon=android.graphics.drawable.BitmapDrawable(resources,bitmap)
-                icon.setBounds(0,0,t.dp(40),t.dp(40));button.setCompoundDrawables(icon,null,null,null);button.compoundDrawablePadding=t.dp(2)
+                icon.setBounds(0,0,t.dp(32),t.dp(32));button.setCompoundDrawables(icon,null,null,null);button.compoundDrawablePadding=t.dp(2)
             }
             craftButtons.add(button)
             rail.addView(button,LayoutParams(-1,0,1f).apply{bottomMargin=t.dp(2)})
@@ -84,6 +84,7 @@ class DeckGalleryView(private val t:Theme,private val gallery:DeckGallery,exit:(
             DeckGallery.Craft.SCOUT->"На борту: 1 · Скорость: "+ScoutDrone.SPEED.toInt()+" м/с · Скан: "+ScoutDrone.SCAN_SECONDS.toInt()+" с · Запуск: "+ScoutDrone.COST+" Э"
             DeckGallery.Craft.LIGHT->"L-F7 · 13 м · 2 двигателя · лёгкое вооружение · 3D-полигон"
             DeckGallery.Craft.HEAVY->"HF-7 Гарун · 25 м · 4 двигателя · усиленная броня · 3D-полигон"
+            DeckGallery.Craft.REPAIR->"М7 · 5,6 м · 1 двигатель · захват и сварочный модуль · 3D-полигон"
         }
         note.text=if(!c.ready)"Ожидает разработки" else if(f.testing){
             if(f.seconds>=FleetTrialPath.DURATION)"Демонстрация завершена" else FleetTrialPath.sample(f.seconds).phase+" · "+f.seconds.toInt()+"/25 с"

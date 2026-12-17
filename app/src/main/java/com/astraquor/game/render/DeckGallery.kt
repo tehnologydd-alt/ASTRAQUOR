@@ -6,7 +6,8 @@ class DeckGallery {
         MINER("Добывающий дрон",true,DroneGeometry.mining.radius),
         SCOUT("Дрон-разведчик",true,DroneGeometry.scout.radius),
         LIGHT("Лёгкий истребитель",true,FighterGeometry.light.radius),
-        HEAVY("Тяжёлый истребитель",true,FighterGeometry.heavy.radius)
+        HEAVY("Тяжёлый истребитель",true,FighterGeometry.heavy.radius),
+        REPAIR("Ремонтный дрон",true,DroneGeometry.repair.radius)
     }
     data class Frame(val craft:Craft,val yaw:Float,val pitch:Float,val zoom:Float,val testing:Boolean,val paused:Boolean,val seconds:Float)
     private var active=false

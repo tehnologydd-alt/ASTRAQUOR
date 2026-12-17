@@ -45,6 +45,8 @@ class SpaceScene:ApplicationAdapter(){
     private var dronePlume:Model?=null
     private val dronePlumes=mutableListOf<ModelInstance>()
     private lateinit var droneLight:Environment
+    private var repairModel:Model?=null
+    private var repairGrain:Texture?=null
     private var scoutModel:Model?=null
     private var scoutInstance:ModelInstance?=null
     private var miningDroneModel:Model?=null
@@ -702,6 +704,7 @@ class SpaceScene:ApplicationAdapter(){
         val model=when(f.craft){
             DeckGallery.Craft.MINER->miningDroneModel?:MiningDroneModel.create(droneTexture()).also{miningDroneModel=it}
             DeckGallery.Craft.SCOUT->scoutModel?:ScoutDroneModel.create(droneTexture()).also{scoutModel=it}
+            DeckGallery.Craft.REPAIR->repairModel?:FighterMaterials.create(DroneGeometry.repair,repairGrain?:FighterMaterials.texture().also{repairGrain=it}).also{repairModel=it}
             DeckGallery.Craft.LIGHT,DeckGallery.Craft.HEAVY->fighterModels.getOrPut(f.craft){
                 val grain=fighterGrain?:FighterMaterials.texture().also{fighterGrain=it}
                 FighterMaterials.create(if(f.craft==DeckGallery.Craft.LIGHT)FighterGeometry.light else FighterGeometry.heavy,grain)
@@ -723,6 +726,7 @@ class SpaceScene:ApplicationAdapter(){
                 DeckGallery.Craft.SCOUT->DroneGeometry.scout
                 DeckGallery.Craft.LIGHT->FighterGeometry.light
                 DeckGallery.Craft.HEAVY->FighterGeometry.heavy
+                DeckGallery.Craft.REPAIR->DroneGeometry.repair
             }
             val power=if(sample==null).18f else sample.speed.coerceIn(0,900)/900f
             modelBatch.begin(camera)
@@ -762,6 +766,8 @@ class SpaceScene:ApplicationAdapter(){
         asteroidModels.values.forEach{it.dispose()};asteroidModels.clear();asteroidInstances.clear();asteroidNear.clear()
         asteroidMaterials.values.forEach{it.dispose()};asteroidMaterials.clear()
         galleryInstances.clear()
+        repairModel?.dispose();repairModel=null
+        repairGrain?.dispose();repairGrain=null
         flightFighterInstances.clear()
         fighterModels.values.forEach{it.dispose()};fighterModels.clear()
         fighterGrain?.dispose();fighterGrain=null
