@@ -19,17 +19,26 @@ class NeonPlate(private val base:Int,private val accent:Int,private val cut:Floa
         if(r<=l+5||d<=t+5)return
         val k=min(cut,min((r-l)/4,(d-t)/4))
         outline(l,t,r,d,k)
-        val highlight=Color.argb(Color.alpha(base),min(255,Color.red(base)+Color.red(accent)/6),min(255,Color.green(base)+Color.green(accent)/6),min(255,Color.blue(base)+Color.blue(accent)/6))
-        p.style=Paint.Style.FILL;p.shader=LinearGradient(l,t,r,d,highlight,base,Shader.TileMode.CLAMP);p.alpha=opacity
+        val highlight=Color.argb(Color.alpha(base),min(255,Color.red(base)+9),min(255,Color.green(base)+12),min(255,Color.blue(base)+17))
+        p.style=Paint.Style.FILL;p.shader=LinearGradient(l,t,l,d,highlight,base,Shader.TileMode.CLAMP);p.alpha=opacity
         c.drawPath(path,p);p.shader=null
         p.style=Paint.Style.STROKE
-        p.color=accent;p.alpha=if(lit)70*opacity/255 else 30*opacity/255;p.strokeWidth=3f;c.drawPath(path,p)
-        p.alpha=if(lit)215*opacity/255 else 125*opacity/255;p.strokeWidth=1.15f;c.drawPath(path,p)
-        if(lit){
-            outline(l+2,t+2,r-2,d-2,(k-1).coerceAtLeast(1f));p.alpha=75*opacity/255;p.strokeWidth=1f;c.drawPath(path,p)
-            p.alpha=opacity;p.strokeWidth=1.8f
-            c.drawLine(l+k+2,t,r.coerceAtMost(l+k+(r-l)*.26f),t,p)
-            c.drawLine(r-k-(r-l)*.20f,d,r-k,d,p)
+        val density=c.density/160f
+        val u=density.coerceIn(1f,3f)
+        p.color=accent;p.alpha=if(lit)48*opacity/255 else 22*opacity/255;p.strokeWidth=3.6f*u;c.drawPath(path,p)
+        p.alpha=if(lit)245*opacity/255 else 165*opacity/255;p.strokeWidth=.75f*u;c.drawPath(path,p)
+        outline(l+2*u,t+2*u,r-2*u,d-2*u,(k-u).coerceAtLeast(1f))
+        p.color=0xff66798b.toInt();p.alpha=65*opacity/255;p.strokeWidth=.55f*u;c.drawPath(path,p)
+        // Localised edge highlights, never a warm wash across the card.
+        fun flare(y:Float,x:Float,span:Float){
+            if(span<2*u)return
+            p.shader=LinearGradient(x-span/2,y,x+span/2,y,intArrayOf(0x00ff8600,0xffff7800.toInt(),0xffffe1a0.toInt(),0xffff7800.toInt(),0x00ff8600),floatArrayOf(0f,.32f,.5f,.68f,1f),Shader.TileMode.CLAMP)
+            p.alpha=if(lit)opacity else opacity*3/4;p.strokeWidth=2.3f*u;c.drawLine(x-span/2,y,x+span/2,y,p)
+            p.strokeWidth=.75f*u;c.drawLine(x-span/2,y,x+span/2,y,p);p.shader=null
+        }
+        if(Color.red(accent)>Color.blue(accent)){
+            flare(t,l+(r-l)*.30f,(r-l)*if(lit).65f else .28f)
+            if(lit)flare(d,l+(r-l)*.68f,(r-l)*.58f)
         }
         p.style=Paint.Style.FILL
     }

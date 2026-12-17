@@ -20,18 +20,20 @@ class Theme(val c: Context) {
     val white=0xfff2efeb.toInt()
     private fun neutral(fill:Int):Int{
         val r=Color.red(fill);val g=Color.green(fill);val b=Color.blue(fill)
-        return if(b>r+8&&b>g&&b<110)Color.argb(Color.alpha(fill),g.coerceAtMost(38),((r+g)/2).coerceAtMost(35),((r+g)/2+2).coerceAtMost(38)) else fill
+        return if(b>r+8&&b>g&&b<110)Color.argb(Color.alpha(fill),9+g/6,14+g/5,20+g/4) else fill
     }
     fun dp(x:Int)=(x*c.resources.displayMetrics.density+0.5f).toInt()
-    fun panel(fill:Int=0xf0121317.toInt(), edge:Int=0xffa85a20.toInt()):android.graphics.drawable.Drawable=NeonPlate(neutral(fill),edge,dp(7).toFloat(),false)
-    fun activePanel(fill:Int=0xff3d2314.toInt(),edge:Int=orange):android.graphics.drawable.Drawable=NeonPlate(neutral(fill),edge,dp(7).toFloat(),true)
+    val shortScreen get()=c.resources.configuration.screenHeightDp<420
+    fun compactHeight(normal:Int,small:Int)=dp(if(shortScreen)small else normal)
+    fun panel(fill:Int=0xf008101a.toInt(), edge:Int=0xffb46d30.toInt()):android.graphics.drawable.Drawable=NeonPlate(neutral(fill),edge,dp(7).toFloat(),false)
+    fun activePanel(fill:Int=0xff321a0a.toInt(),edge:Int=orange):android.graphics.drawable.Drawable=NeonPlate(neutral(fill),edge,dp(7).toFloat(),true)
     fun colorButton(value:String,color:Int,action:()->Unit)=button(value,action).apply{
         background=buttonSurface(color)
     }
     fun buttonSurface(color:Int=cyan,selected:Boolean=false)=StateListDrawable().apply{
         addState(intArrayOf(-android.R.attr.state_enabled),panel(0xff18181c.toInt(),0xff55504c.toInt()))
         addState(intArrayOf(android.R.attr.state_pressed),activePanel(0xff5b2b10.toInt(),color))
-        addState(intArrayOf(),if(selected)activePanel(0xff49250d.toInt(),color) else panel(0xfa141519.toInt(),color))
+        addState(intArrayOf(),if(selected)activePanel(0xff422008.toInt(),color) else panel(0xfa0a141f.toInt(),color))
     }
     fun navGlyph(name:String)=when(name){
         "Главное меню","Титульный экран"->"menu";"Ангар","Корабль"->"hangar";"Модули","Улучшения","Настройки"->"gear"
@@ -50,10 +52,10 @@ class Theme(val c: Context) {
     }
     fun text(value:String,size:Float=13f,color:Int=white,bold:Boolean=false)=TextView(c).apply {
         text=value; textSize=size; setTextColor(color); if(bold) setTypeface(Typeface.DEFAULT,Typeface.BOLD)
-        setPadding(dp(4),dp(2),dp(4),dp(2))
+        setPadding(dp(3),dp(1),dp(3),dp(1));includeFontPadding=false
     }
     fun button(value:String,action:()->Unit)=Button(c).apply {
-        text=value; isAllCaps=false; textSize=12f; setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled),intArrayOf()),intArrayOf(0xff7891a0.toInt(),white))); minHeight=0; minimumHeight=0; minWidth=0; minimumWidth=0
+        text=value; isAllCaps=false; textSize=11.5f; includeFontPadding=false; setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled),intArrayOf()),intArrayOf(0xff7891a0.toInt(),white))); minHeight=0; minimumHeight=0; minWidth=0; minimumWidth=0
         setPadding(dp(6),0,dp(6),0); stateListAnimator=null
         maxLines=2; ellipsize=TextUtils.TruncateAt.END
         background=buttonSurface()

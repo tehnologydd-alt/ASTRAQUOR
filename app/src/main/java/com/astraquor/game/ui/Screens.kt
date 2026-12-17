@@ -10,6 +10,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private var marketCategory="Вооружение"
     private var marketSelection=""
     private var marketFilter=0
+    private var weaponChoice=0
+    private var cargoTab=0
     private var journalTab="Все"
     private var moduleTab=0
     private var selectedModule=0
@@ -98,14 +100,14 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         parent.addView(HudMeter(t,color,maxValue).apply{this.value=value;contentDescription=name+": "+value+" / "+maxValue},LinearLayout.LayoutParams(-1,t.dp(6)))
     }
     private fun detailPanel()=t.column().apply{
-        background=t.panel(0xff091e30.toInt());setPadding(t.dp(9),t.dp(7),t.dp(9),t.dp(7))
+        background=t.panel(0xff0b1420.toInt());setPadding(t.dp(5),t.dp(3),t.dp(5),t.dp(3))
     }
     private fun selectedButton(name:String,selected:Boolean,color:Int=t.cyan,action:()->Unit)=t.button(name,action).apply{
         if(selected){background=t.buttonSurface(color,true);setTextColor(color)}
     }
     private fun section(parent:LinearLayout,title:String,subtitle:String){
-        parent.addView(t.text(title,15f,t.cyan,true))
-        parent.addView(t.text(subtitle,12f,t.muted))
+        parent.addView(t.text(title,13f,t.orange,true))
+        parent.addView(t.text(subtitle,10.5f,t.muted))
     }
     private fun tile(parent:LinearLayout,title:String,value:String,color:Int=t.cyan){
         val card=t.column().apply{background=t.panel(0xff102637.toInt(),color);setPadding(t.dp(6),t.dp(4),t.dp(6),t.dp(4))}
@@ -133,6 +135,54 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         parent.addView(r,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(4)})
     }
     private fun art(parent:LinearLayout,name:String){parent.addView(t.image(name),LinearLayout.LayoutParams(-1,t.dp(150)))}
+    private fun smallAction(parent:LinearLayout,label:String,run:()->Unit){
+        parent.addView(t.button(label,run).apply{textSize=10.5f;maxLines=2},LinearLayout.LayoutParams(0,t.compactHeight(32,26),1f).apply{setMargins(t.dp(1),t.dp(1),t.dp(1),t.dp(1))})
+    }
+    private fun cargoSummary(parent:LinearLayout){
+        val r=t.row()
+        fun summary(label:String,value:Long,max:Long,format:(Long)->String){
+            val card=detailPanel()
+            card.addView(t.text(label+" · "+format(value)+" / "+format(max),11f,t.white,true))
+            card.addView(HudMeter(t,t.orange,1000).apply{this.value=(value*1000/max).coerceIn(0,1000).toInt()},LinearLayout.LayoutParams(-1,t.dp(5)))
+            r.addView(card,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(t.dp(1),t.dp(1),t.dp(1),t.dp(1))})
+        }
+        summary("Объём",s.cargoHold.volumeLitres,CargoHold.VOLUME_LIMIT,CargoHold::volumeText)
+        summary("Масса",s.cargoHold.massKg,CargoHold.MASS_LIMIT,CargoHold::massText)
+        parent.addView(r)
+    }
+    private fun cargoTable(parent:LinearLayout,warehouse:Boolean,page:String){
+        val filter=t.row()
+        listOf("Сырьё","Материалы","Компоненты","Изделия","В наличии").forEachIndexed{i,label->
+            val b=selectedButton(label,cargoTab==i){cargoTab=i;open(page)}.apply{textSize=10f}
+            filter.addView(b,LinearLayout.LayoutParams(0,t.compactHeight(30,25),1f))
+        }
+        parent.addView(filter)
+        fun cell(row:LinearLayout,label:String,weight:Float,head:Boolean=false){row.addView(t.text(label,if(head)10f else 11f,if(head)t.orange else t.white,head).apply{maxLines=2},LinearLayout.LayoutParams(0,-2,weight))}
+        val table=t.column()
+        val head=t.row().apply{background=t.panel(0xff101a25.toInt())}
+        cell(head,"Материал",2.1f,true);cell(head,"На борту",.85f,true);cell(head,if(warehouse)"Склад" else "Объём",.9f,true);cell(head,if(warehouse)"Перемещение" else "Масса",if(warehouse)1.45f else .9f,true)
+        parent.addView(head)
+        val items=CargoItem.values().filter{item->when(cargoTab){0->item.group.ordinal<6;1->item.group==CargoGroup.REFINED;2->item.group==CargoGroup.COMPONENTS;3->item.group==CargoGroup.PRODUCTS;else->s.cargo[item.ordinal]>0||(warehouse&&s.warehouse[item.ordinal]>0)}}
+        items.forEach{item->
+            val i=item.ordinal;val qty=s.cargo[i];val r=t.row().apply{background=t.panel(0xff0b1420.toInt())}
+            val name=t.row();name.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(21),t.dp(21)));name.addView(t.text(item.label,11f,t.white),LinearLayout.LayoutParams(0,-2,1f))
+            r.addView(name,LinearLayout.LayoutParams(0,-2,2.1f))
+            cell(r,qty.toString()+" "+item.unit,.85f)
+            cell(r,if(warehouse)s.warehouse[i].toString()+" "+item.unit else CargoHold.volumeText(item.litres.toLong()*qty),.9f)
+            if(warehouse){
+                val actions=t.row();val batch=item.tradeBatch
+                val out=t.button("−"+batch){if(s.transfer(i,true))update(page)}.apply{isEnabled=!s.battle&&qty>=batch;textSize=10f}
+                val inc=t.button("+"+batch){if(s.transfer(i,false))update(page)}.apply{isEnabled=!s.battle&&s.warehouse[i]>=batch&&s.cargoHold.canAdd(item,batch);textSize=10f}
+                listOf(out,inc).forEach{actions.addView(it,LinearLayout.LayoutParams(0,t.compactHeight(29,24),1f))}
+                r.addView(actions,LinearLayout.LayoutParams(0,-2,1.45f))
+            }else cell(r,CargoHold.massText(item.kg.toLong()*qty),.9f)
+            table.addView(r,LinearLayout.LayoutParams(-1,t.compactHeight(33,27)).apply{bottomMargin=t.dp(1)})
+        }
+        if(items.isEmpty())table.addView(t.text("Нет запасов в этой категории",11f,t.muted))
+        val scroll=ScrollView(t.c).apply{addView(table)}
+        parent.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        trackScroll("cargo:"+page+":"+cargoTab,scroll)
+    }
     private fun startNew(){
         val start={
             s.newGame();racePreview=s.faction;shipPreview=s.shipClass;selectedMount=0;selectedModule=0
@@ -153,7 +203,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 {key->marketSelection=key;open(page)},
                 {filter->marketFilter=filter;marketSelection="";open(page)})
         }
-        val root=t.column().apply { background=t.panel(0xfc061523.toInt(),t.cyan);setPadding(t.dp(8),t.dp(6),t.dp(8),t.dp(6));isClickable=true }
+        val frame=FrameLayout(t.c);frame.addView(MenuSky(t),FrameLayout.LayoutParams(-1,-1))
+        val root=t.column().apply { background=t.panel(0xf208101a.toInt(),t.orange);setPadding(t.dp(5),t.dp(3),t.dp(5),t.dp(3));isClickable=true }
+        frame.addView(root,FrameLayout.LayoutParams(-1,-1))
         val header=t.row()
         header.addView(t.text("ASTRAQUOR  /  "+page.uppercase(),14f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
         val creditsLabel=t.text("КР "+s.credits,13f,t.gold,true)
@@ -167,12 +219,12 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         sections.forEach{(n,label)->
             val button=t.iconButton(label,t.navGlyph(n)){if(n!=page)open(n)}
             if(n==page){button.setTextColor(t.orange);button.background=t.buttonSurface(t.orange,true)}
-            rail.addView(button,LinearLayout.LayoutParams(-1,t.dp(32)).apply{bottomMargin=t.dp(2)})
+            rail.addView(button,LinearLayout.LayoutParams(-1,t.compactHeight(32,25)).apply{bottomMargin=t.dp(1)})
         }
         workspace.addView(navScroll,LinearLayout.LayoutParams(t.dp(if(t.c.resources.configuration.screenWidthDp<760)104 else 128),-1))
         trackScroll("navigation",navScroll)
-        val body=t.column().apply{setPadding(t.dp(8),t.dp(2),t.dp(2),t.dp(6))}
-        if(page=="Модули"||page=="Улучшения"||page=="Карта"){
+        val body=t.column().apply{setPadding(t.dp(4),t.dp(2),t.dp(2),t.dp(3))}
+        if(page in listOf("Модули","Улучшения","Карта","Ангар","Вооружение","Инвентарь","Склад","Грузовой трюм")){
             workspace.addView(body,LinearLayout.LayoutParams(0,-1,1f))
         }else{
             val scroll=ScrollView(t.c).apply{isFillViewport=true;addView(body)}
@@ -195,34 +247,29 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
             }
             "Ангар"->{
-                section(body,"ЛИЧНЫЙ КОРАБЛЬ","АРКОН-М7 · универсальный флагман")
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
                 val preview=detailPanel()
-                preview.addView(t.text("ASTRAQUOR / M7",15f,t.cyan,true))
-                preview.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots)),LinearLayout.LayoutParams(-1,t.dp(184)))
-                preview.addView(t.text("3D · вращайте касанием · 950 × 320 × 180 м (концепт)",11f,t.muted))
-                split.addView(preview,LinearLayout.LayoutParams(0,-2,3f).apply{rightMargin=t.dp(6)})
+                preview.addView(t.text("ЛИЧНЫЙ КОРАБЛЬ · АРКОН-М7",14f,t.orange,true))
+                preview.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots)),LinearLayout.LayoutParams(-1,0,1f))
+                preview.addView(t.text("3D · вращение касанием · 950 × 320 × 180 м",10f,t.muted))
+                val camera=t.row()
+                smallAction(camera,"Мостик"){s.external=false;changed();resumeFlight()}
+                smallAction(camera,"Внешний вид"){s.external=true;changed();resumeFlight()}
+                preview.addView(camera)
+                split.addView(preview,LinearLayout.LayoutParams(0,-1,1.45f).apply{rightMargin=t.dp(4)})
                 val systems=detailPanel()
-                systems.addView(t.text("АРКОН-М7",18f,t.cyan,true))
-                systems.addView(t.text("Носитель / линкор · постоянный корабль",12f,t.white))
+                systems.addView(t.text("АРКОН-М7 · НОСИТЕЛЬ",14f,t.orange,true))
                 statBar(systems,"Корпус",s.hp,24800,0xff4de7aa.toInt())
                 statBar(systems,"Броня",s.armor,s.maxArmor,0xff96bfd6.toInt())
                 statBar(systems,"Щит",s.shield,s.maxShield,t.shield)
                 statBar(systems,"Энергия",s.energy,s.maxEnergy,t.gold)
-                systems.addView(t.text("Слоты: "+s.installed.count{it}+" / "+Catalog.modules.size,12f,t.muted))
-                t.addButton(systems,"Восстановить корабль"){
-                    if(s.repairForTest()){notice("Корабль восстановлен бесплатно");update(page)}
-                    else notice("Сначала завершите бой")
-                }
-                t.addButton(systems,"Грузовой трюм"){open("Грузовой трюм")}
-                t.addButton(systems,"Ангарные отсеки"){open("Ангарные отсеки")}
-                t.addButton(systems,"Модули"){open("Модули")}
-                t.addButton(systems,"Улучшения"){open("Улучшения")}
-                t.addButton(systems,"Командный мостик"){s.external=false;changed();resumeFlight()}
-                t.addButton(systems,"Внешний вид"){s.external=true;changed();resumeFlight()}
-                split.addView(systems,LinearLayout.LayoutParams(0,-2,2f))
-                body.addView(split)
-                val links=t.row();listOf("Фракции","Экипаж","Магазин","Инвентарь").forEach{n->t.addButton(links,n){open(n)}};body.addView(links)
+                systems.addView(t.text("Доп. модули: "+s.installed.count{it}+" / "+Catalog.modules.size,10f,t.muted))
+                val links=listOf("Грузовой трюм","Ангарные отсеки","Модули","Улучшения","Экипаж","Инвентарь")
+                links.chunked(2).forEach{group->val r=t.row();group.forEach{n->smallAction(r,n){open(n)}};systems.addView(r)}
+                val repair=t.button("Восстановить · полигон"){if(s.repairForTest()){changed();update(page)}else notice("Сначала завершите бой")}
+                systems.addView(repair,LinearLayout.LayoutParams(-1,t.compactHeight(32,26)))
+                split.addView(systems,LinearLayout.LayoutParams(0,-1,1f))
+                body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
             }
             "Ангарные отсеки"->{
                 val bay=com.astraquor.game.render.CarrierHangar
@@ -360,35 +407,42 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
             }
             "Вооружение"->{
-                section(body,"ОРУЖЕЙНЫЕ КРЕПЛЕНИЯ М7","9 точек • 2 L / 4 M / 3 S • 8 отдельных ракетных шахт")
-                val slotRows=WeaponLayout.classes.indices.chunked(3)
-                slotRows.forEach{group->
-                    val row=t.row()
-                    group.forEach{i->
-                        val button=selectedButton((i+1).toString()+" · "+WeaponLayout.classes[i]+" · "+(s.turretSlots[i]?.label?:"Пусто"),selectedMount==i){selectedMount=i;open(page)}
-                        row.addView(button,LinearLayout.LayoutParams(0,t.dp(44),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
-                    }
-                    body.addView(row)
-                }
                 val slot=selectedMount.coerceIn(0,WeaponLayout.classes.lastIndex)
                 val current=s.turretSlots[slot]
-                val currentRow=t.row()
-                currentRow.addView(t.text("Слот "+(slot+1)+" • "+(current?.label?:"Свободен"),14f,t.gold,true),LinearLayout.LayoutParams(0,-2,1f))
-                currentRow.addView(t.button("Снять"){if(s.removeTurret(slot))update(page)}.apply{isEnabled=current!=null},LinearLayout.LayoutParams(t.dp(110),t.dp(42)))
-                body.addView(currentRow)
-                TurretType.values().filter{WeaponLayout.compatible(slot,it)}.sortedBy{it.family.ordinal}.forEach{type->
-                    val card=detailPanel();val row=t.row()
-                    row.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.weaponPreview(type)),LinearLayout.LayoutParams(0,t.dp(115),1f))
-                    val info=t.column()
-                    info.addView(t.text(type.label+" · "+type.mount.barrels+" ств.",15f,t.cyan,true))
-                    info.addView(t.text("Урон "+type.damage+" • цикл "+type.interval+" с • энергия "+type.energy,12f,t.white))
-                    info.addView(t.text("Дальность "+type.range.toInt()+" м • запас "+s.turretStock[type.ordinal],12f,t.muted))
-                    val buttons=t.row()
-                    buttons.addView(t.goldButton("Купить "+type.price){if(s.buyTurret(type))update(page)}.apply{isEnabled=s.credits>=type.price},LinearLayout.LayoutParams(0,t.dp(44),1f))
-                    buttons.addView(t.button("Установить"){if(s.equipTurret(slot,type))update(page)}.apply{isEnabled=s.turretStock[type.ordinal]>0&&current!=type},LinearLayout.LayoutParams(0,t.dp(44),1f))
-                    info.addView(buttons);row.addView(info,LinearLayout.LayoutParams(0,-2,2f));card.addView(row);body.addView(card)
+                val top=t.row()
+                top.addView(t.text("9 КРЕПЛЕНИЙ · 2 L / 4 M / 3 S",12f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
+                top.addView(t.button("Ракеты · "+s.missileCells.count{it!=null}+"/8"){open("Ракеты")},LinearLayout.LayoutParams(t.dp(104),t.compactHeight(32,26)))
+                body.addView(top)
+                WeaponLayout.classes.indices.chunked(3).forEach{group->
+                    val row=t.row()
+                    group.forEach{i->
+                        val b=selectedButton((i+1).toString()+" · "+WeaponLayout.classes[i]+" · "+(s.turretSlots[i]?.label?:"Пусто"),slot==i){selectedMount=i;weaponChoice=0;open(page)}
+                        b.textSize=10.5f;row.addView(b,LinearLayout.LayoutParams(0,t.compactHeight(30,25),1f).apply{setMargins(t.dp(1),t.dp(1),t.dp(1),t.dp(1))})
+                    };body.addView(row)
                 }
-                t.addButton(body,"Пусковые шахты · "+s.missileCells.count{it!=null}+"/8"){open("Ракеты")}
+                val currentRow=t.row()
+                currentRow.addView(t.text("СЛОТ "+(slot+1)+" · "+(current?.label?:"Свободен"),12f,t.gold,true),LinearLayout.LayoutParams(0,-2,1f))
+                currentRow.addView(t.button("Снять"){if(s.removeTurret(slot))update(page)}.apply{isEnabled=current!=null},LinearLayout.LayoutParams(t.dp(65),t.compactHeight(29,25)))
+                body.addView(currentRow)
+                val types=TurretType.values().filter{WeaponLayout.compatible(slot,it)}.sortedBy{it.family.ordinal}
+                val choice=types[weaponChoice.coerceIn(0,types.lastIndex)]
+                val options=t.row()
+                types.forEachIndexed{i,type->val b=selectedButton(type.family.label,choice==type){weaponChoice=i;open(page)};b.textSize=10f;options.addView(b,LinearLayout.LayoutParams(0,t.compactHeight(29,25),1f))}
+                body.addView(options)
+                val split=t.row().apply{gravity=android.view.Gravity.TOP}
+                val preview=detailPanel()
+                preview.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.weaponPreview(choice)),LinearLayout.LayoutParams(-1,0,1f))
+                split.addView(preview,LinearLayout.LayoutParams(0,-1,1f))
+                val info=detailPanel()
+                info.addView(t.text(choice.label+" · "+choice.mount.barrels+" ств.",13f,t.orange,true))
+                val stat=t.row();stat.addView(t.text("Урон "+choice.damage+"\nЦикл "+choice.interval+" с",11f,t.white),LinearLayout.LayoutParams(0,-2,1f));stat.addView(t.text("Энергия "+choice.energy+"\nДальность "+choice.range.toInt()+" м",11f,t.white),LinearLayout.LayoutParams(0,-2,1f));info.addView(stat)
+                info.addView(t.text("Запас "+s.turretStock[choice.ordinal],11f,t.gold,true))
+                val buttons=t.row()
+                val buy=t.goldButton("Купить "+choice.price){if(s.buyTurret(choice))update(page)}.apply{isEnabled=s.credits>=choice.price}
+                val equip=t.button("Установить"){if(s.equipTurret(slot,choice))update(page)}.apply{isEnabled=s.turretStock[choice.ordinal]>0&&current!=choice}
+                listOf(buy,equip).forEach{buttons.addView(it,LinearLayout.LayoutParams(0,t.compactHeight(32,26),1f))}
+                info.addView(buttons);split.addView(info,LinearLayout.LayoutParams(0,-1,1.35f))
+                body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
             }
             "Ракеты"->{
                 section(body,"ПУСКОВЫЕ ШАХТЫ М7","8 шахт · автоматическая загрузка выбранного типа · резерв")
@@ -552,14 +606,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             }
             "Модули","Улучшения"->{
                 val upgrading=page=="Улучшения"
-                body.addView(t.text(if(upgrading)"МОДЕРНИЗАЦИЯ СИСТЕМ" else "ОСНАЩЕНИЕ КОРАБЛЯ",15f,t.cyan,true))
+                body.addView(t.text(if(upgrading)"МОДЕРНИЗАЦИЯ СИСТЕМ" else "ОСНАЩЕНИЕ КОРАБЛЯ",13f,t.cyan,true))
                 val installedLabel=t.text("",12f,t.muted)
                 body.addView(installedLabel)
-                t.addButton(body,"Турели · 9 креплений"){open("Вооружение")}
-                t.addButton(body,"Генератор щита · "+s.shieldGenerator.label){open("Генераторы щитов")}
-                t.addButton(body,"Броня · "+s.armorPlate.label){open("Бронепластины")}
-                t.addButton(body,"Двигатель · "+s.engine.label){open("Двигатели")}
-                t.addButton(body,"Реактор · "+s.reactor.label){open("Реакторы")}
                 val filters=t.row()
                 body.addView(filters)
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
@@ -582,7 +631,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val trade=t.button("Торговая станция"){openShopFor(selectedModule)}
                 val actionsRow=t.row()
                 listOf(action,upgrade,trade).forEachIndexed{i,button->
-                    actionsRow.addView(button,LinearLayout.LayoutParams(0,t.dp(44),1f).apply{if(i<2)rightMargin=t.dp(4)})
+                    actionsRow.addView(button,LinearLayout.LayoutParams(0,t.compactHeight(34,28),1f).apply{if(i<2)rightMargin=t.dp(4)})
                 }
                 detail.addView(actionsRow,LinearLayout.LayoutParams(-1,-2))
                 split.addView(detail,LinearLayout.LayoutParams(0,-1,1f))
@@ -590,11 +639,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
 
                 val moduleButtons=mutableMapOf<Int,Button>()
                 val filterButtons=mutableListOf<Button>()
-                fun visibleModules()=Catalog.modules.indices.filter{i->i!=3&&(moduleTab==0||moduleTab==(if(i<2)1 else if(i<4)2 else 3))}
+                fun visibleModules()=Catalog.modules.indices.filter{i->(moduleTab==0||moduleTab==(if(i<2)1 else if(i<4)2 else 3))}
                 fun refreshListSelection(){
                     moduleButtons.forEach{(i,button)->
                         val selected=i==selectedModule
-                        button.text=(if(s.installed[i])"● " else "○ ")+Catalog.modules[i]
+                        button.text=when(i){0->"Турели · 9 креплений";2->"Броня · "+s.armorPlate.label;3->"Щит · "+s.shieldGenerator.label;4->"Реактор · "+s.reactor.label;5->"Двигатель · "+s.engine.label;6->"Сканер · "+s.scanner.label;else->(if(s.installed[i])"● " else "○ ")+Catalog.modules[i]}
                         button.isSelected=selected
                         button.background=t.buttonSurface(t.cyan,selected)
                         button.setTextColor(if(selected)t.cyan else t.white)
@@ -606,9 +655,21 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     val i=selectedModule;val n=Catalog.modules[i]
                     info.removeAllViews()
                     info.addView(t.text("СЛОТ "+(i+1).toString().padStart(2,'0'),12f,t.muted,true))
-                    info.addView(t.text(n,18f,t.cyan,true))
+                    info.addView(t.text(n,14f,t.cyan,true))
+                    if(i==0){
+                        info.addView(t.text("9 креплений · 2 L / 4 M / 3 S",12f,t.white))
+                        info.addView(t.text("Установлено "+s.turretSlots.count{it!=null}+" / 9",13f,t.gold,true))
+                        action.text="Вооружение";action.isEnabled=true;upgrade.text="Настроить";upgrade.isEnabled=true
+                        infoScroll.scrollTo(0,0);return
+                    }
+                    if(i==3){
+                        info.addView(ShieldGeneratorPreview(t,s.shieldGenerator),LinearLayout.LayoutParams(-1,t.compactHeight(90,65)))
+                        info.addView(t.text(s.shieldGenerator.label+" · "+s.shield+" / "+s.maxShield,13f,t.shield,true))
+                        action.text="Генераторы";action.isEnabled=true;upgrade.text="Модернизация";upgrade.isEnabled=true
+                        infoScroll.scrollTo(0,0);return
+                    }
                     if(i==6){
-                        info.addView(ScannerPreview(t,s.scanner),LinearLayout.LayoutParams(-1,t.dp(90)))
+                        info.addView(ScannerPreview(t,s.scanner),LinearLayout.LayoutParams(-1,t.compactHeight(90,65)))
                         info.addView(t.text(s.scanner.label+" · "+s.scanCost+" энергии / скан",14f,t.gold,true))
                         action.text="Сканеры";action.isEnabled=true;upgrade.text="Модернизация";upgrade.isEnabled=true
                         infoScroll.scrollTo(0,0);return
@@ -625,19 +686,19 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         infoScroll.scrollTo(0,0);return
                     }
                     if(i==4){
-                        info.addView(ReactorPreview(t,s.reactor),LinearLayout.LayoutParams(-1,t.dp(90)))
+                        info.addView(ReactorPreview(t,s.reactor),LinearLayout.LayoutParams(-1,t.compactHeight(90,65)))
                         info.addView(t.text(s.reactor.label+" · "+s.energyRecoveryRate+" ед./с",14f,t.gold,true))
                         action.text="Реакторы";action.isEnabled=true;upgrade.text="Модернизация";upgrade.isEnabled=true
                         infoScroll.scrollTo(0,0);return
                     }
                     if(i==5){
-                        info.addView(EnginePreview(t,s.engine),LinearLayout.LayoutParams(-1,t.dp(90)))
+                        info.addView(EnginePreview(t,s.engine),LinearLayout.LayoutParams(-1,t.compactHeight(90,65)))
                         info.addView(t.text(s.engine.label+" · "+s.flightProfile.forward.toInt()+" м/с",14f,t.gold,true))
                         action.text="Двигатели";action.isEnabled=true;upgrade.text="Модернизация";upgrade.isEnabled=true
                         infoScroll.scrollTo(0,0);return
                     }
                     if(i==2){
-                        info.addView(ArmorPlatePreview(t,s.armorPlate),LinearLayout.LayoutParams(-1,t.dp(90)))
+                        info.addView(ArmorPlatePreview(t,s.armorPlate),LinearLayout.LayoutParams(-1,t.compactHeight(90,65)))
                         info.addView(t.text(s.armorPlate.label+" · "+s.armor+" / "+s.maxArmor,14f,t.gold,true))
                         action.text="Бронепластины";action.isEnabled=true;upgrade.text="Модернизация";upgrade.isEnabled=true
                         infoScroll.scrollTo(0,0);return
@@ -665,7 +726,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             refreshListSelection();refreshDetail()
                         }
                         moduleButtons[i]=button
-                        list.addView(button,LinearLayout.LayoutParams(-1,t.dp(44)).apply{bottomMargin=t.dp(3)})
+                        list.addView(button,LinearLayout.LayoutParams(-1,t.compactHeight(34,28)).apply{bottomMargin=t.dp(3)})
                     }
                     filterButtons.forEachIndexed{i,button->
                         button.isSelected=i==moduleTab
@@ -678,10 +739,12 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 listOf("Все","Оружие","Защита","Системы").forEachIndexed{i,n->
                     val button=t.button(n){if(moduleTab!=i){moduleTab=i;rebuildList()}}
                     filterButtons.add(button)
-                    filters.addView(button,LinearLayout.LayoutParams(0,t.dp(44),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
+                    filters.addView(button,LinearLayout.LayoutParams(0,t.compactHeight(34,28),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
                 }
                 action.setOnClickListener{
                     val i=selectedModule
+                    if(i==0){open("Вооружение");return@setOnClickListener}
+                    if(i==3){open("Генераторы щитов");return@setOnClickListener}
                     if(i==6){open("Сканеры");return@setOnClickListener}
                     if(i==8){open("Грузовой трюм");return@setOnClickListener}
                     if(i==7)return@setOnClickListener
@@ -694,6 +757,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
                 upgrade.setOnClickListener{
                     val i=selectedModule
+                    if(i==0){open("Вооружение");return@setOnClickListener}
+                    if(i==3){open("Генераторы щитов");return@setOnClickListener}
                     if(i==6){open("Сканеры");return@setOnClickListener}
                     if(i==8){open("Грузовой трюм");return@setOnClickListener}
                     if(i==7)return@setOnClickListener
@@ -729,35 +794,20 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
             }
             "Инвентарь"->{
-                section(body,"Грузовой отсек",CargoHold.volumeText(s.cargoHold.volumeLitres)+" · "+CargoHold.massText(s.cargoHold.massKg))
-                t.addButton(body,"Настройка и содержимое трюма"){open("Грузовой трюм")}
-                CargoItem.values().filter{s.cargo[it.ordinal]>0}.forEach{item->line(body,item.label,s.cargo[item.ordinal].toString()+" "+item.unit)}
-                t.addButton(body,"Боекомплект ракет · "+s.missileStock.sum()+" в резерве"){open("Ракеты")}
-                t.addButton(body,"Генераторы щитов · "+s.shieldStock.sum()+" в резерве"){open("Генераторы щитов")}
-                t.addButton(body,"Бронепластины · "+s.armorStock.sum()+" в резерве"){open("Бронепластины")}
-                t.addButton(body,"Двигатели · "+s.engineStock.sum()+" в резерве"){open("Двигатели")}
-                t.addButton(body,"Реакторы · "+s.reactorStock.sum()+" в резерве"){open("Реакторы")}
-                section(body,"Оборудование","Модули в инвентаре")
-                val owned=Catalog.modules.indices.filter{s.stock[it]>0}
-                if(owned.isEmpty())body.addView(t.text("Нет свободного оборудования в инвентаре",13f,t.muted))
-                owned.chunked(2).forEach{group->
-                    val row=t.row().apply{gravity=android.view.Gravity.TOP}
-                    group.forEach{i->
-                        val card=detailPanel()
-                        card.addView(t.text(Catalog.modules[i],14f,t.cyan,true))
-                        if(i<2)card.addView(t.image("card"+i),LinearLayout.LayoutParams(-1,t.dp(58)))
-                        card.addView(t.text("В наличии: "+s.stock[i],16f,t.gold,true))
-                        t.addButton(card,"К модулю"){openModule(i)}
-                        row.addView(card,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(t.dp(3),t.dp(3),t.dp(3),t.dp(3))})
-                    }
-                    if(group.size==1)row.addView(View(t.c),LinearLayout.LayoutParams(0,1,1f))
-                    body.addView(row)
-                }
-                val links=t.row()
-                t.addButton(links,"Модули"){open("Модули")}
-                t.addButton(links,"Торговая станция"){open("Магазин")}
-                t.addButton(links,"Склад"){open("Склад")}
-                body.addView(links)
+                cargoSummary(body)
+                val reserve=t.row()
+                smallAction(reserve,"Ракеты "+s.missileStock.sum()){open("Ракеты")}
+                smallAction(reserve,"Щиты "+s.shieldStock.sum()){open("Генераторы щитов")}
+                smallAction(reserve,"Броня "+s.armorStock.sum()){open("Бронепластины")}
+                smallAction(reserve,"Реакторы "+s.reactorStock.sum()){open("Реакторы")}
+                body.addView(reserve)
+                val reserve2=t.row()
+                smallAction(reserve2,"Двигатели "+s.engineStock.sum()){open("Двигатели")}
+                smallAction(reserve2,"Сканеры "+s.scannerStock.sum()){open("Сканеры")}
+                smallAction(reserve2,"Турели "+s.turretStock.sum()){open("Вооружение")}
+                smallAction(reserve2,"Трюм"){open("Грузовой трюм")}
+                body.addView(reserve2)
+                cargoTable(body,false,page)
             }
             "Бортовой ИИ"->{
                 section(body,"БОРТОВОЙ ИИ · ПРОИЗВОДСТВО","Укажите желаемый запас изделий, а не количество сырья")
@@ -809,92 +859,55 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 body.addView(t.text("Сейчас ИИ планирует по чертежам. Реальная переработка, дроны и карта месторождений ещё не подключены.",12f,t.muted))
             }
             "Грузовой трюм"->{
-                section(body,"ГРУЗОВОЙ ТРЮМ М7","Автоматическая логистика по производственным целям")
-                val hold=s.cargoHold
-                s.refreshProductionPlan()
-                val mode=t.row()
-                mode.addView(t.button(if(s.automaticCargo)"● Авто · ИИ" else "○ Авто · ИИ"){s.automaticCargo=true;s.refreshProductionPlan();update(page)},LinearLayout.LayoutParams(0,t.dp(44),1f))
-                mode.addView(t.button(if(!s.automaticCargo)"● Ручной" else "○ Ручной"){s.automaticCargo=false;update(page)},LinearLayout.LayoutParams(0,t.dp(44),1f))
-                body.addView(mode)
-                t.addButton(body,"Бортовой ИИ · цели производства"){open("Бортовой ИИ")}
-                statBar(body,"Объём, м³",(hold.volumeLitres/1000).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),(CargoHold.VOLUME_LIMIT/1000).toInt(),t.cyan)
-                statBar(body,"Масса, т",(hold.massKg/1000).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),(CargoHold.MASS_LIMIT/1000).toInt(),t.gold)
-                body.addView(t.text(CargoHold.volumeText(hold.volumeLitres)+" / "+CargoHold.volumeText(CargoHold.VOLUME_LIMIT)+" · "+CargoHold.massText(hold.massKg)+" / "+CargoHold.massText(CargoHold.MASS_LIMIT),12f,t.white))
-                if(s.automaticCargo){
-                    val plan=s.productionPlan()
-                    body.addView(t.text("Распределено автоматически · "+hold.allocation().sum()+"%",13f,t.cyan,true))
-                    if(!plan.fitsAllStages(hold))body.addView(t.text("План превышает одновременную вместимость: работать партиями",12f,t.gold))
-                    CargoGroup.values().forEach{group->
-                        val card=detailPanel()
-                        card.addView(t.text(group.label+" · "+hold.share(group)+"%",14f,t.cyan,true))
-                        card.addView(t.text("Занято "+CargoHold.volumeText(hold.groupVolume(group))+" / "+CargoHold.volumeText(CargoHold.VOLUME_LIMIT*hold.share(group)/100)+" · "+CargoHold.massText(hold.groupMass(group)),12f,t.white))
-                        CargoItem.values().filter{it.group==group&&s.cargo[it.ordinal]>0}.forEach{item->card.addView(t.text(item.label+" · "+s.cargo[item.ordinal]+" "+item.unit,12f,t.white))}
-                        body.addView(card)
-                    }
-                }else{
-                val draft=hold.allocation()
-                val status=t.text("",13f,t.cyan,true)
-                body.addView(status)
-                val save=t.goldButton("Применить распределение"){if(hold.configure(draft)){update(page)}else notice("Распределение не вмещает текущий груз")}
-                val refreshers=mutableListOf<()->Unit>()
-                fun refreshDraft(){
-                    val sum=draft.sum()
-                    val valid=hold.canConfigure(draft)
-                    status.text="Распределено "+sum+"% · "+when{sum>100->"превышение "+(sum-100)+"%";!valid->"занятый объём превышает новый лимит";else->"свободно "+(100-sum)+"%"}
-                    status.setTextColor(if(valid)t.cyan else 0xffff7885.toInt())
-                    save.isEnabled=valid
-                    refreshers.forEach{it()}
-                }
+                val hold=s.cargoHold;s.refreshProductionPlan()
+                cargoSummary(body)
                 val controls=t.row()
-                controls.addView(save,LinearLayout.LayoutParams(0,t.dp(44),1f))
-                controls.addView(t.button("Отменить изменения"){update(page)},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                smallAction(controls,if(s.automaticCargo)"● Авто · ИИ" else "Авто · ИИ"){s.automaticCargo=true;s.refreshProductionPlan();update(page)}
+                smallAction(controls,if(!s.automaticCargo)"● Ручной" else "Ручной"){s.automaticCargo=false;update(page)}
+                smallAction(controls,"Цели ИИ"){open("Бортовой ИИ")}
                 body.addView(controls)
-                val sliders=mutableListOf<SeekBar>()
-                val defaults=t.button("Стандартные доли"){
-                    CargoHold.DEFAULT_SHARES.copyInto(draft)
-                    sliders.forEachIndexed{i,bar->bar.progress=draft[i]}
-                    refreshDraft()
-                }
-                body.addView(defaults)
+                val draft=hold.allocation()
+                val status=t.text("Распределено "+draft.sum()+"%",11f,t.gold,true)
+                val save=t.goldButton("Применить"){if(hold.configure(draft))update(page)else notice("Груз не помещается")}
+                val list=t.column();val scroll=ScrollView(t.c).apply{addView(list)}
+                val header=t.row()
+                header.addView(t.text("Отсек",10f,t.orange,true),LinearLayout.LayoutParams(0,-2,1.55f))
+                header.addView(t.text("Занято / лимит",10f,t.orange,true),LinearLayout.LayoutParams(0,-2,1.25f))
+                header.addView(t.text("Доля",10f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
+                list.addView(header)
                 CargoGroup.values().forEach{group->
-                    val i=group.ordinal;val card=detailPanel();val label=t.text(group.label,14f,t.cyan,true)
-                    card.addView(label)
-                    val detail=t.text("",12f,t.white)
-                    card.addView(detail)
-                    val bar=SeekBar(t.c).apply{max=100;progress=draft[i];contentDescription="Доля: "+group.label}
-                    sliders.add(bar);card.addView(bar,LinearLayout.LayoutParams(-1,t.dp(35)))
-                    bar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
-                        override fun onStartTrackingTouch(bar:SeekBar){}
-                        override fun onStopTrackingTouch(bar:SeekBar){}
-                        override fun onProgressChanged(bar:SeekBar,progress:Int,fromUser:Boolean){if(fromUser){draft[i]=progress;refreshDraft()}}
-                    })
-                    refreshers.add{
-                        label.text=group.label+" · "+draft[i]+"%"
-                        detail.text="Занято "+CargoHold.volumeText(hold.groupVolume(group))+" / "+CargoHold.volumeText(CargoHold.VOLUME_LIMIT*draft[i]/100)+" · "+CargoHold.massText(hold.groupMass(group))
+                    val i=group.ordinal;val r=t.row().apply{background=t.panel(0xff0b1420.toInt())}
+                    r.addView(t.text(group.label,11f,t.white),LinearLayout.LayoutParams(0,-2,1.55f))
+                    val used=t.text(CargoHold.volumeText(hold.groupVolume(group))+" / "+CargoHold.volumeText(CargoHold.VOLUME_LIMIT*draft[i]/100),10f,t.muted)
+                    r.addView(used,LinearLayout.LayoutParams(0,-2,1.25f))
+                    val share=t.text(draft[i].toString()+"%",10f,t.gold,true)
+                    if(s.automaticCargo){
+                        r.addView(HudMeter(t,t.orange,100).apply{value=draft[i]},LinearLayout.LayoutParams(0,t.dp(5),.7f))
+                    }else{
+                        val bar=SeekBar(t.c).apply{max=100;progress=draft[i];contentDescription=group.label}
+                        r.addView(bar,LinearLayout.LayoutParams(0,t.compactHeight(28,24),.7f))
+                        bar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                            override fun onStartTrackingTouch(bar:SeekBar){}
+                            override fun onStopTrackingTouch(bar:SeekBar){}
+                            override fun onProgressChanged(bar:SeekBar,progress:Int,fromUser:Boolean){if(fromUser){draft[i]=progress;share.text=progress.toString()+"%";used.text=CargoHold.volumeText(hold.groupVolume(group))+" / "+CargoHold.volumeText(CargoHold.VOLUME_LIMIT*progress/100);status.text="Распределено "+draft.sum()+"%";save.isEnabled=hold.canConfigure(draft)}}
+                        })
                     }
-                    CargoItem.values().filter{it.group==group}.forEach{item->
-                        val qty=s.cargo[item.ordinal]
-                        card.addView(t.text(item.label+" · "+qty+" "+item.unit,12f,if(qty>0)t.white else t.muted))
-                    }
-                    body.addView(card)
+                    r.addView(share,LinearLayout.LayoutParams(t.dp(30),-2))
+                    list.addView(r,LinearLayout.LayoutParams(-1,t.compactHeight(31,23)).apply{bottomMargin=t.dp(1)})
                 }
-                refreshDraft()
-                }
+                body.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+                val foot=t.row();foot.addView(status,LinearLayout.LayoutParams(0,-2,1f))
+                if(!s.automaticCargo){save.isEnabled=hold.canConfigure(draft);foot.addView(save,LinearLayout.LayoutParams(t.dp(100),t.compactHeight(30,25)));smallAction(foot,"Отмена"){update(page)}}
+                else if(!s.productionPlan().fitsAllStages(hold))foot.addView(t.text("Производство партиями",10f,t.gold))
+                body.addView(foot)
             }
             "Склад"->{
-                section(body,"Логистика","Руды и материалы по 10 т, изделия поштучно")
-                t.addButton(body,"Настроить грузовой трюм"){open("Грузовой трюм")}
                 val totals=t.row()
                 tile(totals,"На борту",CargoHold.massText(s.cargoHold.massKg))
                 tile(totals,"На складе",CargoHold.massText(CargoItem.values().sumOf{it.kg.toLong()*s.warehouse[it.ordinal]}),t.gold)
+                smallAction(totals,"Настроить трюм"){open("Грузовой трюм")}
                 body.addView(totals)
-                CargoItem.values().forEach{item->
-                    val i=item.ordinal;val batch=item.tradeBatch
-                    val actions=mutableListOf<Pair<String,()->Unit>>()
-                    if(!s.battle&&s.cargo[i]>=batch)actions.add("Сдать "+batch to {if(s.transfer(i,true))update(page)})
-                    if(!s.battle&&s.warehouse[i]>=batch&&s.cargoHold.canAdd(item,batch))actions.add("Забрать "+batch to {if(s.transfer(i,false))update(page)})
-                    line(body,item.label,"Трюм: "+s.cargo[i]+" "+item.unit+" • Склад: "+s.warehouse[i]+" "+item.unit,actions)
-                }
+                cargoTable(body,true,page)
             }
             "Задания"->{
                 section(body,"Контракты","Завершено: "+s.claimed.count{it}+" / 3")
@@ -1058,6 +1071,6 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 body.addView(t.text("Настройки сохранены. Звуковой движок и уровни качества будут подключены после UI.",12f,t.muted))
             }
         }
-        return root
+        return frame
     }
 }

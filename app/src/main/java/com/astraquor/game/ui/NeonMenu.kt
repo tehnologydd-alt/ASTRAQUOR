@@ -10,9 +10,9 @@ import kotlin.random.Random
 /** Permanent design system: editable controls, live state, no baked screenshots. */
 class NeonMenu(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,
     private val changed:()->Unit,private val flight:()->Unit){
-    private val compact=t.c.resources.configuration.screenHeightDp<390
-    private val bh=if(compact)32 else 40
-    private fun panel()=t.column().apply{background=t.panel(0xef111216.toInt());setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
+    private val compact=t.c.resources.configuration.screenHeightDp<420
+    private val bh=if(compact)25 else 34
+    private fun panel()=t.column().apply{background=t.panel(0xef08111c.toInt());setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
     private fun shell():Pair<FrameLayout,LinearLayout>{
         val root=FrameLayout(t.c);root.addView(MenuSky(t),FrameLayout.LayoutParams(-1,-1))
         val layout=t.column().apply{setPadding(t.dp(6),t.dp(5),t.dp(6),t.dp(5))}
@@ -28,7 +28,7 @@ class NeonMenu(private val t:Theme,private val s:GameState,private val open:(Str
         parent.addView(HudMeter(t,color,max).apply{this.value=value},LinearLayout.LayoutParams(-1,t.dp(5)))
     }
     private fun footer(parent:LinearLayout,names:List<String>){
-        val r=t.row().apply{background=t.panel(0xf0111216.toInt())}
+        val r=t.row().apply{background=t.panel(0xf008101a.toInt())}
         names.forEach{n->
             val b=t.iconButton(n,t.navGlyph(n)){open(n)}.apply{textSize=10.5f;maxLines=1}
             r.addView(b,LinearLayout.LayoutParams(0,t.dp(bh),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
@@ -36,11 +36,11 @@ class NeonMenu(private val t:Theme,private val s:GameState,private val open:(Str
     }
     fun title(saved:Boolean,checkpoint:Boolean,test:Boolean,newGame:()->Unit,load:()->Unit,toggleTest:()->Unit):View{
         val (root,layout)=shell()
-        val logo=t.text("A S T R A Q U O R",if(compact)29f else 38f,t.orange,true).apply{gravity=Gravity.CENTER;setShadowLayer(t.dp(6).toFloat(),0f,0f,0xffff6b00.toInt());includeFontPadding=false}
+        val logo=t.text("A S T R A Q U O R",if(compact)24f else 34f,t.orange,true).apply{gravity=Gravity.CENTER;setShadowLayer(t.dp(6).toFloat(),0f,0f,0xffff6b00.toInt());includeFontPadding=false}
         layout.addView(logo)
         layout.addView(t.text("ИССЛЕДОВАНИЕ  •  ВЫЖИВАНИЕ  •  НЕИЗВЕДАННЫЙ КОСМОС",if(compact)9f else 11f,t.white,true).apply{gravity=Gravity.CENTER;maxLines=1})
         val split=t.row()
-        val art=FrameLayout(t.c)
+        val art=FrameLayout(t.c).apply{background=t.activePanel();setPadding(t.dp(3),t.dp(3),t.dp(3),t.dp(3))}
         art.addView(t.image("ship").apply{scaleType=ImageView.ScaleType.CENTER_CROP},FrameLayout.LayoutParams(-1,-1))
         val name=t.text("АРКОН-М7  /  ЭКСПЕДИЦИЯ ЧЕЛОВЕЧЕСТВА",10f,t.gold,true).apply{background=t.panel(0xdd111216.toInt())}
         art.addView(name,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM))
@@ -54,15 +54,15 @@ class NeonMenu(private val t:Theme,private val s:GameState,private val open:(Str
         action(menu,"Настройки","gear"){open("Настройки")}
         split.addView(scroll,LinearLayout.LayoutParams(0,-1,1f))
         layout.addView(split,LinearLayout.LayoutParams(-1,0,1f).apply{topMargin=t.dp(5);bottomMargin=t.dp(5)})
-        val foot=t.row().apply{background=t.panel(0xf0111216.toInt())}
+        val foot=t.row().apply{background=t.panel(0xf008101a.toInt())}
         foot.addView(t.text(if(test)"ПОЛИГОН · отдельное сохранение" else "КОМАНДИР · Аркон-М7",11f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
         foot.addView(t.text(if(saved)"Сектор "+s.sector+"  ·  "+s.credits+" кр." else "Новая экспедиция",11f,t.white),LinearLayout.LayoutParams(0,-2,1f))
-        foot.addView(t.text("v0.1.92",10f,t.muted));layout.addView(foot)
+        foot.addView(t.text("v0.1.93",10f,t.muted));layout.addView(foot)
         return root
     }
     fun command(save:()->Boolean,test:Boolean):View{
         val (root,layout)=shell()
-        val header=t.row().apply{background=t.panel(0xef111216.toInt())}
+        val header=t.row().apply{background=t.panel(0xef08111c.toInt())}
         header.addView(t.iconButton("‹", "menu"){open("Титульный экран")},LinearLayout.LayoutParams(t.dp(42),t.dp(bh)))
         header.addView(t.text(s.sector,11f,t.white,true),LinearLayout.LayoutParams(0,-2,1f))
         header.addView(t.text("ASTRAQUOR",19f,t.orange,true).apply{gravity=Gravity.CENTER},LinearLayout.LayoutParams(0,-2,1.4f))
@@ -86,7 +86,7 @@ class NeonMenu(private val t:Theme,private val s:GameState,private val open:(Str
         val main=panel();val mainScroll=ScrollView(t.c).apply{addView(main)}
         main.addView(t.text("КОМАНДНЫЙ ЦЕНТР  /  АРКОН-М7",14f,t.orange,true))
         val shipRow=t.row().apply{gravity=Gravity.TOP}
-        shipRow.addView(t.image("ship").apply{scaleType=ImageView.ScaleType.CENTER_CROP},LinearLayout.LayoutParams(0,t.dp(if(compact)105 else 135),1.3f))
+        shipRow.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots)),LinearLayout.LayoutParams(0,t.dp(if(compact)105 else 145),1.3f))
         val stats=panel()
         bar(stats,"Корпус",s.hp,24800,0xff5bdbb0.toInt());bar(stats,"Щит",s.shield,s.maxShield,t.shield)
         bar(stats,"Броня",s.armor,s.maxArmor,t.gold);bar(stats,"Энергия",s.energy,s.maxEnergy,0xffc595ff.toInt())
@@ -96,12 +96,8 @@ class NeonMenu(private val t:Theme,private val s:GameState,private val open:(Str
         tile("ТРЮМ",CargoHold.massText(s.cargoHold.massKg)+"\n"+CargoHold.volumeText(s.cargoHold.volumeLitres),"Грузовой трюм")
         tile("ПРОИЗВОДСТВО",s.productionGoals.count{it>0}.toString()+" целей","Бортовой ИИ")
         tile("СКАНИРОВАНИЕ",s.survey.known(s.sector).size.toString()+" контактов","Сканер")
+        tile("МАРШРУТ",s.navigationContact?.name?:"Не выбран","Сканер")
         main.addView(cards)
-        val nav=s.navigationContact
-        val target=panel()
-        target.addView(t.text("НАВИГАЦИЯ",11f,t.orange,true))
-        target.addView(t.text(if(nav==null)"Маршрут не выбран" else nav.name+" · "+nav.bearing(s.pose).distance.toInt()+" м",12f,t.white,true))
-        action(target,"Карта месторождений","radar"){open("Сканер")};main.addView(target)
         workspace.addView(mainScroll,LinearLayout.LayoutParams(0,-1,2.45f).apply{leftMargin=t.dp(4);rightMargin=t.dp(4)})
         val ai=panel();val aiScroll=ScrollView(t.c).apply{addView(ai)}
         ai.addView(t.text("БОРТОВОЙ ИИ",15f,t.orange,true))
