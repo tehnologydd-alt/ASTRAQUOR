@@ -173,11 +173,11 @@ class GameState {
     val mining=MiningFleet()
     val scout=ScoutDrone()
     val repairDrone=RepairDrone()
-    val canLaunchRepair get()=!battle&&hp>0&&(hp<24800||armor<maxArmor)&&pose.speed==0&&energy>=RepairDrone.LAUNCH_ENERGY+RepairDrone.WORK_ENERGY&&!autopilot.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
+    val canLaunchRepair get()=!battle&&hp>0&&(hp<24800||armor<maxArmor)&&pose.speed==0&&!autopilot.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
     fun toggleRepairDrone():Boolean{
         if(repairDrone.active){repairDrone.recall();return true}
         if(!canLaunchRepair||!repairDrone.start(this))return false
-        energy-=RepairDrone.LAUNCH_ENERGY;pose=motion.restoreStopped(pose);log("Ремонтный дрон: выпуск");return true
+        pose=motion.restoreStopped(pose);log("Ремонтный дрон: выпуск");return true
     }
     val fighters=FighterWing()
     fun canLaunchFighters(kind:FighterWing.Kind)=hp>0&&pose.speed==0&&!autopilot.active&&!mining.active&&!scout.active&&!repairDrone.active&&fighters.airborne(kind)==0

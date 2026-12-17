@@ -12,18 +12,16 @@ class RepairDrone{
     companion object{
         const val COUNT=1
         const val SPEED=90f
-        const val LAUNCH_ENERGY=40
-        const val WORK_ENERGY=30
         const val WORK_SECONDS=2f
         const val HULL_POINTS=120
         const val ARMOR_POINTS=180
         const val MAX_CYCLES=30
         fun repairStep(s:GameState):Int{
-            if(s.hp<=0||s.battle||s.energy<WORK_ENERGY)return 0
+            if(s.hp<=0||s.battle)return 0
             val hull=minOf(HULL_POINTS,(24800-s.hp).coerceAtLeast(0))
             val armor=if(hull==0)minOf(ARMOR_POINTS,(s.maxArmor-s.armor).coerceAtLeast(0)) else 0
             if(hull+armor==0)return 0
-            s.energy-=WORK_ENERGY;s.hp+=hull;s.armor+=armor
+            s.hp+=hull;s.armor+=armor
             return hull+armor
         }
     }
@@ -101,7 +99,7 @@ class RepairDrone{
         when(phase){
             Phase.OUTBOUND->{distance=(distance+SPEED*dt).coerceAtMost(lengths.last());if(distance>=lengths.last()){phase=Phase.WORK;timer=WORK_SECONDS}}
             Phase.WORK->{
-                if(s.hp>=24800&&s.armor>=s.maxArmor||s.energy<WORK_ENERGY){recall();return false}
+                if(s.hp>=24800&&s.armor>=s.maxArmor){recall();return false}
                 timer-=dt
                 if(timer<=0f){
                     val points=repairStep(s)
