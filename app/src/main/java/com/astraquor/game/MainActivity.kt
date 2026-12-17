@@ -32,6 +32,7 @@ class MainActivity:AndroidApplication(){
                 if(wasBattle)state.combat.advance(state,dt) else {state.advanceRecovery(dt);state.combat.advanceEffects(dt)}
                 val delivered=state.advanceMining(dt)
                 val surveyed=state.advanceScout(dt)
+                if(wasBattle&&!state.battle)state.fighters.recall()
                 state.fighters.advance(state,dt)
                 if((delivered||surveyed)&&!suppressSave)store.save(state)
                 syncScene();hud.refreshFlight()
@@ -97,7 +98,7 @@ class MainActivity:AndroidApplication(){
         scene.deckGallery.stop()
         if(page=="Палубная группа"){
             scene.fleetTrial.stop();scene.deckGallery.start()
-            overlay.addView(DeckGalleryView(theme,scene.deckGallery,::backPage){openPage("Ангарные отсеки")},FrameLayout.LayoutParams(-1,-1))
+            overlay.addView(DeckGalleryView(theme,scene.deckGallery,::backPage,{openPage("Ангарные отсеки")},{openPage("Дроны")}),FrameLayout.LayoutParams(-1,-1))
         }else if(page.startsWith("Тест гражданского флота ")){
             val race=page.substringAfterLast(' ').toIntOrNull()?.coerceIn(0,3)?:0
             scene.fleetTrial.start(race,true)

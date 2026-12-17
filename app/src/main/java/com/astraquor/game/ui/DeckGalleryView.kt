@@ -11,7 +11,7 @@ import com.astraquor.game.model.ScoutDrone
 import com.astraquor.game.render.DeckGallery
 import com.astraquor.game.render.FleetTrialPath
 
-class DeckGalleryView(private val t:Theme,private val gallery:DeckGallery,exit:()->Unit,showBays:()->Unit):LinearLayout(t.c){
+class DeckGalleryView(private val t:Theme,private val gallery:DeckGallery,exit:()->Unit,showBays:()->Unit,showSorties:()->Unit):LinearLayout(t.c){
     private val craftButtons=mutableListOf<Button>()
     private val name=t.text("",13f,t.orange,true)
     private val details=t.text("",11f,t.white).apply{maxLines=2}
@@ -27,6 +27,7 @@ class DeckGalleryView(private val t:Theme,private val gallery:DeckGallery,exit:(
         setPadding(t.dp(6),t.dp(4),t.dp(6),t.dp(4))
         val header=t.row().apply{background=t.panel()}
         header.addView(t.text("ASTRAQUOR / ПАЛУБНАЯ ГРУППА М7",13f,t.orange,true),LayoutParams(0,-2,1f))
+        header.addView(t.button("Вылеты",showSorties),LayoutParams(t.dp(75),t.dp(28)))
         header.addView(t.button("Отсеки",showBays),LayoutParams(t.dp(80),t.dp(28)))
         header.addView(t.button("‹ Назад",exit),LayoutParams(t.dp(78),t.dp(28)))
         addView(header)

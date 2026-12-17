@@ -879,8 +879,16 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 smallAction(reserve2,"Сканеры "+s.scannerStock.sum()){open("Сканеры")}
                 smallAction(reserve2,"Турели "+s.turretStock.sum()){open("Вооружение")}
                 smallAction(reserve2,"Трюм"){open("Грузовой трюм")}
-                smallAction(reserve2,"Палуба"){open("Дроны")}
                 body.addView(reserve2)
+                val deck=t.row()
+                val craft=listOf(CargoItem.MINING_DRONE to MiningFleet.COUNT,CargoItem.PROBE to 1,CargoItem.LIGHT_FIGHTER to FighterWing.COUNT_PER_KIND,CargoItem.HEAVY_FIGHTER to FighterWing.COUNT_PER_KIND)
+                for((item,count) in craft){
+                    val cell=t.row().apply{background=t.panel();setOnClickListener{open("Дроны")}}
+                    cell.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(32),t.dp(30)))
+                    cell.addView(t.text("Штат · "+count,9f,t.white,true),LinearLayout.LayoutParams(0,-2,1f))
+                    deck.addView(cell,LinearLayout.LayoutParams(0,t.dp(32),1f))
+                }
+                body.addView(deck)
                 cargoTable(body,false,page)
             }
             "Бортовой ИИ"->{

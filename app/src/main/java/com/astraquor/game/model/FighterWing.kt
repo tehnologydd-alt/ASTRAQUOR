@@ -19,7 +19,6 @@ class FighterWing {
     companion object { const val COUNT_PER_KIND=2 }
     private val craft=mutableListOf<Craft>()
     private var sector=""
-    private var recalling=false
     val active get()=craft.isNotEmpty()
     fun airborne(kind:Kind)=craft.count{it.kind==kind}
     fun status(kind:Kind)=when{
@@ -28,7 +27,7 @@ class FighterWing {
         craft.any{it.kind==kind&&it.phase==Phase.LAUNCH}->"Вылет"
         else->"Патруль / бой"
     }
-    fun reset(){craft.clear();sector="";recalling=false}
+    fun reset(){craft.clear();sector=""}
     fun recall(kind:Kind?=null){craft.filter{kind==null||it.kind==kind}.forEach{it.phase=Phase.RETURN;it.wait=0f}}
     private fun clear(a:Vector3,b:Vector3,rocks:List<Pair<Vector3,Float>>):Boolean{
         val d=b.cpy().sub(a)
