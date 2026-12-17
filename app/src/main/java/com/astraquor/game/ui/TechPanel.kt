@@ -50,7 +50,7 @@ class TacticalGlass(private val t:Theme):View(t.c){
         if(m.metres<1000)m.metres.toString()+" м" else java.lang.String.format(java.util.Locale.ROOT,"%.1f км",m.metres/1000f)
     private fun drawDirection(c:Canvas,m:com.astraquor.game.model.TargetMark,chosen:Boolean){
         val x=m.x;val y=m.y
-        val color=if(chosen)0xffffbd59.toInt() else 0xffff6979.toInt()
+        val color=if(m.allied)0xff45ed82.toInt() else if(chosen)0xffffbd59.toInt() else 0xffff6979.toInt()
         val size=t.dp(10).toFloat()
         val angle=kotlin.math.atan2(m.dy,m.dx)*180f/kotlin.math.PI.toFloat()+90f
         c.save();c.translate(x,y-t.dp(9));c.rotate(angle)
@@ -102,23 +102,24 @@ class TacticalGlass(private val t:Theme):View(t.c){
         resourceMark?.let{drawWaypoint(c,it)}
         // No duplicate floating radar: the bridge console carries the
         // navigation display. Only the battle aim remains on the window.
-        if(battle){
+        if(battle||targetMarks.any{it.allied}){
             for(m in targetMarks){
+                if(!battle&&!m.allied)continue
                 if(m.x !in 0f..w||m.y !in 0f..h)continue
-                val chosen=m.id==selectedId
+                val chosen=!m.allied&&m.id==selectedId
                 if(m.edge){drawDirection(c,m,chosen);continue}
-                val r=min(m.radiusX,m.radiusY).coerceAtLeast(t.dp(12).toFloat())
+                val r=min(m.radiusX,m.radiusY).coerceAtLeast(t.dp(if(m.allied)8 else 12).toFloat())
                 val x=m.x;val y=m.y
                 p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(if(chosen)2 else 1).toFloat()
-                p.color=if(chosen)0xffffb64d.toInt() else 0xfff97b85.toInt()
+                p.color=if(m.allied)0xff45ed82.toInt() else if(chosen)0xffffb64d.toInt() else 0xfff97b85.toInt()
                 val k=r*.35f
                 for(sx in listOf(-1f,1f))for(sy in listOf(-1f,1f)){
                     c.drawLine(x+sx*r,y+sy*r,x+sx*(r-k),y+sy*r,p)
                     c.drawLine(x+sx*r,y+sy*r,x+sx*r,y+sy*(r-k),p)
                 }
-                p.style=Paint.Style.FILL;p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(10).toFloat()
+                p.style=Paint.Style.FILL;p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(if(m.allied)8 else 10).toFloat()
                 c.drawText(if(chosen)(if(manualTarget)"РУЧНОЙ" else "АВТО")+" • "+m.name else m.name,x,y-r-t.dp(4),p)
-                if(m.metres>0)c.drawText(distanceLabel(m),x,y+r+t.dp(12),p)
+                if(m.metres>0&&!m.allied)c.drawText(distanceLabel(m),x,y+r+t.dp(12),p)
             }
         }
         if(!cockpit)return // External view already shows orbit angles in the camera panel.

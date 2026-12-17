@@ -41,7 +41,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     fun updateTargetMarks(value:List<TargetMark>){
         if(!::glass.isInitialized)return
         val liveIds=if(s.battle)s.targeting.targets.filter{it.hp>0}.map{it.id}.toSet() else emptySet()
-        marks=if(s.battle)value.filter{it.id in liveIds} else emptyList()
+        marks=value.filter{it.allied||it.id in liveIds}
         if(!s.battle)previousEdges=emptySet()
         val origin=IntArray(2);val rootOrigin=IntArray(2)
         glass.getLocationInWindow(origin);hudRoot.getLocationInWindow(rootOrigin)
@@ -711,7 +711,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         }else autoButton(autoTarget)
         bigStick.visibility=View.VISIBLE
         if(s.navigationContact==null)updateResourceMark(null)
-        if(!s.battle)updateTargetMarks(emptyList())
+        if(!s.battle)updateTargetMarks(marks.filter{it.allied})
         else glass.selectedId=target?.id
         camera.text=if(s.external)"КАМЕРА ▾" else "МОСТИК ▾"
         camera.isEnabled=true

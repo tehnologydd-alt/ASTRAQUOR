@@ -40,7 +40,7 @@ class MarketScreen(private val t:Theme,private val s:GameState,private val open:
         "Оборудование"->listOf(0,9,10).map{i->Item("module_"+i,Catalog.modules[i],"Слот "+(i+1),"Модуль корабля · установка через оборудование",Catalog.price(i),{s.stock[i]},{s.installed[i]},{glyph("▣")},{s.buy(i)},equip={s.install(i)},link="Модули")}
         "Дроны","Истребители"->(if(category=="Дроны")listOf(CargoItem.MINING_DRONE,CargoItem.REPAIR_DRONE,CargoItem.PROBE) else listOf(CargoItem.LIGHT_FIGHTER,CargoItem.HEAVY_FIGHTER)).map{m->
             val count=when(m){CargoItem.MINING_DRONE->MiningFleet.COUNT;CargoItem.REPAIR_DRONE->RepairDrone.COUNT;CargoItem.PROBE->1;else->FighterWing.COUNT_PER_KIND}
-            val info=when(m){CargoItem.MINING_DRONE->"Добыча · 10 т / рейс";CargoItem.REPAIR_DRONE->"Ремонт · 90 м/с";CargoItem.PROBE->"Разведка · 180 м/с";CargoItem.LIGHT_FIGHTER->"L-F7 · 13 м";else->"HF-7 · 25 м"}
+            val info=when(m){CargoItem.MINING_DRONE->"Добыча · 10 т / рейс";CargoItem.REPAIR_DRONE->"Ремонт · 90 м/с";CargoItem.PROBE->"Разведка · 180 м/с";CargoItem.LIGHT_FIGHTER->"L-F7 · кинетика";else->"HF-7 · лазеры + ракеты"}
             Item("future_"+m.name,m.label.removeSuffix(" (в упаковке)"),info,"Штатных аппаратов: "+count+"\nВ упаковке: "+s.cargo[m.ordinal]+"\nПроизводство: планирование по чертежу",0,{s.cargo[m.ordinal]}, {count>0}, art={MaterialGlyph(t,m)},link="Дроны")
         }
         "Фракции"->Catalog.factions.mapIndexed{i,f->Item("faction_"+i,f.name,f.geometry,f.epithet+"\n"+f.classes.joinToString(" · "),0,{0},art={t.text(f.symbol,28f,f.color,true).apply{gravity=Gravity.CENTER}},link="Фракции")}

@@ -441,5 +441,72 @@ class CombatVisuals{
             mesh.end()
         }finally{Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND)}
     }
+    /** Allied fighter tracers, laser pulses, flying missile trails and engine blooms.
+     * Purely visual; only the simulation determines hit and damage. */
+    fun drawFighterWing(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,
+        craft:List<com.astraquor.game.model.FighterWing.Snapshot>,shots:List<com.astraquor.game.model.FighterWing.Shot>,clock:Float){
+        cam=camera;count=0;right.set(cam.direction).crs(cam.up).nor();up.set(cam.up).nor()
+        val unit=ShipScale.sceneMetresPerUnit;val attitude=pose.rotation()
+        fun scene(v:Vector3):Vector3{val p=v.cpy().scl(1f/unit);if(!local)attitude.transform(p);return p}
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthFunc(GL20.GL_LEQUAL);Gdx.gl.glDepthMask(false)
+        Gdx.gl.glDisable(GL20.GL_CULL_FACE);Gdx.gl.glEnable(GL20.GL_BLEND);Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE)
+        mesh.begin(cam.combined,GL20.GL_TRIANGLES)
+        try{
+            for(f in craft){
+                val d=f.flight;val center=Vector3(d.x,d.y,d.z)
+                val forward=Vector3(d.dx,d.dy,d.dz).nor()
+                val q=com.badlogic.gdx.math.Quaternion().setFromCross(Vector3.Z,forward)
+                val ship=if(f.kind==com.astraquor.game.model.FighterWing.Kind.LIGHT)FighterGeometry.light else FighterGeometry.heavy
+                val dir=forward.cpy();if(!local)attitude.transform(dir)
+                for(n in ship.nozzles){
+                    val tail=scene(q.transform(Vector3(n.x,n.y,n.z)).add(center))
+                    val w=max(n.radius/unit,px(tail)*.8f)
+                    val end=tail.cpy().mulAdd(dir,-(if(d.launching)24f else 11f+2f*sin(clock*14f+d.id))/unit)
+                    streak(end,tail,w*2.3f,0x159dff,.66f,0f)
+                    streak(end.cpy().lerp(tail,.48f),tail,w*.74f,0xcaf5ff,.96f,0f)
+                    disk(tail,w*1.8f,0x38cfff,.83f)
+                }
+            }
+            for(s in shots){
+                val a=scene(s.start);val b=scene(s.end);val t=s.progress
+                val color=when(s.weapon){
+                    com.astraquor.game.model.FighterWing.Weapon.KINETIC->0xffbd42
+                    com.astraquor.game.model.FighterWing.Weapon.LASER->0xff304c
+                    com.astraquor.game.model.FighterWing.Weapon.MISSILE->0xff9234
+                }
+                if(s.impact){
+                    // Shift toward camera slightly to remain visible at the contact surface.
+                    val hit=b.cpy().mulAdd(cam.position.cpy().sub(b).nor(),max(px(b)*6f,.06f))
+                    val size=max(px(hit)*5f,3f/unit)*(if(s.weapon==com.astraquor.game.model.FighterWing.Weapon.MISSILE)2.1f else 1f)
+                    flash(hit,size*(1f+t),color,1f-t)
+                    ring(hit,size*(.4f+t*1.5f),size*.16f,color,(1f-t)*.65f)
+                    continue
+                }
+                val p=a.cpy().lerp(b,t);val w=max(px(p)*.85f,.16f/unit)
+                when(s.weapon){
+                    com.astraquor.game.model.FighterWing.Weapon.KINETIC->{
+                        for(k in 0..2){
+                            val u=t-k*.065f;if(u<0f)continue
+                            val end=a.cpy().lerp(b,u);val tail=a.cpy().lerp(b,(u-.045f).coerceAtLeast(0f))
+                            streak(tail,end,w*2.3f,0xff8020,.4f,0f)
+                            streak(tail,end,w,0xffd464,.95f,0f);disk(end,w,white,.92f)
+                        }
+                        if(t<.2f)flash(a,max(px(a)*3.5f,1f/unit),color,1f-t/.2f)
+                    }
+                    com.astraquor.game.model.FighterWing.Weapon.LASER->{
+                        streak(a,b,w*3f,color,.25f);streak(a,b,w*1.35f,color,.8f);streak(a,b,w*.45f,0xffe5e9,1f)
+                        disk(a,w*2.5f,color,.82f)
+                    }
+                    com.astraquor.game.model.FighterWing.Weapon.MISSILE->{
+                        val tail=a.cpy().lerp(b,(t-.13f).coerceAtLeast(0f))
+                        streak(tail,p,w*2.4f,0xff6320,.6f,0f)
+                        streak(tail.cpy().lerp(p,.52f),p,w*.8f,0xffe0a0,.95f,0f)
+                        disk(p,w*1.5f,0xffdca1,.98f)
+                        if(t<.13f)flash(a,max(px(a)*4f,2f/unit),color,1f-t/.13f)
+                    }
+                }
+            }
+        }finally{mesh.end();Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND)}
+    }
     fun dispose(){mesh.dispose()}
 }

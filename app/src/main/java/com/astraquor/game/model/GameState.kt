@@ -181,10 +181,10 @@ class GameState {
     }
     val fighters=FighterWing()
     fun canLaunchFighters(kind:FighterWing.Kind)=hp>0&&pose.speed==0&&!autopilot.active&&!mining.active&&!scout.active&&!repairDrone.active&&fighters.airborne(kind)==0
-    fun toggleFighters(kind:FighterWing.Kind):Boolean{
+    fun toggleFighters(kind:FighterWing.Kind,count:Int=2):Boolean{
         if(fighters.airborne(kind)>0){fighters.recall(kind);return true}
-        if(!canLaunchFighters(kind)||!fighters.start(this,kind))return false
-        pose=motion.restoreStopped(pose);log(kind.label+": выпуск звена");return true
+        if(!canLaunchFighters(kind)||!fighters.start(this,kind,count))return false
+        pose=motion.restoreStopped(pose);log(kind.label+": выпуск "+count+" аппаратов");return true
     }
     val canLaunchScout get()=!battle&&hp>0&&!autopilot.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&energy>=ScoutDrone.COST
     fun toggleScout():Boolean{

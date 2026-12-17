@@ -11,7 +11,7 @@ data class CombatTarget(val id:Int,val name:String,val x:Float,val y:Float,val z
 }
 data class TargetMark(val id:Int,val x:Float,val y:Float,val radiusX:Float,val radiusY:Float,
     val distance:Float,val edge:Boolean=false,val dx:Float=0f,val dy:Float=0f,
-    val rear:Boolean=false,val name:String="",val metres:Int=0)
+    val rear:Boolean=false,val name:String="",val metres:Int=0,val allied:Boolean=false)
 class Targeting {
     private var items=initial()
     private val player=Vector3()
@@ -88,6 +88,7 @@ class Targeting {
             CombatTarget(2,"Вектар 02",9.8f,4.8f,35f),
             CombatTarget(3,"Вектар 03",-10.5f,4.1f,37f))
         fun hit(marks:List<TargetMark>,x:Float,y:Float):Int?=marks.filter{
+            if(it.allied)return@filter false
             val dx=(x-it.x)/it.radiusX.coerceAtLeast(.001f)
             val dy=(y-it.y)/it.radiusY.coerceAtLeast(.001f)
             dx*dx+dy*dy<=1f

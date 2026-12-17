@@ -1092,7 +1092,23 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 craftRow(CargoItem.REPAIR_DRONE,"Бригада: "+RepairDrone.COUNT+" · "+(if(s.repairDrone.active)s.repairDrone.status else if(s.hp>=24800&&s.armor>=s.maxArmor)"Корпус и броня исправны" else s.repairDrone.status),s.repairDrone.active,s.repairDrone.active||s.canLaunchRepair,s::toggleRepairDrone)
                 for(kind in FighterWing.Kind.values()){
                     val item=if(kind==FighterWing.Kind.LIGHT)CargoItem.LIGHT_FIGHTER else CargoItem.HEAVY_FIGHTER
-                    craftRow(item,"Штатное звено: "+FighterWing.COUNT_PER_KIND+" · "+s.fighters.status(kind),s.fighters.airborne(kind)>0,s.fighters.airborne(kind)>0||s.canLaunchFighters(kind)){s.toggleFighters(kind)}
+                    val card=t.column().apply{background=t.panel();setPadding(t.dp(3),t.dp(2),t.dp(3),t.dp(2))}
+                    val line=t.row()
+                    line.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(48),t.dp(36)))
+                    val labels=t.column()
+                    labels.addView(t.text(kind.label+" · "+(if(kind==FighterWing.Kind.LIGHT)"Кинетические пулемёты" else "Лазеры + ракеты"),11f,t.orange,true))
+                    labels.addView(t.text("В ангаре "+s.fighters.available(kind)+" · вылет "+s.fighters.airborne(kind)+" · "+s.fighters.status(kind),10f,t.white))
+                    line.addView(labels,LinearLayout.LayoutParams(0,-2,1f));card.addView(line)
+                    val actions=t.row()
+                    for(n in FighterWing.launchSizes+listOf(-1)){
+                        val count=if(n<0)s.fighters.available(kind) else n
+                        val btn=t.button(if(n<0)"Все" else n.toString()){if(s.toggleFighters(kind,count)){changed();resumeFlight()}else notice("Вылет недоступен: проверьте путь")}.apply{
+                            isEnabled=s.canLaunchFighters(kind)&&FighterWing.validLaunchCount(count,s.fighters.available(kind));textSize=10f
+                        }
+                        actions.addView(btn,LinearLayout.LayoutParams(0,t.dp(29),1f))
+                    }
+                    actions.addView(t.button("Отозвать"){s.fighters.recall(kind);changed();resumeFlight()}.apply{isEnabled=s.fighters.airborne(kind)>0;textSize=10f},LinearLayout.LayoutParams(0,t.dp(29),1.5f))
+                    card.addView(actions);body.addView(card)
                 }
                 val links=t.row();smallAction(links,"Сканер"){open("Сканер")};smallAction(links,"3D-осмотр"){open("Палубная группа")};smallAction(links,"Полёт"){resumeFlight()};body.addView(links)
             }

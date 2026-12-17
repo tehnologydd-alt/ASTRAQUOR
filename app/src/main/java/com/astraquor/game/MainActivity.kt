@@ -136,6 +136,7 @@ class MainActivity:AndroidApplication(){
         scene.scoutDrone=state.scout.snapshot()
         scene.repairFlights=state.repairDrone.snapshots()
         scene.fighterFlights=state.fighters.snapshots()
+        scene.fighterShots=state.fighters.shots()
         scene.miningTargetId=state.mining.targetId
         scene.cruiseIntensity=state.cruiseIntensity
         scene.resourceWaypoint=state.navigationContact?.let{ResourceWaypoint(state.sector,it.id,it.name,it.x,it.y,it.z)}
