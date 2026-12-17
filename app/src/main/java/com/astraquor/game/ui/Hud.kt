@@ -123,20 +123,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val top=t.row().apply { background=glassPanel();setPadding(t.dp(2),0,t.dp(2),0) }
         val menu=hudButton("☰",""){}.apply{contentDescription="Выпадающее меню"}
         menu.setOnClickListener{
-            PopupMenu(t.c,menu).apply{
-                val names=listOf("Главное меню","Ангар","Модули","Фракции","Магазин","Задания","Инвентарь","Грузовой трюм","Бортовой ИИ","Карта","Сканер","Добыча","Настройки")
-                names.forEach{this.menu.add(it)}
-                if(!s.battle)this.menu.add("Учебная атака")
-                setOnMenuItemClickListener{item->
-                    when(item.title.toString()){
-                        "Сканер"->{open("Сканер")}
-                        "Добыча"->{android.widget.Toast.makeText(t.c,"Добывающие дроны ещё не подключены",android.widget.Toast.LENGTH_SHORT).show()}
-                        "Учебная атака"->{s.beginBattle();changed()}
-                        else->open(item.title.toString())
-                    };true
-                }
-                show()
-            }
+            val names=listOf("Главное меню","Ангар","Модули","Вооружение","Фракции","Магазин","Задания","Инвентарь","Грузовой трюм","Бортовой ИИ","Карта","Сканер","Настройки")
+            val items=names.map{n->NeonPopup.Entry(if(n=="Главное меню")"Командный центр" else n,t.navGlyph(n)){open(n)}}.toMutableList()
+            if(!s.battle)items.add(NeonPopup.Entry("Учебная атака","battle"){s.beginBattle();changed()})
+            NeonPopup.show(t,menu,"КОМАНДНОЕ МЕНЮ",items,2)
         }
         top.addView(menu,LinearLayout.LayoutParams(t.dp(40),t.dp(compactHeight)))
         meter(top,"Корпус",green,24800,"pulse")
@@ -306,23 +296,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 row.addView(fire,LinearLayout.LayoutParams(0,t.dp(controlHeight),.82f))
                 missileSelect=hudButton("ТИП ▾","",t.cyan){}
                 missileSelect!!.setOnClickListener{
-                    PopupMenu(t.c,missileSelect!!).apply{
-                        MissileType.values().forEach{type->
-                            this.menu.add(0,30+type.ordinal,0,(if(type==s.selectedMissile)"✓ " else "")+type.label+" · "+s.missileTotal(type))
-                                .isEnabled=s.missileTotal(type)>0
-                        }
-                        this.menu.add(0,20,0,if(s.missileSalvo)"Режим: залп до 4" else "Режим: одиночный")
-                        this.menu.add(0,21,0,if(s.autoMissiles)"Автозапуск: ВКЛ" else "Автозапуск: ВЫКЛ")
-                        setOnMenuItemClickListener{item->
-                            when(item.itemId){
-                                20->s.missileSalvo=!s.missileSalvo
-                                21->s.autoMissiles=!s.autoMissiles
-                                in 30..34->s.selectMissile(MissileType.values()[item.itemId-30])
-                            }
-                            changed();true
-                        }
-                        show()
-                    }
+                    val items=MissileType.values().map{type->NeonPopup.Entry((if(type==s.selectedMissile)"● " else "")+type.label+" · "+s.missileTotal(type),"battle",s.missileTotal(type)>0){s.selectMissile(type);changed()}}.toMutableList()
+                    items.add(NeonPopup.Entry(if(s.missileSalvo)"Залп до 4" else "Одиночный","gear"){s.missileSalvo=!s.missileSalvo;changed()})
+                    items.add(NeonPopup.Entry(if(s.autoMissiles)"Автозапуск: ВКЛ" else "Автозапуск: ВЫКЛ","gear"){s.autoMissiles=!s.autoMissiles;changed()})
+                    NeonPopup.show(t,missileSelect!!,"БОЕКОМПЛЕКТ",items,2)
                 }
                 row.addView(missileSelect,LinearLayout.LayoutParams(0,t.dp(controlHeight),.86f))
                 missileLaunch=hudButton("ПУСК","",orange){s.combat.action(s,1);changed()}
@@ -338,18 +315,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 row.addView(launchBox,LinearLayout.LayoutParams(0,t.dp(controlHeight+7),.91f))
                 val abilities=hudButton("СИСТЕМЫ","",t.cyan){}
                 abilities.setOnClickListener{
-                    PopupMenu(t.c,abilities).apply{
-                        this.menu.add(0,22,0,"Щит: автоматическое восстановление").isEnabled=false
-                        listOf(3,4,5).forEach{i->this.menu.add(0,i,0,Catalog.abilities[i])}
-                        val power=this.menu.addSubMenu("Энергия · "+s.energyPriority.label)
-                        EnergyPriority.values().forEach{priority->power.add(0,50+priority.ordinal,0,(if(s.energyPriority==priority)"✓ " else "")+priority.label)}
-                        setOnMenuItemClickListener{item->
-                            if(item.itemId in 50..53)s.energyPriority=EnergyPriority.values()[item.itemId-50]
-                            else s.combat.action(s,item.itemId)
-                            changed();true
-                        }
-                        show()
-                    }
+                    val items=EnergyPriority.values().map{priority->NeonPopup.Entry((if(s.energyPriority==priority)"● " else "")+priority.label,"bolt"){s.energyPriority=priority;changed()}}.toMutableList()
+                    listOf(3,4,5).forEach{i->items.add(NeonPopup.Entry(Catalog.abilities[i],"gear"){s.combat.action(s,i);changed()})}
+                    NeonPopup.show(t,abilities,"СИСТЕМЫ · ПРИОРИТЕТ ЭНЕРГИИ",items,2)
                 }
                 row.addView(abilities,LinearLayout.LayoutParams(0,t.dp(controlHeight),.84f))
                 retreatButton=hudButton("ОТХОД","",orange){if(s.battle){s.retreat();changed()}}
@@ -420,6 +388,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         }else if(target==null)"Цель: —\nНет контактов\n—" else target.name+"\n"+(if(s.targeting.manualId!=null)"РУЧНОЙ" else "АВТО")+" • "+target.hp+"\n"+(s.targeting.distance(target).toInt())+" м"
         val navText=if(!s.battle&&s.approachWarning!=null)targetText+"\n"+s.approachWarning else targetText
         if(targetLabel.text.toString()!=navText)targetLabel.text=navText
+        targetLabel.setTextColor(if(s.battle)0xffff777b.toInt() else if(s.approachWarning!=null)t.gold else t.orange)
         targetLabel.visibility=View.VISIBLE
         targetBar.visibility=View.VISIBLE
         targetBar.max=target?.maxHp?:16500;targetBar.progress=target?.hp?:0
