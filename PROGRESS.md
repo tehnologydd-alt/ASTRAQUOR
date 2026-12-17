@@ -241,3 +241,5 @@
 - Item art preparation: shared offline PNG loader and production target/list thumbnails; existing catalogue, recipes and economy unchanged. Approved 21 binary assets are now bundled in v0.1.108; five finished products retain fallback glyphs.
 
 - 0.1.108: 21 approved 256x256 PNGs for all six raw ores, six refined materials and nine components. Shared cached item art in inventory, hold, warehouse, shop, scanner and production. No economic or gameplay changes. Device visual verification required.
+
+- Scout drone first implementation: independent M7 mesh, one starter craft, launch/scan/recall/return with carrier stationary interlock and asteroid path clearance. Existing sector survey resolution 2 is published only after scan completion; no new enemy or anomaly contacts. Parameters provisional (180 m/s, 60 energy, 5s scan); active sortie not persisted. Existing mining model and gameplay unchanged. CI and handset visual verification pending.

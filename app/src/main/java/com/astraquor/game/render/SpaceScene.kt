@@ -34,6 +34,9 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var resourceMark:com.astraquor.game.model.WaypointProjection?=null
     @Volatile var miningTargetId=-1
     @Volatile var miningDrones:List<com.astraquor.game.model.MiningDroneSnapshot> = emptyList()
+    @Volatile var scoutDrone:com.astraquor.game.model.MiningDroneSnapshot?=null
+    private var scoutModel:Model?=null
+    private var scoutInstance:ModelInstance?=null
     private var miningDroneModel:Model?=null
     private val miningDroneInstances=mutableMapOf<Int,ModelInstance>()
     @Volatile var asteroids:List<com.astraquor.game.model.AsteroidSnapshot> = emptyList()
@@ -451,6 +454,19 @@ class SpaceScene:ApplicationAdapter(){
         resourceMark=com.astraquor.game.model.WaypointProjection(target,mark)
     }
     private fun renderMiningDrones(cam:PerspectiveCamera,local:Boolean){
+        val scout=scoutDrone
+        if(scout!=null){
+            val model=scoutModel?:ScoutDroneModel.create().also{scoutModel=it}
+            val instance=scoutInstance?:ModelInstance(model).also{scoutInstance=it}
+            val unit=ShipScale.sceneMetresPerUnit
+            val p=Vector3(scout.x,scout.y,scout.z).scl(1f/unit)
+            val d=Vector3(scout.dx,scout.dy,scout.dz)
+            if(!local){val q=pose.rotation();q.transform(p);q.transform(d)}
+            if(cam.frustum.sphereInFrustum(p,7f/unit)){
+                instance.transform.idt().translate(p).rotate(com.badlogic.gdx.math.Quaternion().setFromCross(Vector3.Z,d.nor())).scale(1f/unit,1f/unit,1f/unit)
+                modelBatch.render(instance,environment)
+            }
+        }
         val drones=miningDrones
         if(drones.isEmpty())return
         val model=miningDroneModel?:MiningDroneModel.create().also{miningDroneModel=it}
@@ -633,6 +649,7 @@ class SpaceScene:ApplicationAdapter(){
         models.values.forEach{it.dispose()};models.clear()
         asteroidModels.values.forEach{it.dispose()};asteroidModels.clear();asteroidInstances.clear();asteroidNear.clear()
         asteroidMaterials.values.forEach{it.dispose()};asteroidMaterials.clear()
+        scoutModel?.dispose();scoutModel=null;scoutInstance=null
         miningDroneModel?.dispose();miningDroneModel=null;miningDroneInstances.clear()
         metalTexture?.dispose();metalTexture=null
         civilianVektarTexture?.dispose();civilianVektarTexture=null

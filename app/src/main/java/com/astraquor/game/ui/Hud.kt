@@ -100,6 +100,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var scannerMap:ResourceSurveyMap
     private lateinit var scannerStatus:TextView
     private lateinit var scannerAction:Button
+    private lateinit var scoutAction:Button
     private lateinit var scannerChoice:Button
     private lateinit var scannerRoute:Button
     private lateinit var scannerDetail:TextView
@@ -196,6 +197,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         scannerRoute.isEnabled=item!=null&&!s.battle
         scannerAction.text="Скан · "+s.scanCost+" Э"
         scannerAction.isEnabled=!s.battle&&s.hp>0&&s.energy>=s.scanCost
+        if(::scoutAction.isInitialized){
+            scoutAction.text=if(s.scout.active)"Отзыв · "+s.scout.phase.label else "Разведчик · "+ScoutDrone.COST+" Э"
+            scoutAction.isEnabled=s.scout.active||s.canLaunchScout
+        }
     }
     private fun refreshNavigationTab(){
         if(navigationTab<=0||!::tabText.isInitialized)return
@@ -447,7 +452,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         scannerPanel.addView(scale)
         val sh=t.c.resources.configuration.screenHeightDp
         val available=sh-(18+compactHeight+8)-(sh*.34f).toInt().coerceIn(112,176)-20
-        val mapHeight=(available-92).coerceIn(48,150)
+        val mapHeight=(available-116).coerceIn(40,150)
         scannerPanel.addView(scannerMap,LinearLayout.LayoutParams(-1,t.dp(mapHeight)))
         scannerDetail=t.text("Выберите контакт",9f,t.gold,true).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
         scannerPanel.addView(scannerDetail)
@@ -472,6 +477,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         scannerButtons.addView(scannerAction,LinearLayout.LayoutParams(0,t.dp(24),1.5f))
         scannerButtons.addView(hudButton("Карта",""){open("Сканер")}.apply{textSize=9f},LinearLayout.LayoutParams(0,t.dp(24),1f))
         scannerPanel.addView(scannerButtons)
+        scoutAction=hudButton("Разведчик",""){if(s.toggleScout())changed()}.apply{textSize=9f;maxLines=1}
+        scannerPanel.addView(scoutAction,LinearLayout.LayoutParams(-1,t.dp(24)))
         scannerTab=FlightEdgeTab(t,"СКАНЕР",false){toggleScanner()}
         root.addView(mid,LinearLayout.LayoutParams(-1,0,1f))
         val bottom=t.column().apply { setPadding(t.dp(2),0,t.dp(2),t.dp(2)) }
