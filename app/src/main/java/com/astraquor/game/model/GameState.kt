@@ -95,7 +95,7 @@ class GameState {
         if(battle||reactor==ReactorType.BASIC||upgrades[4]>=10||credits<500)return false
         credits-=500;upgrades[4]++;return true
     }
-    val engineDemand get()=if(hp<=0)0f else engine.energyDraw*kotlin.math.abs(motion.thrust)/100f+
+    val engineDemand get()=if(hp<=0)0f else engine.energyDraw*kotlin.math.abs(motion.thrust)/100f*(if(autopilot.cruising)CruiseDrive.ENERGY_MULTIPLIER else 1f)+
         3f*maxOf(kotlin.math.abs(motion.yawInput),kotlin.math.abs(motion.pitchInput),kotlin.math.abs(motion.rollInput)).coerceIn(0f,1f)
     private fun protectedEnergy(forSystem:EnergyPriority):Int{
         if(energyPriority==EnergyPriority.BALANCED||energyPriority==forSystem)return 0
@@ -166,6 +166,8 @@ class GameState {
     val flightProfile get()=engine.profile(upgrades[5])
     val motion=FlightMotion()
     val autopilot=ResourceAutopilot()
+    var cruiseEnabled=true
+    val cruiseIntensity get()=if(battle)0f else CruiseDrive.effectIntensity(pose.speed,flightProfile.forward,autopilot.cruising)
     fun startAutopilot():Boolean=autopilot.start(sector,navigationContact,pose,motion,battle,hp>0)
     fun cancelAutopilot(){autopilot.cancel(motion)}
     fun toggleAutopilot():Boolean{if(autopilot.active){cancelAutopilot();return true};return startAutopilot()}
@@ -195,9 +197,11 @@ class GameState {
     var approachWarning:String?=null
         private set
     fun advanceFlight(dt:Float){
-        motion.profile=poweredFlightProfile()
+        val normal=poweredFlightProfile()
+        motion.profile=CruiseDrive.exitProfile(normal,pose.speed)
         val before=pose
-        if(autopilot.active)autopilot.command(sector,navigationContact,before,motion,survey.all(sector),battle,hp>0)
+        val cruisePower=availableEnergy(EnergyPriority.ENGINES)>=maxEnergy*(if(autopilot.cruising).12f else .25f)
+        if(autopilot.active)autopilot.command(sector,navigationContact,before,motion,survey.all(sector),battle,hp>0,normal,cruiseEnabled&&cruisePower)
         val next=motion.advance(dt)
         val hit=AsteroidApproach.firstIntersection(before,next,survey.all(sector))
         if(hit!=null){

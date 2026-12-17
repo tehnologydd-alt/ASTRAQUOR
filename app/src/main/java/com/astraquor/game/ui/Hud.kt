@@ -79,6 +79,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var tabText:TextView
     private lateinit var tabAction:Button
     private lateinit var routeAuto:Button
+    private lateinit var cruiseToggle:Button
     private fun toggleFlightAuto(){releaseCameraControls();s.toggleAutopilot();changed()}
     private fun autoButton(b:Button){
         val label=if(s.autopilot.active)"АВТОПИЛОТ ✓" else "АВТОПИЛОТ"
@@ -151,6 +152,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             navigationBody.visibility=if(selected==0)View.GONE else View.VISIBLE
             tabAction.text=when(selected){1->"План производства";2->"Карта месторождений";3->"Карта секторов";else->""}
             routeAuto.visibility=if(selected==2)View.VISIBLE else View.GONE
+            cruiseToggle.visibility=if(selected==2)View.VISIBLE else View.GONE
             refreshNavigationTab()
         }
         reveal(navigationPanel,selected>=0,true,wasOpen)
@@ -212,7 +214,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             else->""
         }
         if(tabText.text.toString()!=value)tabText.text=value
-        if(navigationTab==2&&::routeAuto.isInitialized)autoButton(routeAuto)
+        if(navigationTab==2&&::routeAuto.isInitialized){
+            autoButton(routeAuto)
+            val label=if(s.cruiseEnabled)"КРУИЗ ×8 ✓" else "КРУИЗ ВЫКЛ"
+            if(cruiseToggle.text.toString()!=label){cruiseToggle.text=label;cruiseToggle.background=controlPanel(if(s.cruiseEnabled)orange else 0xff56707d.toInt(),s.cruiseEnabled)}
+            cruiseToggle.isEnabled=!s.battle
+        }
     }
     private lateinit var targetBar:ProgressBar
     private lateinit var targetLabel:TextView
@@ -406,7 +413,11 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         tabAction=hudButton("Открыть",""){open(when(navigationTab){1->"Бортовой ИИ";2->"Сканер";else->"Карта"})}.apply{textSize=9f}
         navigationBody.addView(tabAction,LinearLayout.LayoutParams(-1,t.dp(24)))
         routeAuto=hudButton("АВТОПИЛОТ",""){toggleFlightAuto()}.apply{textSize=9f;visibility=View.GONE}
-        navigationBody.addView(routeAuto,LinearLayout.LayoutParams(-1,t.dp(24)))
+        val autoRow=t.row()
+        autoRow.addView(routeAuto,LinearLayout.LayoutParams(0,t.dp(24),1f))
+        cruiseToggle=hudButton("КРУИЗ ×8",""){s.cruiseEnabled=!s.cruiseEnabled;changed()}.apply{textSize=8.5f;maxLines=1;visibility=View.GONE}
+        autoRow.addView(cruiseToggle,LinearLayout.LayoutParams(0,t.dp(24),1f))
+        navigationBody.addView(autoRow)
         navigationPanel.addView(navigationBody)
         navigationPanel.visibility=View.GONE
         scannerPanel=t.column().apply{background=glassPanel();setPadding(t.dp(4),t.dp(3),t.dp(4),t.dp(4));isClickable=true;visibility=View.GONE}
@@ -656,7 +667,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         else glass.selectedId=target?.id
         camera.text=if(s.external)"КАМЕРА ▾" else "МОСТИК ▾"
         camera.isEnabled=true
-        modeLabel.text=if(s.battle)"КОНТАКТ" else if(s.autopilot.active)"АВТО · "+s.autopilot.phase.label else if(s.autopilot.phase==ResourceAutopilot.Phase.ARRIVED)"ЗОНА ДОБЫЧИ" else "СВОБОДНЫЙ ПОЛЁТ"
+        modeLabel.text=if(s.battle)"КОНТАКТ" else if(s.autopilot.active)if(s.autopilot.phase==ResourceAutopilot.Phase.FAST)"КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else "АВТО · "+s.autopilot.phase.label else if(s.autopilot.phase==ResourceAutopilot.Phase.ARRIVED)"ЗОНА ДОБЫЧИ" else "СВОБОДНЫЙ ПОЛЁТ"
         modeLabel.setTextColor(if(s.battle)0xfff97b85.toInt() else t.cyan)
         combo.text=if(s.battle) "КОМБО "+s.queue.size+"/3   •   Нажмите слот, чтобы убрать действие" else "НАВИГАЦИЯ  /  "+if(s.external)"Внешняя камера" else "Командный мостик"
         combo.visibility=View.GONE

@@ -122,6 +122,7 @@ class MainActivity:AndroidApplication(){
         scene.faction=state.faction;scene.shipClass=state.shipClass
         scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects
         scene.pose=state.pose
+        scene.cruiseIntensity=state.cruiseIntensity
         scene.resourceWaypoint=state.navigationContact?.let{ResourceWaypoint(state.sector,it.id,it.name,it.x,it.y,it.z)}
         scene.asteroids=state.survey.all(state.sector).map{it.snapshot()}
         scene.combatTargets=if(state.battle)state.targeting.targets else emptyList()

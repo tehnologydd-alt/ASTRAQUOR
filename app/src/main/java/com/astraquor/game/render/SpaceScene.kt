@@ -93,6 +93,10 @@ class SpaceScene:ApplicationAdapter(){
     private var cameraYaw=0f
     private var externalYaw=0f
     private var enginePhase=0f
+    @Volatile var cruiseIntensity=0f
+    private var cruiseVisual=0f
+    private var cruiseTime=0f
+    private val cruiseForward=Vector3()
     private val trialStars=Array(240){Vector3()}.also{points->
         val r=kotlin.random.Random(87)
         points.forEach{it.set((r.nextFloat()-.5f)*52f,(r.nextFloat()-.5f)*34f,(r.nextFloat()-.5f)*52f+5f)}
@@ -128,7 +132,38 @@ class SpaceScene:ApplicationAdapter(){
             }
         }
         drawNavigationRefs(w,h,cam,false)
+        drawCruiseStreaks(w,h,cam,false)
         stars.end();cam.far=oldFar;cam.update()
+    }
+    /** Low-cost background-only acceleration streaks, aligned to flight direction. */
+    private fun drawCruiseStreaks(w:Float,h:Float,cam:PerspectiveCamera,local:Boolean){
+        val strength=cruiseVisual
+        if(strength<.015f||!effects)return
+        cruiseForward.set(0f,0f,1f)
+        if(!local)pose.rotation().transform(cruiseForward)
+        val front=cruiseForward.dot(cam.direction)
+        if(front<0f)cruiseForward.scl(-1f)
+        val right=cam.direction.cpy().crs(cam.up).nor()
+        val depth=kotlin.math.abs(front).coerceAtLeast(.20f)
+        // Bounded vanishing point remains usable when looking sideways.
+        val cx=(w*.5f+cruiseForward.dot(right)/depth*w*.36f).coerceIn(-w*.25f,w*1.25f)
+        val cy=(h*.5f+cruiseForward.dot(cam.up)/depth*h*.36f).coerceIn(-h*.25f,h*1.25f)
+        val span=kotlin.math.sqrt(w*w+h*h)
+        for(i in 0 until 84){
+            val angle=i*2.3999632f
+            val seed=((i*173+31)%997)/997f
+            val u=(seed+cruiseTime*(.42f+(i%7)*.045f))%1f
+            val radial=if(front>=0f)u else 1f-u
+            val length=(.018f+.10f*radial)*span*strength
+            val distance=(.045f+radial*radial*.74f)*span
+            val vx=cos(angle);val vy=sin(angle)
+            val x=cx+vx*distance;val y=cy+vy*distance
+            val fade=(kotlin.math.sin(u*kotlin.math.PI.toFloat())*strength).coerceIn(0f,1f)
+            stars.setColor(.10f*fade,.42f*fade,.78f*fade,1f)
+            stars.rectLine(x-vx*length,y-vy*length,x,y,(.8f+1.4f*fade))
+            stars.setColor(.55f*fade,.83f*fade,fade,1f)
+            stars.rectLine(x-vx*length*.22f,y-vy*length*.22f,x,y,.8f)
+        }
     }
     private fun drawNavigationRefs(w:Float,h:Float,cam:PerspectiveCamera,local:Boolean){
         val p=pose;val inverse=p.rotation().conjugate()
@@ -293,12 +328,12 @@ class SpaceScene:ApplicationAdapter(){
                     val fx=exhaustModels.getOrPut(race){VektarExhaust.create(race==1||race==4,race==2,race==3)}
                     exhausts=ship.nozzles.map{ModelInstance(fx)}
                 }
-                val length=VektarExhaust.length(flightSpeed,phase)*ship.radius*.43f
+                val length=VektarExhaust.length(flightSpeed,phase)*ship.radius*.43f*(1f+if(trial==null)cruiseVisual*1.65f else 0f)
                 modelBatch.begin(camera)
                 ship.nozzles.forEachIndexed{i,n->
                     val plume=exhausts[i]
                     val heavyTargon=race==2&&index>=3
-                    val width=n.radius*VektarExhaust.width(flightSpeed)
+                    val width=n.radius*VektarExhaust.width(flightSpeed)*(1f+if(trial==null)cruiseVisual*.24f else 0f)
                     plume.transform.set(shipTransform).translate(n.x,n.y,n.z)
                         .scale(width*(if(heavyTargon)1.20f else 1f),width,length*(if(heavyTargon)1.08f else 1f))
                     modelBatch.render(plume)
@@ -517,6 +552,7 @@ class SpaceScene:ApplicationAdapter(){
             }
         }
         drawNavigationRefs(w,h,cam,true)
+        drawCruiseStreaks(w,h,cam,true)
         stars.end()
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
@@ -535,6 +571,11 @@ class SpaceScene:ApplicationAdapter(){
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
         if(w<=0||h<=0)return
         val trial=fleetTrial.advance(Gdx.graphics.deltaTime)
+        val fxDt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
+        val fxGoal=if(trial==null&&effects&&!telemetry.battle)cruiseIntensity.coerceIn(0f,1f) else 0f
+        cruiseVisual+=(fxGoal-cruiseVisual)*(1f-kotlin.math.exp(-5f*fxDt))
+        if(cruiseVisual<.005f)cruiseVisual=0f
+        cruiseTime=(cruiseTime+fxDt*(.5f+cruiseVisual*3f))%1000f
         val isShip=trial!=null||mode==1
         if(trial!=null)resourceMark=null
         val glow=if(isShip&&(trial!=null||effects))glowPass else null

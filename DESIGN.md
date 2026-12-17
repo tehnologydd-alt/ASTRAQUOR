@@ -30,3 +30,5 @@ HUD v0.1.99: left edge labels read top to bottom; scanner reads bottom to top. R
 Scanner v0.1.100: sector-centered and ship-centered survey, zoom +/- and auto range, overlapping labels suppressed, candidate selection from actual plotted contacts or list, explicit route/clear using SectorSurvey. No autopilot, no fictitious signals. Preserve HUD.
 
 Resource autopilot: selected deposit only, no teleport or automatic mining. Standoff safetyRadius+500m; speed bounded by engine profile and remaining distance. Stop on detected path obstruction; no automatic detour yet. Manual inputs cancel. On save/load do not resume autopilot automatically.
+
+Cruise v0.1.103: automatic optional acceleration for clear local autopilot routes >=8 km before standoff. Maximum x8 normal forward, x12 acceleration, x6 braking; ordinary approach resumes within 2.5 km. No teleportation. Respect collision guard and energy reserve. Visual speed streaks behind the scene and brighter/longer exhaust fade smoothly. Interstellar transit is a later independent mode.
