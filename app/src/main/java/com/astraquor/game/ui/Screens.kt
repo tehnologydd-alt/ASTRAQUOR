@@ -879,6 +879,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 smallAction(reserve2,"Сканеры "+s.scannerStock.sum()){open("Сканеры")}
                 smallAction(reserve2,"Турели "+s.turretStock.sum()){open("Вооружение")}
                 smallAction(reserve2,"Трюм"){open("Грузовой трюм")}
+                smallAction(reserve2,"Палуба"){open("Дроны")}
                 body.addView(reserve2)
                 cargoTable(body,false,page)
             }
@@ -1067,14 +1068,24 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     "Снизить расход",s::upgradeScanner,s::buyScanner,s::sellScanner,s::equipScanner)
             }
             "Дроны"->{
-                section(body,"ДОБЫВАЮЩИЕ ДРОНЫ","АРКОН-М7 · штатная эскадрилья")
-                body.addView(t.text("4 аппарата · грузоподъёмность 10 т каждый",14f,t.gold,true))
-                body.addView(t.text(s.mining.status,13f,t.white))
-                body.addView(t.text(s.navigationContact?.let{"Цель: "+it.name+" · "+it.bearing(s.pose).distance.toInt()+" м"}?:"Выберите месторождение в сканере",12f,t.muted))
-                t.addButton(body,"Сканер"){open("Сканер")}
-                body.addView(t.goldButton(if(s.mining.active)"Отозвать дроны" else "Выпустить дроны"){if(s.toggleMining()){changed();resumeFlight()}}.apply{isEnabled=s.mining.active||s.canLaunchDrones},LinearLayout.LayoutParams(-1,t.dp(44)))
-                t.addButton(body,"Вернуться к полёту"){resumeFlight()}
-                body.addView(t.text("Добыча и разгрузка выполняются в режиме полёта. Корабль удерживает позицию до возвращения аппаратов.",12f,t.muted))
+                section(body,"ПАЛУБНАЯ ГРУППА М7","Выпуск и отзыв аппаратов · носитель должен остановиться")
+                fun craftRow(item:CargoItem,status:String,active:Boolean,enabled:Boolean,action:()->Boolean){
+                    val row=t.row().apply{background=t.panel()}
+                    row.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(56),t.dp(45)))
+                    val labels=t.column()
+                    labels.addView(t.text(item.label,12f,t.orange,true))
+                    labels.addView(t.text(status,10f,t.white))
+                    row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
+                    row.addView(t.button(if(active)"Отозвать" else "Выпустить"){if(action()){changed();resumeFlight()}else notice("Вылет недоступен: проверьте позицию и путь")}.apply{isEnabled=enabled},LinearLayout.LayoutParams(t.dp(90),t.dp(32)))
+                    body.addView(row,LinearLayout.LayoutParams(-1,t.dp(48)))
+                }
+                craftRow(CargoItem.MINING_DRONE,s.mining.status,s.mining.active,s.mining.active||s.canLaunchDrones,s::toggleMining)
+                craftRow(CargoItem.PROBE,s.scout.status,s.scout.active,s.scout.active||s.canLaunchScout,s::toggleScout)
+                for(kind in FighterWing.Kind.values()){
+                    val item=if(kind==FighterWing.Kind.LIGHT)CargoItem.LIGHT_FIGHTER else CargoItem.HEAVY_FIGHTER
+                    craftRow(item,"Штатное звено: "+FighterWing.COUNT_PER_KIND+" · "+s.fighters.status(kind),s.fighters.airborne(kind)>0,s.fighters.airborne(kind)>0||s.canLaunchFighters(kind)){s.toggleFighters(kind)}
+                }
+                val links=t.row();smallAction(links,"Сканер"){open("Сканер")};smallAction(links,"3D-осмотр"){open("Палубная группа")};smallAction(links,"Полёт"){resumeFlight()};body.addView(links)
             }
             "Сканер"->scannerWorkspace(body,page)
 

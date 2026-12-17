@@ -15,7 +15,7 @@ private object ItemArtCache{
 }
 class MaterialGlyph(t:Theme,private val item:CargoItem):View(t.c){
     private val p=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG);private val path=Path()
-    private val bitmap=ItemArtCache.get(t.c,item)
+    private val bitmap=CraftIcons.get(item)?:ItemArtCache.get(t.c,item)
     private val destination=RectF()
     init{contentDescription=item.label}
     override fun onDraw(c:Canvas){

@@ -29,7 +29,7 @@ enum class CargoItem(val label:String,val group:CargoGroup,val kg:Int,val litres
     CONTAINER("Контейнер",CargoGroup.COMPONENTS,400,3500,100,"Грузовой модуль","шт."),
     MINING_DRONE("Добывающий дрон (в упаковке)",CargoGroup.PRODUCTS,5000,12000,0,"Будущая сборка по чертежу","шт.",false),
     REPAIR_DRONE("Ремонтный дрон (в упаковке)",CargoGroup.PRODUCTS,3500,9000,0,"Будущая сборка по чертежу","шт.",false),
-    PROBE("Разведывательный зонд",CargoGroup.PRODUCTS,800,2000,0,"Будущая сборка по чертежу","шт.",false),
+    PROBE("Дрон-разведчик",CargoGroup.PRODUCTS,800,2000,0,"Будущая сборка по чертежу","шт.",false),
     LIGHT_FIGHTER("Лёгкий истребитель",CargoGroup.PRODUCTS,16000,50000,0,"Будущий авиационный комплекс","шт.",false),
     HEAVY_FIGHTER("Тяжёлый истребитель",CargoGroup.PRODUCTS,28000,85000,0,"Будущий авиационный комплекс","шт.",false),
     ARMOR_PANEL("Бронепластина",CargoGroup.COMPONENTS,1000,450,260,"Конструкционная пластина · производство и ремонт","шт."),

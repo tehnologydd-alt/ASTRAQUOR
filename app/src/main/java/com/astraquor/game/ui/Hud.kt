@@ -312,7 +312,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val menu=hudButton("☰",""){}.apply{contentDescription="Выпадающее меню"}
         menu.setOnClickListener{
             val names=listOf("Главное меню","Ангар","Модули","Вооружение","Фракции","Магазин","Задания","Инвентарь","Грузовой трюм","Бортовой ИИ","Карта","Сканер","Дроны","Настройки")
-            val items=names.map{n->NeonPopup.Entry(if(n=="Главное меню")"Командный центр" else n,t.navGlyph(n)){open(n)}}.toMutableList()
+            val items=names.map{n->NeonPopup.Entry(if(n=="Главное меню")"Командный центр" else if(n=="Дроны")"Палубная группа" else n,t.navGlyph(n)){open(n)}}.toMutableList()
             if(!s.battle)items.add(NeonPopup.Entry("Учебная атака","battle"){s.beginBattle();changed()})
             NeonPopup.show(t,menu,"КОМАНДНОЕ МЕНЮ",items,2)
         }

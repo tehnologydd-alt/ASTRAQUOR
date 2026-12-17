@@ -34,6 +34,10 @@ class DeckGalleryView(private val t:Theme,private val gallery:DeckGallery,exit:(
         val rail=t.column().apply{background=t.panel();setPadding(t.dp(3),t.dp(3),t.dp(3),t.dp(3))}
         for(c in DeckGallery.Craft.values()){
             val button=t.button(c.label+(if(c.ready)"" else "\nВ разработке")){gallery.select(c);refresh()}
+            CraftIcons.get(CraftIcons.item(c))?.let{bitmap->
+                val icon=android.graphics.drawable.BitmapDrawable(resources,bitmap)
+                icon.setBounds(0,0,t.dp(40),t.dp(40));button.setCompoundDrawables(icon,null,null,null);button.compoundDrawablePadding=t.dp(2)
+            }
             craftButtons.add(button)
             rail.addView(button,LayoutParams(-1,0,1f).apply{bottomMargin=t.dp(2)})
         }

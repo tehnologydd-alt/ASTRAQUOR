@@ -32,6 +32,7 @@ class MainActivity:AndroidApplication(){
                 if(wasBattle)state.combat.advance(state,dt) else {state.advanceRecovery(dt);state.combat.advanceEffects(dt)}
                 val delivered=state.advanceMining(dt)
                 val surveyed=state.advanceScout(dt)
+                state.fighters.advance(state,dt)
                 if((delivered||surveyed)&&!suppressSave)store.save(state)
                 syncScene();hud.refreshFlight()
                 if(now-lastCombatRefresh>=200L||(wasBattle&&!state.battle)){
@@ -131,6 +132,7 @@ class MainActivity:AndroidApplication(){
         scene.pose=state.pose
         scene.miningDrones=state.mining.snapshots()
         scene.scoutDrone=state.scout.snapshot()
+        scene.fighterFlights=state.fighters.snapshots()
         scene.miningTargetId=state.mining.targetId
         scene.cruiseIntensity=state.cruiseIntensity
         scene.resourceWaypoint=state.navigationContact?.let{ResourceWaypoint(state.sector,it.id,it.name,it.x,it.y,it.z)}

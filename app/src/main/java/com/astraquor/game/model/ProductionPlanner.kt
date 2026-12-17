@@ -36,10 +36,12 @@ object ProductionPlanner{
             CONTAINER to recipe(2,STEEL to 1),
             MINING_DRONE to recipe(1,FRAME to 1,MOTOR to 2,DRILL to 1,CONTROL to 1,CELL to 1,CONTAINER to 1),
             REPAIR_DRONE to recipe(1,FRAME to 1,MOTOR to 1,CONTROL to 1,CELL to 1,ARMOR_PANEL to 1),
-            PROBE to recipe(1,MOTOR to 1,CONTROL to 1,CELL to 1)
+            PROBE to recipe(1,FRAME to 1,MOTOR to 2,CONTROL to 1,CELL to 1),
+            LIGHT_FIGHTER to recipe(1,FRAME to 3,MOTOR to 2,CONTROL to 2,CELL to 2,ARMOR_PANEL to 4),
+            HEAVY_FIGHTER to recipe(1,FRAME to 6,MOTOR to 4,CONTROL to 3,CELL to 4,ARMOR_PANEL to 10)
         )
     }
-    val targets=listOf(CargoItem.ARMOR_PANEL,CargoItem.CHIP,CargoItem.MINING_DRONE,CargoItem.REPAIR_DRONE,CargoItem.PROBE,
+    val targets=listOf(CargoItem.ARMOR_PANEL,CargoItem.CHIP,CargoItem.MINING_DRONE,CargoItem.REPAIR_DRONE,CargoItem.PROBE,CargoItem.LIGHT_FIGHTER,CargoItem.HEAVY_FIGHTER,
         CargoItem.FRAME,CargoItem.MOTOR,CargoItem.DRILL,CargoItem.CONTROL,CargoItem.CELL,CargoItem.CONTAINER,
         CargoItem.STEEL,CargoItem.NICKEL_ALLOY,CargoItem.COBALT_ALLOY,CargoItem.COPPER,CargoItem.SILICON,CargoItem.ASTRAQUOR_CRYSTAL)
     fun calculate(goals:IntArray,onboard:IntArray,warehouse:IntArray):ProductionPlan{
