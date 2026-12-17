@@ -16,6 +16,8 @@ import kotlin.math.max
 
 class SpaceScene:ApplicationAdapter(){
     val fleetTrial=FleetTrial()
+    val deckGallery=DeckGallery()
+    private val galleryInstances=mutableMapOf<DeckGallery.Craft,ModelInstance>()
     @Volatile var mode=0
     @Volatile var faction=0
     @Volatile var shipClass=0
@@ -619,9 +621,41 @@ class SpaceScene:ApplicationAdapter(){
         if(data.battle||combatImpacts.isNotEmpty())drawCombatPulses(cam,true)
         drawMiningEffects(cam,true)
     }
+    private fun renderDeckGallery(w:Float,h:Float,f:DeckGallery.Frame){
+        Gdx.gl.glDepthMask(true)
+        Gdx.gl.glClearColor(.005f,.009f,.018f,1f)
+        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
+        val r=f.craft.radius
+        val sample=if(f.testing)FleetTrialPath.sample(f.seconds) else null
+        val position=if(sample==null)Vector3() else Vector3(sample.x*r,sample.y*r,sample.z*r)
+        val yaw=if(f.testing).6f+f.seconds/FleetTrialPath.DURATION*6.283185f else f.yaw
+        val pitch=if(f.testing).38f else f.pitch
+        val distance=r*4.6f/f.zoom
+        camera.viewportWidth=w;camera.viewportHeight=h;camera.far=r*100f
+        camera.position.set(position).add(sin(yaw)*cos(pitch)*distance,sin(pitch)*distance,cos(yaw)*cos(pitch)*distance)
+        camera.up.set(0f,1f,0f);camera.lookAt(position);camera.update()
+        drawTrialSpace(w,h,r)
+        if(!f.craft.ready)return
+        val model=when(f.craft){
+            DeckGallery.Craft.MINER->miningDroneModel?:MiningDroneModel.create().also{miningDroneModel=it}
+            DeckGallery.Craft.SCOUT->scoutModel?:ScoutDroneModel.create().also{scoutModel=it}
+            else->return
+        }
+        val instance=galleryInstances.getOrPut(f.craft){ModelInstance(model)}
+        instance.transform.idt().translate(position)
+        if(sample!=null)instance.transform.rotate(0f,1f,0f,sample.yaw).rotate(1f,0f,0f,sample.pitch).rotate(0f,0f,1f,sample.roll)
+        engineGlow.set(0f,0f,0f,position,0f)
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
+        Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
+        Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
+        modelBatch.begin(camera)
+        modelBatch.render(instance,environment)
+        modelBatch.end()
+    }
     override fun render(){
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
         if(w<=0||h<=0)return
+        deckGallery.advance(Gdx.graphics.deltaTime)?.let{renderDeckGallery(w,h,it);return}
         val trial=fleetTrial.advance(Gdx.graphics.deltaTime)
         val fxDt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
         miningClock=(miningClock+fxDt)%1000f
@@ -649,6 +683,7 @@ class SpaceScene:ApplicationAdapter(){
         models.values.forEach{it.dispose()};models.clear()
         asteroidModels.values.forEach{it.dispose()};asteroidModels.clear();asteroidInstances.clear();asteroidNear.clear()
         asteroidMaterials.values.forEach{it.dispose()};asteroidMaterials.clear()
+        galleryInstances.clear()
         scoutModel?.dispose();scoutModel=null;scoutInstance=null
         miningDroneModel?.dispose();miningDroneModel=null;miningDroneInstances.clear()
         metalTexture?.dispose();metalTexture=null

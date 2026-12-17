@@ -243,3 +243,5 @@
 - 0.1.108: 21 approved 256x256 PNGs for all six raw ores, six refined materials and nine components. Shared cached item art in inventory, hold, warehouse, shop, scanner and production. No economic or gameplay changes. Device visual verification required.
 
 - Scout drone first implementation: independent M7 mesh, one starter craft, launch/scan/recall/return with carrier stationary interlock and asteroid path clearance. Existing sector survey resolution 2 is published only after scan completion; no new enemy or anomaly contacts. Parameters provisional (180 m/s, 60 energy, 5s scan); active sortie not persisted. Existing mining model and gameplay unchanged. CI and handset visual verification pending.
+
+- 0.1.109: separate deck gallery directly from M7 hangar and command centre Drones. Live GL meshes for mining/scout, four selectable craft entries, explicit unavailable fighters, touch orbit and pinch zoom, reset and isolated 25-second flight demonstration with pause/repeat. No changes to live mining, scouting, ship models, economy or saves. Test/handset verification pending.

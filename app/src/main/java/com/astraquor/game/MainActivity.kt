@@ -93,7 +93,11 @@ class MainActivity:AndroidApplication(){
         if(overlay.childCount>1)overlay.removeViewAt(1)
         activePage=page
         val theme=Theme(this)
-        if(page.startsWith("Тест гражданского флота ")){
+        scene.deckGallery.stop()
+        if(page=="Палубная группа"){
+            scene.fleetTrial.stop();scene.deckGallery.start()
+            overlay.addView(DeckGalleryView(theme,scene.deckGallery,::backPage){openPage("Ангарные отсеки")},FrameLayout.LayoutParams(-1,-1))
+        }else if(page.startsWith("Тест гражданского флота ")){
             val race=page.substringAfterLast(' ').toIntOrNull()?.coerceIn(0,3)?:0
             scene.fleetTrial.start(race,true)
             overlay.addView(FleetTrialView(theme,scene.fleetTrial,::backPage),FrameLayout.LayoutParams(-1,-1))
@@ -114,7 +118,7 @@ class MainActivity:AndroidApplication(){
         else super.onBackPressed()
     }
     private fun closePage(){
-        scene.fleetTrial.stop()
+        scene.deckGallery.stop();scene.fleetTrial.stop()
         pageHistory.clear();fromFlight=false
         screens.rememberScrolls()
         if(overlay.childCount>1)overlay.removeViewAt(1)

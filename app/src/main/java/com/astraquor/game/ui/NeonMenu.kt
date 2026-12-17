@@ -74,7 +74,7 @@ class NeonMenu(private val t:Theme,private val s:GameState,private val open:(Str
         action(rail,"Корабль","hangar",true){open("Ангар")}
         action(rail,"Полёт","up",run=flight)
         action(rail,"Вооружение","battle"){open("Вооружение")}
-        action(rail,"Дроны","fleet"){open("Ангарные отсеки")}
+        action(rail,"Дроны","fleet"){open("Палубная группа")}
         action(rail,"Производство","tasks"){open("Бортовой ИИ")}
         action(rail,"Склад","box"){open("Склад")}
         action(rail,"Магазин","cart"){open("Магазин")}

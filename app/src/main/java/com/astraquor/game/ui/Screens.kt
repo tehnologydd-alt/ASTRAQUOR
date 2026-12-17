@@ -427,7 +427,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 statBar(systems,"Щит",s.shield,s.maxShield,t.shield)
                 statBar(systems,"Энергия",s.energy,s.maxEnergy,t.gold)
                 systems.addView(t.text("Доп. модули: "+s.installed.count{it}+" / "+Catalog.modules.size,10f,t.muted))
-                val links=listOf("Грузовой трюм","Ангарные отсеки","Модули","Улучшения","Экипаж","Инвентарь")
+                val links=listOf("Палубная группа","Ангарные отсеки","Модули","Улучшения","Экипаж","Инвентарь","Грузовой трюм")
                 links.chunked(2).forEach{group->val r=t.row();group.forEach{n->smallAction(r,n){open(n)}};systems.addView(r)}
                 val repair=t.button("Восстановить · полигон"){if(s.repairForTest()){changed();update(page)}else notice("Сначала завершите бой")}
                 systems.addView(repair,LinearLayout.LayoutParams(-1,t.compactHeight(32,26)))
