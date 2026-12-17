@@ -23,6 +23,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var hudRoot:FrameLayout
     private lateinit var bigStick:FlightStick
     private lateinit var autoTarget:Button
+    private lateinit var miningButton:Button
+    private lateinit var miningStatus:TextView
     private var battleToggle:Button?=null
     private var fire:Button?=null
     private var missileSelect:Button?=null
@@ -154,6 +156,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             routeAuto.visibility=if(selected==2)View.VISIBLE else View.GONE
             cruiseToggle.visibility=if(selected==2)View.VISIBLE else View.GONE
             refreshNavigationTab()
+            refreshMiningControls()
         }
         reveal(navigationPanel,selected>=0,true,wasOpen)
     }
@@ -300,7 +303,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val top=t.row().apply { background=edgePanel();setPadding(t.dp(3),t.dp(2),t.dp(3),t.dp(2)) }
         val menu=hudButton("☰",""){}.apply{contentDescription="Выпадающее меню"}
         menu.setOnClickListener{
-            val names=listOf("Главное меню","Ангар","Модули","Вооружение","Фракции","Магазин","Задания","Инвентарь","Грузовой трюм","Бортовой ИИ","Карта","Сканер","Настройки")
+            val names=listOf("Главное меню","Ангар","Модули","Вооружение","Фракции","Магазин","Задания","Инвентарь","Грузовой трюм","Бортовой ИИ","Карта","Сканер","Дроны","Настройки")
             val items=names.map{n->NeonPopup.Entry(if(n=="Главное меню")"Командный центр" else n,t.navGlyph(n)){open(n)}}.toMutableList()
             if(!s.battle)items.add(NeonPopup.Entry("Учебная атака","battle"){s.beginBattle();changed()})
             NeonPopup.show(t,menu,"КОМАНДНОЕ МЕНЮ",items,2)
@@ -406,6 +409,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         target.addView(autoTarget,LinearLayout.LayoutParams(-1,t.dp(24)).apply{topMargin=t.dp(3)})
         targetContent.addView(target,LinearLayout.LayoutParams(0,-2,1f))
         navigationPanel.addView(targetContent)
+        miningStatus=t.text("",9f,t.gold,true).apply{maxLines=2;visibility=View.GONE}
+        navigationPanel.addView(miningStatus)
+        miningButton=hudButton("ВЫПУСТИТЬ ДРОНЫ",""){if(s.toggleMining())changed()}.apply{textSize=9f;maxLines=1;visibility=View.GONE}
+        navigationPanel.addView(miningButton,LinearLayout.LayoutParams(-1,t.dp(24)))
         navigationBody=t.column()
         tabText=t.text("",9.5f,t.white).apply{includeFontPadding=false}
         val taskScroll=ScrollView(t.c).apply{addView(tabText);isVerticalScrollBarEnabled=false}
@@ -497,9 +504,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         glass.externalReticle=reticle
         readout=FlightReadout(t)
         hudRoot.addView(readout,FrameLayout.LayoutParams(t.dp(154),t.dp(38),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=t.dp((t.c.resources.configuration.screenHeightDp*.285f).toInt())})
-        bigStick=FlightStick(t,{s.cancelAutopilot()}){x,y->s.motion.yawInput=x;s.motion.pitchInput=y}
-        thrustSlider=VerticalFlightControl(t,"ТЯГА","up",green,false,{s.cancelAutopilot()}){v->s.motion.thrust=if(kotlin.math.abs(v)<=3)0 else v}
-        rollSlider=VerticalFlightControl(t,"КРЕН","return",blue,true,{s.cancelAutopilot()}){v->s.motion.rollInput=v/100f}
+        bigStick=FlightStick(t,{s.manualFlightInput()}){x,y->s.motion.yawInput=x;s.motion.pitchInput=y}
+        thrustSlider=VerticalFlightControl(t,"ТЯГА","up",green,false,{s.manualFlightInput()}){v->s.motion.thrust=if(kotlin.math.abs(v)<=3)0 else v}
+        rollSlider=VerticalFlightControl(t,"КРЕН","return",blue,true,{s.manualFlightInput()}){v->s.motion.rollInput=v/100f}
         refresh()
         return hudRoot
     }
@@ -608,6 +615,17 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             }
         }
     }
+    private fun refreshMiningControls(){
+        if(!::miningButton.isInitialized)return
+        val visible=(navigationTab==0||navigationTab==2)&&!s.battle&&(s.navigationContact!=null||s.mining.active)
+        miningButton.visibility=if(visible)View.VISIBLE else View.GONE
+        miningStatus.visibility=if(visible)View.VISIBLE else View.GONE
+        val label=if(s.mining.active)"ОТОЗВАТЬ ДРОНЫ" else "ВЫПУСТИТЬ ДРОНЫ"
+        if(miningButton.text.toString()!=label)miningButton.text=label
+        miningButton.isEnabled=s.mining.active||s.canLaunchDrones
+        val info=if(s.mining.active||s.mining.delivered>0)s.mining.status else if(s.canLaunchDrones)"4 дрона · готовы" else "Дроны: нужна зона добычи"
+        if(miningStatus.text.toString()!=info)miningStatus.text=info
+    }
     fun refreshFlight(){
         refreshMissileDots()
         val q=s.pose
@@ -634,6 +652,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         refreshFlight()
         refreshNavigationTab()
         refreshScanner()
+        refreshMiningControls()
         val nextMode=if(s.external)1 else 0
         if(viewMode!=nextMode){viewMode=nextMode;previousEdges=emptySet();resetLook();releaseCameraControls()}
         glass.battle=s.battle
@@ -667,7 +686,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         else glass.selectedId=target?.id
         camera.text=if(s.external)"КАМЕРА ▾" else "МОСТИК ▾"
         camera.isEnabled=true
-        modeLabel.text=if(s.battle)"КОНТАКТ" else if(s.autopilot.active)if(s.autopilot.phase==ResourceAutopilot.Phase.FAST)"КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else "АВТО · "+s.autopilot.phase.label else if(s.autopilot.phase==ResourceAutopilot.Phase.ARRIVED)"ЗОНА ДОБЫЧИ" else "СВОБОДНЫЙ ПОЛЁТ"
+        modeLabel.text=if(s.battle)"КОНТАКТ" else if(s.mining.active)"ДОБЫЧА · "+s.mining.airborne+"/"+MiningFleet.COUNT else if(s.autopilot.active)if(s.autopilot.phase==ResourceAutopilot.Phase.FAST)"КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else "АВТО · "+s.autopilot.phase.label else if(s.autopilot.phase==ResourceAutopilot.Phase.ARRIVED)"ЗОНА ДОБЫЧИ" else "СВОБОДНЫЙ ПОЛЁТ"
         modeLabel.setTextColor(if(s.battle)0xfff97b85.toInt() else t.cyan)
         combo.text=if(s.battle) "КОМБО "+s.queue.size+"/3   •   Нажмите слот, чтобы убрать действие" else "НАВИГАЦИЯ  /  "+if(s.external)"Внешняя камера" else "Командный мостик"
         combo.visibility=View.GONE

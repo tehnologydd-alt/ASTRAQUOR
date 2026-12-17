@@ -32,6 +32,9 @@ class SpaceScene:ApplicationAdapter(){
     private var bridge:ArkonBridge?=null
     @Volatile var resourceWaypoint:com.astraquor.game.model.ResourceWaypoint?=null
     @Volatile var resourceMark:com.astraquor.game.model.WaypointProjection?=null
+    @Volatile var miningDrones:List<com.astraquor.game.model.MiningDroneSnapshot> = emptyList()
+    private var miningDroneModel:Model?=null
+    private val miningDroneInstances=mutableMapOf<Int,ModelInstance>()
     @Volatile var asteroids:List<com.astraquor.game.model.AsteroidSnapshot> = emptyList()
     private val asteroidModels=mutableMapOf<Int,Model>()
     private val asteroidInstances=mutableMapOf<Int,ModelInstance>()
@@ -313,7 +316,7 @@ class SpaceScene:ApplicationAdapter(){
             modelBatch.end()
         }
         if(trial==null){
-            modelBatch.begin(camera);renderAsteroids(camera,false);modelBatch.end()
+            modelBatch.begin(camera);renderAsteroids(camera,false);renderMiningDrones(camera,false);modelBatch.end()
             renderPlayerTurrets(camera);renderLaunchLids(camera)
         }
         if(trial==null&&telemetry.battle){
@@ -442,6 +445,22 @@ class SpaceScene:ApplicationAdapter(){
         val mark=com.astraquor.game.model.TargetMark(target.id,if(onScreen)screen.x/w else .5f,if(onScreen)1f-screen.y/h else .5f,.012f,.024f,delta.len2(),edge=!onScreen,dx=bearing.x,dy=bearing.y,rear=bearing.rear,name=target.name,metres=metres)
         resourceMark=com.astraquor.game.model.WaypointProjection(target,mark)
     }
+    private fun renderMiningDrones(cam:PerspectiveCamera,local:Boolean){
+        val drones=miningDrones
+        if(drones.isEmpty())return
+        val model=miningDroneModel?:MiningDroneModel.create().also{miningDroneModel=it}
+        val unit=ShipScale.sceneMetresPerUnit
+        val attitude=pose.rotation()
+        for(drone in drones){
+            val instance=miningDroneInstances.getOrPut(drone.id){ModelInstance(model)}
+            val position=Vector3(drone.x,drone.y,drone.z).scl(1f/unit)
+            val direction=Vector3(drone.dx,drone.dy,drone.dz)
+            if(!local){attitude.transform(position);attitude.transform(direction)}
+            val orientation=com.badlogic.gdx.math.Quaternion().setFromCross(Vector3.Z,direction.nor())
+            instance.transform.idt().translate(position).rotate(orientation).scale(1f/unit,1f/unit,1f/unit)
+            modelBatch.render(instance,environment)
+        }
+    }
     private fun renderAsteroids(cam:PerspectiveCamera,local:Boolean){
         val p=pose
         val inverse=if(local)p.rotation().conjugate() else null
@@ -561,6 +580,7 @@ class SpaceScene:ApplicationAdapter(){
         // is visualized as a real NPC model; battle rules remain untouched.
         modelBatch.begin(cam)
         renderAsteroids(cam,true)
+        renderMiningDrones(cam,true)
         renderEnemies(cam,w,h,true)
         modelBatch.render(cockpit.instance,bridgeEnvironment)
         modelBatch.end()
@@ -595,6 +615,7 @@ class SpaceScene:ApplicationAdapter(){
     override fun dispose(){
         models.values.forEach{it.dispose()};models.clear()
         asteroidModels.values.forEach{it.dispose()};asteroidModels.clear();asteroidInstances.clear()
+        miningDroneModel?.dispose();miningDroneModel=null;miningDroneInstances.clear()
         metalTexture?.dispose();metalTexture=null
         civilianVektarTexture?.dispose();civilianVektarTexture=null
         civilianSiranTexture?.dispose();civilianSiranTexture=null

@@ -143,6 +143,7 @@ class GameState {
         credits-=500;upgrades[6]++;return true
     }
     fun changeSector(destination:String):Boolean{
+        if(mining.active){mining.recall();return false}
         if(battle||destination !in Catalog.sectors||destination==sector)return false
         sector=destination;approachWarning=null;restoreFlight(FlightMotion.Pose())
         log("Навигация: тестовый переход в "+destination);return true
@@ -166,12 +167,33 @@ class GameState {
     val flightProfile get()=engine.profile(upgrades[5])
     val motion=FlightMotion()
     val autopilot=ResourceAutopilot()
+    val mining=MiningFleet()
+    val canLaunchDrones get()=!battle&&hp>0&&!autopilot.active&&!mining.active&&pose.speed==0&&navigationContact?.readyForDrones(pose)==true&&mining.hasCapacity(navigationContact,cargoHold)
+    fun toggleMining():Boolean{
+        if(mining.active){mining.recall();return true}
+        if(!canLaunchDrones)return false
+        val target=navigationContact?:return false
+        val result=mining.start(sector,target,pose,com.astraquor.game.render.ShipScale.sceneMetresPerUnit,cargoHold)
+        if(result){pose=motion.restoreStopped(pose);log("Добыча: выпуск дронов · "+target.name)}
+        return result
+    }
+    fun manualFlightInput(){cancelAutopilot();if(mining.active)mining.recall()}
+    fun advanceMining(dt:Float):Boolean{
+        val before=mining.revision
+        if(mining.active){
+            val target=survey.known(sector).firstOrNull{it.id==mining.targetId}
+            if(battle)mining.recall()
+            if(hp<=0)mining.reset() else mining.advance(dt,sector,target,cargoHold,productionPlan().raw){item,count->receiveMinedCargo(item,count)}
+            if(mining.revision!=before)log("Добыча: доставлено "+mining.delivered+" т за операцию")
+        }
+        return before!=mining.revision
+    }
     var cruiseEnabled=true
     val cruiseIntensity get()=if(battle)0f else CruiseDrive.effectIntensity(pose.speed,flightProfile.forward,autopilot.cruising)
-    fun startAutopilot():Boolean=autopilot.start(sector,navigationContact,pose,motion,battle,hp>0)
+    fun startAutopilot():Boolean=!mining.active&&autopilot.start(sector,navigationContact,pose,motion,battle,hp>0)
     fun cancelAutopilot(){autopilot.cancel(motion)}
     fun toggleAutopilot():Boolean{if(autopilot.active){cancelAutopilot();return true};return startAutopilot()}
-    val canStartAutopilot get()=!battle&&hp>0&&navigationContact?.depleted==false
+    val canStartAutopilot get()=!mining.active&&!battle&&hp>0&&navigationContact?.depleted==false
     fun restoreEngine(type:EngineType){engine=type;installed[5]=type!=EngineType.BASIC;motion.profile=flightProfile}
     fun buyEngine(type:EngineType):Boolean{
         if(type==EngineType.BASIC||credits<type.price||engineStock[type.ordinal]>=999)return false
@@ -197,6 +219,7 @@ class GameState {
     var approachWarning:String?=null
         private set
     fun advanceFlight(dt:Float){
+        if(mining.active){pose=motion.restoreStopped(pose);heading=pose.heading;speed=0;return}
         val normal=poweredFlightProfile()
         motion.profile=CruiseDrive.exitProfile(normal,pose.speed)
         val before=pose
@@ -217,7 +240,7 @@ class GameState {
         heading=pose.heading;speed=pose.speed
     }
     private fun absSpeedAboveWarning()=kotlin.math.abs(pose.speed)>10
-    fun stopFlight(){cancelAutopilot();motion.stop()}
+    fun stopFlight(){cancelAutopilot();if(mining.active)mining.recall();motion.stop()}
     var scanned = false
     var mined = 0
     val targeting=Targeting()
@@ -278,10 +301,12 @@ class GameState {
     val needsRepair get()=hp<24800||armor<maxArmor||shield<maxShield||energy<maxEnergy
     fun restoreFlight(p:FlightMotion.Pose){
         autopilot.reset(motion)
+        mining.reset()
         pose=motion.restoreStopped(p);heading=pose.heading;speed=0
     }
     /** Training recovery deliberately preserves credits, equipment and progress. */
     fun repairForTest():Boolean{
+        if(mining.active){mining.recall();return false}
         if(battle)return false
         hp=24800;armor=maxArmor;shield=maxShield;energy=maxEnergy;recovery.reset()
         restoreFlight(pose)
@@ -290,6 +315,7 @@ class GameState {
         return true
     }
     fun beginBattle(){
+        if(mining.active){mining.recall();return}
         if(battle)return
         cancelAutopilot()
         if(hp<=0)repairForTest()
@@ -400,7 +426,7 @@ class GameState {
         refreshProductionPlan();log("Торговля: перемещение "+item.label);return true
     }
     fun throttle(delta: Int) { speed = (speed + delta).coerceIn(0,flightProfile.forward.toInt()) }
-    fun mine() { log("Добыча: требуется добывающий дрон") }
+    fun mine() { if(!toggleMining())log("Добыча: выберите месторождение и остановитесь в зоне запуска") }
     fun scan():Boolean{
         if(battle||hp<=0||energy<scanCost)return false
         energy-=scanCost;survey.discover(sector,scanner.resolution);scanned=true

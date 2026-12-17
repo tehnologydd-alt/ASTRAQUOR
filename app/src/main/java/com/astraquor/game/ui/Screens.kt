@@ -641,8 +641,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         infoScroll.scrollTo(0,0);return
                     }
                     if(i==7){
-                        info.addView(t.text("Добывающие дроны будут подключены после сканеров и месторождений.",13f,t.muted))
-                        action.text="Недоступно";action.isEnabled=false;upgrade.text="Недоступно";upgrade.isEnabled=false
+                        info.addView(t.text("4 штатных добывающих дрона · 10 т за рейс",13f,t.gold,true))
+                        info.addView(t.text(s.mining.status,12f,t.muted))
+                        action.text="Дроны";action.isEnabled=true;upgrade.text="Недоступно";upgrade.isEnabled=false
                         infoScroll.scrollTo(0,0);return
                     }
                     if(i==4){
@@ -707,7 +708,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     if(i==3){open("Генераторы щитов");return@setOnClickListener}
                     if(i==6){open("Сканеры");return@setOnClickListener}
                     if(i==8){open("Грузовой трюм");return@setOnClickListener}
-                    if(i==7)return@setOnClickListener
+                    if(i==7){open("Дроны");return@setOnClickListener}
                     if(i==4){open("Реакторы");return@setOnClickListener}
                     if(i==5){open("Двигатели");return@setOnClickListener}
                     if(i==2){open("Бронепластины");return@setOnClickListener}
@@ -834,7 +835,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 if(plan.craft.isNotEmpty()){title("ПЕРЕРАБОТКА И СБОРКА");plan.craft.forEach{(item,n)->task(item,"Изготовить "+n+" "+item.unit)}}
                 if(!plan.fitsAllStages(s.cargoHold))tasks.addView(t.text("Необходима работа партиями",11f,t.gold))
                 right.addView(tasksScroll,LinearLayout.LayoutParams(-1,0,1f))
-                right.addView(t.text("Планирование активно · завод и дроны ещё не подключены",10f,t.muted))
+                right.addView(t.text("Планирование и добыча активны · завод ещё не подключён",10f,t.muted))
                 split.addView(right,LinearLayout.LayoutParams(0,-1,1.3f))
                 body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
                 trackScroll("production:items:"+productionFilter,scroll);trackScroll("production:tasks",tasksScroll)
@@ -944,6 +945,16 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     "Расход "+s.scanCost+" Э / скан",
                     "Снизить расход",s::upgradeScanner,s::buyScanner,s::sellScanner,s::equipScanner)
             }
+            "Дроны"->{
+                section(body,"ДОБЫВАЮЩИЕ ДРОНЫ","АРКОН-М7 · штатная эскадрилья")
+                body.addView(t.text("4 аппарата · грузоподъёмность 10 т каждый",14f,t.gold,true))
+                body.addView(t.text(s.mining.status,13f,t.white))
+                body.addView(t.text(s.navigationContact?.let{"Цель: "+it.name+" · "+it.bearing(s.pose).distance.toInt()+" м"}?:"Выберите месторождение в сканере",12f,t.muted))
+                t.addButton(body,"Сканер"){open("Сканер")}
+                body.addView(t.goldButton(if(s.mining.active)"Отозвать дроны" else "Выпустить дроны"){if(s.toggleMining()){changed();resumeFlight()}}.apply{isEnabled=s.mining.active||s.canLaunchDrones},LinearLayout.LayoutParams(-1,t.dp(44)))
+                t.addButton(body,"Вернуться к полёту"){resumeFlight()}
+                body.addView(t.text("Добыча и разгрузка выполняются в режиме полёта. Корабль удерживает позицию до возвращения аппаратов.",12f,t.muted))
+            }
             "Сканер"->{
                 section(body,"РАЗВЕДКА СЕКТОРА",s.sector+" · "+s.scanner.label)
                 val controls=t.row()
@@ -996,7 +1007,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         body.addView(card)
                     }
                 }
-                body.addView(t.text("Астероиды видимы в полёте. Защитное торможение предотвращает пересечение корпуса. Добывающие дроны подключаются следующим этапом.",12f,t.muted))
+                body.addView(t.text("Астероиды видимы в полёте. Защитное торможение предотвращает пересечение корпуса. Дроны запускаются после остановки в зоне добычи.",12f,t.muted))
             }
             "Карта"->{
                 section(body,"НАВИГАЦИОННАЯ СЕТЬ","Карта секторов · тестовая схема")
