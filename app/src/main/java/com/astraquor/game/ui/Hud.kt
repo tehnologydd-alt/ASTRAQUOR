@@ -325,6 +325,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         hudRoot.addView(root,FrameLayout.LayoutParams(-1,-1))
         val compassWidth=(t.c.resources.configuration.screenWidthDp*.57f).toInt()
         hudRoot.addView(compass,FrameLayout.LayoutParams(t.dp(compassWidth),t.dp(30),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=t.dp(18+compactHeight+4+25)})
+        val reticle=FlightReticle(t)
+        hudRoot.addView(reticle,FrameLayout.LayoutParams(t.dp(38),t.dp(38),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=t.dp((t.c.resources.configuration.screenHeightDp*.285f).toInt())})
+        reticle.isClickable=false
+        glass.externalReticle=reticle
         bigStick=FlightStick(t){x,y->s.motion.yawInput=x;s.motion.pitchInput=y}
         cameraStick=FlightStick(t){x,y->cameraX=x;cameraY=y}.apply{contentDescription="Камера: круговой обзор и угол возвышения"}
         resetCamera=t.button("СБРОС ВИДА"){resetLook()}.apply{textSize=9f;setPadding(0,0,0,0)}
@@ -337,7 +341,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         // Place navigation scale at the lower window edge in cockpit,
         // retaining the top strip outside. Do not block the touch region.
         compass.visibility=if(s.external)View.VISIBLE else View.GONE
-        val top=0
+        val top=t.dp(18+compactHeight+4+25)
         if(lp.topMargin!=top){lp.topMargin=top;compass.layoutParams=lp}
     }
     private fun rebuildActions(){

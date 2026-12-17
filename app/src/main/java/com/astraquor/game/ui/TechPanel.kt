@@ -38,8 +38,9 @@ class TacticalGlass(private val t:Theme):View(t.c){
         set(value){field=value;invalidate()}
     var battle=false
         set(value){field=value;invalidate()}
+    var externalReticle:View?=null
     var cockpit=true
-        set(value){field=value;invalidate()}
+        set(value){field=value;externalReticle?.visibility=if(value)View.GONE else View.VISIBLE;invalidate()}
     var lookYaw=0f
         set(value){field=value;invalidate()}
     override fun performClick():Boolean{super.performClick();return true}
@@ -91,6 +92,7 @@ class TacticalGlass(private val t:Theme):View(t.c){
                 if(m.metres>0)c.drawText(distanceLabel(m),x,y+r+t.dp(12),p)
             }
         }
+        if(!cockpit)return // External view already shows orbit angles in the camera panel.
         p.style=Paint.Style.FILL
         p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(10).toFloat()
         p.color=0xcc9fd4e4.toInt()

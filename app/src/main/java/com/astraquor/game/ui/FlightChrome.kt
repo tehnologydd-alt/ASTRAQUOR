@@ -41,3 +41,14 @@ class FlightBrand(private val t:Theme):View(t.c){
         p.alpha=110;c.drawPath(left,p);p.alpha=255;p.style=Paint.Style.FILL
     }
 }
+
+/** Cosmetic center reference, not an aiming/targeting input. */
+class FlightReticle(private val t:Theme):View(t.c){
+    private val p=Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(c:Canvas){
+        val x=width/2f;val y=height/2f;val r=kotlin.math.min(width,height)*.40f
+        p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(1).toFloat();p.color=0xffe8a441.toInt()
+        for(i in 0..3){c.save();c.rotate(i*90f,x,y);c.drawLine(x,y-r,x,y-r*.68f,p);c.rotate(45f,x,y);c.drawLine(x,y-r*.83f,x,y-r*.56f,p);c.restore()}
+        p.color=0xffd7e2e8.toInt();c.drawCircle(x,y,t.dp(1).toFloat(),p)
+    }
+}
