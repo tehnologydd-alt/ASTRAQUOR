@@ -953,7 +953,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 body.addView(controls)
                 val contacts=s.resourceContacts()
                 val map=ResourceSurveyMap(t,s.pose,contacts,s.navigationContact?.id){id->
-                    if(s.survey.select(s.sector,id)){update(page)}
+                    if(s.survey.select(s.sector,id)){s.cancelAutopilot();update(page)}
                 }
                 val scale=t.row()
                 smallAction(scale,"−"){map.zoom(false)}
@@ -972,7 +972,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         val b=nav.bearing(s.pose)
                         val row=t.row()
                         row.addView(t.goldButton("Продолжить полёт · "+b.distance.toInt()+" м"){resumeFlight()},LinearLayout.LayoutParams(0,t.dp(44),1f))
-                        row.addView(t.button("Снять маршрут"){s.survey.clearSelection(s.sector);update(page)},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                        row.addView(t.button("Снять маршрут"){s.cancelAutopilot();s.survey.clearSelection(s.sector);update(page)},LinearLayout.LayoutParams(0,t.dp(44),1f))
+                        row.addView(t.goldButton(if(s.autopilot.active)"Отключить авто" else "Автопилот"){if(s.autopilot.active){s.cancelAutopilot();update(page)}else if(s.startAutopilot()){changed();resumeFlight()}}.apply{isEnabled=s.autopilot.active||s.canStartAutopilot},LinearLayout.LayoutParams(0,t.dp(44),1f))
                         body.addView(row)
                     }
                     contacts.forEachIndexed{index,contact->
@@ -991,7 +992,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             }
                         }
                         if(contact.useful>0&&contact.deliverable==0)card.addView(t.text("Нет свободной вместимости для нужного сырья",12f,t.gold))
-                        t.addButton(card,if(selected)"Маршрут выбран" else "Проложить маршрут"){if(s.survey.select(s.sector,d.id))update(page)}
+                        t.addButton(card,if(selected)"Маршрут выбран" else "Проложить маршрут"){if(s.survey.select(s.sector,d.id)){s.cancelAutopilot();update(page)}}
                         body.addView(card)
                     }
                 }

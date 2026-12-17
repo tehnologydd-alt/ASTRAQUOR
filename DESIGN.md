@@ -28,3 +28,5 @@ HUD revision .96: reference proportions, a centered brand/compass, separate roun
 HUD v0.1.99: left edge labels read top to bottom; scanner reads bottom to top. Reticle rules shortened, inner tips slope downward, smaller numeric telemetry close to center. Throttle and roll retain existing input behavior with detailed graduated orange scales, actual dynamic rate limits, intermediate labels and inner bevels.
 
 Scanner v0.1.100: sector-centered and ship-centered survey, zoom +/- and auto range, overlapping labels suppressed, candidate selection from actual plotted contacts or list, explicit route/clear using SectorSurvey. No autopilot, no fictitious signals. Preserve HUD.
+
+Resource autopilot: selected deposit only, no teleport or automatic mining. Standoff safetyRadius+500m; speed bounded by engine profile and remaining distance. Stop on detected path obstruction; no automatic detour yet. Manual inputs cancel. On save/load do not resume autopilot automatically.

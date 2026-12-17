@@ -225,3 +225,5 @@
 - 0.1.100: resource scanner scale and focus controls, non-overlapping labels, actual contact selection from map/list, route confirmation/clear and off-scale marker. Shared full map zoom controls. No changes to resource generation, ship motion or save format. CI/handset verification required.
 
 - 0.1.101: confirmed resource route appears in flight as a distinct cyan diamond with name/distance, or camera-relative direction chevron outside view (aft label). Uses actual world position, bridge/external camera projection, and direction beyond render clipping. Clears on route cancel/sector change; combat targeting unaffected. CI and phone verification required.
+
+- 0.1.102: resource autopilot via existing signed throttle and quaternion steering. Turns at zero thrust, approaches with speed limited by braking distance, stops within drone launch envelope, cancels on manual input, stop, new target, battle, sector change or obstruction. UI status and toggle in target/route and scanner map. No interstellar autopilot or mining yet. Test on device required.

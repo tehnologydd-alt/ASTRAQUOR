@@ -5,7 +5,7 @@ import android.view.View
 import kotlin.math.*
 
 /** Spring-return local yaw/pitch stick. A second finger can set thrust. */
-class FlightStick(private val t:Theme,private val change:(Float,Float)->Unit):View(t.c){
+class FlightStick(private val t:Theme,private val manual:()->Unit={},private val change:(Float,Float)->Unit):View(t.c){
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private var sx=0f;private var sy=0f;private var pointer=-1
     init{contentDescription="Джойстик: курс и тангаж";isClickable=true}
@@ -39,7 +39,7 @@ class FlightStick(private val t:Theme,private val change:(Float,Float)->Unit):Vi
     private fun release(){pointer=-1;sx=0f;sy=0f;change(0f,0f);invalidate();parent?.requestDisallowInterceptTouchEvent(false)}
     override fun onTouchEvent(e:MotionEvent):Boolean{
         when(e.actionMasked){
-            MotionEvent.ACTION_DOWN->{if(hypot(e.x-centerX(),e.y-height/2f)>radius()+t.dp(4))return false;pointer=e.getPointerId(0);parent?.requestDisallowInterceptTouchEvent(true);update(e.x,e.y)}
+            MotionEvent.ACTION_DOWN->{if(hypot(e.x-centerX(),e.y-height/2f)>radius()+t.dp(4))return false;pointer=e.getPointerId(0);manual();parent?.requestDisallowInterceptTouchEvent(true);update(e.x,e.y)}
             MotionEvent.ACTION_MOVE->{val i=e.findPointerIndex(pointer);if(i>=0)update(e.getX(i),e.getY(i))}
             MotionEvent.ACTION_POINTER_UP->{if(e.getPointerId(e.actionIndex)==pointer)release()}
             MotionEvent.ACTION_UP->{release();performClick()}

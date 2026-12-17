@@ -165,6 +165,11 @@ class GameState {
     val engineStock=IntArray(EngineType.values().size)
     val flightProfile get()=engine.profile(upgrades[5])
     val motion=FlightMotion()
+    val autopilot=ResourceAutopilot()
+    fun startAutopilot():Boolean=autopilot.start(sector,navigationContact,pose,motion,battle,hp>0)
+    fun cancelAutopilot(){autopilot.cancel(motion)}
+    fun toggleAutopilot():Boolean{if(autopilot.active){cancelAutopilot();return true};return startAutopilot()}
+    val canStartAutopilot get()=!battle&&hp>0&&navigationContact?.depleted==false
     fun restoreEngine(type:EngineType){engine=type;installed[5]=type!=EngineType.BASIC;motion.profile=flightProfile}
     fun buyEngine(type:EngineType):Boolean{
         if(type==EngineType.BASIC||credits<type.price||engineStock[type.ordinal]>=999)return false
@@ -192,12 +197,14 @@ class GameState {
     fun advanceFlight(dt:Float){
         motion.profile=poweredFlightProfile()
         val before=pose
+        if(autopilot.active)autopilot.command(sector,navigationContact,before,motion,survey.all(sector),battle,hp>0)
         val next=motion.advance(dt)
         val hit=AsteroidApproach.firstIntersection(before,next,survey.all(sector))
         if(hit!=null){
             val f=(hit.fraction-0.0001).coerceAtLeast(0.0)
             pose=motion.restoreStopped(next.copy(x=before.x+(next.x-before.x)*f,y=before.y+(next.y-before.y)*f,z=before.z+(next.z-before.z)*f))
             approachWarning="Защитное торможение · "+hit.deposit.name
+            autopilot.block(motion,hit.deposit.name)
         }else{
             pose=next
             if(absSpeedAboveWarning())approachWarning=null
@@ -205,7 +212,7 @@ class GameState {
         heading=pose.heading;speed=pose.speed
     }
     private fun absSpeedAboveWarning()=kotlin.math.abs(pose.speed)>10
-    fun stopFlight(){motion.stop()}
+    fun stopFlight(){cancelAutopilot();motion.stop()}
     var scanned = false
     var mined = 0
     val targeting=Targeting()
@@ -265,6 +272,7 @@ class GameState {
     }
     val needsRepair get()=hp<24800||armor<maxArmor||shield<maxShield||energy<maxEnergy
     fun restoreFlight(p:FlightMotion.Pose){
+        autopilot.reset(motion)
         pose=motion.restoreStopped(p);heading=pose.heading;speed=0
     }
     /** Training recovery deliberately preserves credits, equipment and progress. */
@@ -278,6 +286,7 @@ class GameState {
     }
     fun beginBattle(){
         if(battle)return
+        cancelAutopilot()
         if(hp<=0)repairForTest()
         val auto=combat.automatic
         targeting.begin(pose);combat.begin();combat.automatic=auto;combat.turrets.configure(turretSlots);queue.clear();battle=true

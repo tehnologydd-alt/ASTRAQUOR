@@ -7,7 +7,7 @@ import kotlin.math.*
 
 /** Latched signed throttle or spring-return roll rate with independent pointer ownership. */
 class VerticalFlightControl(private val t:Theme,private val label:String,private val glyph:String,
-    private val accent:Int,private val spring:Boolean,private val change:(Int)->Unit):View(t.c){
+    private val accent:Int,private val spring:Boolean,private val manual:()->Unit={},private val change:(Int)->Unit):View(t.c){
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private val icon=HudGlyph(glyph,t.white,t.dp(15))
     private var pointer=-1
@@ -92,7 +92,7 @@ class VerticalFlightControl(private val t:Theme,private val label:String,private
     }
     override fun onTouchEvent(e:MotionEvent):Boolean{
         when(e.actionMasked){
-            MotionEvent.ACTION_DOWN->{pointer=e.getPointerId(0);parent?.requestDisallowInterceptTouchEvent(true);update(e.y)}
+            MotionEvent.ACTION_DOWN->{pointer=e.getPointerId(0);manual();parent?.requestDisallowInterceptTouchEvent(true);update(e.y)}
             MotionEvent.ACTION_MOVE->{val i=e.findPointerIndex(pointer);if(i>=0)update(e.getY(i))}
             MotionEvent.ACTION_POINTER_UP->{if(e.getPointerId(e.actionIndex)==pointer)cancelInput()}
             MotionEvent.ACTION_UP->{cancelInput();performClick()}

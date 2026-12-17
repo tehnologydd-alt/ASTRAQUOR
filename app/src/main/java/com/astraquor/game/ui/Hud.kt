@@ -78,6 +78,14 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var targetContent:LinearLayout
     private lateinit var tabText:TextView
     private lateinit var tabAction:Button
+    private lateinit var routeAuto:Button
+    private fun toggleFlightAuto(){releaseCameraControls();s.toggleAutopilot();changed()}
+    private fun autoButton(b:Button){
+        val label=if(s.autopilot.active)"АВТОПИЛОТ ✓" else "АВТОПИЛОТ"
+        if(b.text.toString()!=label){b.text=label;b.background=controlPanel(if(s.autopilot.active)green else 0xff56707d.toInt(),s.autopilot.active);b.setTextColor(if(s.autopilot.active)green else t.white)}
+        b.isEnabled=s.autopilot.active||s.canStartAutopilot
+        b.contentDescription=s.autopilot.status
+    }
     private val navigationTabs=mutableListOf<FlightEdgeTab>()
     private var navigationTab=-1
     private lateinit var navHeading:TextView
@@ -142,6 +150,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             targetContent.visibility=if(selected==0)View.VISIBLE else View.GONE
             navigationBody.visibility=if(selected==0)View.GONE else View.VISIBLE
             tabAction.text=when(selected){1->"План производства";2->"Карта месторождений";3->"Карта секторов";else->""}
+            routeAuto.visibility=if(selected==2)View.VISIBLE else View.GONE
             refreshNavigationTab()
         }
         reveal(navigationPanel,selected>=0,true,wasOpen)
@@ -197,12 +206,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             2->{
                 val d=s.navigationContact
                 if(d==null)"Маршрут не выбран\nВыберите месторождение на карте"
-                else d.name+" · "+d.bearing(s.pose).distance.toInt()+" м\nX "+d.x.toInt()+" · Y "+d.y.toInt()+"\nZ "+d.z.toInt()+" м\n"+(if(d.readyForDrones(s.pose))"Зона добычи" else "Ручной полёт")
+                else d.name+" · "+d.bearing(s.pose).distance.toInt()+" м\nX "+d.x.toInt()+" · Y "+d.y.toInt()+"\nZ "+d.z.toInt()+" м\n"+(if(s.autopilot.active||s.autopilot.status!="ВЫКЛ")s.autopilot.status else if(d.readyForDrones(s.pose))"Зона добычи" else "Ручной полёт")
             }
             3->"Текущий сектор: "+s.sector+"\nИзвестные сектора:\n"+Catalog.sectors.filter{it!=s.sector}.joinToString(" · ")+"\nАвтопереход ещё не подключён"
             else->""
         }
         if(tabText.text.toString()!=value)tabText.text=value
+        if(navigationTab==2&&::routeAuto.isInitialized)autoButton(routeAuto)
     }
     private lateinit var targetBar:ProgressBar
     private lateinit var targetLabel:TextView
@@ -385,7 +395,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         target.addView(targetLabel)
         targetBar=ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{max=16500;progressTintList=android.content.res.ColorStateList.valueOf(0xffff777b.toInt())}
         target.addView(targetBar,LinearLayout.LayoutParams(-1,t.dp(3)))
-        autoTarget=hudButton("АВТОЦЕЛЬ",""){if(s.battle){s.targeting.auto();changed()}}.apply{textSize=9f;maxLines=1}
+        autoTarget=hudButton("АВТОЦЕЛЬ",""){if(s.battle){s.targeting.auto();changed()}else toggleFlightAuto()}.apply{textSize=9f;maxLines=1}
         target.addView(autoTarget,LinearLayout.LayoutParams(-1,t.dp(24)).apply{topMargin=t.dp(3)})
         targetContent.addView(target,LinearLayout.LayoutParams(0,-2,1f))
         navigationPanel.addView(targetContent)
@@ -395,6 +405,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         navigationBody.addView(taskScroll,LinearLayout.LayoutParams(-1,t.dp(if(shortScreen)66 else 86)))
         tabAction=hudButton("Открыть",""){open(when(navigationTab){1->"Бортовой ИИ";2->"Сканер";else->"Карта"})}.apply{textSize=9f}
         navigationBody.addView(tabAction,LinearLayout.LayoutParams(-1,t.dp(24)))
+        routeAuto=hudButton("АВТОПИЛОТ",""){toggleFlightAuto()}.apply{textSize=9f;visibility=View.GONE}
+        navigationBody.addView(routeAuto,LinearLayout.LayoutParams(-1,t.dp(24)))
         navigationPanel.addView(navigationBody)
         navigationPanel.visibility=View.GONE
         scannerPanel=t.column().apply{background=glassPanel();setPadding(t.dp(4),t.dp(3),t.dp(4),t.dp(4));isClickable=true;visibility=View.GONE}
@@ -428,8 +440,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         scannerRoute=hudButton("Маршрут",""){
             val id=scannerCandidate
             if(id!=null&&!s.battle){
-                if(s.navigationContact?.id==id){s.survey.clearSelection(s.sector);changed()}
-                else if(s.survey.select(s.sector,id))changed()
+                if(s.navigationContact?.id==id){s.cancelAutopilot();s.survey.clearSelection(s.sector);changed()}
+                else if(s.survey.select(s.sector,id)){s.cancelAutopilot();changed()}
             }
         }.apply{textSize=9f;maxLines=1}
         routeRow.addView(scannerRoute,LinearLayout.LayoutParams(0,t.dp(24),1.4f))
@@ -474,9 +486,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         glass.externalReticle=reticle
         readout=FlightReadout(t)
         hudRoot.addView(readout,FrameLayout.LayoutParams(t.dp(154),t.dp(38),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=t.dp((t.c.resources.configuration.screenHeightDp*.285f).toInt())})
-        bigStick=FlightStick(t){x,y->s.motion.yawInput=x;s.motion.pitchInput=y}
-        thrustSlider=VerticalFlightControl(t,"ТЯГА","up",green,false){v->s.motion.thrust=if(kotlin.math.abs(v)<=3)0 else v}
-        rollSlider=VerticalFlightControl(t,"КРЕН","return",blue,true){v->s.motion.rollInput=v/100f}
+        bigStick=FlightStick(t,{s.cancelAutopilot()}){x,y->s.motion.yawInput=x;s.motion.pitchInput=y}
+        thrustSlider=VerticalFlightControl(t,"ТЯГА","up",green,false,{s.cancelAutopilot()}){v->s.motion.thrust=if(kotlin.math.abs(v)<=3)0 else v}
+        rollSlider=VerticalFlightControl(t,"КРЕН","return",blue,true,{s.cancelAutopilot()}){v->s.motion.rollInput=v/100f}
         refresh()
         return hudRoot
     }
@@ -625,23 +637,26 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             val vertical=if(bearing.pitch>3f)" ↑" else if(bearing.pitch < -3f)" ↓" else ""
             waypoint.name+"\n"+turn+" "+kotlin.math.abs(bearing.yaw).toInt()+"°"+vertical+" "+kotlin.math.abs(bearing.pitch).toInt()+"°\n"+bearing.distance.toInt()+" м"+(if(waypoint.depleted)" · ИСТОЩЁН" else if(waypoint.readyForDrones(s.pose))" · ЗОНА ДОБЫЧИ" else "")
         }else if(target==null)"Цель: —\nНет контактов\n—" else target.name+"\n"+(if(s.targeting.manualId!=null)"РУЧНОЙ" else "АВТО")+" • "+target.hp+"\n"+(s.targeting.distance(target).toInt())+" м"
-        val navText=if(!s.battle&&s.approachWarning!=null)targetText+"\n"+s.approachWarning else targetText
+        val navText=if(!s.battle&&s.approachWarning!=null)targetText+"\n"+s.approachWarning else if(!s.battle&&waypoint!=null&&s.autopilot.status!="ВЫКЛ")targetText+"\n"+s.autopilot.status else targetText
         if(targetLabel.text.toString()!=navText)targetLabel.text=navText
         targetLabel.setTextColor(if(s.battle)0xffff777b.toInt() else if(s.approachWarning!=null)t.gold else t.orange)
         targetLabel.visibility=View.VISIBLE
         targetBar.visibility=if(s.battle&&target!=null)View.VISIBLE else View.GONE
         targetBar.max=target?.maxHp?:16500;targetBar.progress=target?.hp?:0
         autoTarget.visibility=View.VISIBLE
-        autoTarget.text=if(s.battle)if(s.targeting.manualId==null)"АВТОЦЕЛЬ ✓" else "АВТОЦЕЛЬ" else "АВТОПИЛОТ —"
-        autoTarget.isEnabled=s.battle&&s.targeting.manualId!=null
-        autoTarget.contentDescription=if(s.battle)"Автоматический выбор боевой цели" else "Автопилот ещё не подключён"
+        if(s.battle){
+            val label=if(s.targeting.manualId==null)"АВТОЦЕЛЬ ✓" else "АВТОЦЕЛЬ"
+            if(autoTarget.text.toString()!=label){autoTarget.text=label;autoTarget.background=controlPanel(0xff56707d.toInt());autoTarget.setTextColor(t.white)}
+            autoTarget.isEnabled=s.targeting.manualId!=null
+            autoTarget.contentDescription="Автоматический выбор боевой цели"
+        }else autoButton(autoTarget)
         bigStick.visibility=View.VISIBLE
         if(s.navigationContact==null)updateResourceMark(null)
         if(!s.battle)updateTargetMarks(emptyList())
         else glass.selectedId=target?.id
         camera.text=if(s.external)"КАМЕРА ▾" else "МОСТИК ▾"
         camera.isEnabled=true
-        modeLabel.text=if(s.battle)"КОНТАКТ" else "СВОБОДНЫЙ ПОЛЁТ"
+        modeLabel.text=if(s.battle)"КОНТАКТ" else if(s.autopilot.active)"АВТОПИЛОТ · "+s.autopilot.phase.label else if(s.autopilot.phase==ResourceAutopilot.Phase.ARRIVED)"ПРИБЫТИЕ · ЗОНА ДОБЫЧИ" else "СВОБОДНЫЙ ПОЛЁТ"
         modeLabel.setTextColor(if(s.battle)0xfff97b85.toInt() else t.cyan)
         combo.text=if(s.battle) "КОМБО "+s.queue.size+"/3   •   Нажмите слот, чтобы убрать действие" else "НАВИГАЦИЯ  /  "+if(s.external)"Внешняя камера" else "Командный мостик"
         combo.visibility=View.GONE
