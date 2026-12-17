@@ -125,6 +125,8 @@ class MiningFleet{
             active=false;finalStatus=(if(recalling)"Дроны отозваны" else if(target.depleted)"Месторождение истощено" else "Нет места для сырья")+" · "+delivered+" т"
         }
     }
+    fun serviceDocked(warehouse:IntArray):Int =
+        (0 until COUNT).filter{id->drones.none{it.id==id&&it.phase!=Phase.DOCKED}}.sumOf{integrity.repairDocked(it,warehouse)}
     fun snapshots():List<MiningDroneSnapshot>{
         if(!active)return emptyList()
         return drones.filter{it.phase!=Phase.DOCKED}.map{d->

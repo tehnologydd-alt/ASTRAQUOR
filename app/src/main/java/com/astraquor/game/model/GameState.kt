@@ -174,7 +174,7 @@ class GameState {
     val scout=ScoutDrone()
     val repairDrone=RepairDrone()
     fun droneRosters()=listOf(mining.integrity,scout.integrity,repairDrone.integrity)
-    val canLaunchRepair get()=repairDrone.integrity.available>0&&!battle&&hp>0&&(hp<24800||armor<maxArmor)&&pose.speed==0&&!autopilot.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
+    val canLaunchRepair get()=warehouse[CargoItem.ARMOR_PANEL.ordinal]>0&&repairDrone.integrity.available>0&&!battle&&hp>0&&(hp<24800||armor<maxArmor)&&pose.speed==0&&!autopilot.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
     fun toggleRepairDrone():Boolean{
         if(repairDrone.active){repairDrone.recall();return true}
         if(!canLaunchRepair||!repairDrone.start(this))return false
@@ -380,6 +380,17 @@ class GameState {
     val cargoHold=CargoHold()
     val cargo=cargoHold.quantities
     val warehouse=IntArray(CargoItem.values().size)
+    fun serviceHangar():Int{
+        if(hp<=0)return 0
+        val points=fighters.serviceDocked(warehouse)+mining.serviceDocked(warehouse)+scout.serviceDocked(warehouse)+repairDrone.serviceDocked(warehouse)
+        if(points>0)log("Ангар: восстановлено "+points+" ед. корпуса")
+        return points
+    }
+    fun manufactureRepairMaterial(item:CargoItem):Boolean{
+        if(battle||!HangarService.produce(warehouse,item))return false
+        log("Склад: произведено "+item.label)
+        serviceHangar();refreshProductionPlan();return true
+    }
     val productionGoals=IntArray(CargoItem.values().size)
     var automaticCargo=true
     fun productionPlan()=ProductionPlanner.calculate(productionGoals,cargo,warehouse)

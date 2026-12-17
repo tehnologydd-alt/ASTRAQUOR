@@ -24,6 +24,7 @@ class RepairDrone{
             val hull=minOf(HULL_POINTS,(24800-s.hp).coerceAtLeast(0))
             val armor=if(hull==0)minOf(ARMOR_POINTS,(s.maxArmor-s.armor).coerceAtLeast(0)) else 0
             if(hull+armor==0)return 0
+            if(!HangarService.spendPlate(s.warehouse))return 0
             s.hp+=hull;s.armor+=armor
             return hull+armor
         }
@@ -116,7 +117,7 @@ class RepairDrone{
     fun advance(s:GameState,seconds:Float):Boolean{
         if(!active)return false
         if(s.hp<=0||s.sector!=sector){reset();return false}
-        if(s.battle||s.hp>=24800&&s.armor>=s.maxArmor)recall()
+        if(s.battle||s.warehouse[CargoItem.ARMOR_PANEL.ordinal]<=0||s.hp>=24800&&s.armor>=s.maxArmor)recall()
         val dt=seconds.coerceIn(0f,.1f)
         var changed=false
         for(c in crew)when(c.phase){
@@ -143,6 +144,7 @@ class RepairDrone{
         if(!active)s.log("Ремонтная бригада в ангаре · восстановлено "+restored)
         return changed
     }
+    fun serviceDocked(warehouse:IntArray):Int = (0 until COUNT).filter{id->crew.none{it.id==id&&it.phase!=Phase.DOCKED}}.sumOf{integrity.repairDocked(it,warehouse)}
     fun snapshots():List<Snapshot> = crew.filter{it.phase!=Phase.DOCKED}.map{c->
         val i=(1 until c.lengths.size).firstOrNull{c.distance<=c.lengths[it]}?:c.lengths.lastIndex
         val t=((c.distance-c.lengths[i-1])/(c.lengths[i]-c.lengths[i-1]).coerceAtLeast(.001f)).coerceIn(0f,1f)

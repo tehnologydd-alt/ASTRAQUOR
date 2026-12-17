@@ -13,5 +13,11 @@ class DroneHull(val count:Int,val maxHull:Int){
         if(id !in values.indices||amount<=0||values[id]==0)return false
         values[id]=(values[id]-amount).coerceAtLeast(0);dirty=true;return true
     }
+    fun repairDocked(id:Int,warehouse:IntArray):Int{
+        if(id !in values.indices)return 0
+        val points=HangarService.repair(warehouse,values[id],maxHull)
+        if(points>0){values[id]+=points;dirty=true}
+        return points
+    }
     fun consumeChange():Boolean{val changed=dirty;dirty=false;return changed}
 }

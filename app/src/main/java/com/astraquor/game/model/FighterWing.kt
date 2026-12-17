@@ -40,6 +40,15 @@ class FighterWing {
     fun hull(kind:Kind,index:Int)=hulls[kind.ordinal][index]
     fun total(kind:Kind)=hulls[kind.ordinal].count{it>0}
     fun restoreHull(kind:Kind,index:Int,value:Int){hulls[kind.ordinal][index]=value.coerceIn(0,kind.maxHull)}
+    fun serviceDocked(warehouse:IntArray):Int{
+        var restored=0
+        for(k in Kind.values())for(i in 0 until COUNT_PER_KIND){
+            if(craft.any{it.id==k.ordinal*100+i})continue
+            val points=HangarService.repair(warehouse,hull(k,i),k.maxHull)
+            if(points>0){restoreHull(k,i,hull(k,i)+points);rosterDirty=true;restored+=points}
+        }
+        return restored
+    }
     fun freshRoster(){reset();for(kind in Kind.values())hulls[kind.ordinal].fill(kind.maxHull);rosterDirty=true}
     fun consumeRosterChange():Boolean{val dirty=rosterDirty;rosterDirty=false;return dirty}
     private var nextShot=0

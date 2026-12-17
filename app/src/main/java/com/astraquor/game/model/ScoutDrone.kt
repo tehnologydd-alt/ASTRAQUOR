@@ -64,6 +64,7 @@ class ScoutDrone {
         }
         return false
     }
+    fun serviceDocked(warehouse:IntArray)=if(!active)integrity.repairDocked(0,warehouse) else 0
     fun snapshot():MiningDroneSnapshot? {
         if(!active)return null
         val i=(1 until lengths.size).firstOrNull{distance<=lengths[it]}?:lengths.lastIndex
