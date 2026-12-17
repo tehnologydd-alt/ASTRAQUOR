@@ -70,6 +70,15 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var scannerMap:ResourceSurveyMap
     private lateinit var scannerStatus:TextView
     private lateinit var scannerAction:Button
+    private lateinit var scannerChoice:Button
+    private lateinit var scannerRoute:Button
+    private lateinit var scannerDetail:TextView
+    private lateinit var scannerFocus:Button
+    private var scannerCandidate:Int?=null
+    private var scannerSector=""
+    private fun pickScanner(id:Int){
+        scannerCandidate=id;refreshScanner()
+    }
     private lateinit var readout:FlightReadout
     private var scannerOpen=false
     private var previousAutoState:Boolean?=null
@@ -137,10 +146,22 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private fun refreshScanner(){
         if(!scannerOpen||!::scannerMap.isInitialized)return
         val contacts=s.resourceContacts()
+        if(scannerSector!=s.sector){scannerSector=s.sector;scannerCandidate=s.navigationContact?.id;scannerMap.resetZoom()}
+        val candidate=contacts.firstOrNull{it.deposit.id==scannerCandidate}
+        if(candidate==null)scannerCandidate=s.navigationContact?.id
+        val item=contacts.firstOrNull{it.deposit.id==scannerCandidate}
         scannerMap.update(s.pose,contacts,s.navigationContact?.id)
+        scannerMap.preview(item?.deposit?.id)
         val text=s.scanner.label+" · "+contacts.size+" контактов"
         if(scannerStatus.text.toString()!=text)scannerStatus.text=text
-        scannerAction.text="Сканировать · "+s.scanCost+" Э"
+        val detail=if(item==null)"Выберите контакт на карте или в списке" else item.deposit.name+" · "+item.distance.toInt()+" м"+(if(item.deposit.depleted)" · истощён" else if(item.useful>0)" · приоритет ИИ" else "")
+        if(scannerDetail.text.toString()!=detail)scannerDetail.text=detail
+        scannerChoice.text=item?.deposit?.name?.plus(" ▾")?:"Цель ▾"
+        scannerChoice.isEnabled=contacts.isNotEmpty()
+        val active=item!=null&&item.deposit.id==s.navigationContact?.id
+        scannerRoute.text=if(active)"Снять маршрут" else "Маршрут"
+        scannerRoute.isEnabled=item!=null&&!s.battle
+        scannerAction.text="Скан · "+s.scanCost+" Э"
         scannerAction.isEnabled=!s.battle&&s.hp>0&&s.energy>=s.scanCost
     }
     private fun refreshNavigationTab(){
@@ -364,10 +385,39 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         scannerPanel.addView(t.text("СКАНЕР · РЕСУРСЫ",11f,t.orange,true))
         scannerStatus=t.text("",9f,t.muted)
         scannerPanel.addView(scannerStatus)
-        scannerMap=ResourceSurveyMap(t,s.pose,emptyList(),null){id->if(s.survey.select(s.sector,id))changed()}
-        scannerPanel.addView(scannerMap,LinearLayout.LayoutParams(-1,t.dp(if(shortScreen)76 else 100)))
+        scannerMap=ResourceSurveyMap(t,s.pose,emptyList(),null){id->pickScanner(id)}
+        val scale=t.row()
+        fun scaleButton(label:String,weight:Float=1f,run:()->Unit):Button{
+            val b=hudButton(label,""){run()}.apply{textSize=10f;maxLines=1}
+            scale.addView(b,LinearLayout.LayoutParams(0,t.dp(23),weight))
+            return b
+        }
+        scaleButton("−"){scannerMap.zoom(false)}
+        scaleButton("+"){scannerMap.zoom(true)}
+        scannerFocus=scaleButton("Сектор",2f){scannerMap.toggleFocus();scannerFocus.text=if(scannerMap.sectorFocus)"Сектор" else "М7"}
+        scaleButton("Авто",1.5f){scannerMap.resetZoom()}
+        scannerPanel.addView(scale)
+        scannerPanel.addView(scannerMap,LinearLayout.LayoutParams(-1,t.dp(if(shortScreen)93 else 120)))
+        scannerDetail=t.text("Выберите контакт",9f,t.gold,true).apply{maxLines=2}
+        scannerPanel.addView(scannerDetail)
+        val routeRow=t.row()
+        scannerChoice=hudButton("Цель ▾",""){}.apply{textSize=9f;maxLines=1}
+        scannerChoice.setOnClickListener{
+            val items=s.resourceContacts().map{contact->NeonPopup.Entry((if(contact.deposit.id==scannerCandidate)"● " else "")+contact.deposit.name+" · "+(contact.distance/1000).toInt()+" км"+(if(contact.useful>0)" · ИИ" else ""),""){pickScanner(contact.deposit.id)}}
+            if(items.isNotEmpty())NeonPopup.show(t,scannerChoice,"ВЫБОР МЕСТОРОЖДЕНИЯ",items,2)
+        }
+        routeRow.addView(scannerChoice,LinearLayout.LayoutParams(0,t.dp(24),1f))
+        scannerRoute=hudButton("Маршрут",""){
+            val id=scannerCandidate
+            if(id!=null&&!s.battle){
+                if(s.navigationContact?.id==id){s.survey.clearSelection(s.sector);changed()}
+                else if(s.survey.select(s.sector,id))changed()
+            }
+        }.apply{textSize=9f;maxLines=1}
+        routeRow.addView(scannerRoute,LinearLayout.LayoutParams(0,t.dp(24),1.4f))
+        scannerPanel.addView(routeRow)
         val scannerButtons=t.row()
-        scannerAction=hudButton("Сканировать",""){if(s.scan())changed()}.apply{textSize=9f;maxLines=1}
+        scannerAction=hudButton("Скан",""){if(s.scan())changed()}.apply{textSize=9f;maxLines=1}
         scannerButtons.addView(scannerAction,LinearLayout.LayoutParams(0,t.dp(24),1.5f))
         scannerButtons.addView(hudButton("Карта",""){open("Сканер")}.apply{textSize=9f},LinearLayout.LayoutParams(0,t.dp(24),1f))
         scannerPanel.addView(scannerButtons)
@@ -396,7 +446,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val railWidth=t.dp(27)
         val panelTop=t.dp(18+compactHeight+8)
         hudRoot.addView(navigationPanel,FrameLayout.LayoutParams(t.dp(navWidth),-2,Gravity.TOP or Gravity.LEFT).apply{leftMargin=railWidth+t.dp(2);topMargin=panelTop})
-        hudRoot.addView(scannerPanel,FrameLayout.LayoutParams(t.dp(navWidth),-2,Gravity.TOP or Gravity.RIGHT).apply{rightMargin=railWidth+t.dp(2);topMargin=panelTop})
+        hudRoot.addView(scannerPanel,FrameLayout.LayoutParams(t.dp((screenWidth*.25f).toInt().coerceIn(155,235)),-2,Gravity.TOP or Gravity.RIGHT).apply{rightMargin=railWidth+t.dp(2);topMargin=panelTop})
         hudRoot.addView(tabs,FrameLayout.LayoutParams(railWidth,-2,Gravity.TOP or Gravity.LEFT).apply{topMargin=panelTop})
         hudRoot.addView(scannerTab,FrameLayout.LayoutParams(railWidth,t.dp((tabHeight*1.8f).toInt()),Gravity.TOP or Gravity.RIGHT).apply{topMargin=panelTop})
         hudRoot.addView(compass,FrameLayout.LayoutParams(t.dp(compassWidth),t.dp(30),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=t.dp(18+compactHeight+4+25)})

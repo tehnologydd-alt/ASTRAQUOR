@@ -6,55 +6,116 @@ import android.view.MotionEvent
 import com.astraquor.game.model.*
 import kotlin.math.*
 
-/** Top-down local sector survey, using the same coordinates as the flight model. */
+/** Real discovered sector coordinates, independent viewport zoom and focus. */
 class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var contacts:List<ResourceContact>,
     private var selected:Int?,private val choose:(Int)->Unit):View(t.c){
-    fun update(pose:FlightMotion.Pose,contacts:List<ResourceContact>,selected:Int?){
-        this.pose=pose;this.contacts=contacts;this.selected=selected;invalidate()
-    }
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private val points=mutableListOf<Triple<Int,Float,Float>>()
     private val density=resources.displayMetrics.density
+    private var zoomLevel=0
+    var sectorFocus=true
+        private set
+    private var candidate:Int?=null
+    private val levels=doubleArrayOf(1000.0,2500.0,5000.0,10000.0,25000.0,50000.0,100000.0,250000.0,500000.0,1000000.0)
+    private fun autoRange():Double{
+        val x=if(sectorFocus)0.0 else pose.x
+        val z=if(sectorFocus)0.0 else pose.z
+        return maxOf(1000.0,contacts.maxOfOrNull{hypot(it.deposit.x-x,it.deposit.z-z)}?:1000.0)*1.12
+    }
+    private fun range():Double{
+        val auto=autoRange()
+        val i=levels.indexOfFirst{it>=auto}.let{if(it<0)levels.lastIndex else it}
+        return if(zoomLevel==0)auto.coerceAtLeast(if(sectorFocus)25000.0 else 1000.0) else levels[(i+zoomLevel).coerceIn(levels.indices)]
+    }
+    fun zoom(inward:Boolean){zoomLevel=(zoomLevel+if(inward)-1 else 1).coerceIn(-levels.size,levels.size);invalidate()}
+    fun toggleFocus(){sectorFocus=!sectorFocus;zoomLevel=0;invalidate()}
+    fun resetZoom(){zoomLevel=0;invalidate()}
+    fun scaleText()=if(range()<1000)range().toInt().toString()+" м" else (range()/1000).roundToInt().toString()+" км"
+    fun preview(id:Int?){candidate=id;invalidate()}
+    fun update(pose:FlightMotion.Pose,contacts:List<ResourceContact>,selected:Int?){
+        this.pose=pose;this.contacts=contacts;this.selected=selected;invalidate()
+    }
     init{contentDescription="Карта обнаруженных месторождений сектора";isClickable=true}
     override fun onDraw(c:Canvas){
         super.onDraw(c);val w=width.toFloat();val h=height.toFloat()
         if(w<=0||h<=0)return
         val cx=w/2;val cy=h/2;val radius=min(w,h)*.43f
-        val extent=maxOf(25000.0,abs(pose.x),abs(pose.z),contacts.maxOfOrNull{max(abs(it.deposit.x),abs(it.deposit.z))}?:0.0)
-        fun x(v:Double)=cx+(v/extent*radius).toFloat()
-        fun y(v:Double)=cy-(v/extent*radius).toFloat()
+        val extent=range()
+        val ox=if(sectorFocus)0.0 else pose.x
+        val oz=if(sectorFocus)0.0 else pose.z
+        fun x(v:Double)=cx+((v-ox)/extent*radius).toFloat()
+        fun y(v:Double)=cy-((v-oz)/extent*radius).toFloat()
         fun color(v:Int){p.style=Paint.Style.FILL;p.color=v}
-        color(0xff081723.toInt());c.drawRoundRect(RectF(0f,0f,w,h),8*density,8*density,p)
-        p.style=Paint.Style.STROKE;p.strokeWidth=density;p.color=0xff24465a.toInt()
+        fun clampPoint(px:Float,py:Float):Pair<Float,Float>{
+            val dx=px-cx;val dy=py-cy;val k=min(1f,radius/hypot(dx,dy).coerceAtLeast(1f))
+            return cx+dx*k to cy+dy*k
+        }
+        color(0xff07121b.toInt());c.drawRoundRect(RectF(0f,0f,w,h),5*density,5*density,p)
+        p.style=Paint.Style.STROKE;p.strokeWidth=.7f*density;p.color=0xff20515b.toInt()
         for(i in 1..4)c.drawCircle(cx,cy,radius*i/4,p)
         c.drawLine(cx-radius,cy,cx+radius,cy,p);c.drawLine(cx,cy-radius,cx,cy+radius,p)
-        val px=x(pose.x);val py=y(pose.z)
+        val shipX=x(pose.x);val shipY=y(pose.z)
+        val (px,py)=clampPoint(shipX,shipY)
+        val shipOutside=hypot(shipX-cx,shipY-cy)>radius
+        val route=contacts.firstOrNull{it.deposit.id==selected}
+        route?.let{
+            val (dx,dy)=clampPoint(x(it.deposit.x),y(it.deposit.z))
+            p.style=Paint.Style.STROKE;p.color=0xffff9c25.toInt();p.strokeWidth=1.2f*density
+            p.pathEffect=DashPathEffect(floatArrayOf(4*density,3*density),0f)
+            c.drawLine(px,py,dx,dy,p);p.pathEffect=null
+        }
         points.clear()
-        contacts.forEach{contact->
+        val occupied=mutableListOf<RectF>()
+        // Prioritize selected/previewed labels, never draw overlapping label text.
+        val ordered=contacts.sortedByDescending{if(it.deposit.id==candidate)3 else if(it.deposit.id==selected)2 else if(it.useful>0)1 else 0}
+        ordered.forEach{contact->
             val d=contact.deposit;val dx=x(d.x);val dy=y(d.z)
+            val outside=hypot(dx-cx,dy-cy)>radius
+            if(outside)return@forEach
             points.add(Triple(d.id,dx,dy))
-            if(d.id==selected){p.style=Paint.Style.STROKE;p.color=0xff4fd7ed.toInt();p.strokeWidth=1.5f*density;c.drawLine(px,py,dx,dy,p);c.drawCircle(dx,dy,10*density,p)}
-            color(if(contact.useful>0)0xffffbf60.toInt() else 0xff7594a9.toInt())
-            c.drawCircle(dx,dy,4.5f*density,p)
-            p.textSize=9*density;c.drawText(d.name,dx+6*density,dy-4*density,p)
+            val active=d.id==selected;val previewed=d.id==candidate
+            val dot=if(d.depleted)0xff50606a.toInt() else if(active||previewed||contact.useful>0)0xffffa733.toInt() else 0xff36d2c6.toInt()
+            color(dot);c.drawCircle(dx,dy,if(active||previewed)3.4f*density else 2.2f*density,p)
+            if(active||previewed){p.style=Paint.Style.STROKE;p.strokeWidth=density;p.color=dot;c.drawCircle(dx,dy,6*density,p)}
+            p.style=Paint.Style.FILL;p.textSize=8*density;p.color=dot
+            val label=d.name
+            val tw=p.measureText(label)
+            val positions=listOf(dx+5*density to dy-3*density,dx-tw-5*density to dy-3*density,dx+5*density to dy+10*density)
+            val pos=positions.firstOrNull{(lx,ly)->
+                val rect=RectF(lx-2*density,ly-9*density,lx+tw+2*density,ly+2*density)
+                rect.left>=2*density&&rect.right<=w-2*density&&rect.top>=0&&rect.bottom<=h-12*density&&occupied.none{RectF.intersects(it,rect)}
+            }
+            if(pos!=null){val (lx,ly)=pos;c.drawText(label,lx,ly,p);occupied.add(RectF(lx-2*density,ly-9*density,lx+tw+2*density,ly+2*density))}
+        }
+        // Off-scale target and ship remain visible as edge markers; no invented contacts.
+        val off=route?.deposit
+        if(off!=null&&hypot(x(off.x)-cx,y(off.z)-cy)>radius){
+            val (dx,dy)=clampPoint(x(off.x),y(off.z));p.style=Paint.Style.STROKE;p.strokeWidth=density;p.color=0xffffa733.toInt();c.drawCircle(dx,dy,5*density,p)
         }
         color(0xff55e3fa.toInt())
         val forward=pose.rotation().transform(com.badlogic.gdx.math.Vector3(0f,0f,1f))
-        val angle=atan2(forward.x,forward.z)
+        val angle=if(shipOutside)atan2(shipX-cx,-(shipY-cy)) else atan2(forward.x,forward.z)
         c.save();c.translate(px,py);c.rotate(angle*180f/PI.toFloat())
-        val path=Path();path.moveTo(0f,-9*density);path.lineTo(6*density,7*density);path.lineTo(0f,4*density);path.lineTo(-6*density,7*density);path.close()
+        val path=Path();path.moveTo(0f,-6*density);path.lineTo(4*density,5*density);path.lineTo(0f,3*density);path.lineTo(-4*density,5*density);path.close()
         c.drawPath(path,p);c.restore()
-        p.textSize=10*density;c.drawText("М7",px+8*density,py+11*density,p)
-        p.color=0xff8199aa.toInt();c.drawText("± "+(extent/1000).toInt()+" км",8*density,h-8*density,p)
+        p.textSize=8*density;p.textAlign=Paint.Align.LEFT;p.color=0xffa3beca.toInt()
+        c.drawText(scaleText()+" · "+if(sectorFocus)"Сектор" else "М7",5*density,h-4*density,p)
     }
     override fun performClick():Boolean{super.performClick();return true}
+    private var downX=0f;private var downY=0f
     override fun onTouchEvent(event:MotionEvent):Boolean{
-        if(event.action==MotionEvent.ACTION_UP){
-            performClick()
-            val point=points.minByOrNull{hypot(it.second-event.x,it.third-event.y)}
-            if(point!=null&&hypot(point.second-event.x,point.third-event.y)<24*density)choose(point.first)
-            return true
+        when(event.actionMasked){
+            MotionEvent.ACTION_DOWN->{downX=event.x;downY=event.y;parent?.requestDisallowInterceptTouchEvent(true);return true}
+            MotionEvent.ACTION_UP->{
+                parent?.requestDisallowInterceptTouchEvent(false)
+                if(hypot(event.x-downX,event.y-downY)>10*density)return true
+                performClick()
+                val point=points.minByOrNull{hypot(it.second-event.x,it.third-event.y)}
+                if(point!=null&&hypot(point.second-event.x,point.third-event.y)<15*density)choose(point.first)
+                return true
+            }
+            MotionEvent.ACTION_CANCEL->{parent?.requestDisallowInterceptTouchEvent(false);return true}
+            else->return true
         }
-        return event.action==MotionEvent.ACTION_DOWN||event.action==MotionEvent.ACTION_MOVE
     }
 }

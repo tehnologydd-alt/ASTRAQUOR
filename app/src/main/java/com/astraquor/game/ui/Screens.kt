@@ -955,6 +955,14 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val map=ResourceSurveyMap(t,s.pose,contacts,s.navigationContact?.id){id->
                     if(s.survey.select(s.sector,id)){update(page)}
                 }
+                val scale=t.row()
+                smallAction(scale,"−"){map.zoom(false)}
+                smallAction(scale,"+"){map.zoom(true)}
+                val focus=t.button("Сектор"){map.toggleFocus()}.apply{textSize=11f}
+                focus.setOnClickListener{map.toggleFocus();focus.text=if(map.sectorFocus)"Сектор" else "М7"}
+                scale.addView(focus,LinearLayout.LayoutParams(0,t.compactHeight(32,26),1f))
+                smallAction(scale,"Автомасштаб"){map.resetZoom()}
+                body.addView(scale)
                 body.addView(map,LinearLayout.LayoutParams(-1,t.dp(230)))
                 body.addView(t.text("Карта X/Z · Y указан в карточке · золото: ресурсы по заданию ИИ",12f,t.muted))
                 if(contacts.isEmpty())body.addView(t.text("Не исследовано. Запустите сканирование сектора.",14f,t.muted))
