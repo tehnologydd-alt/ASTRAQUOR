@@ -98,8 +98,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 panel.alpha=0f
             }
             panel.animate().translationX(0f).alpha(1f).setDuration(160).start()
+        }else if(wasOpen){
+            panel.animate().translationX(t.dp(28).toFloat()*(if(left)-1 else 1)).alpha(0f).setDuration(110).withEndAction{
+                val stillClosed=if(left)navigationTab<0 else !scannerOpen
+                if(stillClosed){panel.visibility=View.GONE;panel.translationX=0f;panel.alpha=1f}
+            }.start()
         }else{
-            // Hide immediately so the invisible panel cannot intercept flight gestures.
             panel.visibility=View.GONE;panel.translationX=0f;panel.alpha=1f
         }
     }
@@ -325,7 +329,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         navigationPanel.addView(navHeading)
         navigationPanel.addView(View(t.c).apply{setBackgroundColor(0xff35414a.toInt())},LinearLayout.LayoutParams(-1,t.dp(1)).apply{topMargin=t.dp(2);bottomMargin=t.dp(3)})
         val tabs=t.column()
-        val tabHeight=((t.c.resources.configuration.screenHeightDp-130)/4).coerceIn(36,62)
+        val screenHeight=t.c.resources.configuration.screenHeightDp
+        val stickHeight=(screenHeight*.235f).toInt().coerceIn(78,118)
+        val tabHeight=((screenHeight-(18+compactHeight+8)-stickHeight-22)/4).coerceIn(30,62)
         listOf("ЦЕЛЬ","ЗАДАНИЯ","МАРШРУТ","ПЕРЕХОД").forEachIndexed{i,label->
             val b=FlightEdgeTab(t,label,true){selectNavigationTab(i)}
             navigationTabs.add(b);tabs.addView(b,LinearLayout.LayoutParams(-1,t.dp(tabHeight)).apply{bottomMargin=t.dp(1)})
