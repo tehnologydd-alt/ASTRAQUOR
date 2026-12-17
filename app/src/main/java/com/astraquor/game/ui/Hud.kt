@@ -51,6 +51,22 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(glass.targetMarks!=next)glass.targetMarks=next
         glass.manualTarget=s.targeting.manualId!=null
     }
+    private var resourceEdge=false
+    fun updateResourceMark(value:WaypointProjection?){
+        if(!::glass.isInitialized)return
+        val target=s.navigationContact
+        if(value==null||target==null||value.waypoint.sector!=s.sector||value.waypoint.id!=target.id){
+            resourceEdge=false;glass.resourceMark=null;return
+        }
+        val origin=IntArray(2);val rootOrigin=IntArray(2)
+        glass.getLocationInWindow(origin);hudRoot.getLocationInWindow(rootOrigin)
+        val m=value.mark
+        val projected=m.copy(x=m.x*hudRoot.width-origin[0]+rootOrigin[0],y=m.y*hudRoot.height-origin[1]+rootOrigin[1],
+            radiusX=m.radiusX*hudRoot.width,radiusY=m.radiusY*hudRoot.height)
+        val next=TargetNavigation.layout(listOf(projected),glass.width.toFloat(),glass.height.toFloat(),t.c.resources.displayMetrics.density,if(s.external)t.dp(30).toFloat() else 0f,m.id,if(resourceEdge)setOf(m.id) else emptySet()).firstOrNull()
+        resourceEdge=next?.edge==true
+        if(glass.resourceMark!=next)glass.resourceMark=next
+    }
     private var lookYaw=0f
     private var lookElevation=ViewLook.CHASE_ELEVATION
     private var cameraPreset=1 // 0 rear, 1 free orbit, 2 close combat
@@ -620,6 +636,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         autoTarget.isEnabled=s.battle&&s.targeting.manualId!=null
         autoTarget.contentDescription=if(s.battle)"Автоматический выбор боевой цели" else "Автопилот ещё не подключён"
         bigStick.visibility=View.VISIBLE
+        if(s.navigationContact==null)updateResourceMark(null)
         if(!s.battle)updateTargetMarks(emptyList())
         else glass.selectedId=target?.id
         camera.text=if(s.external)"КАМЕРА ▾" else "МОСТИК ▾"

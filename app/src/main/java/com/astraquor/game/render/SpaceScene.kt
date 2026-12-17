@@ -30,6 +30,8 @@ class SpaceScene:ApplicationAdapter(){
     private var externalDistanceFactor=3.10f
     @Volatile var pose=com.astraquor.game.model.FlightMotion.Pose()
     private var bridge:ArkonBridge?=null
+    @Volatile var resourceWaypoint:com.astraquor.game.model.ResourceWaypoint?=null
+    @Volatile var resourceMark:com.astraquor.game.model.WaypointProjection?=null
     @Volatile var asteroids:List<com.astraquor.game.model.AsteroidSnapshot> = emptyList()
     private val asteroidModels=mutableMapOf<Int,Model>()
     private val asteroidInstances=mutableMapOf<Int,ModelInstance>()
@@ -232,6 +234,7 @@ class SpaceScene:ApplicationAdapter(){
             camera.normalizeUp();camera.update()
             current?.transform?.idt()?.rotate(attitude)
             drawPlayerSpace(w,h,camera)
+            projectResourceWaypoint(camera,w,h,false)
         }else{
             val q=trial.sample
             val radius=ship.radius
@@ -377,6 +380,33 @@ class SpaceScene:ApplicationAdapter(){
         return v
     }
     // The same encounter is rendered in both cameras; positions are not respawned on a view change.
+    private fun projectResourceWaypoint(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean){
+        val target=resourceWaypoint
+        if(target==null){resourceMark=null;return}
+        val player=pose
+        val unit=ShipScale.sceneMetresPerUnit
+        val position=Vector3(((target.x-player.x)/unit).toFloat(),((target.y-player.y)/unit).toFloat(),((target.z-player.z)/unit).toFloat())
+        val metres=(position.len()*unit).toInt()
+        if(local)player.rotation().conjugate().transform(position)
+        val delta=position.cpy().sub(cam.position)
+        val right=cam.direction.cpy().crs(cam.up).nor()
+        val forward=delta.dot(cam.direction)
+        val bearing=com.astraquor.game.model.TargetNavigation.bearing(delta.dot(right),delta.dot(cam.up),forward)
+        var visible=forward>0f
+        if(local&&visible){
+            if(delta.z<=0f)visible=false
+            else{
+                val hit=cam.position.cpy().mulAdd(delta,(ArkonBridge.WINDOW_Z-cam.position.z)/delta.z)
+                visible=hit.y in 2.0f..4.12f&&kotlin.math.abs(hit.x)<=7.55f
+            }
+        }
+        // Direction is still valid far beyond the render distance: use a point
+        // on the same ray inside the clip range, not the clipped asteroid mesh.
+        val screen=cam.project(cam.position.cpy().mulAdd(delta,if(delta.len()>cam.far*.8f)cam.far*.8f/delta.len() else 1f),0f,0f,w,h)
+        val onScreen=visible&&screen.x in 0f..w&&screen.y in 0f..h&&screen.z in 0f..1f
+        val mark=com.astraquor.game.model.TargetMark(target.id,if(onScreen)screen.x/w else .5f,if(onScreen)1f-screen.y/h else .5f,.012f,.024f,delta.len2(),edge=!onScreen,dx=bearing.x,dy=bearing.y,rear=bearing.rear,name=target.name,metres=metres)
+        resourceMark=com.astraquor.game.model.WaypointProjection(target,mark)
+    }
     private fun renderAsteroids(cam:PerspectiveCamera,local:Boolean){
         val p=pose
         val inverse=if(local)p.rotation().conjugate() else null
@@ -466,6 +496,7 @@ class SpaceScene:ApplicationAdapter(){
         cam.position.set(0f,ArkonBridge.EYE_Y,ArkonBridge.EYE_Z)
         cameraYaw=ViewLook.approach(cameraYaw,lookYaw,Gdx.graphics.deltaTime)
         cam.up.set(0f,1f,0f);cam.direction.set(0f,0f,1f).rotate(Vector3.Y,-cameraYaw);cam.update()
+        projectResourceWaypoint(cam,w,h,true)
         // Star directions remain fixed in space as heading changes. Speed
         // produces a bounded parallax effect, not a claim of sector physics.
         skyTravel=((skyTravel+Gdx.graphics.deltaTime.coerceAtMost(.05f)*data.speed*.004f)%35f+35f)%35f
@@ -505,6 +536,7 @@ class SpaceScene:ApplicationAdapter(){
         if(w<=0||h<=0)return
         val trial=fleetTrial.advance(Gdx.graphics.deltaTime)
         val isShip=trial!=null||mode==1
+        if(trial!=null)resourceMark=null
         val glow=if(isShip&&(trial!=null||effects))glowPass else null
         val offscreen=glow?.begin(w.toInt(),h.toInt())==true
         Gdx.gl.glDepthMask(true)

@@ -223,3 +223,5 @@
 - 0.1.99: corrected reading direction of all edge tabs, compact angled reticle rules, smaller readouts, refined throttle/roll scales with intermediate ticks and labels. Flight, scanner, navigation and combat behavior unchanged.
 
 - 0.1.100: resource scanner scale and focus controls, non-overlapping labels, actual contact selection from map/list, route confirmation/clear and off-scale marker. Shared full map zoom controls. No changes to resource generation, ship motion or save format. CI/handset verification required.
+
+- 0.1.101: confirmed resource route appears in flight as a distinct cyan diamond with name/distance, or camera-relative direction chevron outside view (aft label). Uses actual world position, bridge/external camera projection, and direction beyond render clipping. Clears on route cancel/sector change; combat targeting unaffected. CI and phone verification required.

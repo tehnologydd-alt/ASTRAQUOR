@@ -32,6 +32,8 @@ class TacticalGlass(private val t:Theme):View(t.c){
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     var targetMarks:List<com.astraquor.game.model.TargetMark> = emptyList()
         set(value){field=value;invalidate()}
+    var resourceMark:com.astraquor.game.model.TargetMark?=null
+        set(value){if(field!=value){field=value;invalidate()}}
     var selectedId:Int?=null
         set(value){field=value;invalidate()}
     var manualTarget=false
@@ -68,9 +70,36 @@ class TacticalGlass(private val t:Theme):View(t.c){
         c.drawText((if(m.rear)"СЗАДИ • " else "")+distanceLabel(m),x,y+t.dp(24),p)
         p.strokeCap=Paint.Cap.BUTT;p.strokeJoin=Paint.Join.MITER
     }
+    private fun drawWaypoint(c:Canvas,m:com.astraquor.game.model.TargetMark){
+        val x=m.x;val y=m.y;val color=0xff36e1d3.toInt()
+        val r=t.dp(8).toFloat()
+        p.color=color;p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(1).toFloat()
+        val symbol=Path()
+        if(m.edge){
+            c.save();c.translate(x,y-t.dp(8))
+            c.rotate(kotlin.math.atan2(m.dy,m.dx)*180f/kotlin.math.PI.toFloat()+90f)
+            symbol.moveTo(-r,r*.4f);symbol.lineTo(0f,-r);symbol.lineTo(r,r*.4f)
+            c.drawPath(symbol,p);c.restore()
+        }else{
+            symbol.moveTo(x,y-r);symbol.lineTo(x+r,y);symbol.lineTo(x,y+r);symbol.lineTo(x-r,y);symbol.close()
+            c.drawPath(symbol,p)
+            p.style=Paint.Style.FILL;c.drawCircle(x,y,t.dp(1).toFloat(),p)
+        }
+        val baseline=y+t.dp(if(m.edge)9 else 22)
+        p.style=Paint.Style.FILL;p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(10).toFloat()
+        val title="◇ "+m.name+" · "+distanceLabel(m)
+        val hint=if(m.edge&&m.rear)"СЗАДИ" else "МЕСТОРОЖДЕНИЕ"
+        val half=maxOf(p.measureText(title)/2,t.dp(39).toFloat())+t.dp(4)
+        val rect=RectF(x-half,baseline-t.dp(11),x+half,baseline+t.dp(12))
+        p.color=0xe007151c.toInt();c.drawRoundRect(rect,t.dp(3).toFloat(),t.dp(3).toFloat(),p)
+        p.color=color;p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(1).toFloat();c.drawRoundRect(rect,t.dp(3).toFloat(),t.dp(3).toFloat(),p)
+        p.style=Paint.Style.FILL;c.drawText(title,x,baseline,p)
+        p.color=0xffb5d8db.toInt();p.textSize=t.dp(8).toFloat();c.drawText(hint,x,baseline+t.dp(10),p)
+    }
     override fun onDraw(c:Canvas){
         super.onDraw(c)
         val w=width.toFloat();val h=height.toFloat();if(w<2||h<2)return
+        resourceMark?.let{drawWaypoint(c,it)}
         // No duplicate floating radar: the bridge console carries the
         // navigation display. Only the battle aim remains on the window.
         if(battle){

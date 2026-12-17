@@ -36,6 +36,7 @@ class MainActivity:AndroidApplication(){
                     if(wasBattle&&!state.battle)store.save(state)
                 }
                 hud.updateTargetMarks(scene.targetMarks)
+                hud.updateResourceMark(scene.resourceMark)
             }
             flightHandler.postDelayed(this,33L)
         }
@@ -121,6 +122,7 @@ class MainActivity:AndroidApplication(){
         scene.faction=state.faction;scene.shipClass=state.shipClass
         scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects
         scene.pose=state.pose
+        scene.resourceWaypoint=state.navigationContact?.let{ResourceWaypoint(state.sector,it.id,it.name,it.x,it.y,it.z)}
         scene.asteroids=state.survey.all(state.sector).map{it.snapshot()}
         scene.combatTargets=if(state.battle)state.targeting.targets else emptyList()
         scene.telemetry=ArkonBridge.Telemetry(state.speed,state.heading,state.hp,state.armor,state.shield,state.energy,state.enemyHp,state.battle,state.pose.pitch,state.pose.roll,state.maxShield,state.maxArmor,state.maxEnergy)
