@@ -455,10 +455,12 @@ class SpaceScene:ApplicationAdapter(){
         val mark=com.astraquor.game.model.TargetMark(target.id,if(onScreen)screen.x/w else .5f,if(onScreen)1f-screen.y/h else .5f,.012f,.024f,delta.len2(),edge=!onScreen,dx=bearing.x,dy=bearing.y,rear=bearing.rear,name=target.name,metres=metres)
         resourceMark=com.astraquor.game.model.WaypointProjection(target,mark)
     }
+    private fun droneMetal()=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
+    private fun droneArmor()=arkonArtTexture?:VektarModel.createArkonTexture().also{arkonArtTexture=it}
     private fun renderMiningDrones(cam:PerspectiveCamera,local:Boolean){
         val scout=scoutDrone
         if(scout!=null){
-            val model=scoutModel?:ScoutDroneModel.create().also{scoutModel=it}
+            val model=scoutModel?:ScoutDroneModel.create(droneMetal(),droneArmor()).also{scoutModel=it}
             val instance=scoutInstance?:ModelInstance(model).also{scoutInstance=it}
             val unit=ShipScale.sceneMetresPerUnit
             val p=Vector3(scout.x,scout.y,scout.z).scl(1f/unit)
@@ -471,7 +473,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         val drones=miningDrones
         if(drones.isEmpty())return
-        val model=miningDroneModel?:MiningDroneModel.create().also{miningDroneModel=it}
+        val model=miningDroneModel?:MiningDroneModel.create(droneMetal(),droneArmor()).also{miningDroneModel=it}
         val unit=ShipScale.sceneMetresPerUnit
         val attitude=pose.rotation()
         for(drone in drones){
@@ -630,15 +632,15 @@ class SpaceScene:ApplicationAdapter(){
         val position=if(sample==null)Vector3() else Vector3(sample.x*r,sample.y*r,sample.z*r)
         val yaw=if(f.testing).6f+f.seconds/FleetTrialPath.DURATION*6.283185f else f.yaw
         val pitch=if(f.testing).38f else f.pitch
-        val distance=r*4.6f/f.zoom
+        val distance=r*3.1f/f.zoom
         camera.viewportWidth=w;camera.viewportHeight=h;camera.far=r*100f
         camera.position.set(position).add(sin(yaw)*cos(pitch)*distance,sin(pitch)*distance,cos(yaw)*cos(pitch)*distance)
         camera.up.set(0f,1f,0f);camera.lookAt(position);camera.update()
         drawTrialSpace(w,h,r)
         if(!f.craft.ready)return
         val model=when(f.craft){
-            DeckGallery.Craft.MINER->miningDroneModel?:MiningDroneModel.create().also{miningDroneModel=it}
-            DeckGallery.Craft.SCOUT->scoutModel?:ScoutDroneModel.create().also{scoutModel=it}
+            DeckGallery.Craft.MINER->miningDroneModel?:MiningDroneModel.create(droneMetal(),droneArmor()).also{miningDroneModel=it}
+            DeckGallery.Craft.SCOUT->scoutModel?:ScoutDroneModel.create(droneMetal(),droneArmor()).also{scoutModel=it}
             else->return
         }
         val instance=galleryInstances.getOrPut(f.craft){ModelInstance(model)}

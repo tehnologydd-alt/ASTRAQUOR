@@ -3,8 +3,8 @@ package com.astraquor.game.render
 /** Isolated inspection and visual trial. Never touches campaign state. */
 class DeckGallery {
     enum class Craft(val label:String,val ready:Boolean,val radius:Float){
-        MINER("Добывающий дрон",true,8.4f),
-        SCOUT("Дрон-разведчик",true,7f),
+        MINER("Добывающий дрон",true,DroneGeometry.mining.radius),
+        SCOUT("Дрон-разведчик",true,DroneGeometry.scout.radius),
         LIGHT("Лёгкий истребитель",false,1f),
         HEAVY("Тяжёлый истребитель",false,1f)
     }
