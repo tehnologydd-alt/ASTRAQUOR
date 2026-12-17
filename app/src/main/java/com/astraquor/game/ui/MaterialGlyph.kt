@@ -2,10 +2,32 @@ package com.astraquor.game.ui
 import android.graphics.*
 import android.view.View
 import com.astraquor.game.model.*
-/** Small recognizable ore/component silhouette, no downloaded assets. */
+/** Shared offline item artwork. Missing images keep the original vector fallback. */
+private object ItemArtCache{
+    private val loaded=mutableMapOf<CargoItem,Bitmap?>()
+    @Synchronized fun get(context:android.content.Context,item:CargoItem):Bitmap?{
+        if(loaded.containsKey(item))return loaded[item]
+        val path="art/items/"+item.name.lowercase(java.util.Locale.ROOT)+".png"
+        val bitmap=try{context.assets.open(path).use{BitmapFactory.decodeStream(it)}}catch(_:java.io.IOException){null}
+        loaded[item]=bitmap
+        return bitmap
+    }
+}
 class MaterialGlyph(t:Theme,private val item:CargoItem):View(t.c){
-    private val p=Paint(Paint.ANTI_ALIAS_FLAG);private val path=Path()
+    private val p=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG);private val path=Path()
+    private val bitmap=ItemArtCache.get(t.c,item)
+    private val destination=RectF()
+    init{contentDescription=item.label}
     override fun onDraw(c:Canvas){
+        if(width<=0||height<=0)return
+        bitmap?.let{art->
+            val scale=minOf(width.toFloat()/art.width,height.toFloat()/art.height)
+            val w=art.width*scale;val h=art.height*scale
+            destination.set((width-w)/2,(height-h)/2,(width+w)/2,(height+h)/2)
+            p.color=Color.WHITE;p.alpha=255;p.isFilterBitmap=true
+            c.drawBitmap(art,null,destination,p)
+            return
+        }
         val z=kotlin.math.min(width,height)/32f;if(z<=0)return
         c.save();c.translate((width-32*z)/2,(height-32*z)/2);c.scale(z,z)
         val accent=when(item.group){CargoGroup.IRON->0xffb98258.toInt();CargoGroup.NICKEL->0xffb5c5d4.toInt();CargoGroup.COBALT->0xff658dce.toInt();CargoGroup.COPPER->0xffd58a43.toInt();CargoGroup.SILICON->0xff9ac7cb.toInt();CargoGroup.ASTRAQUOR->0xffbd86f5.toInt();CargoGroup.REFINED->0xffa3b6cc.toInt();CargoGroup.COMPONENTS->0xffe5ad63.toInt();CargoGroup.PRODUCTS->0xff6cd7b4.toInt()}

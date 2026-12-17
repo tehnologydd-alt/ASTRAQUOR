@@ -168,7 +168,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         val items=CargoItem.values().filter{item->when(cargoTab){0->item.group.ordinal<6;1->item.group==CargoGroup.REFINED;2->item.group==CargoGroup.COMPONENTS;3->item.group==CargoGroup.PRODUCTS;else->s.cargo[item.ordinal]>0||(warehouse&&s.warehouse[item.ordinal]>0)}}
         items.forEach{item->
             val i=item.ordinal;val qty=s.cargo[i];val r=t.row().apply{background=t.panel(0xff0b1420.toInt())}
-            val name=t.row();name.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(21),t.dp(21)));name.addView(t.text(item.label,11f,t.white),LinearLayout.LayoutParams(0,-2,1f))
+            val name=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL};name.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(26),t.dp(26)));name.addView(t.text(item.label,11f,t.white),LinearLayout.LayoutParams(0,-2,1f))
             r.addView(name,LinearLayout.LayoutParams(0,-2,2.1f))
             cell(r,qty.toString()+" "+item.unit,.85f)
             cell(r,if(warehouse)s.warehouse[i].toString()+" "+item.unit else CargoHold.volumeText(item.litres.toLong()*qty),.9f)
@@ -895,7 +895,13 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val targets=ProductionPlanner.targets
                 var selected=targets[productionChoice.coerceIn(0,targets.lastIndex)]
                 val name=t.text(selected.label,12f,t.white,true)
-                left.addView(name)
+                val targetHeader=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
+                val targetArt=FrameLayout(t.c)
+                fun showTargetArt(){targetArt.removeAllViews();targetArt.addView(MaterialGlyph(t,selected),FrameLayout.LayoutParams(-1,-1))}
+                showTargetArt()
+                targetHeader.addView(targetArt,LinearLayout.LayoutParams(t.dp(32),t.dp(32)))
+                targetHeader.addView(name,LinearLayout.LayoutParams(0,-2,1f))
+                left.addView(targetHeader)
                 val input=EditText(t.c).apply{
                     inputType=android.text.InputType.TYPE_CLASS_NUMBER;setSingleLine(true);setText((s.productionGoals[selected.ordinal].takeIf{it>0}?:10).toString())
                     setTextColor(t.white);textSize=13f;setPadding(t.dp(5),0,t.dp(5),0);background=t.panel();contentDescription="Целевое количество"
@@ -910,12 +916,15 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     list.removeAllViews()
                     targets.filter{when(productionFilter){1->it.group==CargoGroup.COMPONENTS;2->it.group==CargoGroup.REFINED;3->it.group==CargoGroup.PRODUCTS;else->true}}.forEach{item->
                         val b=selectedButton(item.label,item==selected){
-                            selected=item;productionChoice=targets.indexOf(item);name.text=item.label
+                            selected=item;productionChoice=targets.indexOf(item);name.text=item.label;showTargetArt()
                             input.setText((s.productionGoals[item.ordinal].takeIf{it>0}?:10).toString())
                             // Repaint selection without recreating the editor.
                             list.post{refreshItems()}
                         }.apply{textSize=10.5f;gravity=android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.LEFT}
-                        list.addView(b,LinearLayout.LayoutParams(-1,t.compactHeight(30,26)).apply{bottomMargin=t.dp(1)})
+                        val itemRow=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
+                        itemRow.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(25),t.dp(25)))
+                        itemRow.addView(b,LinearLayout.LayoutParams(0,t.compactHeight(30,26),1f))
+                        list.addView(itemRow,LinearLayout.LayoutParams(-1,t.compactHeight(30,26)).apply{bottomMargin=t.dp(1)})
                     }
                     chips.forEachIndexed{i,b->b.background=t.buttonSurface(t.orange,i==productionFilter)}
                 }
