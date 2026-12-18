@@ -496,8 +496,8 @@ object ArkonM7 {
             }
         }
         fun recessedEngine(x:Float,y:Float,z:Float,r:Float){
-            // Mouth radius matches the bore in ImportedArkon. The dark
-            // housing extends forward (inside the hull), never behind it.
+            // Preserve approved mouth geometry. Contrasting machined rings
+            // and separated luminous sectors read clearly at close range.
             val radii=floatArrayOf(1.15f,1.10f,.96f,.90f,.85f,.74f,.64f,.40f,.17f)
             val depth=floatArrayOf(.07f,0f,0f,.035f,.065f,.18f,.26f,.29f,.29f)
             val mats=listOf(Surface.ARKON_GRAPHITE,Surface.ARKON_NOZZLE_METAL,
@@ -509,7 +509,14 @@ object ArkonM7 {
             }
             val aft=v(0f,0f,-1f)
             for(k in mats.indices)for(j in 0 until 64){
-                val mat=if(k==4&&j%8 in 0..1)Surface.ARKON_NOZZLE_METAL else mats[k]
+                val mat=when{
+                    k==3&&j%8==0->Surface.ARKON_NOZZLE_LINER
+                    k==4&&j%8 in 0..1->Surface.ARKON_NOZZLE_METAL
+                    k==5&&j%4==0->Surface.ARKON_NOZZLE_LINER
+                    k==7&&j%8==0->Surface.ARKON_NOZZLE_LINER
+                    k==7&&j%8 in 1..2->Surface.ARKON_BLUE
+                    else->mats[k]
+                }
                 quad(pt(k,j),pt(k,(j+1)%64),pt(k+1,(j+1)%64),pt(k+1,j),mat,aft)
             }
             for(j in 0 until 64){
