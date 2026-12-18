@@ -104,6 +104,72 @@ internal object ImportedArkon {
         val scale = 15.4f / length
         Gdx.app.log("ARKON", "Original hull: " + indexCount / 3 + " triangles, axis=" + longAxis + ", bow=" + sign)
 
+        // Derive the actual upper deck surface in the same normalized
+        // coordinates used by the GL meshes. Preserve each weapon slot ID.
+        val xyz=FloatArray(pos.size)
+        for(i in 0 until count){
+            val p=i*3
+            val x=pos[p]-center[0];val z=pos[p+2]-center[2]
+            xyz[p]=(if(longAxis==2)x else -z)*sign*scale
+            xyz[p+1]=(pos[p+1]-center[1])*scale
+            xyz[p+2]=(if(longAxis==2)z else x)*sign*scale
+        }
+        val oldMounts=ArkonM7.flightHull.hardpoints
+        // Search at the original X/Z and a small ring of alternative points.
+        // Ray/triangle intersection in the XZ plane, not a bounding-box height.
+        val samples=oldMounts.map{m->
+            listOf(0f to 0f,.18f to 0f,-.18f to 0f,0f to .18f,0f to -.18f,
+                .36f to 0f,-.36f to 0f,0f to .36f,0f to -.36f,
+                .65f to 0f,-.65f to 0f,0f to .65f,0f to -.65f)
+                .map{(dx,dz)->floatArrayOf(m.x+dx,Float.NEGATIVE_INFINITY,m.z+dz)}
+        }
+        val all=samples.flatten()
+        for(i in 0 until indexCount step 3){
+            val a=sourceIndex(i)*3;val d=sourceIndex(i+1)*3;val e=sourceIndex(i+2)*3
+            val ax=xyz[a];val az=xyz[a+2]
+            val ux=xyz[d]-ax;val uz=xyz[d+2]-az
+            val vx=xyz[e]-ax;val vz=xyz[e+2]-az
+            val det=ux*vz-uz*vx
+            if(abs(det)<1e-8f)continue
+            val minX=minOf(ax,xyz[d],xyz[e]);val maxX=maxOf(ax,xyz[d],xyz[e])
+            val minZ=minOf(az,xyz[d+2],xyz[e+2]);val maxZ=maxOf(az,xyz[d+2],xyz[e+2])
+            for(q in all){
+                if(q[0]<minX||q[0]>maxX||q[2]<minZ||q[2]>maxZ)continue
+                val x=q[0]-ax;val z=q[2]-az
+                val u=(x*vz-z*vx)/det;val v=(ux*z-uz*x)/det
+                if(u<-.0001f||v<-.0001f||u+v>1.0001f)continue
+                val y=xyz[a+1]+u*(xyz[d+1]-xyz[a+1])+v*(xyz[e+1]-xyz[a+1])
+                if(y>q[1])q[1]=y
+            }
+        }
+        val mounts=oldMounts.mapIndexed{i,m->
+            val q=samples[i].firstOrNull{it[1].isFinite()}
+            if(q!=null)m.copy(x=q[0],y=q[1]+.46f*m.radius-com.astraquor.game.model.TurretRig.PIVOT,z=q[2])
+            else {
+                // If a mount lies beyond a tapered edge, move it to the
+                // closest actual vertex rather than floating at the old coordinates.
+                var best=Float.POSITIVE_INFINITY;var j=0
+                for(p in xyz.indices step 3){
+                    val dx=xyz[p]-m.x;val dz=xyz[p+2]-m.z
+                    val dist=dx*dx+dz*dz
+                    if(xyz[p+1]>=0f&&dist<best){best=dist;j=p}
+                }
+                m.copy(x=xyz[j],y=xyz[j+1]+.46f*m.radius-com.astraquor.game.model.TurretRig.PIVOT,z=xyz[j+2])
+            }
+        }
+        // Locate rear attachment planes per engine column; add physical nacelles
+        // at the actual stern instead of using the invisible legacy nozzle positions.
+        val engines=ArkonM7.flightHull.nozzles.map{n->
+            var stern=Float.POSITIVE_INFINITY
+            for(p in xyz.indices step 3)if(abs(xyz[p]-n.x)<n.radius*.65f)stern=minOf(stern,xyz[p+2])
+            if(!stern.isFinite())stern=-7.7f
+            var low=Float.POSITIVE_INFINITY;var high=Float.NEGATIVE_INFINITY
+            for(p in xyz.indices step 3)if(abs(xyz[p]-n.x)<n.radius*.65f&&xyz[p+2]<stern+n.radius*1.8f){
+                low=minOf(low,xyz[p+1]);high=maxOf(high,xyz[p+1])
+            }
+            val y=if(low.isFinite()&&high.isFinite())(low+high)*.5f else n.y
+            n.copy(y=y,z=stern-n.radius*.55f)
+        }
         val textures = mutableListOf<Texture>()
         val meshes = mutableListOf<Mesh>()
         try {
@@ -178,6 +244,8 @@ internal object ImportedArkon {
             }
             val model = builder.end()
             textures.forEach { model.manageDisposable(it) }
+            ArkonM7.importedLayout=ArkonM7.ImportedLayout(mounts,engines)
+            Gdx.app.log("ARKON","Aligned mounts: "+mounts+"; aligned engines: "+engines)
             return model
         } catch (e: Throwable) {
             meshes.forEach { it.dispose() }
