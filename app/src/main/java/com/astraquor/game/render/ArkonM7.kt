@@ -33,10 +33,10 @@ object ArkonM7 {
         Station(.55f,1.36f,.85f,-.78f),
         Station(1.75f,1.36f,.77f,-.69f),
         Station(3.10f,1.24f,.66f,-.59f),
-        Station(4.45f,1.02f,.51f,-.48f),
-        Station(5.65f,.77f,.36f,-.39f),
-        Station(6.70f,.48f,.20f,-.29f),
-        Station(7.50f,.25f,.07f,-.18f))
+        Station(4.45f,1.12f,.62f,-.62f),
+        Station(5.65f,.91f,.49f,-.53f),
+        Station(6.70f,.65f,.34f,-.40f),
+        Station(7.50f,.40f,.15f,-.26f))
     val ship:Ship by lazy{preview(WeaponLayout.defaults)}
     val flightHull:Ship by lazy{build(false)}
     data class LaunchCell(val x:Float,val y:Float,val z:Float)
@@ -357,7 +357,7 @@ object ArkonM7 {
                 ring(sign*1.96f,-.70f,1.55f,.28f,.10f)),Surface.ARKON_GRAPHITE)
             for(j in 0..6){
                 val z=-.20f+j*.25f
-                box(x,-.523f,z,.92f,.018f,.043f,Surface.ARKON_ORANGE)
+                box(x,-.523f,z,.72f,.012f,.022f,Surface.ARKON_GRAPHITE)
                 box(side*1.31f,.02f,z,.08f,1.01f,.085f,Surface.ARKON_GRAPHITE)
                 box(side*1.77f,.50f,z,.60f,.025f,.075f,Surface.ARKON_AMBER)
             }
@@ -369,7 +369,12 @@ object ArkonM7 {
             val centreZ=(bay.Z_MIN+bay.Z_MAX)/2
             box(mid,bay.UPPER_FLOOR-bay.DECK_THICKNESS/2,centreZ,
                 bay.OUTER-bay.INNER,bay.DECK_THICKNESS,bay.Z_MAX-bay.Z_MIN,Surface.ARKON_GRAPHITE)
-            for(deck in 0 until bay.DECKS)parkingMarks(side,deck)
+            // Parking markings stay in the deck preview; the exterior bay is a dark industrial cavity.
+            for(j in 0..5){
+                val z=-.18f+j*.29f
+                box(side*1.48f,-.18f,z,.08f,.60f,.06f,Surface.ARKON_NOZZLE_METAL)
+                box(side*1.53f,.35f,z,.05f,.055f,.12f,Surface.ARKON_AMBER)
+            }
         }
         fun parkingMarks(side:Int,deck:Int){
             val bay=CarrierHangar
@@ -384,7 +389,7 @@ object ArkonM7 {
         // Lateral reactor assembly with three stepped concentric rings.
         fun reactor(side:Int){
             val radii=floatArrayOf(1.19f,1.10f,.94f,.81f,.70f,.58f,.43f,.29f)
-            val xs=floatArrayOf(1.40f,2.04f,2.36f,2.39f,2.31f,2.34f,2.25f,2.22f)
+            val xs=floatArrayOf(1.40f,2.12f,2.42f,2.45f,2.39f,2.42f,2.37f,2.35f)
             val mats=listOf(Surface.ARKON_SEAM,Surface.ARKON_WHITE,Surface.ARKON_GRAPHITE,
                 Surface.ARKON_BLUE,Surface.ARKON_DARK,Surface.ARKON_BLUE,Surface.ARKON_GRAPHITE)
             fun pt(k:Int,j:Int):Vector3{
@@ -399,7 +404,7 @@ object ArkonM7 {
             for(j in 0..11){
                 val a=2f*PI.toFloat()*j/12
                 val d=.048f
-                fun q(r:Float,ang:Float)=v(side*2.27f,sin(ang)*r,-1.92f+cos(ang)*r)
+                fun q(r:Float,ang:Float)=v(side*2.40f,sin(ang)*r,-1.92f+cos(ang)*r)
                 quad(q(.29f,a-d),q(.65f,a-d),q(.65f,a+d),q(.29f,a+d),Surface.ARKON_GRAPHITE,n)
             }
             for(j in 0 until 64){
@@ -569,12 +574,12 @@ object ArkonM7 {
             // Main shoulder plate: widest near the reactor, long aft taper.
             // Unlike the old parallel rectangular engine pods.
             m.skin(listOf(
-                m.ring(x*.82f,-.08f,-6.57f,.28f,.22f),
-                m.ring(x*1.10f,-.08f,-5.67f,.42f,.36f),
-                m.ring(x*1.46f,-.04f,-4.55f,.47f,.49f),
-                m.ring(x*1.74f,-.02f,-3.42f,.53f,.66f),
-                m.ring(x*1.86f,.00f,-2.24f,.57f,.82f),
-                m.ring(x*1.68f,.03f,-1.10f,.52f,.70f),
+                m.ring(x*1.02f,-.08f,-6.57f,.42f,.30f),
+                m.ring(x*1.28f,-.08f,-5.67f,.59f,.45f),
+                m.ring(x*1.53f,-.04f,-4.55f,.66f,.56f),
+                m.ring(x*1.60f,-.02f,-3.42f,.60f,.72f),
+                m.ring(x*1.55f,.00f,-2.24f,.48f,.86f),
+                m.ring(x*1.48f,.03f,-1.10f,.43f,.70f),
                 m.ring(x*1.38f,.28f,-.58f,.22f,.36f)),1)
             // Forward side armor tapers into an angular two-pronged nose.
             m.skin(listOf(
@@ -582,9 +587,9 @@ object ArkonM7 {
                 m.ring(x*1.26f,-.03f,2.38f,.48f,.58f),
                 m.ring(x*1.09f,-.07f,3.48f,.44f,.49f),
                 m.ring(x*.87f,-.12f,4.50f,.39f,.39f),
-                m.ring(x*.67f,-.16f,5.53f,.31f,.30f),
-                m.ring(x*.47f,-.15f,6.63f,.22f,.20f),
-                m.ring(x*.29f,-.12f,7.56f,.095f,.095f)),2)
+                m.ring(x*.76f,-.16f,5.53f,.39f,.40f),
+                m.ring(x*.58f,-.15f,6.63f,.31f,.29f),
+                m.ring(x*.39f,-.12f,7.56f,.15f,.16f)),2)
             // Separate dark recessed gunmetal channel under the silver rim.
             m.loft(listOf(m.ring(x*.80f,-.36f,2.30f,.73f,.39f),
                 m.ring(x*.77f,-.31f,3.70f,.59f,.33f),
@@ -654,8 +659,8 @@ object ArkonM7 {
         m.block(0f,.72f,3.02f,.67f,.15f,2.18f,Surface.ARKON_WHITE)
         m.block(0f,.90f,1.02f,.86f,.15f,1.45f,Surface.ARKON_GRAPHITE)
         m.block(0f,1.05f,-1.30f,.91f,.20f,1.62f,Surface.ARKON_GRAPHITE)
-        m.block(0f,1.36f,-1.58f,.61f,.23f,.96f,Surface.ARKON_DARK)
-        m.block(0f,1.62f,-1.66f,.82f,.14f,1.18f,Surface.ARKON_WHITE)
+        m.block(0f,1.36f,-1.58f,.70f,.28f,1.18f,Surface.ARKON_DARK)
+        m.block(0f,1.66f,-1.66f,.88f,.17f,1.38f,Surface.ARKON_WHITE)
         m.block(0f,1.79f,-1.72f,.53f,.09f,.76f,Surface.ARKON_GRAPHITE)
         m.box(0f,1.55f,-1.13f,1.17f,.11f,.075f,Surface.ARKON_GLASS)
         for(j in 0..8)m.box((j-4)*.12f,1.53f,-1.087f,.075f,.044f,.018f,Surface.ARKON_BLUE)
@@ -704,6 +709,26 @@ object ArkonM7 {
         m.engine(0f,-.06f,-6.93f,.73f)
         m.engine(-1.18f,-.08f,-6.06f,.52f)
         m.engine(1.18f,-.08f,-6.06f,.52f)
+        // Remove structural faces that occlude the lateral reactor aperture.
+        val old=m.faces.toList();m.faces.clear()
+        for(face in old){
+            val p=listOf(face.a,face.b,face.c)
+            val side=if(p.sumOf{it.x.toDouble()}>0)1f else -1f
+            // The reactor's own surfaces start at x=2.35 in its inner aperture.
+            if(p.all{side*it.x>=2.35f} || p.all{side*it.x<=2.05f}){m.faces.add(face);continue}
+            var remaining=p
+            val planes=mutableListOf<(Vector3)->Float>({q->2.05f-side*q.x},{q->side*q.x-2.35f})
+            for(j in 0 until 32){
+                val a=2f*PI.toFloat()*j/32
+                planes.add{q->q.y*sin(a)+(q.z+1.92f)*cos(a)-.79f}
+            }
+            for(plane in planes){
+                if(remaining.size<3)break
+                val outside=m.clip(remaining,plane,false)
+                for(k in 1 until outside.lastIndex)m.tri(outside[0],outside[k],outside[k+1],face.surface,face.normal())
+                remaining=m.clip(remaining,plane,true)
+            }
+        }
         m.marking(-1);m.marking(1)
         val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
         return Ship(NAME,LENGTH,m.faces.toList(),radius,m.nozzles.toList(),m.mounts.toList())
