@@ -1,8 +1,8 @@
 """Create an independent UV unwrap and editable texture set for ARKON.
 
 The accepted GLB is read-only. xatlas splits vertices at UV seams only.
-The original color/emission is used solely as a feature-location reference.
-The output albedo is generated anew from geometry and selected material masks.
+The output albedo and emission are transferred from explicitly hand-drawn
+projection maps. The previous color atlas is not used for paint selection.
 """
 import argparse
 import io
@@ -14,9 +14,7 @@ import numpy as np
 import xatlas
 from PIL import Image, ImageDraw
 from scipy import ndimage
-from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import connected_components
-from arkon_surface import paint_markings
+from arkon_manual_paint import paint_maps, S, DARK
 
 
 def load_glb(path):
@@ -183,162 +181,66 @@ def samples(tri,w,h):
     return yy[mask],xx[mask],np.stack([1-s[mask]-t[mask],s[mask],t[mask]],axis=1)
 
 
-def panel_classes(pos,faces,old_uv,base):
-    """Assign complete connected near-coplanar surface regions, not a
-    longitudinal stripe. Weld positions only for adjacency, never output."""
-    _, welded=np.unique(np.round(pos,7),axis=0,return_inverse=True)
-    tri=pos[faces]
-    cross=np.cross(tri[:,1]-tri[:,0],tri[:,2]-tri[:,0])
-    area=np.linalg.norm(cross,axis=1)
-    normals=cross/np.maximum(area[:,None],1e-12)
-    f=welded[faces]
-    edges=np.sort(np.concatenate([f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]]),axis=1)
-    owner=np.tile(np.arange(len(faces)),3)
-    order=np.lexsort((edges[:,1],edges[:,0]))
-    edges=edges[order];owner=owner[order]
-    shared=np.all(edges[1:]==edges[:-1],axis=1)
-    a=owner[:-1][shared];b=owner[1:][shared]
-    good=(np.sum(normals[a]*normals[b],axis=1)>.965)&(a!=b)
-    a=a[good];b=b[good]
-    graph=coo_matrix((np.ones(len(a),np.uint8),(a,b)),shape=(len(faces),len(faces))).tocsr()
-    count,group=connected_components(graph,directed=False)
-    weights=np.maximum(area,1e-12)
-    den=np.bincount(group,weights=weights,minlength=count)
-    def mean(x):return np.bincount(group,weights=x*weights,minlength=count)/den
-    uv=old_uv[faces].mean(1)
-    h,w=base.shape[:2]
-    rgb=base[np.clip((uv[:,1]*h).astype(int),0,h-1),np.clip((uv[:,0]*w).astype(int),0,w-1)].astype(np.float32)
-    lum=rgb.mean(1);sat=rgb.max(1)-rgb.min(1)
-    center=tri.mean(1)
-    sy=max(float(np.ptp(pos[:,1])),1e-6)
-    relative_y=(center[:,1]-pos[:,1].min())/sy
-    up=mean(normals[:,1])
-    height=mean(relative_y)
-    brightness=mean(lum)
-    neutral=mean(sat)<63
-    # Light face material on broad upward armor and light vertical plates;
-    # dark on actual steep seams, undersides and mechanical recesses.
-    light=((up>.52)&(height>.31)&((brightness>45)|(den>np.percentile(den,85))))|((np.abs(up)<.42)&(brightness>108)&neutral&(height>.34))
-    seam=(brightness<32)&(np.abs(up)<.63)
-    result=np.where(seam[group],0,np.where(light[group],2,1)).astype(np.uint8)
-    print("Connected material regions:",count,"light faces:",int((result==2).sum()),"seam faces:",int((result==0).sum()),flush=True)
-    return result
-
-
-def bake(old_uv,new_uv,faces,base,emission,pos,norm,size):
-    """Paint all chart texels with a new material palette. Old RGB samples
-    serve only to locate blue lamps, warm grille metal and amber openings."""
-    assert base is not None
+def bake(new_uv,faces,pos,norm,size,maps):
+    """Only rasterize the explicitly drawn projection maps into UV charts.
+    No legacy colors, feature masks, brightness or panel classification."""
     w=h=size
     color=np.zeros((h,w,3),np.uint8)
     glow=np.zeros_like(color)
-    reference=np.zeros_like(color)
     occupied=np.zeros((h,w),bool)
     px=new_uv*np.array([w,h])
-    lo=pos.min(0);hi=pos.max(0)
-    span=hi-lo
-    long_axis=2 if span[2]>=span[0] else 0
-    cross_axis=0 if long_axis==2 else 2
-    scale=max(span[long_axis],1e-6)
-    centered=(pos-(hi+lo)*.5)/scale
-    # Determine the bow consistently with the importer and side stencil.
+    lo=pos.min(0);hi=pos.max(0);span=hi-lo
+    axis=2 if span[2]>=span[0] else 0
+    cross=0 if axis==2 else 2
+    length=max(float(span[axis]),1e-6)
+    centered=(pos-(hi+lo)*.5)/length
     def end_width(high):
-        q=pos[pos[:,long_axis]>hi[long_axis]-.15*scale] if high else pos[pos[:,long_axis]<lo[long_axis]+.15*scale]
-        return np.ptp(q[:,cross_axis]) if len(q) else np.inf
-    bow_sign=1 if end_width(True)<=end_width(False) else -1
-    # Local orientation of existing copper grooves, used only as a mask.
-    # Select broad ribbed regions instead of every amber highlight.
-    src_gray=base.astype(np.float32).mean(2)
-    gy,gx=np.gradient(src_gray)
-    jx=ndimage.gaussian_filter(gx*gx,3)
-    jy=ndimage.gaussian_filter(gy*gy,3)
-    jxy=ndimage.gaussian_filter(gx*gy,3)
-    coherence=np.sqrt((jx-jy)**2+4*jxy*jxy)/(jx+jy+1e-4)
-    warm_src=(base[:,:,0].astype(np.float32)>base[:,:,2].astype(np.float32)+14)&(base[:,:,0].astype(np.float32)>base[:,:,1].astype(np.float32)+4)
-    ribbed=warm_src&(coherence>.40)&(jx+jy>12)&(src_gray<185)
-    ribbed=ndimage.binary_closing(ribbed,iterations=3)
-    labels,_=ndimage.label(ribbed)
-    keep=np.zeros_like(ribbed)
-    for j,bb in enumerate(ndimage.find_objects(labels),1):
-        if bb is None:continue
-        hh=bb[0].stop-bb[0].start;ww=bb[1].stop-bb[1].start
-        mask=labels[bb]==j
-        if min(hh,ww)>=8 and mask.sum()>=90:
-            keep[bb]|=mask
-    grille_source=np.repeat((keep.astype(np.uint8)*255)[:,:,None],3,axis=2)
-    print("Prepared restricted grille feature mask",flush=True)
-    def sample(image,src):
-        if image is None:return np.zeros((len(src),3),np.float32)
-        ih,iw=image.shape[:2]
-        sx=np.clip(src[:,0]*iw-.5,0,iw-1)
-        sy=np.clip(src[:,1]*ih-.5,0,ih-1)
-        x0=sx.astype(np.int32);y0=sy.astype(np.int32)
-        x1=np.minimum(x0+1,iw-1);y1=np.minimum(y0+1,ih-1)
-        ax=(sx-x0)[:,None];ay=(sy-y0)[:,None]
-        return ((image[y0,x0]*(1-ax)+image[y0,x1]*ax)*(1-ay)+
-                (image[y1,x0]*(1-ax)+image[y1,x1]*ax)*ay).astype(np.float32)
-    classes=panel_classes(pos,faces,old_uv,base)
+        selected=pos[pos[:,axis]>hi[axis]-.15*length] if high else pos[pos[:,axis]<lo[axis]+.15*length]
+        return np.ptp(selected[:,cross]) if len(selected) else np.inf
+    sign=1 if end_width(True)<=end_width(False) else -1
+    lateral_sign=sign if axis==2 else -sign
+    half_beam=max(float(span[cross])/(2*length),1e-6)
+    top,left,right=[tuple(np.asarray(im) for im in pair) for pair in maps]
+    def sample(arr,x,y):
+        xx=np.clip(np.floor(x*S).astype(np.int32),0,arr.shape[1]-1)
+        yy=np.clip(np.floor(y*S).astype(np.int32),0,arr.shape[0]-1)
+        return arr[yy,xx]
     for fi,ids in enumerate(faces):
         out=samples(px[ids],w,h)
         if out is None:continue
         yy,xx,bc=out
-        src=bc@old_uv[ids]
-        old=sample(base,src)
-        oldglow=sample(emission,src)
-        reference[yy,xx]=np.clip(old,0,255).astype(np.uint8)
         p=bc@centered[ids]
-        n=bc@norm[ids]
-        n/=np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-6)
-        # Two distinct alloys. The original image supplies a broad
-        # classification hint only; all resulting RGB values are new.
-        # Upper/exterior plate faces are silver-gray, the inner spine,
-        # vertical structure, lower hull and cavities stay graphite.
-        grain=(np.sin(p[:,0]*3191+p[:,1]*2279+p[:,2]*691)*1.5+
-               np.sin(p[:,long_axis]*1870+p[:,cross_axis]*37)*1.6)
-        r,g,b=old.T
-        er,eg,eb=oldglow.T
-        luminance=old.mean(1)
-        saturation=old.max(1)-old.min(1)
-        lateral=np.abs(p[:,cross_axis])
-        z=p[:,long_axis]*bow_sign
-        # The region's material ID stays constant across every face.
-        # Fine grain is subtle; no painted gradients across the center.
-        value=(27.,61.,145.)[int(classes[fi])]
-        shade=value+grain
-        rgb=np.stack([shade*.96,shade,shade*1.045],1)
-        # Restrained cyan, restricted to original blue hardware/lenses.
-        blue=np.clip((b-r-15)/50,0,1)*np.clip((g-r-5)/32,0,1)
-        cyan_light=blue*np.clip((np.maximum(eg,eb)-er-8)/100,0,1)
-        blue_mix=blue*.70
-        rgb=rgb*(1-blue_mix[:,None])+np.array([18.,76.,114.])*blue_mix[:,None]
-        # Warm light is allowed only in upper lateral rear grille zones.
-        # Do not propagate old amber lighting across the general hull.
-        grille_hint=sample(grille_source,src)[:,0]/255
-        warm=np.clip((r-b-12)/50,0,1)*np.clip((r-g-4)/32,0,1)
-        top_zone=(p[:,1]>-.025)&(n[:,1]>.28)&(lateral>.065)&(z>-.38)&(z<.10)
-        grille=grille_hint*warm*top_zone
-        rib=np.mod(p[:,long_axis]*170+p[:,cross_axis]*23,1.0)
-        groove=rib<.30
-        lip=(rib>=.30)&(rib<.42)
-        rib_rgb=np.where(groove[:,None],np.array([23.,26.,30.]),
-                  np.where(lip[:,None],np.array([177.,181.,186.]),np.array([139.,145.,152.])))
-        rgb=rgb*(1-grille[:,None])+rib_rgb*grille[:,None]
-        # Only the recessed gaps emit. The silver rib faces never glow.
-        amber_light=grille*np.where(groove,.82,0.)
-        e=cyan_light[:,None]*np.array([12.,132.,220.])+amber_light[:,None]*np.array([205.,94.,16.])
-        color[yy,xx]=np.clip(rgb,0,255).astype(np.uint8)
-        glow[yy,xx]=np.clip(e,0,255).astype(np.uint8)
+        normal=norm[ids].mean(axis=0)
+        normal/=max(float(np.linalg.norm(normal)),1e-8)
+        x=p[:,cross]*lateral_sign
+        z=p[:,axis]*sign
+        sx=(z+.5)*1000
+        sy=(.21-p[:,1])*1000
+        tx=50+(z+.5)*402
+        ty=206+x/half_beam*68
+        rgb=np.tile(np.array(DARK,dtype=np.uint8),(len(xx),1))
+        em=np.zeros_like(rgb)
+        # Projection routing is geometric only; every color comes from
+        # the hand-authored top/side maps, including lamp placement.
+        if normal[1]>.48:
+            rgb=sample(top[0],tx,ty)
+            em=sample(top[1],tx,ty)
+        outward=np.abs(x)>.034
+        side_facing=abs(normal[cross])>.32
+        bay=(sx>516)&(sx<624)&(sy>222)&(sy<288)
+        # The marked bay contains slanted and downward-facing inner
+        # surfaces, so transfer its hand-painted interior there as well.
+        side_area=outward&((side_facing and normal[1]<.75)|(bay&(normal[1]<.45)))
+        for selection,paint in ((side_area&(x<0),left),(side_area&(x>=0),right)):
+            if selection.any():
+                rgb[selection]=sample(paint[0],sx[selection],sy[selection])
+                em[selection]=sample(paint[1],sx[selection],sy[selection])
+        color[yy,xx]=rgb
+        glow[yy,xx]=em
         occupied[yy,xx]=True
-        if fi%100000==0:print("Painted triangles:",fi,flush=True)
+        if fi%100000==0:print("Manual map transferred triangles:",fi,flush=True)
     assert occupied.any()
-    coverage=float(occupied.mean())
-    print("Raster coverage:",coverage,flush=True)
-    # The geometry-aware painter uses the reference only to locate the
-    # side hangar recesses and apply fresh Lambda M7 stencil artwork.
-    painted,emission_mask=paint_markings(Image.fromarray(color,"RGB"),reference,pos,new_uv,faces,custom_glow=glow)
-    color=np.array(painted)
-    glow=(glow.astype(np.uint16)*np.asarray(emission_mask,dtype=np.uint16)[:,:,None]//255).astype(np.uint8)
-    # Four-texel edge dilation protects atlas seams under mip filtering.
+    print("Manual paint raster coverage:",float(occupied.mean()),flush=True)
     dist,nearest=ndimage.distance_transform_edt(~occupied,return_indices=True)
     pad=(dist<=4)&(~occupied)
     for arr in (color,glow):
@@ -393,7 +295,11 @@ def main():
     pos,norm,old_uv,faces=seal_small_bay_gaps(pos,norm,old_uv,faces,base)
     atlas,mapping,new_faces,uv=unwrap(pos,faces)
     # Keep a square mobile-friendly 4K map, including chart padding.
-    color,glow,occupied=bake(old_uv[mapping],uv,new_faces,base,emission,pos[mapping],norm[mapping],4096)
+    maps=paint_maps()
+    for name,pair in zip(("top","left","right"),maps):
+        pair[0].save(out/("manual_"+name+"_albedo.png"))
+        pair[1].save(out/("manual_"+name+"_emission.png"))
+    color,glow,occupied=bake(uv,new_faces,pos[mapping],norm[mapping],4096,maps)
     Image.fromarray(color,"RGB").save(out/"basecolor_custom.png")
     Image.fromarray(glow,"RGB").save(out/"emissive_custom.png")
     Image.fromarray(occupied.astype(np.uint8)*255,"L").save(out/"uv_coverage.png")
