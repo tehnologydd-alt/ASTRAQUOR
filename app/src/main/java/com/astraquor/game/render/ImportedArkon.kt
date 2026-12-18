@@ -216,6 +216,8 @@ internal object ImportedArkon {
                     val t = Texture(pixmap, true)
                     textures.add(t)
                     t.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear)
+                    t.setAnisotropicFilter(8f)
+                    Gdx.app.log("ARKON","Texture GPU resolution: "+t.width+" x "+t.height)
                     return t
                 } finally { pixmap.dispose() }
             }
@@ -230,8 +232,8 @@ internal object ImportedArkon {
                 val f = gltfMaterial.get("emissiveFactor")
                 material.set(ColorAttribute.createEmissive(f?.getFloat(0) ?: 1f, f?.getFloat(1) ?: 1f, f?.getFloat(2) ?: 1f, 1f))
             }
-            material.set(ColorAttribute.createSpecular(.23f, .23f, .23f, 1f))
-            material.set(FloatAttribute.createShininess(24f))
+            material.set(ColorAttribute.createSpecular(.13f, .13f, .13f, 1f))
+            material.set(FloatAttribute.createShininess(42f))
 
             val builder = ModelBuilder()
             builder.begin()
