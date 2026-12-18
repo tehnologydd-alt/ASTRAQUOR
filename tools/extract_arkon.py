@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
+from arkon_surface import reauthor_albedo
 
 archive, output = sys.argv[1:]
 with zipfile.ZipFile(archive) as z:
@@ -23,6 +24,7 @@ def read(i, dtype, width):
     return np.frombuffer(binary, dtype=dtype, count=a["count"]*width,
         offset=v.get("byteOffset",0)+a.get("byteOffset",0)).reshape(-1,width)
 pos = read(primitive["attributes"]["POSITION"], "<f4", 3)
+original_uv = read(primitive["attributes"]["TEXCOORD_0"], "<f4", 2)
 index_accessor = doc["accessors"][primitive["indices"]]
 index_dtype = {5121:"u1",5123:"<u2",5125:"<u4"}[index_accessor["componentType"]]
 faces = read(primitive["indices"], index_dtype, 1).reshape(-1,3)
@@ -92,14 +94,8 @@ def refine_texture(raw, emissive=False):
         src=src.point(table*3)
         result=src.filter(ImageFilter.UnsharpMask(radius=.75,percent=65,threshold=4))
     else:
-        # Two spatial bands, with limited signed residual to avoid ringing.
-        fine=src.filter(ImageFilter.GaussianBlur(.85))
-        broad=src.filter(ImageFilter.GaussianBlur(2.2))
-        base=np.asarray(src,dtype=np.int16)
-        d1=np.clip(base-np.asarray(fine,dtype=np.int16),-22,22)
-        d2=np.clip(base-np.asarray(broad,dtype=np.int16),-18,18)
-        enhanced=np.clip(base+.60*d1+.20*d2,0,255).astype(np.uint8)
-        result=Image.fromarray(enhanced,"RGB")
+        result=reauthor_albedo(src,pos,original_uv,selected)
+        print("Re-authored ARKON albedo resolution:",result.size,flush=True)
     output=io.BytesIO()
     result.save(output,format="PNG",compress_level=4)
     return output.getvalue()
