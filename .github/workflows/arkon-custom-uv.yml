@@ -1,0 +1,36 @@
+name: ARKON independent UV assets
+on:
+  push:
+    branches: [arkon-custom-uv]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arkon-custom-uv
+  cancel-in-progress: true
+jobs:
+  unwrap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install asset tools
+        run: python -m pip install --only-binary=:all: numpy==1.26.4 scipy==1.13.1 pillow==11.3.0 xatlas==0.0.11
+      - name: Retrieve and verify original model
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download arkon-assets-v1 --pattern arkon.zip --dir "$RUNNER_TEMP"
+          echo "b9809effade01c2d19b7e5e798509c3658e3646a6488902e932a21a300ac3316  $RUNNER_TEMP/arkon.zip" | sha256sum -c -
+      - name: Prepare reference hull
+        run: python tools/extract_arkon.py "$RUNNER_TEMP/arkon.zip" "$RUNNER_TEMP/reference.glb"
+      - name: Create independent UV and bake reference materials
+        run: python tools/arkon_custom_uv.py "$RUNNER_TEMP/reference.glb" "$RUNNER_TEMP/arkon-custom-uv"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ARKON-M7-custom-UV-editable
+          path: ${{ runner.temp }}/arkon-custom-uv/
+          if-no-files-found: error
