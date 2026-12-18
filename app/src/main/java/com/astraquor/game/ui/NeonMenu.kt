@@ -9,7 +9,7 @@ import kotlin.random.Random
 
 /** Permanent design system: editable controls, live state, no baked screenshots. */
 class NeonMenu(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,
-    private val changed:()->Unit,private val flight:()->Unit){
+    private val changed:()->Unit,private val flight:()->Unit,private val playerScene:com.astraquor.game.render.SpaceScene?=null){
     private val compact=t.c.resources.configuration.screenHeightDp<420
     private val bh=if(compact)25 else 34
     private fun panel()=t.column().apply{background=t.panel(0xef08111c.toInt());setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
@@ -57,7 +57,7 @@ class NeonMenu(private val t:Theme,private val s:GameState,private val open:(Str
         val foot=t.row().apply{background=t.panel(0xf008101a.toInt())}
         foot.addView(t.text(if(test)"ПОЛИГОН · отдельное сохранение" else "КОМАНДИР · Аркон-М7",11f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
         foot.addView(t.text(if(saved)"Сектор "+s.sector+"  ·  "+s.credits+" кр." else "Новая экспедиция",11f,t.white),LinearLayout.LayoutParams(0,-2,1f))
-        foot.addView(t.text("v0.1.108",10f,t.muted));layout.addView(foot)
+        foot.addView(t.text("v0.1.131",10f,t.muted));layout.addView(foot)
         return root
     }
     fun command(save:()->Boolean,test:Boolean):View{
@@ -86,7 +86,7 @@ class NeonMenu(private val t:Theme,private val s:GameState,private val open:(Str
         val main=panel();val mainScroll=ScrollView(t.c).apply{addView(main)}
         main.addView(t.text("КОМАНДНЫЙ ЦЕНТР  /  АРКОН-М7",14f,t.orange,true))
         val shipRow=t.row().apply{gravity=Gravity.TOP}
-        shipRow.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots)),LinearLayout.LayoutParams(0,t.dp(if(compact)105 else 145),1.3f))
+        shipRow.addView(playerScene?.let{ArkonHangarPreview(t,it){s.turretSlots.toList()}}?:ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots)),LinearLayout.LayoutParams(0,t.dp(if(compact)105 else 145),1.3f))
         val stats=panel()
         bar(stats,"Корпус",s.hp,24800,0xff5bdbb0.toInt());bar(stats,"Щит",s.shield,s.maxShield,t.shield)
         bar(stats,"Броня",s.armor,s.maxArmor,t.gold);bar(stats,"Энергия",s.energy,s.maxEnergy,0xffc595ff.toInt())
