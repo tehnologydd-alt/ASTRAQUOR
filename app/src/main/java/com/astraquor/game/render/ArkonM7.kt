@@ -39,6 +39,22 @@ object ArkonM7 {
         Station(7.50f,.34f,.15f,-.26f))
     val ship:Ship by lazy{preview(WeaponLayout.defaults)}
     val flightHull:Ship by lazy{build(false)}
+    // Keep slot order and IDs unchanged for saves and weapon cooldowns.
+    internal data class ImportedLayout(val mounts:List<Hardpoint>,val engines:List<Nozzle>)
+    @Volatile internal var importedLayout:ImportedLayout?=null
+    val activeHardpoints:List<Hardpoint> get()=importedLayout?.mounts?:flightHull.hardpoints
+    val activeNozzles:List<Nozzle> get()=importedLayout?.engines?:flightHull.nozzles
+    internal fun importedEngineAssembly():Ship{
+        val m=Mesh()
+        for(n in activeNozzles){
+            val r=n.radius/.77f
+            // Real armored engine nacelle, collar and recessed nozzle, not just a plume.
+            m.block(n.x,n.y,n.z+.62f*r,r*1.12f,r*1.03f,r*1.35f,Surface.ARKON_GRAPHITE)
+            m.engine(n.x,n.y,n.z+.016f,r)
+        }
+        return Ship("ARKON imported engine assembly",0,m.faces.toList(),
+            m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))},m.nozzles.toList())
+    }
     data class LaunchCell(val x:Float,val y:Float,val z:Float)
     val launchCells=listOf(-2.72f,-3.30f).flatMap{z->
         listOf(-.81f,-.27f,.27f,.81f).map{x->LaunchCell(x,if(z> -3f)1.035f else .975f,z)}
