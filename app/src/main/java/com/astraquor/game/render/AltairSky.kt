@@ -214,7 +214,7 @@ internal class AltairSky {
             val instance=stationInstances[i]
             instance.transform.idt().translate(pos)
             if(inverse!=null)instance.transform.rotate(inverse)
-            val size=(b.radius/unit).toFloat()
+            val size=(b.radius/unit).toFloat()/TargonStations.ships[i].radius
             instance.transform.rotate(Vector3.Y,i*37f).scale(size,size,size)
             batch.render(instance,light)
         }

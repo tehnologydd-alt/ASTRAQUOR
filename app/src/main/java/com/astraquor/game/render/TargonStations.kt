@@ -92,60 +92,92 @@ object TargonStations {
                 hull.rect(Vector3(x,y-h*.5f,z),v(i,y-h*.5f,.65f),v(j,y-h*.5f,.65f),Vector3(x,y-h*.5f,z),Vector3())
             }
         }
+        // Open hangar volumes: roof, floor and walls only, no solid core.
+        fun hangar(x:Float,y:Float,z:Float,w:Float,h:Float,d:Float){
+            module(x,y-h*.5f-.10f,z,w+.24f,.20f,d)
+            module(x,y+h*.5f+.10f,z,w+.24f,.20f,d)
+            for(side in listOf(-1f,1f)){
+                module(x+side*(w*.5f+.10f),y,z,.20f,h,d)
+                for(i in 0..9){
+                    light.box(x+side*w*.46f,y-h*.46f,z+d*(i/10f-.45f),.025f,.018f,.045f)
+                    glass.box(x+side*w*.48f,y+h*.43f,z+d*(i/10f-.45f),.018f,.035f,.06f)
+                }
+            }
+            module(x,y,z-d*.5f-.10f,w+.24f,h+.20f,.20f)
+            trim.box(x,y+h*.5f,z+d*.5f,w,.045f,.08f)
+        }
+        fun pier(side:Float,z:Float,length:Float){
+            val x=side*(1.1f+length*.5f)
+            module(x,-.20f,z,length,.22f,.30f)
+            beam(Vector3(side*1.10f,.25f,z),Vector3(side*(1.10f+length),-.08f,z),.09f)
+            val end=side*(1.10f+length)
+            module(end,-.20f,z,.26f,.35f,.70f)
+            for(k in listOf(-1f,1f)){
+                armored(end,.04f,z+k*.34f,.24f,.20f,.18f)
+                light.box(end,.16f,z+k*.34f,.12f,.035f,.09f)
+            }
+            for(i in 0..7)light.box(side*(1.15f+length*i/8f),-.075f,z,.045f,.018f,.08f)
+        }
         when(kind){
             0->{
-                module(0f,0f,-.78f,1.65f,.48f,.45f)
+                module(0f,.10f,-1.25f,2.35f,.90f,.65f)
                 for(side in listOf(-1f,1f)){
-                    module(side*.78f,-.28f,.10f,.30f,.38f,1.85f)
-                    for(i in 0..3){
-                        val z=-.65f+i*.49f
-                        beam(Vector3(side*.78f,-.1f,z),Vector3(side*.78f,.65f,z),.095f)
-                        beam(Vector3(side*.78f,.65f,z),Vector3(side*.30f,.65f,z),.08f)
-                        beam(Vector3(side*.78f,-.1f,z),Vector3(side*.78f,.65f,z+.35f),.045f)
-                        light.box(side*.30f,.59f,z,.08f,.05f,.09f)
+                    module(side*1.03f,-.15f,.0f,.52f,.65f,2.65f)
+                    for(i in 0..4){
+                        val z=-1.0f+i*.50f
+                        beam(Vector3(side*1.03f,.15f,z),Vector3(side*1.03f,1.05f,z),.13f)
+                        beam(Vector3(side*1.03f,1.05f,z),Vector3(side*.42f,1.05f,z),.10f)
+                        beam(Vector3(side*1.03f,.15f,z),Vector3(side*1.03f,1.05f,z+.30f),.06f)
                     }
-                    beam(Vector3(side*.78f,.65f,-.75f),Vector3(side*.78f,.65f,.90f),.10f)
+                    beam(Vector3(side*1.03f,1.05f,-1.15f),Vector3(side*1.03f,1.05f,1.15f),.13f)
+                    pier(side,-.75f,.85f);pier(side,.65f,.85f)
+                    hangar(side*.72f,-.63f,.65f,.42f,.26f,.95f)
                 }
-                for(z in listOf(-.55f,.15f,.85f))beam(Vector3(-.78f,.65f,z),Vector3(.78f,.65f,z),.08f)
-                dark.box(0f,-.48f,.20f,1.25f,.08f,1.70f)
+                for(z in listOf(-.9f,0f,.9f))beam(Vector3(-1.03f,1.05f,z),Vector3(1.03f,1.05f,z),.10f)
+                module(0f,.76f,-1.25f,1.1f,.40f,.55f)
             }
             1->{
-                module(0f,-.30f,0f,1.15f,.42f,1.60f)
-                for(side in listOf(-1f,1f))for(i in -1..1){
-                    val z=i*.48f
-                    tank(side*.49f,.23f,z,.19f,.76f)
-                    trim.box(side*.49f,.12f,z,.39f,.055f,.39f)
-                    beam(Vector3(side*.49f,.58f,z),Vector3(0f,.58f,z),.07f)
+                module(0f,-.35f,-.35f,2.15f,.65f,2.25f)
+                for(side in listOf(-1f,1f)){
+                    for(i in 0..3){
+                        val z=-.95f+i*.53f
+                        tank(side*.78f,.38f,z,.23f,1.05f)
+                        beam(Vector3(side*.78f,.82f,z),Vector3(0f,.82f,z),.10f)
+                    }
+                    pier(side,-.65f,.70f);pier(side,.55f,.70f)
+                    hangar(side*.65f,-.35f,1.12f,.65f,.38f,.65f)
                 }
-                module(0f,.27f,0f,.27f,.38f,1.45f)
-                dock(0f,-.30f,.85f,.48f,.28f,.42f)
+                module(0f,.35f,-.35f,.55f,.70f,2.1f)
+                tank(0f,1.0f,-.55f,.28f,.65f)
             }
             2->{
-                module(0f,0f,0f,.48f,.55f,1.35f)
+                module(0f,.15f,-.15f,.72f,1.05f,2.60f)
                 for(side in listOf(-1f,1f)){
-                    module(side*.72f,-.12f,0f,.85f,.30f,1.38f)
-                    for(i in -1..1){
-                        module(side*.72f,.15f,i*.42f,.64f,.22f,.34f)
-                        dock(side*.72f,-.13f,i*.42f+.19f,.48f,.22f,.20f)
-                    }
-                    beam(Vector3(0f,.32f,-.55f),Vector3(side*1.10f,.32f,-.55f),.08f)
+                    module(side*.90f,.30f,-.65f,1.0f,.65f,1.25f)
+                    hangar(side*.90f,-.12f,.65f,.82f,.48f,1.35f)
+                    hangar(side*.90f,-.78f,.65f,.82f,.40f,1.35f)
+                    pier(side,-.85f,1.0f);pier(side,.25f,1.0f)
+                    for(i in 0..8)glass.box(side*.90f,.64f,-1.15f+i*.12f,.65f,.018f,.035f)
                 }
-                armored(0f,.40f,-.30f,.38f,.28f,.50f)
+                module(0f,.86f,-.55f,.65f,.40f,.95f)
             }
             else->{
-                armored(0f,0f,0f,1.48f,.65f,1.50f)
-                armored(0f,.38f,-.15f,.95f,.35f,1.05f)
-                armored(0f,.65f,-.30f,.45f,.30f,.50f)
-                for(side in listOf(-1f,1f))for(z in listOf(-.55f,.55f)){
-                    armored(side*.73f,.06f,z,.50f,.48f,.48f)
-                    tank(side*.73f,.36f,z,.17f,.18f)
-                    armored(side*.73f,.49f,z,.25f,.16f,.30f)
-                    for(dx in listOf(-.07f,.07f))hull.box(side*.73f+dx,.50f,z+.23f,.055f,.055f,.38f)
+                module(0f,.15f,-.60f,2.35f,.90f,1.50f)
+                module(0f,.80f,-.60f,1.55f,.50f,1.20f)
+                armored(0f,1.20f,-.60f,.65f,.40f,.75f)
+                for(side in listOf(-1f,1f)){
+                    hangar(side*.68f,.0f,.65f,.80f,.48f,1.25f)
+                    hangar(side*.68f,-.65f,.65f,.80f,.38f,1.25f)
+                    pier(side,-.70f,.95f);pier(side,.55f,.95f)
+                    for(z in listOf(-1.0f,.65f)){
+                        armored(side*1.02f,.62f,z,.55f,.40f,.55f)
+                        tank(side*1.02f,.92f,z,.20f,.20f)
+                        armored(side*1.02f,1.08f,z,.32f,.22f,.36f)
+                        for(dx in listOf(-.09f,.09f))hull.box(side*1.02f+dx,1.08f,z+.30f,.07f,.07f,.48f)
+                    }
                 }
-                dock(0f,-.12f,.85f,.52f,.30f,.40f)
             }
         }
-        for(i in -3..3)glass.box(i*.045f,.10f,-.77f,.025f,.035f,.018f)
         val radius=faces.maxOf{maxOf(it.a.len(),it.b.len(),it.c.len())}
         val body=com.astraquor.game.model.AltairSystem.stations[kind]
         return VektarFleet.Ship(body.name,(body.radius*2).toInt(),faces,radius,emptyList())
