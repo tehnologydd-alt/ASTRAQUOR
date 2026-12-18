@@ -57,6 +57,84 @@ def load_glb(path):
             texture(mat.get("emissiveTexture")),mat)
 
 
+def seal_small_bay_gaps(pos,norm,uv,faces,base):
+    """Seal only verified small closed boundary loops in the side-bay rim.
+    Do not fill the hangar mouth, modify existing triangles or move vertices."""
+    unique,first,welded=np.unique(np.round(pos,7),axis=0,return_index=True,return_inverse=True)
+    welded=welded.reshape(-1)
+    tri=welded[faces]
+    directed=np.concatenate([tri[:,[0,1]],tri[:,[1,2]],tri[:,[2,0]]])
+    keys=np.sort(directed,axis=1)
+    _,inverse,counts=np.unique(keys,axis=0,return_inverse=True,return_counts=True)
+    boundary=directed[counts[inverse.reshape(-1)]==1]
+    nexts={};prevs={}
+    for a,b in boundary:
+        a=int(a);b=int(b)
+        nexts.setdefault(a,[]).append(b);prevs.setdefault(b,[]).append(a)
+    lo=pos.min(0);hi=pos.max(0);span=hi-lo
+    axis=2 if span[2]>=span[0] else 0
+    cross=0 if axis==2 else 2
+    length=float(span[axis]);center=(lo+hi)*.5
+    def width(high):
+        selected=pos[pos[:,axis]>hi[axis]-.15*length] if high else pos[pos[:,axis]<lo[axis]+.15*length]
+        return np.ptp(selected[:,cross]) if len(selected) else np.inf
+    sign=1 if width(True)<=width(False) else -1
+    # Prior build measured both bay bounds around x=516..624,
+    # y=223..288 in the side projection of length 1000.
+    neutral=base.astype(np.int16)
+    good=(neutral.max(2)-neutral.min(2)<15)&(neutral.mean(2)>35)&(neutral.mean(2)<75)
+    pts=np.argwhere(good)
+    if not len(pts):
+        print("Bay gap repair skipped: no neutral material sample",flush=True)
+        return pos,norm,uv,faces
+    ty,tx=pts[len(pts)//2]
+    neutral_uv=np.array([(tx+.5)/base.shape[1],(ty+.5)/base.shape[0]],np.float32)
+    visited=set();added_p=[];added_n=[];added_uv=[];added_faces=[]
+    for start in nexts:
+        if start in visited:continue
+        loop=[];cur=start
+        while cur not in visited and len(nexts.get(cur,[]))==1 and len(prevs.get(cur,[]))==1:
+            visited.add(cur);loop.append(cur);cur=nexts[cur][0]
+        if cur!=start or not 3<=len(loop)<=96:continue
+        pts3=pos[first[np.array(loop)]]
+        q=(pts3-center)/length
+        zx=q[:,axis]*sign+.5
+        yy=.21-q[:,1]
+        side=np.abs(q[:,cross])
+        # Restrict to the upper/bottom frame edges and small openings.
+        if not (zx.min()>.505 and zx.max()<.645 and side.min()>.045):continue
+        if not ((yy.min()>.210 and yy.max()<.250) or (yy.min()>.262 and yy.max()<.307)):continue
+        if np.ptp(zx)>.032 or np.ptp(yy)>.024 or np.max(np.ptp(q,axis=0))>.038:continue
+        mean=pts3.mean(0)
+        _,sv,basis=np.linalg.svd(pts3-mean,full_matrices=False)
+        if sv[1]<1e-10 or sv[2]>sv[1]*.18:continue
+        flat=(pts3-mean)@basis[:2].T
+        edges=np.roll(flat,-1,axis=0)-flat
+        following=np.roll(edges,-1,axis=0)
+        turns=edges[:,0]*following[:,1]-edges[:,1]*following[:,0]
+        # Fan cap only convex simple rims; do not guess at complex damage.
+        tol=max(float(np.abs(turns).max())*1e-4,1e-12)
+        if np.any(turns>tol) and np.any(turns<-tol):continue
+        rev=pts3[::-1]
+        normal=np.cross(rev-mean,np.roll(rev,-1,axis=0)-mean).sum(0)
+        mag=np.linalg.norm(normal)
+        if mag<1e-12:continue
+        normal=normal/mag
+        offset=len(pos)+len(added_p)
+        added_p.extend([*rev,mean])
+        added_n.extend([normal]*(len(loop)+1))
+        added_uv.extend([neutral_uv]*(len(loop)+1))
+        for j in range(len(loop)):
+            added_faces.append([offset+j,offset+(j+1)%len(loop),offset+len(loop)])
+    print("Verified small bay boundary caps:",len(added_p)-len(added_faces),
+          "added triangles:",len(added_faces),flush=True)
+    if not added_faces:return pos,norm,uv,faces
+    return (np.concatenate([pos,np.asarray(added_p,np.float32)]),
+            np.concatenate([norm,np.asarray(added_n,np.float32)]),
+            np.concatenate([uv,np.asarray(added_uv,np.float32)]),
+            np.concatenate([faces,np.asarray(added_faces,faces.dtype)]))
+
+
 def unwrap(pos,faces):
     atlas=xatlas.Atlas()
     atlas.add_mesh(np.ascontiguousarray(pos,np.float32),np.ascontiguousarray(faces,np.uint32))
@@ -312,6 +390,7 @@ def main():
     args=parser.parse_args()
     out=Path(args.output);out.mkdir(parents=True,exist_ok=True)
     pos,norm,old_uv,faces,base,emission,_=load_glb(args.source)
+    pos,norm,old_uv,faces=seal_small_bay_gaps(pos,norm,old_uv,faces,base)
     atlas,mapping,new_faces,uv=unwrap(pos,faces)
     # Keep a square mobile-friendly 4K map, including chart padding.
     color,glow,occupied=bake(old_uv[mapping],uv,new_faces,base,emission,pos[mapping],norm[mapping],4096)
@@ -324,7 +403,7 @@ def main():
     glb(out/"ARKON-M7-custom-UV.glb",pos[mapping],norm[mapping],uv,new_faces,color,glow)
     # Store the new coordinates and source mapping for repeatable painting.
     np.savez_compressed(out/"uv_mapping.npz",vertex_mapping=mapping,faces=new_faces,uv=uv)
-    print("Custom UV assets complete. Source triangles and positions retained.",flush=True)
+    print("Custom UV assets complete. Original triangles and positions retained; only verified small rim caps may be added.",flush=True)
 
 if __name__=="__main__":
     main()
