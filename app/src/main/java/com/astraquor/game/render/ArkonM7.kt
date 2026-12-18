@@ -241,7 +241,7 @@ object ArkonM7 {
             fun at(u:Float,t:Float)=a.cpy().lerp(b,u).lerp(d.cpy().lerp(c,u),t)
             val base=listOf(at(.012f,.012f),at(.988f,.012f),at(.988f,.988f),at(.012f,.988f))
             val rim=base.map{it.cpy().mulAdd(normal,.014f)}
-            val top=listOf(at(.041f,.04f),at(.959f,.04f),at(.959f,.96f),at(.041f,.96f)).map{it.mulAdd(normal,.055f)}
+            val top=listOf(at(.041f,.04f),at(.959f,.04f),at(.959f,.96f),at(.041f,.96f)).map{it.mulAdd(normal,.095f)}
             quad(top[0],top[1],top[2],top[3],s,normal)
             for(i in 0..3){
                 val j=(i+1)%4
@@ -260,11 +260,12 @@ object ArkonM7 {
                 val a=rings[i][j];val b=rings[i][(j+1)%8]
                 val c=rings[i+1][(j+1)%8];val d=rings[i+1][j]
                 val n=b.cpy().sub(a).crs(d.cpy().sub(a)).scl(-1f).nor()
-                val count=if(j==0||j==4)2 else 1
+                val count=if(j==0||j==4)3 else if(j==1||j==7)2 else 1
                 for(k in 0 until count){
                     val u=k.toFloat()/count;val v=(k+1f)/count
                     val color=when{
                         (j==1||j==7)&&(i+accent)%5==2->Surface.ARKON_ORANGE
+                        (j==0||j==1||j==7)&&(i+k+accent)%4==0->Surface.ARKON_GRAPHITE
                         j==0||j==1||j==7->Surface.ARKON_WHITE
                         j==2||j==6->Surface.ARKON_GRAPHITE
                         else->Surface.ARKON_DARK
@@ -596,7 +597,33 @@ object ArkonM7 {
                 m.box(x*rx,.095f-j*.035f,z,.065f,.085f,.47f,Surface.ARKON_BLUE)
                 m.box(x*(rx-.17f),-.45f+j*.047f,z,.05f,.06f,.43f,Surface.ARKON_AMBER)
             }
+            // Layered forward flank: recessed dark channel, separate armor brow and luminous strips.
+            for(j in 0..3){
+                val z=3.65f+j*.83f
+                val rx=1.48f-j*.22f
+                val y=.12f-j*.045f
+                m.block(x*(rx-.10f),y+.20f,z,.23f,.12f,.72f,Surface.ARKON_WHITE)
+                m.block(x*rx,y-.04f,z,.14f,.12f,.70f,Surface.ARKON_DARK)
+                m.box(x*(rx+.135f),y-.035f,z,.035f,.065f,.54f,Surface.ARKON_BLUE)
+                m.block(x*(rx-.04f),y-.25f,z,.19f,.09f,.66f,Surface.ARKON_GRAPHITE)
+                m.box(x*(rx+.10f),y-.25f,z,.035f,.04f,.39f,Surface.ARKON_AMBER)
+            }
+            // Armored bay lintel and sill, outside the flight corridor.
             m.hangar(side);m.reactor(side)
+            m.block(x*1.85f,.78f,.62f,.39f,.13f,1.94f,Surface.ARKON_WHITE)
+            m.box(x*2.17f,.79f,.62f,.07f,.065f,1.60f,Surface.ARKON_ORANGE)
+            m.block(x*1.94f,-.85f,.62f,.35f,.12f,1.92f,Surface.ARKON_GRAPHITE)
+            for(j in 0..5){
+                val z=.0f+j*.24f
+                m.box(x*2.24f,-.83f,z,.035f,.055f,.13f,Surface.ARKON_AMBER)
+            }
+            // Segmented reactor armor collar, leaving the luminous aperture unobstructed.
+            for(j in 0..11){
+                val a=j*PI.toFloat()/6f
+                val yy=sin(a)*.96f
+                val zz=-1.92f+cos(a)*.96f
+                m.block(x*2.08f,yy,zz,.16f,.095f,.19f,if(j%3==0)Surface.ARKON_ORANGE else Surface.ARKON_NOZZLE_METAL)
+            }
             // Large sloped cooling banks below the forward flank and
             // service grilles on the aft shoulder.
             for((z,rx,y) in listOf(Triple(1.97f,1.65f,-.62f),Triple(-3.60f,2.04f,.17f),Triple(-4.70f,1.87f,.13f))){
@@ -640,6 +667,17 @@ object ArkonM7 {
         }
         m.box(0f,2.03f,-1.72f,.075f,.49f,.075f,Surface.ARKON_WHITE)
         m.box(0f,2.29f,-1.72f,.08f,.05f,.08f,Surface.ARKON_BLUE)
+        // Bridge roof visor, lateral window banks and stepped service housings.
+        m.block(0f,1.75f,-1.49f,.88f,.075f,.96f,Surface.ARKON_WHITE)
+        for(side in listOf(-1,1)){
+            m.block(side*.70f,1.35f,-1.63f,.19f,.16f,.82f,Surface.ARKON_GRAPHITE)
+            for(j in 0..4){
+                m.box(side*.88f,1.43f,-1.94f+j*.14f,.035f,.075f,.105f,Surface.ARKON_GLASS)
+                m.box(side*.89f,1.35f,-1.94f+j*.14f,.035f,.035f,.075f,Surface.ARKON_AMBER)
+            }
+            m.block(side*.47f,1.89f,-1.99f,.14f,.08f,.31f,Surface.ARKON_DARK)
+            m.box(side*.47f,2.03f,-1.99f,.035f,.26f,.035f,Surface.ARKON_NOZZLE_METAL)
+        }
         // Raised recessed launch wells; static preview has the same covers closed.
         for(c in launchCells){
             val x=c.x;val y=c.y;val z=c.z
