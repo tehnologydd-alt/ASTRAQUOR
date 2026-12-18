@@ -153,10 +153,18 @@ internal class AltairSky {
             val c=Color(((surface.rgb shr 16) and 255)/255f,((surface.rgb shr 8) and 255)/255f,(surface.rgb and 255)/255f,1f)
             val mat=Material(ColorAttribute.createDiffuse(c))
             if(surface.emissive)mat.set(ColorAttribute.createEmissive(c))
-            val part=builder.part(surface.name,GL20.GL_TRIANGLES,attrs,mat)
-            for(f in faces){
-                val n=f.normal()
-                part.triangle(com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder.VertexInfo().setPos(f.a).setNor(n),com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder.VertexInfo().setPos(f.b).setNor(n),com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder.VertexInfo().setPos(f.c).setNor(n))
+            // LibGDX mesh indices are 16-bit. Start a new builder before
+            // accumulated vertices can exceed the supported index range.
+            for((index,chunk) in faces.chunked(3000).withIndex()){
+                val meshBuilder=com.badlogic.gdx.graphics.g3d.utils.MeshBuilder()
+                meshBuilder.begin(attrs,GL20.GL_TRIANGLES)
+                val part=meshBuilder.part(surface.name+"-"+index,GL20.GL_TRIANGLES)
+                for(f in chunk){
+                    val n=f.normal()
+                    meshBuilder.triangle(com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder.VertexInfo().setPos(f.a).setNor(n),com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder.VertexInfo().setPos(f.b).setNor(n),com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder.VertexInfo().setPos(f.c).setNor(n))
+                }
+                meshBuilder.end()
+                builder.part(part,mat)
             }
         }
         val m=builder.end();models.add(m);return ModelInstance(m)
