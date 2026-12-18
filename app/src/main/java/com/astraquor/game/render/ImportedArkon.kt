@@ -180,75 +180,69 @@ internal object ImportedArkon {
                 m.copy(x=xyz[j],y=xyz[j+1]+.46f*m.radius-com.astraquor.game.model.TurretRig.PIVOT,z=xyz[j+2])
             }
         }
-        // Approved layout: three round outlets in the existing aft recesses,
-        // raised above the previous hanging underside pods. +Z is bow.
-        // Sample the actual rear-facing surface along -Z, so outlet rings
-        // and their exhausts remain outside the hull instead of inside a panel.
-        val engines=ArkonM7.flightHull.nozzles.map{n->
+        // Keep the outlets in the lower rear structural panels, not at the
+        // rearmost extremity of the overhanging tail. The 0.1.132 positions
+        // were near the intended panels; raise them a small amount only.
+        val baseEngines=ArkonM7.flightHull.nozzles.map{n->
             val central=abs(n.x)<.1f
-            val x=if(central)0f else if(n.x<0f)-1.15f else 1.15f
-            val nominalZ=if(central)-5.20f else -4.60f
+            val x=if(central)0f else if(n.x<0f)-1.03f else 1.03f
+            val z=if(central)-5.20f else -4.60f
             val r=if(central).44f else .33f
             val underside=ArrayList<Float>()
             for(p in xyz.indices step 3){
-                if(abs(xyz[p]-x)<.32f&&abs(xyz[p+2]-(nominalZ+.35f))<.55f)underside.add(xyz[p+1])
+                if(abs(xyz[p]-x)<.27f&&abs(xyz[p+2]-(z+.35f))<.55f)underside.add(xyz[p+1])
             }
             underside.sort()
             val lower=if(underside.isEmpty())-.55f else underside[(underside.size*.12f).toInt().coerceIn(0,underside.lastIndex)]
-            // Raised into the three stock drive panels, not below the tail.
-            // Keep the center a little lower than the two symmetric side drives.
-            val y=lower+if(central).53f else .76f
-            n.copy(x=x,y=y,z=nominalZ,radius=r*.77f)
-        }.toMutableList()
-        // Align the three mouths before measuring their rear clearance.
-        val sideIds=engines.indices.filter{abs(engines[it].x)>.1f}
-        if(sideIds.size==2){
-            val sideY=sideIds.map{engines[it].y}.average().toFloat()
-            for(i in sideIds)engines[i]=engines[i].copy(y=sideY)
-            val centerId=engines.indices.first{abs(engines[it].x)<.1f}
-            engines[centerId]=engines[centerId].copy(y=sideY-.24f)
+            n.copy(x=x,y=lower+if(central).08f else .16f,z=z,radius=r*.77f)
         }
-        // Rearward rays through the center and circumference of each nozzle.
-        // One traversal of the source triangles for all 27 sample points.
-        val rays=engines.map{n->
-            val rim=n.radius/.77f*1.20f
-            List(9){j->
-                val angle=(j-1)*kotlin.math.PI.toFloat()/4f
-                val dx=if(j==0)0f else kotlin.math.cos(angle)*rim
-                val dy=if(j==0)0f else kotlin.math.sin(angle)*rim
-                floatArrayOf(n.x+dx,n.y+dy,Float.POSITIVE_INFINITY)
+        val sideY=baseEngines.filter{abs(it.x)>.1f}.map{it.y}.average().toFloat()
+        val engines=baseEngines.map{n->
+            n.copy(y=if(abs(n.x)<.1f)sideY-.24f else sideY)
+        }
+        // Cut only the three circular exhaust passages in the rear mesh.
+        // The forward cap limits the cut; the original UVs and normals are
+        // interpolated at the cut boundary. No global rear-surface snapping.
+        data class Bore(val x:Float,val y:Float,val radius:Float,val forward:Float,val planes:List<FloatArray>)
+        val bores=engines.map{n->
+            val r=n.radius/.77f
+            val aperture=r*.94f
+            val forward=n.z+.42f*r
+            val planes=ArrayList<FloatArray>()
+            planes.add(floatArrayOf(0f,0f,1f,forward))
+            for(j in 0 until 24){
+                val angle=(j+.5f)*2f*kotlin.math.PI.toFloat()/24f
+                val nx=kotlin.math.cos(angle);val ny=kotlin.math.sin(angle)
+                planes.add(floatArrayOf(nx,ny,0f,nx*n.x+ny*n.y+aperture*kotlin.math.cos(kotlin.math.PI.toFloat()/24f)))
             }
+            Bore(n.x,n.y,aperture,forward,planes)
         }
-        val allRays=rays.flatten()
-        for(i in 0 until indexCount step 3){
-            val a=sourceIndex(i)*3;val d=sourceIndex(i+1)*3;val e=sourceIndex(i+2)*3
-            val ax=xyz[a];val ay=xyz[a+1]
-            val ux=xyz[d]-ax;val uy=xyz[d+1]-ay
-            val vx=xyz[e]-ax;val vy=xyz[e+1]-ay
-            val det=ux*vy-uy*vx
-            if(abs(det)<1e-8f)continue
-            val minX=minOf(ax,xyz[d],xyz[e]);val maxX=maxOf(ax,xyz[d],xyz[e])
-            val minY=minOf(ay,xyz[d+1],xyz[e+1]);val maxY=maxOf(ay,xyz[d+1],xyz[e+1])
-            for(q in allRays){
-                if(q[0]<minX||q[0]>maxX||q[1]<minY||q[1]>maxY)continue
-                val x=q[0]-ax;val y=q[1]-ay
-                val u=(x*vy-y*vx)/det;val v=(ux*y-uy*x)/det
-                if(u<-.0001f||v<-.0001f||u+v>1.0001f)continue
-                val z=xyz[a+2]+u*(xyz[d+2]-xyz[a+2])+v*(xyz[e+2]-xyz[a+2])
-                if(z<q[2])q[2]=z
+        fun clipped(poly:List<FloatArray>,plane:FloatArray,inside:Boolean):List<FloatArray>{
+            if(poly.isEmpty())return emptyList()
+            fun distance(v:FloatArray)=plane[3]-plane[0]*v[0]-plane[1]*v[1]-plane[2]*v[2]
+            val result=ArrayList<FloatArray>(poly.size+1)
+            var a=poly.last();var da=distance(a);var ia=if(inside)da>=0f else da<0f
+            for(b in poly){
+                val db=distance(b);val ib=if(inside)db>=0f else db<0f
+                if(ia!=ib){
+                    val t=(da/(da-db)).coerceIn(0f,1f)
+                    result.add(FloatArray(8){k->a[k]+(b[k]-a[k])*t})
+                }
+                if(ib)result.add(b)
+                a=b;da=db;ia=ib
             }
+            return result
         }
-        // Keep the outlet in front of the aft panel as seen from the rear.
-        // A shared plane per symmetric pair prevents asymmetry in the exhaust.
-        for(i in engines.indices){
-            val n=engines[i]
-            val hits=rays[i].map{it[2]}.filter{it.isFinite()}
-            val outlet=if(hits.isEmpty())n.z else hits.minOrNull()!!-.055f
-            engines[i]=n.copy(z=outlet)
-        }
-        if(sideIds.size==2){
-            val z=sideIds.minOf{engines[it].z}
-            for(i in sideIds)engines[i]=engines[i].copy(z=z)
+        fun subtractBore(poly:List<FloatArray>,bore:Bore):List<List<FloatArray>>{
+            var remaining=poly
+            val out=ArrayList<List<FloatArray>>()
+            for(plane in bore.planes){
+                if(remaining.size<3)break
+                val outside=clipped(remaining,plane,false)
+                if(outside.size>=3)out.add(outside)
+                remaining=clipped(remaining,plane,true)
+            }
+            return out
         }
         val textures = mutableListOf<Texture>()
         val meshes = mutableListOf<Mesh>()
@@ -316,11 +310,45 @@ internal object ImportedArkon {
                     }
                     indices[i] = local.toShort()
                 }
-                val mesh = Mesh(true, used, size, VertexAttribute.Position(), VertexAttribute.Normal(), VertexAttribute.TexCoords(0))
-                meshes.add(mesh)
-                mesh.setVertices(vertices, 0, used * 8)
-                mesh.setIndices(indices)
-                builder.part("arkon_" + part++, mesh, GL20.GL_TRIANGLES, material)
+                // Keep the indexed original triangles unless they intersect
+                // a bore. Only the small cut boundary needs new UV vertices.
+                var kept=0
+                val cutVertices=ArrayList<FloatArray>()
+                for(i in 0 until size step 3){
+                    val a=(indices[i].toInt() and 65535)*8
+                    val d=(indices[i+1].toInt() and 65535)*8
+                    val e=(indices[i+2].toInt() and 65535)*8
+                    val x0=minOf(vertices[a],vertices[d],vertices[e])
+                    val x1=maxOf(vertices[a],vertices[d],vertices[e])
+                    val y0=minOf(vertices[a+1],vertices[d+1],vertices[e+1])
+                    val y1=maxOf(vertices[a+1],vertices[d+1],vertices[e+1])
+                    val z0=minOf(vertices[a+2],vertices[d+2],vertices[e+2])
+                    val candidates=bores.filter{b->z0<=b.forward&&x0<=b.x+b.radius&&x1>=b.x-b.radius&&y0<=b.y+b.radius&&y1>=b.y-b.radius}
+                    if(candidates.isEmpty()){
+                        indices[kept++]=indices[i];indices[kept++]=indices[i+1];indices[kept++]=indices[i+2]
+                    }else{
+                        var polys:List<List<FloatArray>> = listOf(listOf(vertices.copyOfRange(a,a+8),vertices.copyOfRange(d,d+8),vertices.copyOfRange(e,e+8)))
+                        for(b in candidates)polys=polys.flatMap{subtractBore(it,b)}
+                        for(poly in polys)for(k in 1 until poly.lastIndex){
+                            cutVertices.add(poly[0]);cutVertices.add(poly[k]);cutVertices.add(poly[k+1])
+                        }
+                    }
+                }
+                if(kept>0){
+                    val mesh = Mesh(true, used, kept, VertexAttribute.Position(), VertexAttribute.Normal(), VertexAttribute.TexCoords(0))
+                    meshes.add(mesh)
+                    mesh.setVertices(vertices, 0, used * 8)
+                    mesh.setIndices(indices,0,kept)
+                    builder.part("arkon_" + part++, mesh, GL20.GL_TRIANGLES, material)
+                }
+                // Split generated triangles into ES-safe chunks.
+                for(chunk in cutVertices.chunked(30000)){
+                    val data=FloatArray(chunk.size*8)
+                    chunk.forEachIndexed{j,v->v.copyInto(data,j*8)}
+                    val mesh=Mesh(true,chunk.size,chunk.size,VertexAttribute.Position(),VertexAttribute.Normal(),VertexAttribute.TexCoords(0))
+                    meshes.add(mesh);mesh.setVertices(data);mesh.setIndices(ShortArray(chunk.size){it.toShort()})
+                    builder.part("arkon_bore_" + part++,mesh,GL20.GL_TRIANGLES,material)
+                }
                 for (i in 0 until used) remap[touched[i]] = -1
                 first += size
             }
