@@ -157,18 +157,23 @@ internal object ImportedArkon {
                 m.copy(x=xyz[j],y=xyz[j+1]+.46f*m.radius-com.astraquor.game.model.TurretRig.PIVOT,z=xyz[j+2])
             }
         }
-        // Locate rear attachment planes per engine column; add physical nacelles
-        // at the actual stern instead of using the invisible legacy nozzle positions.
+        // Fit the propulsion modules UNDER the rear deck, between
+        // the central reactor and the stern. Nothing extends behind the hull.
         val engines=ArkonM7.flightHull.nozzles.map{n->
-            var stern=Float.POSITIVE_INFINITY
-            for(p in xyz.indices step 3)if(abs(xyz[p]-n.x)<n.radius*.65f)stern=minOf(stern,xyz[p+2])
-            if(!stern.isFinite())stern=-7.7f
-            var low=Float.POSITIVE_INFINITY;var high=Float.NEGATIVE_INFINITY
-            for(p in xyz.indices step 3)if(abs(xyz[p]-n.x)<n.radius*.65f&&xyz[p+2]<stern+n.radius*1.8f){
-                low=minOf(low,xyz[p+1]);high=maxOf(high,xyz[p+1])
+            val central=abs(n.x)<.1f
+            val x=if(central)0f else if(n.x<0f)-1.03f else 1.03f
+            val z=if(central)-5.85f else -5.25f
+            val r=if(central).57f else .43f
+            val underside=ArrayList<Float>()
+            for(p in xyz.indices step 3){
+                if(abs(xyz[p]-x)<.27f&&abs(xyz[p+2]-(z+1.0f))<.70f)underside.add(xyz[p+1])
             }
-            val y=if(low.isFinite()&&high.isFinite())(low+high)*.5f else n.y
-            n.copy(y=y,z=stern-n.radius*.55f)
+            underside.sort()
+            val lower=if(underside.isEmpty())-.55f else underside[(underside.size*.12f).toInt().coerceIn(0,underside.lastIndex)]
+            // The upper portion of the armor sleeve overlaps the real underside,
+            // while the exhaust opening stays below the hull.
+            val y=lower-r*.66f
+            n.copy(x=x,y=y,z=z,radius=r*.77f)
         }
         val textures = mutableListOf<Texture>()
         val meshes = mutableListOf<Mesh>()
