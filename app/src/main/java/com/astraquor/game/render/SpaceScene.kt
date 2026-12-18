@@ -119,22 +119,8 @@ class SpaceScene:ApplicationAdapter(){
     private var importedArkonModel:Model?=null
     private var importedArkonInstance:ModelInstance?=null
     private var importedArkonAttempted=false
-    private fun originalArkon():ModelInstance?{
-        if(!importedArkonAttempted){
-            importedArkonAttempted=true
-            try{
-                val model=ImportedArkon.load()
-                importedArkonModel=model
-                importedArkonInstance=ModelInstance(model)
-                Gdx.app.log("ARKON","Original model connected to the player flight scene")
-            }catch(e:RuntimeException){
-                Gdx.app.error("ARKON","Original hull load failed; procedural reserve retained",e)
-            }catch(e:OutOfMemoryError){
-                Gdx.app.error("ARKON","Original hull exceeds device memory; procedural reserve retained",e)
-            }
-        }
-        return importedArkonInstance
-    }
+    // Restore the original hand-built player hull in flight and hangar.
+    private fun originalArkon():ModelInstance? = null
     private var currentIndex=-1
     private var cameraYaw=0f
     private var externalYaw=0f
