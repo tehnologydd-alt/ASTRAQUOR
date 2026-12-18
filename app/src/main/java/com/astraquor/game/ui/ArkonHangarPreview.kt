@@ -34,7 +34,7 @@ class ArkonHangarPreview(t:Theme,private val scene:SpaceScene,private val loadou
     private fun requestFrame(){
         if(!isAttachedToWindow||pending||!dirty||width<2||height<2)return
         val app=Gdx.app?:return
-        val ratio=min(1f,min(768f/width,420f/height))
+        val ratio=min(1f,min(1440f/width,900f/height))
         val w=(width*ratio).roundToInt().coerceAtLeast(2)
         val h=(height*ratio).roundToInt().coerceAtLeast(2)
         val y=yaw;val p=pitch;val z=zoom;val weapons=loadout().toList();val token=generation
