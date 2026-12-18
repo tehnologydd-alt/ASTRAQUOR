@@ -20,6 +20,87 @@ def _tri_samples(tri, width, height):
     if not ok.any():return None
     return yy[ok],xx[ok],np.stack([1-s[ok]-t[ok],s[ok],t[ok]],axis=1)
 
+def _paint_bay(atlas, emission, tex, face_id, depth, local, proj, uv, faces, side):
+    """Repaint the existing amber side bay as an apparent recessed opening.
+    Use the actual visible flank, and never alter the mesh or its UVs."""
+    H,W=face_id.shape
+    valid=face_id>=0
+    rgb=tex.astype(np.float32)
+    r,g,b=rgb[:,:,0],rgb[:,:,1],rgb[:,:,2]
+    amber=valid&(r>96)&(r>g*1.13)&(g>b*1.17)
+    yy,xx=np.indices((H,W))
+    # Existing cargo openings are between nose and central side reactor,
+    # on the lower flank. Do not select the nose lamps or stern exhaust.
+    region=(xx>W*.515)&(xx<W*.80)&(yy>H*.39)&(yy<H*.79)
+    amber &= region
+    islands=ndimage.binary_closing(amber,iterations=2)
+    islands=ndimage.binary_fill_holes(islands)&valid&region
+    labels,_=ndimage.label(islands)
+    candidates=[]
+    for idx,bb in enumerate(ndimage.find_objects(labels),1):
+        if bb is None:continue
+        h=bb[0].stop-bb[0].start;w=bb[1].stop-bb[1].start
+        if not (30<=w<=155 and 12<=h<=65 and 1.10<=w/h<=5.8):continue
+        mask=labels[bb]==idx
+        fill=float(mask.mean())
+        if fill<.35 or valid[bb].mean()<.96:continue
+        # Favor a broad existing amber opening over narrow lighting strips.
+        score=float(mask.sum())*fill*(1.0-min(abs((bb[1].start+w*.5)/W-.635),.3))
+        candidates.append((score,bb,w,h))
+    if not candidates:
+        print("M7 bay skipped: no suitable amber opening on flank",side,flush=True)
+        return
+    _,bb,w,h=max(candidates,key=lambda x:x[0])
+    x0=bb[1].start;y0=bb[0].start
+    ah,aw=atlas.shape[:2]
+    ids0=np.unique(face_id[bb]);applied=0
+    for fi in ids0[ids0>=0]:
+        ids=faces[fi]
+        sample=_tri_samples(uv[ids]*[aw,ah],aw,ah)
+        if sample is None:continue
+        ty,tx,bc=sample
+        q=bc@proj[ids]
+        qx=np.floor(q[:,0]).astype(int);qy=np.floor(q[:,1]).astype(int)
+        keep=(qx>=x0)&(qx<x0+w)&(qy>=y0)&(qy<y0+h)
+        if not keep.any():continue
+        ty,tx,qx,qy,bc,q=ty[keep],tx[keep],qx[keep],qy[keep],bc[keep],q[keep]
+        d=(bc@local[ids,0])*side
+        keep=(face_id[qy,qx]>=0)&(d>=depth[qy,qx]-.0018)
+        if not keep.any():continue
+        ty,tx,q=ty[keep],tx[keep],q[keep]
+        u=(q[:,0]-x0)/w;v=(q[:,1]-y0)/h
+        # A dark back wall, inset trapezoidal ceiling and floor, and
+        # converging runway lines suggest volume in the original flat atlas.
+        left=.08+.19*(1-v);right=1-left
+        back=(u>left)&(u<right)&(v>.23)&(v<.72)
+        floor=(v>=.72)&(u>left)&(u<right)
+        ceil=(v<=.23)&(u>left)&(u<right)
+        edge=np.minimum(np.minimum(u,1-u),np.minimum(v,1-v))
+        wall=18+14*np.clip(v,0,1)
+        tone=np.stack([wall*.80,wall*.95,wall*1.12],1)
+        tone[back]=[11,16,22]
+        floor_t=np.clip((v-.72)/.28,0,1)
+        tone[floor]=np.stack([28+28*floor_t,34+30*floor_t,40+32*floor_t],1)[floor]
+        tone[ceil]=[10,13,19]
+        # Warm edge rails, not a full-area luminous orange rectangle.
+        rail=(edge<.075)
+        tone[rail]=[107,69,35]
+        bevel=(edge>=.075)&(edge<.10)
+        tone[bevel]=[143,112,77]
+        tracks=floor&((np.abs(u-(.42-.12*floor_t))<.014)|(np.abs(u-(.58+.12*floor_t))<.014))
+        tone[tracks]=[146,126,84]
+        inner_lamps=back&(v>.28)&(v<.34)&((np.abs(u-.33)<.025)|(np.abs(u-.67)<.025))
+        tone[inner_lamps]=[155,111,56]
+        alpha=np.clip(edge*65,0,.96)
+        old=atlas[ty,tx].astype(np.float32)
+        atlas[ty,tx]=np.clip(old*(1-alpha[:,None])+tone*alpha[:,None],0,255).astype(np.uint8)
+        # Suppress old emissive pixels inside the apparent cavity.
+        # Existing external illumination stays unchanged.
+        keep_light=np.where(rail|inner_lamps,.64,.09)
+        emission[ty,tx]=np.minimum(emission[ty,tx],np.round(255*(1-alpha*(1-keep_light))).astype(np.uint8))
+        applied+=len(tx)
+    print("M7 recessed bay flank",side,"projection bounds",x0,y0,w,h,"painted texels",applied,flush=True)
+
 def paint_markings(image, source, pos, uv, faces):
     """Find a continuous dark forward flank using real projected hull
     triangles. Draw fresh stencil letters in that panel's original UVs.
@@ -45,14 +126,15 @@ def paint_markings(image, source, pos, uv, faces):
     uvpx=uv*np.array([source.shape[1],source.shape[0]])
     atlas=np.asarray(image).copy()
     ah,aw=atlas.shape[:2]
+    emission=np.full((ah,aw),255,np.uint8)
     # Crisp independently rasterized stencil, not an enlarged original mark.
     fonts=[Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
            Path("/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf")]
     fontpath=next((str(p) for p in fonts if p.exists()),None)
     if not fontpath:
-        print("M7 marking skipped: no stencil font",flush=True);return image
+        print("M7 marking skipped: no stencil font",flush=True);return image,Image.new("L",image.size,255)
     font=ImageFont.truetype(fontpath,180)
-    label="ARKON-M7"
+    label="Λ M7"
     box=font.getbbox(label)
     glyph=Image.new("L",(box[2]-box[0]+12,box[3]-box[1]+12))
     ImageDraw.Draw(glyph).text((6-box[0],6-box[1]),label,fill=255,font=font)
@@ -65,7 +147,7 @@ def paint_markings(image, source, pos, uv, faces):
         forward=tri[:,:,2]
         lateral=tri[:,:,0]*side
         cand=np.flatnonzero(np.logical_and.reduce((
-            forward.max(axis=1)>.10,
+            forward.max(axis=1)>.015,
             forward.min(axis=1)<.46,
             lateral.max(axis=1)>.045,
         )))
@@ -84,6 +166,7 @@ def paint_markings(image, source, pos, uv, faces):
             p=(bc@uvpx[ids]).astype(int)
             p[:,0]=p[:,0].clip(0,source.shape[1]-1);p[:,1]=p[:,1].clip(0,source.shape[0]-1)
             depth[yy,xx]=d;face_id[yy,xx]=fi;tex[yy,xx]=source[p[:,1],p[:,0]]
+        _paint_bay(atlas,emission,tex,face_id,depth,local,proj,uv,faces,side)
         valid=face_id>=0
         safe=np.maximum(face_id,0)
         lum=tex.mean(2)
@@ -109,7 +192,14 @@ def paint_markings(image, source, pos, uv, faces):
             print("M7 marking skipped, no continuous flank panel:",side,flush=True)
             continue
         rw,rh,cx,cy=chosen
-        stencil=np.asarray(glyph.resize((rw,rh),Image.Resampling.LANCZOS),dtype=np.float32)/255
+        # Keep the former strip footprint to erase the old lettering, but
+        # render only the compact Lambda M7 symbol with natural proportions.
+        glyph_h=max(1,round(rh*.82))
+        glyph_w=min(round(rw*.70),round(glyph.width/glyph.height*glyph_h))
+        stencil=np.zeros((rh,rw),np.float32)
+        gx0=(rw-glyph_w)//2;gy0=(rh-glyph_h)//2
+        stencil[gy0:gy0+glyph_h,gx0:gx0+glyph_w]=np.asarray(
+            glyph.resize((glyph_w,glyph_h),Image.Resampling.LANCZOS),dtype=np.float32)/255
         x0=cx-rw//2;y0=cy-rh//2
         region=face_id[y0-3:y0+rh+3,x0-3:x0+rw+3]
         paint_ids=np.unique(region[region>=0])
@@ -123,8 +213,9 @@ def paint_markings(image, source, pos, uv, faces):
             qx=q[:,0].astype(int);qy=q[:,1].astype(int)
             ok=(qx>=x0-3)&(qx<x0+rw+3)&(qy>=y0-3)&(qy<y0+rh+3)
             if not ok.any():continue
-            ty,tx,qx,qy=ty[ok],tx[ok],qx[ok],qy[ok]
-            visible=face_id[qy,qx]==fi
+            ty,tx,qx,qy,bc=ty[ok],tx[ok],qx[ok],qy[ok],bc[ok]
+            d=(bc@local[ids,0])*side
+            visible=(face_id[qy,qx]>=0)&(d>=depth[qy,qx]-.0018)
             if not visible.any():continue
             ty,tx,qx,qy=ty[visible],tx[visible],qx[visible],qy[visible]
             gx=qx-x0;gy=qy-y0
@@ -147,7 +238,7 @@ def paint_markings(image, source, pos, uv, faces):
         count+=applied
         print("M7 stencil flank",side,"projection center",int(cx),int(cy),"painted texels",applied,flush=True)
     print("M7 total stencil texels:",count,flush=True)
-    return Image.fromarray(atlas,"RGB")
+    return Image.fromarray(atlas,"RGB"),Image.fromarray(emission,"L")
 
 def reauthor_albedo(src,pos,uv,faces):
     """4K material atlas: preserve large original color areas and add
@@ -208,12 +299,17 @@ def reauthor_albedo(src,pos,uv,faces):
         # Bounded spacing, so no visually noisy moire at normal flight distance.
         period=float(np.clip(np.sqrt(area)/10,5,12))
         phase=np.mod(direction,period)/period
-        profile=np.where(phase<.19,-32.,np.where(phase<.34,19.,4.))
-        amount=ndimage.gaussian_filter(mask.astype(np.float32),.65)*np.clip(grille[bb]*1.4,0,.78)
+        # Distinct dark recess, narrow illuminated lip, broad metal rib
+        # and a secondary shadow on its opposite edge.
+        profile=np.select([phase<.26,phase<.34,phase<.76,phase<.91],[-56.,30.,9.,-16.],default=-35.)
+        amount=ndimage.gaussian_filter(mask.astype(np.float32),.60)*np.clip(grille[bb]*1.8,0,.90)
         relief[bb]+=profile*amount
         rebuilt+=1
     print("M7 re-authored directional grille regions:",rebuilt,flush=True)
     base+=(grain*metal+relief)[:,:,None]
+    # Deepen existing narrow seams without crushing the entire dark hull.
+    seam=np.clip(-ridge-2,0,15)*metal*.32
+    base-=seam[:,:,None]
     # Compress burned-out highlights while preserving the white stencil.
     base=base-np.maximum(base-210,0)*.16
     result=Image.fromarray(np.clip(base,0,255).astype(np.uint8),"RGB")
