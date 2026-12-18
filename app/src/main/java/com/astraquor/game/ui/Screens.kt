@@ -350,7 +350,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         else start()
     }
     fun build(page:String):View {
-        val menu=NeonMenu(t,s,open,close,changed,resumeFlight)
+        val menu=NeonMenu(t,s,open,close,changed,resumeFlight,playerScene)
         if(page=="Титульный экран")return menu.title(hasSave(),hasCheckpoint(),testMode,::startNew,loadCheckpoint,toggleTest)
         if(page=="Главное меню")return menu.command(saveGame,testMode)
         if(page=="Магазин"){
@@ -414,7 +414,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val preview=detailPanel()
                 preview.addView(t.text("ЛИЧНЫЙ КОРАБЛЬ · АРКОН-М7",14f,t.orange,true))
                 preview.addView(playerScene?.let{ArkonHangarPreview(t,it){s.turretSlots.toList()}}?:ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots)),LinearLayout.LayoutParams(-1,0,1f))
-                preview.addView(t.text("3D · вращение касанием · 950 × 320 × 180 м",10f,t.muted))
+                preview.addView(t.text("3D · вращение / масштаб двумя пальцами · 950 × 320 × 180 м",10f,t.muted))
                 val camera=t.row()
                 smallAction(camera,"Мостик"){s.external=false;changed();resumeFlight()}
                 smallAction(camera,"Внешний вид"){s.external=true;changed();resumeFlight()}
