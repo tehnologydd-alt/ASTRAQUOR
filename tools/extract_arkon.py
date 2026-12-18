@@ -1,0 +1,78 @@
+"""Extract the largest connected hull, preserving original vertex attributes."""
+import sys, zipfile, json, struct
+from pathlib import Path
+import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+
+archive, output = sys.argv[1:]
+with zipfile.ZipFile(archive) as z:
+    names = z.namelist()
+    name = next(n for n in names if n.endswith("base_basic_pbr.glb"))
+    data = z.read(name)
+    emissive = next((n for n in names if n.endswith("texture_emissive.png")), None)
+    glow = z.read(emissive) if emissive else None
+length = struct.unpack_from("<I", data, 12)[0]
+doc = json.loads(data[20:20+length])
+binary = bytearray(data[28+length:])
+primitive = doc["meshes"][0]["primitives"][0]
+def read(i, dtype, width):
+    a = doc["accessors"][i]
+    v = doc["bufferViews"][a["bufferView"]]
+    return np.frombuffer(binary, dtype=dtype, count=a["count"]*width,
+        offset=v.get("byteOffset",0)+a.get("byteOffset",0)).reshape(-1,width)
+pos = read(primitive["attributes"]["POSITION"], "<f4", 3)
+faces = read(primitive["indices"], "<u4", 3)
+_, welded = np.unique(np.round(pos, 7), axis=0, return_inverse=True)
+f = welded[faces]
+edges = np.concatenate([f[:,[0,1]], f[:,[1,2]], f[:,[2,0]]])
+graph = coo_matrix((np.ones(len(edges),dtype=np.uint8),(edges[:,0],edges[:,1])),shape=(int(welded.max())+1,)*2).tocsr()
+_, labels = connected_components(graph,directed=False)
+groups = labels[f[:,0]]
+main = np.bincount(groups).argmax()
+selected = faces[groups==main]
+used, inverse = np.unique(selected,return_inverse=True)
+assert len(selected)>350000 and len(selected)<500000, "Unexpected hull component"
+assert pos[used,1].min()>0.30, "Lower objects included"
+# Preserve all original UVs and normals; compact the active index stream.
+newbin = bytearray()
+def append(raw, target=None):
+    while len(newbin)%4: newbin.append(0)
+    view = {"buffer":0,"byteOffset":len(newbin),"byteLength":len(raw)}
+    if target: view["target"]=target
+    newbin.extend(raw)
+    doc["bufferViews"].append(view)
+    return len(doc["bufferViews"])-1
+oldviews = list(doc["bufferViews"])
+for semantic, idx in primitive["attributes"].items():
+    a = doc["accessors"][idx]
+    values = read(idx,"<f4",2 if semantic=="TEXCOORD_0" else 3)[used]
+    a["bufferView"]=append(values.tobytes(),34962)
+    a["byteOffset"]=0
+    a["count"]=len(values)
+    if "min" in a: a["min"]=values.min(axis=0).tolist()
+    if "max" in a: a["max"]=values.max(axis=0).tolist()
+a=doc["accessors"][primitive["indices"]]
+a.update(bufferView=append(inverse.astype("<u4").tobytes(),34963),byteOffset=0,count=selected.size)
+a.pop("min",None); a.pop("max",None)
+for im in doc["images"]:
+    v=oldviews[im["bufferView"]]
+    start=v.get("byteOffset",0)
+    im["bufferView"]=append(binary[start:start+v["byteLength"]])
+if glow:
+    doc["images"].append({"bufferView":append(glow),"mimeType":"image/png"})
+    doc["textures"].append({"source":len(doc["images"])-1})
+    doc["materials"][0]["emissiveTexture"]={"index":len(doc["textures"])-1}
+    doc["materials"][0]["emissiveFactor"]=[1,1,1]
+# Remove unused views and remap.
+active=sorted({a["bufferView"] for a in doc["accessors"]}|{i["bufferView"] for i in doc["images"]})
+remap={v:i for i,v in enumerate(active)}
+doc["bufferViews"]=[doc["bufferViews"][i] for i in active]
+for a in doc["accessors"]+doc["images"]: a["bufferView"]=remap[a["bufferView"]]
+while len(newbin)%4: newbin.append(0)
+doc["buffers"][0]["byteLength"]=len(newbin)
+header=json.dumps(doc,separators=(",",":")).encode()
+header+=b" "*((-len(header))%4)
+out=Path(output);out.parent.mkdir(parents=True,exist_ok=True)
+out.write_bytes(struct.pack("<4sII",b"glTF",2,28+len(header)+len(newbin))+struct.pack("<I4s",len(header),b"JSON")+header+struct.pack("<I4s",len(newbin),b"BIN\x00")+newbin)
+print(f"Extracted {len(selected)} triangles, {len(used)} vertices")
