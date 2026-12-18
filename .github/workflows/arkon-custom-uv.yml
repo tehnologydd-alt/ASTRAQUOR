@@ -1,7 +1,5 @@
 name: ARKON independent UV assets
 on:
-  push:
-    branches: [arkon-custom-uv]
   workflow_dispatch:
 permissions:
   contents: read
