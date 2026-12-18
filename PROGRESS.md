@@ -277,3 +277,5 @@
 - 0.1.124: M7 reference refinement: deeper segmented armor, layered forward light channels, hangar exterior trim, reactor collar details, bridge visor and windows, higher contrast procedural alloy atlas. Existing hardpoints, launch cells and nozzle coordinates unchanged. Visual fidelity and performance require device verification.
 
 - 0.1.125: revised M7 core and shoulder cross-sections, wider bow and stern, reactor clearance, darker hangar cavity and bridge proportions. Existing flight coordinates retained. Visual match not verified.
+
+- 0.1.126: independent structural keel, separate prow and aft wings, open bay architecture and new command tower. Reserve source retained. Existing weapon and engine coordinates retained. Visual validation pending.
