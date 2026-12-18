@@ -257,7 +257,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 if(d==null)"Маршрут не выбран\nВыберите месторождение на карте"
                 else d.name+" · "+d.bearing(s.pose).distance.toInt()+" м\nX "+d.x.toInt()+" · Y "+d.y.toInt()+"\nZ "+d.z.toInt()+" м\n"+(if(s.autopilot.active||s.autopilot.status!="ВЫКЛ")s.autopilot.status else if(d.readyForDrones(s.pose))"Зона добычи" else "Ручной полёт")
             }
-            3->"Текущий сектор: "+s.sector+"\nИзвестные сектора:\n"+Catalog.sectors.filter{it!=s.sector}.joinToString(" · ")+"\nАвтопереход ещё не подключён"
+            3->if(s.sector=="Альтаир-7") "Альтаир-7 · Таргоны\n"+com.astraquor.game.model.AltairSystem.bodies.filter{!it.name.startsWith("Спутник")}.joinToString("\n"){it.name+" · "+(it.distance(s.pose)/1000).toLong()+" км"} else "Текущий сектор: "+s.sector+"\nИзвестные сектора:\n"+Catalog.sectors.filter{it!=s.sector}.joinToString(" · ")+"\nАвтопереход ещё не подключён"
             else->""
         }
         if(tabText.text.toString()!=value)tabText.text=value

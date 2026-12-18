@@ -163,7 +163,7 @@ class SpaceScene:ApplicationAdapter(){
         drawNavigationRefs(w,h,cam,false)
         drawCruiseStreaks(w,h,cam,false)
         stars.end();cam.far=oldFar;cam.update()
-        if(sector=="Альтаир-7")altairSky.draw(cam,null)
+        if(sector=="Альтаир-7")altairSky.draw(cam,null,pose)
     }
     /** Low-cost background-only acceleration streaks, aligned to flight direction. */
     private fun drawCruiseStreaks(w:Float,h:Float,cam:PerspectiveCamera,local:Boolean){
@@ -758,7 +758,7 @@ class SpaceScene:ApplicationAdapter(){
         drawNavigationRefs(w,h,cam,true)
         drawCruiseStreaks(w,h,cam,true)
         stars.end()
-        if(sector=="Альтаир-7")altairSky.draw(cam,inverse)
+        if(sector=="Альтаир-7")altairSky.draw(cam,inverse,pose)
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)

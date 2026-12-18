@@ -13,6 +13,8 @@ import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder
 import com.badlogic.gdx.math.Vector3
 import com.badlogic.gdx.math.Quaternion
 import kotlin.math.*
+import com.astraquor.game.model.AltairSystem
+import com.astraquor.game.model.FlightMotion
 
 /** Distant celestial layer. Independent of local combat coordinates. */
 internal class AltairSky {
@@ -118,29 +120,33 @@ internal class AltairSky {
         nebula.transform.idt();if(inverse!=null)nebula.transform.rotate(inverse);nebula.transform.scale(350f,350f,350f)
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthMask(true);batch.begin(camera);batch.render(nebula);batch.end();Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
     }
-    fun draw(source:PerspectiveCamera,inverse:Quaternion?){
+    fun draw(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose){
         time=(time+Gdx.graphics.deltaTime.coerceIn(0f,.05f))%7200f
         camera.fieldOfView=source.fieldOfView;camera.viewportWidth=source.viewportWidth;camera.viewportHeight=source.viewportHeight
-        camera.near=1f;camera.far=500f;camera.position.setZero()
+        camera.near=.05f;camera.far=100000f;camera.position.setZero()
         camera.direction.set(source.direction);camera.up.set(source.up);camera.update()
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthMask(true)
+        fun relative(b:Body):Vector3 {
+            val unit=AltairSystem.METRES_PER_SKY_UNIT
+            return b.direction.cpy().scl(AltairSystem.SKY_DISTANCE).sub((pose.x/unit).toFloat(),(pose.y/unit).toFloat(),(pose.z/unit).toFloat())
+        }
         batch.begin(camera)
         for(b in bodies){
-            val pos=b.direction.cpy().scl(190f);inverse?.transform(pos)
+            val pos=relative(b);inverse?.transform(pos)
             b.instance.transform.idt().translate(pos)
             if(inverse!=null)b.instance.transform.rotate(inverse)
             b.instance.transform.rotate(Vector3.Y,time*b.spin).scale(b.radius,b.radius,b.radius)
             batch.render(b.instance,light)
         }
         for(b in rings){
-            val pos=b.direction.cpy().scl(190f);inverse?.transform(pos)
+            val pos=relative(b);inverse?.transform(pos)
             b.instance.transform.idt().translate(pos)
             if(inverse!=null)b.instance.transform.rotate(inverse)
             b.instance.transform.rotate(Vector3.Z,22f).rotate(Vector3.X,18f)
             batch.render(b.instance,light)
         }
         for(b in halos){
-            val pos=b.direction.cpy().scl(190f);inverse?.transform(pos)
+            val pos=relative(b);inverse?.transform(pos)
             val normal=pos.cpy().nor().scl(-1f)
             b.instance.transform.idt().translate(pos).rotate(Vector3.Z,normal).scale(b.radius,b.radius,b.radius)
             batch.render(b.instance)
