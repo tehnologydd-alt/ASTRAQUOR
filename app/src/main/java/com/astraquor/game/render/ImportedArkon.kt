@@ -212,14 +212,26 @@ internal object ImportedArkon {
                 val image = doc.get("images").get(doc.get("textures").get(info.getInt("index")).getInt("source"))
                 val v = views.get(image.getInt("bufferView"))
                 val pixmap = Pixmap(bytes, bin + v.getInt("byteOffset", 0), v.getInt("byteLength"))
+                var smaller:Pixmap?=null
                 try {
-                    val t = Texture(pixmap, true)
+                    val limitBuffer=com.badlogic.gdx.utils.BufferUtils.newIntBuffer(1)
+                    Gdx.gl.glGetIntegerv(GL20.GL_MAX_TEXTURE_SIZE,limitBuffer)
+                    val limit=limitBuffer.get(0).coerceAtLeast(1)
+                    if(maxOf(pixmap.width,pixmap.height)>limit){
+                        val ratio=limit.toFloat()/maxOf(pixmap.width,pixmap.height)
+                        val reduced=Pixmap((pixmap.width*ratio).toInt().coerceAtLeast(1),
+                            (pixmap.height*ratio).toInt().coerceAtLeast(1),pixmap.format)
+                        smaller=reduced
+                        reduced.setFilter(Pixmap.Filter.BiLinear)
+                        reduced.drawPixmap(pixmap,0,0,pixmap.width,pixmap.height,0,0,reduced.width,reduced.height)
+                    }
+                    val t = Texture(smaller?:pixmap, true)
                     textures.add(t)
                     t.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear)
                     t.setAnisotropicFilter(8f)
                     Gdx.app.log("ARKON","Texture GPU resolution: "+t.width+" x "+t.height)
                     return t
-                } finally { pixmap.dispose() }
+                } finally { smaller?.dispose();pixmap.dispose() }
             }
             val material = Material("ARKON_IMPORTED")
             val factor = pbr?.get("baseColorFactor")
