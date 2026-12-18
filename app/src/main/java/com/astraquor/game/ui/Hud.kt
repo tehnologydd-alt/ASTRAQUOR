@@ -192,7 +192,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             navHeading.text=listOf("ЦЕЛЬ","ЗАДАНИЯ","МАРШРУТ","ПЕРЕХОД")[selected]
             targetContent.visibility=if(selected==0)View.VISIBLE else View.GONE
             navigationBody.visibility=if(selected==0)View.GONE else View.VISIBLE
-            tabAction.text=when(selected){1->"План производства";2->"Карта месторождений";3->if(s.sector=="Альтаир-7")"Выбрать планету" else "Карта секторов";else->""}
+            tabAction.text=when(selected){1->"План производства";2->"Карта месторождений";3->if(s.sector=="Альтаир-7")"Карта системы" else "Карта секторов";else->""}
             routeAuto.visibility=if(selected==2)View.VISIBLE else View.GONE
             cruiseToggle.visibility=if(selected==2)View.VISIBLE else View.GONE
             refreshNavigationTab()
@@ -477,9 +477,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         navigationBody.addView(taskScroll,LinearLayout.LayoutParams(-1,t.dp(if(shortScreen)66 else 86)))
         tabAction=hudButton("Открыть",""){
             if(navigationTab==3&&s.sector=="Альтаир-7"){
-                val bodies=com.astraquor.game.model.AltairSystem.bodies.drop(1)
-                val entries=bodies.map{body->NeonPopup.Entry(body.name+" · "+(body.distance(s.pose)/1000).toLong()+" км","radar"){releaseCameraControls();s.startPlanetRoute(body);changed()}}
-                NeonPopup.show(t,tabAction,"АЛЬТАИР-7 · МАРШРУТ",entries+NeonPopup.Entry("Отменить перелёт","return"){s.cancelAutopilot();changed()}+NeonPopup.Entry("Карта секторов","radar"){open("Карта")})
+                releaseCameraControls();AltairMap.show(t,tabAction,s,changed){open("Карта")}
             }else open(when(navigationTab){1->"Бортовой ИИ";2->"Сканер";else->"Карта"})
         }.apply{textSize=9f}
         navigationBody.addView(tabAction,LinearLayout.LayoutParams(-1,t.dp(24)))
