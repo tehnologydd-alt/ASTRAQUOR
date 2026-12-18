@@ -36,6 +36,19 @@ selected = faces[groups==main]
 used, inverse = np.unique(selected,return_inverse=True)
 assert len(selected)>350000 and len(selected)<500000, "Unexpected hull component"
 assert pos[used,1].min()>0.30, "Lower objects included"
+# Report raw mesh islands within the selected hull. A baked single mesh
+# cannot be safely separated into weapons by name; report actual bounds
+# before any destructive edit of its triangles.
+raw_edges=np.concatenate([selected[:,[0,1]],selected[:,[1,2]],selected[:,[2,0]]])
+raw_graph=coo_matrix((np.ones(len(raw_edges),dtype=np.uint8),(raw_edges[:,0],raw_edges[:,1])),shape=(len(pos),len(pos))).tocsr()
+_, raw_labels=connected_components(raw_graph,directed=False)
+raw_groups=raw_labels[selected[:,0]]
+islands, sizes=np.unique(raw_groups,return_counts=True)
+for j in np.argsort(sizes)[-30:][::-1]:
+    verts=np.unique(selected[raw_groups==islands[j]])
+    bounds=pos[verts]
+    print("Hull island",int(islands[j]),"faces",int(sizes[j]),"bounds",np.round(bounds.min(axis=0),5).tolist(),np.round(bounds.max(axis=0),5).tolist())
+
 # Preserve all original UVs and normals; compact the active index stream.
 newbin = bytearray()
 def append(raw, target=None):
