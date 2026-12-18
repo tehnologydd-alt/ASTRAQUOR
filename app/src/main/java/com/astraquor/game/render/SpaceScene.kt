@@ -251,6 +251,7 @@ class SpaceScene:ApplicationAdapter(){
             add(PointLight().set(.70f,.31f,.075f,0f,4.15f,2.5f,4.0f))
         }
         stars=ShapeRenderer()
+        originalArkon() // Resolve shared weapon coordinates even before the first external view.
     }
     private fun renderVektar(w:Float,h:Float,trial:FleetTrial.Frame?=null){
         val race=trial?.faction?:4
@@ -934,7 +935,7 @@ class SpaceScene:ApplicationAdapter(){
     }
     override fun dispose(){
         hangarBuffer?.dispose();hangarBuffer=null;hangarReserve=null
-        importedArkonInstance=null;importedArkonModel?.dispose();importedArkonModel=null;importedArkonAttempted=false
+        importedArkonInstance=null;importedArkonModel?.dispose();importedArkonModel=null;importedArkonAttempted=false;ArkonM7.importedLayout=null
         importedEngineModel?.dispose();importedEngineModel=null;importedEngineInstance=null
         models.values.forEach{it.dispose()};models.clear()
         asteroidModels.values.forEach{it.dispose()};asteroidModels.clear();asteroidInstances.clear();asteroidNear.clear()
