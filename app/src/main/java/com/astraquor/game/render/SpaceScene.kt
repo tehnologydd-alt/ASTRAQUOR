@@ -113,6 +113,25 @@ class SpaceScene:ApplicationAdapter(){
     private val starData=FloatArray(300).also{a->val r=kotlin.random.Random(41);for(i in a.indices)a[i]=r.nextFloat()}
     private val models=mutableMapOf<Int,Model>()
     private var current:ModelInstance?=null
+    private var importedArkonModel:Model?=null
+    private var importedArkonInstance:ModelInstance?=null
+    private var importedArkonAttempted=false
+    private fun originalArkon():ModelInstance?{
+        if(!importedArkonAttempted){
+            importedArkonAttempted=true
+            try{
+                val model=ImportedArkon.load()
+                importedArkonModel=model
+                importedArkonInstance=ModelInstance(model)
+                Gdx.app.log("ARKON","Original model connected to the player flight scene")
+            }catch(e:RuntimeException){
+                Gdx.app.error("ARKON","Original hull load failed; procedural reserve retained",e)
+            }catch(e:OutOfMemoryError){
+                Gdx.app.error("ARKON","Original hull exceeds device memory; procedural reserve retained",e)
+            }
+        }
+        return importedArkonInstance
+    }
     private var currentIndex=-1
     private var cameraYaw=0f
     private var externalYaw=0f
@@ -330,18 +349,28 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
-        // The dedicated shader is used only for opaque ship geometry.
-        // Keep a working default renderer on devices rejecting the shader.
-        if(!surfaceFailed){
-            surfaceBatch.begin(camera)
-            try{current?.let{surfaceBatch.render(it,environment)}}
-            catch(e:RuntimeException){surfaceFailed=true;Gdx.app.error("Vektar","Surface shader fallback",e)}
-            finally{surfaceBatch.end()}
-        }
-        if(surfaceFailed){
+        // Use the imported original as the actual controllable player hull.
+        // The procedural instance remains the attachment/flight coordinate reference
+        // and a fallback, not an overlapping visible second hull.
+        val imported=if(trial==null)originalArkon() else null
+        if(imported!=null){
+            current?.let{imported.transform.set(it.transform)}
             modelBatch.begin(camera)
-            current?.let{modelBatch.render(it,environment)}
+            modelBatch.render(imported,environment)
             modelBatch.end()
+        }else{
+            // Dedicated shader for the existing procedural fleet and reserve hull.
+            if(!surfaceFailed){
+                surfaceBatch.begin(camera)
+                try{current?.let{surfaceBatch.render(it,environment)}}
+                catch(e:RuntimeException){surfaceFailed=true;Gdx.app.error("Vektar","Surface shader fallback",e)}
+                finally{surfaceBatch.end()}
+            }
+            if(surfaceFailed){
+                modelBatch.begin(camera)
+                current?.let{modelBatch.render(it,environment)}
+                modelBatch.end()
+            }
         }
         if(trial==null){
             modelBatch.begin(camera);renderAsteroids(camera,false);renderMiningDrones(camera,false);modelBatch.end()
@@ -842,6 +871,7 @@ class SpaceScene:ApplicationAdapter(){
         renderBridge(w,h)
     }
     override fun dispose(){
+        importedArkonInstance=null;importedArkonModel?.dispose();importedArkonModel=null;importedArkonAttempted=false
         models.values.forEach{it.dispose()};models.clear()
         asteroidModels.values.forEach{it.dispose()};asteroidModels.clear();asteroidInstances.clear();asteroidNear.clear()
         asteroidMaterials.values.forEach{it.dispose()};asteroidMaterials.clear()
