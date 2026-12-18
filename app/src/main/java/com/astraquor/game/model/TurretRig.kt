@@ -18,8 +18,8 @@ class TurretRig(mounts:List<VektarFleet.Hardpoint>? = null){
         private set
     var lastFired:TurretType?=null
         private set
-    private var angles=List(mounts.size){Aim()}
-    private val recharge=FloatArray(mounts.size)
+    private var angles=List(this.mounts.size){Aim()}
+    private val recharge=FloatArray(this.mounts.size)
     val snapshot get()=angles
     val cooldowns get()=recharge.toList()
     var targetId:Int?=null
