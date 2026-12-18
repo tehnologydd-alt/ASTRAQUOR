@@ -8,12 +8,12 @@ object ViewLook {
     fun drag(yaw:Float,deltaX:Float,width:Float)=
         if(width>0f)clamp(yaw-deltaX/width*(LIMIT*2f)) else clamp(yaw)
     const val CHASE_ELEVATION=35f
-    const val MIN_ELEVATION=15f
-    const val MAX_ELEVATION=55f
+    const val MIN_ELEVATION=-50f
+    const val MAX_ELEVATION=50f
     fun wrap(yaw:Float):Float=if(yaw.isFinite())((yaw%360f+540f)%360f)-180f else 0f
     fun elevation(value:Float)=if(value.isFinite())value.coerceIn(MIN_ELEVATION,MAX_ELEVATION) else CHASE_ELEVATION
     fun orbitDrag(yaw:Float,dx:Float,width:Float)=if(width>0f)wrap(yaw-dx/width*360f) else wrap(yaw)
-    fun tiltDrag(pitch:Float,dy:Float,height:Float)=if(height>0f)elevation(pitch-dy/height*65f) else elevation(pitch)
+    fun tiltDrag(pitch:Float,dy:Float,height:Float)=if(height>0f)elevation(pitch-dy/height*100f) else elevation(pitch)
     fun orbitStep(yaw:Float,axis:Float,dt:Float)=wrap(yaw+axis.coerceIn(-1f,1f)*120f*dt.coerceIn(0f,.1f))
     fun tiltStep(pitch:Float,axis:Float,dt:Float)=elevation(pitch+axis.coerceIn(-1f,1f)*40f*dt.coerceIn(0f,.1f))
     fun approachOrbit(current:Float,target:Float,dt:Float):Float{

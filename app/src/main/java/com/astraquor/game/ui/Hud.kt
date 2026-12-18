@@ -6,7 +6,7 @@ import android.widget.*
 import com.astraquor.game.model.*
 import com.astraquor.game.render.ViewLook
 
-class Hud(private val t:Theme, private val s:GameState, private val open:(String)->Unit, private val changed:()->Unit, private val lookChanged:(Float,Float,Boolean)->Unit={_,_,_->}) {
+class Hud(private val t:Theme, private val s:GameState, private val open:(String)->Unit, private val changed:()->Unit, private val lookChanged:(Float,Float,Boolean,Float)->Unit={_,_,_,_->}) {
     private data class Meter(val value:TextView,val bar:HudMeter)
     private val meters=mutableListOf<Meter>()
     private lateinit var wallet:TextView
@@ -107,6 +107,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         resourceEdge=next?.edge==true
         if(glass.resourceMark!=next)glass.resourceMark=next
     }
+    private var lookZoom=1f
     private var lookYaw=0f
     private var lookElevation=ViewLook.CHASE_ELEVATION
     private var cameraPreset=1 // 0 rear, 1 free orbit, 2 close combat
@@ -149,10 +150,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private var scannerOpen=false
     private var previousAutoState:Boolean?=null
     private fun publishLook(){
-        lookChanged(lookYaw,lookElevation,cameraPreset==2&&s.external)
+        lookChanged(lookYaw,lookElevation,cameraPreset==2&&s.external,lookZoom)
         if(::glass.isInitialized)glass.lookYaw=lookYaw
     }
-    private fun resetLook(){lookYaw=0f;lookElevation=ViewLook.CHASE_ELEVATION;publishLook()}
+    private fun resetLook(){lookZoom=1f;lookYaw=0f;lookElevation=ViewLook.CHASE_ELEVATION;publishLook()}
     private fun selectCamera(preset:Int){
         if(preset==3){s.external=false}
         else{s.external=true;cameraPreset=preset}
@@ -389,13 +390,21 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         viewFrame.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->placeCompass()}
         center.addView(viewFrame,LinearLayout.LayoutParams(-1,0,1f))
         var downX=0f;var downY=0f;var lastX=0f;var lastY=0f;var moved=false
+        var pinch=0f
         glass.setOnTouchListener{v,event->
             when(event.actionMasked){
                 android.view.MotionEvent.ACTION_DOWN->{
-                    downX=event.x;downY=event.y;lastX=event.x;lastY=event.y;moved=false
+                    downX=event.x;downY=event.y;lastX=event.x;lastY=event.y;moved=false;pinch=0f
                     v.parent.requestDisallowInterceptTouchEvent(true);true
                 }
+                android.view.MotionEvent.ACTION_POINTER_DOWN->{moved=true;pinch=0f;true}
+                android.view.MotionEvent.ACTION_POINTER_UP->{moved=true;pinch=0f;val i=if(event.actionIndex==0)1 else 0;lastX=event.getX(i);lastY=event.getY(i);true}
                 android.view.MotionEvent.ACTION_MOVE->{
+                    if(s.external&&event.pointerCount>=2){
+                        val span=kotlin.math.hypot(event.getX(0)-event.getX(1),event.getY(0)-event.getY(1))
+                        if(pinch>1f&&span>1f){lookZoom=(lookZoom*span/pinch).coerceIn(.45f,1.65f);publishLook()}
+                        pinch=span;moved=true;return@setOnTouchListener true
+                    }
                     if(kotlin.math.abs(event.x-downX)>t.dp(5)||kotlin.math.abs(event.y-downY)>t.dp(5))moved=true
                     if(moved){
                         if(s.external){

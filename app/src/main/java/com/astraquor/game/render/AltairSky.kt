@@ -4,6 +4,8 @@ import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.*
 import com.badlogic.gdx.graphics.g3d.*
 import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute
+import com.badlogic.gdx.graphics.g3d.attributes.BlendingAttribute
+import com.badlogic.gdx.graphics.g3d.attributes.IntAttribute
 import com.badlogic.gdx.graphics.g3d.attributes.TextureAttribute
 import com.badlogic.gdx.graphics.g3d.environment.DirectionalLight
 import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder
@@ -23,6 +25,7 @@ internal class AltairSky {
     }
     private data class Body(val instance:ModelInstance,val direction:Vector3,val radius:Float,val spin:Float)
     private val bodies=mutableListOf<Body>()
+    private val rings=mutableListOf<Body>()
     private val attrs=(VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal or VertexAttributes.Usage.TextureCoordinates).toLong()
     private fun noise(x:Float,y:Float,z:Float):Float {
         return (sin(x*7.1f+sin(z*4.3f))*cos(y*8.2f+z*3.1f)*.5f+
@@ -52,12 +55,25 @@ internal class AltairSky {
         val m=ModelBuilder().createSphere(2f,2f,2f,48,32,mat,attrs);models.add(m)
         bodies.add(Body(ModelInstance(m),Vector3(x,y,z).nor(),r,spin))
     }
+    private fun ring(x:Float,y:Float,z:Float,inner:Float,outer:Float,color:Color){
+        val builder=ModelBuilder();builder.begin()
+        val mat=Material(ColorAttribute.createDiffuse(color),ColorAttribute.createEmissive(color.r*.35f,color.g*.35f,color.b*.35f,1f),IntAttribute.createCullFace(GL20.GL_NONE),BlendingAttribute(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA,color.a))
+        val part=builder.part("ring",GL20.GL_TRIANGLES,(VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal).toLong(),mat)
+        for(i in 0 until 128){
+            val a=i*2f*PI.toFloat()/128f;val b=(i+1)*2f*PI.toFloat()/128f
+            part.rect(Vector3(cos(a)*inner,0f,sin(a)*inner),Vector3(cos(b)*inner,0f,sin(b)*inner),Vector3(cos(b)*outer,0f,sin(b)*outer),Vector3(cos(a)*outer,0f,sin(a)*outer),Vector3.Y)
+        }
+        val model=builder.end();models.add(model);rings.add(Body(ModelInstance(model),Vector3(x,y,z).nor(),1f,0f))
+    }
     init {
         add(5,-.65f,.22f,1f,7f,0f)
         add(0,-.92f,-.19f,.62f,3f,.6f)
         add(1,.40f,.12f,1f,9f,.5f)
         add(4,.58f,.19f,1f,1.7f,.2f)
         add(2,1f,-.24f,-.45f,15f,.8f)
+        ring(1f,-.24f,-.45f,19f,23f,Color(.65f,.53f,.37f,.68f))
+        ring(1f,-.24f,-.45f,24f,29f,Color(.78f,.65f,.48f,.48f))
+        ring(1f,-.24f,-.45f,30f,34f,Color(.46f,.39f,.31f,.32f))
         add(3,-.65f,.35f,-1f,6f,.4f)
         add(4,-.8f,.46f,-1f,1.4f,.2f)
     }
@@ -74,6 +90,13 @@ internal class AltairSky {
             b.instance.transform.idt().translate(pos)
             if(inverse!=null)b.instance.transform.rotate(inverse)
             b.instance.transform.rotate(Vector3.Y,time*b.spin).scale(b.radius,b.radius,b.radius)
+            batch.render(b.instance,light)
+        }
+        for(b in rings){
+            val pos=b.direction.cpy().scl(190f);inverse?.transform(pos)
+            b.instance.transform.idt().translate(pos)
+            if(inverse!=null)b.instance.transform.rotate(inverse)
+            b.instance.transform.rotate(Vector3.Z,22f).rotate(Vector3.X,18f)
             batch.render(b.instance,light)
         }
         batch.end()

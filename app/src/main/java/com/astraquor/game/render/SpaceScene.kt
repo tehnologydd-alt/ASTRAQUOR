@@ -25,6 +25,7 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var speed=0
     @Volatile var effects=true
     @Volatile var telemetry=ArkonBridge.Telemetry()
+    @Volatile var lookZoom=1f
     @Volatile var lookYaw=0f
     @Volatile var lookElevation=ViewLook.CHASE_ELEVATION
     @Volatile var closeCombatView=false
@@ -264,7 +265,7 @@ class SpaceScene:ApplicationAdapter(){
         if(trial==null){
             externalYaw=ViewLook.approachOrbit(externalYaw,lookYaw,dt)
             externalElevation=ViewLook.approachElevation(externalElevation,lookElevation,dt)
-            val goal=if(closeCombatView)2.70f else 3.10f
+            val goal=((if(closeCombatView)2.70f else 3.10f)/lookZoom.coerceIn(.45f,1.65f)).coerceIn(1.9f,7f)
             externalDistanceFactor+=(goal-externalDistanceFactor)*(1f-kotlin.math.exp(-12f*dt))
             enginePhase=(enginePhase+dt*(3f+flightSpeed.coerceIn(0,900)/180f))%(2f*kotlin.math.PI.toFloat())
         }
