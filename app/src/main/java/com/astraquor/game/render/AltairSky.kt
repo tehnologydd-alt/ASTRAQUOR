@@ -1,0 +1,83 @@
+package com.astraquor.game.render
+
+import com.badlogic.gdx.Gdx
+import com.badlogic.gdx.graphics.*
+import com.badlogic.gdx.graphics.g3d.*
+import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute
+import com.badlogic.gdx.graphics.g3d.attributes.TextureAttribute
+import com.badlogic.gdx.graphics.g3d.environment.DirectionalLight
+import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder
+import com.badlogic.gdx.math.Vector3
+import com.badlogic.gdx.math.Quaternion
+import kotlin.math.*
+
+/** Distant celestial layer. Independent of local combat coordinates. */
+internal class AltairSky {
+    private val batch=ModelBatch()
+    private val models=mutableListOf<Model>()
+    private val textures=mutableListOf<Texture>()
+    private val camera=PerspectiveCamera()
+    private val light=Environment().apply {
+        set(ColorAttribute(ColorAttribute.AmbientLight,.12f,.13f,.17f,1f))
+        add(DirectionalLight().set(1f,.84f,.63f,-.4f,-.2f,-1f))
+    }
+    private data class Body(val instance:ModelInstance,val direction:Vector3,val radius:Float,val spin:Float)
+    private val bodies=mutableListOf<Body>()
+    private val attrs=(VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal or VertexAttributes.Usage.TextureCoordinates).toLong()
+    private fun noise(x:Float,y:Float,z:Float):Float {
+        return (sin(x*7.1f+sin(z*4.3f))*cos(y*8.2f+z*3.1f)*.5f+
+            sin(x*19f+y*13f+z*11f)*.22f+cos(x*41f-z*31f+y*17f)*.10f)
+    }
+    private fun texture(kind:Int):Texture {
+        val p=Pixmap(512,256,Pixmap.Format.RGBA8888)
+        for(y in 0 until p.height)for(x in 0 until p.width){
+            val a=x.toFloat()/p.width*2f*PI.toFloat()
+            val b=y.toFloat()/p.height*PI.toFloat()
+            val nx=cos(a)*sin(b);val ny=cos(b);val nz=sin(a)*sin(b)
+            val n=noise(nx,ny,nz)
+            val c=when(kind){
+                0->if(n>.18f)Color(.78f,.29f,.09f,1f) else Color(.25f+n*.12f,.17f,.13f,1f)
+                1->if(abs(ny)>.88f||noise(nx*2f,ny*2f,nz*2f)>.48f)Color(.83f,.88f,.91f,1f) else if(n>.03f)Color(.29f+n*.24f,.43f,.23f,1f) else Color(.055f,.22f,.40f-n*.15f,1f)
+                2->{val v=.5f+.5f*sin(ny*36f+n*2f);Color(.49f+v*.35f,.31f+v*.34f,.20f+v*.29f,1f)}
+                3->Color(.42f+n*.25f,.62f+n*.23f,.76f+n*.20f,1f)
+                else->Color(.40f+n*.25f,.39f+n*.25f,.36f+n*.25f,1f)
+            }
+            p.drawPixel(x,y,Color.rgba8888(c))
+        }
+        val t=Texture(p,true);p.dispose();t.setFilter(Texture.TextureFilter.MipMapLinearLinear,Texture.TextureFilter.Linear);textures.add(t);return t
+    }
+    private fun add(kind:Int,x:Float,y:Float,z:Float,r:Float,spin:Float){
+        val mat=if(kind==5)Material(ColorAttribute.createDiffuse(1f,.77f,.38f,1f),ColorAttribute.createEmissive(1f,.65f,.22f,1f))
+            else Material(TextureAttribute.createDiffuse(texture(kind)))
+        val m=ModelBuilder().createSphere(2f,2f,2f,48,32,mat,attrs);models.add(m)
+        bodies.add(Body(ModelInstance(m),Vector3(x,y,z).nor(),r,spin))
+    }
+    init {
+        add(5,-.65f,.22f,1f,7f,0f)
+        add(0,-.92f,-.19f,.62f,3f,.6f)
+        add(1,.40f,.12f,1f,9f,.5f)
+        add(4,.58f,.19f,1f,1.7f,.2f)
+        add(2,1f,-.24f,-.45f,15f,.8f)
+        add(3,-.65f,.35f,-1f,6f,.4f)
+        add(4,-.8f,.46f,-1f,1.4f,.2f)
+    }
+    private var time=0f
+    fun draw(source:PerspectiveCamera,inverse:Quaternion?){
+        time=(time+Gdx.graphics.deltaTime.coerceIn(0f,.05f))%7200f
+        camera.fieldOfView=source.fieldOfView;camera.viewportWidth=source.viewportWidth;camera.viewportHeight=source.viewportHeight
+        camera.near=1f;camera.far=500f;camera.position.setZero()
+        camera.direction.set(source.direction);camera.up.set(source.up);camera.update()
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthMask(true)
+        batch.begin(camera)
+        for(b in bodies){
+            val pos=b.direction.cpy().scl(190f);inverse?.transform(pos)
+            b.instance.transform.idt().translate(pos)
+            if(inverse!=null)b.instance.transform.rotate(inverse)
+            b.instance.transform.rotate(Vector3.Y,time*b.spin).scale(b.radius,b.radius,b.radius)
+            batch.render(b.instance,light)
+        }
+        batch.end()
+        Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
+    }
+    fun dispose(){batch.dispose();models.forEach{it.dispose()};textures.forEach{it.dispose()}}
+}

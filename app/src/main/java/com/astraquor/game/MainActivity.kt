@@ -135,6 +135,7 @@ class MainActivity:AndroidApplication(){
         scene.faction=state.faction;scene.shipClass=state.shipClass
         scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects
         scene.pose=state.pose
+        scene.sector=state.sector
         scene.miningDrones=state.mining.snapshots()
         scene.scoutDrone=state.scout.snapshot()
         scene.repairFlights=state.repairDrone.snapshots()

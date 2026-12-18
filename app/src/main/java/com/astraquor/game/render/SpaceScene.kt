@@ -109,6 +109,8 @@ class SpaceScene:ApplicationAdapter(){
     private lateinit var environment:Environment
     private val engineGlow=PointLight()
     private val glowPosition=Vector3()
+    @Volatile var sector="Альтаир-7"
+    private lateinit var altairSky:AltairSky
     private lateinit var stars:ShapeRenderer
     private val starData=FloatArray(300).also{a->val r=kotlin.random.Random(41);for(i in a.indices)a[i]=r.nextFloat()}
     private val models=mutableMapOf<Int,Model>()
@@ -159,6 +161,7 @@ class SpaceScene:ApplicationAdapter(){
         drawNavigationRefs(w,h,cam,false)
         drawCruiseStreaks(w,h,cam,false)
         stars.end();cam.far=oldFar;cam.update()
+        if(sector=="Альтаир-7")altairSky.draw(cam,null)
     }
     /** Low-cost background-only acceleration streaks, aligned to flight direction. */
     private fun drawCruiseStreaks(w:Float,h:Float,cam:PerspectiveCamera,local:Boolean){
@@ -230,6 +233,7 @@ class SpaceScene:ApplicationAdapter(){
             add(PointLight().set(.70f,.31f,.075f,0f,4.15f,2.5f,4.0f))
         }
         stars=ShapeRenderer()
+        altairSky=AltairSky()
     }
     private fun renderVektar(w:Float,h:Float,trial:FleetTrial.Frame?=null){
         val race=trial?.faction?:4
@@ -751,6 +755,7 @@ class SpaceScene:ApplicationAdapter(){
         drawNavigationRefs(w,h,cam,true)
         drawCruiseStreaks(w,h,cam,true)
         stars.end()
+        if(sector=="Альтаир-7")altairSky.draw(cam,inverse)
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
@@ -871,6 +876,6 @@ class SpaceScene:ApplicationAdapter(){
         lidModel?.dispose();lidModel=null;lidInstances.clear()
         missileModel?.dispose();missileModel=null
         combatVisuals?.dispose();combatVisuals=null
-        modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();stars.dispose()
+        modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();stars.dispose();altairSky.dispose()
     }
 }
