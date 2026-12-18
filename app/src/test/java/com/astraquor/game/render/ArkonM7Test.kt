@@ -92,8 +92,15 @@ class ArkonM7Test{
                 val vertices=assembly.faces.flatMap{listOf(it.a,it.b,it.c)}
                     .filter{kotlin.math.abs(it.x-n.x)<1.16f*r}
                 assertTrue(vertices.isNotEmpty())
-                assertTrue(vertices.all{it.z>=n.z-.0001f&&it.z<=n.z+.016f+3.41f*r})
-                assertTrue(vertices.any{it.z>n.z+2.8f*r})
+                val length=if(kotlin.math.abs(n.x)<.1f)3.70f else 3.10f
+                val endZ=n.z+.016f+length
+                assertTrue(vertices.all{it.z>=n.z-.0001f&&it.z<=endZ+.0001f})
+                // Connector enters the hull with a uniform 10% upward grade.
+                assertTrue(vertices.any{
+                    kotlin.math.abs(it.x-n.x)<.0001f&&
+                    kotlin.math.abs(it.y-(n.y+length*.10f))<.0001f&&
+                    kotlin.math.abs(it.z-endZ)<.0001f
+                })
             }
         }finally{ArkonM7.importedLayout=old}
     }
