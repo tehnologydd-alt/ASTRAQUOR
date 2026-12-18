@@ -1,0 +1,28 @@
+package com.astraquor.game.model
+
+import kotlin.math.*
+
+/** Independent destination controller; arrival is a stopped stand-off, not orbital physics. */
+class PlanetRoute {
+    private val pilot=ResourceAutopilot()
+    private var waypoint:Deposit?=null
+    var target:AltairSystem.Body?=null
+        private set
+    val active get()=pilot.active
+    val cruising get()=pilot.cruising
+    val status get()=if(pilot.phase==ResourceAutopilot.Phase.ARRIVED)"ПРИБЫТИЕ" else pilot.status
+    fun start(body:AltairSystem.Body,pose:FlightMotion.Pose,motion:FlightMotion):Boolean{
+        val distance=body.distance(pose)
+        val standOff=body.radius+20000.0
+        if(distance<=standOff+1000)return false
+        val f=(distance-standOff)/distance
+        val d=Deposit(0,body.name,pose.x+(body.x-pose.x)*f,pose.y+(body.y-pose.y)*f,pose.z+(body.z-pose.z)*f,intArrayOf(1))
+        target=body;waypoint=d
+        return pilot.start("Альтаир-7",d,pose,motion,false,true)
+    }
+    fun cancel(motion:FlightMotion){pilot.cancel(motion);target=null;waypoint=null}
+    fun command(sector:String,pose:FlightMotion.Pose,motion:FlightMotion,rocks:List<Deposit>,battle:Boolean,alive:Boolean,profile:FlightProfile,cruise:Boolean){
+        if(active)pilot.command(sector,waypoint,pose,motion,rocks,battle,alive,profile,cruise)
+    }
+    fun block(motion:FlightMotion,name:String){pilot.block(motion,name)}
+}

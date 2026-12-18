@@ -192,7 +192,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             navHeading.text=listOf("ЦЕЛЬ","ЗАДАНИЯ","МАРШРУТ","ПЕРЕХОД")[selected]
             targetContent.visibility=if(selected==0)View.VISIBLE else View.GONE
             navigationBody.visibility=if(selected==0)View.GONE else View.VISIBLE
-            tabAction.text=when(selected){1->"План производства";2->"Карта месторождений";3->"Карта секторов";else->""}
+            tabAction.text=when(selected){1->"План производства";2->"Карта месторождений";3->if(s.sector=="Альтаир-7")"Выбрать планету" else "Карта секторов";else->""}
             routeAuto.visibility=if(selected==2)View.VISIBLE else View.GONE
             cruiseToggle.visibility=if(selected==2)View.VISIBLE else View.GONE
             refreshNavigationTab()
@@ -257,7 +257,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 if(d==null)"Маршрут не выбран\nВыберите месторождение на карте"
                 else d.name+" · "+d.bearing(s.pose).distance.toInt()+" м\nX "+d.x.toInt()+" · Y "+d.y.toInt()+"\nZ "+d.z.toInt()+" м\n"+(if(s.autopilot.active||s.autopilot.status!="ВЫКЛ")s.autopilot.status else if(d.readyForDrones(s.pose))"Зона добычи" else "Ручной полёт")
             }
-            3->if(s.sector=="Альтаир-7") "Альтаир-7 · Таргоны\n"+com.astraquor.game.model.AltairSystem.bodies.filter{!it.name.startsWith("Спутник")}.joinToString("\n"){it.name+" · "+(it.distance(s.pose)/1000).toLong()+" км"} else "Текущий сектор: "+s.sector+"\nИзвестные сектора:\n"+Catalog.sectors.filter{it!=s.sector}.joinToString(" · ")+"\nАвтопереход ещё не подключён"
+            3->if(s.sector=="Альтаир-7") "Альтаир-7 · Таргоны\n"+(s.planetRoute.target?.let{it.name+" · "+s.planetRoute.status+"\n"}?:"")+com.astraquor.game.model.AltairSystem.bodies.filter{!it.name.startsWith("Спутник")}.joinToString("\n"){it.name+" · "+(it.distance(s.pose)/1000).toLong()+" км"} else "Текущий сектор: "+s.sector+"\nИзвестные сектора:\n"+Catalog.sectors.filter{it!=s.sector}.joinToString(" · ")+"\nАвтопереход ещё не подключён"
             else->""
         }
         if(tabText.text.toString()!=value)tabText.text=value
@@ -475,7 +475,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         tabText=t.text("",9.5f,t.white).apply{includeFontPadding=false}
         val taskScroll=ScrollView(t.c).apply{addView(tabText);isVerticalScrollBarEnabled=false}
         navigationBody.addView(taskScroll,LinearLayout.LayoutParams(-1,t.dp(if(shortScreen)66 else 86)))
-        tabAction=hudButton("Открыть",""){open(when(navigationTab){1->"Бортовой ИИ";2->"Сканер";else->"Карта"})}.apply{textSize=9f}
+        tabAction=hudButton("Открыть",""){
+            if(navigationTab==3&&s.sector=="Альтаир-7"){
+                val bodies=com.astraquor.game.model.AltairSystem.bodies.drop(1)
+                val entries=bodies.map{body->NeonPopup.Entry(body.name+" · "+(body.distance(s.pose)/1000).toLong()+" км","radar"){releaseCameraControls();s.startPlanetRoute(body);changed()}}
+                NeonPopup.show(t,tabAction,"АЛЬТАИР-7 · МАРШРУТ",entries+NeonPopup.Entry("Отменить перелёт","return"){s.cancelAutopilot();changed()}+NeonPopup.Entry("Карта секторов","radar"){open("Карта")})
+            }else open(when(navigationTab){1->"Бортовой ИИ";2->"Сканер";else->"Карта"})
+        }.apply{textSize=9f}
         navigationBody.addView(tabAction,LinearLayout.LayoutParams(-1,t.dp(24)))
         routeAuto=hudButton("АВТОПИЛОТ",""){toggleFlightAuto()}.apply{textSize=9f;visibility=View.GONE}
         val autoRow=t.row()
