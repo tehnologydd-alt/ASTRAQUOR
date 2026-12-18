@@ -62,8 +62,13 @@ def paint_markings(image, source, pos, uv, faces):
     for side in (-1,1):
         # Consider the visible outer flank only, including the original
         # marking zone in the forward half of the craft.
-        cand=np.flatnonzero((tri[:,:,2].max(1)>.10)&(tri[:,:,2].min(1)<.46)&
-                            (tri[:,:,0]*side).max(1)>.045)
+        forward=tri[:,:,2]
+        lateral=tri[:,:,0]*side
+        cand=np.flatnonzero(np.logical_and.reduce((
+            forward.max(axis=1)>.10,
+            forward.min(axis=1)<.46,
+            lateral.max(axis=1)>.045,
+        )))
         depth=np.full((H,W),-np.inf,np.float32)
         face_id=np.full((H,W),-1,np.int32)
         tex=np.zeros((H,W,3),np.uint8)
