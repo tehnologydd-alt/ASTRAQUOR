@@ -41,6 +41,8 @@ jobs:
           gradle-version: '8.9'
       - name: Compile, unit tests and lint
         run: gradle --no-daemon --console=plain :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Verify original hull is bundled in the APK
+        run: unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -F "assets/models/arkon/hull.glb"
       - name: Build and verify permanent release signature
         id: signing
         env:
@@ -97,12 +99,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.signing.outputs.enabled == 'true'
         with:
-          name: ASTRAQUOR-0.1.128-SIGNED-APK
+          name: ASTRAQUOR-0.1.129-SIGNED-APK
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: steps.signing.outputs.enabled == 'false'
         with:
-          name: ASTRAQUOR-0.1.128-DEBUG-TEST-ONLY
+          name: ASTRAQUOR-0.1.129-DEBUG-TEST-ONLY
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
