@@ -22,9 +22,10 @@ internal class AltairSky {
     private val models=mutableListOf<Model>()
     private val textures=mutableListOf<Texture>()
     private val camera=PerspectiveCamera()
+    private val sunLight=DirectionalLight().set(1f,.91f,.79f,-.4f,-.2f,-1f)
     private val light=Environment().apply {
         set(ColorAttribute(ColorAttribute.AmbientLight,.12f,.13f,.17f,1f))
-        add(DirectionalLight().set(1f,.84f,.63f,-.4f,-.2f,-1f))
+        add(sunLight)
     }
     private data class Body(val instance:ModelInstance,val direction:Vector3,val radius:Float,val spin:Float)
     private val bodies=mutableListOf<Body>()
@@ -36,28 +37,75 @@ internal class AltairSky {
         return (sin(x*7.1f+sin(z*4.3f))*cos(y*8.2f+z*3.1f)*.5f+
             sin(x*19f+y*13f+z*11f)*.22f+cos(x*41f-z*31f+y*17f)*.10f)
     }
+    // Continuous 3D value noise avoids longitude seams and polar stretching.
+    private fun hash(x:Int,y:Int,z:Int):Float{
+        var h=x*73856093 xor y*19349663 xor z*83492791
+        h=(h xor (h ushr 13))*1274126177
+        return ((h xor (h ushr 16)) and 65535)/32767.5f-1f
+    }
+    private fun terrain(x:Float,y:Float,z:Float):Float{
+        val ix=floor(x).toInt();val iy=floor(y).toInt();val iz=floor(z).toInt()
+        fun smooth(v:Float)=v*v*(3f-2f*v)
+        val a=smooth(x-ix);val b=smooth(y-iy);val c=smooth(z-iz)
+        fun mix(u:Float,v:Float,t:Float)=u+(v-u)*t
+        fun layer(k:Int)=mix(mix(hash(ix,iy,k),hash(ix+1,iy,k),a),mix(hash(ix,iy+1,k),hash(ix+1,iy+1,k),a),b)
+        return mix(layer(iz),layer(iz+1),c)
+    }
+    private fun fbm(x:Float,y:Float,z:Float):Float{
+        var f=1f;var a=.55f;var n=0f
+        repeat(5){n+=terrain(x*f,y*f,z*f)*a;f*=2.03f;a*=.48f}
+        return n
+    }
     private fun texture(kind:Int):Texture {
-        val p=Pixmap(512,256,Pixmap.Format.RGBA8888)
-        for(y in 0 until p.height)for(x in 0 until p.width){
-            val a=x.toFloat()/p.width*2f*PI.toFloat()
-            val b=y.toFloat()/p.height*PI.toFloat()
-            val nx=cos(a)*sin(b);val ny=cos(b);val nz=sin(a)*sin(b)
-            val n=noise(nx,ny,nz)
-            val c=when(kind){
-                0->if(n>.18f)Color(.78f,.29f,.09f,1f) else Color(.25f+n*.12f,.17f,.13f,1f)
-                1->if(abs(ny)>.88f||noise(nx*2f,ny*2f,nz*2f)>.48f)Color(.83f,.88f,.91f,1f) else if(n>.03f)Color(.29f+n*.24f,.43f,.23f,1f) else Color(.055f,.22f,.40f-n*.15f,1f)
-                2->{val v=.5f+.5f*sin(ny*36f+n*2f);Color(.49f+v*.35f,.31f+v*.34f,.20f+v*.29f,1f)}
-                3->Color(.42f+n*.25f,.62f+n*.23f,.76f+n*.20f,1f)
-                else->Color(.40f+n*.25f,.39f+n*.25f,.36f+n*.25f,1f)
+        val p=Pixmap(2048,1024,Pixmap.Format.RGBA8888)
+        for(y in 0 until p.height){
+            val b=(y+.5f)/p.height*PI.toFloat();val ny=cos(b);val sb=sin(b)
+            for(x in 0 until p.width){
+                val a=(x+.5f)/p.width*2f*PI.toFloat()
+                val nx=cos(a)*sb;val nz=sin(a)*sb
+                val n=fbm(nx*3.4f+12f,ny*3.4f,nz*3.4f)
+                val detail=terrain(nx*95f,ny*95f,nz*95f)
+                val ridge=abs(terrain(nx*17f+n*2f,ny*17f,nz*17f))
+                val c=when(kind){
+                    0->{
+                        val lava=(1f-ridge*22f).coerceIn(0f,1f)*(.5f+n).coerceIn(0f,1f)
+                        val rock=.13f+n*.12f+detail*.035f
+                        Color(rock+lava*.85f,rock*.78f+lava*.27f,rock*.67f+lava*.025f,1f)
+                    }
+                    1->{
+                        val coast=n+.035f
+                        val ice=abs(ny)>.86f+n*.15f
+                        val cloud=((fbm(nx*8f+32f,ny*8f,nz*8f)-.12f)*4f).coerceIn(0f,.94f)
+                        val land=if(ice)Color(.82f,.87f,.9f,1f) else if(coast<0f)Color(.018f,.09f+(.13f+coast).coerceAtLeast(0f)*.7f,.23f+(.15f+coast).coerceAtLeast(0f),1f)
+                        else if(coast<.035f)Color(.45f,.43f,.27f,1f)
+                        else if(coast>.26f)Color(.48f+detail*.10f,.43f,.36f,1f)
+                        else Color(.18f+abs(ny)*.22f+detail*.05f,.32f+detail*.08f,.13f,1f)
+                        land.lerp(Color(.94f,.95f,.97f,1f),cloud)
+                    }
+                    2->{
+                        val warp=fbm(nx*7f,ny*16f,nz*7f)
+                        val v=(.5f+.32f*sin(ny*42f+warp*5f)+.12f*sin(ny*110f+warp*9f)+detail*.04f).coerceIn(0f,1f)
+                        Color(.40f+v*.46f,.25f+v*.47f,.16f+v*.44f,1f)
+                    }
+                    3->{
+                        val crack=(1f-ridge*25f).coerceIn(0f,1f)
+                        Color(.57f+n*.30f-crack*.28f,.72f+n*.23f-crack*.21f,.83f+n*.19f-crack*.12f,1f)
+                    }
+                    else->{
+                        val crater=abs(terrain(nx*25f,ny*25f,nz*25f))
+                        val v=.36f+n*.24f+detail*.08f-(1f-crater*4f).coerceIn(0f,1f)*.10f
+                        Color(v,v*.96f,v*.89f,1f)
+                    }
+                }
+                p.drawPixel(x,y,Color.rgba8888(c.clamp()))
             }
-            p.drawPixel(x,y,Color.rgba8888(c))
         }
         val t=Texture(p,true);p.dispose();t.setFilter(Texture.TextureFilter.MipMapLinearLinear,Texture.TextureFilter.Linear);textures.add(t);return t
     }
     private fun add(kind:Int,x:Float,y:Float,z:Float,r:Float,spin:Float){
         val mat=if(kind==5)Material(ColorAttribute.createDiffuse(1f,.77f,.38f,1f),ColorAttribute.createEmissive(1f,.65f,.22f,1f))
             else Material(TextureAttribute.createDiffuse(texture(kind)))
-        val m=ModelBuilder().createSphere(2f,2f,2f,48,32,mat,attrs);models.add(m)
+        val m=ModelBuilder().createSphere(2f,2f,2f,96,64,mat,attrs);models.add(m)
         bodies.add(Body(ModelInstance(m),Vector3(x,y,z).nor(),r,spin))
     }
     private fun ring(x:Float,y:Float,z:Float,inner:Float,outer:Float,color:Color){
@@ -164,8 +212,11 @@ internal class AltairSky {
             b.instance.transform.idt().translate(pos)
             if(inverse!=null)b.instance.transform.rotate(inverse)
             b.instance.transform.rotate(Vector3.Y,time*b.spin).scale(b.radius,b.radius,b.radius)
+            val ray=b.direction.cpy().sub(bodies.first().direction).nor()
+            inverse?.transform(ray);batch.flush();sunLight.direction.set(ray)
             batch.render(b.instance,light)
         }
+        batch.flush()
         AltairSystem.stations.forEachIndexed{i,b->
             val unit=AltairSystem.METRES_PER_SKY_UNIT
             val pos=Vector3(((b.x-pose.x)/unit).toFloat(),((b.y-pose.y)/unit).toFloat(),((b.z-pose.z)/unit).toFloat())
