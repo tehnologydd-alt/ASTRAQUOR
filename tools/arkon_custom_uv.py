@@ -14,6 +14,8 @@ import numpy as np
 import xatlas
 from PIL import Image, ImageDraw
 from scipy import ndimage
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from arkon_surface import paint_markings
 
 
@@ -103,6 +105,48 @@ def samples(tri,w,h):
     return yy[mask],xx[mask],np.stack([1-s[mask]-t[mask],s[mask],t[mask]],axis=1)
 
 
+def panel_classes(pos,faces,old_uv,base):
+    """Assign complete connected near-coplanar surface regions, not a
+    longitudinal stripe. Weld positions only for adjacency, never output."""
+    _, welded=np.unique(np.round(pos,7),axis=0,return_inverse=True)
+    tri=pos[faces]
+    cross=np.cross(tri[:,1]-tri[:,0],tri[:,2]-tri[:,0])
+    area=np.linalg.norm(cross,axis=1)
+    normals=cross/np.maximum(area[:,None],1e-12)
+    f=welded[faces]
+    edges=np.sort(np.concatenate([f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]]),axis=1)
+    owner=np.tile(np.arange(len(faces)),3)
+    order=np.lexsort((edges[:,1],edges[:,0]))
+    edges=edges[order];owner=owner[order]
+    shared=np.all(edges[1:]==edges[:-1],axis=1)
+    a=owner[:-1][shared];b=owner[1:][shared]
+    good=(np.sum(normals[a]*normals[b],axis=1)>.965)&(a!=b)
+    a=a[good];b=b[good]
+    graph=coo_matrix((np.ones(len(a),np.uint8),(a,b)),shape=(len(faces),len(faces))).tocsr()
+    count,group=connected_components(graph,directed=False)
+    weights=np.maximum(area,1e-12)
+    den=np.bincount(group,weights=weights,minlength=count)
+    def mean(x):return np.bincount(group,weights=x*weights,minlength=count)/den
+    uv=old_uv[faces].mean(1)
+    h,w=base.shape[:2]
+    rgb=base[np.clip((uv[:,1]*h).astype(int),0,h-1),np.clip((uv[:,0]*w).astype(int),0,w-1)].astype(np.float32)
+    lum=rgb.mean(1);sat=rgb.max(1)-rgb.min(1)
+    center=tri.mean(1)
+    sy=max(float(np.ptp(pos[:,1])),1e-6)
+    relative_y=(center[:,1]-pos[:,1].min())/sy
+    up=mean(normals[:,1])
+    height=mean(relative_y)
+    brightness=mean(lum)
+    neutral=mean(sat)<63
+    # Light face material on broad upward armor and light vertical plates;
+    # dark on actual steep seams, undersides and mechanical recesses.
+    light=((up>.52)&(height>.31)&((brightness>45)|(den>np.percentile(den,85))))|((np.abs(up)<.42)&(brightness>108)&neutral&(height>.34))
+    seam=(brightness<32)&(np.abs(up)<.63)
+    result=np.where(seam[group],0,np.where(light[group],2,1)).astype(np.uint8)
+    print("Connected material regions:",count,"light faces:",int((result==2).sum()),"seam faces:",int((result==0).sum()),flush=True)
+    return result
+
+
 def bake(old_uv,new_uv,faces,base,emission,pos,norm,size):
     """Paint all chart texels with a new material palette. Old RGB samples
     serve only to locate blue lamps, warm grille metal and amber openings."""
@@ -155,6 +199,7 @@ def bake(old_uv,new_uv,faces,base,emission,pos,norm,size):
         ax=(sx-x0)[:,None];ay=(sy-y0)[:,None]
         return ((image[y0,x0]*(1-ax)+image[y0,x1]*ax)*(1-ay)+
                 (image[y1,x0]*(1-ax)+image[y1,x1]*ax)*ay).astype(np.float32)
+    classes=panel_classes(pos,faces,old_uv,base)
     for fi,ids in enumerate(faces):
         out=samples(px[ids],w,h)
         if out is None:continue
@@ -178,23 +223,11 @@ def bake(old_uv,new_uv,faces,base,emission,pos,norm,size):
         saturation=old.max(1)-old.min(1)
         lateral=np.abs(p[:,cross_axis])
         z=p[:,long_axis]*bow_sign
-        upper=np.clip((n[:,1]-.28)/.52,0,1)
-        outer=np.clip((lateral-.035)/.050,0,1)
-        neutral=np.clip((64-saturation)/45,0,1)
-        plate_hint=np.clip((luminance-68)/55,0,1)*neutral
-        # Broad geometry-based zones avoid a random mottled paint pattern.
-        perimeter=upper*outer*np.clip((p[:,1]+.015)/.045,0,1)
-        sideplate=np.clip((np.abs(n[:,cross_axis])-.62)/.30,0,1)*outer*np.clip((p[:,1]+.015)/.05,0,1)
-        plate=np.clip(np.maximum(perimeter*.77,plate_hint*np.maximum(upper,sideplate)*.96),0,1)
-        # Keep the central mechanical spine predominantly dark.
-        spine=1-np.clip((lateral-.040)/.038,0,1)
-        plate*=1-.72*spine
-        plate=np.clip((plate-.27)/.48,0,1)
-        dark=54+np.abs(n[:,1])*9+grain
-        light=124+np.maximum(n[:,1],0)*18+grain
-        graphite=np.stack([dark*.94,dark,dark*1.07],1)
-        armor=np.stack([light*.96,light,light*1.045],1)
-        rgb=graphite*(1-plate[:,None])+armor*plate[:,None]
+        # The region's material ID stays constant across every face.
+        # Fine grain is subtle; no painted gradients across the center.
+        value=(27.,61.,145.)[int(classes[fi])]
+        shade=value+grain
+        rgb=np.stack([shade*.96,shade,shade*1.045],1)
         # Restrained cyan, restricted to original blue hardware/lenses.
         blue=np.clip((b-r-15)/50,0,1)*np.clip((g-r-5)/32,0,1)
         cyan_light=blue*np.clip((np.maximum(eg,eb)-er-8)/100,0,1)
@@ -209,10 +242,11 @@ def bake(old_uv,new_uv,faces,base,emission,pos,norm,size):
         rib=np.mod(p[:,long_axis]*170+p[:,cross_axis]*23,1.0)
         groove=rib<.30
         lip=(rib>=.30)&(rib<.42)
-        rib_rgb=np.where(groove[:,None],np.array([21.,24.,27.]),
-                  np.where(lip[:,None],np.array([139.,103.,64.]),np.array([91.,78.,64.])))
+        rib_rgb=np.where(groove[:,None],np.array([23.,26.,30.]),
+                  np.where(lip[:,None],np.array([177.,181.,186.]),np.array([139.,145.,152.])))
         rgb=rgb*(1-grille[:,None])+rib_rgb*grille[:,None]
-        amber_light=grille*np.where(groove,.12,np.where(lip,.70,.36))
+        # Only the recessed gaps emit. The silver rib faces never glow.
+        amber_light=grille*np.where(groove,.82,0.)
         e=cyan_light[:,None]*np.array([12.,132.,220.])+amber_light[:,None]*np.array([205.,94.,16.])
         color[yy,xx]=np.clip(rgb,0,255).astype(np.uint8)
         glow[yy,xx]=np.clip(e,0,255).astype(np.uint8)
