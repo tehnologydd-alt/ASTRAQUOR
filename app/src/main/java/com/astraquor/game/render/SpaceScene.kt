@@ -343,7 +343,7 @@ class SpaceScene:ApplicationAdapter(){
         val imported=if(trial==null)originalArkon() else null
         val nozzles=if(imported!=null)ArkonM7.activeNozzles else ship.nozzles
         if(transform!=null&&nozzles.isNotEmpty()){
-            glowPosition.set(0f,0f,nozzles.map{it.z}.average().toFloat()-.12f*ship.radius).mul(transform)
+            glowPosition.set(0f,if(imported!=null)nozzles.map{it.y}.average().toFloat() else 0f,nozzles.map{it.z}.average().toFloat()-.12f*ship.radius).mul(transform)
             val intensity=if(showEffects)output*ship.radius*ship.radius*.45f else 0f
             if(race==1||race==4)engineGlow.set(.025f,.55f,1f,glowPosition,intensity)
             else if(race==2)engineGlow.set(1f,.50f,.06f,glowPosition,intensity)
