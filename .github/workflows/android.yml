@@ -18,6 +18,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
       - name: Fetch original ARKON model archive
         env:
           GH_TOKEN: ${{ github.token }}
@@ -26,7 +29,7 @@ jobs:
           echo "b9809effade01c2d19b7e5e798509c3658e3646a6488902e932a21a300ac3316  $RUNNER_TEMP/arkon.zip" | sha256sum -c -
           unzip -t "$RUNNER_TEMP/arkon.zip"
           python3 -m venv "$RUNNER_TEMP/arkon-venv"
-          "$RUNNER_TEMP/arkon-venv/bin/pip" install numpy==1.26.4 scipy==1.13.1
+          "$RUNNER_TEMP/arkon-venv/bin/pip" install --only-binary=:all: numpy==1.26.4 scipy==1.13.1
           "$RUNNER_TEMP/arkon-venv/bin/python" tools/extract_arkon.py "$RUNNER_TEMP/arkon.zip" app/src/main/assets/models/arkon/hull.glb
           test -s app/src/main/assets/models/arkon/hull.glb
       - name: Verify preinstalled Android SDK
