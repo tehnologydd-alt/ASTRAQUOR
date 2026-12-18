@@ -43,7 +43,7 @@ object VektarModel {
                 val machining=when{v in 91..94->-25;v==95->17;v in 97..99->-11;else->0}
                 val bolt=if((u-12)*(u-12)+(v-12)*(v-12)<12)-36 else 0
                 val n=(218+grain+seam+machining+bolt).coerceIn(80,248)
-                pix.drawPixel(x,y,((n-4) shl 24) or (n shl 16) or ((n+5).coerceAtMost(255) shl 8) or 255)
+                pix.drawPixel(x,y,(n shl 24) or (n shl 16) or (n shl 8) or 255)
             }
             return Texture(pix,true).apply{
                 setWrap(Texture.TextureWrap.Repeat,Texture.TextureWrap.Repeat)
@@ -115,6 +115,18 @@ object VektarModel {
         for((surface,faces) in ship.faces.groupBy{it.surface}){
             val c=color(surface.rgb)
             val drive=driveArt!=null
+            // Match the M7 lower-hull graphite, not the fleet's blue-gray alloy.
+            // Only the imported M7 drive assembly uses this material override.
+            if(drive&&!surface.emissive){
+                when(surface){
+                    VektarFleet.Surface.ARKON_GRAPHITE->c.set(.28f,.29f,.30f,1f)
+                    VektarFleet.Surface.ARKON_DARK->c.set(.15f,.16f,.17f,1f)
+                    VektarFleet.Surface.ARKON_NOZZLE_LINER->c.set(.19f,.20f,.21f,1f)
+                    VektarFleet.Surface.ARKON_NOZZLE_METAL->c.set(.39f,.41f,.43f,1f)
+                    VektarFleet.Surface.ARKON_NOZZLE_RIM->c.set(.47f,.49f,.51f,1f)
+                    else->Unit
+                }
+            }
             if(drive&&surface==VektarFleet.Surface.ARKON_ENGINE)c.set(.12f,.55f,.79f,1f)
             if(drive&&surface==VektarFleet.Surface.ARKON_BLUE)c.set(.04f,.43f,.69f,1f)
             val smooth=CivilianArmor.smooth(surface)||surface in setOf(VektarFleet.Surface.ELIOR_HULL,VektarFleet.Surface.ELIOR_PLATE,
