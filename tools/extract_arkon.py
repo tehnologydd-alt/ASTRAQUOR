@@ -22,7 +22,9 @@ def read(i, dtype, width):
     return np.frombuffer(binary, dtype=dtype, count=a["count"]*width,
         offset=v.get("byteOffset",0)+a.get("byteOffset",0)).reshape(-1,width)
 pos = read(primitive["attributes"]["POSITION"], "<f4", 3)
-faces = read(primitive["indices"], "<u4", 3)
+index_accessor = doc["accessors"][primitive["indices"]]
+index_dtype = {5121:"u1",5123:"<u2",5125:"<u4"}[index_accessor["componentType"]]
+faces = read(primitive["indices"], index_dtype, 1).reshape(-1,3)
 _, welded = np.unique(np.round(pos, 7), axis=0, return_inverse=True)
 f = welded[faces]
 edges = np.concatenate([f[:,[0,1]], f[:,[1,2]], f[:,[2,0]]])
@@ -53,7 +55,7 @@ for semantic, idx in primitive["attributes"].items():
     if "min" in a: a["min"]=values.min(axis=0).tolist()
     if "max" in a: a["max"]=values.max(axis=0).tolist()
 a=doc["accessors"][primitive["indices"]]
-a.update(bufferView=append(inverse.astype("<u4").tobytes(),34963),byteOffset=0,count=selected.size)
+a.update(bufferView=append(inverse.astype("<u4").tobytes(),34963),byteOffset=0,count=selected.size,componentType=5125)
 a.pop("min",None); a.pop("max",None)
 for im in doc["images"]:
     v=oldviews[im["bufferView"]]
