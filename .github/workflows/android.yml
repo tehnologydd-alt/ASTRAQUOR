@@ -29,7 +29,7 @@ jobs:
           echo "b9809effade01c2d19b7e5e798509c3658e3646a6488902e932a21a300ac3316  $RUNNER_TEMP/arkon.zip" | sha256sum -c -
           unzip -t "$RUNNER_TEMP/arkon.zip"
           python3 -m venv "$RUNNER_TEMP/arkon-venv"
-          "$RUNNER_TEMP/arkon-venv/bin/pip" install --only-binary=:all: numpy==1.26.4 scipy==1.13.1
+          "$RUNNER_TEMP/arkon-venv/bin/pip" install --only-binary=:all: numpy==1.26.4 scipy==1.13.1 pillow==11.3.0
           "$RUNNER_TEMP/arkon-venv/bin/python" tools/extract_arkon.py "$RUNNER_TEMP/arkon.zip" app/src/main/assets/models/arkon/hull.glb
           test -s app/src/main/assets/models/arkon/hull.glb
       - name: Verify preinstalled Android SDK
@@ -99,12 +99,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.signing.outputs.enabled == 'true'
         with:
-          name: ASTRAQUOR-0.1.138-SIGNED-APK
+          name: ASTRAQUOR-0.1.139-SIGNED-APK
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: steps.signing.outputs.enabled == 'false'
         with:
-          name: ASTRAQUOR-0.1.138-DEBUG-TEST-ONLY
+          name: ASTRAQUOR-0.1.139-DEBUG-TEST-ONLY
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
