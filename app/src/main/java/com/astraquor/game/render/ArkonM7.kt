@@ -36,7 +36,7 @@ object ArkonM7 {
         Station(4.45f,1.12f,.62f,-.62f),
         Station(5.65f,.91f,.49f,-.53f),
         Station(6.70f,.65f,.34f,-.40f),
-        Station(7.50f,.40f,.15f,-.26f))
+        Station(7.50f,.34f,.15f,-.26f))
     val ship:Ship by lazy{preview(WeaponLayout.defaults)}
     val flightHull:Ship by lazy{build(false)}
     data class LaunchCell(val x:Float,val y:Float,val z:Float)
