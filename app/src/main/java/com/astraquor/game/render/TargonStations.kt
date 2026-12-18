@@ -92,25 +92,35 @@ object TargonStations {
                 hull.rect(Vector3(x,y-h*.5f,z),v(i,y-h*.5f,.65f),v(j,y-h*.5f,.65f),Vector3(x,y-h*.5f,z),Vector3())
             }
         }
-        val sign=Part(Surface.MARK,faces)
+        // Continuous monoline lettering, not pixel blocks.
         fun label(value:String,x:Float,y:Float,z:Float,size:Float,back:Boolean=false){
             val glyphs=mapOf(
-                'A' to "01110100011000111111100011000110001",'B' to "11110100011000111110100011000111110",
-                'D' to "11110100011000110001100011000111110",'E' to "11111100001000011110100001000011111",
-                'F' to "11111100001000011110100001000010000",'G' to "01111100001000010111100011000101111",
-                'H' to "10001100011000111111100011000110001",'I' to "11111001000010000100001000010011111",
-                'K' to "10001100101010011000101001001010001",'N' to "10001110011010110011100011000110001",
-                'O' to "01110100011000110001100011000101110",'P' to "11110100011000111110100001000010000",
-                'R' to "11110100011000111110101001001010001",'S' to "01111100001000001110000010000111110",
-                'T' to "11111001000010000100001000010000100",'U' to "10001100011000110001100011000101110",
-                'Y' to "10001100010101000100001000010000100",
-                '1' to "00100011000010000100001000010001110",'2' to "01110100010000100010001000100011111",
-                '3' to "11110000010000101110000010000111110",'4' to "00010001100101010010111110001000010")
-            val step=size/7f
-            value.forEachIndexed{i,ch->glyphs[ch]?.forEachIndexed{j,c->if(c=='1'){
-                val xx=(i*6+j%5-(value.length*6-1)/2f)*step
-                sign.box(x+if(back)-xx else xx,y+(3-j/5)*step,z,step*.87f,step*.87f,.006f)
-            }}}
+                'A' to "06 30 66|14 54",'B' to "06 00 40 51 43 03|43 55 46 06",
+                'D' to "06 00 40 62 64 46 06",'E' to "60 00 06 66|03 43",
+                'F' to "60 00 06|03 43",'G' to "60 20 02 04 26 66 63 43",
+                'H' to "00 06|60 66|03 63",'I' to "10 50|30 36|16 56",
+                'K' to "00 06|60 03 66",'N' to "06 00 66 60",
+                'O' to "20 40 62 64 46 26 04 02 20",'P' to "06 00 40 61 62 43 03",
+                'R' to "06 00 40 61 62 43 03|33 66",'S' to "60 20 01 02 23 43 64 65 46 06",
+                'T' to "00 60|30 36",'U' to "00 04 26 46 64 60",'Y' to "00 33 60|33 36",
+                '1' to "12 30 36|16 56",'2' to "01 20 40 61 62 06 66",
+                '3' to "00 60 33 53 65 46 06",'4' to "40 04 64|40 46")
+            val step=size/6f
+            fun stroke(ax:Float,ay:Float,bx:Float,by:Float){
+                val dx=bx-ax;val dy=by-ay;val len=sqrt(dx*dx+dy*dy)
+                if(len<.00001f)return
+                val w=size*.045f;val nx=-dy/len*w;val ny=dx/len*w
+                fun v(px:Float,py:Float)=Vector3(px,py,z)
+                val a=v(ax+nx,ay+ny);val b=v(bx+nx,by+ny);val c=v(bx-nx,by-ny);val d=v(ax-nx,ay-ny)
+                glass.rect(a,b,c,d,Vector3.Z);glass.rect(d,c,b,a,Vector3.Z)
+            }
+            value.forEachIndexed{i,ch->glyphs[ch]?.split("|")?.forEach{path->
+                val pts=path.split(" ").map{q->
+                    val xx=(i*8+q[0].digitToInt()-(value.length*8-2)/2f)*step*.72f
+                    (x+(if(back)-xx else xx)) to (y+(3-q[1].digitToInt())*step)
+                }
+                pts.zipWithNext().forEach{(a,b)->stroke(a.first,a.second,b.first,b.second)}
+            }}
         }
         var hangarNumber=0
         var dockNumber=0
@@ -129,6 +139,13 @@ object TargonStations {
             for(end in listOf(-1f,1f)){
                 val zz=z+end*(d*.5f+.018f)
                 label("HANGAR "+hangarNumber,x,y+h*.5f+.10f,zz,minOf(.09f,w*.13f),end<0)
+                for(i in 1..8){
+                    val approach=zz+end*i*.065f
+                    for(side in listOf(-1f,1f)){
+                        val xx=x+side*w*.43f
+                        glass.box(xx,y-h*.46f,approach,.018f,.012f,.035f)
+                    }
+                }
                 for(side in listOf(-1f,1f)){
                     glass.box(x+side*w*.51f,y,zz,.018f,h,.018f)
                     glass.box(x+side*w*.26f,y+h*.51f,zz,w*.48f,.018f,.018f)
@@ -155,6 +172,17 @@ object TargonStations {
             }
             for(i in 0..7)light.box(side*(1.15f+length*i/8f),-.075f,z,.045f,.018f,.08f)
             label("DOCK "+dockNumber,end,.26f,z+.37f,.075f)
+            // External docking face: illuminated target frame in the YZ plane.
+            val target=end+side*.145f
+            for(k in listOf(-1f,1f)){
+                glass.box(target,-.20f+k*.16f,z,.012f,.018f,.48f)
+                glass.box(target,-.20f,z+k*.24f,.012f,.32f,.018f)
+                for(i in 1..8)glass.box(target+side*i*.075f,-.20f,z+k*.24f,.038f,.014f,.018f)
+            }
+            for(i in 1..3){
+                val xx=target+side*i*.16f
+                glass.box(xx,-.20f,z,.018f,.055f,.018f)
+            }
             for(k in listOf(-1f,1f))glass.box(end,.28f,z+k*.34f,.025f,.24f,.025f)
         }
         when(kind){
