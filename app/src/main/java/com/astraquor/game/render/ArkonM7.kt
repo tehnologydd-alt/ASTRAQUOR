@@ -48,9 +48,19 @@ object ArkonM7 {
         val m=Mesh()
         for(n in activeNozzles){
             val r=n.radius/.77f
-            // Real armored engine nacelle, collar and recessed nozzle, not just a plume.
-            m.block(n.x,n.y,n.z+.62f*r,r*1.12f,r*1.03f,r*1.35f,Surface.ARKON_GRAPHITE)
-            m.engine(n.x,n.y,n.z+.016f,r)
+            // Elongated armored drive housing follows the underside of the
+            // rear deck. The forward shoulder rises into the existing hull.
+            val x=n.x;val y=n.y;val z=n.z
+            m.loft(listOf(m.ring(x,y,z+.15f*r,r*1.08f,r*.98f),
+                m.ring(x,y+.10f*r,z+.65f*r,r*1.12f,r*1.04f),
+                m.ring(x,y+.26f*r,z+1.60f*r,r*1.04f,r*.92f),
+                m.ring(x,y+.42f*r,z+2.80f*r,r*.78f,r*.73f),
+                m.ring(x,y+.65f*r,z+3.70f*r,r*.40f,r*.43f)),Surface.ARKON_GRAPHITE)
+            for(side in listOf(-1,1)){
+                m.block(x+side*.83f*r,y+.06f*r,z+1.24f*r,.18f*r,.28f*r,1.55f*r,Surface.ARKON_NOZZLE_METAL)
+                m.box(x+side*.99f*r,y+.05f*r,z+1.23f*r,.045f*r,.055f*r,1.12f*r,Surface.ARKON_BLUE)
+            }
+            m.engine(x,y,z+.016f,r)
         }
         return Ship("ARKON imported engine assembly",0,m.faces.toList(),
             m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))},m.nozzles.toList())
