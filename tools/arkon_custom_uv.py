@@ -119,6 +119,32 @@ def bake(old_uv,new_uv,faces,base,emission,pos,norm,size):
     cross_axis=0 if long_axis==2 else 2
     scale=max(span[long_axis],1e-6)
     centered=(pos-(hi+lo)*.5)/scale
+    # Determine the bow consistently with the importer and side stencil.
+    def end_width(high):
+        q=pos[pos[:,long_axis]>hi[long_axis]-.15*scale] if high else pos[pos[:,long_axis]<lo[long_axis]+.15*scale]
+        return np.ptp(q[:,cross_axis]) if len(q) else np.inf
+    bow_sign=1 if end_width(True)<=end_width(False) else -1
+    # Local orientation of existing copper grooves, used only as a mask.
+    # Select broad ribbed regions instead of every amber highlight.
+    src_gray=base.astype(np.float32).mean(2)
+    gy,gx=np.gradient(src_gray)
+    jx=ndimage.gaussian_filter(gx*gx,3)
+    jy=ndimage.gaussian_filter(gy*gy,3)
+    jxy=ndimage.gaussian_filter(gx*gy,3)
+    coherence=np.sqrt((jx-jy)**2+4*jxy*jxy)/(jx+jy+1e-4)
+    warm_src=(base[:,:,0].astype(np.float32)>base[:,:,2].astype(np.float32)+14)&(base[:,:,0].astype(np.float32)>base[:,:,1].astype(np.float32)+4)
+    ribbed=warm_src&(coherence>.40)&(jx+jy>12)&(src_gray<185)
+    ribbed=ndimage.binary_closing(ribbed,iterations=3)
+    labels,_=ndimage.label(ribbed)
+    keep=np.zeros_like(ribbed)
+    for j,bb in enumerate(ndimage.find_objects(labels),1):
+        if bb is None:continue
+        hh=bb[0].stop-bb[0].start;ww=bb[1].stop-bb[1].start
+        mask=labels[bb]==j
+        if min(hh,ww)>=8 and mask.sum()>=90:
+            keep[bb]|=mask
+    grille_source=np.repeat((keep.astype(np.uint8)*255)[:,:,None],3,axis=2)
+    print("Prepared restricted grille feature mask",flush=True)
     def sample(image,src):
         if image is None:return np.zeros((len(src),3),np.float32)
         ih,iw=image.shape[:2]
@@ -140,36 +166,54 @@ def bake(old_uv,new_uv,faces,base,emission,pos,norm,size):
         p=bc@centered[ids]
         n=bc@norm[ids]
         n/=np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-6)
-        # Neutral graphite and gunmetal, with continuous coordinate-driven
-        # machining. No photographic illumination or old armor RGB is copied.
-        grain=(np.sin(p[:,0]*3191+p[:,1]*2279+p[:,2]*691)*2.4+
-               np.sin(p[:,long_axis]*1870+p[:,cross_axis]*37)*2.0)
-        panel=np.sin(p[:,long_axis]*43+p[:,cross_axis]*21)*np.sin(p[:,1]*65+p[:,cross_axis]*31)
-        vertical=np.abs(n[:,1])
-        shade=64+vertical*12+panel*5+grain
-        rgb=np.stack([shade*.94,shade,shade*1.08],axis=1)
-        # Use the authored source only for location/classification masks,
-        # not for its old surface colors, highlights or text.
+        # Two distinct alloys. The original image supplies a broad
+        # classification hint only; all resulting RGB values are new.
+        # Upper/exterior plate faces are silver-gray, the inner spine,
+        # vertical structure, lower hull and cavities stay graphite.
+        grain=(np.sin(p[:,0]*3191+p[:,1]*2279+p[:,2]*691)*1.5+
+               np.sin(p[:,long_axis]*1870+p[:,cross_axis]*37)*1.6)
         r,g,b=old.T
         er,eg,eb=oldglow.T
-        bright=oldglow.max(1)
+        luminance=old.mean(1)
+        saturation=old.max(1)-old.min(1)
+        lateral=np.abs(p[:,cross_axis])
+        z=p[:,long_axis]*bow_sign
+        upper=np.clip((n[:,1]-.28)/.52,0,1)
+        outer=np.clip((lateral-.035)/.050,0,1)
+        neutral=np.clip((64-saturation)/45,0,1)
+        plate_hint=np.clip((luminance-68)/55,0,1)*neutral
+        # Broad geometry-based zones avoid a random mottled paint pattern.
+        perimeter=upper*outer*np.clip((p[:,1]+.015)/.045,0,1)
+        sideplate=np.clip((np.abs(n[:,cross_axis])-.62)/.30,0,1)*outer*np.clip((p[:,1]+.015)/.05,0,1)
+        plate=np.clip(np.maximum(perimeter*.77,plate_hint*np.maximum(upper,sideplate)*.96),0,1)
+        # Keep the central mechanical spine predominantly dark.
+        spine=1-np.clip((lateral-.040)/.038,0,1)
+        plate*=1-.72*spine
+        plate=np.clip((plate-.27)/.48,0,1)
+        dark=54+np.abs(n[:,1])*9+grain
+        light=124+np.maximum(n[:,1],0)*18+grain
+        graphite=np.stack([dark*.94,dark,dark*1.07],1)
+        armor=np.stack([light*.96,light,light*1.045],1)
+        rgb=graphite*(1-plate[:,None])+armor*plate[:,None]
+        # Restrained cyan, restricted to original blue hardware/lenses.
         blue=np.clip((b-r-15)/50,0,1)*np.clip((g-r-5)/32,0,1)
-        cyan_light=blue*np.clip((bright-16)/100,0,1)
+        cyan_light=blue*np.clip((np.maximum(eg,eb)-er-8)/100,0,1)
+        blue_mix=blue*.70
+        rgb=rgb*(1-blue_mix[:,None])+np.array([18.,76.,114.])*blue_mix[:,None]
+        # Warm light is allowed only in upper lateral rear grille zones.
+        # Do not propagate old amber lighting across the general hull.
+        grille_hint=sample(grille_source,src)[:,0]/255
         warm=np.clip((r-b-12)/50,0,1)*np.clip((r-g-4)/32,0,1)
-        amber_light=warm*np.clip((bright-22)/125,0,1)
-        # Broad warm material on existing grilles, with real mesh edges
-        # visible in lighting rather than a baked photographic highlight.
-        grille=warm*(1-amber_light)*np.clip((155-old.mean(1))/95,0,1)
-        rib=(np.sin(p[:,long_axis]*920+p[:,cross_axis]*42)*.5+.5)
-        ribtone=29+rib*57
-        copper=np.stack([ribtone*1.32,ribtone*.83,ribtone*.45],1)
-        rgb=rgb*(1-grille[:,None]*.8)+copper*grille[:,None]*.8
-        # Fresh color palette for indicator lenses; separate emission.
-        blue_mix=blue*.72
-        rgb=rgb*(1-blue_mix[:,None])+np.array([19.,76.,115.])*blue_mix[:,None]
-        warm_mix=amber_light*.75
-        rgb=rgb*(1-warm_mix[:,None])+np.array([125.,71.,22.])*warm_mix[:,None]
-        e=cyan_light[:,None]*np.array([10.,115.,205.])+amber_light[:,None]*np.array([200.,87.,12.])
+        top_zone=(p[:,1]>-.025)&(n[:,1]>.28)&(lateral>.065)&(z>-.38)&(z<.10)
+        grille=grille_hint*warm*top_zone
+        rib=np.mod(p[:,long_axis]*170+p[:,cross_axis]*23,1.0)
+        groove=rib<.30
+        lip=(rib>=.30)&(rib<.42)
+        rib_rgb=np.where(groove[:,None],np.array([21.,24.,27.]),
+                  np.where(lip[:,None],np.array([139.,103.,64.]),np.array([91.,78.,64.])))
+        rgb=rgb*(1-grille[:,None])+rib_rgb*grille[:,None]
+        amber_light=grille*np.where(groove,.12,np.where(lip,.70,.36))
+        e=cyan_light[:,None]*np.array([12.,132.,220.])+amber_light[:,None]*np.array([205.,94.,16.])
         color[yy,xx]=np.clip(rgb,0,255).astype(np.uint8)
         glow[yy,xx]=np.clip(e,0,255).astype(np.uint8)
         occupied[yy,xx]=True
@@ -179,7 +223,7 @@ def bake(old_uv,new_uv,faces,base,emission,pos,norm,size):
     print("Raster coverage:",coverage,flush=True)
     # The geometry-aware painter uses the reference only to locate the
     # side hangar recesses and apply fresh Lambda M7 stencil artwork.
-    painted,emission_mask=paint_markings(Image.fromarray(color,"RGB"),reference,pos,new_uv,faces)
+    painted,emission_mask=paint_markings(Image.fromarray(color,"RGB"),reference,pos,new_uv,faces,custom_glow=glow)
     color=np.array(painted)
     glow=(glow.astype(np.uint16)*np.asarray(emission_mask,dtype=np.uint16)[:,:,None]//255).astype(np.uint8)
     # Four-texel edge dilation protects atlas seams under mip filtering.
