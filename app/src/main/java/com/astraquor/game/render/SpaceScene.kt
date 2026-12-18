@@ -409,11 +409,13 @@ class SpaceScene:ApplicationAdapter(){
             }
         }
     }
+    private var importedDriveTexture:Texture?=null
     private var importedEngineModel:Model?=null
     private var importedEngineInstance:ModelInstance?=null
     private fun renderImportedEngines(cam:PerspectiveCamera,transform:Matrix4){
         val metal=metalTexture?:return
-        val engine=importedEngineInstance?:ModelInstance(VektarModel.create(ArkonM7.importedEngineAssembly(),metal,arkonArt=arkonArtTexture)
+        val drive=importedDriveTexture?:VektarModel.createArkonDriveTexture().also{importedDriveTexture=it}
+        val engine=importedEngineInstance?:ModelInstance(VektarModel.create(ArkonM7.importedEngineAssembly(),metal,driveArt=drive)
             .also{importedEngineModel=it}).also{importedEngineInstance=it}
         engine.transform.set(transform)
         modelBatch.begin(cam);modelBatch.render(engine,environment);modelBatch.end()
@@ -862,7 +864,7 @@ class SpaceScene:ApplicationAdapter(){
     /** Runs on the existing GL thread; no second Android GL context. */
     fun captureHangar(yaw:Float,pitch:Float,w:Int,h:Int,layout:List<com.astraquor.game.model.TurretType?>,zoom:Float=1f):android.graphics.Bitmap{
         check(::modelBatch.isInitialized)
-        val width=w.coerceIn(2,768);val height=h.coerceIn(2,420)
+        val width=w.coerceIn(2,1440);val height=h.coerceIn(2,900)
         var fb=hangarBuffer
         if(fb==null||fb.width!=width||fb.height!=height){
             fb?.dispose()
@@ -930,7 +932,7 @@ class SpaceScene:ApplicationAdapter(){
             // Publish a complete snapshot once per combat frame, never an interim empty list.
             if(trial!=null)targetMarks=emptyList()
             try{renderVektar(w,h,trial)}
-            finally{if(offscreen)glow?.end(w.toInt(),h.toInt(),trial==null||trial.faction==1,trial?.faction==2,trial?.faction==3)}
+            finally{if(offscreen)glow?.end(w.toInt(),h.toInt(),trial==null||trial.faction==1,trial?.faction==2,trial?.faction==3,crisp=trial==null&&importedArkonInstance!=null)}
             return
         }
         renderBridge(w,h)
@@ -939,6 +941,7 @@ class SpaceScene:ApplicationAdapter(){
         hangarBuffer?.dispose();hangarBuffer=null;hangarReserve=null
         importedArkonInstance=null;importedArkonModel?.dispose();importedArkonModel=null;importedArkonAttempted=false;ArkonM7.importedLayout=null
         importedEngineModel?.dispose();importedEngineModel=null;importedEngineInstance=null
+        importedDriveTexture?.dispose();importedDriveTexture=null
         models.values.forEach{it.dispose()};models.clear()
         asteroidModels.values.forEach{it.dispose()};asteroidModels.clear();asteroidInstances.clear();asteroidNear.clear()
         asteroidMaterials.values.forEach{it.dispose()};asteroidMaterials.clear()
