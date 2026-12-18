@@ -22,6 +22,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private var hangarDeck=0
     private var hangarCraft=1
     private var factionTab=0
+    private var stationChoice=0
     private var civilianRace=0
     private var civilianClass=0
     private var racePreview=s.faction
@@ -463,7 +464,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             }
             "Фракции"->{
                 section(body,"РАСЫ ВСЕЛЕННОЙ ASTRAQUOR","Четыре цивилизации · 24 боевых + 16 гражданских кораблей")
-                tabs(body,listOf("Расы","Флот","История","Гражданский флот"),factionTab){if(it!=factionTab){factionTab=it;open(page)}}
+                tabs(body,listOf("Расы","Флот","История","Гражданский флот","Станции"),factionTab){if(it!=factionTab){factionTab=it;open(page)}}
                 when(factionTab){
                     0->{
                         val row=t.row().apply{gravity=android.view.Gravity.TOP}
@@ -551,6 +552,26 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         detail.addView(t.text(CivilianFleet.descriptions[civilianClass],12f,t.muted))
                         detail.addView(t.text("Без боевых турелей и ракетных шахт",12f,t.muted))
                         detail.addView(t.colorButton("▶ Полигон гражданского флота",f.color){open("Тест гражданского флота "+civilianRace)},LinearLayout.LayoutParams(-1,t.dp(42)))
+                        split.addView(detail,LinearLayout.LayoutParams(0,-2,2f))
+                        body.addView(split)
+                    }
+                    4->{
+                        val f=Catalog.factions[2]
+                        val stations=AltairSystem.stations
+                        val split=t.row().apply{gravity=android.view.Gravity.TOP}
+                        val left=detailPanel()
+                        left.addView(ShipPreview(t,stationChoice,2,com.astraquor.game.render.TargonStations.ships[stationChoice]),LinearLayout.LayoutParams(-1,t.dp(176)))
+                        left.addView(t.text("3D · вращайте модель касанием",11f,t.muted))
+                        val choices=t.row()
+                        listOf("Верфь","Переработка","Торговля","Военная база").forEachIndexed{i,n->choices.addView(selectedButton(n,i==stationChoice,f.color){stationChoice=i;open(page)}.apply{textSize=10f},LinearLayout.LayoutParams(0,t.dp(40),1f))}
+                        left.addView(choices)
+                        split.addView(left,LinearLayout.LayoutParams(0,-2,3f))
+                        val detail=detailPanel()
+                        detail.addView(factionTitle(2,f.name,16f))
+                        detail.addView(t.text(stations[stationChoice].name,18f,f.color,true))
+                        detail.addView(t.text("Альтаир-7 · орбитальная станция",12f,t.white))
+                        detail.addView(t.text(listOf("Строительство и ремонт кораблей","Переработка сырья и производство","Торговля ресурсами и оборудованием","Оборона системы и патрули")[stationChoice],12f,t.muted))
+                        detail.addView(t.text("Сервисы в разработке",11f,t.muted))
                         split.addView(detail,LinearLayout.LayoutParams(0,-2,2f))
                         body.addView(split)
                     }
