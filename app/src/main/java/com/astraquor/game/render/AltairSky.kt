@@ -96,7 +96,35 @@ internal class AltairSky {
         val m=ModelBuilder().createRect(-1f,-1f,0f,1f,-1f,0f,1f,1f,0f,-1f,1f,0f,0f,0f,1f,mat,attrs);models.add(m)
         halos.add(Body(ModelInstance(m),Vector3(x,y,z).nor(),r,0f))
     }
+    private val stationInstances=mutableListOf<ModelInstance>()
+    private fun station(kind:Int):ModelInstance{
+        val builder=ModelBuilder();builder.begin()
+        val a=(VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal).toLong()
+        val armor=Material(ColorAttribute.createDiffuse(.42f,.45f,.48f,1f))
+        val dark=Material(ColorAttribute.createDiffuse(.15f,.18f,.21f,1f))
+        val gold=Material(ColorAttribute.createDiffuse(.9f,.47f,.12f,1f),ColorAttribute.createEmissive(.8f,.28f,.035f,1f))
+        val hull=builder.part("armor",GL20.GL_TRIANGLES,a,armor)
+        val frame=builder.part("frame",GL20.GL_TRIANGLES,a,dark)
+        val lights=builder.part("lights",GL20.GL_TRIANGLES,a,gold)
+        hull.box(0f,0f,0f,.65f,.34f,1.15f)
+        frame.box(0f,0f,0f,1.55f,.15f,.30f)
+        for(side in listOf(-1f,1f)){
+            hull.box(side*.58f,0f,0f,.34f,.27f,if(kind==0)1.55f else .85f)
+            for(i in -2..2){
+                frame.box(side*.58f,.17f,i*.14f,.29f,.07f,.055f)
+                lights.box(side*.76f,.02f,i*.14f,.025f,.07f,.065f)
+            }
+            if(kind==0)frame.box(side*.83f,.12f,0f,.09f,.35f,1.5f)
+            if(kind==1)hull.box(side*.4f,.36f,0f,.23f,.52f,.25f)
+            if(kind==2)hull.box(side*.46f,-.22f,.28f,.4f,.24f,.42f)
+            if(kind==3)frame.box(side*.52f,.24f,.35f,.18f,.18f,.65f)
+        }
+        hull.box(0f,.24f,-.32f,.38f,.20f,.38f)
+        lights.box(0f,.34f,-.32f,.30f,.025f,.23f)
+        val m=builder.end();models.add(m);return ModelInstance(m)
+    }
     init {
+        repeat(4){stationInstances.add(station(it))}
         val skyMat=Material(TextureAttribute.createDiffuse(cloudTexture()),IntAttribute.createCullFace(GL20.GL_NONE))
         val sky=ModelBuilder().createSphere(2f,2f,2f,48,32,skyMat,attrs);models.add(sky);nebula=ModelInstance(sky)
         halo(-.65f,.22f,1f,21f,Color(1f,.53f,.13f,1f),true)
@@ -137,6 +165,17 @@ internal class AltairSky {
             if(inverse!=null)b.instance.transform.rotate(inverse)
             b.instance.transform.rotate(Vector3.Y,time*b.spin).scale(b.radius,b.radius,b.radius)
             batch.render(b.instance,light)
+        }
+        AltairSystem.stations.forEachIndexed{i,b->
+            val unit=AltairSystem.METRES_PER_SKY_UNIT
+            val pos=Vector3(((b.x-pose.x)/unit).toFloat(),((b.y-pose.y)/unit).toFloat(),((b.z-pose.z)/unit).toFloat())
+            inverse?.transform(pos)
+            val instance=stationInstances[i]
+            instance.transform.idt().translate(pos)
+            if(inverse!=null)instance.transform.rotate(inverse)
+            val size=(b.radius/unit).toFloat()
+            instance.transform.rotate(Vector3.Y,i*37f).scale(size,size,size)
+            batch.render(instance,light)
         }
         for(b in rings){
             val pos=relative(b);inverse?.transform(pos)

@@ -17,7 +17,7 @@ object AltairSystem {
         val d=SKY_DISTANCE*METRES_PER_SKY_UNIT/len
         return Body(name,x*d,y*d,z*d,r*METRES_PER_SKY_UNIT)
     }
-    val bodies=listOf(
+    val planets=listOf(
         body("Альтаир",-.65f,.22f,1f,7f),
         body("Альтаир I",-.92f,-.19f,.62f,3f),
         body("Альтаир II",.40f,.12f,1f,9f),
@@ -26,4 +26,11 @@ object AltairSystem {
         body("Альтаир IV",-.65f,.35f,-1f,6f),
         body("Спутник IV",-.8f,.46f,-1f,1.4f)
     )
+    val stations=listOf(
+        Body("Верфь Таргонов",32000.0,4000.0,54000.0,350.0),
+        Body("Переработка", -42000.0,-3000.0,29000.0,260.0),
+        Body("Торговый терминал", 14000.0,6000.0,-42000.0,220.0),
+        Body("Военная база",-34000.0,8000.0,-45000.0,300.0)
+    )
+    val bodies=planets+stations
 }

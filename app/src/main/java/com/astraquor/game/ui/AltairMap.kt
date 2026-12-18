@@ -40,7 +40,7 @@ object AltairMap {
                 selected?.let{p.color=t.orange;p.strokeWidth=t.dp(1).toFloat();c.drawLine(sx,sy,px(it.x),py(it.z),p)}
                 bodies.forEachIndexed{i,b->
                     val x=px(b.x);val y=py(b.z);val r=t.dp(if(i==0)9 else if(i==4)7 else if(i==3||i==6)3 else 5).toFloat()
-                    p.color=colors[i];p.style=Paint.Style.FILL;c.drawCircle(x,y,r,p)
+                    p.color=colors.getOrElse(i){t.orange};p.style=Paint.Style.FILL;if(i>=7)c.drawRect(x-r,y-r,x+r,y+r,p) else c.drawCircle(x,y,r,p)
                     if(b==selected||i==4){p.style=Paint.Style.STROKE;p.strokeWidth=1.5f;c.drawCircle(x,y,r+t.dp(4),p);p.style=Paint.Style.FILL}
                     p.color=t.white;p.textSize=t.dp(10).toFloat();c.drawText(b.name,x+t.dp(9),y-t.dp(5),p)
                 }
