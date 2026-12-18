@@ -21,7 +21,13 @@ class ArkonHangarPreview(t:Theme,private val scene:SpaceScene,private val loadou
     private var failed=false
     private var generation=0
     private var yaw=-1.05f
-    private var pitch=.55f
+    private val basePitch=35f*PI.toFloat()/180f
+    private val tiltLimit=20f*PI.toFloat()/180f
+    private var pitch=basePitch
+    private var zoom=1f
+    private var pinching=false
+    private var span=0f
+    private fun fingerSpan(e:MotionEvent)=hypot(e.getX(0)-e.getX(1),e.getY(0)-e.getY(1))
     private var lastX=0f
     private var lastY=0f
     init{isClickable=true;contentDescription="АРКОН-М7. Вращение трёхмерной модели касанием."}
@@ -31,10 +37,10 @@ class ArkonHangarPreview(t:Theme,private val scene:SpaceScene,private val loadou
         val ratio=min(1f,min(768f/width,420f/height))
         val w=(width*ratio).roundToInt().coerceAtLeast(2)
         val h=(height*ratio).roundToInt().coerceAtLeast(2)
-        val y=yaw;val p=pitch;val weapons=loadout().toList();val token=generation
+        val y=yaw;val p=pitch;val z=zoom;val weapons=loadout().toList();val token=generation
         pending=true;dirty=false
         app.postRunnable{
-            val image=try{scene.captureHangar(y,p,w,h,weapons)}
+            val image=try{scene.captureHangar(y,p,w,h,weapons,z)}
             catch(e:RuntimeException){Gdx.app.error("ARKON","Hangar frame failed",e);null}
             post{
                 if(token!=generation||!isAttachedToWindow){image?.recycle();return@post}
@@ -64,9 +70,21 @@ class ArkonHangarPreview(t:Theme,private val scene:SpaceScene,private val loadou
     }
     override fun onTouchEvent(e:MotionEvent):Boolean{
         when(e.actionMasked){
-            MotionEvent.ACTION_DOWN->{lastX=e.x;lastY=e.y;parent.requestDisallowInterceptTouchEvent(true);return true}
-            MotionEvent.ACTION_MOVE->{yaw=(yaw+(e.x-lastX)*.012f)%(2f*PI.toFloat());pitch=(pitch+(e.y-lastY)*.012f).coerceIn(-1.48f,1.48f);lastX=e.x;lastY=e.y;dirty=true;requestFrame();return true}
-            MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{parent.requestDisallowInterceptTouchEvent(false);if(e.actionMasked==MotionEvent.ACTION_UP)performClick();return true}
+            MotionEvent.ACTION_DOWN->{pinching=false;span=0f;lastX=e.x;lastY=e.y;parent.requestDisallowInterceptTouchEvent(true);return true}
+            MotionEvent.ACTION_POINTER_DOWN->{pinching=true;if(e.pointerCount>=2)span=fingerSpan(e);return true}
+            MotionEvent.ACTION_MOVE->{
+                if(e.pointerCount>=2){
+                    val next=fingerSpan(e)
+                    if(span>1f&&next>1f)zoom=(zoom*next/span).coerceIn(.60f,2.2f)
+                    span=next;pinching=true
+                }else if(!pinching){
+                    yaw=(yaw+(e.x-lastX)*.012f)%(2f*PI.toFloat())
+                    pitch=(pitch+(e.y-lastY)*.012f).coerceIn(basePitch-tiltLimit,basePitch+tiltLimit)
+                }
+                lastX=e.x;lastY=e.y;dirty=true;requestFrame();return true
+            }
+            MotionEvent.ACTION_POINTER_UP->{span=0f;return true}
+            MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{parent.requestDisallowInterceptTouchEvent(false);if(!pinching&&e.actionMasked==MotionEvent.ACTION_UP)performClick();pinching=false;return true}
         }
         return true
     }
