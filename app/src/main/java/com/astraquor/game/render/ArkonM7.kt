@@ -566,93 +566,89 @@ object ArkonM7 {
     }
     private fun build(staticHead:Boolean):Ship{
         val m=Mesh()
-        // New architecture: separate structural keel, armored prow, open bay
-        // and aft wings. No legacy continuous plated hull.
-        fun section(x:Float,y:Float,z:Float,w:Float,h:Float)=m.ring(x,y,z,w,h)
-        m.loft(listOf(section(0f,-.24f,-6.75f,.48f,.32f),
-            section(0f,-.28f,-4.2f,1.05f,.57f),
-            section(0f,-.24f,-1.92f,1.35f,.70f),
-            section(0f,-.22f,1.7f,1.10f,.55f),
-            section(0f,-.18f,4.7f,.68f,.38f),
-            section(0f,-.10f,7.45f,.28f,.13f)),Surface.ARKON_DARK)
-        // Independent upper deck slabs, separated by recessed service trenches.
-        for((z,w,h,l) in listOf(
-            listOf(5.95f,.49f,.20f,2.35f),listOf(4.12f,.79f,.29f,1.22f),
-            listOf(2.85f,1.05f,.36f,1.12f),listOf(.85f,1.12f,.42f,2.48f),
-            listOf(-1.85f,1.12f,.48f,2.56f),listOf(-4.15f,1.02f,.36f,1.72f),
-            listOf(-5.85f,.62f,.25f,1.34f))){
-            m.block(0f,h-.04f,z,w,h,l,Surface.ARKON_GRAPHITE)
-            m.block(0f,h+.15f,z,w*.88f,.095f,l*.90f,Surface.ARKON_WHITE)
+        // Blueprint envelope: each station specifies the actual cross-section
+        // vertices, not the dimensions of a generic box. +Z is the bow.
+        fun contour(z:Float,w:Float,deck:Float,shoulder:Float,chine:Float,keel:Float)=listOf(
+            Vector3(-w*.48f,deck,z),Vector3(w*.48f,deck,z),
+            Vector3(w,shoulder,z),Vector3(w*.91f,chine,z),
+            Vector3(w*.42f,keel,z),Vector3(-w*.42f,keel,z),
+            Vector3(-w*.91f,chine,z),Vector3(-w,shoulder,z))
+        val spine=listOf(
+            contour(-7.12f,.56f,.20f,.02f,-.30f,-.48f),
+            contour(-6.15f,1.02f,.34f,.09f,-.35f,-.57f),
+            contour(-4.65f,1.30f,.60f,.20f,-.44f,-.69f),
+            contour(-3.15f,1.42f,.81f,.28f,-.48f,-.81f),
+            contour(-1.92f,1.45f,.92f,.30f,-.53f,-.91f),
+            contour(-.55f,1.14f,.80f,.22f,-.48f,-.80f),
+            contour(1.65f,1.13f,.69f,.17f,-.40f,-.70f),
+            contour(2.85f,1.30f,.61f,.12f,-.37f,-.62f),
+            contour(4.40f,1.05f,.43f,.05f,-.28f,-.48f),
+            contour(5.85f,.72f,.28f,-.02f,-.22f,-.35f),
+            contour(7.58f,.24f,.08f,-.06f,-.16f,-.22f))
+        m.loft(spine,Surface.ARKON_GRAPHITE)
+        // Continuous broad facets, with no raised rectangular deck blocks.
+        for(i in 0 until spine.lastIndex)for(j in listOf(0,1,7)){
+            val a=spine[i][j];val b=spine[i][(j+1)%8]
+            val c=spine[i+1][(j+1)%8];val d=spine[i+1][j]
+            val n=b.cpy().sub(a).crs(d.cpy().sub(a)).scl(-1f)
+            val count=if(j==0)3 else 2
+            for(k in 0 until count){
+                val u=k.toFloat()/count;val v=(k+1f)/count
+                m.plate(a.cpy().lerp(b,u),a.cpy().lerp(b,v),d.cpy().lerp(c,v),d.cpy().lerp(c,u),n,
+                    if((i+k)%7==0)Surface.ARKON_ORANGE else Surface.ARKON_WHITE)
+            }
+        }
+        // Swept outer armor uses explicit inner and outer coordinates.
+        fun wing(side:Int,z:Float,inner:Float,outer:Float,top:Float,bottom:Float):List<Vector3>{
+            val x=side.toFloat()
+            val p=listOf(Vector3(x*inner,top,z),Vector3(x*(inner+(outer-inner)*.63f),top-.06f,z),
+                Vector3(x*outer,top-.26f,z),Vector3(x*(outer-.05f),bottom+.15f,z),
+                Vector3(x*(inner+(outer-inner)*.55f),bottom,z),Vector3(x*inner,bottom,z),
+                Vector3(x*(inner-.10f),bottom+.15f,z),Vector3(x*(inner-.10f),top-.15f,z))
+            return if(side>0)p else p.reversed()
         }
         for(side in listOf(-1,1)){
             val x=side.toFloat()
-            // Long armored prow with broad, individually chamfered flank panels.
-            val prow=listOf(
-                section(x*.36f,-.10f,7.56f,.16f,.15f),
-                section(x*.63f,-.08f,6.35f,.37f,.29f),
-                section(x*.91f,-.04f,5.0f,.49f,.40f),
-                section(x*1.14f,.02f,3.65f,.58f,.52f),
-                section(x*1.30f,.04f,1.70f,.57f,.62f))
-            m.skin(prow,2)
-            // Deep dark channel below the prow's armor brow.
-            m.loft(listOf(section(x*.60f,-.27f,6.6f,.26f,.13f),
-                section(x*1.04f,-.30f,4.5f,.53f,.20f),
-                section(x*1.34f,-.34f,2.0f,.55f,.24f)),Surface.ARKON_GRAPHITE)
-            for(j in 0..5){
-                val z=3.0f+j*.60f
-                val rx=1.82f-j*.205f
-                m.box(x*rx,-.12f,z,.07f,.105f,.45f,Surface.ARKON_BLUE)
-                m.box(x*(rx-.12f),-.43f,z,.07f,.065f,.35f,Surface.ARKON_AMBER)
-                m.block(x*(rx-.17f),.24f,z,.18f,.11f,.52f,Surface.ARKON_WHITE)
-            }
-            // Rear wings taper independently; dark equipment spine and armor cap.
-            m.skin(listOf(section(x*.86f,-.07f,-6.75f,.42f,.23f),
-                section(x*1.29f,-.04f,-5.70f,.66f,.40f),
-                section(x*1.55f,.00f,-4.50f,.70f,.50f),
-                section(x*1.58f,.02f,-3.22f,.63f,.62f)),1)
-            for(j in 0..4){
-                val z=-5.9f+j*.52f
-                val rx=1.74f+j*.12f
-                m.box(x*rx,-.12f,z,.06f,.075f,.39f,Surface.ARKON_BLUE)
-                m.box(x*(rx-.12f),-.37f,z,.06f,.05f,.29f,Surface.ARKON_AMBER)
-                m.block(x*(rx-.29f),.36f,z,.22f,.09f,.44f,Surface.ARKON_WHITE)
-            }
-            // Bay is open from the side; no outer skin crosses the entrance.
+            val fore=listOf(
+                wing(side,1.72f,.86f,1.97f,.63f,-.65f),
+                wing(side,2.70f,.82f,1.90f,.58f,-.59f),
+                wing(side,4.10f,.57f,1.55f,.43f,-.45f),
+                wing(side,5.65f,.35f,1.06f,.28f,-.32f),
+                wing(side,6.85f,.17f,.65f,.12f,-.24f),
+                wing(side,7.68f,.12f,.30f,.02f,-.16f))
+            m.skin(fore,2)
+            val aft=listOf(
+                wing(side,-7.02f,.58f,1.48f,.16f,-.40f),
+                wing(side,-6.15f,.85f,1.98f,.29f,-.51f),
+                wing(side,-4.95f,.94f,2.36f,.46f,-.62f),
+                wing(side,-3.48f,1.02f,2.43f,.62f,-.73f),
+                wing(side,-3.12f,1.12f,2.05f,.70f,-.72f))
+            m.skin(aft,1)
+            // The central shoulder rises around the reactor, not across its face.
+            m.loft(listOf(wing(side,-3.05f,1.02f,1.97f,.70f,-.73f),
+                wing(side,-1.92f,1.08f,2.03f,.98f,-.96f),
+                wing(side,-.75f,1.02f,1.91f,.75f,-.75f)),Surface.ARKON_GRAPHITE)
             m.hangar(side)
-            m.block(x*1.78f,.79f,.62f,.47f,.15f,2.08f,Surface.ARKON_WHITE)
-            m.block(x*1.83f,-.82f,.62f,.45f,.16f,2.08f,Surface.ARKON_GRAPHITE)
-            for(z in listOf(-.48f,1.72f)){
-                m.block(x*1.78f,.02f,z,.46f,.69f,.22f,Surface.ARKON_WHITE)
-                m.box(x*2.25f,.02f,z,.045f,.86f,.055f,Surface.ARKON_AMBER)
-            }
-            // Separate reactor module, with the exposed circular face outside all armor.
-            m.loft(listOf(section(x*1.25f,0f,-3.04f,.44f,.63f),
-                section(x*1.43f,0f,-2.40f,.54f,.95f),
-                section(x*1.43f,0f,-1.46f,.54f,.95f),
-                section(x*1.25f,0f,-.80f,.44f,.63f)),Surface.ARKON_GRAPHITE)
             m.reactor(side)
-            // Cooling bank and its independent luminous fins.
-            m.block(x*1.54f,-.64f,2.0f,.32f,.28f,.92f,Surface.ARKON_DARK)
-            for(j in 0..6){
-                val z=1.64f+j*.12f
-                m.box(x*1.88f,-.64f,z,.055f,.34f,.045f,Surface.ARKON_BLUE)
-                m.box(x*1.92f,-.64f,z+.055f,.055f,.38f,.027f,Surface.ARKON_NOZZLE_METAL)
+            // Small flush navigation strips follow the prow's diagonal.
+            for(j in 0..4){
+                val z=3.25f+j*.65f
+                val rx=1.80f-j*.22f
+                m.box(x*rx,-.12f,z,.05f,.075f,.39f,Surface.ARKON_BLUE)
             }
-            for(j in 0..8)m.box(x*1.91f,-.31f,2.15f+j*.12f,.035f,.045f,.06f,Surface.ARKON_AMBER)
         }
-        // Command tower: narrow neck, broad wraparound glazing and separate roof.
-        m.block(0f,1.04f,-1.60f,.86f,.22f,1.48f,Surface.ARKON_GRAPHITE)
-        m.block(0f,1.32f,-1.65f,.48f,.22f,.85f,Surface.ARKON_DARK)
-        m.block(0f,1.58f,-1.65f,.79f,.12f,1.16f,Surface.ARKON_GLASS)
-        m.block(0f,1.76f,-1.65f,.91f,.10f,1.38f,Surface.ARKON_WHITE)
-        for(j in 0..8)m.box((j-4)*.16f,1.58f,-1.05f,.095f,.065f,.025f,Surface.ARKON_AMBER)
-        for(side in listOf(-1,1)){
-            for(j in 0..5)m.box(side*.80f,1.58f,-2.08f+j*.17f,.035f,.065f,.105f,Surface.ARKON_BLUE)
-            m.box(side*.55f,2.03f,-1.85f,.055f,.45f,.055f,Surface.ARKON_NOZZLE_METAL)
-            m.box(side*.55f,2.26f,-1.85f,.07f,.05f,.07f,Surface.ARKON_AMBER)
-        }
-        m.box(0f,2.07f,-1.65f,.065f,.52f,.065f,Surface.ARKON_WHITE)
-        m.box(0f,2.34f,-1.65f,.075f,.04f,.075f,Surface.ARKON_BLUE)
+        // Custom tapered bridge neck and visor, rather than stacked boxes.
+        m.loft(listOf(contour(-2.45f,.50f,1.55f,1.26f,.94f,.78f),
+            contour(-1.75f,.68f,1.68f,1.34f,1.03f,.82f),
+            contour(-.95f,.42f,1.43f,1.18f,.91f,.78f)),Surface.ARKON_GRAPHITE)
+        m.loft(listOf(contour(-2.35f,.62f,1.78f,1.62f,1.48f,1.43f),
+            contour(-1.65f,.88f,1.86f,1.68f,1.52f,1.45f),
+            contour(-.88f,.65f,1.77f,1.62f,1.48f,1.43f)),Surface.ARKON_GLASS)
+        m.loft(listOf(contour(-2.35f,.67f,1.87f,1.78f,1.72f,1.70f),
+            contour(-1.65f,.94f,1.95f,1.85f,1.78f,1.75f),
+            contour(-.84f,.68f,1.86f,1.78f,1.72f,1.70f)),Surface.ARKON_WHITE)
+        for(side in listOf(-1,1))m.box(side*.48f,2.08f,-1.85f,.045f,.38f,.045f,Surface.ARKON_NOZZLE_METAL)
+        m.box(0f,2.15f,-1.65f,.055f,.43f,.055f,Surface.ARKON_WHITE)
         // Raised recessed launch wells; static preview has the same covers closed.
         for(c in launchCells){
             val x=c.x;val y=c.y;val z=c.z
