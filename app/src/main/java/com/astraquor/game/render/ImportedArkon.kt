@@ -200,10 +200,18 @@ internal object ImportedArkon {
             val y=lower+if(central).53f else .76f
             n.copy(x=x,y=y,z=nominalZ,radius=r*.77f)
         }.toMutableList()
+        // Align the three mouths before measuring their rear clearance.
+        val sideIds=engines.indices.filter{abs(engines[it].x)>.1f}
+        if(sideIds.size==2){
+            val sideY=sideIds.map{engines[it].y}.average().toFloat()
+            for(i in sideIds)engines[i]=engines[i].copy(y=sideY)
+            val centerId=engines.indices.first{abs(engines[it].x)<.1f}
+            engines[centerId]=engines[centerId].copy(y=sideY-.24f)
+        }
         // Rearward rays through the center and circumference of each nozzle.
         // One traversal of the source triangles for all 27 sample points.
         val rays=engines.map{n->
-            val rim=n.radius/.77f*1.04f
+            val rim=n.radius/.77f*1.20f
             List(9){j->
                 val angle=(j-1)*kotlin.math.PI.toFloat()/4f
                 val dx=if(j==0)0f else kotlin.math.cos(angle)*rim
@@ -238,11 +246,9 @@ internal object ImportedArkon {
             val outlet=if(hits.isEmpty())n.z else hits.minOrNull()!!-.055f
             engines[i]=n.copy(z=outlet)
         }
-        val sideIds=engines.indices.filter{abs(engines[it].x)>.1f}
         if(sideIds.size==2){
             val z=sideIds.minOf{engines[it].z}
-            val y=sideIds.map{engines[it].y}.average().toFloat()
-            for(i in sideIds)engines[i]=engines[i].copy(y=y,z=z)
+            for(i in sideIds)engines[i]=engines[i].copy(z=z)
         }
         val textures = mutableListOf<Texture>()
         val meshes = mutableListOf<Mesh>()
