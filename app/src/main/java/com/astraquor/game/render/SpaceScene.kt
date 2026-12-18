@@ -27,6 +27,7 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var telemetry=ArkonBridge.Telemetry()
     @Volatile var lookYaw=0f
     @Volatile var lookElevation=ViewLook.CHASE_ELEVATION
+    @Volatile var lookZoom=1f
     @Volatile var closeCombatView=false
     private var externalElevation=ViewLook.CHASE_ELEVATION
     private var externalDistanceFactor=3.10f
@@ -282,7 +283,7 @@ class SpaceScene:ApplicationAdapter(){
         if(trial==null){
             externalYaw=ViewLook.approachOrbit(externalYaw,lookYaw,dt)
             externalElevation=ViewLook.approachElevation(externalElevation,lookElevation,dt)
-            val goal=if(closeCombatView)2.70f else 3.10f
+            val goal=((if(closeCombatView)2.70f else 3.10f)/lookZoom.coerceIn(.65f,1.65f)).coerceIn(1.75f,4.80f)
             externalDistanceFactor+=(goal-externalDistanceFactor)*(1f-kotlin.math.exp(-12f*dt))
             enginePhase=(enginePhase+dt*(3f+flightSpeed.coerceIn(0,900)/180f))%(2f*kotlin.math.PI.toFloat())
         }
@@ -859,7 +860,7 @@ class SpaceScene:ApplicationAdapter(){
         }
     }
     /** Runs on the existing GL thread; no second Android GL context. */
-    fun captureHangar(yaw:Float,pitch:Float,w:Int,h:Int,layout:List<com.astraquor.game.model.TurretType?>):android.graphics.Bitmap{
+    fun captureHangar(yaw:Float,pitch:Float,w:Int,h:Int,layout:List<com.astraquor.game.model.TurretType?>,zoom:Float=1f):android.graphics.Bitmap{
         check(::modelBatch.isInitialized)
         val width=w.coerceIn(2,768);val height=h.coerceIn(2,420)
         var fb=hangarBuffer
@@ -879,7 +880,8 @@ class SpaceScene:ApplicationAdapter(){
         val cam=PerspectiveCamera(35f,width.toFloat(),height.toFloat())
         cam.near=.1f;cam.far=120f
         val radius=ArkonM7.ship.radius
-        val distance=radius*3.7f*max(1f,height.toFloat()/width)
+        val aspect=width.toFloat()/height
+        val distance=radius*2.65f*max(1f,1.45f/aspect)/zoom.coerceIn(.60f,2.2f)
         cam.position.set(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch)).scl(distance)
         cam.up.set(0f,1f,0f);cam.lookAt(0f,0f,0f);cam.update()
         val active=checkNotNull(fb)
