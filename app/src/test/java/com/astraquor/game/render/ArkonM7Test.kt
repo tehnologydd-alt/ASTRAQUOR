@@ -75,7 +75,7 @@ class ArkonM7Test{
             assertTrue(s.faces.any{it.surface==surface})
         }
     }
-    @Test fun importedExhaustCollarsHaveNoExposedLongCylinders(){
+    @Test fun importedExhaustCollarsAndForwardConnectors(){
         val old=ArkonM7.importedLayout
         val outlets=listOf(VektarFleet.Nozzle(0f,-.48f,-5.20f,.44f*.77f),
             VektarFleet.Nozzle(-1.03f,-.24f,-4.60f,.33f*.77f),
@@ -92,7 +92,8 @@ class ArkonM7Test{
                 val vertices=assembly.faces.flatMap{listOf(it.a,it.b,it.c)}
                     .filter{kotlin.math.abs(it.x-n.x)<1.16f*r}
                 assertTrue(vertices.isNotEmpty())
-                assertTrue(vertices.all{it.z>=n.z-.0001f&&it.z<=n.z+.016f+.30f*r})
+                assertTrue(vertices.all{it.z>=n.z-.0001f&&it.z<=n.z+.016f+3.41f*r})
+                assertTrue(vertices.any{it.z>n.z+2.8f*r})
             }
         }finally{ArkonM7.importedLayout=old}
     }
