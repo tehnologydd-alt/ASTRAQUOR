@@ -5,7 +5,7 @@ import android.widget.*
 import com.astraquor.game.model.*
 import com.astraquor.game.render.CivilianFleet
 
-class Screens(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,private val changed:()->Unit,private val resumeFlight:()->Unit,private val saveGame:()->Boolean,private val hasSave:()->Boolean,private val hasCheckpoint:()->Boolean,private val loadCheckpoint:()->Unit,private val toggleTest:()->Unit,private val testMode:Boolean){
+class Screens(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,private val changed:()->Unit,private val resumeFlight:()->Unit,private val saveGame:()->Boolean,private val hasSave:()->Boolean,private val hasCheckpoint:()->Boolean,private val loadCheckpoint:()->Unit,private val toggleTest:()->Unit,private val testMode:Boolean,private val playerScene:com.astraquor.game.render.SpaceScene?=null){
     private var shopTab=0
     private var marketCategory="Вооружение"
     private var marketSelection=""
@@ -413,7 +413,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
                 val preview=detailPanel()
                 preview.addView(t.text("ЛИЧНЫЙ КОРАБЛЬ · АРКОН-М7",14f,t.orange,true))
-                preview.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots)),LinearLayout.LayoutParams(-1,0,1f))
+                preview.addView(playerScene?.let{ArkonHangarPreview(t,it){s.turretSlots.toList()}}?:ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots)),LinearLayout.LayoutParams(-1,0,1f))
                 preview.addView(t.text("3D · вращение касанием · 950 × 320 × 180 м",10f,t.muted))
                 val camera=t.row()
                 smallAction(camera,"Мостик"){s.external=false;changed();resumeFlight()}
