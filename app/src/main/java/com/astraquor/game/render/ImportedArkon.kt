@@ -101,19 +101,42 @@ internal object ImportedArkon {
             return highValue - low
         }
         val sign = if (endWidth(true) <= endWidth(false)) 1f else -1f
-        val scale = 15.4f / length
-        Gdx.app.log("ARKON", "Original hull: " + indexCount / 3 + " triangles, axis=" + longAxis + ", bow=" + sign)
-
-        // Derive the actual upper deck surface in the same normalized
-        // coordinates used by the GL meshes. Preserve each weapon slot ID.
+        // Calibrate the imported hull to the same metre scale as the original M7.
+        // Its old import normalized length only, not beam or height.
+        val metres=ShipScale.sceneMetresPerUnit
+        val oldScale=15.4f/length
+        val oldWidth=(hi[crossAxis]-lo[crossAxis])*oldScale*metres
+        val oldHeight=(hi[1]-lo[1])*oldScale*metres
+        val oldLength=15.4f*metres
+        Gdx.app.log("ARKON","Previous hull bounds (L/W/H m): $oldLength / $oldWidth / $oldHeight")
+        // A provisional 3-degree nose-up model correction; do not change the
+        // saved attitude or the flight physics. Fit all mounts AFTER correction.
+        val angle=3f*kotlin.math.PI.toFloat()/180f
+        val cs=kotlin.math.cos(angle);val sn=kotlin.math.sin(angle)
         val xyz=FloatArray(pos.size)
+        val min=FloatArray(3){Float.POSITIVE_INFINITY}
+        val max=FloatArray(3){Float.NEGATIVE_INFINITY}
         for(i in 0 until count){
             val p=i*3
             val x=pos[p]-center[0];val z=pos[p+2]-center[2]
-            xyz[p]=(if(longAxis==2)x else -z)*sign*scale
-            xyz[p+1]=(pos[p+1]-center[1])*scale
-            xyz[p+2]=(if(longAxis==2)z else x)*sign*scale
+            val localZ=(if(longAxis==2)z else x)*sign
+            val localY=pos[p+1]-center[1]
+            xyz[p]=(if(longAxis==2)x else -z)*sign
+            xyz[p+1]=localY*cs+localZ*sn
+            xyz[p+2]=localZ*cs-localY*sn
+            for(a in 0..2){min[a]=minOf(min[a],xyz[p+a]);max[a]=maxOf(max[a],xyz[p+a])}
         }
+        val span=FloatArray(3){max[it]-min[it]}
+        require(span.all{it.isFinite()&&it>0f})
+        val longitudinalScale=ArkonM7.LENGTH/metres/span[2]
+        val sx=maxOf(longitudinalScale,ArkonM7.WIDTH/metres/span[0])
+        val sy=maxOf(longitudinalScale,ArkonM7.HEIGHT/metres/span[1])
+        val sz=longitudinalScale
+        val scales=floatArrayOf(sx,sy,sz)
+        for(p in xyz.indices step 3)for(a in 0..2){
+            xyz[p+a]=(xyz[p+a]-(min[a]+max[a])*.5f)*scales[a]
+        }
+        Gdx.app.log("ARKON","Calibrated hull bounds (L/W/H m): "+span[2]*sz*metres+" / "+span[0]*sx*metres+" / "+span[1]*sy*metres)
         val oldMounts=ArkonM7.flightHull.hardpoints
         // Search at the original X/Z and a small ring of alternative points.
         // Ray/triangle intersection in the XZ plane, not a bounding-box height.
@@ -162,17 +185,17 @@ internal object ImportedArkon {
         val engines=ArkonM7.flightHull.nozzles.map{n->
             val central=abs(n.x)<.1f
             val x=if(central)0f else if(n.x<0f)-1.03f else 1.03f
-            val z=if(central)-5.85f else -5.25f
-            val r=if(central).57f else .43f
+            val z=if(central)-5.20f else -4.60f
+            val r=if(central).44f else .33f
             val underside=ArrayList<Float>()
             for(p in xyz.indices step 3){
-                if(abs(xyz[p]-x)<.27f&&abs(xyz[p+2]-(z+1.0f))<.70f)underside.add(xyz[p+1])
+                if(abs(xyz[p]-x)<.27f&&abs(xyz[p+2]-(z+.35f))<.55f)underside.add(xyz[p+1])
             }
             underside.sort()
             val lower=if(underside.isEmpty())-.55f else underside[(underside.size*.12f).toInt().coerceIn(0,underside.lastIndex)]
             // The upper portion of the armor sleeve overlaps the real underside,
             // while the exhaust opening stays below the hull.
-            val y=lower-r*.66f
+            val y=lower-r*.35f
             n.copy(x=x,y=y,z=z,radius=r*.77f)
         }
         val textures = mutableListOf<Texture>()
@@ -226,14 +249,16 @@ internal object ImportedArkon {
                         touched[local] = src
                         val p = src * 3
                         val o = local * 8
-                        val x = pos[p] - center[0]
-                        val z = pos[p + 2] - center[2]
-                        vertices[o] = (if (longAxis == 2) x else -z) * sign * scale
-                        vertices[o + 1] = (pos[p + 1] - center[1]) * scale
-                        vertices[o + 2] = (if (longAxis == 2) z else x) * sign * scale
-                        vertices[o + 3] = (if (longAxis == 2) nor[p] else -nor[p + 2]) * sign
-                        vertices[o + 4] = nor[p + 1]
-                        vertices[o + 5] = (if (longAxis == 2) nor[p + 2] else nor[p]) * sign
+                        vertices[o] = xyz[p]
+                        vertices[o + 1] = xyz[p + 1]
+                        vertices[o + 2] = xyz[p + 2]
+                        // Inverse-transpose for anisotropic hull calibration.
+                        val nx=(if(longAxis==2)nor[p] else -nor[p+2])*sign/sx
+                        val nz0=(if(longAxis==2)nor[p+2] else nor[p])*sign
+                        val ny=(nor[p+1]*cs+nz0*sn)/sy
+                        val nz=(nz0*cs-nor[p+1]*sn)/sz
+                        val norm=kotlin.math.sqrt(nx*nx+ny*ny+nz*nz).coerceAtLeast(1e-8f)
+                        vertices[o+3]=nx/norm;vertices[o+4]=ny/norm;vertices[o+5]=nz/norm
                         vertices[o + 6] = uv[src * 2]
                         vertices[o + 7] = uv[src * 2 + 1]
                     }
