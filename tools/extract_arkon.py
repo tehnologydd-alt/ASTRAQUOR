@@ -1,5 +1,5 @@
 """Extract the largest connected hull, preserving original vertex attributes."""
-import sys, zipfile, json, struct, io
+import sys, zipfile, json, struct, io, os
 from PIL import Image, ImageFilter, ImageChops
 from pathlib import Path
 import numpy as np
@@ -8,6 +8,7 @@ from scipy.sparse.csgraph import connected_components
 from arkon_surface import reauthor_albedo
 
 archive, output = sys.argv[1:]
+raw_materials = os.environ.get('ARKON_RAW_MATERIALS') == '1'
 with zipfile.ZipFile(archive) as z:
     names = z.namelist()
     name = next(n for n in names if n.endswith("base_basic_pbr.glb"))
@@ -115,12 +116,12 @@ for i in sorted(range(len(doc["images"])),key=lambda k: k!=base_id):
     v=oldviews[im["bufferView"]]
     start=v.get("byteOffset",0)
     raw=binary[start:start+v["byteLength"]]
-    if i==base_id or (i==em_id and not glow):
+    if not raw_materials and (i==base_id or (i==em_id and not glow)):
         raw=refine_texture(raw,emissive=(i==em_id and i!=base_id))
         im["mimeType"]="image/png"
     im["bufferView"]=append(raw)
 if glow:
-    doc["images"].append({"bufferView":append(refine_texture(glow,emissive=True)),"mimeType":"image/png"})
+    doc["images"].append({"bufferView":append(glow if raw_materials else refine_texture(glow,emissive=True)),"mimeType":"image/png"})
     doc["textures"].append({"source":len(doc["images"])-1})
     doc["materials"][0]["emissiveTexture"]={"index":len(doc["textures"])-1}
     doc["materials"][0]["emissiveFactor"]=[1,1,1]
