@@ -6,7 +6,9 @@ import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
 
 /** Game-local mount articulation, independent target locks and recharge timers. */
-class TurretRig(private val mounts:List<VektarFleet.Hardpoint> = ArkonM7.flightHull.hardpoints){
+class TurretRig(mounts:List<VektarFleet.Hardpoint>? = null){
+    private val fixedMounts=mounts
+    private val mounts:List<VektarFleet.Hardpoint> get()=fixedMounts?:ArkonM7.activeHardpoints
     data class Aim(val yaw:Float=0f,val pitch:Float=0f,val aligned:Boolean=false,
         val targetId:Int?=null,val recoil:Float=0f)
     data class Muzzle(val x:Float,val y:Float,val z:Float)
