@@ -48,19 +48,9 @@ object ArkonM7 {
         val m=Mesh()
         for(n in activeNozzles){
             val r=n.radius/.77f
-            // Elongated armored drive housing follows the underside of the
-            // rear deck. The forward shoulder rises into the existing hull.
-            val x=n.x;val y=n.y;val z=n.z
-            m.loft(listOf(m.ring(x,y,z+.15f*r,r*1.08f,r*.98f),
-                m.ring(x,y+.10f*r,z+.65f*r,r*1.12f,r*1.04f),
-                m.ring(x,y+.26f*r,z+1.60f*r,r*1.04f,r*.92f),
-                m.ring(x,y+.42f*r,z+2.80f*r,r*.78f,r*.73f),
-                m.ring(x,y+.65f*r,z+3.70f*r,r*.40f,r*.43f)),Surface.ARKON_GRAPHITE)
-            for(side in listOf(-1,1)){
-                m.block(x+side*.83f*r,y+.06f*r,z+1.24f*r,.18f*r,.28f*r,1.55f*r,Surface.ARKON_NOZZLE_METAL)
-                m.box(x+side*.99f*r,y+.05f*r,z+1.23f*r,.045f*r,.055f*r,1.12f*r,Surface.ARKON_BLUE)
-            }
-            m.engine(x,y,z+.016f,r)
+            // Imported hull already IS the engine housing. Only the compact
+            // throat, armor collar and recessed luminous core are rendered.
+            m.recessedEngine(n.x,n.y,n.z+.016f,r)
         }
         return Ship("ARKON imported engine assembly",0,m.faces.toList(),
             m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))},m.nozzles.toList())
@@ -477,6 +467,28 @@ object ArkonM7 {
                     remaining=clip(remaining,plane,true)
                 }
             }
+        }
+        fun recessedEngine(x:Float,y:Float,z:Float,r:Float){
+            // Mouth radius matches the bore in ImportedArkon. The dark
+            // housing extends forward (inside the hull), never behind it.
+            val radii=floatArrayOf(1.15f,1.10f,.96f,.90f,.85f,.74f,.64f,.40f,.17f)
+            val depth=floatArrayOf(.07f,0f,0f,.035f,.065f,.18f,.26f,.29f,.29f)
+            val mats=listOf(Surface.ARKON_GRAPHITE,Surface.ARKON_NOZZLE_METAL,
+                Surface.ARKON_NOZZLE_RIM,Surface.ARKON_BLUE,Surface.ARKON_NOZZLE_LINER,
+                Surface.ARKON_DARK,Surface.ARKON_NOZZLE_RIM,Surface.ARKON_ENGINE)
+            fun pt(k:Int,j:Int):Vector3{
+                val a=2f*PI.toFloat()*j/64
+                return v(x+cos(a)*radii[k]*r,y+sin(a)*radii[k]*r,z+depth[k]*r)
+            }
+            val aft=v(0f,0f,-1f)
+            for(k in mats.indices)for(j in 0 until 64){
+                val mat=if(k==4&&j%8 in 0..1)Surface.ARKON_NOZZLE_METAL else mats[k]
+                quad(pt(k,j),pt(k,(j+1)%64),pt(k+1,(j+1)%64),pt(k+1,j),mat,aft)
+            }
+            for(j in 0 until 64){
+                tri(v(x,y,z+.29f*r),pt(8,j),pt(8,(j+1)%64),Surface.ARKON_ENGINE,aft)
+            }
+            nozzles.add(Nozzle(x,y,z-.016f,r*.77f))
         }
         fun engine(x:Float,y:Float,z:Float,r:Float){
             val rad=floatArrayOf(1.20f,1.18f,1.04f,.97f,.86f,.80f,.67f,.54f,.44f,.24f)
