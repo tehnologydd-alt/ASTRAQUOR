@@ -23,13 +23,13 @@ object AltairMap {
         frame.addView(header)
         var selected=s.planetRoute.target
         val info=t.text("Выберите объект на карте",11f,t.white)
-        val route=t.button("ОТПРАВИТЬСЯ"){selected?.let{if(s.startPlanetRoute(it)){changed();popup.dismiss()}else info.text="Маршрут недоступен: проверьте состояние корабля и расстояние"} }}
+        val route=t.button("ОТПРАВИТЬСЯ"){selected?.let{if(s.startPlanetRoute(it)){changed();popup.dismiss()}else info.text="Маршрут недоступен: проверьте состояние корабля и расстояние"} }
         route.isEnabled=selected!=null
         val map=object:View(t.c){
             val p=Paint(Paint.ANTI_ALIAS_FLAG)
             val bodies=AltairSystem.bodies
             val colors=intArrayOf(0xffffb34d.toInt(),0xffba6543.toInt(),0xff58a8e5.toInt(),0xffa5a9b2.toInt(),0xffd5b17b.toInt(),0xff8bd9ef.toInt(),0xffa5a9b2.toInt())
-            fun scale()=min(width,height)*.38/maxOf(1900000.0,abs(s.pose.x),abs(s.pose.z))
+            fun scale()=min(width,height)*.38/maxOf(AltairSystem.SKY_DISTANCE*AltairSystem.METRES_PER_SKY_UNIT,abs(s.pose.x),abs(s.pose.z))
             fun px(x:Double)=width/2f+(x*scale()).toFloat()
             fun py(z:Double)=height/2f-(z*scale()).toFloat()
             override fun onDraw(c:Canvas){

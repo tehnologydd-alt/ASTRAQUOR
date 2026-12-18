@@ -5,7 +5,7 @@ import kotlin.math.sqrt
 /** Compressed game-system scale, in metres. Shared by navigation and rendering. */
 object AltairSystem {
     const val SKY_DISTANCE=190f
-    const val METRES_PER_SKY_UNIT=10000.0
+    const val METRES_PER_SKY_UNIT=500.0
     data class Body(val name:String,val x:Double,val y:Double,val z:Double,val radius:Double){
         fun distance(p:FlightMotion.Pose):Double{
             val dx=x-p.x;val dy=y-p.y;val dz=z-p.z
