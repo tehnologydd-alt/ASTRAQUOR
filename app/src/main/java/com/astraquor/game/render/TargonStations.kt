@@ -92,6 +92,28 @@ object TargonStations {
                 hull.rect(Vector3(x,y-h*.5f,z),v(i,y-h*.5f,.65f),v(j,y-h*.5f,.65f),Vector3(x,y-h*.5f,z),Vector3())
             }
         }
+        val sign=Part(Surface.MARK,faces)
+        fun label(value:String,x:Float,y:Float,z:Float,size:Float,back:Boolean=false){
+            val glyphs=mapOf(
+                'A' to "01110100011000111111100011000110001",'B' to "11110100011000111110100011000111110",
+                'D' to "11110100011000110001100011000111110",'E' to "11111100001000011110100001000011111",
+                'F' to "11111100001000011110100001000010000",'G' to "01111100001000010111100011000101111",
+                'H' to "10001100011000111111100011000110001",'I' to "11111001000010000100001000010011111",
+                'K' to "10001100101010011000101001001010001",'N' to "10001110011010110011100011000110001",
+                'O' to "01110100011000110001100011000101110",'P' to "11110100011000111110100001000010000",
+                'R' to "11110100011000111110101001001010001",'S' to "01111100001000001110000010000111110",
+                'T' to "11111001000010000100001000010000100",'U' to "10001100011000110001100011000101110",
+                'Y' to "10001100010101000100001000010000100",
+                '1' to "00100011000010000100001000010001110",'2' to "01110100010000100010001000100011111",
+                '3' to "11110000010000101110000010000111110",'4' to "00010001100101010010111110001000010")
+            val step=size/7f
+            value.forEachIndexed{i,ch->glyphs[ch]?.forEachIndexed{j,c->if(c=='1'){
+                val xx=(i*6+j%5-(value.length*6-1)/2f)*step
+                sign.box(x+if(back)-xx else xx,y+(3-j/5)*step,z,step*.87f,step*.87f,.006f)
+            }}}
+        }
+        var hangarNumber=0
+        var dockNumber=0
         // Open hangar volumes: roof, floor and walls only, no solid core.
         fun hangar(x:Float,y:Float,z:Float,w:Float,h:Float,d:Float){
             module(x,y-h*.5f-.10f,z,w+.24f,.20f,d)
@@ -103,13 +125,28 @@ object TargonStations {
                     glass.box(x+side*w*.48f,y+h*.43f,z+d*(i/10f-.45f),.018f,.035f,.06f)
                 }
             }
-            module(x,y,z-d*.5f-.10f,w+.24f,h+.20f,.20f)
-            trim.box(x,y+h*.5f,z+d*.5f,w,.045f,.08f)
+            hangarNumber++
+            for(end in listOf(-1f,1f)){
+                val zz=z+end*(d*.5f+.018f)
+                label("HANGAR "+hangarNumber,x,y+h*.5f+.10f,zz,minOf(.09f,w*.13f),end<0)
+                for(side in listOf(-1f,1f)){
+                    glass.box(x+side*w*.51f,y,zz,.018f,h,.018f)
+                    glass.box(x+side*w*.26f,y+h*.51f,zz,w*.48f,.018f,.018f)
+                }
+            }
+            for(side in listOf(-1f,1f))for(i in 0..3){
+                val zz=z+d*(i*.23f-.345f)
+                dark.box(x+side*w*.34f,y-h*.5f+.009f,zz,w*.25f,.018f,d*.19f)
+                light.box(x+side*w*.21f,y-h*.5f+.021f,zz,.012f,.008f,d*.16f)
+                glass.box(x+side*w*.46f,y+h*.25f,zz,.012f,.04f,.09f)
+            }
+            for(i in 0..11)glass.box(x,y-h*.5f+.008f,z+d*(i/12f-.46f),.012f,.008f,.035f)
         }
         fun pier(side:Float,z:Float,length:Float){
             val x=side*(1.1f+length*.5f)
             module(x,-.20f,z,length,.22f,.30f)
             beam(Vector3(side*1.10f,.25f,z),Vector3(side*(1.10f+length),-.08f,z),.09f)
+            dockNumber++
             val end=side*(1.10f+length)
             module(end,-.20f,z,.26f,.35f,.70f)
             for(k in listOf(-1f,1f)){
@@ -117,10 +154,12 @@ object TargonStations {
                 light.box(end,.16f,z+k*.34f,.12f,.035f,.09f)
             }
             for(i in 0..7)light.box(side*(1.15f+length*i/8f),-.075f,z,.045f,.018f,.08f)
+            label("DOCK "+dockNumber,end,.26f,z+.37f,.075f)
+            for(k in listOf(-1f,1f))glass.box(end,.28f,z+k*.34f,.025f,.24f,.025f)
         }
         when(kind){
             0->{
-                module(0f,.10f,-1.25f,2.35f,.90f,.65f)
+                module(0f,1.43f,-1.25f,2.35f,.55f,.65f)
                 for(side in listOf(-1f,1f)){
                     module(side*1.03f,-.15f,.0f,.52f,.65f,2.65f)
                     for(i in 0..4){
@@ -131,7 +170,7 @@ object TargonStations {
                     }
                     beam(Vector3(side*1.03f,1.05f,-1.15f),Vector3(side*1.03f,1.05f,1.15f),.13f)
                     pier(side,-.75f,.85f);pier(side,.65f,.85f)
-                    hangar(side*.72f,-.63f,.65f,.42f,.26f,.95f)
+                    hangar(side*.72f,-.90f,0f,.58f,.32f,2.1f)
                 }
                 for(z in listOf(-.9f,0f,.9f))beam(Vector3(-1.03f,1.05f,z),Vector3(1.03f,1.05f,z),.10f)
                 module(0f,.76f,-1.25f,1.1f,.40f,.55f)
@@ -145,7 +184,7 @@ object TargonStations {
                         beam(Vector3(side*.78f,.82f,z),Vector3(0f,.82f,z),.10f)
                     }
                     pier(side,-.65f,.70f);pier(side,.55f,.70f)
-                    hangar(side*.65f,-.35f,1.12f,.65f,.38f,.65f)
+                    hangar(side*.65f,-1.0f,0f,.72f,.38f,2.35f)
                 }
                 module(0f,.35f,-.35f,.55f,.70f,2.1f)
                 tank(0f,1.0f,-.55f,.28f,.65f)
@@ -154,8 +193,8 @@ object TargonStations {
                 module(0f,.15f,-.15f,.72f,1.05f,2.60f)
                 for(side in listOf(-1f,1f)){
                     module(side*.90f,.30f,-.65f,1.0f,.65f,1.25f)
-                    hangar(side*.90f,-.12f,.65f,.82f,.48f,1.35f)
-                    hangar(side*.90f,-.78f,.65f,.82f,.40f,1.35f)
+                    hangar(side*.90f,-.40f,0f,.82f,.38f,2.55f)
+                    hangar(side*.90f,-1.10f,0f,.82f,.40f,2.55f)
                     pier(side,-.85f,1.0f);pier(side,.25f,1.0f)
                     for(i in 0..8)glass.box(side*.90f,.64f,-1.15f+i*.12f,.65f,.018f,.035f)
                 }
@@ -166,8 +205,8 @@ object TargonStations {
                 module(0f,.80f,-.60f,1.55f,.50f,1.20f)
                 armored(0f,1.20f,-.60f,.65f,.40f,.75f)
                 for(side in listOf(-1f,1f)){
-                    hangar(side*.68f,.0f,.65f,.80f,.48f,1.25f)
-                    hangar(side*.68f,-.65f,.65f,.80f,.38f,1.25f)
+                    hangar(side*.68f,-.55f,0f,.80f,.40f,2.55f)
+                    hangar(side*.68f,-1.25f,0f,.80f,.38f,2.55f)
                     pier(side,-.70f,.95f);pier(side,.55f,.95f)
                     for(z in listOf(-1.0f,.65f)){
                         armored(side*1.02f,.62f,z,.55f,.40f,.55f)
@@ -178,6 +217,15 @@ object TargonStations {
                 }
             }
         }
+        val title=listOf("SHIPYARD","REFINERY","TRADE","DEFENSE")[kind]
+        label(title,0f,1.85f,0f,.16f)
+        label(title,0f,1.85f,-.02f,.16f,true)
+        // Luminous cog silhouette, shared Targon identification.
+        for(i in 0..11){
+            val a=i*PI.toFloat()/6f
+            glass.box(cos(a)*.20f,2.20f+sin(a)*.20f,0f,.085f,.085f,.025f)
+        }
+        glass.box(0f,2.20f,0f,.12f,.12f,.025f)
         val radius=faces.maxOf{maxOf(it.a.len(),it.b.len(),it.c.len())}
         val body=com.astraquor.game.model.AltairSystem.stations[kind]
         return VektarFleet.Ship(body.name,(body.radius*2).toInt(),faces,radius,emptyList())
