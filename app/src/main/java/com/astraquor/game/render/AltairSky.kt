@@ -148,27 +148,91 @@ internal class AltairSky {
     private fun station(kind:Int):ModelInstance{
         val builder=ModelBuilder();builder.begin()
         val a=(VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal).toLong()
-        val armor=Material(ColorAttribute.createDiffuse(.42f,.45f,.48f,1f))
-        val dark=Material(ColorAttribute.createDiffuse(.15f,.18f,.21f,1f))
-        val gold=Material(ColorAttribute.createDiffuse(.9f,.47f,.12f,1f),ColorAttribute.createEmissive(.8f,.28f,.035f,1f))
-        val hull=builder.part("armor",GL20.GL_TRIANGLES,a,armor)
-        val frame=builder.part("frame",GL20.GL_TRIANGLES,a,dark)
-        val lights=builder.part("lights",GL20.GL_TRIANGLES,a,gold)
-        hull.box(0f,0f,0f,.65f,.34f,1.15f)
-        frame.box(0f,0f,0f,1.55f,.15f,.30f)
-        for(side in listOf(-1f,1f)){
-            hull.box(side*.58f,0f,0f,.34f,.27f,if(kind==0)1.55f else .85f)
-            for(i in -2..2){
-                frame.box(side*.58f,.17f,i*.14f,.29f,.07f,.055f)
-                lights.box(side*.76f,.02f,i*.14f,.025f,.07f,.065f)
+        val hull=builder.part("armor",GL20.GL_TRIANGLES,a,Material(ColorAttribute.createDiffuse(.44f,.47f,.49f,1f)))
+        val dark=builder.part("structure",GL20.GL_TRIANGLES,a,Material(ColorAttribute.createDiffuse(.11f,.14f,.17f,1f)))
+        val trim=builder.part("trim",GL20.GL_TRIANGLES,a,Material(ColorAttribute.createDiffuse(.65f,.38f,.12f,1f)))
+        val light=builder.part("lights",GL20.GL_TRIANGLES,a,Material(ColorAttribute.createDiffuse(.95f,.60f,.21f,1f),ColorAttribute.createEmissive(.85f,.35f,.07f,1f)))
+        val glass=builder.part("windows",GL20.GL_TRIANGLES,a,Material(ColorAttribute.createDiffuse(.16f,.32f,.42f,1f),ColorAttribute.createEmissive(.08f,.22f,.32f,1f)))
+        fun module(x:Float,y:Float,z:Float,w:Float,h:Float,d:Float){
+            dark.box(x,y,z,w,h,d)
+            for(side in listOf(-1f,1f)){
+                for(i in 0..4){
+                    val zz=z+d*((i+.5f)/5f-.5f)
+                    hull.box(x,y+side*(h*.5f+.012f),zz,w*.92f,.035f,d*.175f)
+                    trim.box(x+side*w*.49f,y,zz,.025f,h*.70f,d*.055f)
+                    light.box(x+side*(w*.5f+.016f),y+h*.18f,zz,.018f,.028f,d*.10f)
+                }
             }
-            if(kind==0)frame.box(side*.83f,.12f,0f,.09f,.35f,1.5f)
-            if(kind==1)hull.box(side*.4f,.36f,0f,.23f,.52f,.25f)
-            if(kind==2)hull.box(side*.46f,-.22f,.28f,.4f,.24f,.42f)
-            if(kind==3)frame.box(side*.52f,.24f,.35f,.18f,.18f,.65f)
         }
-        hull.box(0f,.24f,-.32f,.38f,.20f,.38f)
-        lights.box(0f,.34f,-.32f,.30f,.025f,.23f)
+        fun dock(x:Float,y:Float,z:Float,w:Float,h:Float,d:Float){
+            dark.box(x,y-h*.5f,z,w,.065f,d)
+            dark.box(x,y+h*.5f,z,w,.065f,d)
+            for(side in listOf(-1f,1f)){
+                hull.box(x+side*w*.5f,y,z,.07f,h,d)
+                for(i in 0..5)light.box(x+side*(w*.5f-.045f),y-h*.36f,z+d*(i/5f-.5f),.025f,.025f,.045f)
+            }
+            dark.box(x,y,z-d*.5f,w,h,.07f)
+            trim.box(x,y+h*.5f,z+d*.5f,w,.085f,.06f)
+        }
+        when(kind){
+            0->{
+                module(0f,0f,-.48f,1.18f,.30f,.38f)
+                for(side in listOf(-1f,1f)){
+                    module(side*.65f,0f,.12f,.28f,.28f,1.48f)
+                    for(i in 0..3){
+                        val z=-.35f+i*.32f
+                        hull.box(side*.47f,.25f,z,.40f,.10f,.10f)
+                        dark.box(side*.65f,.40f,z,.10f,.34f,.10f)
+                        light.box(side*.45f,.30f,z,.035f,.035f,.07f)
+                    }
+                }
+                dock(0f,0f,.24f,.76f,.44f,1.02f)
+            }
+            1->{
+                module(0f,0f,0f,.72f,.38f,1.15f)
+                for(side in listOf(-1f,1f)){
+                    module(side*.54f,-.06f,0f,.34f,.28f,.95f)
+                    for(i in -1..1){
+                        val z=i*.30f
+                        hull.box(side*.54f,.28f,z,.24f,.48f,.23f)
+                        dark.box(side*.54f,.55f,z,.18f,.09f,.18f)
+                        trim.box(side*.54f,.40f,z,.26f,.045f,.25f)
+                        dark.box(side*.30f,.12f,z,.38f,.10f,.10f)
+                    }
+                }
+                dock(0f,-.10f,.66f,.40f,.24f,.30f)
+            }
+            2->{
+                module(0f,0f,0f,.58f,.30f,1.25f)
+                for(side in listOf(-1f,1f)){
+                    dark.box(side*.48f,0f,0f,.48f,.14f,1.12f)
+                    for(i in -1..1){
+                        module(side*.53f,.04f,i*.36f,.34f,.26f,.29f)
+                        trim.box(side*.53f,.19f,i*.36f,.34f,.03f,.045f)
+                    }
+                    dock(side*.52f,-.20f,.30f,.34f,.20f,.52f)
+                }
+                module(0f,.26f,-.25f,.42f,.22f,.48f)
+            }
+            else->{
+                module(0f,0f,0f,.82f,.42f,1.35f)
+                for(side in listOf(-1f,1f)){
+                    module(side*.53f,0f,0f,.36f,.34f,.88f)
+                    for(i in -1..1){
+                        val z=i*.30f
+                        hull.box(side*.53f,.25f,z,.23f,.14f,.23f)
+                        dark.box(side*.53f,.34f,z,.15f,.07f,.29f)
+                        hull.box(side*.53f,.36f,z+.20f,.06f,.06f,.28f)
+                    }
+                }
+                dock(0f,-.10f,.72f,.45f,.26f,.34f)
+                hull.box(0f,.37f,-.36f,.38f,.26f,.38f)
+            }
+        }
+        hull.box(0f,.28f,-.44f,.32f,.17f,.28f)
+        for(i in -2..2)glass.box(i*.055f,.30f,-.287f,.038f,.042f,.015f)
+        dark.box(0f,.48f,-.44f,.035f,.25f,.035f)
+        light.box(0f,.62f,-.44f,.065f,.04f,.065f)
         val m=builder.end();models.add(m);return ModelInstance(m)
     }
     init {
