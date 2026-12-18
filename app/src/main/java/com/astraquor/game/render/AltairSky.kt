@@ -6,6 +6,7 @@ import com.badlogic.gdx.graphics.g3d.*
 import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute
 import com.badlogic.gdx.graphics.g3d.attributes.BlendingAttribute
 import com.badlogic.gdx.graphics.g3d.attributes.IntAttribute
+import com.badlogic.gdx.graphics.g3d.attributes.DepthTestAttribute
 import com.badlogic.gdx.graphics.g3d.attributes.TextureAttribute
 import com.badlogic.gdx.graphics.g3d.environment.DirectionalLight
 import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder
@@ -26,6 +27,8 @@ internal class AltairSky {
     private data class Body(val instance:ModelInstance,val direction:Vector3,val radius:Float,val spin:Float)
     private val bodies=mutableListOf<Body>()
     private val rings=mutableListOf<Body>()
+    private val halos=mutableListOf<Body>()
+    private lateinit var nebula:ModelInstance
     private val attrs=(VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal or VertexAttributes.Usage.TextureCoordinates).toLong()
     private fun noise(x:Float,y:Float,z:Float):Float {
         return (sin(x*7.1f+sin(z*4.3f))*cos(y*8.2f+z*3.1f)*.5f+
@@ -65,7 +68,38 @@ internal class AltairSky {
         }
         val model=builder.end();models.add(model);rings.add(Body(ModelInstance(model),Vector3(x,y,z).nor(),1f,0f))
     }
+    private fun cloudTexture():Texture {
+        val p=Pixmap(1024,512,Pixmap.Format.RGBA8888)
+        for(y in 0 until p.height)for(x in 0 until p.width){
+            val a=x.toFloat()/p.width*2f*PI.toFloat();val b=y.toFloat()/p.height*PI.toFloat()
+            val nx=cos(a)*sin(b);val ny=cos(b);val nz=sin(a)*sin(b)
+            val band=exp(-abs(ny+.22f*sin(a*2f))*5f)
+            val n=(.52f+noise(nx*.55f,ny*.55f,nz*.55f)*.65f+noise(nx*2f,ny*2f,nz*2f)*.22f).coerceIn(0f,1f)
+            val v=band*n*n
+            val warm=(.5f+.5f*sin(a+1.2f))
+            p.drawPixel(x,y,Color.rgba8888(.008f+v*(.10f+warm*.19f),.012f+v*.105f,.024f+v*(.25f-warm*.13f),1f))
+        }
+        val t=Texture(p,true);p.dispose();t.setFilter(Texture.TextureFilter.MipMapLinearLinear,Texture.TextureFilter.Linear);textures.add(t);return t
+    }
+    private fun halo(x:Float,y:Float,z:Float,r:Float,color:Color,solar:Boolean=false){
+        val p=Pixmap(256,256,Pixmap.Format.RGBA8888)
+        for(j in 0 until 256)for(i in 0 until 256){
+            val dx=(i-127.5f)/127.5f;val dy=(j-127.5f)/127.5f;val d=sqrt(dx*dx+dy*dy)
+            val a=if(solar) exp(-max(0f,d-.34f)*7f)*(1f-d).coerceIn(0f,1f)*.85f
+                else exp(-abs(d-.79f)*24f)*(1f-d).coerceIn(0f,1f)*1.9f
+            p.drawPixel(i,j,Color.rgba8888(color.r,color.g,color.b,a.coerceIn(0f,1f)))
+        }
+        val t=Texture(p);p.dispose();t.setFilter(Texture.TextureFilter.Linear,Texture.TextureFilter.Linear);textures.add(t)
+        val mat=Material(TextureAttribute.createDiffuse(t),ColorAttribute.createEmissive(color.r*.35f,color.g*.35f,color.b*.35f,1f),BlendingAttribute(GL20.GL_SRC_ALPHA,GL20.GL_ONE,1f),IntAttribute.createCullFace(GL20.GL_NONE),DepthTestAttribute(GL20.GL_LEQUAL,false))
+        val m=ModelBuilder().createRect(-1f,-1f,0f,1f,-1f,0f,1f,1f,0f,-1f,1f,0f,0f,0f,1f,mat,attrs);models.add(m)
+        halos.add(Body(ModelInstance(m),Vector3(x,y,z).nor(),r,0f))
+    }
     init {
+        val skyMat=Material(TextureAttribute.createDiffuse(cloudTexture()),IntAttribute.createCullFace(GL20.GL_NONE))
+        val sky=ModelBuilder().createSphere(2f,2f,2f,48,32,skyMat,attrs);models.add(sky);nebula=ModelInstance(sky)
+        halo(-.65f,.22f,1f,21f,Color(1f,.53f,.13f,1f),true)
+        halo(.40f,.12f,1f,11.3f,Color(.22f,.62f,1f,1f))
+        halo(-.65f,.35f,-1f,7.6f,Color(.38f,.68f,1f,1f))
         add(5,-.65f,.22f,1f,7f,0f)
         add(0,-.92f,-.19f,.62f,3f,.6f)
         add(1,.40f,.12f,1f,9f,.5f)
@@ -78,6 +112,12 @@ internal class AltairSky {
         add(4,-.8f,.46f,-1f,1.4f,.2f)
     }
     private var time=0f
+    fun drawNebula(source:PerspectiveCamera,inverse:Quaternion?){
+        camera.fieldOfView=source.fieldOfView;camera.viewportWidth=source.viewportWidth;camera.viewportHeight=source.viewportHeight
+        camera.near=1f;camera.far=500f;camera.position.setZero();camera.direction.set(source.direction);camera.up.set(source.up);camera.update()
+        nebula.transform.idt();if(inverse!=null)nebula.transform.rotate(inverse);nebula.transform.scale(350f,350f,350f)
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthMask(true);batch.begin(camera);batch.render(nebula);batch.end();Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
+    }
     fun draw(source:PerspectiveCamera,inverse:Quaternion?){
         time=(time+Gdx.graphics.deltaTime.coerceIn(0f,.05f))%7200f
         camera.fieldOfView=source.fieldOfView;camera.viewportWidth=source.viewportWidth;camera.viewportHeight=source.viewportHeight
@@ -99,7 +139,14 @@ internal class AltairSky {
             b.instance.transform.rotate(Vector3.Z,22f).rotate(Vector3.X,18f)
             batch.render(b.instance,light)
         }
+        for(b in halos){
+            val pos=b.direction.cpy().scl(190f);inverse?.transform(pos)
+            val normal=pos.cpy().nor().scl(-1f)
+            b.instance.transform.idt().translate(pos).rotate(Vector3.Z,normal).scale(b.radius,b.radius,b.radius)
+            batch.render(b.instance)
+        }
         batch.end()
+        Gdx.gl.glDepthMask(true)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
     }
     fun dispose(){batch.dispose();models.forEach{it.dispose()};textures.forEach{it.dispose()}}

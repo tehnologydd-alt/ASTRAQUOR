@@ -147,6 +147,7 @@ class SpaceScene:ApplicationAdapter(){
         stars.end()
     }
     private fun drawPlayerSpace(w:Float,h:Float,cam:PerspectiveCamera){
+        if(sector=="Альтаир-7")altairSky.drawNebula(cam,null)
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
         stars.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
         stars.begin(ShapeRenderer.ShapeType.Filled)
@@ -736,6 +737,7 @@ class SpaceScene:ApplicationAdapter(){
         projectResourceWaypoint(cam,w,h,true)
         // Star directions remain fixed in space as heading changes. Speed
         // produces a bounded parallax effect, not a claim of sector physics.
+        if(sector=="Альтаир-7")altairSky.drawNebula(cam,pose.rotation().conjugate())
         skyTravel=((skyTravel+Gdx.graphics.deltaTime.coerceAtMost(.05f)*data.speed*.004f)%35f+35f)%35f
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
         stars.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
