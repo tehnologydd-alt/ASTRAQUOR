@@ -36,6 +36,12 @@ selected = faces[groups==main]
 used, inverse = np.unique(selected,return_inverse=True)
 assert len(selected)>350000 and len(selected)<500000, "Unexpected hull component"
 assert pos[used,1].min()>0.30, "Lower objects included"
+# Record original proportions at the agreed 950 m nominal length.
+hull_span=np.ptp(pos[used],axis=0)
+long_axis=2 if hull_span[2]>=hull_span[0] else 0
+cross_axis=0 if long_axis==2 else 2
+print("Original hull at 950 m length: L/W/H", [950.,float(950*hull_span[cross_axis]/hull_span[long_axis]),float(950*hull_span[1]/hull_span[long_axis])],flush=True)
+
 # Report raw mesh islands within the selected hull. A baked single mesh
 # cannot be safely separated into weapons by name; report actual bounds
 # before any destructive edit of its triangles.
