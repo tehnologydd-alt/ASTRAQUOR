@@ -20,7 +20,7 @@ def _tri_samples(tri, width, height):
     if not ok.any():return None
     return yy[ok],xx[ok],np.stack([1-s[ok]-t[ok],s[ok],t[ok]],axis=1)
 
-def _paint_bay(atlas, emission, tex, face_id, depth, local, proj, uv, faces, side):
+def _paint_bay(atlas, emission, tex, face_id, depth, local, proj, uv, faces, side, custom_glow=None):
     """Repaint the existing amber side bay as an apparent recessed opening.
     Use the actual visible flank, and never alter the mesh or its UVs."""
     H,W=face_id.shape
@@ -97,11 +97,17 @@ def _paint_bay(atlas, emission, tex, face_id, depth, local, proj, uv, faces, sid
         # Suppress old emissive pixels inside the apparent cavity.
         # Existing external illumination stays unchanged.
         keep_light=np.where(rail|inner_lamps,.64,.09)
-        emission[ty,tx]=np.minimum(emission[ty,tx],np.round(255*(1-alpha*(1-keep_light))).astype(np.uint8))
+        if custom_glow is None:
+            emission[ty,tx]=np.minimum(emission[ty,tx],np.round(255*(1-alpha*(1-keep_light))).astype(np.uint8))
+        else:
+            # Independent warm lighting inside the selected bay only.
+            power=np.where(rail,.48,np.where(inner_lamps,.92,np.where(tracks,.18,0.0)))
+            fresh=power[:,None]*np.array([208.,105.,22.])
+            custom_glow[ty,tx]=np.clip(custom_glow[ty,tx]*(1-alpha[:,None])+fresh*alpha[:,None],0,255).astype(np.uint8)
         applied+=len(tx)
     print("M7 recessed bay flank",side,"projection bounds",x0,y0,w,h,"painted texels",applied,flush=True)
 
-def paint_markings(image, source, pos, uv, faces):
+def paint_markings(image, source, pos, uv, faces, custom_glow=None):
     """Find a continuous dark forward flank using real projected hull
     triangles. Draw fresh stencil letters in that panel's original UVs.
     Never change hull geometry or paint an unverified disconnected panel."""
@@ -166,7 +172,7 @@ def paint_markings(image, source, pos, uv, faces):
             p=(bc@uvpx[ids]).astype(int)
             p[:,0]=p[:,0].clip(0,source.shape[1]-1);p[:,1]=p[:,1].clip(0,source.shape[0]-1)
             depth[yy,xx]=d;face_id[yy,xx]=fi;tex[yy,xx]=source[p[:,1],p[:,0]]
-        _paint_bay(atlas,emission,tex,face_id,depth,local,proj,uv,faces,side)
+        _paint_bay(atlas,emission,tex,face_id,depth,local,proj,uv,faces,side,custom_glow)
         valid=face_id>=0
         safe=np.maximum(face_id,0)
         lum=tex.mean(2)
@@ -182,6 +188,10 @@ def paint_markings(image, source, pos, uv, faces):
             panel_score=ndimage.uniform_filter(panel.astype(np.float32),size=(rh+8,rw+8))
             white_score=ndimage.uniform_filter(white.astype(np.float32),size=(rh+8,rw+8))
             score=panel_score+.65*np.minimum(white_score,.22)
+            if custom_glow is not None:
+                # Prefer the upper portion of the forward flank, as on
+                # the approved side-view artwork. Maintain valid coverage.
+                score-=.60*np.abs(yy-236)/H+.36*np.abs(xx-730)/W
             allowed=(occupied>.985)&(panel_score>coverage)&(xx>W*.64)&(xx<W*.88)&(yy>rh)&(yy<H-rh)
             score[~allowed]=-1
             cy,cx=np.unravel_index(np.argmax(score),score.shape)
@@ -194,10 +204,10 @@ def paint_markings(image, source, pos, uv, faces):
         rw,rh,cx,cy=chosen
         # Keep the former strip footprint to erase the old lettering, but
         # render only the compact Lambda M7 symbol with natural proportions.
-        glyph_h=max(1,round(rh*.82))
+        glyph_h=max(1,round(rh*(.68 if custom_glow is not None else .82)))
         glyph_w=min(round(rw*.70),round(glyph.width/glyph.height*glyph_h))
         stencil=np.zeros((rh,rw),np.float32)
-        gx0=(rw-glyph_w)//2;gy0=(rh-glyph_h)//2
+        gx0=(rw-glyph_w)//2;gy0=max(0,(rh-glyph_h)//2-(3 if custom_glow is not None else 0))
         stencil[gy0:gy0+glyph_h,gx0:gx0+glyph_w]=np.asarray(
             glyph.resize((glyph_w,glyph_h),Image.Resampling.LANCZOS),dtype=np.float32)/255
         x0=cx-rw//2;y0=cy-rh//2
@@ -231,7 +241,7 @@ def paint_markings(image, source, pos, uv, faces):
             ground=np.stack([shade*.93,shade,shade*1.10],1)
             border=np.minimum(np.minimum(gx+3,rw+2-gx),np.minimum(gy+3,rh+2-gy))
             blend=np.clip(border/2,0,1)[:,None]*.94
-            ground=old*(1-blend)+ground*blend
+            ground=old if custom_glow is not None else old*(1-blend)+ground*blend
             ink=np.array([231.,239.,244.])
             atlas[ty,tx]=np.clip(ground*(1-alpha[:,None])+ink*alpha[:,None],0,255).astype(np.uint8)
             applied+=len(tx)
