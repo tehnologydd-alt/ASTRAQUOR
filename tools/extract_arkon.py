@@ -1,5 +1,6 @@
 """Extract the largest connected hull, preserving original vertex attributes."""
-import sys, zipfile, json, struct
+import sys, zipfile, json, struct, io
+from PIL import Image, ImageFilter, ImageChops
 from pathlib import Path
 import numpy as np
 from scipy.sparse import coo_matrix
@@ -76,12 +77,48 @@ for semantic, idx in primitive["attributes"].items():
 a=doc["accessors"][primitive["indices"]]
 a.update(bufferView=append(inverse.astype("<u4").tobytes(),34963),byteOffset=0,count=selected.size,componentType=5125)
 a.pop("min",None); a.pop("max",None)
-for im in doc["images"]:
+# Preserve the original UV layout and improve local contrast before mipmaps.
+# Process at native resolution: no fake detail through simple enlargement.
+# Limit overshoot so white markings and fine grille edges stay clean.
+def refine_texture(raw, emissive=False):
+    src=Image.open(io.BytesIO(raw)).convert("RGB")
+    print(("Emissive" if emissive else "Base color")+" texture resolution:",src.size,flush=True)
+    # Bound GPU allocation on mobile; retain all source pixels up to 4096.
+    if max(src.size)>4096:
+        src.thumbnail((4096,4096),Image.Resampling.LANCZOS)
+    if emissive:
+        # Low intensity spill is suppressed; bright colored cores remain.
+        table=[int(round(255*(v/255)**1.22*.78)) for v in range(256)]
+        src=src.point(table*3)
+        result=src.filter(ImageFilter.UnsharpMask(radius=.75,percent=65,threshold=4))
+    else:
+        # Two spatial bands, with limited signed residual to avoid ringing.
+        fine=src.filter(ImageFilter.GaussianBlur(.85))
+        broad=src.filter(ImageFilter.GaussianBlur(2.2))
+        base=np.asarray(src,dtype=np.int16)
+        d1=np.clip(base-np.asarray(fine,dtype=np.int16),-22,22)
+        d2=np.clip(base-np.asarray(broad,dtype=np.int16),-18,18)
+        enhanced=np.clip(base+.60*d1+.20*d2,0,255).astype(np.uint8)
+        result=Image.fromarray(enhanced,"RGB")
+    output=io.BytesIO()
+    result.save(output,format="PNG",compress_level=4)
+    return output.getvalue()
+
+mat=doc["materials"][primitive.get("material",0)]
+def image_index(info):
+    return doc["textures"][info["index"]]["source"] if info else -1
+base_id=image_index(mat.get("pbrMetallicRoughness",{}).get("baseColorTexture"))
+em_id=image_index(mat.get("emissiveTexture"))
+for i,im in enumerate(doc["images"]):
     v=oldviews[im["bufferView"]]
     start=v.get("byteOffset",0)
-    im["bufferView"]=append(binary[start:start+v["byteLength"]])
+    raw=binary[start:start+v["byteLength"]]
+    if i==base_id or (i==em_id and not glow):
+        raw=refine_texture(raw,emissive=(i==em_id and i!=base_id))
+        im["mimeType"]="image/png"
+    im["bufferView"]=append(raw)
 if glow:
-    doc["images"].append({"bufferView":append(glow),"mimeType":"image/png"})
+    doc["images"].append({"bufferView":append(refine_texture(glow,emissive=True)),"mimeType":"image/png"})
     doc["textures"].append({"source":len(doc["images"])-1})
     doc["materials"][0]["emissiveTexture"]={"index":len(doc["textures"])-1}
     doc["materials"][0]["emissiveFactor"]=[1,1,1]
