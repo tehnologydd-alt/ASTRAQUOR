@@ -82,7 +82,9 @@ a.pop("min",None); a.pop("max",None)
 # Preserve the original UV layout and improve local contrast before mipmaps.
 # Process at native resolution: no fake detail through simple enlargement.
 # Limit overshoot so white markings and fine grille edges stay clean.
+bay_emission_mask=None
 def refine_texture(raw, emissive=False):
+    global bay_emission_mask
     src=Image.open(io.BytesIO(raw)).convert("RGB")
     print(("Emissive" if emissive else "Base color")+" texture resolution:",src.size,flush=True)
     # Bound GPU allocation on mobile; retain all source pixels up to 4096.
@@ -93,8 +95,11 @@ def refine_texture(raw, emissive=False):
         table=[int(round(255*(v/255)**1.22*.78)) for v in range(256)]
         src=src.point(table*3)
         result=src.filter(ImageFilter.UnsharpMask(radius=.75,percent=65,threshold=4))
+        if bay_emission_mask is not None:
+            mask=bay_emission_mask.resize(result.size,Image.Resampling.LANCZOS).convert("RGB")
+            result=ImageChops.multiply(result,mask)
     else:
-        result=reauthor_albedo(src,pos,original_uv,selected)
+        result,bay_emission_mask=reauthor_albedo(src,pos,original_uv,selected)
         print("Re-authored ARKON albedo resolution:",result.size,flush=True)
     output=io.BytesIO()
     result.save(output,format="PNG",compress_level=4)
@@ -105,7 +110,8 @@ def image_index(info):
     return doc["textures"][info["index"]]["source"] if info else -1
 base_id=image_index(mat.get("pbrMetallicRoughness",{}).get("baseColorTexture"))
 em_id=image_index(mat.get("emissiveTexture"))
-for i,im in enumerate(doc["images"]):
+for i in sorted(range(len(doc["images"])),key=lambda k: k!=base_id):
+    im=doc["images"][i]
     v=oldviews[im["bufferView"]]
     start=v.get("byteOffset",0)
     raw=binary[start:start+v["byteLength"]]
