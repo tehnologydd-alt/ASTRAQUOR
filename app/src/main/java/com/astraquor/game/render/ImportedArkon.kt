@@ -198,9 +198,10 @@ internal object ImportedArkon {
         }
         val sideY=baseEngines.filter{abs(it.x)>.1f}.map{it.y}.average().toFloat()
         val engines=baseEngines.map{n->
-            // Preserve the approved X/Y coordinates from 0.1.134.
-            // Shift only along -Z (toward the stern), by 0.25 scene units.
-            n.copy(y=if(abs(n.x)<.1f)sideY-.24f else sideY,z=n.z-.25f)
+            // Final placement adjustment relative to 0.1.135:
+            // 0.45 units aft, 0.22 units down. Keep the intact hull,
+            // lateral positions, nozzle radii and symmetry unchanged.
+            n.copy(y=(if(abs(n.x)<.1f)sideY-.24f else sideY)-.22f,z=n.z-.70f)
         }
         val textures = mutableListOf<Texture>()
         val meshes = mutableListOf<Mesh>()
