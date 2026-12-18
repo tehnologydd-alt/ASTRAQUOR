@@ -68,7 +68,7 @@ class MainActivity:AndroidApplication(){
         hud=Hud(theme,state,::openPage,::changed){yaw,elevation,close->scene.lookYaw=yaw;scene.lookElevation=elevation;scene.closeCombatView=close}
         overlay.addView(hud.build(),FrameLayout.LayoutParams(-1,-1))
         screens=Screens(theme,state,::openPage,::backPage,::changed,::closePage,
-            {store.saveCheckpoint(state)},{store.hasSave()},{store.hasCheckpoint()},::loadCheckpoint,::toggleTest,testMode)
+            {store.saveCheckpoint(state)},{store.hasSave()},{store.hasCheckpoint()},::loadCheckpoint,::toggleTest,testMode,scene)
         setContentView(root)
         syncScene();hud.refresh()
         val initial=intent.getStringExtra("astraquor_initial_page")?:"Титульный экран"
