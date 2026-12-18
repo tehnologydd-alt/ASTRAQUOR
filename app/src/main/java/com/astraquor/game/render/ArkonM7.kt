@@ -48,19 +48,14 @@ object ArkonM7 {
         val m=Mesh()
         for(n in activeNozzles){
             val r=n.radius/.77f
-            // Compact nozzle at its approved outlet. A tapered, armored
-            // connection extends FORWARD into the rear hull, never aft
-            // beyond the outlet. The narrow end rises into the main structure.
+            // Lock the approved outlet. Run the connector straight toward
+            // the main hull with only a shallow upward slope. Use a physical
+            // span independent of nozzle diameter so the small side drives
+            // reach the same structural region as the central drive.
             val x=n.x;val y=n.y;val z=n.z+.016f
-            m.loft(listOf(
-                m.ring(x,y,z+.31f*r,r*.96f,r*.96f),
-                m.ring(x,y+.12f*r,z+.65f*r,r*.91f,r*.89f),
-                m.ring(x,y+.35f*r,z+1.70f*r,r*.80f,r*.77f),
-                m.ring(x,y+.65f*r,z+2.80f*r,r*.65f,r*.60f),
-                m.ring(x,y+.90f*r,z+3.40f*r,r*.42f,r*.42f)
-            ),Surface.ARKON_GRAPHITE)
-            // Retain the same compact collar, aperture and exhaust origin.
-            m.engineConnectorSkirt(x,y,z,r)
+            val length=if(abs(x)<.1f)3.70f else 3.10f
+            val rise=length*.10f
+            m.engineConnector(x,y,z,r,length,rise)
             m.recessedEngine(x,y,z,r)
         }
         return Ship("ARKON imported engine assembly",0,m.faces.toList(),
@@ -479,15 +474,25 @@ object ArkonM7 {
                 }
             }
         }
-        fun engineConnectorSkirt(x:Float,y:Float,z:Float,r:Float){
-            fun pt(j:Int,front:Boolean):Vector3{
+        fun engineConnector(x:Float,y:Float,z:Float,r:Float,length:Float,rise:Float){
+            // Continuous circular shell, sharing the collar's rear outer
+            // ring. No abrupt elbow and no rear cap over the luminous core.
+            val stations=floatArrayOf(.07f*r,.34f*r,length*.25f,length*.55f,length*.82f,length)
+            val radii=floatArrayOf(1.15f,.97f,.94f,.90f,.78f,.48f)
+            fun pt(k:Int,j:Int):Vector3{
                 val a=2f*PI.toFloat()*j/64
-                val rad=if(front).96f else 1.15f
-                return v(x+cos(a)*rad*r,y+sin(a)*rad*r,z+(if(front).34f else .07f)*r)
+                val t=((stations[k]-stations[0])/(length-stations[0])).coerceIn(0f,1f)
+                return v(x+cos(a)*radii[k]*r,y+rise*t+sin(a)*radii[k]*r,z+stations[k])
             }
+            for(k in 0 until stations.lastIndex)for(j in 0 until 64){
+                val a=2f*PI.toFloat()*(j+.5f)/64
+                quad(pt(k,j),pt(k,(j+1)%64),pt(k+1,(j+1)%64),pt(k+1,j),
+                    Surface.ARKON_GRAPHITE,v(cos(a),sin(a),0f))
+            }
+            val end=v(x,y+rise,z+length)
             for(j in 0 until 64){
-                val a=pt(j,false);val b=pt((j+1)%64,false)
-                quad(a,b,pt((j+1)%64,true),pt(j,true),Surface.ARKON_GRAPHITE,v(a.x-x,a.y-y,0f))
+                tri(end,pt(stations.lastIndex,j),pt(stations.lastIndex,(j+1)%64),
+                    Surface.ARKON_GRAPHITE,v(0f,0f,1f))
             }
         }
         fun recessedEngine(x:Float,y:Float,z:Float,r:Float){
