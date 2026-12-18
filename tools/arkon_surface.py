@@ -84,13 +84,18 @@ def _paint_bay(atlas, emission, tex, face_id, depth, local, proj, uv, faces, sid
         tone[ceil]=[10,13,19]
         # Warm edge rails, not a full-area luminous orange rectangle.
         rail=(edge<.075)
-        tone[rail]=[107,69,35]
+        tone[rail]=[65,69,74]
         bevel=(edge>=.075)&(edge<.10)
-        tone[bevel]=[143,112,77]
+        tone[bevel]=[117,122,128]
         tracks=floor&((np.abs(u-(.42-.12*floor_t))<.014)|(np.abs(u-(.58+.12*floor_t))<.014))
         tone[tracks]=[146,126,84]
-        inner_lamps=back&(v>.28)&(v<.34)&((np.abs(u-.33)<.025)|(np.abs(u-.67)<.025))
-        tone[inner_lamps]=[155,111,56]
+        # Lamp strip under the canopy, inside the opening. The outer
+        # roof, sill and exterior frame receive no orange emissive paint.
+        inner_lamps=(u>.16)&(u<.84)&(v>.19)&(v<.255)
+        tone[inner_lamps]=[165,125,72]
+        spill=(u>.13)&(u<.87)&(v>=.255)&(v<.47)&(~inner_lamps)
+        k=np.clip((.47-v[spill])/.215,0,1)
+        tone[spill]+=k[:,None]*np.array([35.,19.,4.])
         alpha=np.clip(edge*65,0,.96)
         old=atlas[ty,tx].astype(np.float32)
         atlas[ty,tx]=np.clip(old*(1-alpha[:,None])+tone*alpha[:,None],0,255).astype(np.uint8)
@@ -101,7 +106,7 @@ def _paint_bay(atlas, emission, tex, face_id, depth, local, proj, uv, faces, sid
             emission[ty,tx]=np.minimum(emission[ty,tx],np.round(255*(1-alpha*(1-keep_light))).astype(np.uint8))
         else:
             # Independent warm lighting inside the selected bay only.
-            power=np.where(rail,.48,np.where(inner_lamps,.92,np.where(tracks,.18,0.0)))
+            power=np.where(inner_lamps,.88,np.where(spill,.10*np.clip((.47-v)/.215,0,1),0.0))
             fresh=power[:,None]*np.array([208.,105.,22.])
             custom_glow[ty,tx]=np.clip(custom_glow[ty,tx]*(1-alpha[:,None])+fresh*alpha[:,None],0,255).astype(np.uint8)
         applied+=len(tx)
@@ -147,6 +152,7 @@ def paint_markings(image, source, pos, uv, faces, custom_glow=None):
     # Large stencil preferred; narrower panels get a proportionate version.
     # Font geometry is generated independently of the original blurred letters.
     count=0
+    views=[]
     for side in (-1,1):
         # Consider the visible outer flank only, including the original
         # marking zone in the forward half of the craft.
@@ -179,35 +185,37 @@ def paint_markings(image, source, pos, uv, faces, custom_glow=None):
         sat=tex.max(2).astype(float)-tex.min(2)
         panel=valid&(np.abs(norm[safe,0])>.48)&(lum<155)&(sat<55)
         white=valid&(lum>160)&(sat<42)
-        # Avoid panel gaps, favor dark neutral armor and existing white
-        # markings, but do not paint across orange lighting or windows.
-        yy,xx=np.indices((H,W))
-        chosen=None
-        for rw,rh,coverage in ((150,29,.67),(125,25,.64),(100,21,.60)):
-            occupied=ndimage.uniform_filter(valid.astype(np.float32),size=(rh+8,rw+8))
-            panel_score=ndimage.uniform_filter(panel.astype(np.float32),size=(rh+8,rw+8))
-            white_score=ndimage.uniform_filter(white.astype(np.float32),size=(rh+8,rw+8))
-            score=panel_score+.65*np.minimum(white_score,.22)
-            if custom_glow is not None:
-                # Prefer the upper portion of the forward flank, as on
-                # the approved side-view artwork. Maintain valid coverage.
-                score-=.60*np.abs(yy-236)/H+.36*np.abs(xx-730)/W
-            allowed=(occupied>.985)&(panel_score>coverage)&(xx>W*.64)&(xx<W*.88)&(yy>rh)&(yy<H-rh)
-            score[~allowed]=-1
-            cy,cx=np.unravel_index(np.argmax(score),score.shape)
-            if score[cy,cx]>=0:
-                chosen=(rw,rh,cx,cy)
-                break
-        if chosen is None:
-            print("M7 marking skipped, no continuous flank panel:",side,flush=True)
-            continue
+        views.append((side,depth,face_id,panel,white))
+    # Select ONE shared physical center and footprint valid on both sides.
+    # The text must not shift independently as source brightness changes.
+    yy,xx=np.indices((H,W))
+    chosen=None
+    for rw,rh,coverage in ((125,25,.60),(100,21,.57),(84,19,.52)):
+        scores=[]
+        for side,depth,face_id,panel,white in views:
+            occupied=ndimage.uniform_filter((face_id>=0).astype(np.float32),size=(rh+8,rw+8))
+            ps=ndimage.uniform_filter(panel.astype(np.float32),size=(rh+8,rw+8))
+            ws=ndimage.uniform_filter(white.astype(np.float32),size=(rh+8,rw+8))
+            score=ps+.32*np.minimum(ws,.22)
+            allowed=(occupied>.98)&(ps>coverage)&(xx>680)&(xx<780)&(yy>rh)&(yy<H-rh)
+            score[~allowed]=-10
+            scores.append(score)
+        joint=np.minimum(scores[0],scores[1])-.95*np.abs(yy-242)/H-.85*np.abs(xx-726)/W
+        cy,cx=np.unravel_index(np.argmax(joint),joint.shape)
+        if joint[cy,cx]>=0:
+            chosen=(rw,rh,cx,cy)
+            break
+    if chosen is None:
+        print("M7 marking skipped: no symmetric continuous panel",flush=True)
+        return Image.fromarray(atlas,"RGB"),Image.fromarray(emission,"L")
+    for side,depth,face_id,panel,white in views:
         rw,rh,cx,cy=chosen
         # Keep the former strip footprint to erase the old lettering, but
         # render only the compact Lambda M7 symbol with natural proportions.
-        glyph_h=max(1,round(rh*(.68 if custom_glow is not None else .82)))
+        glyph_h=max(1,round(rh*.66))
         glyph_w=min(round(rw*.70),round(glyph.width/glyph.height*glyph_h))
         stencil=np.zeros((rh,rw),np.float32)
-        gx0=(rw-glyph_w)//2;gy0=max(0,(rh-glyph_h)//2-(3 if custom_glow is not None else 0))
+        gx0=(rw-glyph_w)//2;gy0=max(0,(rh-glyph_h)//2-2)
         stencil[gy0:gy0+glyph_h,gx0:gx0+glyph_w]=np.asarray(
             glyph.resize((glyph_w,glyph_h),Image.Resampling.LANCZOS),dtype=np.float32)/255
         x0=cx-rw//2;y0=cy-rh//2
