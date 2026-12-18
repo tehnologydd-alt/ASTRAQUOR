@@ -26,11 +26,11 @@ object ArkonArmor {
         val corner=min(u,511-u)+min(v,255-v)-18
         val edge=min(min(min(u,511-u),min(v,255-v)),corner)
         val grain=hash(x,y)
-        var n=201+variant*9;var height=215
+        var n=219+variant*6;var height=215
         when{
-            edge<3->{n=85;height=95}
-            edge<7->{n=137;height=150}
-            edge<10->{n=242;height=225}
+            edge<3->{n=204;height=195}
+            edge<7->{n=213;height=205}
+            edge<10->{n=235;height=210}
             v in 32..45&&u in 105..250->{
                 n=if(v in 36..40)105 else 160
                 height=if(v in 36..40)125 else 165
@@ -61,10 +61,8 @@ object ArkonArmor {
             }
         }
         // Patchy dirt gathers at edges; fine scratches follow the metal grain.
-        val stain=hash(x/22,y/17)/6
+        val stain=hash(x/22,y/17)/12
         if(edge in 15..38)n-=stain
-        if(edge>12)n-=hash(x/48,y/36)/20
-        if(edge>15&&hash(x/7,y/2)>249)n-=32
         if(hash(x/3,17)>247&&hash(x/5,y/27)>153&&edge>12)n-=29
         if(grain>252&&edge>18)n-=20
         // Bright exposed metal on chipped paint: low relief distinguishes

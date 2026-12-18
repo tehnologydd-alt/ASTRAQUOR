@@ -273,13 +273,3 @@
 - 0.1.122: reduce tap-only contact card from 174×66 dp to 124×34 dp; two text lines (callsign, distance and hull percentage), original faction emblem and narrow hull bar. Remove duplicate class and faction text. Inspection behavior and gameplay unchanged.
 
 - 0.1.123: automatic docked-airframe repair from actual warehouse ARMOR_PANEL stock (up to 400 hull per plate, provisional); carrier repair crew also consumes one plate per work pulse, no energy. Partial repair if insufficient stock, no resurrection. Explicit warehouse steel/nickel alloy/plate manufacturing using existing recipes, no automatic raw material generation. Inspection selection survives repeated taps and camera rotation, switches on another contact and clears on empty-space tap, disappearance or destruction. Card remains 124×34 dp. CI/device verification pending.
-
-- 0.1.124: M7 reference refinement: deeper segmented armor, layered forward light channels, hangar exterior trim, reactor collar details, bridge visor and windows, higher contrast procedural alloy atlas. Existing hardpoints, launch cells and nozzle coordinates unchanged. Visual fidelity and performance require device verification.
-
-- 0.1.125: revised M7 core and shoulder cross-sections, wider bow and stern, reactor clearance, darker hangar cavity and bridge proportions. Existing flight coordinates retained. Visual match not verified.
-
-- 0.1.126: independent structural keel, separate prow and aft wings, open bay architecture and new command tower. Reserve source retained. Existing weapon and engine coordinates retained. Visual validation pending.
-
-- 0.1.127: explicit cross-section vertices and swept wing mesh, continuous deck facets and tapered bridge; silhouette iteration, visual verification pending.
-
-- 0.1.128: chisel prow lip, recessed lower chines, overhanging upper armor and swept aft wing contours; visual check pending.

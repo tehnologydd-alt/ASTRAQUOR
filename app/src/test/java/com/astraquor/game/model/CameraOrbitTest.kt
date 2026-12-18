@@ -15,10 +15,8 @@ class CameraOrbitTest{
         assertEquals(0f,yaw,.001f)
     }
     @Test fun elevationAndOffset(){
-        assertEquals(85f,ViewLook.elevation(90f),0f)
-        assertEquals(-10f,ViewLook.elevation(-10f),0f)
-        assertEquals(-15f,ViewLook.elevation(-90f),0f)
-        assertTrue(ViewLook.orbitOffset(Vector3(),10f,0f,-15f).y<0f)
+        assertEquals(55f,ViewLook.elevation(90f),0f)
+        assertEquals(15f,ViewLook.elevation(-10f),0f)
         assertEquals(35f,ViewLook.elevation(Float.NaN),0f)
         val stern=ViewLook.orbitOffset(Vector3(),10f,0f,35f)
         val bow=ViewLook.orbitOffset(Vector3(),10f,180f,35f)

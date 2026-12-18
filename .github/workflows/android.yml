@@ -18,20 +18,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Fetch original ARKON model archive
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download arkon-assets-v1 --pattern arkon.zip --dir "$RUNNER_TEMP"
-          echo "b9809effade01c2d19b7e5e798509c3658e3646a6488902e932a21a300ac3316  $RUNNER_TEMP/arkon.zip" | sha256sum -c -
-          unzip -t "$RUNNER_TEMP/arkon.zip"
-          python3 -m venv "$RUNNER_TEMP/arkon-venv"
-          "$RUNNER_TEMP/arkon-venv/bin/pip" install --only-binary=:all: numpy==1.26.4 scipy==1.13.1
-          "$RUNNER_TEMP/arkon-venv/bin/python" tools/extract_arkon.py "$RUNNER_TEMP/arkon.zip" app/src/main/assets/models/arkon/hull.glb
-          test -s app/src/main/assets/models/arkon/hull.glb
       - name: Verify preinstalled Android SDK
         run: |
           test -d "$ANDROID_HOME/platforms/android-35"
@@ -41,8 +27,6 @@ jobs:
           gradle-version: '8.9'
       - name: Compile, unit tests and lint
         run: gradle --no-daemon --console=plain :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
-      - name: Verify original hull is bundled in the APK
-        run: unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -F "assets/models/arkon/hull.glb"
       - name: Build and verify permanent release signature
         id: signing
         env:
@@ -99,12 +83,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.signing.outputs.enabled == 'true'
         with:
-          name: ASTRAQUOR-0.1.138-SIGNED-APK
+          name: ASTRAQUOR-0.1.123-SIGNED-APK
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: steps.signing.outputs.enabled == 'false'
         with:
-          name: ASTRAQUOR-0.1.138-DEBUG-TEST-ONLY
+          name: ASTRAQUOR-0.1.123-DEBUG-TEST-ONLY
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

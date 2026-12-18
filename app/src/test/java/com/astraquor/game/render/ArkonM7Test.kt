@@ -75,35 +75,6 @@ class ArkonM7Test{
             assertTrue(s.faces.any{it.surface==surface})
         }
     }
-    @Test fun importedExhaustCollarsAndForwardConnectors(){
-        val old=ArkonM7.importedLayout
-        val outlets=listOf(VektarFleet.Nozzle(0f,-.48f,-5.20f,.44f*.77f),
-            VektarFleet.Nozzle(-1.03f,-.24f,-4.60f,.33f*.77f),
-            VektarFleet.Nozzle(1.03f,-.24f,-4.60f,.33f*.77f))
-        try{
-            ArkonM7.importedLayout=ArkonM7.ImportedLayout(ArkonM7.flightHull.hardpoints,outlets)
-            val assembly=ArkonM7.importedEngineAssembly()
-            assertEquals(3,assembly.nozzles.size)
-            for(i in outlets.indices){
-                val n=outlets[i];val result=assembly.nozzles[i]
-                assertEquals(n.x,result.x,.0001f);assertEquals(n.y,result.y,.0001f)
-                assertEquals(n.z,result.z,.0001f);assertEquals(n.radius,result.radius,.0001f)
-                val r=n.radius/.77f
-                val vertices=assembly.faces.flatMap{listOf(it.a,it.b,it.c)}
-                    .filter{kotlin.math.abs(it.x-n.x)<1.16f*r}
-                assertTrue(vertices.isNotEmpty())
-                val length=if(kotlin.math.abs(n.x)<.1f)3.70f else 3.10f
-                val endZ=n.z+.016f+length
-                assertTrue(vertices.all{it.z>=n.z-.0001f&&it.z<=endZ+.0001f})
-                // Connector enters the hull with a uniform 10% upward grade.
-                assertTrue(vertices.any{
-                    kotlin.math.abs(it.x-n.x)<.0001f&&
-                    kotlin.math.abs(it.y-(n.y+length*.10f))<.0001f&&
-                    kotlin.math.abs(it.z-endZ)<.0001f
-                })
-            }
-        }finally{ArkonM7.importedLayout=old}
-    }
     @Test fun dedicatedArmor(){
         assertEquals(1024*1024,ArkonArmor.pixels.size)
         assertTrue(ArkonArmor.pixels.any{it ushr 24<70})

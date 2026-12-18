@@ -6,7 +6,7 @@ import android.widget.*
 import com.astraquor.game.model.*
 import com.astraquor.game.render.ViewLook
 
-class Hud(private val t:Theme, private val s:GameState, private val open:(String)->Unit, private val changed:()->Unit, private val lookChanged:(Float,Float,Boolean,Float)->Unit={_,_,_,_->}) {
+class Hud(private val t:Theme, private val s:GameState, private val open:(String)->Unit, private val changed:()->Unit, private val lookChanged:(Float,Float,Boolean)->Unit={_,_,_->}) {
     private data class Meter(val value:TextView,val bar:HudMeter)
     private val meters=mutableListOf<Meter>()
     private lateinit var wallet:TextView
@@ -107,7 +107,6 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         resourceEdge=next?.edge==true
         if(glass.resourceMark!=next)glass.resourceMark=next
     }
-    private var lookZoom=1f
     private var lookYaw=0f
     private var lookElevation=ViewLook.CHASE_ELEVATION
     private var cameraPreset=1 // 0 rear, 1 free orbit, 2 close combat
@@ -150,10 +149,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private var scannerOpen=false
     private var previousAutoState:Boolean?=null
     private fun publishLook(){
-        lookChanged(lookYaw,lookElevation,cameraPreset==2&&s.external,lookZoom)
+        lookChanged(lookYaw,lookElevation,cameraPreset==2&&s.external)
         if(::glass.isInitialized)glass.lookYaw=lookYaw
     }
-    private fun resetLook(){lookZoom=1f;lookYaw=0f;lookElevation=ViewLook.CHASE_ELEVATION;publishLook()}
+    private fun resetLook(){lookYaw=0f;lookElevation=ViewLook.CHASE_ELEVATION;publishLook()}
     private fun selectCamera(preset:Int){
         if(preset==3){s.external=false}
         else{s.external=true;cameraPreset=preset}
@@ -390,26 +389,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         viewFrame.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->placeCompass()}
         center.addView(viewFrame,LinearLayout.LayoutParams(-1,0,1f))
         var downX=0f;var downY=0f;var lastX=0f;var lastY=0f;var moved=false
-        var pinchSpan=0f;var pinching=false
-        fun span(e:android.view.MotionEvent)=kotlin.math.hypot(e.getX(0)-e.getX(1),e.getY(0)-e.getY(1))
         glass.setOnTouchListener{v,event->
             when(event.actionMasked){
                 android.view.MotionEvent.ACTION_DOWN->{
-                    downX=event.x;downY=event.y;lastX=event.x;lastY=event.y;moved=false;pinching=false;pinchSpan=0f
+                    downX=event.x;downY=event.y;lastX=event.x;lastY=event.y;moved=false
                     v.parent.requestDisallowInterceptTouchEvent(true);true
                 }
-                android.view.MotionEvent.ACTION_POINTER_DOWN->{
-                    moved=true;pinching=true;if(event.pointerCount>=2)pinchSpan=span(event);true
-                }
-                android.view.MotionEvent.ACTION_POINTER_UP->{pinchSpan=0f;true}
                 android.view.MotionEvent.ACTION_MOVE->{
-                    if(event.pointerCount>=2){
-                        moved=true;pinching=true
-                        val next=span(event)
-                        if(s.external&&pinchSpan>1f&&next>1f){lookZoom=(lookZoom*next/pinchSpan).coerceIn(.65f,1.65f);publishLook()}
-                        pinchSpan=next;return@setOnTouchListener true
-                    }
-                    if(pinching)return@setOnTouchListener true
                     if(kotlin.math.abs(event.x-downX)>t.dp(5)||kotlin.math.abs(event.y-downY)>t.dp(5))moved=true
                     if(moved){
                         if(s.external){
@@ -442,7 +428,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 else->true
             }
         }
-        glass.contentDescription="Обзор: вращение пальцем, масштаб двумя пальцами во внешней камере; коснитесь рамки для информации"
+        glass.contentDescription="Обзор: проведите пальцем; коснитесь рамки аппарата для информации; тап в пустоту закрывает карточку"
         mid.addView(center,LinearLayout.LayoutParams(0,-1,1f))
         navigationPanel=t.column().apply{background=glassPanel();setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4));isClickable=true}
         navHeading=t.text("ЦЕЛЬ",11f,t.orange,true)

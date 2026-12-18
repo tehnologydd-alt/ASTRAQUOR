@@ -27,7 +27,6 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var telemetry=ArkonBridge.Telemetry()
     @Volatile var lookYaw=0f
     @Volatile var lookElevation=ViewLook.CHASE_ELEVATION
-    @Volatile var lookZoom=1f
     @Volatile var closeCombatView=false
     private var externalElevation=ViewLook.CHASE_ELEVATION
     private var externalDistanceFactor=3.10f
@@ -114,13 +113,6 @@ class SpaceScene:ApplicationAdapter(){
     private val starData=FloatArray(300).also{a->val r=kotlin.random.Random(41);for(i in a.indices)a[i]=r.nextFloat()}
     private val models=mutableMapOf<Int,Model>()
     private var current:ModelInstance?=null
-    private var hangarBuffer:com.badlogic.gdx.graphics.glutils.FrameBuffer?=null
-    private var hangarReserve:ModelInstance?=null
-    private var importedArkonModel:Model?=null
-    private var importedArkonInstance:ModelInstance?=null
-    private var importedArkonAttempted=false
-    // Restore the original hand-built player hull in flight and hangar.
-    private fun originalArkon():ModelInstance? = null
     private var currentIndex=-1
     private var cameraYaw=0f
     private var externalYaw=0f
@@ -238,7 +230,6 @@ class SpaceScene:ApplicationAdapter(){
             add(PointLight().set(.70f,.31f,.075f,0f,4.15f,2.5f,4.0f))
         }
         stars=ShapeRenderer()
-        originalArkon() // Resolve shared weapon coordinates even before the first external view.
     }
     private fun renderVektar(w:Float,h:Float,trial:FleetTrial.Frame?=null){
         val race=trial?.faction?:4
@@ -269,7 +260,7 @@ class SpaceScene:ApplicationAdapter(){
         if(trial==null){
             externalYaw=ViewLook.approachOrbit(externalYaw,lookYaw,dt)
             externalElevation=ViewLook.approachElevation(externalElevation,lookElevation,dt)
-            val goal=((if(closeCombatView)2.70f else 3.10f)/lookZoom.coerceIn(.65f,1.65f)).coerceIn(1.75f,4.80f)
+            val goal=if(closeCombatView)2.70f else 3.10f
             externalDistanceFactor+=(goal-externalDistanceFactor)*(1f-kotlin.math.exp(-12f*dt))
             enginePhase=(enginePhase+dt*(3f+flightSpeed.coerceIn(0,900)/180f))%(2f*kotlin.math.PI.toFloat())
         }
@@ -326,10 +317,8 @@ class SpaceScene:ApplicationAdapter(){
             drawTrialSpace(w,h,radius)
         }
         val transform=current?.transform
-        val imported=if(trial==null)originalArkon() else null
-        val nozzles=if(imported!=null)ArkonM7.activeNozzles else ship.nozzles
-        if(transform!=null&&nozzles.isNotEmpty()){
-            glowPosition.set(0f,if(imported!=null)nozzles.map{it.y}.average().toFloat() else 0f,nozzles.map{it.z}.average().toFloat()-.12f*ship.radius).mul(transform)
+        if(transform!=null&&ship.nozzles.isNotEmpty()){
+            glowPosition.set(0f,0f,ship.nozzles.map{it.z}.average().toFloat()-.12f*ship.radius).mul(transform)
             val intensity=if(showEffects)output*ship.radius*ship.radius*.45f else 0f
             if(race==1||race==4)engineGlow.set(.025f,.55f,1f,glowPosition,intensity)
             else if(race==2)engineGlow.set(1f,.50f,.06f,glowPosition,intensity)
@@ -341,28 +330,18 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
-        // Use the imported original as the actual controllable player hull.
-        // The procedural instance remains the attachment/flight coordinate reference
-        // and a fallback, not an overlapping visible second hull.
-        if(imported!=null){
-            current?.let{imported.transform.set(it.transform)}
+        // The dedicated shader is used only for opaque ship geometry.
+        // Keep a working default renderer on devices rejecting the shader.
+        if(!surfaceFailed){
+            surfaceBatch.begin(camera)
+            try{current?.let{surfaceBatch.render(it,environment)}}
+            catch(e:RuntimeException){surfaceFailed=true;Gdx.app.error("Vektar","Surface shader fallback",e)}
+            finally{surfaceBatch.end()}
+        }
+        if(surfaceFailed){
             modelBatch.begin(camera)
-            modelBatch.render(imported,environment)
+            current?.let{modelBatch.render(it,environment)}
             modelBatch.end()
-            renderImportedEngines(camera,imported.transform)
-        }else{
-            // Dedicated shader for the existing procedural fleet and reserve hull.
-            if(!surfaceFailed){
-                surfaceBatch.begin(camera)
-                try{current?.let{surfaceBatch.render(it,environment)}}
-                catch(e:RuntimeException){surfaceFailed=true;Gdx.app.error("Vektar","Surface shader fallback",e)}
-                finally{surfaceBatch.end()}
-            }
-            if(surfaceFailed){
-                modelBatch.begin(camera)
-                current?.let{modelBatch.render(it,environment)}
-                modelBatch.end()
-            }
         }
         if(trial==null){
             modelBatch.begin(camera);renderAsteroids(camera,false);renderMiningDrones(camera,false);modelBatch.end()
@@ -377,13 +356,13 @@ class SpaceScene:ApplicationAdapter(){
         if(showEffects){
             val shipTransform=current?.transform
             if(shipTransform!=null){
-                if(exhausts.size!=nozzles.size){
+                if(exhausts.size!=ship.nozzles.size){
                     val fx=exhaustModels.getOrPut(race){VektarExhaust.create(race==1||race==4,race==2,race==3)}
-                    exhausts=nozzles.map{ModelInstance(fx)}
+                    exhausts=ship.nozzles.map{ModelInstance(fx)}
                 }
                 val length=VektarExhaust.length(flightSpeed,phase)*ship.radius*.43f*(1f+if(trial==null)cruiseVisual*1.65f else 0f)
                 modelBatch.begin(camera)
-                nozzles.forEachIndexed{i,n->
+                ship.nozzles.forEachIndexed{i,n->
                     val plume=exhausts[i]
                     val heavyTargon=race==2&&index>=3
                     val width=n.radius*VektarExhaust.width(flightSpeed)*(1f+if(trial==null)cruiseVisual*.24f else 0f)
@@ -394,15 +373,6 @@ class SpaceScene:ApplicationAdapter(){
                 modelBatch.end()
             }
         }
-    }
-    private var importedEngineModel:Model?=null
-    private var importedEngineInstance:ModelInstance?=null
-    private fun renderImportedEngines(cam:PerspectiveCamera,transform:Matrix4){
-        val metal=metalTexture?:return
-        val engine=importedEngineInstance?:ModelInstance(VektarModel.create(ArkonM7.importedEngineAssembly(),metal,arkonArt=arkonArtTexture)
-            .also{importedEngineModel=it}).also{importedEngineInstance=it}
-        engine.transform.set(transform)
-        modelBatch.begin(cam);modelBatch.render(engine,environment);modelBatch.end()
     }
     private fun renderLaunchLids(cam:PerspectiveCamera){
         val transform=current?.transform?:return
@@ -444,13 +414,12 @@ class SpaceScene:ApplicationAdapter(){
             fx.drawMissiles(cam,pose,local,missileLaunchFx,flights)
         }
     }
-    private fun renderPlayerTurrets(cam:PerspectiveCamera,
-        transform:Matrix4?=current?.transform,
-        mounts:List<VektarFleet.Hardpoint> = if(importedArkonInstance!=null)ArkonM7.activeHardpoints else ArkonM7.flightHull.hardpoints,
-        aims:List<com.astraquor.game.model.TurretRig.Aim> = turretAim,
-        layout:List<com.astraquor.game.model.TurretType?> = turretLoadout){
-        if(transform==null)return
+    private fun renderPlayerTurrets(cam:PerspectiveCamera){
+        val transform=current?.transform?:return
         val metal=metalTexture?:return
+        val mounts=ArkonM7.flightHull.hardpoints
+        val aims=turretAim
+        val layout=turretLoadout
         modelBatch.begin(cam)
         mounts.forEachIndexed{i,m->
             val type=layout.getOrNull(i)?:return@forEachIndexed
@@ -845,55 +814,6 @@ class SpaceScene:ApplicationAdapter(){
             modelBatch.end()
         }
     }
-    /** Runs on the existing GL thread; no second Android GL context. */
-    fun captureHangar(yaw:Float,pitch:Float,w:Int,h:Int,layout:List<com.astraquor.game.model.TurretType?>,zoom:Float=1f):android.graphics.Bitmap{
-        check(::modelBatch.isInitialized)
-        val width=w.coerceIn(2,768);val height=h.coerceIn(2,420)
-        var fb=hangarBuffer
-        if(fb==null||fb.width!=width||fb.height!=height){
-            fb?.dispose()
-            fb=com.badlogic.gdx.graphics.glutils.FrameBuffer(Pixmap.Format.RGBA8888,width,height,true)
-            hangarBuffer=fb
-        }
-        val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
-        val art=arkonArtTexture?:VektarModel.createArkonTexture().also{arkonArtTexture=it}
-        val imported=originalArkon()
-        val reserve=if(imported==null)hangarReserve?:ModelInstance(models.getOrPut(24){
-            VektarModel.create(ArkonM7.flightHull,metal,arkonArt=art)
-        }).also{hangarReserve=it} else null
-        val instance=imported?:checkNotNull(reserve)
-        val old=Matrix4(instance.transform)
-        val cam=PerspectiveCamera(35f,width.toFloat(),height.toFloat())
-        cam.near=.1f;cam.far=120f
-        val radius=ArkonM7.ship.radius
-        val aspect=width.toFloat()/height
-        val distance=radius*2.65f*max(1f,1.45f/aspect)/zoom.coerceIn(.60f,2.2f)
-        cam.position.set(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch)).scl(distance)
-        cam.up.set(0f,1f,0f);cam.lookAt(0f,0f,0f);cam.update()
-        val active=checkNotNull(fb)
-        active.begin()
-        try{
-            Gdx.gl.glDepthMask(true)
-            Gdx.gl.glClearColor(.028f,.078f,.13f,1f)
-            Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
-            instance.transform.idt()
-            modelBatch.begin(cam)
-            modelBatch.render(instance,droneLight)
-            modelBatch.end()
-            if(imported!=null)renderImportedEngines(cam,instance.transform)
-            renderPlayerTurrets(cam,instance.transform,
-                if(imported!=null)ArkonM7.activeHardpoints else ArkonM7.flightHull.hardpoints,emptyList(),layout)
-            val pixels=com.badlogic.gdx.utils.ScreenUtils.getFrameBufferPixels(0,0,width,height,true)
-            val colors=IntArray(width*height){i->
-                val j=i*4
-                (255 shl 24) or ((pixels[j].toInt() and 255) shl 16) or ((pixels[j+1].toInt() and 255) shl 8) or (pixels[j+2].toInt() and 255)
-            }
-            return android.graphics.Bitmap.createBitmap(colors,width,height,android.graphics.Bitmap.Config.ARGB_8888)
-        }finally{
-            instance.transform.set(old)
-            active.end()
-        }
-    }
     override fun render(){
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
         if(w<=0||h<=0)return
@@ -922,9 +842,6 @@ class SpaceScene:ApplicationAdapter(){
         renderBridge(w,h)
     }
     override fun dispose(){
-        hangarBuffer?.dispose();hangarBuffer=null;hangarReserve=null
-        importedArkonInstance=null;importedArkonModel?.dispose();importedArkonModel=null;importedArkonAttempted=false;ArkonM7.importedLayout=null
-        importedEngineModel?.dispose();importedEngineModel=null;importedEngineInstance=null
         models.values.forEach{it.dispose()};models.clear()
         asteroidModels.values.forEach{it.dispose()};asteroidModels.clear();asteroidInstances.clear();asteroidNear.clear()
         asteroidMaterials.values.forEach{it.dispose()};asteroidMaterials.clear()
