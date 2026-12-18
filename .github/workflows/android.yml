@@ -18,6 +18,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Fetch original ARKON model archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download arkon-assets-v1 --pattern arkon.zip --dir "$RUNNER_TEMP"
+          echo "b9809effade01c2d19b7e5e798509c3658e3646a6488902e932a21a300ac3316  $RUNNER_TEMP/arkon.zip" | sha256sum -c -
+          unzip -t "$RUNNER_TEMP/arkon.zip"
       - name: Verify preinstalled Android SDK
         run: |
           test -d "$ANDROID_HOME/platforms/android-35"
