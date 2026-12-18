@@ -212,26 +212,12 @@ internal object ImportedArkon {
                 val image = doc.get("images").get(doc.get("textures").get(info.getInt("index")).getInt("source"))
                 val v = views.get(image.getInt("bufferView"))
                 val pixmap = Pixmap(bytes, bin + v.getInt("byteOffset", 0), v.getInt("byteLength"))
-                var smaller:Pixmap?=null
                 try {
-                    val limitBuffer=com.badlogic.gdx.utils.BufferUtils.newIntBuffer(1)
-                    Gdx.gl.glGetIntegerv(GL20.GL_MAX_TEXTURE_SIZE,limitBuffer)
-                    val limit=limitBuffer.get(0).coerceAtLeast(1)
-                    if(maxOf(pixmap.width,pixmap.height)>limit){
-                        val ratio=limit.toFloat()/maxOf(pixmap.width,pixmap.height)
-                        val reduced=Pixmap((pixmap.width*ratio).toInt().coerceAtLeast(1),
-                            (pixmap.height*ratio).toInt().coerceAtLeast(1),pixmap.format)
-                        smaller=reduced
-                        reduced.setFilter(Pixmap.Filter.BiLinear)
-                        reduced.drawPixmap(pixmap,0,0,pixmap.width,pixmap.height,0,0,reduced.width,reduced.height)
-                    }
-                    val t = Texture(smaller?:pixmap, true)
+                    val t = Texture(pixmap, true)
                     textures.add(t)
                     t.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear)
-                    t.setAnisotropicFilter(8f)
-                    Gdx.app.log("ARKON","Texture GPU resolution: "+t.width+" x "+t.height)
                     return t
-                } finally { smaller?.dispose();pixmap.dispose() }
+                } finally { pixmap.dispose() }
             }
             val material = Material("ARKON_IMPORTED")
             val factor = pbr?.get("baseColorFactor")
@@ -244,8 +230,8 @@ internal object ImportedArkon {
                 val f = gltfMaterial.get("emissiveFactor")
                 material.set(ColorAttribute.createEmissive(f?.getFloat(0) ?: 1f, f?.getFloat(1) ?: 1f, f?.getFloat(2) ?: 1f, 1f))
             }
-            material.set(ColorAttribute.createSpecular(.13f, .13f, .13f, 1f))
-            material.set(FloatAttribute.createShininess(42f))
+            material.set(ColorAttribute.createSpecular(.23f, .23f, .23f, 1f))
+            material.set(FloatAttribute.createShininess(24f))
 
             val builder = ModelBuilder()
             builder.begin()

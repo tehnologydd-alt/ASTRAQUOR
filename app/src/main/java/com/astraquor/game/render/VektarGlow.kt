@@ -27,7 +27,7 @@ class VektarGlow{
         fbo?.begin()
         return true
     }
-    fun end(w:Int,h:Int,blue:Boolean=false,amber:Boolean=false,violet:Boolean=false,crisp:Boolean=false){
+    fun end(w:Int,h:Int,blue:Boolean=false,amber:Boolean=false,violet:Boolean=false){
         val buffer=fbo?:return
         buffer.end()
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
@@ -39,7 +39,6 @@ class VektarGlow{
         shader.setUniformf("u_blue",if(blue)1f else 0f)
         shader.setUniformf("u_amber",if(amber)1f else 0f)
         shader.setUniformf("u_violet",if(violet)1f else 0f)
-        shader.setUniformf("u_crisp",if(crisp)1f else 0f)
         val region=TextureRegion(buffer.colorBufferTexture).apply{flip(false,true)}
         batch.draw(region,0f,0f,w.toFloat(),h.toFloat())
         batch.end()
@@ -66,7 +65,6 @@ class VektarGlow{
             uniform float u_blue;
             uniform float u_amber;
             uniform float u_violet;
-            uniform float u_crisp;
             vec3 bright(vec2 uv){
                 vec3 c=texture2D(u_texture,clamp(uv,0.0,1.0)).rgb;
                 float red=smoothstep(.50,.93,c.r)*smoothstep(.06,.35,c.r-c.g);
@@ -82,11 +80,11 @@ class VektarGlow{
                 for(int i=0;i<8;i++){
                     float a=float(i)*.78539816;
                     vec2 d=vec2(cos(a),sin(a))*u_pixel;
-                    glow+=bright(v_uv+d*mix(3.0,1.5,u_crisp))*.047;
-                    glow+=bright(v_uv+d*mix(8.0,3.5,u_crisp))*.036;
-                    glow+=bright(v_uv+d*mix(16.0,6.0,u_crisp))*.020;
+                    glow+=bright(v_uv+d*3.0)*.047;
+                    glow+=bright(v_uv+d*8.0)*.036;
+                    glow+=bright(v_uv+d*16.0)*.020;
                 }
-                gl_FragColor=vec4(min(base+glow*mix(.75,.32,u_crisp),vec3(1.0)),1.0);
+                gl_FragColor=vec4(min(base+glow*.75,vec3(1.0)),1.0);
             }
         """
     }
