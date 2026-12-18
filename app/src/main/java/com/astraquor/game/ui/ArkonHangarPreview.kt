@@ -22,7 +22,7 @@ class ArkonHangarPreview(t:Theme,private val scene:SpaceScene,private val loadou
     private var generation=0
     private var yaw=-1.05f
     private val basePitch=35f*PI.toFloat()/180f
-    private val tiltLimit=20f*PI.toFloat()/180f
+    private val tiltLimit=50f*PI.toFloat()/180f
     private var pitch=basePitch
     private var zoom=1f
     private var pinching=false
