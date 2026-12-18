@@ -11,7 +11,7 @@ concurrency:
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -29,9 +29,18 @@ jobs:
           echo "b9809effade01c2d19b7e5e798509c3658e3646a6488902e932a21a300ac3316  $RUNNER_TEMP/arkon.zip" | sha256sum -c -
           unzip -t "$RUNNER_TEMP/arkon.zip"
           python3 -m venv "$RUNNER_TEMP/arkon-venv"
-          "$RUNNER_TEMP/arkon-venv/bin/pip" install --only-binary=:all: numpy==1.26.4 scipy==1.13.1 pillow==11.3.0
-          "$RUNNER_TEMP/arkon-venv/bin/python" tools/extract_arkon.py "$RUNNER_TEMP/arkon.zip" app/src/main/assets/models/arkon/hull.glb
+          "$RUNNER_TEMP/arkon-venv/bin/pip" install --only-binary=:all: numpy==1.26.4 scipy==1.13.1 pillow==11.3.0 xatlas==0.0.11
+          ARKON_RAW_MATERIALS=1 "$RUNNER_TEMP/arkon-venv/bin/python" tools/extract_arkon.py "$RUNNER_TEMP/arkon.zip" "$RUNNER_TEMP/arkon-reference.glb"
+          "$RUNNER_TEMP/arkon-venv/bin/python" tools/arkon_custom_uv.py "$RUNNER_TEMP/arkon-reference.glb" "$RUNNER_TEMP/arkon-custom-uv"
+          mkdir -p app/src/main/assets/models/arkon
+          cp "$RUNNER_TEMP/arkon-custom-uv/ARKON-M7-custom-UV.glb" app/src/main/assets/models/arkon/hull.glb
           test -s app/src/main/assets/models/arkon/hull.glb
+      - name: Export editable custom UV and texture assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: ARKON-M7-custom-UV-editable
+          path: ${{ runner.temp }}/arkon-custom-uv/
+          if-no-files-found: error
       - name: Verify preinstalled Android SDK
         run: |
           test -d "$ANDROID_HOME/platforms/android-35"
@@ -99,12 +108,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.signing.outputs.enabled == 'true'
         with:
-          name: ASTRAQUOR-0.1.141-SIGNED-APK
+          name: ASTRAQUOR-0.1.142-SIGNED-APK
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: steps.signing.outputs.enabled == 'false'
         with:
-          name: ASTRAQUOR-0.1.141-DEBUG-TEST-ONLY
+          name: ASTRAQUOR-0.1.142-DEBUG-TEST-ONLY
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
