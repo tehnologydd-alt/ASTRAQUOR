@@ -281,3 +281,5 @@
 - 0.1.126: independent structural keel, separate prow and aft wings, open bay architecture and new command tower. Reserve source retained. Existing weapon and engine coordinates retained. Visual validation pending.
 
 - 0.1.127: explicit cross-section vertices and swept wing mesh, continuous deck facets and tapered bridge; silhouette iteration, visual verification pending.
+
+- 0.1.128: chisel prow lip, recessed lower chines, overhanging upper armor and swept aft wing contours; visual check pending.

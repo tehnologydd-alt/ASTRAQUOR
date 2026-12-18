@@ -584,7 +584,7 @@ object ArkonM7 {
             contour(2.85f,1.30f,.61f,.12f,-.37f,-.62f),
             contour(4.40f,1.05f,.43f,.05f,-.28f,-.48f),
             contour(5.85f,.72f,.28f,-.02f,-.22f,-.35f),
-            contour(7.58f,.24f,.08f,-.06f,-.16f,-.22f))
+            contour(7.58f,.34f,.14f,.08f,-.04f,-.12f))
         m.loft(spine,Surface.ARKON_GRAPHITE)
         // Continuous broad facets, with no raised rectangular deck blocks.
         for(i in 0 until spine.lastIndex)for(j in listOf(0,1,7)){
@@ -602,7 +602,7 @@ object ArkonM7 {
         fun wing(side:Int,z:Float,inner:Float,outer:Float,top:Float,bottom:Float):List<Vector3>{
             val x=side.toFloat()
             val p=listOf(Vector3(x*inner,top,z),Vector3(x*(inner+(outer-inner)*.63f),top-.06f,z),
-                Vector3(x*outer,top-.26f,z),Vector3(x*(outer-.05f),bottom+.15f,z),
+                Vector3(x*outer,top-.16f,z),Vector3(x*(outer-(outer-inner)*.30f),bottom+.15f,z),
                 Vector3(x*(inner+(outer-inner)*.55f),bottom,z),Vector3(x*inner,bottom,z),
                 Vector3(x*(inner-.10f),bottom+.15f,z),Vector3(x*(inner-.10f),top-.15f,z))
             return if(side>0)p else p.reversed()
@@ -614,16 +614,41 @@ object ArkonM7 {
                 wing(side,2.70f,.82f,1.90f,.58f,-.59f),
                 wing(side,4.10f,.57f,1.55f,.43f,-.45f),
                 wing(side,5.65f,.35f,1.06f,.28f,-.32f),
-                wing(side,6.85f,.17f,.65f,.12f,-.24f),
-                wing(side,7.68f,.12f,.30f,.02f,-.16f))
+                wing(side,6.85f,.15f,.74f,.20f,-.24f),
+                wing(side,7.68f,.10f,.43f,.12f,-.10f))
             m.skin(fore,2)
+            // Chisel tip: the upper lip extends forward over the recessed lower edge.
+            val tip=listOf(Vector3(x*.10f,.12f,7.68f),Vector3(x*.43f,.12f,7.68f),
+                Vector3(x*.39f,.05f,7.91f),Vector3(x*.12f,.05f,7.91f))
+            m.quad(tip[0],tip[1],tip[2],tip[3],Surface.ARKON_WHITE,Vector3(0f,1f,.2f))
+            m.quad(tip[3],tip[2],Vector3(x*.31f,-.16f,7.48f),Vector3(x*.12f,-.16f,7.48f),
+                Surface.ARKON_GRAPHITE,Vector3(0f,-.4f,1f))
+            // Thick overhanging armor slabs, deliberately wider at the upper chine.
+            for(i in 0 until fore.lastIndex){
+                val r=fore[i];val q=fore[i+1]
+                val a=r[if(side>0)1 else 6];val b=r[if(side>0)2 else 5]
+                val c=q[if(side>0)2 else 5];val d=q[if(side>0)1 else 6]
+                val aa=a.cpy().add(0f,.10f,0f);val bb=b.cpy().add(x*.15f,.09f,0f)
+                val cc=c.cpy().add(x*.15f,.09f,0f);val dd=d.cpy().add(0f,.10f,0f)
+                m.plate(aa,bb,cc,dd,Vector3(x*.28f,1f,0f),Surface.ARKON_WHITE)
+                m.quad(b,c,cc,bb,Surface.ARKON_GRAPHITE,Vector3(x,0f,0f))
+            }
             val aft=listOf(
-                wing(side,-7.02f,.58f,1.48f,.16f,-.40f),
-                wing(side,-6.15f,.85f,1.98f,.29f,-.51f),
-                wing(side,-4.95f,.94f,2.36f,.46f,-.62f),
-                wing(side,-3.48f,1.02f,2.43f,.62f,-.73f),
+                wing(side,-7.28f,.91f,1.25f,.10f,-.19f),
+                wing(side,-6.65f,1.12f,2.12f,.19f,-.27f),
+                wing(side,-5.38f,1.05f,2.42f,.39f,-.43f),
+                wing(side,-4.05f,1.03f,2.36f,.55f,-.57f),
                 wing(side,-3.12f,1.12f,2.05f,.70f,-.72f))
             m.skin(aft,1)
+            // Swept rear armor ridge and narrow luminous trailing edge.
+            for(i in 0 until aft.lastIndex){
+                val r=aft[i];val q=aft[i+1]
+                val a=r[if(side>0)1 else 6];val b=r[if(side>0)2 else 5]
+                val c=q[if(side>0)2 else 5];val d=q[if(side>0)1 else 6]
+                m.plate(a.cpy().add(0f,.09f,0f),b.cpy().add(x*.10f,.07f,0f),
+                    c.cpy().add(x*.10f,.07f,0f),d.cpy().add(0f,.09f,0f),Vector3(x*.25f,1f,0f),Surface.ARKON_WHITE)
+            }
+            for(j in 0..3)m.box(x*(2.36f-j*.12f),-.06f,-5.25f-j*.34f,.05f,.055f,.25f,Surface.ARKON_BLUE)
             // The central shoulder rises around the reactor, not across its face.
             m.loft(listOf(wing(side,-3.05f,1.02f,1.97f,.70f,-.73f),
                 wing(side,-1.92f,1.08f,2.03f,.98f,-.96f),
