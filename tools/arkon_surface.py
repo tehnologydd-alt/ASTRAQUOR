@@ -56,8 +56,8 @@ def paint_markings(image, source, pos, uv, faces):
     box=font.getbbox(label)
     glyph=Image.new("L",(box[2]-box[0]+12,box[3]-box[1]+12))
     ImageDraw.Draw(glyph).text((6-box[0],6-box[1]),label,fill=255,font=font)
-    rw,rh=150,29
-    stencil=np.asarray(glyph.resize((rw,rh),Image.Resampling.LANCZOS),dtype=np.float32)/255
+    # Large stencil preferred; narrower panels get a proportionate version.
+    # Font geometry is generated independently of the original blurred letters.
     count=0
     for side in (-1,1):
         # Consider the visible outer flank only, including the original
@@ -85,19 +85,26 @@ def paint_markings(image, source, pos, uv, faces):
         sat=tex.max(2).astype(float)-tex.min(2)
         panel=valid&(np.abs(norm[safe,0])>.48)&(lum<155)&(sat<55)
         white=valid&(lum>160)&(sat<42)
-        occupied=ndimage.uniform_filter(valid.astype(np.float32),size=(rh+8,rw+8))
-        panel_score=ndimage.uniform_filter(panel.astype(np.float32),size=(rh+8,rw+8))
-        white_score=ndimage.uniform_filter(white.astype(np.float32),size=(rh+8,rw+8))
         # Avoid panel gaps, favor dark neutral armor and existing white
         # markings, but do not paint across orange lighting or windows.
-        score=panel_score+.65*np.minimum(white_score,.22)
         yy,xx=np.indices((H,W))
-        allowed=(occupied>.985)&(panel_score>.67)&(xx>W*.64)&(xx<W*.88)&(yy>rh)&(yy<H-rh)
-        score[~allowed]=-1
-        cy,cx=np.unravel_index(np.argmax(score),score.shape)
-        if score[cy,cx]<0:
+        chosen=None
+        for rw,rh,coverage in ((150,29,.67),(125,25,.64),(100,21,.60)):
+            occupied=ndimage.uniform_filter(valid.astype(np.float32),size=(rh+8,rw+8))
+            panel_score=ndimage.uniform_filter(panel.astype(np.float32),size=(rh+8,rw+8))
+            white_score=ndimage.uniform_filter(white.astype(np.float32),size=(rh+8,rw+8))
+            score=panel_score+.65*np.minimum(white_score,.22)
+            allowed=(occupied>.985)&(panel_score>coverage)&(xx>W*.64)&(xx<W*.88)&(yy>rh)&(yy<H-rh)
+            score[~allowed]=-1
+            cy,cx=np.unravel_index(np.argmax(score),score.shape)
+            if score[cy,cx]>=0:
+                chosen=(rw,rh,cx,cy)
+                break
+        if chosen is None:
             print("M7 marking skipped, no continuous flank panel:",side,flush=True)
             continue
+        rw,rh,cx,cy=chosen
+        stencil=np.asarray(glyph.resize((rw,rh),Image.Resampling.LANCZOS),dtype=np.float32)/255
         x0=cx-rw//2;y0=cy-rh//2
         region=face_id[y0-3:y0+rh+3,x0-3:x0+rw+3]
         paint_ids=np.unique(region[region>=0])
@@ -172,9 +179,35 @@ def reauthor_albedo(src,pos,uv,faces):
     jxy=ndimage.gaussian_filter(gx*gy,4)
     coherence=np.sqrt((jx-jy)**2+4*jxy*jxy)/(jx+jy+1e-4)
     grille=warm*np.clip((145-lum)/70,0,1)*np.clip((coherence-.35)/.55,0,1)*np.clip((jx+jy-6)/55,0,1)
-    # Crisp linework derived from actual ridges, not arbitrary stripes.
+    # Rebuild thin grooves on the actual directional grille islands.
+    # Preserve each grille's footprint, infer the rib direction from its
+    # local gradients, and paint a fresh high-resolution rib profile.
     ridge=lum-ndimage.gaussian_filter(lum,1.25)
     relief=np.clip(ridge*1.7,-27,27)*grille
+    islands=ndimage.binary_closing(grille>.17,iterations=2)
+    islands=ndimage.binary_fill_holes(islands)&warm&(lum<164)
+    labels,nlabels=ndimage.label(islands)
+    rebuilt=0
+    for idx,bb in enumerate(ndimage.find_objects(labels),1):
+        if bb is None:continue
+        mask=labels[bb]==idx
+        area=int(mask.sum())
+        if area<220 or area>160000 or min(mask.shape)<7:continue
+        xx,yy=np.meshgrid(np.arange(mask.shape[1],dtype=np.float32),np.arange(mask.shape[0],dtype=np.float32))
+        weight=grille[bb]*mask
+        if weight.sum()<8:continue
+        a=float((jx[bb]*weight).sum()- (jy[bb]*weight).sum())
+        b=float(2*(jxy[bb]*weight).sum())
+        theta=.5*np.arctan2(b,a)
+        direction=xx*np.cos(theta)+yy*np.sin(theta)
+        # Bounded spacing, so no visually noisy moire at normal flight distance.
+        period=float(np.clip(np.sqrt(area)/10,5,12))
+        phase=np.mod(direction,period)/period
+        profile=np.where(phase<.19,-32.,np.where(phase<.34,19.,4.))
+        amount=ndimage.gaussian_filter(mask.astype(np.float32),.65)*np.clip(grille[bb]*1.4,0,.78)
+        relief[bb]+=profile*amount
+        rebuilt+=1
+    print("M7 re-authored directional grille regions:",rebuilt,flush=True)
     base+=(grain*metal+relief)[:,:,None]
     # Compress burned-out highlights while preserving the white stencil.
     base=base-np.maximum(base-210,0)*.16
