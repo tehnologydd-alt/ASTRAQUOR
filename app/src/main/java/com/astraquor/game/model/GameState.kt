@@ -265,7 +265,13 @@ class GameState {
         if(planetRoute.active)planetRoute.command(sector,before,motion,survey.all(sector),battle,hp>0,normal,cruiseEnabled&&cruisePower)
         val next=motion.advance(dt)
         val hit=AsteroidApproach.firstIntersection(before,next,survey.all(sector))
-        if(hit!=null){
+        val celestial=if(sector=="Альтаир-7")CelestialApproach.firstIntersection(before,next) else null
+        if(celestial!=null&&(hit==null||celestial.fraction<=hit.fraction)){
+            val f=(celestial.fraction-.0001).coerceAtLeast(0.0)
+            pose=motion.restoreStopped(next.copy(x=before.x+(next.x-before.x)*f,y=before.y+(next.y-before.y)*f,z=before.z+(next.z-before.z)*f))
+            approachWarning="Граница сближения · "+celestial.body.name
+            autopilot.block(motion,celestial.body.name);planetRoute.block(motion,celestial.body.name)
+        }else if(hit!=null){
             val f=(hit.fraction-0.0001).coerceAtLeast(0.0)
             pose=motion.restoreStopped(next.copy(x=before.x+(next.x-before.x)*f,y=before.y+(next.y-before.y)*f,z=before.z+(next.z-before.z)*f))
             approachWarning="Защитное торможение · "+hit.deposit.name

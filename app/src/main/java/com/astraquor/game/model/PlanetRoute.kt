@@ -13,7 +13,7 @@ class PlanetRoute {
     val status get()=if(pilot.phase==ResourceAutopilot.Phase.ARRIVED)"ПРИБЫТИЕ" else pilot.status
     fun start(body:AltairSystem.Body,pose:FlightMotion.Pose,motion:FlightMotion):Boolean{
         val distance=body.distance(pose)
-        val standOff=body.radius+2000.0
+        val standOff=body.radius+CelestialApproach.clearance(body)+1000.0
         if(distance<=standOff+1000)return false
         val f=(distance-standOff)/distance
         val d=Deposit(0,body.name,pose.x+(body.x-pose.x)*f,pose.y+(body.y-pose.y)*f,pose.z+(body.z-pose.z)*f,intArrayOf(1))
