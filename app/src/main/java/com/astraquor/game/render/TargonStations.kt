@@ -247,9 +247,9 @@ object TargonStations {
                 light.box(end,.16f,z+k*.34f,.12f,.035f,.09f)
             }
             for(i in 0..7)light.box(side*(1.15f+length*i/8f),-.075f,z,.045f,.018f,.08f)
-            label("DOCK "+dockNumber,end,.43f,z+.46f,.075f)
-            label("DOCK "+dockNumber,end,.43f,z-.46f,.075f,true)
-            label("DOCK "+dockNumber,end+side*.19f,.43f,z,.075f,false,side)
+            label("DOCK "+dockNumber,end,.57f,z+.46f,.075f)
+            label("DOCK "+dockNumber,end,.57f,z-.46f,.075f,true)
+            label("DOCK "+dockNumber,end+side*.19f,.57f,z,.075f,side<0,side)
             trafficSign(end+side*.21f,.30f,z,.065f,true,side)
             // External docking face: illuminated target frame in the YZ plane.
             val target=end+side*.145f

@@ -520,6 +520,18 @@ class SpaceScene:ApplicationAdapter(){
             modelBatch.render(instance,droneLight)
         }
     }
+    // Prepare sector meshes outside ModelBatch and before clearing the frame.
+    private fun prepareAsteroids(){
+        for(rock in asteroids){
+            val mineralKey=if(rock.depleted)6 else rock.mineralType
+            val maps=asteroidMaterials.getOrPut(mineralKey){AsteroidModel.createMaps(rock.mineralType,rock.depleted)}
+            for(near in listOf(false,true)){
+                val key=rock.id*4+(if(rock.depleted)2 else 0)+(if(near)1 else 0)
+                val model=asteroidModels.getOrPut(key){AsteroidModel.create(rock.id,rock.mineralType,rock.depleted,maps,near)}
+                asteroidInstances.getOrPut(key){ModelInstance(model)}
+            }
+        }
+    }
     private fun renderAsteroids(cam:PerspectiveCamera,local:Boolean){
         val p=pose
         val inverse=if(local)p.rotation().conjugate() else null
@@ -534,10 +546,7 @@ class SpaceScene:ApplicationAdapter(){
             val near=metres<if(asteroidNear[rock.id]==true)4500f else 3500f
             asteroidNear[rock.id]=near
             val key=rock.id*4+(if(rock.depleted)2 else 0)+(if(near)1 else 0)
-            val mineralKey=if(rock.depleted)6 else rock.mineralType
-            val maps=asteroidMaterials.getOrPut(mineralKey){AsteroidModel.createMaps(rock.mineralType,rock.depleted)}
-            val model=asteroidModels.getOrPut(key){AsteroidModel.create(rock.id,rock.mineralType,rock.depleted,maps,near)}
-            val instance=asteroidInstances.getOrPut(key){ModelInstance(model)}
+            val instance=asteroidInstances[key]?:continue
             instance.transform.idt().translate(position)
             if(inverse!=null)instance.transform.rotate(inverse)
             instance.transform.rotate(Vector3.Y,rock.id*37f).rotate(Vector3.X,rock.id*19f).scale(scale,scale,scale)
@@ -842,6 +851,7 @@ class SpaceScene:ApplicationAdapter(){
         cruiseTime=(cruiseTime+fxDt*(.5f+cruiseVisual*3f))%1000f
         val isShip=trial!=null||mode==1
         if(trial!=null)resourceMark=null
+        if(trial==null)prepareAsteroids()
         val glow=if(isShip&&(trial!=null||effects))glowPass else null
         Gdx.gl.glColorMask(true,true,true,true)
         Gdx.gl.glDisable(GL20.GL_SCISSOR_TEST)
