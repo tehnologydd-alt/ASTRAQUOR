@@ -31,6 +31,72 @@ class CivilianFleetTest{
             }
         }
     }
+    @Test fun markedTransportsUseTwoCenterlineMounts(){
+        val expectedZ=listOf(
+            listOf(.00f,-.24f),listOf(.02f,-.25f),
+            listOf(.065f,-.19f),listOf(.025f,-.22f))
+        for(r in 0..3){
+            val mounts=CivilianFleet.ships(r)[1].hardpoints
+            assertEquals(2,mounts.size)
+            for(i in mounts.indices){
+                assertEquals("faction $r transport x",0f,mounts[i].x,.001f)
+                assertEquals("faction $r transport z",expectedZ[r][i]*5.8f,mounts[i].z,.001f)
+                assertEquals(.13f,mounts[i].radius,.001f)
+            }
+        }
+    }
+    @Test fun markedFreightersUseCargoTopsOrSiranSpine(){
+        for(r in listOf(0,2,3)){
+            val mounts=CivilianFleet.ships(r)[2].hardpoints
+            val width=1.53f*when(r){0->.72f;2->.87f;else->.68f}
+            val aft=when(r){0->-.30f;2->-.28f;else->-.27f}
+            val pitch=when(r){0->.52f;2->.60f;else->.53f}/3f
+            assertEquals(6,mounts.size)
+            for(i in mounts.indices){
+                val j=when(i/2){0->2;1->0;else->1}
+                assertEquals(width*(if(i%2==0)-1f else 1f),mounts[i].x,.001f)
+                assertEquals(8f*(aft+j*pitch),mounts[i].z,.001f)
+                assertEquals(if(i<4).13f else .19f,mounts[i].radius,.001f)
+            }
+        }
+        val siran=CivilianFleet.ships(1)[2].hardpoints
+        assertEquals(6,siran.size)
+        assertEquals(-1.53f*.48f,siran[0].x,.001f)
+        assertEquals(1.53f*.48f,siran[1].x,.001f)
+        assertEquals(8f*.22f,siran[0].z,.001f)
+        assertEquals(siran[0].z,siran[1].z,.001f)
+        for((i,z) in listOf(-.32f,-.40f,.04f,-.135f).withIndex()){
+            assertEquals(0f,siran[i+2].x,.001f)
+            assertEquals(8f*z,siran[i+2].z,.001f)
+        }
+        // The aft ring stands higher than the hull on either side.
+        assertTrue(siran[2].y>siran[3].y)
+        assertTrue(siran[2].y>siran[5].y)
+    }
+    @Test fun movedMountsSitOnOriginalGeometry(){
+        for(r in 0..3)for(c in 1..2){
+            val ship=CivilianFleet.ships(r)[c]
+            val weaponFaces=CivilianFleet.weapons(c).sumOf{
+                ArkonM7.head(it).faces.size+ArkonM7.guns(it).faces.size
+            }
+            val hull=ship.faces.dropLast(weaponFaces).filter{!it.surface.emissive}
+            for(m in ship.hardpoints){
+                val heights=hull.mapNotNull{f->
+                    val bx=f.b.x-f.a.x;val bz=f.b.z-f.a.z
+                    val cx=f.c.x-f.a.x;val cz=f.c.z-f.a.z
+                    val d=bx*cz-bz*cx
+                    if(kotlin.math.abs(d)<1e-9f)null else{
+                        val u=((m.x-f.a.x)*cz-(m.z-f.a.z)*cx)/d
+                        val v=(bx*(m.z-f.a.z)-bz*(m.x-f.a.x))/d
+                        if(u<-.0001f||v<-.0001f||u+v>1.0001f)null
+                        else f.a.y+u*(f.b.y-f.a.y)+v*(f.c.y-f.a.y)
+                    }
+                }
+                assertTrue("${ship.name} ${m.id}: no supporting surface",heights.isNotEmpty())
+                assertEquals("${ship.name} ${m.id}",heights.maxOrNull()!!,m.y,.001f)
+            }
+        }
+    }
     @Test fun integratedCabinIsPartOfBowSurface(){
         for(r in listOf(0,1,3))for((c,ship) in CivilianFleet.ships(r).withIndex()){
             val surface=if(r==3)VektarFleet.Surface.ELIOR_GLASS else VektarFleet.Surface.GLASS

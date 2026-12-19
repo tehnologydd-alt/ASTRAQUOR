@@ -323,15 +323,57 @@ object CivilianFleet{
         }
         m.docking(0f,-l*.34f)
         if(c<3)for(side in listOf(-1,1))m.windows(w*.48f,h*.57f,l*.31f,l*.07f,3,side)
-        val mounts=mutableListOf<VektarFleet.Hardpoint>()
+        // Mount locations follow the marked T2/T3 reference views in ship-local
+        // coordinates. +Z is the bow; X is port/starboard. Keep the original
+        // turret IDs, types, sizes and unmarked T4 positions.
         val types=weapons(c)
-        for(i in types.indices){
+        val mounts=types.indices.map{i->
             val side=if(i%2==0)-1f else 1f
-            val z=l*when(i/2){0->.20f;1->-.19f;else->.02f}
+            val pair=i/2
+            val (x,z)=when{
+                c==1->{
+                    // Two fore/aft stations on the exposed central deck.
+                    val stations=when(r){
+                        0->listOf(.00f,-.24f)
+                        1->listOf(.02f,-.25f)
+                        2->listOf(.065f,-.19f)
+                        else->listOf(.025f,-.22f)
+                    }
+                    0f to l*stations[i]
+                }
+                c==2&&r==1->{
+                    // Siran: retain the two forward shoulder positions, place
+                    // the other four on the spine including the aft ring.
+                    when(i){
+                        0,1->side*w*.48f to l*.22f
+                        2->0f to -l*.32f
+                        3->0f to -l*.40f
+                        4->0f to l*.04f
+                        else->0f to -l*.135f
+                    }
+                }
+                c==2->{
+                    // Six marked cargo-module tops. Match the exact module
+                    // centers above: forward S pair, aft S pair, middle M pair.
+                    val j=when(pair){0->2;1->0;else->1}
+                    when(r){
+                        0->side*w*.72f to (-l*.30f+j*l*.52f/(c+1))
+                        2->side*w*.87f to (-l*.28f+j*l*.60f/(c+1))
+                        else->side*w*.68f to (-l*.27f+j*l*.53f/(c+1))
+                    }
+                }
+                else->side*w*.48f to l*when(pair){0->.20f;1->-.19f;else->.02f}
+            }
             val size=if(types[i].mount==com.astraquor.game.model.MountClass.M).19f else .13f
-            val mount=m.weaponMount(side*w*.48f,z,size,i)?:m.weaponMount(side*w*.20f,z,size,i)
-                ?:error("Missing civilian weapon surface")
-            mounts.add(mount)
+            // Resolve against the hull before any weapon triangles are appended.
+            // Only the unchanged liner retains its previous fallback location.
+            m.weaponMount(x,z,size,i)
+                ?:(if(c==3)m.weaponMount(side*w*.20f,z,size,i) else null)
+                ?:error("Missing civilian weapon surface: faction=$r type=$c mount=$i")
+        }
+        for(i in types.indices){
+            val mount=mounts[i]
+            val size=mount.radius
             // Use the approved turret meshes in catalogue, trial and live traffic.
             for(part in listOf(ArkonM7.head(types[i]),ArkonM7.guns(types[i]))){
                 fun at(v:Vector3)=v.cpy().scl(size).add(mount.x,mount.y+.04f,mount.z)
