@@ -13,7 +13,7 @@ class MarketScreen(private val t:Theme,private val s:GameState,private val open:
     private data class Item(val key:String,val name:String,val info:String,val detail:String,val price:Int,
         val owned:()->Int,val installed:()->Boolean={false},val art:()->View,
         val buy:(()->Boolean)?=null,val sell:(()->Boolean)?=null,val equip:(()->Boolean)?=null,
-        val link:String?=null,val comparison:String="",val canBuy:(()->Boolean)?=null,val canSell:(()->Boolean)?=null,val sellLabel:String="Продать")
+        val link:String?=null,val comparison:String="",val canBuy:(()->Boolean)?=null,val canSell:(()->Boolean)?=null,val sellLabel:String="Продать",val cargoItem:CargoItem?=null)
     private val categories=listOf("Вооружение","Ракеты","Щиты","Реакторы","Двигатели","Броня","Дроны","Истребители","Сканеры","Ресурсы","Оборудование","Фракции")
     private val compact=t.c.resources.configuration.screenHeightDp<420
     private val bh=if(compact)25 else 32
@@ -36,7 +36,11 @@ class MarketScreen(private val t:Theme,private val s:GameState,private val open:
             if(m==ArmorPlate.BASIC)null else {{s.buyArmor(m)}},if(m==ArmorPlate.BASIC)null else {{s.sellArmor(m)}},{s.equipArmor(m)},"Бронепластины","Прочность "+delta(m.capacity,s.maxArmor)+" · сопротивление "+delta(m.resistance,s.armorPlate.resistance)+" п.п.")}
         "Сканеры"->ScannerType.values().map{m->Item("scanner_"+m.name,m.label,m.cost.toString()+" Э / скан",m.role+"\nРасход "+m.cost+" энергии",m.price,{s.scannerStock[m.ordinal]},{s.scanner==m},{ScannerPreview(t,m)},
             if(m==ScannerType.BASIC)null else {{s.buyScanner(m)}},if(m==ScannerType.BASIC)null else {{s.sellScanner(m)}},{s.equipScanner(m)},"Сканеры")}
-        "Ресурсы"->CargoItem.values().filter{it.tradeable}.map{m->Item("cargo_"+m.name,m.label,m.tradeBatch.toString()+" "+m.unit+" / партия",m.description+"\nМасса "+CargoHold.massText(m.kg.toLong())+"\nОбъём "+CargoHold.volumeText(m.litres.toLong())+"\nМожно принять "+s.cargoHold.freeUnits(m)+" "+m.unit,s.cargoBuyUnit(m)*m.tradeBatch,{s.cargo[m.ordinal]},art={MaterialGlyph(t,m)},buy={s.buyCargo(m)},sell={s.sellCargo(m)},link="Грузовой трюм",canBuy={s.canBuyCargo(m)},canSell={s.canSellCargo(m)},sellLabel="Продать · "+s.cargoSellUnit(m)*m.tradeBatch+" кр.")}
+        "Ресурсы"->CargoItem.values().filter{it.tradeable}.map{m->Item("cargo_"+m.name,m.label,"Цена за 1 "+m.unit,
+            m.description+"\nМасса "+CargoHold.massText(m.kg.toLong())+"\nОбъём "+CargoHold.volumeText(m.litres.toLong())+
+                "\nМожно принять "+s.cargoHold.freeUnits(m)+" "+m.unit,
+            s.cargoBuyUnit(m),{s.cargo[m.ordinal]},art={MaterialGlyph(t,m)},buy={s.buyCargo(m,1)},sell={s.sellCargo(m,1)},
+            link="Грузовой трюм",canBuy={s.maxCargoBuy(m)>0},canSell={s.maxCargoSell(m)>0},cargoItem=m)}
         "Оборудование"->listOf(0,9,10).map{i->Item("module_"+i,Catalog.modules[i],"Слот "+(i+1),"Модуль корабля · установка через оборудование",Catalog.price(i),{s.stock[i]},{s.installed[i]},{glyph("▣")},{s.buy(i)},equip={s.install(i)},link="Модули")}
         "Дроны","Истребители"->(if(category=="Дроны")listOf(CargoItem.MINING_DRONE,CargoItem.REPAIR_DRONE,CargoItem.PROBE) else listOf(CargoItem.LIGHT_FIGHTER,CargoItem.HEAVY_FIGHTER)).map{m->
             val count=when(m){CargoItem.MINING_DRONE->s.mining.integrity.available;CargoItem.REPAIR_DRONE->s.repairDrone.integrity.available;CargoItem.PROBE->s.scout.integrity.available;CargoItem.LIGHT_FIGHTER->s.fighters.total(FighterWing.Kind.LIGHT);else->s.fighters.total(FighterWing.Kind.HEAVY)}
@@ -77,7 +81,7 @@ class MarketScreen(private val t:Theme,private val s:GameState,private val open:
                 card.addView(item.art(),LinearLayout.LayoutParams(-1,t.dp(if(compact)42 else 60)))
                 card.addView(t.text(item.name,11f,t.white,true).apply{maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END})
                 card.addView(t.text(item.info,10f,t.muted).apply{maxLines=2})
-                val value=if(item.key.startsWith("future_"))"Штатный аппарат" else if(item.installed())"Установлено" else if(item.price>0)item.price.toString()+" кр." else "Каталог"
+                val value=if(item.key.startsWith("future_"))"Штатный аппарат" else if(item.installed())"Установлено" else if(item.price>0)item.price.toString()+" кр."+(item.cargoItem?.let{"/"+it.unit}?:"") else "Каталог"
                 card.addView(t.text(value,11f,t.gold,true))
                 card.setOnClickListener{selectItem(item.key)}
                 card.addView(t.button("Подробнее"){selectItem(item.key)}.apply{textSize=10f},LinearLayout.LayoutParams(-1,t.compactHeight(26,22)))
@@ -104,9 +108,21 @@ class MarketScreen(private val t:Theme,private val s:GameState,private val open:
                 val b=(if(primary)t.goldButton(label){if(run()){changed();selectItem(item.key)}else Toast.makeText(t.c,"Действие недоступно",Toast.LENGTH_SHORT).show()} else t.button(label){if(run()){changed();selectItem(item.key)}else Toast.makeText(t.c,"Действие недоступно",Toast.LENGTH_SHORT).show()}).apply{isEnabled=enabled;textSize=11f}
                 details.addView(b,LinearLayout.LayoutParams(-1,t.dp(bh)))
             }
-            item.buy?.let{action("Купить · "+item.price+" кр.",s.credits>=item.price&&(item.canBuy?.invoke()?:true),true,it)}
-            item.equip?.let{action("Установить / выбрать",!s.battle&&!item.installed()&&(item.owned()>0||item.price==0),false,it)}
-            item.sell?.let{action(item.sellLabel,item.owned()>0&&!s.battle&&(item.canSell?.invoke()?:true),false,it)}
+            val cargoItem=item.cargoItem
+            if(cargoItem!=null){
+                val buy=t.goldButton("Купить · "+s.cargoBuyUnit(cargoItem)+" кр./"+cargoItem.unit){
+                    CargoTradeDialog.show(t,root,s,cargoItem,true){changed();selectItem(item.key)}
+                }.apply{isEnabled=s.maxCargoBuy(cargoItem)>0;textSize=11f}
+                val sell=t.button("Продать · "+s.cargoSellUnit(cargoItem)+" кр./"+cargoItem.unit){
+                    CargoTradeDialog.show(t,root,s,cargoItem,false){changed();selectItem(item.key)}
+                }.apply{isEnabled=s.maxCargoSell(cargoItem)>0;textSize=11f}
+                details.addView(buy,LinearLayout.LayoutParams(-1,t.dp(bh)))
+                details.addView(sell,LinearLayout.LayoutParams(-1,t.dp(bh)))
+            }else{
+                item.buy?.let{action("Купить · "+item.price+" кр.",s.credits>=item.price&&(item.canBuy?.invoke()?:true),true,it)}
+                item.equip?.let{action("Установить / выбрать",!s.battle&&!item.installed()&&(item.owned()>0||item.price==0),false,it)}
+                item.sell?.let{action(item.sellLabel,item.owned()>0&&!s.battle&&(item.canSell?.invoke()?:true),false,it)}
+            }
             item.link?.let{link->t.addButton(details,"Открыть систему"){open(link)}}
         }else details.addView(t.text("Выберите товар",12f,t.muted))
         workspace.addView(ds,LinearLayout.LayoutParams(0,-1,1.25f))

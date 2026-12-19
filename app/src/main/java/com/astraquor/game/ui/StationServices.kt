@@ -36,8 +36,12 @@ object StationServices{
             row.addView(t.text(item.label,11f,t.white,true),LinearLayout.LayoutParams(0,-2,2.3f))
             val count=t.text("",10f,t.muted)
             row.addView(count,LinearLayout.LayoutParams(0,-2,1.6f))
-            val buy=t.button("КУПИТЬ"){if(s.dockedStation==station&&s.buyCargo(item)){status.text="Куплено "+item.tradeBatch+" "+item.unit+" · "+item.label;changed();refresh()}}
-            val sell=t.button("ПРОДАТЬ"){if(s.dockedStation==station&&s.sellCargo(item)){status.text="Продано "+item.tradeBatch+" "+item.unit+" · "+item.label;changed();refresh()}}
+            val buy=t.button("КУПИТЬ"){if(s.dockedStation==station)CargoTradeDialog.show(t,frame,s,item,true){n->
+                status.text="Куплено "+n+" "+item.unit+" · "+item.label;changed();refresh()
+            }}
+            val sell=t.button("ПРОДАТЬ"){if(s.dockedStation==station)CargoTradeDialog.show(t,frame,s,item,false){n->
+                status.text="Продано "+n+" "+item.unit+" · "+item.label;changed();refresh()
+            }}
             buy.textSize=10f;sell.textSize=10f
             row.addView(buy,LinearLayout.LayoutParams(0,t.dp(34),1.5f))
             row.addView(sell,LinearLayout.LayoutParams(0,t.dp(34),1.5f))
@@ -49,10 +53,10 @@ object StationServices{
             for(row in rows){
                 val item=row.item
                 row.stock.text="Склад "+market.quantity(station,item)+" / М7 "+s.cargo[item.ordinal]+" "+item.unit
-                row.buy.text="КУПИТЬ "+item.tradeBatch+" · "+s.cargoBuyUnit(item)*item.tradeBatch
-                row.sell.text="ПРОДАТЬ "+item.tradeBatch+" · "+s.cargoSellUnit(item)*item.tradeBatch
-                row.buy.isEnabled=s.dockedStation==station&&s.canBuyCargo(item)
-                row.sell.isEnabled=s.dockedStation==station&&s.canSellCargo(item)
+                row.buy.text="КУПИТЬ · "+s.cargoBuyUnit(item)+"/"+item.unit
+                row.sell.text="ПРОДАТЬ · "+s.cargoSellUnit(item)+"/"+item.unit
+                row.buy.isEnabled=s.dockedStation==station&&s.maxCargoBuy(item)>0
+                row.sell.isEnabled=s.dockedStation==station&&s.maxCargoSell(item)>0
             }
             repair.text="РЕМОНТ · "+s.stationRepairPrice+" КР / 400"
             repair.isEnabled=(s.hp<24800||s.armor<s.maxArmor)&&market.quantity(station,CargoItem.ARMOR_PANEL)>0&&s.credits>=s.stationRepairPrice

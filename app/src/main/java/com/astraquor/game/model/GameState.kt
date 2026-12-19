@@ -530,12 +530,32 @@ class GameState {
     }
     fun cargoBuyUnit(item:CargoItem)=if(dockedStation!=null)altairWorld.market.buyPrice(item) else item.price
     fun cargoSellUnit(item:CargoItem)=if(dockedStation!=null)altairWorld.market.sellPrice(item) else item.price
-    fun canBuyCargo(item:CargoItem,count:Int=item.tradeBatch):Boolean{
-        if(battle||!item.tradeable||count<=0||cargoBuyUnit(item).toLong()*count>credits||!cargoHold.canAdd(item,count))return false
-        val station=dockedStation?:return !docking.locked
-        val market=altairWorld.market
-        return market.quantity(station,item)>=count&&market.balance(station).toLong()+cargoBuyUnit(item).toLong()*count<=Int.MAX_VALUE
+    /** Live upper bounds used by the amount dialog and the transaction
+     * itself. All counts are whole native units (tonnes or pieces). */
+    fun maxCargoBuy(item:CargoItem):Int{
+        if(battle||!item.tradeable||docking.locked&&dockedStation==null)return 0
+        val price=cargoBuyUnit(item).toLong()
+        if(price<=0L)return 0
+        var limit=minOf(credits.toLong()/price,cargoHold.freeUnits(item).toLong())
+        dockedStation?.let{station->
+            val market=altairWorld.market
+            limit=minOf(limit,market.quantity(station,item).toLong(),
+                (Int.MAX_VALUE.toLong()-market.balance(station))/price)
+        }
+        return limit.coerceIn(0L,Int.MAX_VALUE.toLong()).toInt()
     }
+    fun maxCargoSell(item:CargoItem):Int{
+        if(battle||!item.tradeable||docking.locked&&dockedStation==null)return 0
+        val price=cargoSellUnit(item).toLong()
+        if(price<=0L)return 0
+        var limit=minOf(cargo[item.ordinal].toLong(),(Int.MAX_VALUE.toLong()-credits)/price)
+        dockedStation?.let{station->
+            val market=altairWorld.market
+            limit=minOf(limit,market.room(station,item).toLong(),market.balance(station).toLong()/price)
+        }
+        return limit.coerceIn(0L,Int.MAX_VALUE.toLong()).toInt()
+    }
+    fun canBuyCargo(item:CargoItem,count:Int=item.tradeBatch)=count in 1..maxCargoBuy(item)
     fun buyCargo(item:CargoItem,count:Int=item.tradeBatch):Boolean{
         if(!canBuyCargo(item,count))return false
         val cost=cargoBuyUnit(item).toLong()*count
@@ -548,12 +568,7 @@ class GameState {
         check(cargoHold.add(item,count))
         credits-=cost.toInt();refreshProductionPlan();log("Торговля: куплено "+item.label+" × "+count);return true
     }
-    fun canSellCargo(item:CargoItem,count:Int=item.tradeBatch):Boolean{
-        val value=cargoSellUnit(item).toLong()*count
-        if(battle||!item.tradeable||count<=0||credits.toLong()+value>Int.MAX_VALUE||cargo[item.ordinal]<count)return false
-        val station=dockedStation?:return !docking.locked
-        return altairWorld.market.room(station,item)>=count&&altairWorld.market.balance(station)>=value
-    }
+    fun canSellCargo(item:CargoItem,count:Int=item.tradeBatch)=count in 1..maxCargoSell(item)
     fun sellCargo(item:CargoItem,count:Int=item.tradeBatch):Boolean{
         if(!canSellCargo(item,count))return false
         val value=cargoSellUnit(item).toLong()*count
