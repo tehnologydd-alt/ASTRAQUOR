@@ -43,8 +43,10 @@ object AltairTraffic{
             val dest=free(a.b)?:return@mapIndexedNotNull null
             used.add(source.key);used.add(dest.key)
             val label=if(a.civilian)CivilianFleet.roles[a.index] else model.name
-            val speed=FleetBlueprints.cruiseSpeed(h.size).toDouble()
-            TrafficCraft(SectorTraffic.FIRST_ID+i,label+"-"+(i+1).toString().padStart(2,'0'),a.civilian,a.index,h,speed,a.operation,source,dest)
+            val serial=SectorTraffic.FIRST_ID+i
+            val loadout=NpcShipyard.commission(serial,FleetHullKey(SectorTraffic.OWNER_FACTION,a.civilian,a.index))
+            val speed=loadout.cruiseSpeed.toDouble()
+            TrafficCraft(SectorTraffic.FIRST_ID+i,label+"-"+(i+1).toString().padStart(2,'0'),a.civilian,a.index,h,speed,a.operation,source,dest,loadout)
         }
         return SectorTraffic(craft)
     }

@@ -1,5 +1,6 @@
 package com.astraquor.game.render
 
+import com.astraquor.game.model.NpcLoadout
 import com.astraquor.game.model.SectorTraffic
 import com.astraquor.game.model.TrafficContact
 import com.astraquor.game.model.TrafficPhase
@@ -133,6 +134,7 @@ class SpaceScene:ApplicationAdapter(){
     // Immutable contacts provided by the game simulation, independent of FPS.
     @Volatile var trafficActive=false
     @Volatile var trafficContacts:List<TrafficContact> = emptyList()
+    @Volatile var trafficAims:Map<Int,List<com.astraquor.game.model.TurretRig.Aim>> = emptyMap()
     private val trafficInstances=mutableMapOf<Int,ModelInstance>()
     private val npcExhausts=mutableMapOf<Pair<Int,Int>,List<ModelInstance>>()
     private val cruiseForward=Vector3()
@@ -281,7 +283,7 @@ class SpaceScene:ApplicationAdapter(){
                 3->civilianEliorTexture?:VektarModel.createCivilianTexture(4).also{civilianEliorTexture=it}
                 else->null
             }else null
-            val model=models.getOrPut(key){VektarModel.create(if(trial!=null&&!trial.civilian)MilitaryArmament.hull(ships[index]) else ships[index],metal,art,targonArt,eliorArt,arkonArt,civilianArt)}
+            val model=models.getOrPut(key){VektarModel.create(if(trial==null)ships[index] else if(trial.civilian)CivilianFleet.hull(ships[index],index) else MilitaryArmament.hull(ships[index]),metal,art,targonArt,eliorArt,arkonArt,civilianArt)}
             current=ModelInstance(model);currentIndex=key
             exhausts=emptyList()
         }
@@ -396,12 +398,16 @@ class SpaceScene:ApplicationAdapter(){
             current?.let{modelBatch.render(it,environment)}
             modelBatch.end()
         }
-        if(trial!=null&&!trial.civilian){
+        if(trial!=null){
             val transform=current?.transform
             if(transform!=null){
                 modelBatch.begin(camera)
-                val weapons=FleetWeaponTrial.sample(ship,trial.sample.time)
-                renderMilitaryTurrets(9000+race*6+index,ship,transform,weapons.aims,trial.sample.time)
+                val mounted=ship.copy(hardpoints=ship.hardpoints.mapIndexed{i,m->
+                    val type=trial.loadout?.weapon(m.id)?:m.type?:CivilianFleet.weapons(index).getOrNull(i)
+                    m.copy(type=type,y=m.y+if(trial.civilian).04f else 0f)
+                })
+                val weapons=FleetWeaponTrial.sample(mounted,trial.sample.time)
+                renderMilitaryTurrets(9000+race*6+index,mounted,transform,weapons.aims,trial.sample.time)
                 modelBatch.end()
                 if(weapons.traces.isNotEmpty()){
                     val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
@@ -624,32 +630,13 @@ class SpaceScene:ApplicationAdapter(){
             modelBatch.render(jet)
         }
     }
-    // Live civilian turrets use independent instances; catalogue retains the baked preview.
-    private fun renderCivilianTurrets(id:Int,ship:VektarFleet.Ship,index:Int,transform:Matrix4){
-        val metal=metalTexture?:return
-        val types=CivilianFleet.weapons(index)
-        ship.hardpoints.forEachIndexed{i,m->
-            val type=types.getOrNull(i)?:return@forEachIndexed
-            val models=weaponModels.getOrPut(type){
-                VektarModel.create(ArkonM7.head(type),metal,arkonArt=arkonArtTexture) to
-                    VektarModel.create(ArkonM7.guns(type),metal,arkonArt=arkonArtTexture)
-            }
-            val key=-id*16-i-1
-            val item=weaponInstances[key]?:Triple(type,ModelInstance(models.first),ModelInstance(models.second)).also{weaponInstances[key]=it}
-            // Neutral ships scan their surroundings without selecting friendly traffic as targets.
-            val yaw=35f*kotlin.math.sin(com.badlogic.gdx.utils.TimeUtils.millis().rem(12000L).toFloat()/12000f*6.283185f+i*1.57f)
-            item.second.transform.set(transform).translate(m.x,m.y+.04f,m.z).rotate(Vector3.Y,yaw).scale(m.radius,m.radius,m.radius)
-            item.third.transform.set(item.second.transform)
-            modelBatch.render(item.second,droneLight);modelBatch.render(item.third,droneLight)
-        }
-    }
     /** One bearing and one elevation assembly per real military hardpoint.
      * The same pivot, inversion and scale are used by catalogue and muzzle math. */
     private fun renderMilitaryTurrets(id:Int,ship:VektarFleet.Ship,transform:Matrix4,
-        aims:List<com.astraquor.game.model.TurretRig.Aim>?,clock:Float){
+        aims:List<com.astraquor.game.model.TurretRig.Aim>?,clock:Float,loadout:NpcLoadout?=null){
         val metal=metalTexture?:return
         for((i,m) in ship.hardpoints.withIndex()){
-            val type=m.type?:continue
+            val type=loadout?.weapon(m.id)?:m.type?:continue
             val models=weaponModels.getOrPut(type){
                 VektarModel.create(ArkonM7.head(type),metal,arkonArt=arkonArtTexture) to
                     VektarModel.create(ArkonM7.guns(type),metal,arkonArt=arkonArtTexture)
@@ -697,10 +684,7 @@ class SpaceScene:ApplicationAdapter(){
                     val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
                     val art=targonArtTexture?:VektarModel.createTargonTexture().also{targonArtTexture=it}
                     val civilianArt=if(contact.civilian)civilianTargonTexture?:VektarModel.createCivilianTexture(3).also{civilianTargonTexture=it} else null
-                    val liveHull=if(contact.civilian){
-                        val count=CivilianFleet.weapons(contact.modelIndex).sumOf{ArkonM7.head(it).faces.size+ArkonM7.guns(it).faces.size}
-                        ship.copy(faces=ship.faces.dropLast(count))
-                    }else MilitaryArmament.hull(ship)
+                    val liveHull=if(contact.civilian)CivilianFleet.hull(ship,contact.modelIndex) else MilitaryArmament.hull(ship)
                     VektarModel.create(liveHull,metal,null,art,null,null,civilianArt)
                 }
                 val instance=trafficInstances[contact.id]?.takeIf{it.model===model}?:ModelInstance(model).also{trafficInstances[contact.id]=it}
@@ -710,8 +694,12 @@ class SpaceScene:ApplicationAdapter(){
                 instance.transform.rotate(Vector3.Y,contact.yaw).rotate(Vector3.X,-contact.pitch)
                     .scale(scale,scale,scale).translate(-centre.x,-centre.y,-centre.z)
                 modelBatch.render(instance,droneLight)
-                if(contact.civilian)renderCivilianTurrets(contact.id,ship,contact.modelIndex,instance.transform)
-                else renderMilitaryTurrets(1000+contact.id,ship,instance.transform,null,miningClock)
+                if(contact.civilian){
+                    val mounts=ship.copy(hardpoints=ship.hardpoints.mapIndexed{i,m->
+                        m.copy(type=contact.loadout?.weapon(m.id)?:CivilianFleet.weapons(contact.modelIndex).getOrNull(i),y=m.y+.04f)
+                    })
+                    renderMilitaryTurrets(1000+contact.id,mounts,instance.transform,trafficAims[contact.id],miningClock)
+                }else renderMilitaryTurrets(1000+contact.id,ship,instance.transform,trafficAims[contact.id],miningClock,contact.loadout)
                 val jetSpeed=if(contact.waiting)0 else when(contact.phase){
                     TrafficPhase.SERVICE->0
                     TrafficPhase.DEPARTURE->650
@@ -763,7 +751,7 @@ class SpaceScene:ApplicationAdapter(){
                 if(local)target.transform.rotate(pose.rotation().conjugate())
                 target.transform.rotate(Vector3.Y,enemy.yaw).scale(scale,scale,scale)
                 modelBatch.render(target,environment)
-                renderMilitaryTurrets(enemy.id,ship,target.transform,militaryAims[enemy.id],miningClock)
+                renderMilitaryTurrets(enemy.id,ship,target.transform,militaryAims[enemy.id],miningClock,enemy.loadout)
                 renderNpcExhaust(enemy.id,enemy.faction,target.transform,ship,750)
                 val bearing=com.astraquor.game.model.TargetNavigation.bearing(delta.dot(right),delta.dot(cam.up),forward)
                 val metres=distance.toInt()

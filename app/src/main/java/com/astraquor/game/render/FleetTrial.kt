@@ -60,20 +60,22 @@ object FleetTrialPath {
 /** UI issues commands, GL thread advances time. No reference to GameState. */
 class FleetTrial {
     enum class Inspection { AUTO,TOP,BOTTOM }
-    data class Frame(val index:Int,val sample:FleetTrialPath.Sample,val paused:Boolean,val finished:Boolean,val faction:Int=0,val civilian:Boolean=false,val inspection:Inspection=Inspection.AUTO)
+    data class Frame(val index:Int,val sample:FleetTrialPath.Sample,val paused:Boolean,val finished:Boolean,val faction:Int=0,val civilian:Boolean=false,val inspection:Inspection=Inspection.AUTO,val configuration:Int=0,val loadout:com.astraquor.game.model.NpcLoadout?=null)
     private var race=0
     private var civilian=false
     private val count get()=if(civilian)4 else FleetTrialPath.SHIPS
     private var inspection=Inspection.AUTO
+    private var configuration=0
     private var active=false
     private var index=0
     private var seconds=0f
     private var paused=false
     private var finished=false
-    @Synchronized fun start(faction:Int=0,civilian:Boolean=false){race=faction.coerceIn(0,3);this.civilian=civilian;active=true;index=0;seconds=0f;paused=false;finished=false;inspection=Inspection.AUTO}
+    @Synchronized fun start(faction:Int=0,civilian:Boolean=false){race=faction.coerceIn(0,3);this.civilian=civilian;active=true;index=0;seconds=0f;paused=false;finished=false;inspection=Inspection.AUTO;configuration=0}
     @Synchronized fun restart(){start(race,civilian)}
     @Synchronized fun stop(){active=false}
     @Synchronized fun cycleInspection(){if(active)inspection=Inspection.values()[(inspection.ordinal+1)%Inspection.values().size]}
+    @Synchronized fun nextConfiguration(){if(active)configuration=(configuration+1)%9}
     @Synchronized fun togglePause(){if(active&&!finished)paused=!paused}
     @Synchronized fun next(){
         if(!active||finished)return
@@ -92,7 +94,11 @@ class FleetTrial {
         return frame()
     }
     @Synchronized fun snapshot():Frame?=if(active)frame() else null
-    private fun frame()=Frame(index,FleetTrialPath.sample(seconds),paused,finished,race,civilian,inspection)
+    private fun frame():Frame{
+        val loadout=if(configuration==0)null else com.astraquor.game.model.NpcShipyard.commission(
+            20000+configuration,com.astraquor.game.model.FleetHullKey(race,civilian,index))
+        return Frame(index,FleetTrialPath.sample(seconds),paused,finished,race,civilian,inspection,configuration,loadout)
+    }
 }
 
 /** Repeatable fire demonstration on both decks. No combat damage or player

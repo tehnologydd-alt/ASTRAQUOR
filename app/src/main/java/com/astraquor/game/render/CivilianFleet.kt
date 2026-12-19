@@ -218,6 +218,10 @@ object CivilianFleet{
         val m=com.astraquor.game.model.TurretType.LASER_M
         return when(c){1->List(2){s};2->List(4){s}+List(2){m};3->List(4){s};else->emptyList()}
     }
+    fun hull(ship:Ship,index:Int):Ship{
+        val count=weapons(index).sumOf{ArkonM7.head(it).faces.size+ArkonM7.guns(it).faces.size}
+        return if(count==0)ship else ship.copy(faces=ship.faces.dropLast(count))
+    }
     private fun build(r:Int,c:Int):Ship{
         val p=palettes[r];val m=Mesh(p)
         val l=floatArrayOf(3.8f,5.8f,8.0f,10.5f)[c]

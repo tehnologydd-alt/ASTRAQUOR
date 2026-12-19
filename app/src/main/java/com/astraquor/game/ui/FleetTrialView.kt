@@ -13,6 +13,8 @@ class FleetTrialView(private val t:Theme,private val trial:FleetTrial,exit:()->U
     private val title=t.text("",15f,t.cyan,true)
     private val phase=t.text("",12f,t.white,true)
     private val arms=t.text("",11f,t.white,true)
+    private val fit=t.text("",11f,t.white)
+    private val configuration=t.button("Комплект: штатный"){trial.nextConfiguration();refresh()}
     private val speed=t.text("",12f,t.gold,true)
     private val shipCount=if(trial.snapshot()?.civilian==true)4 else 6
     private val maxProgress=shipCount*250
@@ -35,7 +37,8 @@ class FleetTrialView(private val t:Theme,private val trial:FleetTrial,exit:()->U
         telemetry.addView(phase,LinearLayout.LayoutParams(0,-2,1f))
         telemetry.addView(speed)
         header.addView(telemetry)
-        if(trial.snapshot()?.civilian!=true)header.addView(arms)
+        header.addView(arms)
+        header.addView(fit)
         header.addView(progress,LinearLayout.LayoutParams(-1,t.dp(5)))
         addView(header,LayoutParams(-1,-2,Gravity.TOP).apply{setMargins(t.dp(6),t.dp(5),t.dp(6),0)})
         val footer=t.row().apply{
@@ -44,6 +47,7 @@ class FleetTrialView(private val t:Theme,private val trial:FleetTrial,exit:()->U
         footer.addView(pause,LinearLayout.LayoutParams(0,t.dp(40),1f))
         footer.addView(next,LinearLayout.LayoutParams(0,t.dp(40),1f))
         footer.addView(inspect,LinearLayout.LayoutParams(0,t.dp(40),1f))
+        footer.addView(configuration,LinearLayout.LayoutParams(0,t.dp(40),1.2f))
         footer.addView(t.button("Начать заново"){trial.restart();refresh()},LinearLayout.LayoutParams(0,t.dp(40),1f))
         addView(footer,LayoutParams(-1,-2,Gravity.BOTTOM).apply{setMargins(t.dp(6),0,t.dp(6),t.dp(5))})
         refresh()
@@ -54,13 +58,15 @@ class FleetTrialView(private val t:Theme,private val trial:FleetTrial,exit:()->U
         title.text=(if(f.civilian)"ГРАЖДАНСКИЙ ПОЛИГОН" else "ПОЛИГОН")+"  /  "+(f.index+1)+"/"+shipCount+"  ·  "+fleet[f.index].name
         phase.text=if(f.finished)"Тест завершён · "+shipCount+" из "+shipCount else
             (if(f.paused)"Пауза · " else "")+f.sample.phase+" · "+f.sample.time.toInt()+"/25 с"
-        if(!f.civilian){
+        run{
             val ship=fleet[f.index]
             val top=ship.hardpoints.count{!it.inverted}
             val bottom=ship.hardpoints.count{it.inverted}
             val side=if(f.sample.time>=12.5f&&bottom>0)"НИЗ" else "ВЕРХ"
             arms.text="Турели: верх $top · низ $bottom   |   Шахты: ${ship.missileCells.size}/4   |   Проверка: $side"
         }
+        configuration.text=if(f.configuration==0)"Комплект: штатный" else "Комплект ${f.configuration}"
+        fit.text=f.loadout?.let{it.summary()+"  |  "+it.systemsSummary()+"  |  "+"Двиг.: "+it.drives.joinToString(" / "){d->d.label}+" · Щиты: "+it.shields.joinToString(" / "){d->d.label}+" · Реакторы: "+it.reactors.joinToString(" / "){d->d.label}}?:"Штатный образец · выберите комплект NPC"
         speed.text="Тяга "+(f.sample.speed*100/900)+"%"
         progress.value=if(f.finished)maxProgress else ((f.index*FleetTrialPath.DURATION+f.sample.time)*10).toInt()
         inspect.text=when(f.inspection){

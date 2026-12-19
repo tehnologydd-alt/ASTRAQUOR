@@ -106,9 +106,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private fun detailPanel()=t.column().apply{
         background=t.panel(0xff0b1420.toInt());setPadding(t.dp(5),t.dp(3),t.dp(5),t.dp(3))
     }
-    /** One technical card for every military and civilian model.
-     * Only real mount counts are described as installed; the internal slot
-     * map is visibly marked as a project until NPC outfitting is connected. */
+    /** Hull catalogue: capacities and slots, not a particular serial's
+     * installed equipment. The fleet trial can display actual sample fits. */
     private fun fleetSpecifications(parent:LinearLayout,bp:FleetBlueprint,color:Int){
         fun row(label:String,value:String){
             val line=t.row()
@@ -132,7 +131,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         if(bp.flightDeck)row("Палубный ангар","Объём уточняется")
 
         parent.addView(t.text("ВООРУЖЕНИЕ",11f,color,true))
-        row("Установлено турелей",bp.turretSlots.size.toString())
+        row("Креплений турелей",bp.turretSlots.size.toString())
         if(bp.turretSlots.isNotEmpty()){
             row("Крепления S / M / L",MountClass.values().joinToString(" / "){bp.turrets(it).toString()})
             row("Верх / низ","${bp.upperTurrets} / ${bp.lowerTurrets}")
@@ -140,13 +139,14 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             parent.addView(t.text(types.entries.joinToString(" · "){"${it.key.label} ×${it.value}"},10.5f,t.muted))
         }
         row("Ракетные шахты",bp.missileCells.toString())
-        parent.addView(t.text("СЛОТЫ СИСТЕМ · ${bp.size.name} (ПРОЕКТ)",11f,color,true))
+        parent.addView(t.text("СЛОТЫ СИСТЕМ · ${bp.size.name}",11f,color,true))
         // Keep the internal map compact, two categories per row, while
         // leaving the outer page scrollable for small landscape displays.
         row("Щит / реактор","${bp.slots(FleetSystem.SHIELD)} / ${bp.slots(FleetSystem.REACTOR)}")
         row("Двигатель / броня","${bp.slots(FleetSystem.DRIVE)} / ${bp.slots(FleetSystem.ARMOR)}")
-        row("Сканер / сервис","${bp.slots(FleetSystem.SCANNER)} / ${bp.slots(FleetSystem.SERVICE)}")
+        row("Сканер / резерв сервиса","${bp.slots(FleetSystem.SCANNER)} / ${bp.slots(FleetSystem.SERVICE)}")
         row("Маршевые сопла",bp.nozzles.toString())
+        parent.addView(t.text("NPC: индивидуальная комплектация по классу креплений. Пример — в полигоне.",10.5f,t.muted))
     }
     private fun selectedButton(name:String,selected:Boolean,color:Int=t.cyan,action:()->Unit)=t.button(name,action).apply{
         if(selected){background=t.buttonSurface(color,true);setTextColor(color)}
@@ -445,6 +445,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 else{
                     t.addButton(body,if(s.battle)"Продолжить тест боя" else "Начать тест боя"){if(!s.battle){s.repairForTest();s.beginBattle();changed()};resumeFlight()}
                     t.addButton(body,"Восстановить корабль"){if(s.repairForTest()){changed();notice("Восстановлено")}else notice("Сначала завершите бой")}
+                    if(!s.battle)t.addButton(body,"Тест индивидуального оснащения NPC"){s.repairForTest();s.beginBattle(individual=true);changed();resumeFlight()}
                     if(!s.battle)t.addButton(body,"Тест ракет NPC"){s.repairForTest();s.beginBattle(missileTrial=true);s.combat.automatic=false;changed();resumeFlight()}
                     t.addButton(body,"Тест флота Вектаров"){open("Тест флота")}
                     t.addButton(body,"Тест флота Сиранов"){open("Тест флота Сиранов")}

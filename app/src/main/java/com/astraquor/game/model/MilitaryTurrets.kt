@@ -29,7 +29,7 @@ class MilitaryTurrets {
             val distance=delta.len()*ShipScale.WORLD_METRES
             val local=delta.rotate(Vector3.Y,-enemy.yaw).scl(1f/worldScale)
             rig.aims=ship.hardpoints.mapIndexed{i,m->
-                val type=m.type?:return@mapIndexed TurretRig.Aim()
+                val type=enemy.loadout?.weapon(m.id)?:m.type?:return@mapIndexed TurretRig.Aim()
                 rig.cooldown[i]=(rig.cooldown[i]-dt).coerceAtLeast(0f)
                 val old=rig.aims[i]
                 val direction=local.cpy().sub(m.x,m.y,m.z)
@@ -41,24 +41,25 @@ class MilitaryTurrets {
                 val pitchGoal=rawPitch.coerceIn(-.5f,75f)
                 val yaw=TurretRig.wrap(old.yaw+TurretRig.wrap(yawGoal-old.yaw).coerceIn(-type.slew*dt,type.slew*dt))
                 val pitch=old.pitch+(pitchGoal-old.pitch).coerceIn(-65f*dt,65f*dt)
-                val aligned=rawPitch in -.5f..75f&&distance<=type.range&&
+                val aligned=rawPitch in -.5f..75f&&distance<=minOf(type.range,enemy.loadout?.detectionRange?:type.range)&&
                     abs(TurretRig.wrap(yawGoal-yaw))<=3f&&abs(rawPitch-pitch)<=3f
                 TurretRig.Aim(yaw,pitch,aligned,if(aligned)0 else null,(old.recoil-dt*1.8f).coerceAtLeast(0f))
             }
         }
     }
-    fun fire(enemy:CombatTarget):Shot?{
+    fun fire(enemy:CombatTarget,spend:(Float)->Boolean={true}):Shot?{
         val rig=rigs[enemy.id]?:return null
         val count=rig.aims.size
         if(count==0)return null
         for(k in 0 until count){
             val i=(rig.next+k)%count
             val m=rig.ship.hardpoints[i]
-            val type=m.type?:continue
+            val type=enemy.loadout?.weapon(m.id)?:m.type?:continue
             val a=rig.aims[i]
             if(!a.aligned||rig.cooldown[i]>0f)continue
+            if(!spend(enemy.loadout?.shotEnergy(type)?:0f))continue
             val scale=ShipScale.visualScale(rig.ship)*ShipScale.sceneToWorld
-            val muzzles=MilitaryArmament.muzzleLocal(m,a.yaw,a.pitch).map{p->
+            val muzzles=MilitaryArmament.muzzleLocal(m.copy(type=type),a.yaw,a.pitch).map{p->
                 val v=p.scl(scale).rotate(Vector3.Y,enemy.yaw).add(enemy.x,enemy.y,enemy.z)
                 TurretRig.Muzzle(v.x,v.y,v.z)
             }

@@ -40,7 +40,7 @@ class NpcMissileBay {
             val scale=ShipScale.visualScale(ship)*ShipScale.sceneToWorld
             val from=Vector3(cell.x,cell.y+cell.radius*.22f,cell.z).scl(scale)
                 .rotate(Vector3.Y,enemy.yaw).add(enemy.x,enemy.y,enemy.z)
-            val type=if(ship.lengthMeters<100)MissileType.LIGHT else MissileType.STANDARD
+            val type=enemy.loadout?.missiles?.getOrNull(i)?:if(ship.lengthMeters<100)MissileType.LIGHT else MissileType.STANDARD
             // Start outward; do not turn until above the ship's bounding sphere.
             val clearTime=((ship.radius-cell.y+cell.radius)*scale/5f+.12f).coerceAtLeast(.35f)
             flights.add(Flight(nextId--,enemy.id,type,from,Vector3(0f,1f,0f),clearTime))

@@ -7,8 +7,8 @@ import kotlin.math.roundToInt
 
 /** Immutable specifications of a NPC hull, not the inventory of an instance.
  * External weapon slots are read from real model fixtures. Internal slots,
- * passenger capacity and non-freight storage are the initial outfitting plan.
- * They do NOT imply those modules are already simulated or installed. */
+ * passenger capacity and non-freight storage are the outfitting plan.
+ * Actual equipment comes from NpcShipyard; service slots remain reserved. */
 data class FleetHullKey(val faction:Int,val civilian:Boolean,val index:Int){
     init{require(faction in 0..3&&index in 0..(if(civilian)3 else 5))}
 }
@@ -17,7 +17,7 @@ enum class FleetSystem(val label:String){
     ARMOR("Комплекты брони"),SCANNER("Сканеры"),SERVICE("Сервисные модули")
 }
 data class FleetSystemSlot(val id:String,val system:FleetSystem,val hullClass:ShipSizeClass)
-data class FleetWeaponSlot(val id:String,val mount:MountClass,val lower:Boolean,val standard:TurretType){
+data class FleetWeaponSlot(val id:String,val mount:MountClass,val lower:Boolean,val standard:TurretType,val bank:String=id){
     fun accepts(type:TurretType)=type.mount==mount
 }
 data class FleetCargo(val massKg:Long,val volumeLitres:Long,val freight:Boolean){
@@ -91,7 +91,14 @@ object FleetBlueprints{
         val civilianWeapons=if(key.civilian)CivilianFleet.weapons(key.index) else emptyList()
         val weapons=ship.hardpoints.mapIndexedNotNull{i,m->
             val weapon=m.type?:civilianWeapons.getOrNull(i)?:return@mapIndexedNotNull null
-            FleetWeaponSlot(m.id,weapon.mount,m.inverted,weapon)
+            // Mirror partners keep the same equipment family. Axis guns
+            // remain individual banks. Match actual hull coordinates.
+            val mirror=if(kotlin.math.abs(m.x)<.001f)null else ship.hardpoints.firstOrNull{other->
+                other.id!=m.id&&other.inverted==m.inverted&&
+                    kotlin.math.abs(other.x+m.x)<.001f&&kotlin.math.abs(other.z-m.z)<.001f&&
+                    (other.type?:civilianWeapons.getOrNull(ship.hardpoints.indexOf(other)))?.mount==weapon.mount
+            }
+            FleetWeaponSlot(m.id,weapon.mount,m.inverted,weapon,if(mirror==null)m.id else minOf(m.id,mirror.id))
         }
         val role=if(key.civilian)CivilianFleet.descriptions[key.index] else militaryRoles[key.faction][key.index]
         val passengers=if(key.civilian)when(key.index){0->24;3->1200;else->0} else 0

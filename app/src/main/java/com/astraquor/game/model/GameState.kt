@@ -470,7 +470,7 @@ class GameState {
         log("Полигон: корабль полностью восстановлен")
         return true
     }
-    fun beginBattle(missileTrial:Boolean=false){
+    fun beginBattle(missileTrial:Boolean=false,individual:Boolean=false){
         if(docking.locked)return
         if(repairDrone.active){repairDrone.recall();return}
         if(scout.active){scout.recall();return}
@@ -479,7 +479,7 @@ class GameState {
         cancelAutopilot()
         if(hp<=0)repairForTest()
         val auto=combat.automatic
-        targeting.begin(pose,missileTrial);combat.begin();combat.automatic=auto;combat.turrets.configure(turretSlots);queue.clear();battle=true
+        targeting.begin(pose,missileTrial,individual);combat.begin();combat.automatic=auto;combat.turrets.configure(turretSlots);queue.clear();battle=true
     }
     /** Start a fresh campaign while retaining device/audio preferences. */
     fun newGame(){

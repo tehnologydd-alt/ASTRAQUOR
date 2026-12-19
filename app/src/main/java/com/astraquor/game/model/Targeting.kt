@@ -6,7 +6,9 @@ import kotlin.math.*
 
 /** Encounter positions in world units (110 metres per unit). */
 data class CombatTarget(val id:Int,val name:String,val x:Float,val y:Float,val z:Float,
-    val hp:Int=16500,val maxHp:Int=16500,val yaw:Float=0f,val faction:Int=0,val shipClass:Int=0,val shield:Int=0){
+    val hp:Int=16500,val maxHp:Int=16500,val yaw:Float=0f,val faction:Int=0,val shipClass:Int=0,val shield:Int=0,
+    val loadout:NpcLoadout?=null,val armor:Int=0,val energy:Float=0f,
+    val shieldDelay:Float=0f,val shieldCarry:Float=0f){
     val distanceSquared get()=x*x+y*y+z*z
 }
 data class TargetMark(val id:Int,val x:Float,val y:Float,val radiusX:Float,val radiusY:Float,
@@ -19,6 +21,7 @@ class Targeting {
     private val player=Vector3()
     private var elapsed=0f
     private var spawnRotation=com.badlogic.gdx.math.Quaternion()
+    private var encounterSerial=0
     private val attackTimers=mutableMapOf<Int,Float>()
     private val jammed=mutableMapOf<Int,Float>()
     fun jam(id:Int){jammed[id]=4f}
@@ -29,16 +32,24 @@ class Targeting {
     val targets:List<CombatTarget> get()=items
     val selected:CombatTarget? get()=items.firstOrNull{it.id==manualId&&it.hp>0}
         ?:items.filter{it.hp>0}.minWithOrNull(compareBy<CombatTarget>{relative(it).len2()}.thenBy{it.id})
-    fun begin(pose:FlightMotion.Pose=FlightMotion.Pose(),missileTrial:Boolean=false){
+    fun begin(pose:FlightMotion.Pose=FlightMotion.Pose(),missileTrial:Boolean=false,individual:Boolean=false){
         player.set(ShipScale.fromMetres(pose.x),ShipScale.fromMetres(pose.y),ShipScale.fromMetres(pose.z))
         spawnRotation=pose.rotation()
         val formation=initial()
         val missileCarrier=if(missileTrial)(0..3).flatMap{f->
             com.astraquor.game.render.RaceFleet.ships(f).mapIndexed{i,ship->Triple(f,i,ship)}
         }.filter{it.third.missileCells.isNotEmpty()}.minByOrNull{it.third.lengthMeters} else null
+        if(individual)encounterSerial++
         items=formation.map{original->
-            val t=if(original.id==3&&missileCarrier!=null)original.copy(
+            val base=if(original.id==3&&missileCarrier!=null)original.copy(
                 name=missileCarrier.third.name+" · ракеты",faction=missileCarrier.first,shipClass=missileCarrier.second) else original
+            val t=if(individual){
+                val key=FleetHullKey((base.id-1)%4,false,if(base.id==3)3 else 2)
+                val fit=NpcShipyard.commission(10000+encounterSerial*10+base.id,key)
+                base.copy(name=FleetBlueprints.get(key.faction,false,key.index).name+" · "+base.id,
+                    faction=key.faction,shipClass=key.index,loadout=fit,hp=fit.maxHull,maxHp=fit.maxHull,
+                    shield=fit.maxShield,armor=fit.maxArmor,energy=fit.maxEnergy.toFloat())
+            }else base
             val v=Vector3(t.x,t.y,t.z);spawnRotation.transform(v);v.add(player)
             t.copy(x=v.x,y=v.y,z=v.z)
         }
@@ -53,7 +64,9 @@ class Targeting {
         val attacks=mutableListOf<Int>()
         items=items.map{t->
             if(t.hp<=0)return@map t
-            val mobility=FleetMobility.forLength(ShipScale.ship(t.faction,t.shipClass).lengthMeters)
+            val baseMobility=FleetMobility.forLength(ShipScale.ship(t.faction,t.shipClass).lengthMeters)
+            val fit=t.loadout
+            val mobility=if(fit==null)baseMobility else baseMobility.copy(speed=baseMobility.speed*fit.speedFactor,turn=baseMobility.turn*fit.turnFactor)
             val angle=(t.id-1)*2f*PI.toFloat()/3f+(elapsed-2f)*(.13f+t.id*.018f)*mobility.orbit
             val desired=Vector3(sin(angle)*28f,3f+sin(angle*1.7f+t.id)*8f,cos(angle)*28f)
             spawnRotation.transform(desired);desired.add(player)
@@ -66,12 +79,29 @@ class Targeting {
             val yaw=t.yaw+turn.coerceIn(-mobility.turn*dt,mobility.turn*dt)
             val jam=(jammed[t.id]?:0f)-dt;jammed[t.id]=jam.coerceAtLeast(0f)
             val timer=(attackTimers[t.id]?: (1f+t.id*.65f))-dt
-            if(timer<=0f&&jam<=0f&&toPlayer.len()<43f){
+            if(timer<=0f&&jam<=0f&&toPlayer.len()< (fit?.detectionRange?.div(ShipScale.WORLD_METRES)?:43f)){
                 attacks.add(t.id);attackTimers[t.id]=3.2f+t.id*.25f
             }else attackTimers[t.id]=timer.coerceAtLeast(0f)
-            t.copy(x=pos.x,y=pos.y,z=pos.z,yaw=yaw)
+            var updated=t.copy(x=pos.x,y=pos.y,z=pos.z,yaw=yaw)
+            if(fit!=null){
+                var energy=(t.energy+(fit.generation-fit.engineDemand)*dt).coerceIn(0f,fit.maxEnergy.toFloat())
+                val delay=(t.shieldDelay-dt).coerceAtLeast(0f)
+                val active=(dt-t.shieldDelay).coerceAtLeast(0f)
+                var carry=if(t.shield<fit.maxShield)t.shieldCarry+fit.shieldRate*active else 0f
+                val gain=minOf(carry.toInt(),fit.maxShield-t.shield,(energy/fit.shieldCost).toInt()).coerceAtLeast(0)
+                energy-=gain*fit.shieldCost;carry=(carry-gain).coerceIn(0f,1f)
+                updated=updated.copy(energy=energy.coerceAtLeast(0f),shield=t.shield+gain,shieldDelay=delay,shieldCarry=carry)
+            }
+            updated
         }
         return attacks
+    }
+    fun spendEnergy(id:Int,cost:Float):Boolean{
+        val t=items.firstOrNull{it.id==id&&it.hp>0}?:return false
+        if(t.loadout==null)return true
+        if(cost<0f||t.energy<cost)return false
+        items=items.map{if(it.id==id)t.copy(energy=t.energy-cost) else it}
+        return true
     }
     fun auto(){manualId=null}
     fun select(id:Int):Boolean{
@@ -85,7 +115,16 @@ class Targeting {
         val extra=shieldBonus.coerceAtLeast(0)
         val remainingShield=(old.shield-extra).coerceAtLeast(0)
         val absorbed=min(remainingShield,amount.coerceAtLeast(0))
-        val next=old.copy(shield=remainingShield-absorbed,hp=(old.hp-(amount-absorbed).coerceIn(0,old.hp)).coerceAtLeast(0))
+        var damage=(amount-absorbed).coerceAtLeast(0)
+        var armor=old.armor
+        val fit=old.loadout
+        if(fit!=null&&armor>0){
+            val wear=100-fit.armorResistance
+            val stopped=minOf(damage,armor*100/wear)
+            armor-=(stopped*wear+99)/100;damage-=stopped
+        }
+        val next=old.copy(shield=remainingShield-absorbed,armor=armor,hp=(old.hp-damage).coerceAtLeast(0),
+            shieldDelay=fit?.shieldDelay?:0f,shieldCarry=0f)
         items=items.map{if(it.id==id)next else it}
         if(next.hp==0&&manualId==id)manualId=null
         return next.hp==0

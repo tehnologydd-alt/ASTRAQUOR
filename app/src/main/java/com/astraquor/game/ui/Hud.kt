@@ -79,7 +79,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(id>=SectorTraffic.FIRST_ID){
             return s.trafficContacts.firstOrNull{it.id==id}?.let{contact->
                 TargetMark(id,0f,0f,0f,0f,0f,name=contact.name,metres=contact.distance(s.pose).toInt(),
-                    faction=SectorTraffic.OWNER_FACTION,unitName=contact.hull.size.name+" · "+contact.status,neutral=true)
+                    faction=SectorTraffic.OWNER_FACTION,unitName=contact.hull.size.name+" · "+contact.status+(contact.loadout?.let{" · Турели "+it.weapons.size}?:""),neutral=true)
             }
         }
         fun drone(d:MiningDroneSnapshot,name:String,hull:Int=d.hull,maxHull:Int=d.maxHull):TargetMark?{

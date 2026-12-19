@@ -39,14 +39,14 @@ enum class TrafficPhase(val label:String){
 data class TrafficContact(
     val id:Int,val name:String,val civilian:Boolean,val modelIndex:Int,val hull:TrafficHull,
     val position:TrafficPoint,val yaw:Float,val pitch:Float,val phase:TrafficPhase,
-    val station:Int,val portLabel:String,val operation:String,val waiting:Boolean=false,val freightKg:Long=0L
+    val station:Int,val portLabel:String,val operation:String,val waiting:Boolean=false,val freightKg:Long=0L,val loadout:NpcLoadout?=null
 ){
     fun distance(pose:FlightMotion.Pose)=position.distance(TrafficPoint(pose.x,pose.y,pose.z))
     val status get()=if(waiting)"Ожидание дока" else if(phase==TrafficPhase.SERVICE)operation else phase.label
 }
 
 data class TrafficCraft(val id:Int,val name:String,val civilian:Boolean,val modelIndex:Int,
-    val hull:TrafficHull,val cruiseSpeed:Double,val operation:String,val source:TrafficPort,val destination:TrafficPort){
+    val hull:TrafficHull,val cruiseSpeed:Double,val operation:String,val source:TrafficPort,val destination:TrafficPort,val loadout:NpcLoadout?=null){
     init{require(source.station!=destination.station&&source.accepts(hull)&&destination.accepts(hull)&&cruiseSpeed>0)}
 }
 
@@ -76,7 +76,7 @@ class SectorTraffic(val craft:List<TrafficCraft>){
             val eased=fraction*fraction*(3.0-2.0*fraction)
             val a=leg.start.lerp(leg.end,eased)
             return TrafficContact(vessel.id,vessel.name,vessel.civilian,vessel.modelIndex,vessel.hull,
-                leg.from.lerp(leg.to,eased),a.yaw.toFloat(),a.pitch.toFloat(),leg.phase,leg.port.station,leg.port.label,vessel.operation)
+                leg.from.lerp(leg.to,eased),a.yaw.toFloat(),a.pitch.toFloat(),leg.phase,leg.port.station,leg.port.label,vessel.operation,loadout=vessel.loadout)
         }
     }
     private class Builder(start:TrafficPoint,initial:Attitude){

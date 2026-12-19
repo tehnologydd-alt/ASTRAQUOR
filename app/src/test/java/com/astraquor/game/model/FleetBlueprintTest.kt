@@ -61,7 +61,8 @@ class FleetBlueprintTest{
         world.advance(.1f)
         for(c in route.craft){
             val bp=FleetBlueprints.get(SectorTraffic.OWNER_FACTION,c.civilian,c.modelIndex)
-            assertEquals(bp.cruiseSpeed.toDouble(),c.cruiseSpeed,.001)
+            assertEquals(c.loadout!!.cruiseSpeed.toDouble(),c.cruiseSpeed,.001)
+            assertEquals(bp.key,c.loadout.key)
             val contact=world.contacts.first{it.id==c.id}
             assertTrue(contact.freightKg<=(if(bp.cargo.freight)bp.cargo.massKg else 0L))
         }

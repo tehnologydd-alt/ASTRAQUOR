@@ -44,14 +44,15 @@ class BattleDirector {
     var lastAction="Ожидание"
         private set
     private val cooldown=FloatArray(6)
-    private val civilianCooldown=mutableMapOf<Pair<Int,Int>,Float>()
+    private val trafficDefense=TrafficDefense()
+    val trafficAims get()=trafficDefense.snapshot
     private var age=0f
     private var autoMissileWait=0f
     private var evade=0f
     private val flashes=mutableListOf<Pair<Pulse,Float>>()
     val pulses get()=flashes.map{it.first.copy(progress=(1f-it.second/.26f).coerceIn(0f,1f))}+volleys.map{it.pulse.copy(progress=(it.age/it.duration).coerceIn(0f,1f))}
     fun begin(){
-        cooldown.fill(0f);civilianCooldown.clear();age=0f;autoMissileWait=0f;evade=0f;flashes.clear();volleys.clear();hitEffects.clear();nextHit=1
+        cooldown.fill(0f);trafficDefense.reset();age=0f;autoMissileWait=0f;evade=0f;flashes.clear();volleys.clear();hitEffects.clear();nextHit=1
         automatic=true;lastAction="Построение";turrets.reset();military.reset();pendingMilitary.clear();missiles.reset();npcMissiles.reset()
     }
     fun ready(i:Int)=i in cooldown.indices&&cooldown[i]<=0f
@@ -127,33 +128,21 @@ class BattleDirector {
             v.age+=dt
             if(v.age>=v.duration){
                 val type=v.pulse.type
-                if(type!=null)impact(type.family,type.mount.ordinal,HitLayer.HULL,false,Vector3(target.x,target.y,target.z))
+                if(type!=null)impact(type.family,type.mount.ordinal,if(target.shield>0)HitLayer.SHIELD else HitLayer.HULL,false,Vector3(target.x,target.y,target.z))
                 if(s.targeting.damage(target.id,v.damage)){s.kills++;s.log("Бой: уничтожен "+target.name)}
                 iterator.remove()
             }
         }
     }
-    // Civilian defensive fire is limited to hostile encounter targets in local range.
-    private fun civilianDefense(s:GameState,dt:Float){
-        val scale=ShipScale.WORLD_METRES
-        for(c in s.trafficContacts){
-            if(!c.civilian||c.phase==TrafficPhase.SERVICE)continue
-            val types=com.astraquor.game.render.CivilianFleet.weapons(c.modelIndex)
-            val origin=Vector3((c.position.x/scale).toFloat(),(c.position.y/scale).toFloat(),(c.position.z/scale).toFloat())
-            for((i,type) in types.withIndex()){
-                val key=c.id to i
-                val wait=((civilianCooldown[key]?:0f)-dt).coerceAtLeast(0f)
-                civilianCooldown[key]=wait
-                if(wait>0f)continue
-                val target=s.targeting.targets.filter{it.hp>0&&it.faction!=SectorTraffic.OWNER_FACTION}
-                    .minByOrNull{origin.dst2(it.x,it.y,it.z)}?:continue
-                val distance=origin.dst(target.x,target.y,target.z)*scale
-                if(distance>type.range)continue
-                civilianCooldown[key]=type.interval
-                val muzzle=TurretRig.Muzzle(origin.x,origin.y,origin.z)
-                val duration=if(type.family==WeaponFamily.LASER).32f else (.12f+distance/23000f).coerceAtMost(.45f)
-                volleys.add(Volley(Pulse(target.id,false,false,listOf(muzzle),type),duration,type.damage))
+    private fun advanceTrafficDefense(s:GameState,dt:Float){
+        for(shot in trafficDefense.advance(s.trafficContacts,s.targeting.targets,dt)){
+            val duration=when(shot.type.family){
+                WeaponFamily.LASER->.32f
+                WeaponFamily.PLASMA->(.35f+shot.distance/8500f).coerceAtMost(1.1f)
+                WeaponFamily.IMPULSE->(.20f+shot.distance/18000f).coerceAtMost(.65f)
+                WeaponFamily.KINETIC->(.12f+shot.distance/23000f).coerceAtMost(.45f)
             }
+            volleys.add(Volley(Pulse(shot.targetId,false,false,shot.muzzles,shot.type),duration,shot.type.damage))
         }
     }
     fun advance(s:GameState,seconds:Float){
@@ -200,16 +189,16 @@ class BattleDirector {
         }
         turrets.advanceAssigned(candidates,focus,dt)
         if(age<2f)return
-        civilianDefense(s,dt)
+        advanceTrafficDefense(s,dt)
         // An attack opportunity is fulfilled only by a real, aligned,
         // recharged turret in range; preserve the training encounter's damage balance.
         for(id in pendingMilitary.keys.toList()){
             val attacker=s.targeting.targets.firstOrNull{it.id==id&&it.hp>0}
             if(attacker==null||age>pendingMilitary.getValue(id)){pendingMilitary.remove(id);continue}
-            val shot=military.fire(attacker)?:continue
+            val shot=military.fire(attacker){cost->s.targeting.spendEnergy(id,cost)}?:continue
             pendingMilitary.remove(id)
             if(automatic&&ready(5)&&kotlin.math.abs(s.speed)>80)action(s,5)
-            var dmg=if(evade>0f)80 else if(kotlin.math.abs(s.speed)>300)190 else 320
+            var dmg=if(attacker.loadout!=null)(shot.type.damage*(if(evade>0f).25f else if(kotlin.math.abs(s.speed)>300).60f else 1f)).toInt() else if(evade>0f)80 else if(kotlin.math.abs(s.speed)>300)190 else 320
             if(s.fighters.interceptAttack(s,attacker,dmg))continue
             flashes.add(Pulse(id,true,muzzles=shot.muzzles,type=shot.type) to .26f)
             val dir=attacker?.let{s.targeting.relative(it)}?:Vector3(0f,0f,1f)
