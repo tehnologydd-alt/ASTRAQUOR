@@ -157,8 +157,8 @@ internal class AltairSky {
             if(surface in listOf(VektarFleet.Surface.STATION_FIELD,VektarFleet.Surface.STATION_RIPPLE,VektarFleet.Surface.STATION_BEAM)){
                 val alpha=when(surface){
                     VektarFleet.Surface.STATION_BEAM->.09f
-                    VektarFleet.Surface.STATION_RIPPLE->.22f
-                    else->.12f
+                    VektarFleet.Surface.STATION_RIPPLE->.64f
+                    else->.46f
                 }
                 mat.set(BlendingAttribute(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA,alpha))
                 mat.set(DepthTestAttribute(GL20.GL_LEQUAL, false))
@@ -208,7 +208,7 @@ internal class AltairSky {
     fun draw(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose){
         time=(time+Gdx.graphics.deltaTime.coerceIn(0f,.05f))%7200f
         camera.fieldOfView=source.fieldOfView;camera.viewportWidth=source.viewportWidth;camera.viewportHeight=source.viewportHeight
-        camera.near=2f;camera.far=100000f;camera.position.setZero()
+        camera.near=2f;camera.far=max(500f,(sqrt(pose.x*pose.x+pose.y*pose.y+pose.z*pose.z)/AltairSystem.METRES_PER_SKY_UNIT).toFloat()+300f);camera.position.setZero()
         camera.direction.set(source.direction);camera.up.set(source.up);camera.update()
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthMask(true)
         fun relative(b:Body):Vector3 {

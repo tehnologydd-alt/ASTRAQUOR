@@ -156,7 +156,7 @@ object TargonStations {
             fun stroke(ax:Float,ay:Float,bx:Float,by:Float){
                 val dx=bx-ax;val dy=by-ay;val len=sqrt(dx*dx+dy*dy)
                 if(len<.00001f)return
-                val w=size*.045f;val nx=-dy/len*w;val ny=dx/len*w
+                val w=size*.085f;val nx=-dy/len*w;val ny=dx/len*w
                 fun v(px:Float,py:Float)=Vector3(px,py,z)
                 val a=v(ax+nx,ay+ny);val b=v(bx+nx,by+ny);val c=v(bx-nx,by-ny);val d=v(ax-nx,ay-ny)
                 glass.rect(d,c,b,a,Vector3.Z)

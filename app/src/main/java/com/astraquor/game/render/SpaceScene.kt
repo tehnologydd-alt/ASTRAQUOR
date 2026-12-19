@@ -212,7 +212,7 @@ class SpaceScene:ApplicationAdapter(){
         modelBatch=ModelBatch()
         surfaceBatch=ModelBatch(VektarSurfaceShader.Provider())
         glowPass=VektarGlow()
-        camera=PerspectiveCamera(46f,Gdx.graphics.width.toFloat(),Gdx.graphics.height.toFloat()).apply{near=.1f;far=80f}
+        camera=PerspectiveCamera(46f,Gdx.graphics.width.toFloat(),Gdx.graphics.height.toFloat()).apply{near=.5f;far=80f}
         environment=Environment().apply{
             set(ColorAttribute(ColorAttribute.AmbientLight,.31f,.32f,.37f,1f))
             add(DirectionalLight().set(.95f,.95f,1f,-.5f,-1f,-.6f))
@@ -293,7 +293,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         camera.viewportWidth=w;camera.viewportHeight=h
         if(trial==null){
-            camera.far=max(180f*ShipScale.worldToScene,35000f/ShipScale.sceneMetresPerUnit)
+            camera.near=.5f;camera.far=max(180f*ShipScale.worldToScene,35000f/ShipScale.sceneMetresPerUnit)
             val distance=ArkonM7.ship.radius*externalDistanceFactor
             // 35 degrees above the stern, centered horizontally, hull
             // below the optical center to keep the forward view clear.
@@ -730,7 +730,7 @@ class SpaceScene:ApplicationAdapter(){
         val data=telemetry
         cockpit.update(data)
         val cam=bridgeCamera
-        cam.viewportWidth=w;cam.viewportHeight=h;cam.near=.08f;cam.far=max(180f*ShipScale.worldToScene,35000f/ShipScale.sceneMetresPerUnit)
+        cam.viewportWidth=w;cam.viewportHeight=h;cam.near=.18f;cam.far=max(180f*ShipScale.worldToScene,35000f/ShipScale.sceneMetresPerUnit)
         cam.position.set(0f,ArkonBridge.EYE_Y,ArkonBridge.EYE_Z)
         cameraYaw=ViewLook.approach(cameraYaw,lookYaw,Gdx.graphics.deltaTime)
         cam.up.set(0f,1f,0f);cam.direction.set(0f,0f,1f).rotate(Vector3.Y,-cameraYaw);cam.update()

@@ -58,7 +58,7 @@ class MainActivity:AndroidApplication(){
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         store=StateStore(this,if(testMode)"astraquor.test" else "astraquor.v1");state=store.load()
-        val config=AndroidApplicationConfiguration().apply{useGL30=true;useImmersiveMode=true;disableAudio=true;numSamples=4}
+        val config=AndroidApplicationConfiguration().apply{useGL30=true;useImmersiveMode=true;disableAudio=true;numSamples=4;depth=24}
         val gl=initializeForView(scene,config)
         val theme=Theme(this)
         root=FrameLayout(this)
