@@ -390,8 +390,8 @@ object TargonStations {
                     for(z in listOf(-1.0f,.65f)){
                         armored(side*1.02f,.62f,z,.55f,.40f,.55f)
                         tank(side*1.02f,.92f,z,.20f,.20f)
-                        armored(side*1.02f,1.08f,z,.32f,.22f,.36f)
-                        for(dx in listOf(-.09f,.09f))hull.box(side*1.02f+dx,1.08f,z+.30f,.07f,.07f,.48f)
+                        // Standard mounting flange reserved for the shared turret model.
+                        tank(side*1.02f,1.035f,z,.16f,.045f)
                     }
                 }
             }
