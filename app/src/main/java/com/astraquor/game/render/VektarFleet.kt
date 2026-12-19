@@ -18,7 +18,8 @@ object VektarFleet {
         fun normal()=b.cpy().sub(a).crs(c.cpy().sub(a)).nor()
     }
     data class Nozzle(val x:Float,val y:Float,val z:Float,val radius:Float)
-    data class Hardpoint(val id:String,val x:Float,val y:Float,val z:Float,val radius:Float)
+    data class Hardpoint(val id:String,val x:Float,val y:Float,val z:Float,val radius:Float,
+        val type:com.astraquor.game.model.TurretType?=null,val inverted:Boolean=false)
     data class Ship(val name:String,val lengthMeters:Int,val faces:List<Face>,val radius:Float,val nozzles:List<Nozzle>,val hardpoints:List<Hardpoint> = emptyList()){
         // Cache bounds without allocating temporary vertex lists; the models are immutable.
         val longitudinalSpan:Float by lazy{
@@ -29,14 +30,14 @@ object VektarFleet {
             (hi-lo).also{require(it.isFinite()&&it>0f)}
         }
     }
-    private data class Spec(val name:String,val length:Int,val width:Float,val depth:Float,val wing:Float,val engines:Int,val turrets:Int,val decks:Int)
+    private data class Spec(val name:String,val length:Int,val width:Float,val depth:Float,val wing:Float,val engines:Int,val decks:Int)
     private val specs=listOf(
-        Spec("Разведчик",18,1.42f,.36f,.78f,2,0,0),
-        Spec("Истребитель",28,2.02f,.42f,1.16f,2,2,0),
-        Spec("Перехватчик",46,1.66f,.48f,.92f,3,2,0),
-        Spec("Корвет",120,2.28f,.68f,1.18f,3,3,1),
-        Spec("Фрегат",280,2.60f,.86f,1.36f,4,5,2),
-        Spec("Линкор",620,2.94f,1.04f,1.55f,6,7,3)
+        Spec("Разведчик",18,1.42f,.36f,.78f,2,0),
+        Spec("Истребитель",28,2.02f,.42f,1.16f,2,0),
+        Spec("Перехватчик",46,1.66f,.48f,.92f,3,0),
+        Spec("Корвет",120,2.28f,.68f,1.18f,3,1),
+        Spec("Фрегат",280,2.60f,.86f,1.36f,4,2),
+        Spec("Линкор",620,2.94f,1.04f,1.55f,6,3)
     )
     val ships:List<Ship> by lazy { specs.mapIndexed { i,s -> build(i,s) } }
 
@@ -221,14 +222,6 @@ object VektarFleet {
                     rim(i,.72f,1.16f,z-.062f),rim(i,.28f,1.16f,z-.062f)),v(x,y,z),Surface.EDGE)
             }
         }
-        fun turret(x:Float,y:Float,z:Float,size:Float){
-            box(x,y,z,size,size*.28f,size*.78f,Surface.DARK)
-            box(x,y+size*.16f,z,size*.76f,size*.24f,size*.62f,Surface.PLATE)
-            for(side in listOf(-1,1)){
-                box(x+side*size*.19f,y+size*.19f,z+size*.55f,size*.13f,size*.12f,size*.84f,Surface.HULL)
-                box(x+side*size*.19f,y+size*.19f,z+size*.97f,size*.16f,size*.15f,size*.10f,Surface.RED)
-            }
-        }
         fun emblem(z:Float,scale:Float){
             // Clip each vector triangle against each upward-facing armor
             // triangle in XZ. Every fragment follows its supporting plane;
@@ -326,7 +319,6 @@ object VektarFleet {
                         floatArrayOf(.36f,.46f,.40f,.10f),floatArrayOf(.39f,.48f,.35f,.14f),
                         Surface.HULL,Surface.DARK,Surface.DARK)
                     m.engine(side*.64f,.025f,-1.76f,.21f)
-                    m.turret(side*.62f,.32f,-.25f,.31f)
                     m.strip(side*.92f,-1.18f,side*.60f,-.39f,.22f,.043f)
                     m.box(side*.46f,.33f,-1.08f,.16f,.055f,.28f,Surface.LIGHT)
                     // A second beveled armor slab on each root.
@@ -361,7 +353,6 @@ object VektarFleet {
                         Surface.HULL,Surface.DARK,Surface.DARK)
                     m.strip(side*.86f,-1.16f,side*.49f,.22f,.158f,.04f)
                     for(j in 0..2)m.box(side*.65f,.42f,-1.28f+j*.22f,.085f,.028f,.09f,Surface.LIGHT)
-                    m.turret(side*.33f,.43f,-.74f,.31f)
                 }
                 m.engine(0f,-.04f,-2.36f,.19f)
                 m.loft(0f,.23f,floatArrayOf(-1.92f,-1.18f,-.27f,.84f,2.85f),
@@ -374,7 +365,7 @@ object VektarFleet {
             }
         }
         val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
-        return Ship(s.name,s.length,m.faces.toList(),radius,m.nozzles.toList())
+        return MilitaryArmament.install(0,index,Ship(s.name,s.length,m.faces.toList(),radius,m.nozzles.toList()))
     }
 
     /** Separate capital ship structures. The approved perspective sheet is
@@ -395,7 +386,6 @@ object VektarFleet {
                         floatArrayOf(.46f,.69f,.76f,.53f,.08f),floatArrayOf(.55f,.75f,.72f,.52f,.12f),Surface.HULL,Surface.DARK,Surface.DARK)
                     m.engine(side*.95f,.06f,-2.70f,.25f)
                     m.strip(side*1.35f,-1.12f,side*.82f,.39f,.32f,.045f)
-                    m.turret(side*.68f,.49f,-.45f,.44f)
                     for(j in 0..2)m.box(side*1.10f,.45f,-1.62f+j*.23f,.12f,.055f,.12f,Surface.LIGHT)
                 }
                 m.loft(0f,.32f,floatArrayOf(-2.12f,-1.05f,.05f,1.22f,2.84f),
@@ -403,7 +393,6 @@ object VektarFleet {
                 m.loft(0f,.69f,floatArrayOf(-1.86f,-1.51f,-.79f,-.46f),
                     floatArrayOf(.62f,.96f,.78f,.26f),floatArrayOf(.36f,.48f,.43f,.16f),Surface.HULL,Surface.PLATE,Surface.DARK)
                 m.box(0f,.89f,-.98f,.62f,.13f,.31f,Surface.GLASS)
-                m.turret(0f,.52f,.29f,.48f)
                 m.engine(0f,-.14f,-2.53f,.24f)
                 m.emblem(1.37f,.29f)
             }
@@ -425,8 +414,6 @@ object VektarFleet {
                         m.box(side*1.40f,.45f,-2.04f+j*.29f,.22f,.15f,.20f,Surface.DARK)
                         m.box(side*1.40f,.535f,-2.04f+j*.29f,.13f,.025f,.11f,Surface.LIGHT)
                     }
-                    m.turret(side*.88f,.59f,-.31f,.50f)
-                    m.turret(side*1.03f,.61f,-1.48f,.46f)
                 }
                 m.loft(0f,.44f,floatArrayOf(-2.65f,-1.38f,-.22f,1.24f,3.32f),
                     floatArrayOf(.75f,1.30f,1.16f,.60f,.035f),floatArrayOf(.34f,.51f,.42f,.23f,.035f),Surface.RED,Surface.DARK,Surface.HULL)
@@ -435,7 +422,6 @@ object VektarFleet {
                 m.loft(0f,1.20f,floatArrayOf(-2.16f,-1.82f,-1.12f,-.88f),
                     floatArrayOf(.55f,.88f,.72f,.19f),floatArrayOf(.22f,.37f,.28f,.08f),Surface.GLASS,Surface.HULL,Surface.DARK)
                 m.box(0f,1.45f,-1.72f,.14f,.28f,.18f,Surface.PLATE)
-                m.turret(0f,.68f,.51f,.57f)
                 m.emblem(1.25f,.36f)
             }
             else->{
@@ -460,7 +446,6 @@ object VektarFleet {
                         m.box(side*1.77f,.52f,-2.89f+j*.30f,.28f,.21f,.23f,Surface.DARK)
                         m.box(side*1.77f,.637f,-2.89f+j*.30f,.16f,.025f,.15f,Surface.LIGHT)
                     }
-                    for(j in 0..2)m.turret(side*(.81f+j*.13f),.90f,-.05f-j*.80f,.59f-j*.03f)
                 }
                 m.loft(0f,.52f,floatArrayOf(-3.32f,-2.32f,-.85f,.85f,2.53f,4.23f),
                     floatArrayOf(.95f,1.66f,1.52f,1.17f,.54f,.035f),floatArrayOf(.51f,.72f,.65f,.43f,.21f,.035f),Surface.RED,Surface.DARK,Surface.HULL)
@@ -472,11 +457,10 @@ object VektarFleet {
                     floatArrayOf(.43f,.79f,.67f,.17f),floatArrayOf(.21f,.31f,.24f,.07f),Surface.GLASS,Surface.PLATE,Surface.DARK)
                 m.box(0f,2.15f,-2.33f,.13f,.41f,.14f,Surface.PLATE)
                 m.box(0f,2.30f,-2.33f,.40f,.065f,.09f,Surface.RED)
-                m.turret(0f,.86f,.94f,.69f)
                 m.emblem(2.01f,.43f)
             }
         }
         val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
-        return Ship(s.name,s.length,m.faces.toList(),radius,m.nozzles.toList())
+        return MilitaryArmament.install(0,index,Ship(s.name,s.length,m.faces.toList(),radius,m.nozzles.toList()))
     }
 }

@@ -186,34 +186,6 @@ object EliorFleet {
             max(f.a.x,max(f.b.x,f.c.x))>=x-rx&&min(f.a.x,min(f.b.x,f.c.x))<=x+rx&&
             max(f.a.z,max(f.b.z,f.c.z))>=z-rz&&min(f.a.z,min(f.b.z,f.c.z))<=z+rz
         }
-        fun socket(skin:List<Face>,x:Float,z:Float,r:Float,id:Int):VektarFleet.Hardpoint?{
-            val local=localSkin(skin,x,z,r*1.1f,r*1.1f)
-            val center=deckHeight(local,x,z)?:return null
-            val n=v(0f,1f,0f)
-            val count=24
-            val outline=(0 until count).map{j->
-                val a=2f*PI.toFloat()*j/count
-                val xx=x+cos(a)*r;val zz=z+sin(a)*r
-                val yy=deckHeight(local,xx,zz)?:return null
-                v(xx,yy,zz)
-            }
-            val top=max(center,outline.maxOf{it.y})+r*.12f
-            fun point(j:Int,k:Float,y:Float):Vector3{
-                val a=2f*PI.toFloat()*j/count
-                return v(x+cos(a)*r*k,y,z+sin(a)*r*k)
-            }
-            for(j in 0 until count){
-                val k=(j+1)%count
-                val a=outline[j];val b=outline[k]
-                val radial=v(a.x+b.x-2*x,0f,a.z+b.z-2*z)
-                quad(v(a.x,a.y-r*.035f,a.z),v(b.x,b.y-r*.035f,b.z),point(k,.88f,top),point(j,.88f,top),Surface.ELIOR_DARK,radial)
-                quad(point(j,.88f,top),point(k,.88f,top),point(k,.70f,top),point(j,.70f,top),Surface.ELIOR_MOUNT,n)
-                quad(point(j,.70f,top),point(k,.70f,top),point(k,.57f,top-r*.035f),point(j,.57f,top-r*.035f),
-                    if(j%6<3)Surface.ELIOR_LIGHT else Surface.ELIOR_DARK,n)
-                tri(v(x,top-r*.035f,z),point(j,.57f,top-r*.035f),point(k,.57f,top-r*.035f),Surface.ELIOR_DARK,n)
-            }
-            return VektarFleet.Hardpoint("elior_"+id,x,top,z,r*.55f)
-        }
         fun radiator(skin:List<Face>,x:Float,z:Float,w:Float,l:Float):Boolean{
             val local=localSkin(skin,x,z,w,l)
             val n=v(0f,1f,0f)
@@ -324,24 +296,8 @@ object EliorFleet {
             Section(l*(c-.07f),0f,roof*.99f,w*.106f,h*.14f),
             Section(l*(c+.045f),0f,roof*.87f,w*.115f,h*.13f),
             Section(l*(c+.17f),0f,roof*.44f,w*.008f,h*.01f)),Surface.ELIOR_GLASS,48)
-        // Equipment locations are authored per class and projected onto
-        // the finished upper armor. Keep empty universal weapon sockets.
+        // Cooling details are part of the hull; armament is fitted after them.
         val skin=m.faces.filter{it.surface==Surface.ELIOR_HULL||it.surface==Surface.ELIOR_PLATE||it.surface==Surface.ELIOR_DARK||it.surface==Surface.ELIOR_TRIM}
-        val hardpoints=mutableListOf<VektarFleet.Hardpoint>()
-        val rows=when(i){
-            0->listOf(.16f to .14f)
-            1->listOf(.23f to .12f)
-            2->listOf(.19f to .19f,.26f to -.13f)
-            3->listOf(.20f to .20f,.34f to -.10f)
-            4->listOf(.20f to .22f,.31f to .03f,.41f to -.22f)
-            else->listOf(.20f to .23f,.30f to .08f,.39f to -.09f,.46f to -.26f)
-        }
-        for((xx,zz) in rows)for(side in listOf(-1,1)){
-            val r=min(w*.044f,l*.022f)
-            val socket=m.socket(skin,side*w*xx,l*zz,r,hardpoints.size)
-                ?:m.socket(skin,side*w*.13f,l*zz,r*.75f,hardpoints.size)
-            if(socket!=null)hardpoints.add(socket)
-        }
         for(side in listOf(-1,1)){
             val x=w*floatArrayOf(.24f,.32f,.30f,.38f,.42f,.45f)[i]*side
             if(!m.radiator(skin,x,-l*.31f,w*.085f,l*.12f))
@@ -351,6 +307,6 @@ object EliorFleet {
         // White faction badge on the exposed centerline nose.
         m.badge(body,l*.39f,min(w*.19f,l*.10f))
         val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
-        return Ship(s.name,s.meters,m.faces.toList(),radius,m.nozzles.toList(),hardpoints.toList())
+        return MilitaryArmament.install(3,i,Ship(s.name,s.meters,m.faces.toList(),radius,m.nozzles.toList()))
     }
 }

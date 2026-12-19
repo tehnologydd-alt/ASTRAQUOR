@@ -35,6 +35,9 @@ class BattleDirector {
     }
     val activeVolleys get()=volleys.size
     val turrets=TurretRig()
+    private val military=MilitaryTurrets()
+    val militaryAims get()=military.snapshot
+    private val pendingMilitary=mutableMapOf<Int,Float>()
     val missiles=MissileBay()
     var automatic=true
     var lastAction="Ожидание"
@@ -45,10 +48,10 @@ class BattleDirector {
     private var autoMissileWait=0f
     private var evade=0f
     private val flashes=mutableListOf<Pair<Pulse,Float>>()
-    val pulses get()=flashes.map{it.first}+volleys.map{it.pulse.copy(progress=(it.age/it.duration).coerceIn(0f,1f))}
+    val pulses get()=flashes.map{it.first.copy(progress=(1f-it.second/.26f).coerceIn(0f,1f))}+volleys.map{it.pulse.copy(progress=(it.age/it.duration).coerceIn(0f,1f))}
     fun begin(){
         cooldown.fill(0f);civilianCooldown.clear();age=0f;autoMissileWait=0f;evade=0f;flashes.clear();volleys.clear();hitEffects.clear();nextHit=1
-        automatic=true;lastAction="Построение";turrets.reset();missiles.reset()
+        automatic=true;lastAction="Построение";turrets.reset();military.reset();pendingMilitary.clear();missiles.reset()
     }
     fun ready(i:Int)=i in cooldown.indices&&cooldown[i]<=0f
     fun canFire(s:GameState):Boolean{
@@ -162,6 +165,8 @@ class BattleDirector {
             val f=flashes[i];if(f.second<=dt)flashes.removeAt(i)else flashes[i]=f.first to f.second-dt
         }
         val incoming=s.targeting.advance(s.pose,dt)
+        military.advance(s.targeting.targets,s.pose,dt)
+        for(id in incoming)pendingMilitary[id]=age+1.5f
         s.advanceRecovery(dt)
         advanceVolleys(s,dt)
         for(hit in missiles.advance(s,dt)){
@@ -183,20 +188,24 @@ class BattleDirector {
         turrets.advanceAssigned(candidates,focus,dt)
         if(age<2f)return
         civilianDefense(s,dt)
-        for(id in incoming){
+        // An attack opportunity is fulfilled only by a real, aligned,
+        // recharged turret in range; preserve the training encounter's damage balance.
+        for(id in pendingMilitary.keys.toList()){
+            val attacker=s.targeting.targets.firstOrNull{it.id==id&&it.hp>0}
+            if(attacker==null||age>pendingMilitary.getValue(id)){pendingMilitary.remove(id);continue}
+            val shot=military.fire(attacker)?:continue
+            pendingMilitary.remove(id)
             if(automatic&&ready(5)&&kotlin.math.abs(s.speed)>80)action(s,5)
             var dmg=if(evade>0f)80 else if(kotlin.math.abs(s.speed)>300)190 else 320
-            val attacker=s.targeting.targets.firstOrNull{it.id==id&&it.hp>0}?:continue
             if(s.fighters.interceptAttack(s,attacker,dmg))continue
-            flashes.add(Pulse(id,true) to .26f)
+            flashes.add(Pulse(id,true,muzzles=shot.muzzles,type=shot.type) to .26f)
             val dir=attacker?.let{s.targeting.relative(it)}?:Vector3(0f,0f,1f)
             s.pose.rotation().conjugate().transform(dir)
             if(dir.len2()<.0001f)dir.set(0f,0f,1f) else dir.nor()
             s.recovery.onDamage(s)
             val a=minOf(s.shield,dmg);s.shield-=a;dmg-=a
-            // Current NPC fire is a generic energy attack, not a new NPC loadout.
-            if(a>0)impact(WeaponFamily.LASER,0,HitLayer.SHIELD,true,dir)
-            if(dmg>0)impact(WeaponFamily.LASER,0,HitLayer.HULL,true,dir)
+            if(a>0)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.SHIELD,true,dir)
+            if(dmg>0)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.HULL,true,dir)
             dmg=s.absorbArmor(dmg)
             s.hp=(s.hp-dmg).coerceAtLeast(0)
             if(s.hp==0){missiles.cancelPending(s);s.battle=false;s.stopFlight();s.log("Бой: корабль потерял боеспособность");return}

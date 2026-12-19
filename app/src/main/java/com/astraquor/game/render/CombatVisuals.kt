@@ -102,20 +102,21 @@ class CombatVisuals{
         try{
             for(p in pulses){
                 val enemy=targets.firstOrNull{it.id==p.targetId}?:continue
-                val end=contact(world(enemy.x,enemy.y,enemy.z))
-                if(p.incoming){
-                    val start=player(Vector3(0f,1.7f,6.5f))
-                    val w=max(.035f,px(end)*1.3f)
-                    streak(end,start,w*2.4f,0xff394d,.24f)
-                    streak(end,start,w,0xffa7a7,.74f)
-                    continue
-                }
+                val enemyCenter=world(enemy.x,enemy.y,enemy.z)
+                val end=if(p.incoming)player(Vector3(0f,.55f,0f))else contact(enemyCenter.cpy())
                 val type=p.type?:continue
+                // The distant visual-only magnification must apply to the
+                // emitted muzzle too, so it stays at the displayed barrel.
+                val mag=if(p.incoming)ShipScale.combatMagnification(
+                    enemyCenter.len()*ShipScale.sceneMetresPerUnit,
+                    enemyCenter.cpy().sub(cam.position).dot(cam.direction)*ShipScale.sceneMetresPerUnit,
+                    ShipScale.ship(enemy.faction,enemy.shipClass).lengthMeters.toFloat(),cam.fieldOfView)else 1f
                 val family=type.family
                 val t=p.progress.coerceIn(0f,1f)
                 val tier=1f+type.mount.ordinal*.27f
                 for(m in p.muzzles){
                     val start=world(m.x,m.y,m.z)
+                    if(p.incoming)start.sub(enemyCenter).scl(mag).add(enemyCenter)
                     val v=start.cpy().lerp(end,t)
                     val u=px(v)
                     val rgb=family.color

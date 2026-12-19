@@ -71,6 +71,7 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var targetMarks:List<com.astraquor.game.model.TargetMark> = emptyList()
     private val practiceTargets=mutableMapOf<Int,ModelInstance>()
     private val practiceModels=mutableMapOf<Int,Model>()
+    @Volatile var militaryAims:Map<Int,List<com.astraquor.game.model.TurretRig.Aim>> = emptyMap()
     @Volatile var turretAim:List<com.astraquor.game.model.TurretRig.Aim> = emptyList()
     @Volatile var launchLids:List<Float> = emptyList()
     @Volatile var missileLaunchFx:List<com.astraquor.game.model.MissileBay.LaunchFx> = emptyList()
@@ -280,7 +281,7 @@ class SpaceScene:ApplicationAdapter(){
                 3->civilianEliorTexture?:VektarModel.createCivilianTexture(4).also{civilianEliorTexture=it}
                 else->null
             }else null
-            val model=models.getOrPut(key){VektarModel.create(ships[index],metal,art,targonArt,eliorArt,arkonArt,civilianArt)}
+            val model=models.getOrPut(key){VektarModel.create(if(trial!=null&&!trial.civilian)MilitaryArmament.hull(ships[index]) else ships[index],metal,art,targonArt,eliorArt,arkonArt,civilianArt)}
             current=ModelInstance(model);currentIndex=key
             exhausts=emptyList()
         }
@@ -380,6 +381,14 @@ class SpaceScene:ApplicationAdapter(){
             modelBatch.begin(camera)
             current?.let{modelBatch.render(it,environment)}
             modelBatch.end()
+        }
+        if(trial!=null&&!trial.civilian){
+            val transform=current?.transform
+            if(transform!=null){
+                modelBatch.begin(camera)
+                renderMilitaryTurrets(9000+race*6+index,ship,transform,null,trial.sample.time)
+                modelBatch.end()
+            }
         }
         if(trial==null){
             modelBatch.begin(camera);renderAsteroids(camera,false);renderMiningDrones(camera,false);modelBatch.end()
@@ -615,6 +624,33 @@ class SpaceScene:ApplicationAdapter(){
             modelBatch.render(item.second,droneLight);modelBatch.render(item.third,droneLight)
         }
     }
+    /** One bearing and one elevation assembly per real military hardpoint.
+     * The same pivot, inversion and scale are used by catalogue and muzzle math. */
+    private fun renderMilitaryTurrets(id:Int,ship:VektarFleet.Ship,transform:Matrix4,
+        aims:List<com.astraquor.game.model.TurretRig.Aim>?,clock:Float){
+        val metal=metalTexture?:return
+        for((i,m) in ship.hardpoints.withIndex()){
+            val type=m.type?:continue
+            val models=weaponModels.getOrPut(type){
+                VektarModel.create(ArkonM7.head(type),metal,arkonArt=arkonArtTexture) to
+                    VektarModel.create(ArkonM7.guns(type),metal,arkonArt=arkonArtTexture)
+            }
+            val key=1_000_000+id*64+i
+            val item=weaponInstances[key]?.takeIf{it.first==type}
+                ?:Triple(type,ModelInstance(models.first),ModelInstance(models.second)).also{weaponInstances[key]=it}
+            val a=aims?.getOrNull(i)
+            val yaw=a?.yaw?: (55f*sin(clock*.70f+i*.7f))
+            val pitch=a?.pitch?: (8f+8f*sin(clock*.52f+i))
+            item.second.transform.set(transform).translate(m.x,m.y,m.z)
+            if(m.inverted)item.second.transform.rotate(Vector3.Z,180f)
+            item.second.transform.rotate(Vector3.Y,yaw)
+            item.third.transform.set(item.second.transform).rotate(Vector3.X,-pitch)
+            item.third.transform.translate(0f,0f,-(a?.recoil?:0f)*m.radius)
+            item.second.transform.scale(m.radius,m.radius,m.radius)
+            item.third.transform.scale(m.radius,m.radius,m.radius)
+            modelBatch.render(item.second,droneLight);modelBatch.render(item.third,droneLight)
+        }
+    }
     private fun renderTraffic(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean,marks:MutableList<TargetMark>){
         if(sector!="Альтаир-7"||!trafficActive)return
         val player=pose
@@ -645,7 +681,7 @@ class SpaceScene:ApplicationAdapter(){
                     val liveHull=if(contact.civilian){
                         val count=CivilianFleet.weapons(contact.modelIndex).sumOf{ArkonM7.head(it).faces.size+ArkonM7.guns(it).faces.size}
                         ship.copy(faces=ship.faces.dropLast(count))
-                    }else ship
+                    }else MilitaryArmament.hull(ship)
                     VektarModel.create(liveHull,metal,null,art,null,null,civilianArt)
                 }
                 val instance=trafficInstances[contact.id]?.takeIf{it.model===model}?:ModelInstance(model).also{trafficInstances[contact.id]=it}
@@ -656,6 +692,7 @@ class SpaceScene:ApplicationAdapter(){
                     .scale(scale,scale,scale).translate(-centre.x,-centre.y,-centre.z)
                 modelBatch.render(instance,droneLight)
                 if(contact.civilian)renderCivilianTurrets(contact.id,ship,contact.modelIndex,instance.transform)
+                else renderMilitaryTurrets(1000+contact.id,ship,instance.transform,null,miningClock)
                 val jetSpeed=if(contact.waiting)0 else when(contact.phase){
                     TrafficPhase.SERVICE->0
                     TrafficPhase.DEPARTURE->650
@@ -693,7 +730,7 @@ class SpaceScene:ApplicationAdapter(){
                     val targonArt=if(enemy.faction==2)targonArtTexture?:VektarModel.createTargonTexture().also{targonArtTexture=it} else null
                     val eliorArt=if(enemy.faction==3)eliorArtTexture?:VektarModel.createEliorTexture().also{eliorArtTexture=it} else null
                     val arkonArt=if(enemy.faction==4)arkonArtTexture?:VektarModel.createArkonTexture().also{arkonArtTexture=it} else null
-                    VektarModel.create(ship,metal,art,targonArt,eliorArt,arkonArt)
+                    VektarModel.create(MilitaryArmament.hull(ship),metal,art,targonArt,eliorArt,arkonArt)
                 }
                 val target=practiceTargets[enemy.id]?.takeIf{it.model===m}?:ModelInstance(m).also{practiceTargets[enemy.id]=it}
                 val position=enemyPosition(enemy,local)
@@ -707,6 +744,7 @@ class SpaceScene:ApplicationAdapter(){
                 if(local)target.transform.rotate(pose.rotation().conjugate())
                 target.transform.rotate(Vector3.Y,enemy.yaw).scale(scale,scale,scale)
                 modelBatch.render(target,environment)
+                renderMilitaryTurrets(enemy.id,ship,target.transform,militaryAims[enemy.id],miningClock)
                 renderNpcExhaust(enemy.id,enemy.faction,target.transform,ship,750)
                 val bearing=com.astraquor.game.model.TargetNavigation.bearing(delta.dot(right),delta.dot(cam.up),forward)
                 val metres=distance.toInt()

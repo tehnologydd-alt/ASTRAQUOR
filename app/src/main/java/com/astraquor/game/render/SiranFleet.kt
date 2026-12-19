@@ -450,7 +450,7 @@ object SiranFleet {
             }
         }
         val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
-        return Ship(names[i],sizes[i],m.faces.toList(),radius,m.nozzles.toList())
+        return MilitaryArmament.install(1,i,Ship(names[i],sizes[i],m.faces.toList(),radius,m.nozzles.toList()))
     }
 }
 object RaceFleet {

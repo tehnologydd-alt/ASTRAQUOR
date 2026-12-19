@@ -417,19 +417,6 @@ object TargonFleet {
                 for(j in 0..2)box(side*w*.27f,cy+h*.52f+.020f,rear+length*(.36f+j*.18f),w*.065f,.024f,length*.09f,Surface.TARGON_LIGHT)
             }
         }
-        /** Visual deck hardware only; gameplay weapon modules remain separate. */
-        fun mount(x:Float,y:Float,z:Float,w:Float,h:Float,l:Float,twin:Boolean){
-            block(x,y,z,w,h*.26f,l,Surface.NOZZLE_BAND)
-            block(x,y+h*.30f,z,w*.78f,h*.45f,l*.65f,Surface.TARGON_ARMOR)
-            box(x,y+h*.42f,z,w*.60f,h*.09f,l*.41f,Surface.TARGON_OCHRE)
-            val barrels=if(twin)listOf(-1,1) else listOf(0)
-            for(side in barrels){
-                val xx=x+side*w*.17f
-                block(xx,y+h*.28f,z+l*.43f,w*.15f,h*.18f,l*.74f,Surface.NOZZLE_RIM)
-                box(xx,y+h*.28f,z+l*.77f,w*.11f,h*.10f,l*.075f,Surface.DARK)
-            }
-            for(side in listOf(-1,1))box(x+side*w*.393f,y+h*.30f,z,.024f,h*.10f,l*.20f,Surface.TARGON_LIGHT)
-        }
         fun sideMark(side:Int,x:Float,y:Float,z:Float,size:Float){
             fun at(q:VektarInsignia.Point)=v(x+side*.006f,y-q.y*size,z-side*q.x*size)
             for(t in TargonInsignia.triangles)tri(at(t.a),at(t.b),at(t.c),Surface.MARK,v(side.toFloat(),0f,0f))
@@ -497,13 +484,6 @@ object TargonFleet {
         val bridgeW=w*floatArrayOf(.54f,.52f,.50f,.55f,.54f,.57f)[i]
         val bridgeH=h*floatArrayOf(.26f,.29f,.30f,.36f,.40f,.45f)[i]
         m.bridge(0f,bridgeY,bridgeZ,bridgeW,bridgeH,l*(if(i==0).19f else .17f),i>=3,i==5)
-        val mounts=intArrayOf(1,1,2,2,3,3)[i]
-        for(j in 0 until mounts){
-            val z=l*.19f-j*l*.15f
-            // Keep mounts clear of the bridge by staggering the lateral position.
-            val x=if(j==0)0f else (if(j%2==0)-1f else 1f)*w*.25f
-            m.mount(x,h*.70f,z,w*.28f,h*.39f,l*.105f,i>=2)
-        }
         // Larger hulls display a broad white gear on ochre flank armor. Small
         // hulls retain a single top mark. Exactly one complete mark per ship.
         if(i>=3){
@@ -520,6 +500,6 @@ object TargonFleet {
             m.mark(0f,h*.61f,l*.35f,min(plateW,plateL)*.83f)
         }
         val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
-        return Ship(s.name,s.meters,m.faces.toList(),radius,m.nozzles.toList())
+        return MilitaryArmament.install(2,i,Ship(s.name,s.meters,m.faces.toList(),radius,m.nozzles.toList()))
     }
 }
