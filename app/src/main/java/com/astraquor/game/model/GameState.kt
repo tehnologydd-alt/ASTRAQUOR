@@ -181,34 +181,60 @@ class GameState {
     val planetRoute=PlanetRoute()
     val docking=DockingPilot()
     val dockedStation get()=docking.port?.station?.takeIf{docking.docked&&sector=="Альтаир-7"}
-    /** null means accepted; otherwise the reason is shown by the map. */
+    data class DockOffer(val station:Int,val port:TrafficPort,val distance:Double)
+    // A refusal lasts for the entire visit, including subsequent closer
+    // approaches. Only an exit beyond the range re-arms the invitation.
+    private val declinedDockOffers=mutableSetOf<Int>()
+    private fun updateDockInvitations(){
+        declinedDockOffers.removeAll{i->sector!="Альтаир-7"||AltairSystem.stations[i].distance(pose)>DockingPilot.OFFER_RANGE}
+    }
+    fun declineDockOffer(station:Int):Boolean{
+        val body=AltairSystem.stations.getOrNull(station)?:return false
+        if(!canOfferDock||!DockingPilot.inOfferRange(body,pose))return false
+        declinedDockOffers.add(station);return true
+    }
+    private val canOfferDock get()=sector=="Альтаир-7"&&!battle&&hp>0&&!docking.locked&&
+        !mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
+    private fun availableDock(station:Int):TrafficPort?{
+        val player=TrafficPoint(pose.x,pose.y,pose.z)
+        return StationPortLayout.allPorts.asSequence().filter{it.station==station&&PlayerDockGeometry.accepts(it)&&altairWorld.canReserve(it)}
+            .minByOrNull{it.approach.distance(player)}
+    }
+    /** Proximity invitation only: a berth is not booked and no flight
+     * command is issued until the player confirms the central HUD action. */
+    fun dockingOffer():DockOffer?{
+        updateDockInvitations()
+        if(!canOfferDock)return null
+        return AltairSystem.stations.mapIndexedNotNull{i,body->
+            if(i in declinedDockOffers||!DockingPilot.inOfferRange(body,pose))null
+            else availableDock(i)?.let{DockOffer(i,it,body.distance(pose))}
+        }.minByOrNull{it.distance}
+    }
+    /** null means accepted; otherwise show the reason. Recheck ownership,
+     * proximity and the live berth reservation at the moment of the tap. */
     fun requestDock(station:Int):String?{
         val body=AltairSystem.stations.getOrNull(station)?:return "Выберите станцию"
-        if(sector!="Альтаир-7"||battle||hp<=0||docking.locked)return "Стыковка недоступна"
-        if(mining.active||scout.active||fighters.active||repairDrone.active)return "Верните палубные аппараты"
-        if(pose.speed!=0)return "Сначала остановите корабль"
-        val distance=body.distance(pose)
-        if(distance>18_000)return "Сначала проложите маршрут к станции (до 18 км)"
-        if(distance<body.radius+650)return "Отойдите от корпуса станции"
-        val player=TrafficPoint(pose.x,pose.y,pose.z)
-        val fitting=StationPortLayout.ports(station).filter{PlayerDockGeometry.accepts(it)}
-        val port=fitting.filter{altairWorld.canReserve(it)}.minByOrNull{it.approach.distance(player)}
-            ?:return "Нет свободного дока XL, повторите запрос позже"
+        if(!canOfferDock)return if(mining.active||scout.active||fighters.active||repairDrone.active)
+            "Верните палубные аппараты" else "Стыковка недоступна"
+        if(body.distance(pose)>DockingPilot.OFFER_RANGE)return "Подлетите к станции (до 18 км)"
+        if(!DockingPilot.inOfferRange(body,pose))return "Отойдите от корпуса станции"
+        val port=availableDock(station)?:return "Нет свободного дока XL, повторите запрос позже"
         cancelAutopilot()
-        if(!docking.start(port,pose,body,PlayerDockGeometry.berth(port),PlayerDockGeometry.approach(port),poweredFlightProfile()))
-            return "Не удалось построить маршрут"
+        if(!docking.reserveForBraking(port))return "Не удалось зарезервировать док"
         motion.stop();approachWarning=null
-        log("Диспетчер: разрешение на стыковку · "+body.name+" · "+port.label)
+        log("Диспетчер: разрешение на автостыковку · "+body.name+" · "+port.label)
         return null
     }
     fun departDock():Boolean{
         val port=docking.port?:return false
         if(!docking.depart(pose,PlayerDockGeometry.approach(port),poweredFlightProfile()))return false
+        declinedDockOffers.add(port.station)
         log("Диспетчер: отстыковка · "+port.label);return true
     }
     fun abortDock():Boolean{
+        val station=docking.port?.station
         val result=docking.abort(pose)
-        if(result){motion.stop();log("Диспетчер: отмена стыковки")}
+        if(result){station?.let{declinedDockOffers.add(it)};motion.stop();log("Диспетчер: отмена стыковки")}
         return result
     }
     fun restoreDocking(value:String){
@@ -307,7 +333,9 @@ class GameState {
     var approachWarning:String?=null
         private set
     fun advanceFlight(dt:Float){
-        if(docking.locked){
+        updateDockInvitations()
+        val brakingDock=docking.phase==DockingPilot.Phase.BRAKING
+        if(docking.locked&&!brakingDock){
             val phase=docking.phase
             val before=pose
             val next=docking.advance(dt,before){candidate->
@@ -327,9 +355,12 @@ class GameState {
         motion.profile=CruiseDrive.exitProfile(normal,pose.speed)
         val before=pose
         val cruisePower=availableEnergy(EnergyPriority.ENGINES)>=maxEnergy*(if((autopilot.cruising||planetRoute.cruising)).12f else .25f)
-        if(autopilot.active)autopilot.command(sector,navigationContact,before,motion,survey.all(sector),battle,hp>0,normal,cruiseEnabled&&cruisePower)
-        if(planetRoute.active)planetRoute.command(sector,before,motion,survey.all(sector),battle,hp>0,normal,cruiseEnabled&&cruisePower)
-        val next=motion.advance(dt,autoLevel=!autopilot.active&&!planetRoute.active&&hp>0)
+        if(brakingDock)motion.stop()
+        else{
+            if(autopilot.active)autopilot.command(sector,navigationContact,before,motion,survey.all(sector),battle,hp>0,normal,cruiseEnabled&&cruisePower)
+            if(planetRoute.active)planetRoute.command(sector,before,motion,survey.all(sector),battle,hp>0,normal,cruiseEnabled&&cruisePower)
+        }
+        val next=motion.advance(dt,autoLevel=!brakingDock&&!autopilot.active&&!planetRoute.active&&hp>0)
         val hit=AsteroidApproach.firstIntersection(before,next,survey.all(sector))
         val celestial=if(sector=="Альтаир-7")CelestialApproach.firstIntersection(before,next) else null
         if(celestial!=null&&(hit==null||celestial.fraction<=hit.fraction)){
@@ -346,7 +377,17 @@ class GameState {
             pose=next
             if(absSpeedAboveWarning())approachWarning=null
         }
-        autopilot.validateArrival(sector,navigationContact,pose,motion)
+        if(brakingDock){
+            if(celestial!=null||hit!=null)docking.block(approachWarning?:"Препятствие")
+            if(pose.speed==0&&!docking.paused){
+                pose=motion.restoreStopped(pose)
+                val port=docking.port
+                if(port==null||!docking.start(port,pose,AltairSystem.stations[port.station],
+                        PlayerDockGeometry.berth(port),PlayerDockGeometry.approach(port),normal)){
+                    docking.block("Небезопасная точка подхода · отмените стыковку")
+                }
+            }
+        }else autopilot.validateArrival(sector,navigationContact,pose,motion)
         heading=pose.heading;speed=pose.speed
     }
     private fun absSpeedAboveWarning()=kotlin.math.abs(pose.speed)>10
@@ -410,6 +451,7 @@ class GameState {
     }
     val needsRepair get()=hp<24800||armor<maxArmor||shield<maxShield||energy<maxEnergy
     fun restoreFlight(p:FlightMotion.Pose){
+        declinedDockOffers.clear()
         docking.reset();autopilot.reset(motion);planetRoute.cancel(motion)
         mining.reset();scout.reset();fighters.reset();repairDrone.reset()
         pose=motion.restoreStopped(p);heading=pose.heading;speed=0

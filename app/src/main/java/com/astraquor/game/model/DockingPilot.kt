@@ -5,7 +5,7 @@ import kotlin.math.*
 /** Low-speed station-controlled flight. The route approaches the station
  * on an exterior arc, aligns on the pier axis and never teleports the hull. */
 class DockingPilot{
-    enum class Phase(val label:String){OFF(""),APPROACH("СТЫКОВКА"),DOCKED("В ДОКЕ"),DEPARTURE("ОТСТЫКОВКА")}
+    enum class Phase(val label:String){OFF(""),BRAKING("АВТОСТЫКОВКА · ТОРМОЖЕНИЕ"),APPROACH("АВТОСТЫКОВКА"),DOCKED("В ДОКЕ"),DEPARTURE("ОТСТЫКОВКА")}
     data class Nav(val point:TrafficPoint,val heading:Float,val pitch:Float,val roll:Float){
         fun toPose(speed:Int=0):FlightMotion.Pose{
             val q=FlightAttitude.rotation(heading,pitch,roll)
@@ -92,17 +92,26 @@ class DockingPilot{
     }
     fun reset(){phase=Phase.OFF;port=null;legs=emptyList();index=0;elapsed=0.0;paused=false;obstruction=""}
     fun pause(){if(locked&&!docked){paused=true;obstruction=""}}
+    fun block(reason:String){if(locked&&!docked){paused=true;obstruction=reason}}
+    /** Hold the berth while real flight physics brakes the ship. */
+    fun reserveForBraking(port:TrafficPort):Boolean{
+        if(locked||port.size!=ShipSizeClass.XL)return false
+        activate(port,Phase.BRAKING,emptyList());return true
+    }
     fun resume():Boolean{
         if(!paused||docked||!locked)return false
         paused=false;obstruction="";return true
     }
     fun start(port:TrafficPort,pose:FlightMotion.Pose,body:AltairSystem.Body,berth:TrafficPoint,
         approach:TrafficPoint,profile:FlightProfile):Boolean{
-        if(locked||port.size!=ShipSizeClass.XL||pose.speed!=0)return false
+        val confirmed=phase==Phase.BRAKING&&this.port?.key==port.key&&!paused
+        if((locked&&!confirmed)||port.size!=ShipSizeClass.XL||pose.speed!=0)return false
         val origin=TrafficPoint(body.x,body.y,body.z)
         val from=Nav.from(pose)
         val distance=from.point.distance(origin)
-        if(distance<body.radius+650.0||distance>18_000.0)return false
+        // The offer range is checked at confirmation. Braking may carry a
+        // confirmed ship beyond that range; continue from its actual stop.
+        if(if(confirmed)distance<body.radius else !inOfferRange(body,pose))return false
         val radius=maxOf(body.radius+1800.0,approach.distance(origin))+400.0
         val a=(from.point-origin).unit();val b=(approach-origin).unit()
         val path=Builder(from,profile)
@@ -142,6 +151,7 @@ class DockingPilot{
      * freeing a berth while the M7 is still in its approach corridor. */
     fun abort(pose:FlightMotion.Pose):Boolean{
         val target=port?:return false
+        if(phase==Phase.BRAKING){reset();return true}
         if(phase!=Phase.APPROACH)return false
         val current=Nav.from(pose)
         val reverse=mutableListOf<Leg>()
@@ -173,6 +183,12 @@ class DockingPilot{
         val header=listOf(phase.name,p.station,p.number,if(paused)1 else 0,index,elapsed).joinToString(",")
         return (listOf(header)+legs.map{it.encode()}).joinToString("|")
     }
+    companion object{
+        const val OFFER_RANGE=18_000.0
+        const val OFFER_CLEARANCE=650.0
+        fun inOfferRange(body:AltairSystem.Body,pose:FlightMotion.Pose):Boolean=
+            body.distance(pose) in (body.radius+OFFER_CLEARANCE)..OFFER_RANGE
+    }
     fun restore(value:String,pose:FlightMotion.Pose,portLookup:(Int,Int)->TrafficPort?,berth:(TrafficPort)->TrafficPoint):Boolean{
         if(value.isBlank())return false
         val parts=value.split('|');val h=parts[0].split(',')
@@ -185,7 +201,9 @@ class DockingPilot{
         val t=h[5].toDoubleOrNull()?.takeIf{it.isFinite()&&it>=0.0}?:return false
         val path=parts.drop(1).map{Leg.decode(it)?:return false}
         val position=TrafficPoint(pose.x,pose.y,pose.z)
-        if(mode==Phase.DOCKED){
+        if(mode==Phase.BRAKING){
+            if(path.isNotEmpty()||i!=0||t!=0.0)return false
+        }else if(mode==Phase.DOCKED){
             if(path.isNotEmpty()||position.distance(berth(p))>2.0)return false
         }else{
             val l=path.getOrNull(i)?:return false

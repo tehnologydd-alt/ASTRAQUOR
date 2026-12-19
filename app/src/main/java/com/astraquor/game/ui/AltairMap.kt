@@ -25,7 +25,7 @@ object AltairMap {
         val info=t.text("Выберите объект на карте",11f,t.white)
         val route=t.button("ОТПРАВИТЬСЯ"){selected?.let{if(s.startPlanetRoute(it)){changed();popup.dismiss()}else info.text="Маршрут недоступен: проверьте состояние корабля и расстояние"} }
         route.isEnabled=selected!=null&&!s.docking.locked
-        val dock=t.button(if(s.docking.docked)"СТАНЦИЯ" else if(s.docking.locked)"ПРОДОЛЖИТЬ / ПАУЗА" else "СТЫКОВКА"){
+        val dock=t.button(if(s.docking.docked)"СТАНЦИЯ" else if(s.docking.locked)"ПРОДОЛЖИТЬ / ПАУЗА" else "АВТОСТЫКОВКА"){
             if(s.docking.docked){popup.dismiss();StationServices.show(t,anchor,s,changed)}
             else if(s.docking.locked){s.toggleAutopilot();changed();popup.dismiss()}
             else {

@@ -1,0 +1,75 @@
+package com.astraquor.game.model
+
+import com.astraquor.game.render.PlayerDockGeometry
+import org.junit.Assert.*
+import org.junit.Test
+
+class DockingInvitationTest{
+    private fun nearStation(s:GameState,distance:Double):GameState.DockOffer{
+        for(body in AltairSystem.stations){
+            s.restoreFlight(FlightMotion.Pose(x=body.x,y=body.y,z=body.z+distance))
+            s.dockingOffer()?.let{return it}
+        }
+        error("No available XL berth")
+    }
+    @Test fun proximityDoesNotReserveAndDeclineLastsUntilLeavingZone(){
+        val s=GameState()
+        assertNull(s.dockingOffer())
+        val offer=nearStation(s,DockingPilot.OFFER_RANGE-20.0)
+        assertEquals(ShipSizeClass.XL,offer.port.size)
+        assertTrue(PlayerDockGeometry.accepts(offer.port))
+        assertFalse(s.docking.locked)
+        assertTrue(s.declineDockOffer(offer.station))
+        assertFalse(s.docking.locked)
+        assertNull(s.dockingOffer())
+        // Fly farther from the station without accepting; crossing the
+        // outer radius rearms the invitation but never starts docking.
+        s.motion.thrust=100
+        repeat(40){s.advanceFlight(.1f)}
+        assertTrue(AltairSystem.stations[offer.station].distance(s.pose)>DockingPilot.OFFER_RANGE)
+        assertNull(s.dockingOffer())
+        s.motion.thrust=-100
+        repeat(150){s.advanceFlight(.1f)}
+        val returned=s.dockingOffer()
+        assertNotNull(returned)
+        assertEquals(offer.station,returned!!.station)
+        assertFalse(s.docking.locked)
+        assertEquals(-100,s.motion.thrust)
+    }
+    @Test fun confirmWhileMovingBrakesThenReservesAndApproaches(){
+        val s=GameState()
+        val offer=nearStation(s,11_000.0)
+        s.motion.thrust=100
+        repeat(40){s.advanceFlight(.1f)}
+        assertTrue(s.pose.speed>100)
+        val speed=s.pose.speed
+        assertFalse(s.docking.locked)
+        assertNull(s.requestDock(offer.station))
+        assertEquals(DockingPilot.Phase.BRAKING,s.docking.phase)
+        assertTrue(s.docking.locked)
+        assertNull(s.dockingOffer())
+        assertEquals(speed,s.pose.speed)
+        val p=s.pose
+        s.advanceFlight(.1f)
+        assertTrue(s.pose.speed in 1 until speed)
+        assertTrue(s.pose.z>p.z)
+        val port=s.docking.port!!
+        assertTrue(PlayerDockGeometry.accepts(port))
+        val restored=DockingPilot()
+        assertTrue(restored.restore(s.docking.encode(),s.pose,{_,_->port},{PlayerDockGeometry.berth(it)}))
+        assertTrue(restored.paused)
+        repeat(100){if(s.docking.phase==DockingPilot.Phase.BRAKING)s.advanceFlight(.1f)}
+        assertEquals(DockingPilot.Phase.APPROACH,s.docking.phase)
+        assertEquals(0,s.pose.speed)
+        assertEquals(port,s.docking.port)
+        assertFalse(s.docking.paused)
+    }
+    @Test fun ignoreAndCancelDoNotForceADock(){
+        val s=GameState();val offer=nearStation(s,10_000.0)
+        assertFalse(s.docking.locked)
+        assertNull(s.requestDock(offer.station))
+        assertTrue(s.abortDock())
+        assertFalse(s.docking.locked)
+        assertNull(s.dockingOffer())
+    }
+}

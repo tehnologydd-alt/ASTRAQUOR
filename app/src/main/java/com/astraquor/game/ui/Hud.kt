@@ -13,6 +13,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var flight:TextView
     private lateinit var combo:TextView
     private lateinit var modeLabel:TextView
+    private lateinit var dockingPrompt:LinearLayout
+    private lateinit var dockingPromptTitle:TextView
+    private var offeredStation:Int?=null
     private lateinit var battleControls:LinearLayout
     private lateinit var actions:LinearLayout
     private lateinit var slots:LinearLayout
@@ -607,6 +610,34 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         hudRoot.addView(miningStrip,FrameLayout.LayoutParams(t.dp(controlLayout.miningWidth),t.dp(23),Gravity.BOTTOM or Gravity.LEFT).apply{
             leftMargin=t.dp(controlLayout.miningLeft);bottomMargin=t.dp(controlHeight+24)
         })
+        // Non-modal centred invitation: the pilot may keep steering
+        // outside this compact panel, accept or refuse with one tap.
+        dockingPrompt=t.column().apply{
+            background=glassPanel();setPadding(t.dp(6),t.dp(4),t.dp(6),t.dp(5))
+            gravity=Gravity.CENTER_HORIZONTAL;visibility=View.GONE
+        }
+        dockingPromptTitle=t.text("",if(shortScreen)10f else 12f,t.orange,true).apply{
+            gravity=Gravity.CENTER;maxLines=1
+        }
+        dockingPrompt.addView(dockingPromptTitle,LinearLayout.LayoutParams(-1,-2))
+        val dockingActions=t.row()
+        val accept=t.goldButton("АВТОСТЫКОВКА"){
+            val station=offeredStation
+            if(station!=null){
+                val error=s.requestDock(station)
+                if(error==null){releaseCameraControls();changed()}
+                else Toast.makeText(t.c,error,Toast.LENGTH_SHORT).show()
+            }
+            refreshDockingPrompt()
+        }.apply{contentDescription="Подтвердить автоматическую стыковку XL"}
+        val decline=t.button("ОТКАЗАТЬСЯ"){
+            offeredStation?.let{s.declineDockOffer(it)}
+            refreshDockingPrompt()
+        }.apply{contentDescription="Отказаться от стыковки и продолжить ручной полёт"}
+        dockingActions.addView(accept,LinearLayout.LayoutParams(0,t.dp(if(shortScreen)34 else 40),1f).apply{rightMargin=t.dp(3)})
+        dockingActions.addView(decline,LinearLayout.LayoutParams(0,t.dp(if(shortScreen)34 else 40),1f))
+        dockingPrompt.addView(dockingActions,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(4)})
+        hudRoot.addView(dockingPrompt,FrameLayout.LayoutParams(t.dp(minOf(330,(screenWidth*.46f).toInt()).coerceAtLeast(240)),-2,Gravity.CENTER))
         refresh()
         return hudRoot
     }
@@ -731,7 +762,17 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val thrust=s.motion.thrust
         if(::thrustSlider.isInitialized)thrustSlider.setCommand(thrust)
     }
+    private fun refreshDockingPrompt(){
+        if(!::dockingPrompt.isInitialized)return
+        val offer=s.dockingOffer()
+        offeredStation=offer?.station
+        if(offer==null){dockingPrompt.visibility=View.GONE;return}
+        val label=AltairSystem.stations[offer.station].name+" · "+offer.port.label+" XL"
+        if(dockingPromptTitle.text.toString()!=label)dockingPromptTitle.text=label
+        dockingPrompt.visibility=View.VISIBLE
+    }
     fun refresh(){
+        refreshDockingPrompt()
         meters[1].bar.maximum=s.maxArmor
         meters[2].bar.maximum=s.maxShield
         meters[3].bar.maximum=s.maxEnergy
