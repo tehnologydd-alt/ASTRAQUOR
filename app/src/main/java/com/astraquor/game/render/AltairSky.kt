@@ -152,7 +152,7 @@ internal class AltairSky {
         val ship=if(hologram)TargonStations.holograms[kind] else TargonStations.ships[kind]
         for((surface,faces) in ship.faces.groupBy{it.surface}){
             val c=Color(((surface.rgb shr 16) and 255)/255f,((surface.rgb shr 8) and 255)/255f,(surface.rgb and 255)/255f,1f)
-            val mat=Material(ColorAttribute.createDiffuse(c))
+            val mat=Material(surface.name,ColorAttribute.createDiffuse(c))
             if(surface.emissive)mat.set(ColorAttribute.createEmissive(c))
             if(surface in listOf(VektarFleet.Surface.STATION_FIELD,VektarFleet.Surface.STATION_RIPPLE,VektarFleet.Surface.STATION_BEAM)){
                 val alpha=when(surface){
@@ -237,6 +237,16 @@ internal class AltairSky {
             if(inverse!=null)instance.transform.rotate(inverse)
             val size=(b.radius/unit).toFloat()/TargonStations.ships[i].radius
             instance.transform.rotate(Vector3.Y,i*37f).scale(size,size,size)
+            for(mat in instance.materials){
+                if(mat.id==VektarFleet.Surface.STATION_FIELD.name||mat.id==VektarFleet.Surface.STATION_RIPPLE.name){
+                    val ripple=mat.id==VektarFleet.Surface.STATION_RIPPLE.name
+                    val wave=sin(time*1.8f+i*.7f)
+                    val blend=mat.get(BlendingAttribute.Type) as? BlendingAttribute
+                    blend?.opacity=if(ripple).60f+.09f*wave else .46f+.035f*wave
+                    val emissive=mat.get(ColorAttribute.Emissive) as? ColorAttribute
+                    emissive?.color?.set(.22f+.04f*wave,.65f+.08f*wave,1f,1f)
+                }
+            }
             batch.render(instance,light)
             val holo=stationHolograms[i]
             val facing=atan2(-pos.x,-pos.z)*180f/PI.toFloat()
