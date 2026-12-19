@@ -46,9 +46,9 @@ object TargonStations {
             }
             for(i in 0..7){
                 val j=(i+1)%8
-                face(v(j,-d*.38f,1f),v(i,-d*.38f,1f),v(i,d*.38f,1f),v(j,d*.38f,1f))
-                face(v(j,-d*.5f,.76f),v(i,-d*.5f,.76f),v(i,-d*.38f,1f),v(j,-d*.38f,1f))
-                face(v(j,d*.38f,1f),v(i,d*.38f,1f),v(i,d*.5f,.76f),v(j,d*.5f,.76f))
+                face(v(i,-d*.38f,1f),v(j,-d*.38f,1f),v(j,d*.38f,1f),v(i,d*.38f,1f))
+                face(v(i,-d*.5f,.76f),v(j,-d*.5f,.76f),v(j,-d*.38f,1f),v(i,-d*.38f,1f))
+                face(v(i,d*.38f,1f),v(j,d*.38f,1f),v(j,d*.5f,.76f),v(i,d*.5f,.76f))
                 face(Vector3(x,y,z-d*.5f),v(j,-d*.5f,.76f),v(i,-d*.5f,.76f),Vector3(x,y,z-d*.5f))
                 face(Vector3(x,y,z+d*.5f),v(i,d*.5f,.76f),v(j,d*.5f,.76f),Vector3(x,y,z+d*.5f))
             }

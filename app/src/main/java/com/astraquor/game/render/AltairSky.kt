@@ -163,6 +163,8 @@ internal class AltairSky {
                 mat.set(BlendingAttribute(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA,alpha))
                 mat.set(DepthTestAttribute(GL20.GL_LEQUAL, false))
                 mat.set(IntAttribute.createCullFace(GL20.GL_NONE))
+            }else{
+                mat.set(DepthTestAttribute(GL20.GL_LEQUAL,true))
             }
             // LibGDX mesh indices are 16-bit. Start a new builder before
             // accumulated vertices can exceed the supported index range.
