@@ -160,7 +160,7 @@ internal class AltairSky {
             }
             if(surface in listOf(VektarFleet.Surface.STATION_FIELD,VektarFleet.Surface.STATION_RIPPLE,VektarFleet.Surface.STATION_BEAM)){
                 val alpha=when(surface){
-                    VektarFleet.Surface.STATION_BEAM->.24f
+                    VektarFleet.Surface.STATION_BEAM->.065f
                     VektarFleet.Surface.STATION_RIPPLE->.64f
                     else->.46f
                 }
@@ -174,11 +174,21 @@ internal class AltairSky {
             // accumulated vertices can exceed the supported index range.
             for((index,chunk) in faces.chunked(3000).withIndex()){
                 val meshBuilder=com.badlogic.gdx.graphics.g3d.utils.MeshBuilder()
-                meshBuilder.begin(attrs,GL20.GL_TRIANGLES)
+                val isBeam=surface==VektarFleet.Surface.STATION_BEAM
+                meshBuilder.begin(if(isBeam) attrs or VertexAttributes.Usage.ColorUnpacked.toLong() else attrs,GL20.GL_TRIANGLES)
                 val part=meshBuilder.part(surface.name+"-"+index,GL20.GL_TRIANGLES)
                 for(f in chunk){
                     val n=f.normal()
-                    meshBuilder.triangle(com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder.VertexInfo().setPos(f.a).setNor(n),com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder.VertexInfo().setPos(f.b).setNor(n),com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder.VertexInfo().setPos(f.c).setNor(n))
+                    fun vertex(p:Vector3):com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder.VertexInfo{
+                        val v=com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder.VertexInfo().setPos(p).setNor(n)
+                        if(isBeam){
+                            val base=listOf(1.73f,1.35f,1.10f,1.45f)[kind]
+                            val fade=((2.60f-p.y)/(2.60f-base)).coerceIn(0f,1f)
+                            v.setCol(1f,1f,1f,fade)
+                        }
+                        return v
+                    }
+                    meshBuilder.triangle(vertex(f.a),vertex(f.b),vertex(f.c))
                 }
                 meshBuilder.end()
                 builder.part(part,mat)

@@ -338,16 +338,18 @@ object TargonStations {
             val base=listOf(1.73f,1.35f,1.10f,1.45f)[kind]
             for(side in listOf(-1f,1f)){
                 val from=Vector3(side*.24f,base,projectorZ(kind))
-                val to=Vector3(side*.30f,2.36f,projectorZ(kind))
+                val to=Vector3(-side*.28f,2.60f,projectorZ(kind))
                 val axis=to.cpy().sub(from).nor()
                 val u=axis.cpy().crs(Vector3.Z).nor()
                 val v=axis.cpy().crs(u).nor()
-                for(j in 0..15){
+                for(layer in 1..5) for(j in 0..31){
                     fun ring(p:Vector3,k:Int,r:Float):Vector3{
-                        val a=k*PI.toFloat()/8f
+                        val a=k*PI.toFloat()/16f
                         return p.cpy().mulAdd(u,cos(a)*r).mulAdd(v,sin(a)*r)
                     }
-                    beamGlow.rect(ring(from,j,.025f),ring(from,j+1,.025f),ring(to,j+1,.48f),ring(to,j,.48f),Vector3())
+                    val spread=.80f*layer/5f
+                    val start=.025f*layer/5f
+                    beamGlow.rect(ring(from,j,start),ring(from,j+1,start),ring(to,j+1,spread),ring(to,j,spread),Vector3())
                 }
                 light.box(from.x,from.y,from.z,.09f,.035f,.09f)
             }
