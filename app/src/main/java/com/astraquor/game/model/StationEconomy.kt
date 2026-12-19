@@ -60,10 +60,12 @@ class StationEconomy {
             2->CargoItem.values().take(6)
             else->listOf(CargoItem.ARMOR_PANEL,CargoItem.CHIP)
         }
-        for((i,item) in items.withIndex()){
+        // Prioritize commodities that the receiving station actually needs.
+        val ordered=items.filter{room(destination,it)>0}.sortedBy{quantity(destination,it)}
+        for((i,item) in ordered.withIndex()){
             if(free<item.kg)continue
             // Share capacity between commodities rather than fill only with steel.
-            val n=minOf((free/(items.size-i)/item.kg).toInt(),(quantity(station,item)-20).coerceAtLeast(0))
+            val n=minOf((free/(ordered.size-i)/item.kg).toInt(),(quantity(station,item)-20).coerceAtLeast(0), (room(destination,item)-manifest[item.ordinal]).coerceAtLeast(0))
             if(n>0&&take(station,item,n)){manifest[item.ordinal]+=n;free-=n.toLong()*item.kg}
         }
     }
