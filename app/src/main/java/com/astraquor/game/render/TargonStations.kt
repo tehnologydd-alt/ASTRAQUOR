@@ -149,7 +149,7 @@ object TargonStations {
                 'K' to "00 06|60 03 66",'N' to "06 00 66 60",
                 'O' to "20 40 62 64 46 26 04 02 20",'P' to "06 00 40 61 62 43 03",
                 'R' to "06 00 40 61 62 43 03|33 66",'S' to "60 20 01 02 23 43 64 65 46 06",
-                'T' to "00 60|30 36",'U' to "00 04 26 46 64 60",'Y' to "00 33 60|33 36",
+                'T' to "00 60|30 36",'U' to "00 04 26 46 64 60",'Y' to "00 33 60|33 36",'X' to "00 66|60 06",
                 '1' to "12 30 36|16 56",'2' to "01 20 40 61 62 06 66",
                 '3' to "00 60 33 53 65 46 06",'4' to "40 04 64|40 46")
             val step=size/6f
@@ -213,7 +213,8 @@ object TargonStations {
                     part.rect(v(ix,iy),v(ix+1,iy),v(ix+1,iy+1),v(ix,iy+1),Vector3.Z)
                 }
                 label("HANGAR "+hangarNumber,x,y+h*.5f+.10f,zz+end*.045f,minOf(.09f,w*.13f),end<0)
-                trafficSign(x+w*.39f,y+h*.5f+.10f,zz+end*.065f,minOf(.045f,h*.12f),end>0)
+                label(if(end>0)"ENTRY" else "EXIT",x,y+h*.5f+.19f,zz+end*.065f,minOf(.065f,w*.10f),end<0)
+                trafficSign(x+w*.48f,y+h*.5f+.19f,zz+end*.075f,minOf(.045f,h*.12f),end>0)
                 for(i in 1..8){
                     val approach=zz+end*i*.065f
                     for(side in listOf(-1f,1f)){
