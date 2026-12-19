@@ -24,13 +24,13 @@ class ArkonBridgeTest{
     @Test fun neutralExternalCameraIsCenteredAboveStern(){
         val v=ViewLook.aftOffset(com.badlogic.gdx.math.Vector3(),10f,0f)
         assertEquals(0f,v.x,.0001f)
-        assertEquals(5.735764f,v.y,.0001f)
-        assertEquals(-8.19152f,v.z,.0001f)
+        assertEquals(1.736482f,v.y,.0001f)
+        assertEquals(-9.848078f,v.z,.0001f)
         val rotation=com.badlogic.gdx.math.Quaternion().setEulerAngles(40f,-29f,2f)
         rotation.transform(v)
         val forward=com.badlogic.gdx.math.Vector3(0f,0f,1f)
         rotation.transform(forward)
-        assertEquals(-.819152f,v.nor().dot(forward.nor()),.0001f)
+        assertEquals(-.984808f,v.nor().dot(forward.nor()),.0001f)
     }
     @Test fun chaseFramingLowersHullWithoutHorizontalOffset(){
         val position=ViewLook.aftOffset(com.badlogic.gdx.math.Vector3(),10f,0f)
@@ -49,7 +49,7 @@ class ArkonBridgeTest{
         assertEquals(left.z,right.z,.0001f)
         assertEquals(10f,left.len(),.0001f)
         assertEquals(10f,right.len(),.0001f)
-        assertEquals(5.735764f,left.y,.0001f)
+        assertEquals(1.736482f,left.y,.0001f)
         assertEquals(left.y,right.y,.0001f)
     }
     @Test fun captainEyeBehindViewport(){

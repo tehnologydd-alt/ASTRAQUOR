@@ -34,9 +34,11 @@ class CameraOrbitTest{
         assertEquals(0f,offset.x,.001f)
         assertTrue(offset.z< -9.7f)
         assertTrue(offset.y in 1.7f..1.8f)
-        val direction=ViewLook.orbitDirection(Vector3(),0f,angle,3f)
-        assertTrue(direction.z>.98f)
-        assertTrue(direction.y<0f)
+        val direction=ViewLook.orbitDirection(Vector3(),0f,angle)
+        assertEquals(0f,direction.x,.0001f)
+        assertEquals(-.0174524f,direction.y,.0001f)
+        assertEquals(.9998477f,direction.z,.0001f)
+        assertEquals(.987688f,offset.cpy().scl(-1f).nor().dot(direction),.0001f)
         assertTrue(ViewLook.orbitOffset(Vector3(),10f,0f,35f).y>offset.y)
     }
 }
