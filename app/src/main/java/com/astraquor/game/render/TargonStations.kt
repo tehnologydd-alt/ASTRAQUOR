@@ -143,7 +143,7 @@ object TargonStations {
         fun label(value:String,x:Float,y:Float,z:Float,size:Float,back:Boolean=false,axis:Float=0f){
             val glyphs=mapOf(
                 'A' to "06 30 66|14 54",'B' to "06 00 40 51 43 03|43 55 46 06",
-                'D' to "06 00 40 62 64 46 06",'E' to "60 00 06 66|03 43",
+                'C' to "60 20 02 04 26 66",'D' to "06 00 40 62 64 46 06",'E' to "60 00 06 66|03 43",
                 'F' to "60 00 06|03 43",'G' to "60 20 02 04 26 66 63 43",
                 'H' to "00 06|60 66|03 63",'I' to "10 50|30 36|16 56",
                 'K' to "00 06|60 03 66",'N' to "06 00 66 60",
@@ -249,7 +249,7 @@ object TargonStations {
             for(i in 0..7)light.box(side*(1.15f+length*i/8f),-.075f,z,.045f,.018f,.08f)
             label("DOCK "+dockNumber,end,.57f,z+.46f,.075f)
             label("DOCK "+dockNumber,end,.57f,z-.46f,.075f,true)
-            label("DOCK "+dockNumber,end+side*.19f,.57f,z,.075f,side<0,side)
+            label("DOCK "+dockNumber,end+side*.19f,.57f,z,.075f,false,side)
             trafficSign(end+side*.21f,.30f,z,.065f,true,side)
             // External docking face: illuminated target frame in the YZ plane.
             val target=end+side*.145f
@@ -336,8 +336,8 @@ object TargonStations {
             // Fixed projector beams converge below the rotating sign.
             val base=listOf(1.73f,1.35f,1.10f,1.45f)[kind]
             for(side in listOf(-1f,1f)){
-                val from=Vector3(side*.24f,base,0f)
-                val to=Vector3(side*.07f,1.76f,0f)
+                val from=Vector3(side*.24f,base,if(kind==0)-1.25f else if(kind==3)-.60f else 0f)
+                val to=Vector3(side*.07f,2.36f,0f)
                 val axis=to.cpy().sub(from).nor()
                 val u=axis.cpy().crs(Vector3.Z).nor()
                 val v=axis.cpy().crs(u).nor()

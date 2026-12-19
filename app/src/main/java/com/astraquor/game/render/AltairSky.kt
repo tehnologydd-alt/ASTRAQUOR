@@ -154,9 +154,13 @@ internal class AltairSky {
             val c=Color(((surface.rgb shr 16) and 255)/255f,((surface.rgb shr 8) and 255)/255f,(surface.rgb and 255)/255f,1f)
             val mat=Material(surface.name,ColorAttribute.createDiffuse(c))
             if(surface.emissive)mat.set(ColorAttribute.createEmissive(c))
+            if(surface==VektarFleet.Surface.TARGON_LIGHT){
+                mat.set(ColorAttribute.createDiffuse(0f,0f,0f,1f))
+                mat.set(ColorAttribute.createEmissive(1f,.40f,.045f,1f))
+            }
             if(surface in listOf(VektarFleet.Surface.STATION_FIELD,VektarFleet.Surface.STATION_RIPPLE,VektarFleet.Surface.STATION_BEAM)){
                 val alpha=when(surface){
-                    VektarFleet.Surface.STATION_BEAM->.09f
+                    VektarFleet.Surface.STATION_BEAM->.24f
                     VektarFleet.Surface.STATION_RIPPLE->.64f
                     else->.46f
                 }
@@ -252,7 +256,7 @@ internal class AltairSky {
             val facing=atan2(-pos.x,-pos.z)*180f/PI.toFloat()
             holo.transform.idt().translate(pos)
             if(inverse!=null)holo.transform.rotate(inverse)
-            holo.transform.translate(0f,1.85f*size,0f)
+            holo.transform.translate(0f,2.45f*size,0f)
             // Face the viewer; gently oscillate rather than expose mirrored text.
             val hp=Vector3();holo.transform.getTranslation(hp)
             holo.transform.idt().translate(hp).rotate(Vector3.Y,atan2(-hp.x,-hp.z)*180f/PI.toFloat()+sin(time*.7f)*18f).scale(size,size,size)
