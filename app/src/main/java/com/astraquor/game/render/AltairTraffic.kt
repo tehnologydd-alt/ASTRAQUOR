@@ -43,7 +43,7 @@ object AltairTraffic{
             val dest=free(a.b)?:return@mapIndexedNotNull null
             used.add(source.key);used.add(dest.key)
             val label=if(a.civilian)CivilianFleet.roles[a.index] else model.name
-            val speed=when(h.size){ShipSizeClass.S->370.0;ShipSizeClass.M->310.0;ShipSizeClass.L->260.0;ShipSizeClass.XL->210.0}
+            val speed=FleetBlueprints.cruiseSpeed(h.size).toDouble()
             TrafficCraft(SectorTraffic.FIRST_ID+i,label+"-"+(i+1).toString().padStart(2,'0'),a.civilian,a.index,h,speed,a.operation,source,dest)
         }
         return SectorTraffic(craft)

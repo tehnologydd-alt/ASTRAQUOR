@@ -14,17 +14,14 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
         private set
     private fun index(id:Int)=id-SectorTraffic.FIRST_ID
     private fun other(c:TrafficCraft,station:Int)=if(c.source.station==station)c.destination.station else c.source.station
-    private fun capacity(c:TrafficCraft)=when{
-        !c.civilian->0L
-        c.modelIndex==1->120_000L
-        c.modelIndex==2->600_000L
-        else->0L
-    }
+    private fun capacity(c:TrafficCraft)=FleetBlueprints.cargo(
+        FleetHullKey(SectorTraffic.OWNER_FACTION,c.civilian,c.modelIndex),c.hull.size)
     private fun service(c:TrafficCraft,station:Int){
-        if(capacity(c)==0L)return
+        val cargo=capacity(c)
+        if(!cargo.freight)return
         val manifest=manifests[index(c.id)]
         market.unload(station,manifest)
-        market.load(station,other(c,station),manifest,capacity(c))
+        market.load(station,other(c,station),manifest,cargo.massKg,cargo.volumeLitres)
     }
     private fun reserved(c:TrafficCraft,p:TrafficContact,port:TrafficPort):Boolean=
         p.station==port.station&&listOf(c.source,c.destination).any{it.key==port.key}
@@ -41,9 +38,10 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
         if(!started){
             for(c in route.craft){
                 val p=route.sample(c.id,clocks[index(c.id)])
-                if(capacity(c)>0){
+                val cargo=capacity(c)
+                if(cargo.freight){
                     val origin=if(p.phase==TrafficPhase.SERVICE||p.phase==TrafficPhase.DEPARTURE)p.station else other(c,p.station)
-                    market.load(origin,other(c,origin),manifests[index(c.id)],capacity(c))
+                    market.load(origin,other(c,origin),manifests[index(c.id)],cargo.massKg,cargo.volumeLitres)
                 }
             }
             started=true

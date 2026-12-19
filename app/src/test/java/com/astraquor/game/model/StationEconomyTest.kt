@@ -18,6 +18,18 @@ class StationEconomyTest{
         assertTrue(cargo.all{it==0})
         CargoItem.values().forEach{assertEquals(initial[it.ordinal],m.quantity(2,it)+m.quantity(1,it))}
     }
+    @Test fun freightRespectsBothMassAndVolume(){
+        val m=StationEconomy()
+        val cargo=IntArray(CargoItem.values().size)
+        m.load(2,1,cargo,120_000L,1200L)
+        val weight=CargoItem.values().sumOf{it.kg.toLong()*cargo[it.ordinal]}
+        val volume=CargoItem.values().sumOf{it.litres.toLong()*cargo[it.ordinal]}
+        assertTrue(weight in 1L..120_000L)
+        assertTrue(volume in 1L..1200L)
+        val saved=cargo.copyOf()
+        m.load(2,1,cargo,weight,volume)
+        assertArrayEquals(saved,cargo)
+    }
     @Test fun productionAndBalancesPersist(){
         val m=StationEconomy()
         val iron=m.quantity(1,CargoItem.IRON_ORE)

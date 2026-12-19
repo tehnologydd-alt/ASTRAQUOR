@@ -50,9 +50,10 @@ class StationEconomy {
         deliveredKg=(deliveredKg+total).coerceAtLeast(deliveredKg)
         return total
     }
-    fun load(station:Int,destination:Int,manifest:IntArray,capacityKg:Long){
+    fun load(station:Int,destination:Int,manifest:IntArray,capacityKg:Long,capacityLitres:Long=Long.MAX_VALUE){
         if(station==destination)return
         var free=capacityKg-CargoItem.values().sumOf{it.kg.toLong()*manifest[it.ordinal]}
+        var volume=capacityLitres-CargoItem.values().sumOf{it.litres.toLong()*manifest[it.ordinal]}
         // Freight has destinations tied to the actual station roles.
         val items=when(station){
             0->listOf(CargoItem.ARMOR_PANEL,CargoItem.CHIP,CargoItem.FRAME,CargoItem.MOTOR)
@@ -63,10 +64,14 @@ class StationEconomy {
         // Prioritize commodities that the receiving station actually needs.
         val ordered=items.filter{room(destination,it)>0}.sortedBy{quantity(destination,it)}
         for((i,item) in ordered.withIndex()){
-            if(free<item.kg)continue
-            // Share capacity between commodities rather than fill only with steel.
-            val n=minOf((free/(ordered.size-i)/item.kg).toInt(),(quantity(station,item)-20).coerceAtLeast(0), (room(destination,item)-manifest[item.ordinal]).coerceAtLeast(0))
-            if(n>0&&take(station,item,n)){manifest[item.ordinal]+=n;free-=n.toLong()*item.kg}
+            if(free<item.kg||volume<item.litres)continue
+            // Preserve demand ordering and receiving stock limits; also enforce volume.
+            val n=minOf(free/(ordered.size-i)/item.kg,volume/item.litres,
+                (quantity(station,item)-20).coerceAtLeast(0).toLong(),
+                (room(destination,item)-manifest[item.ordinal]).coerceAtLeast(0).toLong()).toInt()
+            if(n>0&&take(station,item,n)){
+                manifest[item.ordinal]+=n;free-=n.toLong()*item.kg;volume-=n.toLong()*item.litres
+            }
         }
     }
     fun advance(dt:Double){

@@ -106,6 +106,48 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private fun detailPanel()=t.column().apply{
         background=t.panel(0xff0b1420.toInt());setPadding(t.dp(5),t.dp(3),t.dp(5),t.dp(3))
     }
+    /** One technical card for every military and civilian model.
+     * Only real mount counts are described as installed; the internal slot
+     * map is visibly marked as a project until NPC outfitting is connected. */
+    private fun fleetSpecifications(parent:LinearLayout,bp:FleetBlueprint,color:Int){
+        fun row(label:String,value:String){
+            val line=t.row()
+            line.addView(t.text(label,11f,t.muted),LinearLayout.LayoutParams(0,-2,1f))
+            line.addView(t.text(value,11f,t.white,true).apply{gravity=android.view.Gravity.END},
+                LinearLayout.LayoutParams(0,-2,1f))
+            parent.addView(line)
+        }
+        row("Габариты (Д × Ш × В)","${bp.length} × ${bp.beam} × ${bp.height} м")
+        row("Стыковка",bp.size.berthLabel)
+        row("Маршевая скорость","${bp.cruiseSpeed} м/с")
+        parent.addView(t.text(bp.role,11f,t.white))
+        val title=when{
+            bp.cargo.freight->"Грузовой трюм"
+            bp.key.civilian->"Багаж (проект)"
+            else->"Служебный трюм (проект)"
+        }
+        row(title,if(bp.cargo.massKg==0L)"Нет" else
+            CargoHold.massText(bp.cargo.massKg)+" / "+CargoHold.volumeText(bp.cargo.volumeLitres))
+        if(bp.passengers>0)row("Пассажирские места (проект)",bp.passengers.toString())
+        if(bp.flightDeck)row("Палубный ангар","Объём уточняется")
+
+        parent.addView(t.text("ВООРУЖЕНИЕ",11f,color,true))
+        row("Установлено турелей",bp.turretSlots.size.toString())
+        if(bp.turretSlots.isNotEmpty()){
+            row("Крепления S / M / L",MountClass.values().joinToString(" / "){bp.turrets(it).toString()})
+            row("Верх / низ","${bp.upperTurrets} / ${bp.lowerTurrets}")
+            val types=bp.turretSlots.groupingBy{it.standard}.eachCount()
+            parent.addView(t.text(types.entries.joinToString(" · "){"${it.key.label} ×${it.value}"},10.5f,t.muted))
+        }
+        row("Ракетные шахты",bp.missileCells.toString())
+        parent.addView(t.text("СЛОТЫ СИСТЕМ · ${bp.size.name} (ПРОЕКТ)",11f,color,true))
+        // Keep the internal map compact, two categories per row, while
+        // leaving the outer page scrollable for small landscape displays.
+        row("Щит / реактор","${bp.slots(FleetSystem.SHIELD)} / ${bp.slots(FleetSystem.REACTOR)}")
+        row("Двигатель / броня","${bp.slots(FleetSystem.DRIVE)} / ${bp.slots(FleetSystem.ARMOR)}")
+        row("Сканер / сервис","${bp.slots(FleetSystem.SCANNER)} / ${bp.slots(FleetSystem.SERVICE)}")
+        row("Маршевые сопла",bp.nozzles.toString())
+    }
     private fun selectedButton(name:String,selected:Boolean,color:Int=t.cyan,action:()->Unit)=t.button(name,action).apply{
         if(selected){background=t.buttonSurface(color,true);setTextColor(color)}
     }
@@ -519,14 +561,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         val detail=detailPanel()
                         detail.addView(factionTitle(racePreview,f.name,16f))
                         detail.addView(t.text(f.classes[shipPreview],20f,f.color,true))
-                        detail.addView(t.text(f.geometry,13f,t.white))
-                        val hull=com.astraquor.game.render.RaceFleet.ships(racePreview)[shipPreview]
-                        val size=ShipSizeClass.forLength(hull.lengthMeters)
-                        detail.addView(t.text("Класс "+size.name+" · "+hull.lengthMeters+" м",13f,t.white,true))
-                        detail.addView(t.text("Стыковка: "+size.berthLabel,12f,t.muted))
-                        detail.addView(t.text("Турели: верх "+hull.hardpoints.count{!it.inverted}+" · низ "+hull.hardpoints.count{it.inverted},12f,t.white))
-                        detail.addView(t.text("Ракетные шахты: "+hull.missileCells.size+"/4",12f,t.white))
-                        detail.addView(t.text("Корабль фракции · только просмотр и испытание",12f,t.muted))
+                        val bp=FleetBlueprints.get(racePreview,false,shipPreview)
+                        detail.addView(t.text("Класс "+bp.size.name,13f,t.white,true))
+                        fleetSpecifications(detail,bp,f.color)
                         detail.addView(t.goldButton("Личный корабль М7"){open("Ангар")},LinearLayout.LayoutParams(-1,t.dp(44)))
                         if(racePreview in 0..3)detail.addView(t.colorButton("▶ Тест флота",f.color){open(when(racePreview){1->"Тест флота Сиранов";2->"Тест флота Таргонов";3->"Тест флота Элиоров";else->"Тест флота"})},LinearLayout.LayoutParams(-1,t.dp(40)))
                         split.addView(detail,LinearLayout.LayoutParams(0,-2,2f));body.addView(split)
@@ -553,11 +590,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         val detail=detailPanel()
                         detail.addView(factionTitle(civilianRace,f.name,16f))
                         detail.addView(t.text(ship.name,20f,f.color,true))
-                        val size=ShipSizeClass.forLength(ship.lengthMeters)
-                        detail.addView(t.text("Класс "+size.name+" · "+ship.lengthMeters+" м",13f,t.white,true))
-                        detail.addView(t.text("Стыковка: "+size.berthLabel,12f,t.muted))
-                        detail.addView(t.text(CivilianFleet.descriptions[civilianClass],12f,t.muted))
-                        detail.addView(t.text("Без боевых турелей и ракетных шахт",12f,t.muted))
+                        val bp=FleetBlueprints.get(civilianRace,true,civilianClass)
+                        detail.addView(t.text("Класс "+bp.size.name,13f,t.white,true))
+                        fleetSpecifications(detail,bp,f.color)
                         detail.addView(t.colorButton("▶ Полигон гражданского флота",f.color){open("Тест гражданского флота "+civilianRace)},LinearLayout.LayoutParams(-1,t.dp(42)))
                         split.addView(detail,LinearLayout.LayoutParams(0,-2,2f))
                         body.addView(split)
