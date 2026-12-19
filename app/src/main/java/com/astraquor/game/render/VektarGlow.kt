@@ -14,11 +14,12 @@ import com.badlogic.gdx.math.Matrix4
  * Single composite pass; the opaque scene retains its own depth buffer. */
 class VektarGlow{
     private var fbo:FrameBuffer?=null
+    private var failed=false
     private val batch=SpriteBatch()
     private val shader=ShaderProgram(VERT,FRAG)
     val available get()=shader.isCompiled
     fun begin(w:Int,h:Int):Boolean{
-        if(!available)return false
+        if(!available||failed||w<=0||h<=0)return false
         if(fbo?.width!=w||fbo?.height!=h){
             fbo?.dispose()
             // The convenience constructor allocates DEPTH_COMPONENT16 even when
@@ -31,6 +32,9 @@ class VektarGlow{
                 fbo=builder.build()
             }catch(e:RuntimeException){
                 fbo=null
+                failed=true
+                com.badlogic.gdx.graphics.glutils.FrameBuffer.unbind()
+                Gdx.gl.glViewport(0,0,w,h)
                 Gdx.app.error("VektarGlow","24-bit depth unavailable; using window framebuffer",e)
                 return false
             }
@@ -42,6 +46,10 @@ class VektarGlow{
     fun end(w:Int,h:Int,blue:Boolean=false,amber:Boolean=false,violet:Boolean=false){
         val buffer=fbo?:return
         buffer.end()
+        Gdx.gl.glViewport(0,0,w,h)
+        Gdx.gl.glColorMask(true,true,true,true)
+        Gdx.gl.glDisable(GL20.GL_SCISSOR_TEST)
+        Gdx.gl.glDisable(GL20.GL_CULL_FACE)
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
         batch.disableBlending()
         batch.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w.toFloat(),h.toFloat())
@@ -69,7 +77,7 @@ class VektarGlow{
         """
         private const val FRAG="""
             #ifdef GL_ES
-            precision mediump float;
+            precision highp float;
             #endif
             varying vec2 v_uv;
             uniform sampler2D u_texture;

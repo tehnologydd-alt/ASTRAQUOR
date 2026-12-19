@@ -236,6 +236,10 @@ class SpaceScene:ApplicationAdapter(){
         }
         stars=ShapeRenderer()
         altairSky=AltairSky()
+        // Prepare the persistent player hull before the first flight frame.
+        val metal=VektarModel.createMetalTexture().also{metalTexture=it}
+        val art=VektarModel.createArkonTexture().also{arkonArtTexture=it}
+        models[24]=VektarModel.create(ArkonM7.flightHull,metal,null,null,null,art,null)
     }
     private fun renderVektar(w:Float,h:Float,trial:FleetTrial.Frame?=null){
         val race=trial?.faction?:4
@@ -836,6 +840,9 @@ class SpaceScene:ApplicationAdapter(){
         val isShip=trial!=null||mode==1
         if(trial!=null)resourceMark=null
         val glow=if(isShip&&(trial!=null||effects))glowPass else null
+        Gdx.gl.glColorMask(true,true,true,true)
+        Gdx.gl.glDisable(GL20.GL_SCISSOR_TEST)
+        Gdx.gl.glViewport(0,0,w.toInt(),h.toInt())
         val offscreen=glow?.begin(w.toInt(),h.toInt())==true
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glClearColor(.005f,.009f,.018f,1f)

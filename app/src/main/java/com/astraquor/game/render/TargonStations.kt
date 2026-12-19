@@ -62,8 +62,8 @@ object TargonStations {
                 val xx=x+side*(w*.5f+.012f)
                 for(i in 0..4){
                     val zz=z+d*((i+.5f)/5f-.5f)*.76f
-                    panel.box(x,yy,zz,span*.94f,.008f,d*.139f)
-                    edge.box(x,yy+side*.009f,zz,span*.87f,.004f,d*.116f)
+                    panel.box(x,yy,zz,span*.94f,.006f,d*.139f)
+                    edge.box(x,yy+side*.010f,zz,span*.87f,.003f,d*.116f)
                     if(i==0||i==4){
                         trim.box(x,yy+side*.016f,zz,span*.92f,.005f,d*.11f)
                         warm.box(x,yy+side*.023f,zz,span*.54f,.004f,d*.009f)
@@ -71,7 +71,7 @@ object TargonStations {
                     if(w>.38f&&d>.38f){
                         for(k in listOf(-1f,1f)){
                             panel.box(x+k*span*.42f,yy+side*.017f,zz,span*.018f,.005f,d*.09f)
-                            for(j in listOf(-1f,1f))edge.box(x+k*span*.39f,yy+side*.019f,zz+j*d*.045f,.012f,.006f,.012f)
+                            for(j in listOf(-1f,1f))edge.box(x+k*span*.39f,yy+side*.024f,zz+j*d*.045f,.012f,.006f,.012f)
                         }
                         val hx=x+span*.23f
                         dark.box(hx,yy+side*.017f,zz,span*.28f,.005f,d*.095f)
