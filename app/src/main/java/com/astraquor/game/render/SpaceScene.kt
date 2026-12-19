@@ -596,6 +596,25 @@ class SpaceScene:ApplicationAdapter(){
             modelBatch.render(jet)
         }
     }
+    // Live civilian turrets use independent instances; catalogue retains the baked preview.
+    private fun renderCivilianTurrets(id:Int,ship:VektarFleet.Ship,index:Int,transform:Matrix4){
+        val metal=metalTexture?:return
+        val types=CivilianFleet.weapons(index)
+        ship.hardpoints.forEachIndexed{i,m->
+            val type=types.getOrNull(i)?:return@forEachIndexed
+            val models=weaponModels.getOrPut(type){
+                VektarModel.create(ArkonM7.head(type),metal,arkonArt=arkonArtTexture) to
+                    VektarModel.create(ArkonM7.guns(type),metal,arkonArt=arkonArtTexture)
+            }
+            val key=-id*16-i-1
+            val item=weaponInstances[key]?:Triple(type,ModelInstance(models.first),ModelInstance(models.second)).also{weaponInstances[key]=it}
+            // Neutral ships scan their surroundings without selecting friendly traffic as targets.
+            val yaw=35f*kotlin.math.sin(com.badlogic.gdx.utils.TimeUtils.millis().rem(12000L).toFloat()/12000f*6.283185f+i*1.57f)
+            item.second.transform.set(transform).translate(m.x,m.y+.04f,m.z).rotate(Vector3.Y,yaw).scale(m.radius,m.radius,m.radius)
+            item.third.transform.set(item.second.transform)
+            modelBatch.render(item.second,droneLight);modelBatch.render(item.third,droneLight)
+        }
+    }
     private fun renderTraffic(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean,marks:MutableList<TargetMark>){
         if(sector!="Альтаир-7"||!trafficActive)return
         val player=pose
@@ -623,7 +642,11 @@ class SpaceScene:ApplicationAdapter(){
                     val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
                     val art=targonArtTexture?:VektarModel.createTargonTexture().also{targonArtTexture=it}
                     val civilianArt=if(contact.civilian)civilianTargonTexture?:VektarModel.createCivilianTexture(3).also{civilianTargonTexture=it} else null
-                    VektarModel.create(ship,metal,null,art,null,null,civilianArt)
+                    val liveHull=if(contact.civilian){
+                        val count=CivilianFleet.weapons(contact.modelIndex).sumOf{ArkonM7.head(it).faces.size+ArkonM7.guns(it).faces.size}
+                        ship.copy(faces=ship.faces.dropLast(count))
+                    }else ship
+                    VektarModel.create(liveHull,metal,null,art,null,null,civilianArt)
                 }
                 val instance=trafficInstances[contact.id]?.takeIf{it.model===model}?:ModelInstance(model).also{trafficInstances[contact.id]=it}
                 val centre=AltairTraffic.centreByModel.getValue(contact.civilian to contact.modelIndex)
@@ -632,6 +655,7 @@ class SpaceScene:ApplicationAdapter(){
                 instance.transform.rotate(Vector3.Y,contact.yaw).rotate(Vector3.X,-contact.pitch)
                     .scale(scale,scale,scale).translate(-centre.x,-centre.y,-centre.z)
                 modelBatch.render(instance,droneLight)
+                if(contact.civilian)renderCivilianTurrets(contact.id,ship,contact.modelIndex,instance.transform)
                 val jetSpeed=if(contact.waiting)0 else when(contact.phase){
                     TrafficPhase.SERVICE->0
                     TrafficPhase.DEPARTURE->650
