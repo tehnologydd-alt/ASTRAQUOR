@@ -409,15 +409,18 @@ object TargonStations {
                 fun line(x:Float,y:Float,xx:Float,yy:Float){
                     val dx=xx-x;val dy=yy-y;val len=sqrt(dx*dx+dy*dy)
                     if(len<.00001f)return
-                    val nx=-dy/len*.009f;val ny=dx/len*.009f
-                    glass.rect(Vector3(x+nx,y+ny,0f),Vector3(xx+nx,yy+ny,0f),Vector3(xx-nx,yy-ny,0f),Vector3(x-nx,y-ny,0f),Vector3.Z)
+                    val nx=-dy/len*.015f;val ny=dx/len*.015f
+                    fun v(px:Float,py:Float)=Vector3(px*1.25f, -.24f+(py+.25f)*1.25f,.012f)
+                    val a=v(x+nx,y+ny);val b=v(xx+nx,yy+ny);val c=v(xx-nx,yy-ny);val d=v(x-nx,y-ny)
+                    glass.rect(a,b,c,d,Vector3.Z)
+                    glass.rect(d,c,b,a,Vector3.Z)
                 }
                 fun ingot(x:Float,y:Float){
                     val pts=listOf(x-.09f to y-.035f,x-.065f to y+.035f,x+.065f to y+.035f,x+.09f to y-.035f,x-.09f to y-.035f)
                     pts.zipWithNext().forEach{(a,b)->line(a.first,a.second,b.first,b.second)}
                 }
                 ingot(-.47f,-.30f);ingot(-.27f,-.30f);ingot(-.37f,-.21f)
-                label("REFINING",-.37f,-.43f,0f,.065f)
+                label("REFINING",-.4625f,-.48f,0f,.075f)
                 val cx=.37f;val cy=-.25f
                 for(r in listOf(.10f,.045f)){
                     line(cx-r,cy-r,cx+r,cy-r);line(cx+r,cy-r,cx+r,cy+r)
@@ -428,7 +431,7 @@ object TargonStations {
                     line(cx+d,cy+.10f,cx+d,cy+.145f);line(cx+d,cy-.10f,cx+d,cy-.145f)
                     line(cx+.10f,cy+d,cx+.145f,cy+d);line(cx-.10f,cy+d,cx-.145f,cy+d)
                 }
-                label("MANUFACTURING",.37f,-.43f,0f,.055f)
+                label("MANUFACTURING",.4625f,-.48f,0f,.065f)
             }
         }else{
             // Fixed projector beams converge below the rotating sign.
