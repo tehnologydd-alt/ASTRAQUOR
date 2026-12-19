@@ -18,7 +18,10 @@ object TargonStations {
     val ships by lazy{(0..3).map{build(it)}}
     private fun build(kind:Int):VektarFleet.Ship{
         val faces=mutableListOf<VektarFleet.Face>()
-        val hull=Part(Surface.TARGON_ARMOR,faces)
+        val hull=Part(Surface.CT_PLATE,faces)
+        val panel=Part(Surface.CT_HULL,faces)
+        val edge=Part(Surface.EDGE,faces)
+        val warm=Part(Surface.SIRAN_AMBER,faces)
         val dark=Part(Surface.DARK,faces)
         val trim=Part(Surface.TARGON_OCHRE,faces)
         val light=Part(Surface.TARGON_LIGHT,faces)
@@ -48,12 +51,39 @@ object TargonStations {
         }
         fun module(x:Float,y:Float,z:Float,w:Float,h:Float,d:Float){
             armored(x,y,z,w,h,d)
+            val cut=min(w,h)*.24f
+            val span=w-2*cut
             for(side in listOf(-1f,1f)){
+                val yy=y+side*(h*.5f+.004f)
+                val xx=x+side*(w*.5f+.003f)
                 for(i in 0..4){
-                    val zz=z+d*((i+.5f)/5f-.5f)
-                    hull.box(x,y+side*(h*.5f+.008f),zz,w*.64f,.025f,d*.175f)
-                    dark.box(x+side*w*.49f,y,zz,.025f,h*.44f,d*.055f)
-                    light.box(x+side*(w*.5f+.016f),y+h*.18f,zz,.018f,.028f,d*.10f)
+                    val zz=z+d*((i+.5f)/5f-.5f)*.76f
+                    panel.box(x,yy,zz,span*.94f,.008f,d*.139f)
+                    edge.box(x,yy+side*.005f,zz,span*.87f,.004f,d*.116f)
+                    if(w>.38f&&d>.38f){
+                        val hx=x+span*.23f
+                        dark.box(hx,yy+side*.008f,zz,span*.28f,.005f,d*.095f)
+                        panel.box(hx,yy+side*.012f,zz,span*.23f,.004f,d*.075f)
+                        trim.box(hx,yy+side*.015f,zz,span*.11f,.003f,d*.012f)
+                        if(i%2==0){
+                            dark.box(x-span*.23f,yy+side*.009f,zz,span*.30f,.005f,d*.10f)
+                            for(k in -2..2)edge.box(x-span*.23f,yy+side*.013f,zz+k*d*.017f,span*.26f,.004f,d*.006f)
+                        }
+                    }
+                    if(h>.30f&&d>.40f&&w>.32f){
+                        for(deck in listOf(-.16f,.16f)){
+                            val wy=y+h*deck
+                            dark.box(xx,wy,zz,.006f,h*.105f,d*.125f)
+                            for(k in -2..2){
+                                val wz=zz+k*d*.022f
+                                val material=if((i+k+kind+7)%4==0)panel else warm
+                                material.box(xx+side*.004f,wy,wz,.004f,h*.057f,d*.014f)
+                            }
+                        }
+                    }else{
+                        dark.box(xx,y,zz,.006f,h*.30f,d*.045f)
+                        light.box(xx+side*.005f,y,zz,.004f,h*.10f,d*.025f)
+                    }
                 }
             }
         }
