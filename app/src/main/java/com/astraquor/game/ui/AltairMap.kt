@@ -44,6 +44,18 @@ object AltairMap {
                     if(b==selected||i==4){p.style=Paint.Style.STROKE;p.strokeWidth=1.5f;c.drawCircle(x,y,r+t.dp(4),p);p.style=Paint.Style.FILL}
                     p.color=t.white;p.textSize=t.dp(10).toFloat();c.drawText(b.name,x+t.dp(9),y-t.dp(5),p)
                 }
+                val traffic=s.trafficContacts
+                for(contact in traffic){
+                    val x=px(contact.position.x);val y=py(contact.position.z)
+                    val r=t.dp(if(contact.hull.size.internal)2 else 3).toFloat()
+                    p.color=if(contact.civilian)0xff57cee9.toInt() else 0xffffbc73.toInt()
+                    p.style=Paint.Style.FILL
+                    if(contact.civilian)c.drawCircle(x,y,r,p)
+                    else c.drawRect(x-r,y-r,x+r,y+r,p)
+                }
+                p.color=t.white;p.textSize=t.dp(10).toFloat()
+                c.drawText("Трафик: "+traffic.size+"  •  Гражд. "+traffic.count{it.civilian}+"  •  Воен. "+traffic.count{!it.civilian},t.dp(5).toFloat(),height-t.dp(6).toFloat(),p)
+                postInvalidateDelayed(500)
                 p.color=t.cyan;c.drawCircle(sx,sy,t.dp(4).toFloat(),p);p.textSize=t.dp(10).toFloat();c.drawText("М7",sx+t.dp(6),sy+t.dp(12),p)
             }
             override fun onTouchEvent(e:MotionEvent):Boolean{

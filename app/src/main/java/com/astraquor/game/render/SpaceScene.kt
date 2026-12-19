@@ -1,5 +1,9 @@
 package com.astraquor.game.render
 
+import com.astraquor.game.model.SectorTraffic
+import com.astraquor.game.model.TrafficContact
+import com.astraquor.game.model.TrafficPhase
+import com.astraquor.game.model.TargetMark
 import com.badlogic.gdx.ApplicationAdapter
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.*
@@ -125,6 +129,25 @@ class SpaceScene:ApplicationAdapter(){
     private var cruiseVisual=0f
     private var cruiseTime=0f
     private var miningClock=0f
+    // Session-local ambient traffic, separate from training enemies.
+    @Volatile var trafficActive=false
+    @Volatile var trafficEpoch=0
+    @Volatile var trafficContacts:List<TrafficContact> = emptyList()
+        private set
+    private var traffic:SectorTraffic?=null
+    private var trafficClock=0.0
+    private var lastTrafficEpoch=-1
+    private val trafficInstances=mutableMapOf<Int,ModelInstance>()
+    private fun advanceTraffic(dt:Float){
+        if(lastTrafficEpoch!=trafficEpoch){
+            lastTrafficEpoch=trafficEpoch;trafficClock=0.0;trafficContacts=emptyList()
+        }
+        if(sector!="Альтаир-7"){trafficContacts=emptyList();return}
+        if(!trafficActive)return
+        val simulation=traffic?:AltairTraffic.create().also{traffic=it}
+        trafficClock+=dt.toDouble()
+        trafficContacts=simulation.snapshot(trafficClock)
+    }
     private val cruiseForward=Vector3()
     private val trialStars=Array(240){Vector3()}.also{points->
         val r=kotlin.random.Random(87)
@@ -572,6 +595,60 @@ class SpaceScene:ApplicationAdapter(){
             modelBatch.render(instance,environment)
         }
     }
+    /** The traffic hulls share the actual flight depth buffer and world
+     * coordinate system, including the inverse bridge attitude. */
+    private fun renderTraffic(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean,marks:MutableList<TargetMark>){
+        if(sector!="Альтаир-7"||!trafficActive)return
+        val player=pose
+        val unit=ShipScale.sceneMetresPerUnit
+        val inverse=if(local)player.rotation().conjugate() else null
+        val right=cam.direction.cpy().crs(cam.up).nor()
+        for(contact in trafficContacts){
+            val distance=contact.distance(player).toFloat()
+            if(distance>45_000f)continue
+            val position=Vector3(((contact.position.x-player.x)/unit).toFloat(),
+                ((contact.position.y-player.y)/unit).toFloat(),((contact.position.z-player.z)/unit).toFloat())
+            inverse?.transform(position)
+            val delta=position.cpy().sub(cam.position)
+            val forward=delta.dot(cam.direction)
+            if(forward<=0f)continue
+            val ship=AltairTraffic.ship(contact.civilian,contact.modelIndex)
+            val scale=ShipScale.visualScale(ship)
+            val boundsRadius=ship.radius*scale
+            if(!cam.frustum.sphereInFrustum(position,boundsRadius))continue
+            // Keep the physical scale even at ports; distant targets are
+            // discoverable with neutral HUD contacts, not enlarged hulls.
+            val key=if(contact.civilian)100+SectorTraffic.OWNER_FACTION*4+contact.modelIndex else SectorTraffic.OWNER_FACTION*6+contact.modelIndex
+            if(distance<18_000f||contact.hull.length/distance.coerceAtLeast(1f)*h>2f){
+                val model=models.getOrPut(key){
+                    val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
+                    val art=targonArtTexture?:VektarModel.createTargonTexture().also{targonArtTexture=it}
+                    val civilianArt=if(contact.civilian)civilianTargonTexture?:VektarModel.createCivilianTexture(3).also{civilianTargonTexture=it} else null
+                    VektarModel.create(ship,metal,null,art,null,null,civilianArt)
+                }
+                val instance=trafficInstances[contact.id]?.takeIf{it.model===model}?:ModelInstance(model).also{trafficInstances[contact.id]=it}
+                val centre=AltairTraffic.centreByModel.getValue(contact.civilian to contact.modelIndex)
+                instance.transform.idt().translate(position)
+                if(inverse!=null)instance.transform.rotate(inverse)
+                instance.transform.rotate(Vector3.Y,contact.yaw).rotate(Vector3.X,-contact.pitch)
+                    .scale(scale,scale,scale).translate(-centre.x,-centre.y,-centre.z)
+                modelBatch.render(instance,droneLight)
+            }
+            if(contact.phase==TrafficPhase.SERVICE&&contact.hull.size.internal)continue
+            if(local){
+                if(delta.z<=0f)continue
+                val hit=cam.position.cpy().mulAdd(delta,(ArkonBridge.WINDOW_Z-cam.position.z)/delta.z)
+                if(hit.y !in 2f..4.12f||kotlin.math.abs(hit.x)>7.55f)continue
+            }
+            val projected=cam.project(position.cpy(),0f,0f,w,h)
+            if(projected.z !in 0f..1f||projected.x !in 0f..w||projected.y !in 0f..h)continue
+            val edge=cam.project(position.cpy().mulAdd(right,boundsRadius*.8f),0f,0f,w,h)
+            val radius=kotlin.math.abs(edge.x-projected.x).coerceIn(h*.009f,h*.028f)
+            marks.add(TargetMark(contact.id,projected.x/w,1f-projected.y/h,radius/w,radius/h,delta.len2(),
+                name=contact.name,metres=distance.toInt(),faction=SectorTraffic.OWNER_FACTION,
+                unitName=contact.hull.size.name+" · "+contact.status,neutral=true))
+        }
+    }
     private fun renderEnemies(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean){
         val marks=mutableListOf<com.astraquor.game.model.TargetMark>()
         if(telemetry.battle){
@@ -677,6 +754,7 @@ class SpaceScene:ApplicationAdapter(){
         for(d in miningDrones)markDrone(d,DroneGeometry.mining,2000+d.id,"Добыча-"+(d.id+1))
         scoutDrone?.let{markDrone(it,DroneGeometry.scout,2100,"Разведчик")}
         for(r in repairFlights)markDrone(r.flight,DroneGeometry.repair,2200+r.flight.id,"Ремонт-"+(r.flight.id+1))
+        renderTraffic(cam,w,h,local,marks)
         targetMarks=marks.toList()
     }
     private fun droneJets(transform:Matrix4,ship:VektarFleet.Ship,power:Float,phase:Float,offset:Int):Int{
@@ -864,6 +942,7 @@ class SpaceScene:ApplicationAdapter(){
         deckGallery.advance(Gdx.graphics.deltaTime)?.let{renderDeckGallery(w,h,it);return}
         val trial=fleetTrial.advance(Gdx.graphics.deltaTime)
         val fxDt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
+        if(trial==null)advanceTraffic(Gdx.graphics.deltaTime.coerceIn(0f,.1f))
         miningClock=(miningClock+fxDt)%1000f
         val fxGoal=if(trial==null&&effects&&!telemetry.battle)cruiseIntensity.coerceIn(0f,1f) else 0f
         cruiseVisual+=(fxGoal-cruiseVisual)*(1f-kotlin.math.exp(-5f*fxDt))
@@ -892,6 +971,7 @@ class SpaceScene:ApplicationAdapter(){
         flightFrameReady=request
     }
     override fun dispose(){
+        trafficInstances.clear();trafficContacts=emptyList()
         models.values.forEach{it.dispose()};models.clear()
         asteroidModels.values.forEach{it.dispose()};asteroidModels.clear();asteroidInstances.clear();asteroidNear.clear()
         asteroidMaterials.values.forEach{it.dispose()};asteroidMaterials.clear()

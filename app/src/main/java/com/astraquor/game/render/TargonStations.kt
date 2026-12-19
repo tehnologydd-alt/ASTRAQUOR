@@ -348,8 +348,8 @@ object TargonStations {
                         beam(Vector3(side*1.03f,.15f,z),Vector3(side*1.03f,1.05f,z+.30f),.06f)
                     }
                     beam(Vector3(side*1.03f,1.05f,-1.15f),Vector3(side*1.03f,1.05f,1.15f),.13f)
-                    pier(side,-.75f,.85f);pier(side,.65f,.85f)
-                    hangar(side*.72f,-.90f,0f,.58f,.32f,2.1f)
+                    StationPortLayout.piers(kind,side).forEach{pier(it.side,it.z,it.length)}
+                    StationPortLayout.hangars(kind,side).forEach{hangar(it.x,it.y,it.z,it.width,it.height,it.depth)}
                 }
                 for(z in listOf(-.9f,0f,.9f))beam(Vector3(-1.03f,1.05f,z),Vector3(1.03f,1.05f,z),.10f)
                 module(0f,.76f,-1.25f,1.1f,.40f,.55f)
@@ -362,8 +362,8 @@ object TargonStations {
                         tank(side*.78f,.38f,z,.23f,1.05f)
                         beam(Vector3(side*.78f,.82f,z),Vector3(0f,.82f,z),.10f)
                     }
-                    pier(side,-.65f,.70f);pier(side,.55f,.70f)
-                    hangar(side*.65f,-1.0f,0f,.72f,.38f,2.35f)
+                    StationPortLayout.piers(kind,side).forEach{pier(it.side,it.z,it.length)}
+                    StationPortLayout.hangars(kind,side).forEach{hangar(it.x,it.y,it.z,it.width,it.height,it.depth)}
                 }
                 module(0f,.35f,-.35f,.55f,.70f,2.1f)
                 tank(0f,1.0f,-.55f,.28f,.65f)
@@ -372,9 +372,8 @@ object TargonStations {
                 module(0f,.15f,-.15f,.72f,1.05f,2.60f)
                 for(side in listOf(-1f,1f)){
                     module(side*.90f,.30f,-.65f,1.0f,.65f,1.25f)
-                    hangar(side*.90f,-.40f,0f,.82f,.38f,2.55f)
-                    hangar(side*.90f,-1.10f,0f,.82f,.40f,2.55f)
-                    pier(side,-.85f,1.0f);pier(side,.25f,1.0f)
+                    StationPortLayout.hangars(kind,side).forEach{hangar(it.x,it.y,it.z,it.width,it.height,it.depth)}
+                    StationPortLayout.piers(kind,side).forEach{pier(it.side,it.z,it.length)}
                     for(i in 0..8)glass.box(side*.90f,.64f,-1.15f+i*.12f,.65f,.018f,.035f)
                 }
                 module(0f,.86f,-.55f,.65f,.40f,.95f)
@@ -384,9 +383,8 @@ object TargonStations {
                 module(0f,.80f,-.60f,1.55f,.50f,1.20f)
                 armored(0f,1.20f,-.60f,.65f,.40f,.75f)
                 for(side in listOf(-1f,1f)){
-                    hangar(side*.68f,-.55f,0f,.80f,.40f,2.55f)
-                    hangar(side*.68f,-1.25f,0f,.80f,.38f,2.55f)
-                    pier(side,-.70f,.95f);pier(side,.55f,.95f)
+                    StationPortLayout.hangars(kind,side).forEach{hangar(it.x,it.y,it.z,it.width,it.height,it.depth)}
+                    StationPortLayout.piers(kind,side).forEach{pier(it.side,it.z,it.length)}
                     for(z in listOf(-1.0f,.65f)){
                         armored(side*1.02f,.62f,z,.55f,.40f,.55f)
                         tank(side*1.02f,.92f,z,.20f,.20f)

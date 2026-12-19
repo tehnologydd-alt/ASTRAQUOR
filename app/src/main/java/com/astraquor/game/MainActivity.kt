@@ -44,6 +44,7 @@ class MainActivity:AndroidApplication(){
                 val fighterChanged=state.fighters.consumeRosterChange()
                 val droneChanged=state.droneRosters().map{it.consumeChange()}.any{it}
                 if((delivered||surveyed||repaired||serviced>0||fighterChanged||droneChanged)&&!suppressSave)store.save(state)
+                state.trafficContacts=if(state.sector=="Альтаир-7")scene.trafficContacts else emptyList()
                 syncScene();hud.refreshFlight()
                 if(now-lastCombatRefresh>=200L||(wasBattle&&!state.battle)){
                     lastCombatRefresh=now;hud.refresh()
@@ -106,6 +107,7 @@ class MainActivity:AndroidApplication(){
         screens.rememberScrolls()
         if(overlay.childCount>1)overlay.removeViewAt(1)
         activePage=page
+        scene.trafficActive=false
         val theme=Theme(this)
         scene.deckGallery.stop()
         if(page=="Палубная группа"){
@@ -138,6 +140,7 @@ class MainActivity:AndroidApplication(){
         if(overlay.childCount>1)overlay.removeViewAt(1)
         overlay.getChildAt(0).visibility=View.INVISIBLE
         activePage=null
+        scene.trafficActive=true
         syncScene()
         loadingFlight=true
         flightRequest++
@@ -165,6 +168,7 @@ class MainActivity:AndroidApplication(){
         scene.faction=state.faction;scene.shipClass=state.shipClass
         scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects
         scene.pose=state.pose
+        scene.trafficEpoch=state.trafficEpoch
         scene.sector=state.sector
         scene.miningDrones=state.mining.snapshots()
         scene.scoutDrone=state.scout.snapshot()

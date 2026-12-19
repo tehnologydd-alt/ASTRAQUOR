@@ -11,7 +11,9 @@ data class CombatTarget(val id:Int,val name:String,val x:Float,val y:Float,val z
 }
 data class TargetMark(val id:Int,val x:Float,val y:Float,val radiusX:Float,val radiusY:Float,
     val distance:Float,val edge:Boolean=false,val dx:Float=0f,val dy:Float=0f,
-    val rear:Boolean=false,val name:String="",val metres:Int=0,val allied:Boolean=false,val hullFraction:Float=1f,val faction:Int=0,val unitName:String="")
+    val rear:Boolean=false,val name:String="",val metres:Int=0,val allied:Boolean=false,val hullFraction:Float=1f,val faction:Int=0,val unitName:String="",val neutral:Boolean=false){
+    val nonHostile get()=allied||neutral
+}
 class Targeting {
     private var items=initial()
     private val player=Vector3()
@@ -95,7 +97,7 @@ class Targeting {
                 m to (dx*dx+dy*dy)
             }.filter{it.second<=1f}.minWithOrNull(compareBy<Pair<TargetMark,Float>>{it.second}.thenBy{it.first.distance}.thenBy{it.first.id})?.first
         fun hit(marks:List<TargetMark>,x:Float,y:Float):Int?=marks.filter{
-            if(it.allied)return@filter false
+            if(it.nonHostile)return@filter false
             val dx=(x-it.x)/it.radiusX.coerceAtLeast(.001f)
             val dy=(y-it.y)/it.radiusY.coerceAtLeast(.001f)
             dx*dx+dy*dy<=1f

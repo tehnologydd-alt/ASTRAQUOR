@@ -41,7 +41,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     fun updateTargetMarks(value:List<TargetMark>){
         if(!::glass.isInitialized)return
         val liveIds=if(s.battle)s.targeting.targets.filter{it.hp>0}.map{it.id}.toSet() else emptySet()
-        marks=value.filter{it.allied||it.id in liveIds}
+        marks=value.filter{it.nonHostile||it.id in liveIds}
         if(!s.battle)previousEdges=emptySet()
         val origin=IntArray(2);val rootOrigin=IntArray(2)
         glass.getLocationInWindow(origin);hudRoot.getLocationInWindow(rootOrigin)
@@ -53,7 +53,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         glass.selectedId=if(s.battle)s.targeting.selected?.id else null
         val visible=projected.filter{!it.edge&&it.x in t.dp(35).toFloat()..(glass.width-t.dp(35)).toFloat()&&it.y in t.dp(55).toFloat()..(glass.height-t.dp(65)).toFloat()}
         // Only the currently selected enemy retains a small direction cue.
-        val selected=projected.firstOrNull{!it.allied&&it.id==glass.selectedId&&visible.none{v->v.id==it.id}}
+        val selected=projected.firstOrNull{!it.nonHostile&&it.id==glass.selectedId&&visible.none{v->v.id==it.id}}
         val direction=if(selected!=null)TargetNavigation.layout(listOf(selected),glass.width.toFloat(),glass.height.toFloat(),t.c.resources.displayMetrics.density,if(s.external)t.dp(30).toFloat() else 0f,glass.selectedId,previousEdges).map{it.copy(edge=true,radiusX=t.dp(12).toFloat(),radiusY=t.dp(12).toFloat())} else emptyList()
         val next=visible+direction
         previousEdges=next.filter{it.edge}.map{it.id}.toSet()
@@ -63,7 +63,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             val live=inspectionContact(id)
             if(live==null)glass.inspectedId=null
             else glass.inspectedMark=(visible.firstOrNull{it.id==id}?:live.copy(x=glass.width-t.dp(40).toFloat(),y=t.dp(88).toFloat(),edge=true)).copy(
-                metres=live.metres,hullFraction=live.hullFraction)
+                metres=live.metres,hullFraction=live.hullFraction,unitName=if(live.neutral)live.unitName else visible.firstOrNull{it.id==id}?.unitName?:live.unitName)
         }else glass.inspectedMark=null
         glass.manualTarget=s.targeting.manualId!=null
     }
@@ -72,6 +72,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             val e=if(s.battle)s.targeting.targets.firstOrNull{it.id==id&&it.hp>0} else null
             return e?.let{TargetMark(id,0f,0f,0f,0f,0f,name=it.name,metres=s.targeting.distance(it).toInt(),
                 hullFraction=it.hp.toFloat()/it.maxHp.coerceAtLeast(1),faction=it.faction)}
+        }
+        if(id>=SectorTraffic.FIRST_ID){
+            return s.trafficContacts.firstOrNull{it.id==id}?.let{contact->
+                TargetMark(id,0f,0f,0f,0f,0f,name=contact.name,metres=contact.distance(s.pose).toInt(),
+                    faction=SectorTraffic.OWNER_FACTION,unitName=contact.hull.size.name+" · "+contact.status,neutral=true)
+            }
         }
         fun drone(d:MiningDroneSnapshot,name:String,hull:Int=d.hull,maxHull:Int=d.maxHull):TargetMark?{
             if(hull<=0)return null
@@ -428,8 +434,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                             val previous=glass.inspectedId
                             glass.inspectedId=hit.id
                             glass.inspectedMark=hit
-                            if(!hit.allied&&s.battle&&s.targeting.manualId!=hit.id&&s.targeting.select(hit.id))changed()
-                            else if(hit.allied&&previous!=null&&previous<1000&&s.targeting.manualId==previous){s.targeting.auto();changed()}
+                            if(!hit.nonHostile&&s.battle&&s.targeting.manualId!=hit.id&&s.targeting.select(hit.id))changed()
+                            else if(hit.nonHostile&&previous!=null&&previous<1000&&s.targeting.manualId==previous){s.targeting.auto();changed()}
                         }else if(glass.inspectedId!=null){clearInspection()}
                         else if(!closeEdgePanels()&&!s.external)resetLook() // Free-space taps close drawers first.
                         v.performClick()
@@ -772,7 +778,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         }else autoButton(autoTarget)
         bigStick.visibility=View.VISIBLE
         if(s.navigationContact==null)updateResourceMark(null)
-        if(!s.battle)updateTargetMarks(marks.filter{it.allied})
+        if(!s.battle)updateTargetMarks(marks.filter{it.nonHostile})
         else glass.selectedId=target?.id
         camera.text=if(s.external)"КАМЕРА ▾" else "МОСТИК ▾"
         camera.isEnabled=true

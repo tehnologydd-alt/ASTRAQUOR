@@ -55,7 +55,7 @@ class TacticalGlass(private val t:Theme):View(t.c){
         if(m.metres<1000)m.metres.toString()+" м" else java.lang.String.format(java.util.Locale.ROOT,"%.1f км",m.metres/1000f)
     private fun drawDirection(c:Canvas,m:com.astraquor.game.model.TargetMark,chosen:Boolean){
         val x=m.x;val y=m.y
-        val color=if(m.allied)0xff45ed82.toInt() else if(chosen)0xffffbd59.toInt() else 0xffff6979.toInt()
+        val color=if(m.neutral)0xff59cfe9.toInt() else if(m.allied)0xff45ed82.toInt() else if(chosen)0xffffbd59.toInt() else 0xffff6979.toInt()
         val size=t.dp(10).toFloat()
         val angle=kotlin.math.atan2(m.dy,m.dx)*180f/kotlin.math.PI.toFloat()+90f
         c.save();c.translate(x,y-t.dp(9));c.rotate(angle)
@@ -104,12 +104,13 @@ class TacticalGlass(private val t:Theme):View(t.c){
     private fun drawCompactTarget(c:Canvas,m:com.astraquor.game.model.TargetMark,chosen:Boolean){
         val x=m.x;val y=m.y;val r=min(m.radiusX,m.radiusY).coerceIn(t.dp(7).toFloat(),t.dp(16).toFloat())
         val k=r*.40f
-        p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(if(chosen)2 else 1).toFloat();p.color=if(m.allied)0xff45ed82.toInt() else if(chosen)0xffffb64d.toInt() else 0xfff97b85.toInt()
+        p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(if(chosen)2 else 1).toFloat();p.color=if(m.neutral)0xff59cfe9.toInt() else if(m.allied)0xff45ed82.toInt() else if(chosen)0xffffb64d.toInt() else 0xfff97b85.toInt()
         for(sx in listOf(-1f,1f))for(sy in listOf(-1f,1f)){
             c.drawLine(x+sx*r,y+sy*r,x+sx*(r-k),y+sy*r,p)
             c.drawLine(x+sx*r,y+sy*r,x+sx*r,y+sy*(r-k),p)
         }
         val half=maxOf(r,t.dp(10).toFloat());val top=y+r+t.dp(3)
+        if(m.neutral)return
         val fraction=m.hullFraction.coerceIn(0f,1f)
         p.style=Paint.Style.FILL;p.color=0xcc10221c.toInt()
         c.drawRect(x-half,top,x+half,top+t.dp(3),p)
@@ -121,7 +122,7 @@ class TacticalGlass(private val t:Theme):View(t.c){
     private fun drawContactCard(c:Canvas,m:com.astraquor.game.model.TargetMark){
         val margin=t.dp(4).toFloat()
         val cw=t.dp(124).toFloat().coerceAtMost(width-2*margin)
-        val ch=t.dp(34).toFloat()
+        val ch=t.dp(if(m.neutral)41 else 34).toFloat()
         if(cw<t.dp(100)||height<ch+2*margin)return
         val r=min(m.radiusX,m.radiusY).coerceIn(t.dp(7).toFloat(),t.dp(16).toFloat())
         val gap=t.dp(5).toFloat()
@@ -132,7 +133,7 @@ class TacticalGlass(private val t:Theme):View(t.c){
         val safeBottom=(height-ch-t.dp(55)).coerceAtLeast(safeTop)
         val y=(m.y-ch*.5f).coerceIn(safeTop,safeBottom)
         val rect=RectF(x,y,x+cw,y+ch)
-        val color=if(m.allied)0xff45ed82.toInt() else 0xfff97b85.toInt()
+        val color=if(m.neutral)0xff59cfe9.toInt() else if(m.allied)0xff45ed82.toInt() else 0xfff97b85.toInt()
         p.style=Paint.Style.FILL;p.color=0xe50a1420.toInt()
         c.drawRoundRect(rect,t.dp(3).toFloat(),t.dp(3).toFloat(),p)
         p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(1).toFloat();p.color=color
@@ -150,6 +151,12 @@ class TacticalGlass(private val t:Theme):View(t.c){
         }
         val hp=m.hullFraction.coerceIn(0f,1f)
         line(m.name,y+t.dp(11),color,true)
+        if(m.neutral){
+            line(distanceLabel(m),y+t.dp(22),0xffe9f2f7.toInt())
+            line(m.unitName,y+t.dp(33),0xffe9f2f7.toInt())
+            p.typeface=Typeface.DEFAULT;p.textAlign=Paint.Align.CENTER
+            return
+        }
         line(distanceLabel(m)+" · "+(hp*100f).toInt()+"%",y+t.dp(22),0xffe9f2f7.toInt())
         val bx=x+t.dp(4);val by=y+t.dp(28);val bw=cw-t.dp(8)
         p.style=Paint.Style.FILL;p.color=0xff263742.toInt();c.drawRect(bx,by,bx+bw,by+t.dp(3),p)
@@ -163,11 +170,11 @@ class TacticalGlass(private val t:Theme):View(t.c){
         resourceMark?.let{drawWaypoint(c,it)}
         // No duplicate floating radar: the bridge console carries the
         // navigation display. Only the battle aim remains on the window.
-        if(battle||targetMarks.any{it.allied}){
+        if(battle||targetMarks.any{it.nonHostile}){
             for(m in targetMarks){
-                if(!battle&&!m.allied)continue
+                if(!battle&&!m.nonHostile)continue
                 if(m.x !in 0f..w||m.y !in 0f..h)continue
-                val chosen=!m.allied&&m.id==selectedId
+                val chosen=!m.nonHostile&&m.id==selectedId
                 if(m.edge){
                     if(chosen){
                         val r=t.dp(6).toFloat()

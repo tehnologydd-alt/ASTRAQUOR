@@ -117,6 +117,10 @@ class GameState {
             yaw=p.yaw*f,pitch=p.pitch*f,roll=p.roll*f,angularAcceleration=p.angularAcceleration*f)
     }
     var sector = Catalog.sectors.first()
+    // Read-only GL simulation snapshot; deliberately not part of player saves.
+    var trafficContacts:List<TrafficContact> = emptyList()
+    var trafficEpoch=0
+        private set
     val survey=SectorSurvey()
     var scanner=ScannerType.BASIC
         private set
@@ -148,7 +152,7 @@ class GameState {
         if(scout.active){scout.recall();return false}
         if(mining.active){mining.recall();return false}
         if(battle||destination !in Catalog.sectors||destination==sector)return false
-        sector=destination;approachWarning=null;restoreFlight(FlightMotion.Pose())
+        sector=destination;trafficContacts=emptyList();approachWarning=null;restoreFlight(FlightMotion.Pose())
         log("Навигация: тестовый переход в "+destination);return true
     }
     fun resourceContacts()=survey.contacts(sector,pose,productionPlan().raw,cargoHold)
@@ -374,6 +378,7 @@ class GameState {
     /** Start a fresh campaign while retaining device/audio preferences. */
     fun newGame(){
         val fresh=GameState()
+        trafficEpoch++;trafficContacts=emptyList()
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
         mined=0;scanned=false;kills=0;fighters.freshRoster();droneRosters().forEach{it.fresh()}

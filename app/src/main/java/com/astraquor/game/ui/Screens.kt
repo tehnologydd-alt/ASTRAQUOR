@@ -413,7 +413,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             "Ангар"->{
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
                 val preview=detailPanel()
-                preview.addView(t.text("ЛИЧНЫЙ КОРАБЛЬ · АРКОН-М7",14f,t.orange,true))
+                preview.addView(t.text("ЛИЧНЫЙ КОРАБЛЬ · АРКОН-М7 · XL",14f,t.orange,true))
                 preview.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots)),LinearLayout.LayoutParams(-1,0,1f))
                 preview.addView(t.text("3D · вращение касанием · 950 × 320 × 180 м",10f,t.muted))
                 val camera=t.row()
@@ -519,15 +519,17 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         detail.addView(factionTitle(racePreview,f.name,16f))
                         detail.addView(t.text(f.classes[shipPreview],20f,f.color,true))
                         detail.addView(t.text(f.geometry,13f,t.white))
-                        detail.addView(t.text("Класс "+(shipPreview+1)+" из "+f.classes.size,12f,t.muted))
-                        detail.addView(t.text(if(racePreview in 0..3)"3D · "+com.astraquor.game.render.RaceFleet.ships(racePreview)[shipPreview].lengthMeters+" м (концепт) · баланс позже" else "Концепт флота · 3D-модели и баланс позже.",12f,t.muted))
+                        val hull=com.astraquor.game.render.RaceFleet.ships(racePreview)[shipPreview]
+                        val size=ShipSizeClass.forLength(hull.lengthMeters)
+                        detail.addView(t.text("Класс "+size.name+" · "+hull.lengthMeters+" м",13f,t.white,true))
+                        detail.addView(t.text("Стыковка: "+size.berthLabel,12f,t.muted))
                         detail.addView(t.text("Корабль фракции · только просмотр и испытание",12f,t.muted))
                         detail.addView(t.goldButton("Личный корабль М7"){open("Ангар")},LinearLayout.LayoutParams(-1,t.dp(44)))
                         if(racePreview in 0..3)detail.addView(t.colorButton("▶ Тест флота",f.color){open(when(racePreview){1->"Тест флота Сиранов";2->"Тест флота Таргонов";3->"Тест флота Элиоров";else->"Тест флота"})},LinearLayout.LayoutParams(-1,t.dp(40)))
                         split.addView(detail,LinearLayout.LayoutParams(0,-2,2f));body.addView(split)
                     }
                     3->{
-                        section(body,"ГРАЖДАНСКИЙ ФЛОТ","16 транспортных кораблей · четыре класса каждой расы")
+                        section(body,"ГРАЖДАНСКИЙ ФЛОТ","16 транспортных кораблей · 4 типа каждой расы")
                         val raceRow=t.row()
                         Catalog.factions.take(4).forEachIndexed{i,f->
                             raceRow.addView(selectedButton(f.name,i==civilianRace,f.color){civilianRace=i;open(page)},LinearLayout.LayoutParams(0,t.dp(40),1f))
@@ -548,7 +550,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         val detail=detailPanel()
                         detail.addView(factionTitle(civilianRace,f.name,16f))
                         detail.addView(t.text(ship.name,20f,f.color,true))
-                        detail.addView(t.text("Длина "+ship.lengthMeters+" м · гражданский",13f,t.white))
+                        val size=ShipSizeClass.forLength(ship.lengthMeters)
+                        detail.addView(t.text("Класс "+size.name+" · "+ship.lengthMeters+" м",13f,t.white,true))
+                        detail.addView(t.text("Стыковка: "+size.berthLabel,12f,t.muted))
                         detail.addView(t.text(CivilianFleet.descriptions[civilianClass],12f,t.muted))
                         detail.addView(t.text("Без боевых турелей и ракетных шахт",12f,t.muted))
                         detail.addView(t.colorButton("▶ Полигон гражданского флота",f.color){open("Тест гражданского флота "+civilianRace)},LinearLayout.LayoutParams(-1,t.dp(42)))
@@ -571,7 +575,10 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         detail.addView(t.text(stations[stationChoice].name,18f,f.color,true))
                         detail.addView(t.text("Альтаир-7 · орбитальная станция",12f,t.white))
                         detail.addView(t.text(listOf("Строительство и ремонт кораблей","Переработка сырья и производство","Торговля ресурсами и оборудованием","Оборона системы и патрули")[stationChoice],12f,t.muted))
-                        detail.addView(t.text("Сервисы в разработке",11f,t.muted))
+                        val ports=com.astraquor.game.render.StationPortLayout.ports(stationChoice)
+                        detail.addView(t.text("Ангары S: "+ports.count{it.size==ShipSizeClass.S}+" · M: "+ports.count{it.size==ShipSizeClass.M},12f,t.white))
+                        detail.addView(t.text("Доки L: "+ports.count{it.size==ShipSizeClass.L}+" · XL: "+ports.count{it.size==ShipSizeClass.XL},12f,t.white))
+                        detail.addView(t.text("Трафик NPC · услуги игроку в разработке",11f,t.muted))
                         split.addView(detail,LinearLayout.LayoutParams(0,-2,2f))
                         body.addView(split)
                     }
