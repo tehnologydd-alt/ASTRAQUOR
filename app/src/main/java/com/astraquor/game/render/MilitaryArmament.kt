@@ -211,7 +211,7 @@ object MilitaryArmament {
         return Fit(x,z,r,side,top,rim)
     }
 
-    private fun pedestal(f:Fit,faction:Int,faces:MutableList<Face>){
+    private fun pedestal(f:Fit,faction:Int,faces:MutableList<Face>,hatch:Boolean=false){
         val material=when(faction){0->Surface.PLATE;1->Surface.SIRAN_PANEL;2->Surface.TARGON_ARMOR;else->Surface.ELIOR_MOUNT}
         val trim=when(faction){0->Surface.DARK;1->Surface.SIDE_DARK;2->Surface.NOZZLE_BAND;else->Surface.ELIOR_DARK}
         fun tri(a:Vector3,b:Vector3,c:Vector3,s:Surface){
@@ -223,7 +223,7 @@ object MilitaryArmament {
         for(j in upper.indices){
             val k=(j+1)%upper.size
             tri(base[j],upper[k],base[k],trim);tri(base[j],upper[j],upper[k],trim)
-            tri(center,upper[k],upper[j],material)
+            tri(center,upper[k],upper[j],if(hatch) Surface.HATCH else material)
         }
     }
     private fun appendWeapon(m:Hardpoint,faces:MutableList<Face>){
@@ -238,96 +238,171 @@ object MilitaryArmament {
         }
     }
 
-    /** No decorative fallback. If an entire authored pair cannot be
-     * supported safely, search its nearby dome/terrace, then omit that pair. */
+    /** The same weapon tier mix on both faces of the ship, except for
+     * the explicitly single-turret Siran drone. Existing authored stations
+     * remain preferences; both decks must independently pass the hull audit. */
+    fun deckBudget(faction:Int,index:Int,lower:Boolean):List<MountClass>{
+        val total=budget(faction,index)
+        if(total.size==1)return if(lower)emptyList() else total
+        return MountClass.values().flatMap{k->List(total.count{it==k}/2){k}}
+    }
+
+    /** Compact scouts/drones are not missile carriers. Larger hulls get
+     * an upper armored launch bank only where a full footprint and internal
+     * depth can be reserved. Four is a hard NPC limit, independent of M7. */
+    fun missileLimit(length:Int):Int=when{
+        length<40->0
+        length<100->1
+        length<300->2
+        else->4
+    }
+
+    private fun missileDepth(deck:Deck,f:Fit):Boolean{
+        // Check the opposite face across the whole footprint, not just its
+        // center. Narrow fins, open rings and thin decorative panels fail.
+        val points=f.rim+Vector3(f.x,f.side*f.deck,f.z)
+        return points.all{v->
+            val outer=deck.hit(v.x,v.z,1f)
+            val inner=deck.hit(v.x,v.z,-1f)
+            outer!=null&&inner!=null&&outer.y+inner.y>=f.size*2.5f
+        }
+    }
+
     fun install(faction:Int,index:Int,ship:Ship):Ship{
         val plan=plan(faction,index)
         if(plan.isEmpty())return ship
         val deck=Deck(ship.faces)
         val placed=mutableListOf<Fit>()
         val mounts=mutableListOf<Hardpoint>()
+        val cells=mutableListOf<VektarFleet.MissileCell>()
         val faces=ship.faces.toMutableList()
-        val remaining=budget(faction,index).toMutableList()
-        fun add(station:Station,search:Boolean=true):Boolean{
-            val count=if(station.paired)2 else 1
-            val kind=(listOf(station.kind)+MountClass.values().toList()).distinct()
-                .firstOrNull{k->remaining.count{it==k}>=count}?:return false
-            val side=if(station.lower)-1f else 1f
-            for(scale in listOf(1f,.85f,.70f,.55f)){
-                val r=station.size*scale
-                val offsets=if(!search)listOf(0 to 0) else (-5..5).flatMap{dx->(-5..5).map{dz->dx to dz}}
-                    .filter{(dx,dz)->station.paired||dx==0}.sortedBy{(dx,dz)->dx*dx+dz*dz}
-                for((dx,dz) in offsets){
-                    val x=station.x+dx*station.size*.75f
-                    val z=station.z+dz*station.size*.75f
-                    if(station.paired&&x<SWEEP*r)continue
+        val span=deck.maxZ-deck.minZ
+        val width=(deck.maxX-deck.minX)*.5f
+        val middle=(deck.maxZ+deck.minZ)*.5f
+        val base=plan.map{it.size}.sorted()[plan.size/2]
+        val upperCeiling=plan.filter{!it.lower}.minOf{it.ceiling}
+
+        // Build candidates from the original station layout first, followed
+        // by sampled armor terraces. Ring hulls use polar coordinates too.
+        fun candidates(lower:Boolean,kind:MountClass):List<Pair<Float,Float>>{
+            val authored=plan.sortedBy{(if(it.lower==lower)0 else 2)+(if(it.kind==kind)0 else 1)}
+            val points=mutableListOf<Pair<Float,Float>>()
+            val offsets=(-5..5).flatMap{dx->(-5..5).map{dz->dx to dz}}
+                .sortedBy{(dx,dz)->dx*dx+dz*dz}
+            for((dx,dz) in offsets)for(p in authored){
+                val x=abs(p.x)+dx*p.size*.75f
+                if(x>=0f)points.add(x to (p.z+dz*p.size*.75f))
+            }
+            if(faction==1&&index>0){
+                val inner=floatArrayOf(0f,1.24f,1.26f,1.35f,2.02f,2.18f)[index]
+                val outer=floatArrayOf(0f,1.87f,2.35f,2.82f,3.42f,3.94f)[index]
+                for(k in 0..32)for(f in listOf(.45f,.60f,.30f,.75f,.18f,.85f)){
+                    val a=k*PI.toFloat()/32f
+                    val r=inner+(outer-inner)*f
+                    points.add(abs(r*sin(a)) to r*cos(a))
+                }
+            }
+            for(z in 0..32)for(x in 0..20)
+                points.add(width*x/20f to (middle+span*(z/32f-.5f)))
+            return points.distinct()
+        }
+        fun place(p:Fit,kind:MountClass){
+            placed.add(p);pedestal(p,faction,faces)
+            mounts.add(Hardpoint("military_${faction}_${index}_${mounts.size}",p.x,
+                p.side*(p.deck+.46f*p.size),p.z,p.size,weapon(faction,kind),p.side<0f))
+        }
+        fun search(lower:Boolean,kind:MountClass,pair:Boolean,reserveScale:Float=1f):Boolean{
+            val points=candidates(lower,kind)
+            val station=Station(0f,0f,kind,base,pair,lower,if(lower)Float.POSITIVE_INFINITY else upperCeiling)
+            // Singles prefer the central armored spine. If that is not
+            // possible (e.g. Siran rings), alternate port/starboard.
+            val sign=if(mounts.filter{it.inverted==lower}.sumOf{it.x.toDouble()}>0)-1f else 1f
+            val ordered=if(pair)points else points.filter{abs(it.first)<.0001f}+
+                points.filter{abs(it.first)>=.0001f}
+            for(scale in listOf(1f,.85f,.70f,.55f,.45f)){
+                val r=base*scale*reserveScale
+                for((px,z) in ordered){
+                    if(pair&&px<SWEEP*r)continue
+                    val x=px*sign
                     val one=fit(deck,ship,x,z,r,station,placed,faction,index)?:continue
-                    val pair=if(station.paired){
+                    if(pair){
                         val two=fit(deck,ship,-x,z,r,station,placed+one,faction,index)?:continue
-                        listOf(two,one)
-                    }else listOf(one)
-                    for(p in pair){
-                        placed.add(p);pedestal(p,faction,faces)
-                        // Military hardpoint stores the actual hinge (pivot),
-                        // not the unscaled player mounting datum.
-                        mounts.add(Hardpoint("military_${faction}_${index}_${mounts.size}",p.x,
-                            side*(p.deck+.46f*p.size),p.z,p.size,weapon(faction,kind),station.lower))
+                        place(two,kind)
                     }
-                    repeat(count){remaining.remove(kind)}
+                    place(one,kind)
                     return true
                 }
             }
             return false
         }
-        plan.forEach{if(remaining.isNotEmpty())add(it)}
-        // Fill missing budget on nearby solid armor with a deterministic
-        // second pass. Preserve pairs when possible and keep the exact same
-        // gun tier distribution as the other factions. No unsafe fallback.
-        val span=deck.maxZ-deck.minZ
-        val width=(deck.maxX-deck.minX)*.5f
-        val middle=(deck.maxZ+deck.minZ)*.5f
-        val r=plan.map{it.size}.sorted()[plan.size/2]*.82f
-        while(remaining.isNotEmpty()){
-            val kind=remaining.first()
-            val pair=remaining.count{it==kind}>=2
-            var found=false
-            val ceiling=plan.filter{!it.lower}.minOf{it.ceiling}
-            // Start with the exterior shoulder/ring instead of the cockpit.
-            loop@for(lower in listOf(false,true))for(z in listOf(.20f,-.10f,.05f,-.25f,.32f,-.35f,.12f,-.18f)){
-                for(x in listOf(.44f,.65f,.30f,.78f,.17f,.52f,.88f)){
-                    if(!pair)continue
-                    if(add(Station(width*x,middle+span*z,kind,r,true,lower,if(lower)Float.POSITIVE_INFINITY else ceiling),false)){
-                        found=true;break@loop
-                    }
-                }
-            }
-            if(!found&&pair&&faction==1&&index>0){
-                val inner=floatArrayOf(0f,1.24f,1.26f,1.35f,2.02f,2.18f)[index]
-                val outer=floatArrayOf(0f,1.87f,2.35f,2.82f,3.42f,3.94f)[index]
-                polar@for(lower in listOf(false,true))for(k in 2..14){
-                    val angle=k*PI.toFloat()/16f
-                    for(f in listOf(.45f,.60f,.30f,.75f)){
-                        val rad=inner+(outer-inner)*f
-                        if(add(Station(rad*sin(angle),rad*cos(angle),kind,r,true,lower),false)){
-                            found=true;break@polar
+        // The tiny Siran drone has an expressly approved crown fixture.
+        if(budget(faction,index).size==1){
+            val p=plan.single()
+            val f=fit(deck,ship,p.x,p.z,p.size,p,placed,faction,index)
+            if(f!=null)place(f,p.kind)
+        }else{
+            // Heavy weapons first: reserve their footprints before filling
+            // smaller fixtures; each deck has the identical class budget.
+            for(lower in listOf(false,true)){
+                val startMounts=mounts.size
+                val startFaces=faces.size
+                val startPlaced=placed.size
+                // Repack the entire deck when a late slot cannot fit:
+                // a large early pair must not starve its smaller neighbours.
+                for(reserve in listOf(1f,.85f,.70f,.60f)){
+                    while(mounts.size>startMounts)mounts.removeAt(mounts.lastIndex)
+                    while(faces.size>startFaces)faces.removeAt(faces.lastIndex)
+                    while(placed.size>startPlaced)placed.removeAt(placed.lastIndex)
+                    val need=deckBudget(faction,index,lower).toMutableList()
+                    for(kind in MountClass.values().reversed()){
+                        while(need.count{it==kind}>=2){
+                            if(!search(lower,kind,true,reserve))break
+                            repeat(2){need.remove(kind)}
+                        }
+                        while(kind in need){
+                            if(!search(lower,kind,false,reserve))break
+                            need.remove(kind)
                         }
                     }
+                    if(need.isEmpty())break
                 }
             }
-            // Centerline individual guns are usable when a pair is not
-            // possible, e.g. an unobstructed dorsal and ventral deck.
-            if(!found){
-                center@for(lower in listOf(true,false))for(z in listOf(.18f,-.03f,-.20f,.29f,-.30f,.06f)){
-                    if(add(Station(0f,middle+span*z,kind,r,false,lower,if(lower)Float.POSITIVE_INFINITY else ceiling),true)){
-                        found=true;break@center
-                    }
+        }
+        // Missiles are installed after gun fitting; never displace a turret.
+        // A compact round armored hatch occupies its own checked clearance.
+        val wanted=missileLimit(ship.lengthMeters)
+        if(wanted>0){
+            val r=base*.70f
+            val station=Station(0f,0f,MountClass.S,r,false,false,upperCeiling)
+            val points=candidates(false,MountClass.S)
+            fun addCell(f:Fit){
+                placed.add(f);pedestal(f,faction,faces,hatch=true)
+                cells.add(VektarFleet.MissileCell(f.x,f.deck,f.z,f.size))
+            }
+            // Keep paired cells symmetric, with a centerline single only
+            // if a pair is impossible or the hull is rated for one.
+            for(scale in listOf(1f,.82f,.66f)){
+                if(cells.size>=wanted)break
+                for((x,z) in points){
+                    if(cells.size>=wanted)break
+                    val radius=r*scale
+                    if(wanted-cells.size<2||x<SWEEP*radius)continue
+                    val a=fit(deck,ship,x,z,radius,station,placed,faction,index)?:continue
+                    val b=fit(deck,ship,-x,z,radius,station,placed+a,faction,index)?:continue
+                    if(missileDepth(deck,a)&&missileDepth(deck,b)){addCell(b);addCell(a)}
                 }
             }
-            if(!found)break
+            if(cells.size<wanted){
+                for((x,z) in points){
+                    if(cells.size>=wanted)break
+                    val f=fit(deck,ship,x,z,r*.66f,station,placed,faction,index)?:continue
+                    if(missileDepth(deck,f))addCell(f)
+                }
+            }
         }
         mounts.forEach{appendWeapon(it,faces)}
         val radius=faces.maxOf{maxOf(it.a.len(),it.b.len(),it.c.len())}
-        return ship.copy(faces=faces.toList(),radius=radius,hardpoints=mounts.toList())
+        return ship.copy(faces=faces.toList(),radius=radius,hardpoints=mounts.toList(),missileCells=cells.toList())
     }
 
     /** Remove only the appended moving meshes. The fitted pedestals and
@@ -341,7 +416,7 @@ object MilitaryArmament {
     internal fun validPlacement(faction:Int,index:Int,ship:Ship):Boolean{
         val mounts=ship.hardpoints
         if(mounts.isEmpty())return budget(faction,index).isEmpty()
-        val original=hull(ship).faces.dropLast(mounts.size*STEPS*3)
+        val original=hull(ship).faces.dropLast((mounts.size+ship.missileCells.size)*STEPS*3)
         val body=ship.copy(faces=original)
         val deck=Deck(original)
         val previous=mutableListOf<Fit>()
@@ -350,6 +425,13 @@ object MilitaryArmament {
             val station=Station(m.x,m.z,type.mount,m.radius,false,m.inverted)
             val f=fit(deck,body,m.x,m.z,m.radius,station,previous,faction,index)?:return false
             if(abs(m.y-f.side*(f.deck+.46f*f.size))>.0001f)return false
+            previous.add(f)
+        }
+        if(ship.missileCells.size>missileLimit(ship.lengthMeters))return false
+        for(cell in ship.missileCells){
+            val station=Station(cell.x,cell.z,MountClass.S,cell.radius,false)
+            val f=fit(deck,body,cell.x,cell.z,cell.radius,station,previous,faction,index)?:return false
+            if(abs(cell.y-f.deck)>.0001f||!missileDepth(deck,f))return false
             previous.add(f)
         }
         return true

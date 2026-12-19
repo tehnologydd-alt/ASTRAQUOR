@@ -191,7 +191,7 @@ class MainActivity:AndroidApplication(){
         scene.turretLoadout=state.turretSlots.toList()
         scene.launchLids=if(state.battle)state.combat.missiles.lids else emptyList()
         scene.missileLaunchFx=if(state.battle)state.combat.missiles.launchFx else emptyList()
-        scene.missileFlights=if(state.battle)state.combat.missiles.projectiles else emptyList()
+        scene.missileFlights=if(state.battle)state.combat.missiles.projectiles+state.combat.npcMissiles.projectiles else emptyList()
         scene.mode=if(state.external)1 else 0
     }
     private fun changed(){

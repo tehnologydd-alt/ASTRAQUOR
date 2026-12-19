@@ -470,7 +470,7 @@ class GameState {
         log("Полигон: корабль полностью восстановлен")
         return true
     }
-    fun beginBattle(){
+    fun beginBattle(missileTrial:Boolean=false){
         if(docking.locked)return
         if(repairDrone.active){repairDrone.recall();return}
         if(scout.active){scout.recall();return}
@@ -479,7 +479,7 @@ class GameState {
         cancelAutopilot()
         if(hp<=0)repairForTest()
         val auto=combat.automatic
-        targeting.begin(pose);combat.begin();combat.automatic=auto;combat.turrets.configure(turretSlots);queue.clear();battle=true
+        targeting.begin(pose,missileTrial);combat.begin();combat.automatic=auto;combat.turrets.configure(turretSlots);queue.clear();battle=true
     }
     /** Start a fresh campaign while retaining device/audio preferences. */
     fun newGame(){
@@ -498,7 +498,7 @@ class GameState {
         turretStock.fill(0);fresh.missileStock.copyInto(missileStock);missileCells.indices.forEach{missileCells[it]=fresh.missileCells[it]};selectedMissile=fresh.selectedMissile;missileSalvo=false;autoMissiles=false;queue.clear();journal.clear();journal.addAll(fresh.journal)
         restoreFlight(FlightMotion.Pose());targeting.begin(pose);combat.begin();combat.turrets.configure(turretSlots)
     }
-    fun retreat(){fighters.recall();combat.missiles.cancelPending(this);battle=false;queue.clear();log("Бой: выход из учебного боя")}
+    fun retreat(){fighters.recall();combat.missiles.cancelPending(this);combat.npcMissiles.reset();battle=false;queue.clear();log("Бой: выход из учебного боя")}
     var kills = 0
     val cargoHold=CargoHold()
     val cargo=cargoHold.quantities

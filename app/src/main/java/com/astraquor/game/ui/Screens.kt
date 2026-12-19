@@ -403,6 +403,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 else{
                     t.addButton(body,if(s.battle)"Продолжить тест боя" else "Начать тест боя"){if(!s.battle){s.repairForTest();s.beginBattle();changed()};resumeFlight()}
                     t.addButton(body,"Восстановить корабль"){if(s.repairForTest()){changed();notice("Восстановлено")}else notice("Сначала завершите бой")}
+                    if(!s.battle)t.addButton(body,"Тест ракет NPC"){s.repairForTest();s.beginBattle(missileTrial=true);s.combat.automatic=false;changed();resumeFlight()}
                     t.addButton(body,"Тест флота Вектаров"){open("Тест флота")}
                     t.addButton(body,"Тест флота Сиранов"){open("Тест флота Сиранов")}
                     t.addButton(body,"Тест флота Таргонов"){open("Тест флота Таргонов")}
@@ -523,6 +524,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         val size=ShipSizeClass.forLength(hull.lengthMeters)
                         detail.addView(t.text("Класс "+size.name+" · "+hull.lengthMeters+" м",13f,t.white,true))
                         detail.addView(t.text("Стыковка: "+size.berthLabel,12f,t.muted))
+                        detail.addView(t.text("Турели: верх "+hull.hardpoints.count{!it.inverted}+" · низ "+hull.hardpoints.count{it.inverted},12f,t.white))
+                        detail.addView(t.text("Ракетные шахты: "+hull.missileCells.size+"/4",12f,t.white))
                         detail.addView(t.text("Корабль фракции · только просмотр и испытание",12f,t.muted))
                         detail.addView(t.goldButton("Личный корабль М7"){open("Ангар")},LinearLayout.LayoutParams(-1,t.dp(44)))
                         if(racePreview in 0..3)detail.addView(t.colorButton("▶ Тест флота",f.color){open(when(racePreview){1->"Тест флота Сиранов";2->"Тест флота Таргонов";3->"Тест флота Элиоров";else->"Тест флота"})},LinearLayout.LayoutParams(-1,t.dp(40)))

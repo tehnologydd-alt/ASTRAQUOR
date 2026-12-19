@@ -91,3 +91,39 @@ class FleetTrial {
     @Synchronized fun snapshot():Frame?=if(active)frame() else null
     private fun frame()=Frame(index,FleetTrialPath.sample(seconds),paused,finished,race,civilian)
 }
+
+/** Repeatable fire demonstration on both decks. No combat damage or player
+ * inventory is changed. Every physical barrel participates in the test. */
+object FleetWeaponTrial {
+    data class Trace(val slot:Int,val type:com.astraquor.game.model.TurretType,val from:com.badlogic.gdx.math.Vector3,
+        val to:com.badlogic.gdx.math.Vector3,val phase:Float)
+    data class Sample(val lower:Boolean,val aims:List<com.astraquor.game.model.TurretRig.Aim>,
+        val traces:List<Trace>)
+    fun sample(ship:VektarFleet.Ship,seconds:Float):Sample{
+        val time=seconds.coerceIn(0f,FleetTrialPath.DURATION)
+        val lower=time>=12.5f&&ship.hardpoints.any{it.inverted}
+        val t=if(lower)time-12.5f else if(time>=12.5f)time-12.5f else time
+        val traces=mutableListOf<Trace>()
+        val aims=ship.hardpoints.mapIndexed{i,m->
+            val type=m.type?:return@mapIndexed com.astraquor.game.model.TurretRig.Aim()
+            val active=m.inverted==lower&&time<FleetTrialPath.DURATION
+            val yaw=if(active)-170f+340f*(t/12.5f).coerceIn(0f,1f) else 0f
+            val pitch=if(active)15f+25f*sin(t*.46f).let{it*it} else 0f
+            val elapsed=(t-i*.13f).coerceAtLeast(0f)
+            val cycle=elapsed%1.45f
+            val firing=active&&t>=.4f+i*.13f&&cycle<.30f
+            val recoil=if(firing)(1f-cycle/.30f)*.12f else 0f
+            if(firing){
+                val direction=com.badlogic.gdx.math.Vector3(0f,0f,1f)
+                    .rotate(com.badlogic.gdx.math.Vector3.X,-pitch).rotate(com.badlogic.gdx.math.Vector3.Y,yaw)
+                if(m.inverted){direction.x=-direction.x;direction.y=-direction.y}
+                for(tip in MilitaryArmament.muzzleLocal(m,yaw,pitch)){
+                    val origin=tip.cpy().mulAdd(direction,-recoil*m.radius)
+                    traces.add(Trace(i,type,origin,origin.cpy().mulAdd(direction,ship.radius*1.35f),cycle/.30f))
+                }
+            }
+            com.astraquor.game.model.TurretRig.Aim(yaw,pitch,active,null,recoil)
+        }
+        return Sample(lower,aims,traces)
+    }
+}

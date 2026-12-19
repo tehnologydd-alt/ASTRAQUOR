@@ -230,6 +230,41 @@ class CombatVisuals{
         }
     }
     /** Cosmetic missile launch clouds and curved exhaust. Drawn in two blend passes. */
+    fun drawFleetTrial(camera:PerspectiveCamera,transform:com.badlogic.gdx.math.Matrix4,
+        traces:List<FleetWeaponTrial.Trace>){
+        cam=camera;count=0
+        right.set(cam.direction).crs(cam.up).nor();up.set(cam.up).nor()
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthMask(false)
+        Gdx.gl.glDisable(GL20.GL_CULL_FACE);Gdx.gl.glEnable(GL20.GL_BLEND)
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE)
+        try{
+            mesh.begin(cam.combined,GL20.GL_TRIANGLES)
+            for(trace in traces){
+                val a=trace.from.cpy().mul(transform);val b=trace.to.cpy().mul(transform)
+                val rgb=when(trace.type.family){
+                    WeaponFamily.LASER->0xff455e
+                    WeaponFamily.IMPULSE->0x65d5ff
+                    WeaponFamily.KINETIC->0xffc45b
+                    WeaponFamily.PLASMA->0xb66aff
+                }
+                val width=px(a)*2.5f
+                val fade=(1f-trace.phase).coerceIn(0f,1f)
+                flash(a,width*4f,rgb,fade)
+                if(trace.type.family==WeaponFamily.LASER){
+                    streak(a,b,width,rgb,fade,fade)
+                }else{
+                    val head=a.cpy().lerp(b,trace.phase)
+                    val tail=a.cpy().lerp(b,(trace.phase-.22f).coerceAtLeast(0f))
+                    streak(tail,head,width,rgb,1f,.2f)
+                    disk(head,width*1.4f,rgb,fade)
+                }
+            }
+            mesh.end()
+        }finally{
+            Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND)
+            Gdx.gl.glEnable(GL20.GL_CULL_FACE)
+        }
+    }
     fun drawMissiles(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,
         launches:List<MissileBay.LaunchFx>,flights:List<MissileBay.Projectile>){
         cam=camera

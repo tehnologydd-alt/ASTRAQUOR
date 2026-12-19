@@ -20,6 +20,37 @@ class MilitaryArmamentTest{
             assertEquals(2,types.count{it==MountClass.S})
         }
     }
+    @Test fun sameWeaponClassesOnBothDecksAndFourCellLimit(){
+        var armed=0
+        for(faction in 0..3)for((i,ship) in RaceFleet.ships(faction).withIndex()){
+            for(lower in listOf(false,true)){
+                val expected=MilitaryArmament.deckBudget(faction,i,lower).map{it.ordinal}.sorted()
+                val actual=ship.hardpoints.filter{it.inverted==lower}.map{it.type!!.mount.ordinal}.sorted()
+                assertEquals("Deck: faction=$faction class=$i lower=$lower",expected,actual)
+            }
+            assertTrue("NPC cell limit",ship.missileCells.size<=4)
+            assertTrue(ship.missileCells.size<=MilitaryArmament.missileLimit(ship.lengthMeters))
+            if(ship.missileCells.isNotEmpty())armed++
+        }
+        assertTrue("At least one missile-capable military hull",armed>0)
+        assertEquals(8,ArkonM7.launchCells.size)
+    }
+    @Test fun fleetTrialShowsEveryRealTurretAndBarrel(){
+        for(faction in 0..3)for(ship in RaceFleet.ships(faction)){
+            val seen=mutableSetOf<Int>()
+            for(t in 0..499){
+                val frame=FleetWeaponTrial.sample(ship,t*.05f)
+                for((i,traces) in frame.traces.groupBy{it.slot}){
+                    val m=ship.hardpoints[i]
+                    assertEquals(frame.lower,m.inverted)
+                    assertEquals(m.type!!.mount.barrels,traces.size)
+                    assertTrue(traces.all{if(m.inverted)it.to.y<it.from.y else it.to.y>it.from.y})
+                    seen.add(i)
+                }
+            }
+            assertEquals(ship.hardpoints.indices.toSet(),seen)
+        }
+    }
     @Test fun fittedBasesAndSweepsStayClearOfOriginalArmor(){
         for(faction in 0..3)for((i,ship) in RaceFleet.ships(faction).withIndex()){
             assertTrue("Mount clearance: faction=$faction ${ship.name}",

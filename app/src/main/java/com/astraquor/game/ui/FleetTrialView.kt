@@ -12,6 +12,7 @@ import com.astraquor.game.render.CivilianFleet
 class FleetTrialView(private val t:Theme,private val trial:FleetTrial,exit:()->Unit):FrameLayout(t.c){
     private val title=t.text("",15f,t.cyan,true)
     private val phase=t.text("",12f,t.white,true)
+    private val arms=t.text("",11f,t.white,true)
     private val speed=t.text("",12f,t.gold,true)
     private val shipCount=if(trial.snapshot()?.civilian==true)4 else 6
     private val maxProgress=shipCount*250
@@ -33,6 +34,7 @@ class FleetTrialView(private val t:Theme,private val trial:FleetTrial,exit:()->U
         telemetry.addView(phase,LinearLayout.LayoutParams(0,-2,1f))
         telemetry.addView(speed)
         header.addView(telemetry)
+        if(trial.snapshot()?.civilian!=true)header.addView(arms)
         header.addView(progress,LinearLayout.LayoutParams(-1,t.dp(5)))
         addView(header,LayoutParams(-1,-2,Gravity.TOP).apply{setMargins(t.dp(6),t.dp(5),t.dp(6),0)})
         val footer=t.row().apply{
@@ -50,6 +52,13 @@ class FleetTrialView(private val t:Theme,private val trial:FleetTrial,exit:()->U
         title.text=(if(f.civilian)"ГРАЖДАНСКИЙ ПОЛИГОН" else "ПОЛИГОН")+"  /  "+(f.index+1)+"/"+shipCount+"  ·  "+fleet[f.index].name
         phase.text=if(f.finished)"Тест завершён · "+shipCount+" из "+shipCount else
             (if(f.paused)"Пауза · " else "")+f.sample.phase+" · "+f.sample.time.toInt()+"/25 с"
+        if(!f.civilian){
+            val ship=fleet[f.index]
+            val top=ship.hardpoints.count{!it.inverted}
+            val bottom=ship.hardpoints.count{it.inverted}
+            val side=if(f.sample.time>=12.5f&&bottom>0)"НИЗ" else "ВЕРХ"
+            arms.text="Турели: верх $top · низ $bottom   |   Шахты: ${ship.missileCells.size}/4   |   Проверка: $side"
+        }
         speed.text="Тяга "+(f.sample.speed*100/900)+"%"
         progress.value=if(f.finished)maxProgress else ((f.index*FleetTrialPath.DURATION+f.sample.time)*10).toInt()
         pause.text=if(f.paused)"Продолжить" else "Пауза"
@@ -58,3 +67,4 @@ class FleetTrialView(private val t:Theme,private val trial:FleetTrial,exit:()->U
     override fun onAttachedToWindow(){super.onAttachedToWindow();removeCallbacks(updater);post(updater)}
     override fun onDetachedFromWindow(){removeCallbacks(updater);super.onDetachedFromWindow()}
 }
+

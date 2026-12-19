@@ -20,7 +20,9 @@ object VektarFleet {
     data class Nozzle(val x:Float,val y:Float,val z:Float,val radius:Float)
     data class Hardpoint(val id:String,val x:Float,val y:Float,val z:Float,val radius:Float,
         val type:com.astraquor.game.model.TurretType?=null,val inverted:Boolean=false)
-    data class Ship(val name:String,val lengthMeters:Int,val faces:List<Face>,val radius:Float,val nozzles:List<Nozzle>,val hardpoints:List<Hardpoint> = emptyList()){
+    data class MissileCell(val x:Float,val y:Float,val z:Float,val radius:Float)
+    data class Ship(val name:String,val lengthMeters:Int,val faces:List<Face>,val radius:Float,val nozzles:List<Nozzle>,val hardpoints:List<Hardpoint> = emptyList(),
+        val missileCells:List<MissileCell> = emptyList()){
         // Cache bounds without allocating temporary vertex lists; the models are immutable.
         val longitudinalSpan:Float by lazy{
             var lo=Float.POSITIVE_INFINITY;var hi=Float.NEGATIVE_INFINITY

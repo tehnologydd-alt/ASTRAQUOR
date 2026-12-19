@@ -29,10 +29,16 @@ class Targeting {
     val targets:List<CombatTarget> get()=items
     val selected:CombatTarget? get()=items.firstOrNull{it.id==manualId&&it.hp>0}
         ?:items.filter{it.hp>0}.minWithOrNull(compareBy<CombatTarget>{relative(it).len2()}.thenBy{it.id})
-    fun begin(pose:FlightMotion.Pose=FlightMotion.Pose()){
+    fun begin(pose:FlightMotion.Pose=FlightMotion.Pose(),missileTrial:Boolean=false){
         player.set(ShipScale.fromMetres(pose.x),ShipScale.fromMetres(pose.y),ShipScale.fromMetres(pose.z))
         spawnRotation=pose.rotation()
-        items=initial().map{t->
+        val formation=initial()
+        val missileCarrier=if(missileTrial)(0..3).flatMap{f->
+            com.astraquor.game.render.RaceFleet.ships(f).mapIndexed{i,ship->Triple(f,i,ship)}
+        }.filter{it.third.missileCells.isNotEmpty()}.minByOrNull{it.third.lengthMeters} else null
+        items=formation.map{original->
+            val t=if(original.id==3&&missileCarrier!=null)original.copy(
+                name=missileCarrier.third.name+" · ракеты",faction=missileCarrier.first,shipClass=missileCarrier.second) else original
             val v=Vector3(t.x,t.y,t.z);spawnRotation.transform(v);v.add(player)
             t.copy(x=v.x,y=v.y,z=v.z)
         }

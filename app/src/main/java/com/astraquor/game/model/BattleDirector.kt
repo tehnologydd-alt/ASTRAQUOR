@@ -39,6 +39,7 @@ class BattleDirector {
     val militaryAims get()=military.snapshot
     private val pendingMilitary=mutableMapOf<Int,Float>()
     val missiles=MissileBay()
+    val npcMissiles=NpcMissileBay()
     var automatic=true
     var lastAction="Ожидание"
         private set
@@ -51,7 +52,7 @@ class BattleDirector {
     val pulses get()=flashes.map{it.first.copy(progress=(1f-it.second/.26f).coerceIn(0f,1f))}+volleys.map{it.pulse.copy(progress=(it.age/it.duration).coerceIn(0f,1f))}
     fun begin(){
         cooldown.fill(0f);civilianCooldown.clear();age=0f;autoMissileWait=0f;evade=0f;flashes.clear();volleys.clear();hitEffects.clear();nextHit=1
-        automatic=true;lastAction="Построение";turrets.reset();military.reset();pendingMilitary.clear();missiles.reset()
+        automatic=true;lastAction="Построение";turrets.reset();military.reset();pendingMilitary.clear();missiles.reset();npcMissiles.reset()
     }
     fun ready(i:Int)=i in cooldown.indices&&cooldown[i]<=0f
     fun canFire(s:GameState):Boolean{
@@ -177,7 +178,19 @@ class BattleDirector {
             if(type.jam)s.targeting.jam(id)
             if(s.targeting.damage(id,type.damage,type.shieldBonus)){s.kills++;s.log("Бой: уничтожен "+victim.name)}
         }
-        if(s.targeting.selected==null){missiles.cancelPending(s);s.battle=false;s.log("Бой: учебный бой завершён");return}
+        if(s.targeting.selected==null){missiles.cancelPending(s);npcMissiles.reset();s.battle=false;s.log("Бой: учебный бой завершён");return}
+        for(hit in npcMissiles.advance(s.targeting.targets,s.pose,dt)){
+            var damage=hit.type.damage
+            val dir=hit.from
+            s.pose.rotation().conjugate().transform(dir)
+            if(dir.len2()<.0001f)dir.set(0f,0f,1f) else dir.nor()
+            s.recovery.onDamage(s)
+            val absorbed=minOf(s.shield,damage);s.shield-=absorbed;damage-=absorbed
+            if(absorbed>0)impact(hit.type.effect,1,HitLayer.SHIELD,true,dir)
+            if(damage>0)impact(hit.type.effect,1,HitLayer.HULL,true,dir)
+            s.hp=(s.hp-s.absorbArmor(damage)).coerceAtLeast(0)
+            if(s.hp==0){missiles.cancelPending(s);npcMissiles.reset();s.battle=false;s.stopFlight();s.log("Бой: корабль потерял боеспособность");return}
+        }
         val target=s.targeting.selected
         val focus=if(!automatic)target?.id else s.targeting.manualId
         val q=s.pose.rotation().conjugate()
@@ -208,7 +221,7 @@ class BattleDirector {
             if(dmg>0)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.HULL,true,dir)
             dmg=s.absorbArmor(dmg)
             s.hp=(s.hp-dmg).coerceAtLeast(0)
-            if(s.hp==0){missiles.cancelPending(s);s.battle=false;s.stopFlight();s.log("Бой: корабль потерял боеспособность");return}
+            if(s.hp==0){missiles.cancelPending(s);npcMissiles.reset();s.battle=false;s.stopFlight();s.log("Бой: корабль потерял боеспособность");return}
         }
         if(automatic){
             if(s.hp<18000)action(s,3)

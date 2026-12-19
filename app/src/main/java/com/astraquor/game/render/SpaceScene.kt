@@ -348,7 +348,11 @@ class SpaceScene:ApplicationAdapter(){
             val orbit=.6f+q.time/FleetTrialPath.DURATION*2f*kotlin.math.PI.toFloat()
             val distance=radius*2.85f
             camera.far=radius*90f
-            camera.position.set(trialTarget).add(sin(orbit)*distance,distance*.44f,cos(orbit)*distance)
+            // The military test deliberately inspects both decks. Keep a
+            // high view for the first half and smoothly move below for the second.
+            val elevation=if(trial.civilian||ship.hardpoints.none{it.inverted}) .44f
+                else .72f*cos(q.time/FleetTrialPath.DURATION*kotlin.math.PI.toFloat())
+            camera.position.set(trialTarget).add(sin(orbit)*distance,distance*elevation,cos(orbit)*distance)
             camera.up.set(0f,1f,0f);camera.lookAt(trialTarget);camera.update()
             current?.transform?.idt()?.translate(trialTarget)
                 ?.rotate(0f,1f,0f,q.yaw)?.rotate(1f,0f,0f,q.pitch)?.rotate(0f,0f,1f,q.roll)
@@ -386,8 +390,13 @@ class SpaceScene:ApplicationAdapter(){
             val transform=current?.transform
             if(transform!=null){
                 modelBatch.begin(camera)
-                renderMilitaryTurrets(9000+race*6+index,ship,transform,null,trial.sample.time)
+                val weapons=FleetWeaponTrial.sample(ship,trial.sample.time)
+                renderMilitaryTurrets(9000+race*6+index,ship,transform,weapons.aims,trial.sample.time)
                 modelBatch.end()
+                if(weapons.traces.isNotEmpty()){
+                    val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
+                    fx.drawFleetTrial(camera,transform,weapons.traces)
+                }
             }
         }
         if(trial==null){
