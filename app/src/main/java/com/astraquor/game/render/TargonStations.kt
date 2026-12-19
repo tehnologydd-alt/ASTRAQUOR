@@ -58,8 +58,8 @@ object TargonStations {
             val cut=min(w,h)*.24f
             val span=w-2*cut
             for(side in listOf(-1f,1f)){
-                val yy=y+side*(h*.5f+.004f)
-                val xx=x+side*(w*.5f+.003f)
+                val yy=y+side*(h*.5f+.012f)
+                val xx=x+side*(w*.5f+.012f)
                 for(i in 0..4){
                     val zz=z+d*((i+.5f)/5f-.5f)*.76f
                     panel.box(x,yy,zz,span*.94f,.008f,d*.139f)

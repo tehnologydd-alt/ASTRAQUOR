@@ -21,7 +21,19 @@ class VektarGlow{
         if(!available)return false
         if(fbo?.width!=w||fbo?.height!=h){
             fbo?.dispose()
-            fbo=FrameBuffer(Pixmap.Format.RGBA8888,w,h,true)
+            // The convenience constructor allocates DEPTH_COMPONENT16 even when
+            // the Android window requests 24 bits. Use a 24-bit attachment
+            // for the actual scene render target; fall back to direct rendering.
+            try{
+                val builder=com.badlogic.gdx.graphics.glutils.GLFrameBuffer.FrameBufferBuilder(w,h)
+                builder.addBasicColorTextureAttachment(Pixmap.Format.RGBA8888)
+                builder.addDepthRenderBuffer(com.badlogic.gdx.graphics.GL30.GL_DEPTH_COMPONENT24)
+                fbo=builder.build()
+            }catch(e:RuntimeException){
+                fbo=null
+                Gdx.app.error("VektarGlow","24-bit depth unavailable; using window framebuffer",e)
+                return false
+            }
             fbo?.colorBufferTexture?.setFilter(Texture.TextureFilter.Linear,Texture.TextureFilter.Linear)
         }
         fbo?.begin()
