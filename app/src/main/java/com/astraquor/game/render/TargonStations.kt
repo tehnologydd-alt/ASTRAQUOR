@@ -66,6 +66,20 @@ object TargonStations {
         }
         fun module(x:Float,y:Float,z:Float,w:Float,h:Float,d:Float){
             armored(x,y,z,w,h,d)
+            // Raised perimeter surrounds a lower inset panel, clear of the end cap.
+            if(w>.32f&&h>.25f&&d>.25f){
+                for(side in listOf(-1f,1f)){
+                    val zz=z+side*(d*.5f+.009f)
+                    val pw=w*.48f;val ph=h*.48f
+                    panel.box(x,y,zz,pw,ph,.012f)
+                    for(k in listOf(-1f,1f)){
+                        edge.box(x+k*pw*.47f,y,zz+side*.012f,pw*.06f,ph,.012f)
+                        edge.box(x,y+k*ph*.47f,zz+side*.012f,pw*.88f,ph*.06f,.012f)
+                    }
+                    for(k in -2..2)dark.box(x+k*pw*.15f,y,zz+side*.010f,pw*.055f,ph*.55f,.006f)
+                    warm.box(x,y-ph*.34f,zz+side*.017f,pw*.22f,ph*.045f,.006f)
+                }
+            }
             val cut=min(w,h)*.24f
             val span=w-2*cut
             for(side in listOf(-1f,1f)){
@@ -140,14 +154,27 @@ object TargonStations {
             hull.rect(x[3],x[2],x[1],x[0],Vector3());hull.rect(y[0],y[1],y[2],y[3],Vector3())
         }
         fun tank(x:Float,y:Float,z:Float,r:Float,h:Float){
-            for(i in 0..15){
-                fun v(j:Int,yy:Float,k:Float):Vector3{val a=j*PI.toFloat()/8;return Vector3(x+cos(a)*r*k,yy,z+sin(a)*r*k)}
-                val j=i+1
-                hull.rect(v(i,y-h*.4f,1f),v(i,y+h*.4f,1f),v(j,y+h*.4f,1f),v(j,y-h*.4f,1f),Vector3())
-                hull.rect(v(i,y+h*.4f,1f),v(i,y+h*.5f,.65f),v(j,y+h*.5f,.65f),v(j,y+h*.4f,1f),Vector3())
-                hull.rect(v(i,y-h*.5f,.65f),v(i,y-h*.4f,1f),v(j,y-h*.4f,1f),v(j,y-h*.5f,.65f),Vector3())
-                hull.rect(Vector3(x,y+h*.5f,z),v(j,y+h*.5f,.65f),v(i,y+h*.5f,.65f),Vector3(x,y+h*.5f,z),Vector3())
-                hull.rect(Vector3(x,y-h*.5f,z),v(i,y-h*.5f,.65f),v(j,y-h*.5f,.65f),Vector3(x,y-h*.5f,z),Vector3())
+            val profile=listOf(-.50f to .62f,-.48f to .76f,-.45f to .88f,-.40f to .97f,-.35f to 1f,
+                -.31f to 1f,-.30f to 1.045f,-.27f to 1.045f,-.26f to 1f,
+                -.04f to 1f,-.03f to 1.035f,.03f to 1.035f,.04f to 1f,
+                .26f to 1f,.27f to 1.045f,.30f to 1.045f,.31f to 1f,
+                .35f to 1f,.40f to .97f,.45f to .88f,.48f to .76f,.50f to .62f)
+            fun v(i:Int,p:Pair<Float,Float>):Vector3{
+                val angle=i*PI.toFloat()/32f
+                return Vector3(x+cos(angle)*r*p.second,y+h*p.first,z+sin(angle)*r*p.second)
+            }
+            for(i in 0..63){
+                for(k in 0 until profile.lastIndex){
+                    val p=profile[k];val q=profile[k+1]
+                    val material=if(k==6||k==14)trim else if(k==10)panel else hull
+                    material.rect(v(i,p),v(i,q),v(i+1,q),v(i+1,p),Vector3())
+                }
+                hull.rect(Vector3(x,y+h*.5f,z),v(i+1,profile.last()),v(i,profile.last()),Vector3(x,y+h*.5f,z),Vector3())
+                hull.rect(Vector3(x,y-h*.5f,z),v(i,profile.first()),v(i+1,profile.first()),Vector3(x,y-h*.5f,z),Vector3())
+            }
+            for(side in listOf(-1f,1f)){
+                panel.box(x+side*r*.97f,y,z,r*.12f,h*.16f,r*.48f)
+                trim.box(x+side*r*1.04f,y,z,r*.035f,h*.035f,r*.30f)
             }
         }
         // Continuous monoline lettering, not pixel blocks.
