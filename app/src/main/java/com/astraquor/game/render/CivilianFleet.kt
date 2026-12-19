@@ -163,6 +163,10 @@ object CivilianFleet{
                     Surface.ARKON_AMBER,v(side.toFloat(),0f,0f))
             }
         }
+        fun weaponMount(x:Float,z:Float,r:Float,id:Int):VektarFleet.Hardpoint?{
+            val top=surfaceAt(x,z,true,1,faces.filter{!it.surface.emissive})?:return null
+            return VektarFleet.Hardpoint("civilian_"+id,x,top,z,r)
+        }
         fun docking(x:Float,z:Float){
             val source=faces.filter{!it.surface.emissive}
             val top=surfaceAt(x,z,true,1,source)?:return
@@ -207,6 +211,12 @@ object CivilianFleet{
                 quad(top[i],top[k],bottom[k],bottom[i],p.plate,normal)
             }
         }
+    }
+    // Defensive equipment shared by all four civilian factions.
+    fun weapons(c:Int):List<com.astraquor.game.model.TurretType>{
+        val s=com.astraquor.game.model.TurretType.KINETIC_S
+        val m=com.astraquor.game.model.TurretType.LASER_M
+        return when(c){1->List(2){s};2->List(4){s}+List(2){m};3->List(4){s};else->emptyList()}
     }
     private fun build(r:Int,c:Int):Ship{
         val p=palettes[r];val m=Mesh(p)
@@ -313,7 +323,22 @@ object CivilianFleet{
         }
         m.docking(0f,-l*.34f)
         if(c<3)for(side in listOf(-1,1))m.windows(w*.48f,h*.57f,l*.31f,l*.07f,3,side)
+        val mounts=mutableListOf<VektarFleet.Hardpoint>()
+        val types=weapons(c)
+        for(i in types.indices){
+            val side=if(i%2==0)-1f else 1f
+            val z=l*when(i/2){0->.20f;1->-.19f;else->.02f}
+            val size=if(types[i].mount==com.astraquor.game.model.MountClass.M).19f else .13f
+            val mount=m.weaponMount(side*w*.48f,z,size,i)?:m.weaponMount(side*w*.20f,z,size,i)
+                ?:error("Missing civilian weapon surface")
+            mounts.add(mount)
+            // Use the approved turret meshes in catalogue, trial and live traffic.
+            for(part in listOf(ArkonM7.head(types[i]),ArkonM7.guns(types[i]))){
+                fun at(v:Vector3)=v.cpy().scl(size).add(mount.x,mount.y+.04f,mount.z)
+                for(f in part.faces)m.faces.add(Face(at(f.a),at(f.b),at(f.c),f.surface))
+            }
+        }
         val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
-        return Ship(names[r]+" · T"+(c+1)+" "+roles[c],lengths[r][c],m.faces.toList(),radius,m.nozzles.toList())
+        return Ship(names[r]+" · T"+(c+1)+" "+roles[c],lengths[r][c],m.faces.toList(),radius,m.nozzles.toList(),mounts.toList())
     }
 }
