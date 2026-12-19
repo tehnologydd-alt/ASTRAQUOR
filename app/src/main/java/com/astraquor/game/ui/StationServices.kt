@@ -1,5 +1,6 @@
 package com.astraquor.game.ui
 
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.view.Gravity
@@ -29,13 +30,27 @@ object StationServices{
         footer.addView(repair,LinearLayout.LayoutParams(0,t.dp(33),1f))
         footer.addView(t.button("ОТСТЫКОВАТЬСЯ"){if(s.departDock()){changed();popup.dismiss()}},LinearLayout.LayoutParams(0,t.dp(33),1f))
         frame.addView(footer)
-        data class Row(val item:CargoItem,val stock:TextView,val buy:Button,val sell:Button)
+        data class Row(val item:CargoItem,val stock:TextView,val stockBar:ProgressBar,val hold:TextView,val holdBar:ProgressBar,val buy:Button,val sell:Button)
+        fun gauge(color:Int)=ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{
+            max=10000;progressTintList=ColorStateList.valueOf(color)
+            progressBackgroundTintList=ColorStateList.valueOf(0xff34404b.toInt())
+        }
+        fun fill(bar:ProgressBar,current:Int,capacity:Long){
+            bar.progress=if(capacity<=0L)0 else (current.toLong()*10000/capacity).coerceIn(0L,10000L).toInt()
+        }
         val rows=mutableListOf<Row>()
         for(item in CargoItem.values().filter{it.tradeable}){
             val row=t.row().apply{gravity=Gravity.CENTER_VERTICAL}
             row.addView(t.text(item.label,11f,t.white,true),LinearLayout.LayoutParams(0,-2,2.3f))
-            val count=t.text("",10f,t.muted)
-            row.addView(count,LinearLayout.LayoutParams(0,-2,1.6f))
+            val count=t.text("",9f,t.gold)
+            val hold=t.text("",9f,t.cyan)
+            val stockBar=gauge(t.orange);val holdBar=gauge(t.cyan)
+            val gauges=t.column().apply{
+                setPadding(t.dp(4),0,t.dp(8),0)
+                addView(count);addView(stockBar,LinearLayout.LayoutParams(-1,t.dp(4)))
+                addView(hold);addView(holdBar,LinearLayout.LayoutParams(-1,t.dp(4)))
+            }
+            row.addView(gauges,LinearLayout.LayoutParams(0,-2,2.2f))
             val buy=t.button("КУПИТЬ"){if(s.dockedStation==station)CargoTradeDialog.show(t,frame,s,item,true){n->
                 status.text="Куплено "+n+" "+item.unit+" · "+item.label;changed();refresh()
             }}
@@ -46,13 +61,19 @@ object StationServices{
             row.addView(buy,LinearLayout.LayoutParams(0,t.dp(34),1.5f))
             row.addView(sell,LinearLayout.LayoutParams(0,t.dp(34),1.5f))
             list.addView(row)
-            rows.add(Row(item,count,buy,sell))
+            rows.add(Row(item,count,stockBar,hold,holdBar,buy,sell))
         }
         refresh={
             cash.text="М7: "+s.credits+" КР   ·   Станция: "+market.balance(station)+" КР   ·   Доставлено NPC: "+CargoHold.massText(market.deliveredKg)
             for(row in rows){
                 val item=row.item
-                row.stock.text="Склад "+market.quantity(station,item)+" / М7 "+s.cargo[item.ordinal]+" "+item.unit
+                val stock=market.quantity(station,item)
+                val held=s.cargo[item.ordinal]
+                val capacity=held.toLong()+s.cargoHold.freeUnits(item)
+                row.stock.text="Склад: $stock / ${StationEconomy.LIMIT} ${item.unit}"
+                row.hold.text="М7: $held / $capacity ${item.unit}"
+                fill(row.stockBar,stock,StationEconomy.LIMIT.toLong())
+                fill(row.holdBar,held,capacity)
                 row.buy.text="КУПИТЬ · "+s.cargoBuyUnit(item)+"/"+item.unit
                 row.sell.text="ПРОДАТЬ · "+s.cargoSellUnit(item)+"/"+item.unit
                 row.buy.isEnabled=s.dockedStation==station&&s.maxCargoBuy(item)>0
