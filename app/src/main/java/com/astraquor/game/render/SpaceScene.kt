@@ -308,7 +308,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         camera.viewportWidth=w;camera.viewportHeight=h
         if(trial==null){
-            camera.near=.5f;camera.far=max(180f*ShipScale.worldToScene,35000f/ShipScale.sceneMetresPerUnit)
+            camera.near=.5f;camera.far=max(180f*ShipScale.worldToScene,200000f/ShipScale.sceneMetresPerUnit)
             val distance=ArkonM7.ship.radius*externalDistanceFactor
             // 35 degrees above the stern, centered horizontally, hull
             // below the optical center to keep the forward view clear.
@@ -351,6 +351,7 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
+        if(trial==null&&sector=="Альтаир-7")altairSky.drawStations(camera,null,pose,ShipScale.sceneMetresPerUnit)
         // The dedicated shader is used only for opaque ship geometry.
         // Keep a working default renderer on devices rejecting the shader.
         if(!surfaceFailed){
@@ -754,7 +755,7 @@ class SpaceScene:ApplicationAdapter(){
         val data=telemetry
         cockpit.update(data)
         val cam=bridgeCamera
-        cam.viewportWidth=w;cam.viewportHeight=h;cam.near=.18f;cam.far=max(180f*ShipScale.worldToScene,35000f/ShipScale.sceneMetresPerUnit)
+        cam.viewportWidth=w;cam.viewportHeight=h;cam.near=.18f;cam.far=max(180f*ShipScale.worldToScene,200000f/ShipScale.sceneMetresPerUnit)
         cam.position.set(0f,ArkonBridge.EYE_Y,ArkonBridge.EYE_Z)
         cameraYaw=ViewLook.approach(cameraYaw,lookYaw,Gdx.graphics.deltaTime)
         cam.up.set(0f,1f,0f);cam.direction.set(0f,0f,1f).rotate(Vector3.Y,-cameraYaw);cam.update()
@@ -786,6 +787,7 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
+        if(sector=="Альтаир-7")altairSky.drawStations(cam,inverse,pose,ShipScale.sceneMetresPerUnit)
         // Same bridge in flight and battle. The existing training target
         // is visualized as a real NPC model; battle rules remain untouched.
         modelBatch.begin(cam)

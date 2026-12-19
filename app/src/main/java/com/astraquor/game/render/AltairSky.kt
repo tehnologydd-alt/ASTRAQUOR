@@ -246,8 +246,28 @@ internal class AltairSky {
             batch.render(b.instance,light)
         }
         batch.flush()
+        for(b in rings){
+            val pos=relative(b);inverse?.transform(pos)
+            b.instance.transform.idt().translate(pos)
+            if(inverse!=null)b.instance.transform.rotate(inverse)
+            b.instance.transform.rotate(Vector3.Z,22f).rotate(Vector3.X,18f)
+            batch.render(b.instance,light)
+        }
+        for(b in halos){
+            val pos=relative(b);inverse?.transform(pos)
+            val normal=pos.cpy().nor().scl(-1f)
+            b.instance.transform.idt().translate(pos).rotate(Vector3.Z,normal).scale(b.radius,b.radius,b.radius)
+            batch.render(b.instance)
+        }
+        batch.end()
+        Gdx.gl.glDepthMask(true)
+        Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
+    }
+    // Stations share the flight camera and depth buffer, not the sky camera.
+    fun drawStations(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,metresPerUnit:Float){
+        batch.begin(source)
         AltairSystem.stations.forEachIndexed{i,b->
-            val unit=AltairSystem.METRES_PER_SKY_UNIT
+            val unit=metresPerUnit
             val pos=Vector3(((b.x-pose.x)/unit).toFloat(),((b.y-pose.y)/unit).toFloat(),((b.z-pose.z)/unit).toFloat())
             inverse?.transform(pos)
             val instance=stationInstances[i]
@@ -267,30 +287,15 @@ internal class AltairSky {
             }
             batch.render(instance,light)
             val holo=stationHolograms[i]
-            val facing=atan2(-pos.x,-pos.z)*180f/PI.toFloat()
+            
             val layout=TargonStations.projectorLayout(i)
             holo.transform.set(instance.transform).translate(layout.x,layout.signY,layout.z)
             // Face the viewer; gently oscillate rather than expose mirrored text.
             val hp=Vector3();holo.transform.getTranslation(hp)
-            holo.transform.idt().translate(hp).rotate(Vector3.Y,atan2(-hp.x,-hp.z)*180f/PI.toFloat()+sin(time*.7f)*18f).scale(size,size,size)
+            holo.transform.idt().translate(hp).rotate(Vector3.Y,atan2(source.position.x-hp.x,source.position.z-hp.z)*180f/PI.toFloat()+sin(time*.7f)*18f).scale(size,size,size)
             batch.render(holo,light)
         }
-        for(b in rings){
-            val pos=relative(b);inverse?.transform(pos)
-            b.instance.transform.idt().translate(pos)
-            if(inverse!=null)b.instance.transform.rotate(inverse)
-            b.instance.transform.rotate(Vector3.Z,22f).rotate(Vector3.X,18f)
-            batch.render(b.instance,light)
-        }
-        for(b in halos){
-            val pos=relative(b);inverse?.transform(pos)
-            val normal=pos.cpy().nor().scl(-1f)
-            b.instance.transform.idt().translate(pos).rotate(Vector3.Z,normal).scale(b.radius,b.radius,b.radius)
-            batch.render(b.instance)
-        }
         batch.end()
-        Gdx.gl.glDepthMask(true)
-        Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
     }
     fun dispose(){batch.dispose();models.forEach{it.dispose()};textures.forEach{it.dispose()}}
 }
