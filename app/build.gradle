@@ -14,8 +14,8 @@ android {
         applicationId 'com.astraquor.game'
         minSdk 23
         targetSdk 35
-        versionCode 189
-        versionName '0.1.188'
+        versionCode 190
+        versionName '0.1.189'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = '17' }
@@ -68,3 +68,4 @@ tasks.register('copyGdxNatives') {
 }
 tasks.named('preBuild').configure { dependsOn 'copyGdxNatives' }
 tasks.configureEach { if (name.startsWith('merge') && name.endsWith('JniLibFolders')) dependsOn 'copyGdxNatives' }
+

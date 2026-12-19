@@ -32,7 +32,7 @@ class FlightEdgeTab(private val t:Theme,private val label:String,private val lef
     }
 }
 
-/** Ship telemetry aligned with the reticle; two orange rules and no captions. */
+/** Actual telemetry: compact read-only instrument immediately to the left of thrust. */
 class FlightReadout(private val t:Theme):View(t.c){
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private var speed=0
@@ -41,32 +41,39 @@ class FlightReadout(private val t:Theme):View(t.c){
     fun update(speed:Int,pitch:Int,roll:Int){
         if(this.speed==speed&&this.pitch==pitch&&this.roll==roll)return
         this.speed=speed;this.pitch=pitch;this.roll=roll
-        contentDescription="Скорость "+speed+" метров в секунду, тангаж "+pitch+" градусов, крен "+roll+" градусов"
+        describe()
         invalidate()
     }
-    init{isClickable=false;isFocusable=false}
+    private fun describe(){
+        contentDescription="Скорость $speed метров в секунду, тангаж $pitch градусов, крен $roll градусов"
+    }
+    init{
+        isClickable=false;isFocusable=false
+        background=FlightChrome(0xf0060c12.toInt(),t.orange,t.dp(6).toFloat(),true)
+        describe()
+    }
     override fun onDraw(c:Canvas){
+        super.onDraw(c)
         val w=width.toFloat();val h=height.toFloat()
-        val mid=w/2;val gap=t.dp(19).toFloat();val lineY=h*.32f
-        val diagonal=t.dp(10).toFloat()
-        val bend=mid-gap-diagonal
-        val start=(bend-t.dp(43)).coerceAtLeast(t.dp(2).toFloat())
-        if(bend<=start)return
-        p.color=t.orange;p.strokeWidth=t.dp(1).toFloat();p.style=Paint.Style.STROKE
-        p.strokeJoin=Paint.Join.ROUND
-        val path=Path().apply{
-            moveTo(start,lineY);lineTo(bend,lineY);lineTo(mid-gap,lineY+diagonal)
-            moveTo(w-start,lineY);lineTo(w-bend,lineY);lineTo(mid+gap,lineY+diagonal)
+        if(w<=0f||h<=0f)return
+        val left=t.dp(8).toFloat();val right=w-t.dp(8)
+        val gap=t.dp(3).toFloat()
+        val rowHeight=(h-t.dp(10))/3f
+        p.style=Paint.Style.FILL
+        p.typeface=Typeface.create("sans-serif",Typeface.BOLD)
+        fun row(i:Int,label:String,value:String){
+            val center=t.dp(5)+rowHeight*(i+.5f)
+            p.textAlign=Paint.Align.LEFT;p.textSize=t.dp(8).toFloat();p.color=t.muted
+            val labelWidth=p.measureText(label)
+            c.drawText(label,left,center-(p.ascent()+p.descent())/2,p)
+            p.textAlign=Paint.Align.RIGHT;p.textSize=t.dp(11).toFloat();p.color=t.white
+            val available=(right-left-labelWidth-gap).coerceAtLeast(1f)
+            p.textSize*=min(1f,available/p.measureText(value).coerceAtLeast(1f))
+            c.drawText(value,right,center-(p.ascent()+p.descent())/2,p)
         }
-        c.drawPath(path,p)
-        p.style=Paint.Style.FILL;p.typeface=Typeface.create("sans-serif",Typeface.BOLD)
-        p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(10).toFloat()
-        val y=lineY+t.dp(12)
-        val a=speed.toString()+" м/с";val b=pitch.toString()+"° / "+roll+"°"
-        val available=bend-start+t.dp(6)
-        val fit=min(1f,available/maxOf(p.measureText(a),p.measureText(b)).coerceAtLeast(1f))
-        p.textSize*=fit
-        c.drawText(a,(start+bend)/2,y,p)
-        c.drawText(b,w-(start+bend)/2,y,p)
+        fun signed(n:Int)=if(n>0)"+$n°" else "$n°"
+        row(0,"СКОР.","$speed м/с")
+        row(1,"ТАНГ.",signed(pitch))
+        row(2,"КРЕН",signed(roll))
     }
 }

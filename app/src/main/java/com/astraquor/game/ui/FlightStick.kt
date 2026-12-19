@@ -2,13 +2,14 @@ package com.astraquor.game.ui
 import android.graphics.*
 import android.view.MotionEvent
 import android.view.View
+import com.astraquor.game.model.FlightStickInput
 import kotlin.math.*
 
-/** Spring-return local yaw/pitch stick. A second finger can set thrust. */
-class FlightStick(private val t:Theme,private val manual:()->Unit={},private val change:(Float,Float)->Unit):View(t.c){
+/** Spring-return stick: cardinal pitch/yaw and diagonal bank. Independent thrust pointer. */
+class FlightStick(private val t:Theme,private val manual:()->Unit={},private val change:(FlightStickInput.Command)->Unit):View(t.c){
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private var sx=0f;private var sy=0f;private var pointer=-1
-    init{contentDescription="Джойстик: курс и тангаж";isClickable=true}
+    init{contentDescription="Джойстик: вверх и вниз — тангаж, влево и вправо — курс, диагонали К — крен";isClickable=true}
     private fun centerX()=width/2f
     private fun radius()=min(width*.44f,height*.44f).coerceAtLeast(1f)
     override fun onDraw(c:Canvas){
@@ -26,17 +27,26 @@ class FlightStick(private val t:Theme,private val manual:()->Unit={},private val
         c.drawCircle(dx,dy,r*.29f,p);p.shader=null
         p.style=Paint.Style.STROKE;p.color=gold;p.strokeWidth=t.dp(1).toFloat();c.drawCircle(dx,dy,r*.29f,p)
         p.style=Paint.Style.FILL;p.color=gold
-        for(k in 0..3){c.save();c.rotate(k*90f,x,y);val arrow=Path().apply{moveTo(x,y-r*.78f);lineTo(x-r*.075f,y-r*.63f);lineTo(x+r*.075f,y-r*.63f);close()};c.drawPath(arrow,p);c.restore()}
+        for(k in 0..3){c.save();c.rotate(k*90f,x,y);val arrow=Path().apply{moveTo(x,y-r*.80f);lineTo(x-r*.075f,y-r*.65f);lineTo(x+r*.075f,y-r*.65f);close()};c.drawPath(arrow,p);c.restore()}
+        // The four K markers are the bank sectors, not combined yaw/pitch.
+        p.textAlign=Paint.Align.CENTER;p.typeface=Typeface.DEFAULT_BOLD;p.textSize=r*.25f
+        p.color=0xff73b5d4.toInt()
+        for(a in listOf(45f,135f,225f,315f)){
+            val angle=a*PI.toFloat()/180f
+            val tx=x+sin(angle)*r*.77f;val ty=y-cos(angle)*r*.77f
+            c.drawText("К",tx,ty-(p.ascent()+p.descent())/2f,p)
+        }
     }
     private fun update(x:Float,y:Float){
         val r=radius()*.72f
         var a=(x-centerX())/r;var b=(height/2f-y)/r
         val l=sqrt(a*a+b*b);if(l>1f){a/=l;b/=l}
-        sx=if(abs(a)<.06f)0f else a;sy=if(abs(b)<.06f)0f else b
-        change(sx,sy);invalidate()
+        val input=FlightStickInput.command(a,b)
+        if(input==FlightStickInput.Command()){sx=0f;sy=0f}else{sx=a;sy=b}
+        change(input);invalidate()
     }
     fun cancelInput(){release()}
-    private fun release(){pointer=-1;sx=0f;sy=0f;change(0f,0f);invalidate();parent?.requestDisallowInterceptTouchEvent(false)}
+    private fun release(){pointer=-1;sx=0f;sy=0f;change(FlightStickInput.Command());invalidate();parent?.requestDisallowInterceptTouchEvent(false)}
     override fun onTouchEvent(e:MotionEvent):Boolean{
         when(e.actionMasked){
             MotionEvent.ACTION_DOWN->{if(hypot(e.x-centerX(),e.y-height/2f)>radius()+t.dp(4))return false;pointer=e.getPointerId(0);manual();parent?.requestDisallowInterceptTouchEvent(true);update(e.x,e.y)}
@@ -49,3 +59,4 @@ class FlightStick(private val t:Theme,private val manual:()->Unit={},private val
     override fun onDetachedFromWindow(){release();super.onDetachedFromWindow()}
     override fun performClick():Boolean{super.performClick();return true}
 }
+
