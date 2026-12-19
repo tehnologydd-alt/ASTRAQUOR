@@ -826,7 +826,10 @@ class SpaceScene:ApplicationAdapter(){
             modelBatch.end()
         }
     }
+    @Volatile var flightFrameRequest=0
+    @Volatile var flightFrameReady=0
     override fun render(){
+        val request=flightFrameRequest
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
         if(w<=0||h<=0)return
         deckGallery.advance(Gdx.graphics.deltaTime)?.let{renderDeckGallery(w,h,it);return}
@@ -852,9 +855,11 @@ class SpaceScene:ApplicationAdapter(){
             if(trial!=null)targetMarks=emptyList()
             try{renderVektar(w,h,trial)}
             finally{if(offscreen)glow?.end(w.toInt(),h.toInt(),trial==null||trial.faction==1,trial?.faction==2,trial?.faction==3)}
+            if(trial==null)flightFrameReady=request
             return
         }
         renderBridge(w,h)
+        flightFrameReady=request
     }
     override fun dispose(){
         models.values.forEach{it.dispose()};models.clear()

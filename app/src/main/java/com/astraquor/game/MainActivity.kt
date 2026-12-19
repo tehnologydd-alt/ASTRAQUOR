@@ -26,7 +26,12 @@ class MainActivity:AndroidApplication(){
             val now=android.os.SystemClock.elapsedRealtime()
             val dt=if(lastFlightTick==0L)0f else (now-lastFlightTick)/1000f
             lastFlightTick=now
-            if(activePage==null){
+            if(loadingFlight&&scene.flightFrameReady==flightRequest){
+                loadingView?.let{root.removeView(it)};loadingView=null
+                loadingFlight=false
+                overlay.getChildAt(0).visibility=View.VISIBLE
+            }
+            if(activePage==null&&!loadingFlight){
                 val wasBattle=state.battle
                 state.advanceFlight(dt)
                 if(wasBattle)state.combat.advance(state,dt) else {state.advanceRecovery(dt);state.combat.advanceEffects(dt)}
@@ -50,6 +55,9 @@ class MainActivity:AndroidApplication(){
             flightHandler.postDelayed(this,33L)
         }
     }
+    private var loadingFlight=false
+    private var flightRequest=0
+    private var loadingView:FrameLayout?=null
     private var activePage:String?=null
     private var suppressSave=false
     private var fromFlight=false
@@ -128,8 +136,30 @@ class MainActivity:AndroidApplication(){
         pageHistory.clear();fromFlight=false
         screens.rememberScrolls()
         if(overlay.childCount>1)overlay.removeViewAt(1)
-        overlay.getChildAt(0).visibility=View.VISIBLE
+        overlay.getChildAt(0).visibility=View.INVISIBLE
         activePage=null
+        syncScene()
+        loadingFlight=true
+        flightRequest++
+        scene.flightFrameRequest=flightRequest
+        loadingView?.let{root.removeView(it)}
+        val cover=FrameLayout(this).apply{
+            setBackgroundColor(android.graphics.Color.rgb(5,9,16))
+            isClickable=true;isFocusable=true
+        }
+        val column=android.widget.LinearLayout(this).apply{
+            orientation=android.widget.LinearLayout.VERTICAL
+            gravity=android.view.Gravity.CENTER
+        }
+        fun line(value:String,size:Float,color:Int)=android.widget.TextView(this).apply{
+            text=value;textSize=size;setTextColor(color);gravity=android.view.Gravity.CENTER
+        }
+        column.addView(line("A S T R A Q U O R",30f,0xffffa32b.toInt()))
+        column.addView(android.widget.ProgressBar(this).apply{indeterminateTintList=android.content.res.ColorStateList.valueOf(0xffffa32b.toInt())})
+        column.addView(line("Загрузка звёздной системы: ${state.sector}",18f,0xffd4e4ef.toInt()))
+        column.addView(line("Подготовка графических ресурсов…",14f,0xff8b9bab.toInt()))
+        cover.addView(column,FrameLayout.LayoutParams(-1,-1))
+        loadingView=cover;root.addView(cover,FrameLayout.LayoutParams(-1,-1))
     }
     private fun syncScene(){
         scene.faction=state.faction;scene.shipClass=state.shipClass
@@ -164,6 +194,6 @@ class MainActivity:AndroidApplication(){
         lastFlightTick=0L;flightHandler.removeCallbacks(flightTick);flightHandler.post(flightTick)
     }
     @Deprecated("Legacy Android back navigation")
-    override fun onBackPressed(){if(activePage!=null)backPage() else openPage("Главное меню")}
+    override fun onBackPressed(){if(loadingFlight)return;if(activePage!=null)backPage() else openPage("Главное меню")}
     override fun onPause(){flightHandler.removeCallbacks(flightTick);if(::store.isInitialized){if(::hud.isInitialized)hud.releaseCameraControls();state.motion.releaseSteering();if(!suppressSave&&(store.hasSave()||activePage!="Титульный экран"))store.save(state)};super.onPause()}
 }
