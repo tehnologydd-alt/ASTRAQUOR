@@ -16,7 +16,17 @@ object TargonStations {
         }
     }
     val ships by lazy{(0..3).map{build(it)}}
-    fun projectorZ(kind:Int)=when(kind){0->-1.25f;3->-.60f;else->0f}
+    data class ProjectorLayout(val x:Float,val z:Float,val roof:Float,val height:Float,val spacing:Float){
+        val base get()=roof+height
+        val signY get()=base+.85f
+        val beamEnd get()=signY+.15f
+    }
+    fun projectorLayout(kind:Int)=when(kind){
+        0->ProjectorLayout(0f,-1.25f,1.705f,.16f,.65f)
+        1->ProjectorLayout(0f,-.42f,.905f,.18f,.78f)
+        2->ProjectorLayout(0f,-.55f,1.06f,.16f,.20f)
+        else->ProjectorLayout(0f,-.60f,1.05f,.18f,.58f)
+    }
     val holograms by lazy{(0..3).map{build(it,true)}}
     private fun build(kind:Int,hologram:Boolean=false):VektarFleet.Ship{
         val faces=mutableListOf<VektarFleet.Face>()
@@ -335,10 +345,13 @@ object TargonStations {
             glass.box(0f,.35f,0f,.12f,.12f,.025f)
         }else{
             // Fixed projector beams converge below the rotating sign.
-            val base=listOf(1.73f,1.35f,1.10f,1.45f)[kind]
+            val layout=projectorLayout(kind)
+            val base=layout.base
             for(side in listOf(-1f,1f)){
-                val from=Vector3(side*.24f,base,projectorZ(kind))
-                val to=Vector3(-side*.28f,2.60f,projectorZ(kind))
+                val from=Vector3(layout.x+side*layout.spacing,base,layout.z)
+                val to=Vector3(layout.x-side*.28f,layout.beamEnd,layout.z)
+                armored(from.x,layout.roof+layout.height*.5f,from.z,.16f,layout.height+.02f,.16f)
+                hull.box(from.x,layout.roof,from.z,.22f,.05f,.22f)
                 val axis=to.cpy().sub(from).nor()
                 val u=axis.cpy().crs(Vector3.Z).nor()
                 val v=axis.cpy().crs(u).nor()

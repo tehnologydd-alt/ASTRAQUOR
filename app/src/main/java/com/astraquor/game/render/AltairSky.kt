@@ -182,8 +182,8 @@ internal class AltairSky {
                     fun vertex(p:Vector3):com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder.VertexInfo{
                         val v=com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder.VertexInfo().setPos(p).setNor(n)
                         if(isBeam){
-                            val base=listOf(1.73f,1.35f,1.10f,1.45f)[kind]
-                            val fade=((2.60f-p.y)/(2.60f-base)).coerceIn(0f,1f)
+                            val layout=TargonStations.projectorLayout(kind)
+                            val fade=((layout.beamEnd-p.y)/(layout.beamEnd-layout.base)).coerceIn(0f,1f)
                             v.setCol(1f,1f,1f,fade)
                         }
                         return v
@@ -264,7 +264,8 @@ internal class AltairSky {
             batch.render(instance,light)
             val holo=stationHolograms[i]
             val facing=atan2(-pos.x,-pos.z)*180f/PI.toFloat()
-            holo.transform.set(instance.transform).translate(0f,2.45f,TargonStations.projectorZ(i))
+            val layout=TargonStations.projectorLayout(i)
+            holo.transform.set(instance.transform).translate(layout.x,layout.signY,layout.z)
             // Face the viewer; gently oscillate rather than expose mirrored text.
             val hp=Vector3();holo.transform.getTranslation(hp)
             holo.transform.idt().translate(hp).rotate(Vector3.Y,atan2(-hp.x,-hp.z)*180f/PI.toFloat()+sin(time*.7f)*18f).scale(size,size,size)
