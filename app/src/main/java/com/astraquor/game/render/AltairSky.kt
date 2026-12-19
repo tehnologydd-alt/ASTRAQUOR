@@ -154,6 +154,10 @@ internal class AltairSky {
             val c=Color(((surface.rgb shr 16) and 255)/255f,((surface.rgb shr 8) and 255)/255f,(surface.rgb and 255)/255f,1f)
             val mat=Material(surface.name,ColorAttribute.createDiffuse(c))
             if(surface.emissive)mat.set(ColorAttribute.createEmissive(c))
+            if(surface==VektarFleet.Surface.STATION_ENTRY){
+                mat.set(ColorAttribute.createDiffuse(0f,0f,0f,1f))
+                mat.set(ColorAttribute.createEmissive(.06f,.95f,.025f,1f))
+            }
             if(surface==VektarFleet.Surface.TARGON_LIGHT){
                 mat.set(ColorAttribute.createDiffuse(0f,0f,0f,1f))
                 mat.set(ColorAttribute.createEmissive(1f,.40f,.045f,1f))

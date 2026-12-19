@@ -41,6 +41,26 @@ object TargonStations {
         val field=Part(Surface.STATION_FIELD,faces)
         val ripple=Part(Surface.STATION_RIPPLE,faces)
         val beamGlow=Part(Surface.STATION_BEAM,faces)
+        // Replace a flat quad with a continuous recessed-channel surface.
+        fun grooved(a:Vector3,b:Vector3,c:Vector3,d:Vector3,inward:Vector3){
+            val width=a.dst(b);val length=a.dst(d)
+            if(min(width,length)<.045f){hull.rect(a,b,c,d,Vector3());return}
+            val depth=minOf(.009f,min(width,length)*.045f)
+            fun v(u:Float,v:Float,k:Float)=a.cpy().lerp(b,u).lerp(d.cpy().lerp(c,u),v).mulAdd(inward,depth*k)
+            val rows=mutableListOf(0f to 0f)
+            for(center in listOf(.25f,.50f,.75f)){
+                rows.add(center-.055f to 0f);rows.add(center-.035f to 1f)
+                rows.add(center+.035f to 1f);rows.add(center+.055f to 0f)
+            }
+            rows.add(1f to 0f)
+            val cols=listOf(0f,.12f,.15f,.85f,.88f,1f)
+            for(i in 0 until rows.lastIndex)for(j in 0 until cols.lastIndex){
+                val (v0,k0)=rows[i];val(v1,k1)=rows[i+1]
+                fun p(u:Float,row:Float,k:Float)=v(u,row,k*(if(u >= .15f && u <= .85f)1f else 0f))
+                val mat=if(k0==1f&&k1==1f&&j==2)panel else hull
+                mat.rect(p(cols[j],v0,k0),p(cols[j+1],v0,k0),p(cols[j+1],v1,k1),p(cols[j],v1,k1),Vector3())
+            }
+        }
         fun armored(x:Float,y:Float,z:Float,w:Float,h:Float,d:Float){
             val cut=min(w,h)*.24f
             val outline=listOf(
@@ -57,11 +77,25 @@ object TargonStations {
             }
             for(i in 0..7){
                 val j=(i+1)%8
-                face(v(i,-d*.38f,1f),v(j,-d*.38f,1f),v(j,d*.38f,1f),v(i,d*.38f,1f))
+                val a=v(i,-d*.38f,1f);val b=v(j,-d*.38f,1f);val c=v(j,d*.38f,1f);val e=v(i,d*.38f,1f)
+                val inward=Vector3(x,y,a.z).sub(a.cpy().lerp(b,.5f)).nor()
+                grooved(a,b,c,e,inward)
                 face(v(i,-d*.5f,.76f),v(j,-d*.5f,.76f),v(j,-d*.38f,1f),v(i,-d*.38f,1f))
                 face(v(i,d*.38f,1f),v(j,d*.38f,1f),v(j,d*.5f,.76f),v(i,d*.5f,.76f))
-                face(Vector3(x,y,z-d*.5f),v(j,-d*.5f,.76f),v(i,-d*.5f,.76f),Vector3(x,y,z-d*.5f))
-                face(Vector3(x,y,z+d*.5f),v(i,d*.5f,.76f),v(j,d*.5f,.76f),Vector3(x,y,z+d*.5f))
+
+            }
+            for(side in listOf(-1f,1f)){
+                val zz=z+side*d*.5f
+                val q=(0..7).map{v(it,side*d*.5f,.76f)}
+                val l=x-w*.38f+cut*.76f;val rr=x+w*.38f-cut*.76f
+                val lo=y-h*.38f;val hi=y+h*.38f
+                fun p(xx:Float,yy:Float)=Vector3(xx,yy,zz)
+                fun cap(a:Vector3,b:Vector3,c:Vector3,d:Vector3){
+                    if(side>0)face(a,b,c,d) else face(d,c,b,a)
+                }
+                val a=p(l,lo);val b=p(rr,lo);val c=p(rr,hi);val e=p(l,hi)
+                if(side>0)grooved(a,b,c,e,Vector3(0f,0f,-1f)) else grooved(b,a,e,c,Vector3(0f,0f,1f))
+                cap(q[0],q[5],q[6],q[7]);cap(q[1],q[2],q[3],q[4])
             }
         }
         fun module(x:Float,y:Float,z:Float,w:Float,h:Float,d:Float){
@@ -150,7 +184,7 @@ object TargonStations {
             val v=axis.cpy().crs(u).nor().scl(w/2)
             fun ring(p:Vector3)=listOf(p.cpy().add(u).add(v),p.cpy().sub(u).add(v),p.cpy().sub(u).sub(v),p.cpy().add(u).sub(v))
             val x=ring(a);val y=ring(b)
-            for(i in 0..3){val j=(i+1)%4;hull.rect(x[i],x[j],y[j],y[i],Vector3())}
+            for(i in 0..3){val j=(i+1)%4;grooved(x[i],x[j],y[j],y[i],a.cpy().sub(x[i].cpy().lerp(x[j],.5f)).nor())}
             hull.rect(x[3],x[2],x[1],x[0],Vector3());hull.rect(y[0],y[1],y[2],y[3],Vector3())
         }
         fun tank(x:Float,y:Float,z:Float,r:Float,h:Float){
@@ -298,7 +332,7 @@ object TargonStations {
             }
             for(i in 1..3){
                 val xx=target+side*i*.16f
-                glass.box(xx,-.20f,z,.018f,.055f,.018f)
+                entry.box(xx,-.20f,z,.018f,.055f,.018f)
             }
             for(k in listOf(-1f,1f))glass.box(end,.28f,z+k*.34f,.025f,.24f,.025f)
         }
