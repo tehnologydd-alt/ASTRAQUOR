@@ -218,7 +218,7 @@ object TargonStations {
                 'C' to "60 20 02 04 26 66",'D' to "06 00 40 62 64 46 06",'E' to "60 00 06 66|03 43",
                 'F' to "60 00 06|03 43",'G' to "60 20 02 04 26 66 63 43",
                 'H' to "00 06|60 66|03 63",'I' to "10 50|30 36|16 56",
-                'K' to "00 06|60 03 66",'N' to "06 00 66 60",
+                'M' to "06 00 33 60 66",'K' to "00 06|60 03 66",'N' to "06 00 66 60",
                 'O' to "20 40 62 64 46 26 04 02 20",'P' to "06 00 40 61 62 43 03",
                 'R' to "06 00 40 61 62 43 03|33 66",'S' to "60 20 01 02 23 43 64 65 46 06",
                 'T' to "00 60|30 36",'U' to "00 04 26 46 64 60",'Y' to "00 33 60|33 36",'X' to "00 66|60 06",
@@ -404,6 +404,32 @@ object TargonStations {
                 glass.box(cos(a)*.20f,.35f+sin(a)*.20f,0f,.075f,.075f,.025f)
             }
             glass.box(0f,.35f,0f,.12f,.12f,.025f)
+            // Service pictograms share the camera-facing hologram, below the station title.
+            if(kind==1){
+                fun line(x:Float,y:Float,xx:Float,yy:Float){
+                    val dx=xx-x;val dy=yy-y;val len=sqrt(dx*dx+dy*dy)
+                    if(len<.00001f)return
+                    val nx=-dy/len*.009f;val ny=dx/len*.009f
+                    glass.rect(Vector3(x+nx,y+ny,0f),Vector3(xx+nx,yy+ny,0f),Vector3(xx-nx,yy-ny,0f),Vector3(x-nx,y-ny,0f),Vector3.Z)
+                }
+                fun ingot(x:Float,y:Float){
+                    val pts=listOf(x-.09f to y-.035f,x-.065f to y+.035f,x+.065f to y+.035f,x+.09f to y-.035f,x-.09f to y-.035f)
+                    pts.zipWithNext().forEach{(a,b)->line(a.first,a.second,b.first,b.second)}
+                }
+                ingot(-.47f,-.30f);ingot(-.27f,-.30f);ingot(-.37f,-.21f)
+                label("REFINING",-.37f,-.43f,0f,.065f)
+                val cx=.37f;val cy=-.25f
+                for(r in listOf(.10f,.045f)){
+                    line(cx-r,cy-r,cx+r,cy-r);line(cx+r,cy-r,cx+r,cy+r)
+                    line(cx+r,cy+r,cx-r,cy+r);line(cx-r,cy+r,cx-r,cy-r)
+                }
+                for(i in -1..1){
+                    val d=i*.055f
+                    line(cx+d,cy+.10f,cx+d,cy+.145f);line(cx+d,cy-.10f,cx+d,cy-.145f)
+                    line(cx+.10f,cy+d,cx+.145f,cy+d);line(cx-.10f,cy+d,cx-.145f,cy+d)
+                }
+                label("MANUFACTURING",.37f,-.43f,0f,.055f)
+            }
         }else{
             // Fixed projector beams converge below the rotating sign.
             val layout=projectorLayout(kind)
