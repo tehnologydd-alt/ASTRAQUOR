@@ -347,7 +347,7 @@ object CivilianFleet{
                     when(i){
                         0,1->side*w*.48f to l*.22f
                         2->0f to -l*.32f
-                        3->0f to -l*.40f
+                        3->0f to -l*.45f
                         4->0f to l*.04f
                         else->0f to -l*.135f
                     }
@@ -367,8 +367,13 @@ object CivilianFleet{
             val size=if(types[i].mount==com.astraquor.game.model.MountClass.M).19f else .13f
             // Resolve against the hull before any weapon triangles are appended.
             // Only the unchanged liner retains its previous fallback location.
-            m.weaponMount(x,z,size,i)
-                ?:(if(c==3)m.weaponMount(side*w*.20f,z,size,i) else null)
+            val location=if(c==3){
+                // A liner pair uses the same mirrored attachment even if
+                // one of the preferred shoulders is obstructed.
+                if(m.weaponMount(abs(x),z,size,i)!=null&&m.weaponMount(-abs(x),z,size,i)!=null)x
+                else side*w*.20f
+            }else x
+            m.weaponMount(location,z,size,i)
                 ?:error("Missing civilian weapon surface: faction=$r type=$c mount=$i")
         }
         for(i in types.indices){

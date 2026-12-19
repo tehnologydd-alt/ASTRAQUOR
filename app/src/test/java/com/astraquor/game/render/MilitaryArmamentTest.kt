@@ -35,6 +35,32 @@ class MilitaryArmamentTest{
         assertTrue("At least one missile-capable military hull",armed>0)
         assertEquals(8,ArkonM7.launchCells.size)
     }
+    @Test fun everyDeckHasMirrorPairsAndSeparatedLongitudinalRows(){
+        for(faction in 0..3)for((i,ship) in RaceFleet.ships(faction).withIndex()){
+            val detail=ship.hardpoints.joinToString("; "){"${it.id} ${it.type} ${it.x},${it.y},${it.z} lower=${it.inverted}"}
+            assertTrue("Asymmetric layout faction=$faction model=$i: $detail",MilitaryArmament.symmetricLayout(ship))
+            for(lower in listOf(false,true)){
+                val mounts=ship.hardpoints.filter{it.inverted==lower}
+                assertEquals("Missing safe symmetric mount faction=$faction model=$i lower=$lower: $detail",
+                    MilitaryArmament.deckBudget(faction,i,lower).size,mounts.size)
+                val rows=mounts.map{it.z}.distinct().sorted()
+                if(rows.size>1)assertTrue("Crowded rows: $detail",rows.zipWithNext().all{(a,b)->b-a>=ship.longitudinalSpan*.099f})
+            }
+        }
+    }
+    @Test fun planViewCyclesWithoutChangingTestProgress(){
+        val trial=FleetTrial()
+        trial.start(2)
+        val before=trial.snapshot()!!
+        trial.cycleInspection()
+        assertEquals(FleetTrial.Inspection.TOP,trial.snapshot()!!.inspection)
+        trial.cycleInspection()
+        assertEquals(FleetTrial.Inspection.BOTTOM,trial.snapshot()!!.inspection)
+        trial.cycleInspection()
+        assertEquals(FleetTrial.Inspection.AUTO,trial.snapshot()!!.inspection)
+        assertEquals(before.sample,trial.snapshot()!!.sample)
+        assertEquals(before.index,trial.snapshot()!!.index)
+    }
     @Test fun fleetTrialShowsEveryRealTurretAndBarrel(){
         for(faction in 0..3)for(ship in RaceFleet.ships(faction)){
             val seen=mutableSetOf<Int>()

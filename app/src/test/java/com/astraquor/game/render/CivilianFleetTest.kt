@@ -65,13 +65,27 @@ class CivilianFleetTest{
         assertEquals(1.53f*.48f,siran[1].x,.001f)
         assertEquals(8f*.22f,siran[0].z,.001f)
         assertEquals(siran[0].z,siran[1].z,.001f)
-        for((i,z) in listOf(-.32f,-.40f,.04f,-.135f).withIndex()){
+        for((i,z) in listOf(-.32f,-.45f,.04f,-.135f).withIndex()){
             assertEquals(0f,siran[i+2].x,.001f)
             assertEquals(8f*z,siran[i+2].z,.001f)
         }
         // The aft ring stands higher than the hull on either side.
         assertTrue(siran[2].y>siran[3].y)
         assertTrue(siran[2].y>siran[5].y)
+    }
+    @Test fun civilianPairsRemainMirroredAndRowsSeparated(){
+        for(r in 0..3)for(c in 0..3){
+            val ship=CivilianFleet.ships(r)[c]
+            val mounts=ship.hardpoints
+            val types=CivilianFleet.weapons(c)
+            for((i,m) in mounts.withIndex())if(kotlin.math.abs(m.x)>.0001f){
+                assertEquals("Mirror mounts: ${ship.name} ${m.id}",1,
+                    mounts.indices.count{j->i!=j&&kotlin.math.abs(mounts[j].x+m.x)<.0001f&&
+                        kotlin.math.abs(mounts[j].z-m.z)<.0001f&&types[j]==types[i]})
+            }
+            val rows=mounts.map{it.z}.distinct().sorted()
+            assertTrue("Separated rows: ${ship.name}",rows.zipWithNext().all{(a,b)->b-a>=ship.longitudinalSpan*.099f})
+        }
     }
     @Test fun movedMountsSitOnOriginalGeometry(){
         for(r in 0..3)for(c in 1..2){

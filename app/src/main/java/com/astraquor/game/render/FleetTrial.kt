@@ -59,18 +59,21 @@ object FleetTrialPath {
 
 /** UI issues commands, GL thread advances time. No reference to GameState. */
 class FleetTrial {
-    data class Frame(val index:Int,val sample:FleetTrialPath.Sample,val paused:Boolean,val finished:Boolean,val faction:Int=0,val civilian:Boolean=false)
+    enum class Inspection { AUTO,TOP,BOTTOM }
+    data class Frame(val index:Int,val sample:FleetTrialPath.Sample,val paused:Boolean,val finished:Boolean,val faction:Int=0,val civilian:Boolean=false,val inspection:Inspection=Inspection.AUTO)
     private var race=0
     private var civilian=false
     private val count get()=if(civilian)4 else FleetTrialPath.SHIPS
+    private var inspection=Inspection.AUTO
     private var active=false
     private var index=0
     private var seconds=0f
     private var paused=false
     private var finished=false
-    @Synchronized fun start(faction:Int=0,civilian:Boolean=false){race=faction.coerceIn(0,3);this.civilian=civilian;active=true;index=0;seconds=0f;paused=false;finished=false}
+    @Synchronized fun start(faction:Int=0,civilian:Boolean=false){race=faction.coerceIn(0,3);this.civilian=civilian;active=true;index=0;seconds=0f;paused=false;finished=false;inspection=Inspection.AUTO}
     @Synchronized fun restart(){start(race,civilian)}
     @Synchronized fun stop(){active=false}
+    @Synchronized fun cycleInspection(){if(active)inspection=Inspection.values()[(inspection.ordinal+1)%Inspection.values().size]}
     @Synchronized fun togglePause(){if(active&&!finished)paused=!paused}
     @Synchronized fun next(){
         if(!active||finished)return
@@ -89,7 +92,7 @@ class FleetTrial {
         return frame()
     }
     @Synchronized fun snapshot():Frame?=if(active)frame() else null
-    private fun frame()=Frame(index,FleetTrialPath.sample(seconds),paused,finished,race,civilian)
+    private fun frame()=Frame(index,FleetTrialPath.sample(seconds),paused,finished,race,civilian,inspection)
 }
 
 /** Repeatable fire demonstration on both decks. No combat damage or player

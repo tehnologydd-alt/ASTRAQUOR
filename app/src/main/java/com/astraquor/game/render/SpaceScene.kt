@@ -352,10 +352,20 @@ class SpaceScene:ApplicationAdapter(){
             // high view for the first half and smoothly move below for the second.
             val elevation=if(trial.civilian||ship.hardpoints.none{it.inverted}) .44f
                 else .72f*cos(q.time/FleetTrialPath.DURATION*kotlin.math.PI.toFloat())
-            camera.position.set(trialTarget).add(sin(orbit)*distance,distance*elevation,cos(orbit)*distance)
-            camera.up.set(0f,1f,0f);camera.lookAt(trialTarget);camera.update()
-            current?.transform?.idt()?.translate(trialTarget)
-                ?.rotate(0f,1f,0f,q.yaw)?.rotate(1f,0f,0f,q.pitch)?.rotate(0f,0f,1f,q.roll)
+            val orientation=Matrix4().rotate(0f,1f,0f,q.yaw).rotate(1f,0f,0f,q.pitch).rotate(0f,0f,1f,q.roll)
+            current?.transform?.set(orientation)?.setTranslation(trialTarget)
+            if(trial.inspection==FleetTrial.Inspection.AUTO){
+                camera.position.set(trialTarget).add(sin(orbit)*distance,distance*elevation,cos(orbit)*distance)
+                camera.up.set(0f,1f,0f)
+            }else{
+                // Hull-relative plan view: bow stays at screen top even
+                // while testing pitch and bank, so mirrored rows are easy
+                // to compare visually. No change to the normal flight camera.
+                val side=if(trial.inspection==FleetTrial.Inspection.TOP)1f else -1f
+                camera.position.set(trialTarget).add(Vector3(0f,side*distance*1.12f,0f).rot(orientation))
+                camera.up.set(0f,0f,1f).rot(orientation)
+            }
+            camera.lookAt(trialTarget);camera.update()
             drawTrialSpace(w,h,radius)
         }
         val transform=current?.transform

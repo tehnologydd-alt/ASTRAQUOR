@@ -19,6 +19,7 @@ class FleetTrialView(private val t:Theme,private val trial:FleetTrial,exit:()->U
     private val progress=HudMeter(t,when(trial.snapshot()?.faction){1->0xff54dfff.toInt();2->0xffffc873.toInt();3->0xffb58cff.toInt();else->0xffff656c.toInt()},maxProgress)
     private val pause=t.button("Пауза"){trial.togglePause();refresh()}
     private val next=t.button("Следующий"){trial.next();refresh()}
+    private val inspect=t.button("Вид: авто"){trial.cycleInspection();refresh()}
     private val updater=object:Runnable{
         override fun run(){refresh();postDelayed(this,120)}
     }
@@ -42,6 +43,7 @@ class FleetTrialView(private val t:Theme,private val trial:FleetTrial,exit:()->U
         }
         footer.addView(pause,LinearLayout.LayoutParams(0,t.dp(40),1f))
         footer.addView(next,LinearLayout.LayoutParams(0,t.dp(40),1f))
+        footer.addView(inspect,LinearLayout.LayoutParams(0,t.dp(40),1f))
         footer.addView(t.button("Начать заново"){trial.restart();refresh()},LinearLayout.LayoutParams(0,t.dp(40),1f))
         addView(footer,LayoutParams(-1,-2,Gravity.BOTTOM).apply{setMargins(t.dp(6),0,t.dp(6),t.dp(5))})
         refresh()
@@ -61,6 +63,11 @@ class FleetTrialView(private val t:Theme,private val trial:FleetTrial,exit:()->U
         }
         speed.text="Тяга "+(f.sample.speed*100/900)+"%"
         progress.value=if(f.finished)maxProgress else ((f.index*FleetTrialPath.DURATION+f.sample.time)*10).toInt()
+        inspect.text=when(f.inspection){
+            FleetTrial.Inspection.AUTO->"Вид: авто"
+            FleetTrial.Inspection.TOP->"Вид: сверху"
+            FleetTrial.Inspection.BOTTOM->"Вид: снизу"
+        }
         pause.text=if(f.paused)"Продолжить" else "Пауза"
         pause.isEnabled=!f.finished;next.isEnabled=!f.finished
     }
