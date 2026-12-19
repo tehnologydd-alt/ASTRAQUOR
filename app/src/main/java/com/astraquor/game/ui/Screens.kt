@@ -578,7 +578,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         val ports=com.astraquor.game.render.StationPortLayout.ports(stationChoice)
                         detail.addView(t.text("Ангары S: "+ports.count{it.size==ShipSizeClass.S}+" · M: "+ports.count{it.size==ShipSizeClass.M},12f,t.white))
                         detail.addView(t.text("Доки L: "+ports.count{it.size==ShipSizeClass.L}+" · XL: "+ports.count{it.size==ShipSizeClass.XL},12f,t.white))
-                        detail.addView(t.text("Трафик NPC · услуги игроку в разработке",11f,t.muted))
+                        detail.addView(t.text("Стыковка XL · местные склады и ремонт",11f,t.muted))
                         split.addView(detail,LinearLayout.LayoutParams(0,-2,2f))
                         body.addView(split)
                     }

@@ -126,8 +126,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var tabAction:Button
     private lateinit var routeAuto:Button
     private lateinit var cruiseToggle:Button
-    private fun toggleFlightAuto(){releaseCameraControls();s.toggleAutopilot();changed()}
+    private fun toggleFlightAuto(){releaseCameraControls();if(s.docking.docked){StationServices.show(t,hudRoot,s,changed);return};s.toggleAutopilot();changed()}
     private fun autoButton(b:Button){
+        if(s.docking.locked){
+            val label=if(s.docking.docked)"СТАНЦИЯ" else if(s.docking.paused)"ПРОДОЛЖИТЬ" else "ПАУЗА СТЫКОВКИ"
+            if(b.text.toString()!=label){b.text=label;b.background=controlPanel(green,true);b.setTextColor(green)}
+            b.isEnabled=true;b.contentDescription=s.docking.status;return
+        }
         val label=if(s.autopilot.active)"АВТОПИЛОТ ✓" else "АВТОПИЛОТ"
         if(b.text.toString()!=label){b.text=label;b.background=controlPanel(if(s.autopilot.active)green else 0xff56707d.toInt(),s.autopilot.active);b.setTextColor(if(s.autopilot.active)green else t.white)}
         b.isEnabled=s.autopilot.active||s.canStartAutopilot
@@ -565,11 +570,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         hudRoot.addView(root,FrameLayout.LayoutParams(-1,-1))
         readout=FlightReadout(t)
         bigStick=FlightStick(t,{s.manualFlightInput()}){input->
-            s.motion.yawInput=input.yaw
-            s.motion.pitchInput=input.pitch
-            s.motion.rollInput=input.roll
+            if(!s.docking.locked){s.motion.yawInput=input.yaw; s.motion.pitchInput=input.pitch; s.motion.rollInput=input.roll}
         }
-        thrustSlider=VerticalFlightControl(t,"ТЯГА","up",green,false,{s.manualFlightInput()}){v->s.motion.thrust=if(kotlin.math.abs(v)<=3)0 else v}
+        thrustSlider=VerticalFlightControl(t,"ТЯГА","up",green,false,{s.manualFlightInput()}){v->if(!s.docking.locked)s.motion.thrust=if(kotlin.math.abs(v)<=3)0 else v}
         // Both flight controls are real, independent touch surfaces anchored to the screen.
         // Keeping their height out of the bottom row preserves the central tactical viewport.
         hudRoot.addView(bigStick,FrameLayout.LayoutParams(t.dp(controlLayout.stickSize),t.dp(controlLayout.stickSize),Gravity.LEFT or Gravity.BOTTOM).apply{
@@ -635,7 +638,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             bottomRow.addView(View(t.c),LinearLayout.LayoutParams(t.dp(controlLayout.leftReserve),1))
             control("СТОП","",orange,.85f){s.stopFlight();bigStick.cancelInput();thrustSlider.cancelInput();thrustSlider.setCommand(0);changed()}
             run{
-                battleToggle=combatIcon(hudButton("АВТОБОЙ","",green){s.combat.automatic=!s.combat.automatic;changed()},"play",green)
+                battleToggle=combatIcon(hudButton("АВТОБОЙ","",green){if(s.docking.locked)toggleFlightAuto() else {s.combat.automatic=!s.combat.automatic;changed()}},"play",green)
                 row.addView(battleToggle,LinearLayout.LayoutParams(0,t.dp(controlHeight),1.05f))
                 fire=combatIcon(hudButton("ОГОНЬ","",0xffff7885.toInt()){s.combat.action(s,0);changed()},"crosshair")
                 row.addView(fire,LinearLayout.LayoutParams(0,t.dp(controlHeight),.82f))
@@ -763,7 +766,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             val vertical=if(bearing.pitch>3f)" ↑" else if(bearing.pitch < -3f)" ↓" else ""
             waypoint.name+"\n"+turn+" "+kotlin.math.abs(bearing.yaw).toInt()+"°"+vertical+" "+kotlin.math.abs(bearing.pitch).toInt()+"°\n"+bearing.distance.toInt()+" м"+(if(waypoint.depleted)" · ИСТОЩЁН" else if(waypoint.readyForDrones(s.pose))" · ЗОНА ДОБЫЧИ" else "")
         }else if(target==null)"Цель: —\nНет контактов\n—" else target.name+"\n"+(if(s.targeting.manualId!=null)"РУЧНОЙ" else "АВТО")+" • "+target.hp+"\n"+(s.targeting.distance(target).toInt())+" м"
-        val navText=if(!s.battle&&s.approachWarning!=null)targetText+"\n"+s.approachWarning else if(!s.battle&&waypoint!=null&&s.autopilot.status!="ВЫКЛ")targetText+"\n"+s.autopilot.status else targetText
+        val navText=if(s.docking.locked)s.docking.stationName+"\n"+s.docking.port?.label+" · "+s.docking.status else if(!s.battle&&s.approachWarning!=null)targetText+"\n"+s.approachWarning else if(!s.battle&&waypoint!=null&&s.autopilot.status!="ВЫКЛ")targetText+"\n"+s.autopilot.status else targetText
         if(targetLabel.text.toString()!=navText)targetLabel.text=navText
         targetLabel.setTextColor(if(s.battle)0xffff777b.toInt() else if(s.approachWarning!=null)t.gold else t.orange)
         targetLabel.visibility=View.VISIBLE
@@ -777,12 +780,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             autoTarget.contentDescription="Автоматический выбор боевой цели"
         }else autoButton(autoTarget)
         bigStick.visibility=View.VISIBLE
+        bigStick.isEnabled=!s.docking.locked;thrustSlider.isEnabled=!s.docking.locked
         if(s.navigationContact==null)updateResourceMark(null)
         if(!s.battle)updateTargetMarks(marks.filter{it.nonHostile})
         else glass.selectedId=target?.id
         camera.text=if(s.external)"КАМЕРА ▾" else "МОСТИК ▾"
         camera.isEnabled=true
-        modeLabel.text=if(s.battle)"КОНТАКТ" else if(s.mining.active)"ДОБЫЧА · "+s.mining.airborne+"/"+MiningFleet.COUNT else if(s.autopilot.active)if(s.autopilot.phase==ResourceAutopilot.Phase.FAST)"КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else "АВТО · "+s.autopilot.phase.label else if(s.autopilot.phase==ResourceAutopilot.Phase.ARRIVED)"ЗОНА ДОБЫЧИ" else "СВОБОДНЫЙ ПОЛЁТ"
+        modeLabel.text=if(s.docking.locked)s.docking.status else if(s.battle)"КОНТАКТ" else if(s.mining.active)"ДОБЫЧА · "+s.mining.airborne+"/"+MiningFleet.COUNT else if(s.autopilot.active)if(s.autopilot.phase==ResourceAutopilot.Phase.FAST)"КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else "АВТО · "+s.autopilot.phase.label else if(s.autopilot.phase==ResourceAutopilot.Phase.ARRIVED)"ЗОНА ДОБЫЧИ" else "СВОБОДНЫЙ ПОЛЁТ"
         modeLabel.setTextColor(if(s.battle)0xfff97b85.toInt() else t.cyan)
         combo.text=if(s.battle) "КОМБО "+s.queue.size+"/3   •   Нажмите слот, чтобы убрать действие" else "НАВИГАЦИЯ  /  "+if(s.external)"Внешняя камера" else "Командный мостик"
         combo.visibility=View.GONE
@@ -798,7 +802,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         thrustSlider.setCommand(s.motion.thrust)
         run{
             retreatButton?.isEnabled=s.battle
-            battleToggle?.text=if(s.combat.automatic)"АВТО ✓" else "АВТО"
+            battleToggle?.text=if(s.docking.docked)"СТАНЦИЯ" else if(s.docking.locked)if(s.docking.paused)"ДАЛЕЕ" else "ПАУЗА" else if(s.combat.automatic)"АВТО ✓" else "АВТО"
             if(previousAutoState!=s.combat.automatic){
                 previousAutoState=s.combat.automatic
                 battleToggle?.background=if(s.combat.automatic)controlPanel(green,true) else controlPanel(0xff56707d.toInt())

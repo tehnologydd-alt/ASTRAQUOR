@@ -21,6 +21,7 @@ class MainActivity:AndroidApplication(){
     private val flightHandler=android.os.Handler(android.os.Looper.getMainLooper())
     private var lastFlightTick=0L
     private var lastCombatRefresh=0L
+    private var lastWorldSave=0L
     private val flightTick=object:Runnable{
         override fun run(){
             val now=android.os.SystemClock.elapsedRealtime()
@@ -33,6 +34,7 @@ class MainActivity:AndroidApplication(){
             }
             if(activePage==null&&!loadingFlight){
                 val wasBattle=state.battle
+                val wasDocking=state.docking.phase
                 state.advanceFlight(dt)
                 if(wasBattle)state.combat.advance(state,dt) else {state.advanceRecovery(dt);state.combat.advanceEffects(dt)}
                 val delivered=state.advanceMining(dt)
@@ -44,7 +46,8 @@ class MainActivity:AndroidApplication(){
                 val fighterChanged=state.fighters.consumeRosterChange()
                 val droneChanged=state.droneRosters().map{it.consumeChange()}.any{it}
                 if((delivered||surveyed||repaired||serviced>0||fighterChanged||droneChanged)&&!suppressSave)store.save(state)
-                state.trafficContacts=if(state.sector=="Альтаир-7")scene.trafficContacts else emptyList()
+                state.advanceTraffic(dt)
+                if((now-lastWorldSave>=15_000L||wasDocking!=state.docking.phase)&&!suppressSave){lastWorldSave=now;store.save(state)}
                 syncScene();hud.refreshFlight()
                 if(now-lastCombatRefresh>=200L||(wasBattle&&!state.battle)){
                     lastCombatRefresh=now;hud.refresh()
@@ -168,8 +171,8 @@ class MainActivity:AndroidApplication(){
         scene.faction=state.faction;scene.shipClass=state.shipClass
         scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects
         scene.pose=state.pose
-        scene.trafficEpoch=state.trafficEpoch
         scene.sector=state.sector
+        scene.trafficContacts=state.trafficContacts
         scene.miningDrones=state.mining.snapshots()
         scene.scoutDrone=state.scout.snapshot()
         scene.repairFlights=state.repairDrone.snapshots()

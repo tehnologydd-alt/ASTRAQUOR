@@ -13,7 +13,7 @@ class MarketScreen(private val t:Theme,private val s:GameState,private val open:
     private data class Item(val key:String,val name:String,val info:String,val detail:String,val price:Int,
         val owned:()->Int,val installed:()->Boolean={false},val art:()->View,
         val buy:(()->Boolean)?=null,val sell:(()->Boolean)?=null,val equip:(()->Boolean)?=null,
-        val link:String?=null,val comparison:String="",val canBuy:(()->Boolean)?=null)
+        val link:String?=null,val comparison:String="",val canBuy:(()->Boolean)?=null,val canSell:(()->Boolean)?=null,val sellLabel:String="Продать")
     private val categories=listOf("Вооружение","Ракеты","Щиты","Реакторы","Двигатели","Броня","Дроны","Истребители","Сканеры","Ресурсы","Оборудование","Фракции")
     private val compact=t.c.resources.configuration.screenHeightDp<420
     private val bh=if(compact)25 else 32
@@ -36,7 +36,7 @@ class MarketScreen(private val t:Theme,private val s:GameState,private val open:
             if(m==ArmorPlate.BASIC)null else {{s.buyArmor(m)}},if(m==ArmorPlate.BASIC)null else {{s.sellArmor(m)}},{s.equipArmor(m)},"Бронепластины","Прочность "+delta(m.capacity,s.maxArmor)+" · сопротивление "+delta(m.resistance,s.armorPlate.resistance)+" п.п.")}
         "Сканеры"->ScannerType.values().map{m->Item("scanner_"+m.name,m.label,m.cost.toString()+" Э / скан",m.role+"\nРасход "+m.cost+" энергии",m.price,{s.scannerStock[m.ordinal]},{s.scanner==m},{ScannerPreview(t,m)},
             if(m==ScannerType.BASIC)null else {{s.buyScanner(m)}},if(m==ScannerType.BASIC)null else {{s.sellScanner(m)}},{s.equipScanner(m)},"Сканеры")}
-        "Ресурсы"->CargoItem.values().filter{it.tradeable}.map{m->Item("cargo_"+m.name,m.label,m.tradeBatch.toString()+" "+m.unit+" / партия",m.description+"\nМасса "+CargoHold.massText(m.kg.toLong())+"\nОбъём "+CargoHold.volumeText(m.litres.toLong())+"\nМожно принять "+s.cargoHold.freeUnits(m)+" "+m.unit,m.price*m.tradeBatch,{s.cargo[m.ordinal]},art={MaterialGlyph(t,m)},buy={s.buyCargo(m)},sell={s.sellCargo(m)},link="Грузовой трюм",canBuy={s.canBuyCargo(m)})}
+        "Ресурсы"->CargoItem.values().filter{it.tradeable}.map{m->Item("cargo_"+m.name,m.label,m.tradeBatch.toString()+" "+m.unit+" / партия",m.description+"\nМасса "+CargoHold.massText(m.kg.toLong())+"\nОбъём "+CargoHold.volumeText(m.litres.toLong())+"\nМожно принять "+s.cargoHold.freeUnits(m)+" "+m.unit,s.cargoBuyUnit(m)*m.tradeBatch,{s.cargo[m.ordinal]},art={MaterialGlyph(t,m)},buy={s.buyCargo(m)},sell={s.sellCargo(m)},link="Грузовой трюм",canBuy={s.canBuyCargo(m)},canSell={s.canSellCargo(m)},sellLabel="Продать · "+s.cargoSellUnit(m)*m.tradeBatch+" кр.")}
         "Оборудование"->listOf(0,9,10).map{i->Item("module_"+i,Catalog.modules[i],"Слот "+(i+1),"Модуль корабля · установка через оборудование",Catalog.price(i),{s.stock[i]},{s.installed[i]},{glyph("▣")},{s.buy(i)},equip={s.install(i)},link="Модули")}
         "Дроны","Истребители"->(if(category=="Дроны")listOf(CargoItem.MINING_DRONE,CargoItem.REPAIR_DRONE,CargoItem.PROBE) else listOf(CargoItem.LIGHT_FIGHTER,CargoItem.HEAVY_FIGHTER)).map{m->
             val count=when(m){CargoItem.MINING_DRONE->s.mining.integrity.available;CargoItem.REPAIR_DRONE->s.repairDrone.integrity.available;CargoItem.PROBE->s.scout.integrity.available;CargoItem.LIGHT_FIGHTER->s.fighters.total(FighterWing.Kind.LIGHT);else->s.fighters.total(FighterWing.Kind.HEAVY)}
@@ -106,7 +106,7 @@ class MarketScreen(private val t:Theme,private val s:GameState,private val open:
             }
             item.buy?.let{action("Купить · "+item.price+" кр.",s.credits>=item.price&&(item.canBuy?.invoke()?:true),true,it)}
             item.equip?.let{action("Установить / выбрать",!s.battle&&!item.installed()&&(item.owned()>0||item.price==0),false,it)}
-            item.sell?.let{action("Продать",item.owned()>0&&!s.battle,false,it)}
+            item.sell?.let{action(item.sellLabel,item.owned()>0&&!s.battle&&(item.canSell?.invoke()?:true),false,it)}
             item.link?.let{link->t.addButton(details,"Открыть систему"){open(link)}}
         }else details.addView(t.text("Выберите товар",12f,t.muted))
         workspace.addView(ds,LinearLayout.LayoutParams(0,-1,1.25f))

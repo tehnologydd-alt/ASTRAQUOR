@@ -1,5 +1,8 @@
 package com.astraquor.game.model
 
+import com.astraquor.game.render.PlayerDockGeometry
+import com.astraquor.game.render.StationPortLayout
+
 class GameState {
     var credits = 1248000
     var speed = 0
@@ -117,10 +120,10 @@ class GameState {
             yaw=p.yaw*f,pitch=p.pitch*f,roll=p.roll*f,angularAcceleration=p.angularAcceleration*f)
     }
     var sector = Catalog.sectors.first()
-    // Read-only GL simulation snapshot; deliberately not part of player saves.
-    var trafficContacts:List<TrafficContact> = emptyList()
-    var trafficEpoch=0
+    var altairWorld=AltairWorld()
         private set
+    val trafficContacts:List<TrafficContact> get()=if(sector=="Альтаир-7")altairWorld.contacts else emptyList()
+    fun advanceTraffic(dt:Float){if(sector=="Альтаир-7")altairWorld.advance(dt,docking.port)}
     val survey=SectorSurvey()
     var scanner=ScannerType.BASIC
         private set
@@ -147,12 +150,13 @@ class GameState {
         credits-=500;upgrades[6]++;return true
     }
     fun changeSector(destination:String):Boolean{
+        if(docking.locked)return false
         if(repairDrone.active){repairDrone.recall();return false}
         if(fighters.active){fighters.recall();return false}
         if(scout.active){scout.recall();return false}
         if(mining.active){mining.recall();return false}
         if(battle||destination !in Catalog.sectors||destination==sector)return false
-        sector=destination;trafficContacts=emptyList();approachWarning=null;restoreFlight(FlightMotion.Pose())
+        sector=destination;approachWarning=null;restoreFlight(FlightMotion.Pose())
         log("Навигация: тестовый переход в "+destination);return true
     }
     fun resourceContacts()=survey.contacts(sector,pose,productionPlan().raw,cargoHold)
@@ -175,28 +179,71 @@ class GameState {
     val motion=FlightMotion()
     val autopilot=ResourceAutopilot()
     val planetRoute=PlanetRoute()
+    val docking=DockingPilot()
+    val dockedStation get()=docking.port?.station?.takeIf{docking.docked&&sector=="Альтаир-7"}
+    /** null means accepted; otherwise the reason is shown by the map. */
+    fun requestDock(station:Int):String?{
+        val body=AltairSystem.stations.getOrNull(station)?:return "Выберите станцию"
+        if(sector!="Альтаир-7"||battle||hp<=0||docking.locked)return "Стыковка недоступна"
+        if(mining.active||scout.active||fighters.active||repairDrone.active)return "Верните палубные аппараты"
+        if(pose.speed!=0)return "Сначала остановите корабль"
+        val distance=body.distance(pose)
+        if(distance>18_000)return "Сначала проложите маршрут к станции (до 18 км)"
+        if(distance<body.radius+650)return "Отойдите от корпуса станции"
+        val player=TrafficPoint(pose.x,pose.y,pose.z)
+        val fitting=StationPortLayout.ports(station).filter{PlayerDockGeometry.accepts(it)}
+        val port=fitting.filter{altairWorld.canReserve(it)}.minByOrNull{it.approach.distance(player)}
+            ?:return "Нет свободного дока XL, повторите запрос позже"
+        cancelAutopilot()
+        if(!docking.start(port,pose,body,PlayerDockGeometry.berth(port),PlayerDockGeometry.approach(port),poweredFlightProfile()))
+            return "Не удалось построить маршрут"
+        motion.stop();approachWarning=null
+        log("Диспетчер: разрешение на стыковку · "+body.name+" · "+port.label)
+        return null
+    }
+    fun departDock():Boolean{
+        val port=docking.port?:return false
+        if(!docking.depart(pose,PlayerDockGeometry.approach(port),poweredFlightProfile()))return false
+        log("Диспетчер: отстыковка · "+port.label);return true
+    }
+    fun abortDock():Boolean{
+        val result=docking.abort(pose)
+        if(result){motion.stop();log("Диспетчер: отмена стыковки")}
+        return result
+    }
+    fun restoreDocking(value:String){
+        if(sector!="Альтаир-7")return
+        docking.restore(value,pose,{station,number->if(station in AltairSystem.stations.indices)
+            StationPortLayout.ports(station).firstOrNull{it.number==number&&PlayerDockGeometry.accepts(it)} else null},
+            {PlayerDockGeometry.berth(it)})
+    }
+    fun restoreWorld(economy:String?,traffic:String?){
+        if(economy==null||traffic==null)return
+        val candidate=AltairWorld()
+        if(candidate.market.restore(economy)&&candidate.restoreTraffic(traffic))altairWorld=candidate
+    }
     fun startPlanetRoute(body:AltairSystem.Body):Boolean{
-        if(sector!="Альтаир-7"||battle||hp<=0||mining.active||scout.active||fighters.active||repairDrone.active)return false
+        if(docking.locked||sector!="Альтаир-7"||battle||hp<=0||mining.active||scout.active||fighters.active||repairDrone.active)return false
         cancelAutopilot();return planetRoute.start(body,pose,motion)
     }
     val mining=MiningFleet()
     val scout=ScoutDrone()
     val repairDrone=RepairDrone()
     fun droneRosters()=listOf(mining.integrity,scout.integrity,repairDrone.integrity)
-    val canLaunchRepair get()=warehouse[CargoItem.ARMOR_PANEL.ordinal]>0&&repairDrone.integrity.available>0&&!battle&&hp>0&&(hp<24800||armor<maxArmor)&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
+    val canLaunchRepair get()=!docking.locked&&warehouse[CargoItem.ARMOR_PANEL.ordinal]>0&&repairDrone.integrity.available>0&&!battle&&hp>0&&(hp<24800||armor<maxArmor)&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
     fun toggleRepairDrone():Boolean{
         if(repairDrone.active){repairDrone.recall();return true}
         if(!canLaunchRepair||!repairDrone.start(this))return false
         pose=motion.restoreStopped(pose);log("Ремонтная бригада: выпуск "+RepairDrone.COUNT+" аппаратов");return true
     }
     val fighters=FighterWing()
-    fun canLaunchFighters(kind:FighterWing.Kind)=hp>0&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!mining.active&&!scout.active&&!repairDrone.active&&fighters.airborne(kind)==0&&fighters.available(kind)>0
+    fun canLaunchFighters(kind:FighterWing.Kind)=!docking.locked&&hp>0&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!mining.active&&!scout.active&&!repairDrone.active&&fighters.airborne(kind)==0&&fighters.available(kind)>0
     fun toggleFighters(kind:FighterWing.Kind,count:Int=2):Boolean{
         if(fighters.airborne(kind)>0){fighters.recall(kind);return true}
         if(!canLaunchFighters(kind)||!fighters.start(this,kind,count))return false
         pose=motion.restoreStopped(pose);log(kind.label+": выпуск "+count+" аппаратов");return true
     }
-    val canLaunchScout get()=scout.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&energy>=ScoutDrone.COST
+    val canLaunchScout get()=!docking.locked&&scout.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&energy>=ScoutDrone.COST
     fun toggleScout():Boolean{
         if(scout.active){scout.recall();return true}
         if(!canLaunchScout)return false
@@ -209,7 +256,7 @@ class GameState {
         if(!scout.advance(dt,sector))return false
         survey.discover(sector,2);scanned=true;log("Разведчик: данные сектора · "+survey.known(sector).size+" месторождений");return true
     }
-    val canLaunchDrones get()=mining.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&navigationContact?.readyForDrones(pose)==true&&mining.hasCapacity(navigationContact,cargoHold)
+    val canLaunchDrones get()=!docking.locked&&mining.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&navigationContact?.readyForDrones(pose)==true&&mining.hasCapacity(navigationContact,cargoHold)
     fun toggleMining():Boolean{
         if(mining.active){mining.recall();return true}
         if(!canLaunchDrones)return false
@@ -218,7 +265,7 @@ class GameState {
         if(result){pose=motion.restoreStopped(pose);log("Добыча: выпуск дронов · "+target.name)}
         return result
     }
-    fun manualFlightInput(){cancelAutopilot();if(mining.active)mining.recall();if(scout.active)scout.recall();if(fighters.active)fighters.recall();if(repairDrone.active)repairDrone.recall()}
+    fun manualFlightInput(){if(docking.locked)return;cancelAutopilot();if(mining.active)mining.recall();if(scout.active)scout.recall();if(fighters.active)fighters.recall();if(repairDrone.active)repairDrone.recall()}
     fun advanceMining(dt:Float):Boolean{
         val before=mining.revision
         if(mining.active){
@@ -231,10 +278,10 @@ class GameState {
     }
     var cruiseEnabled=true
     val cruiseIntensity get()=if(battle)0f else CruiseDrive.effectIntensity(pose.speed,flightProfile.forward,(autopilot.cruising||planetRoute.cruising))
-    fun startAutopilot():Boolean=!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&autopilot.start(sector,navigationContact,pose,motion,battle,hp>0)
-    fun cancelAutopilot(){autopilot.cancel(motion);planetRoute.cancel(motion)}
-    fun toggleAutopilot():Boolean{if(autopilot.active||planetRoute.active){cancelAutopilot();return true};return startAutopilot()}
-    val canStartAutopilot get()=!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&!battle&&hp>0&&navigationContact?.depleted==false
+    fun startAutopilot():Boolean=!docking.locked&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&autopilot.start(sector,navigationContact,pose,motion,battle,hp>0)
+    fun cancelAutopilot(){autopilot.cancel(motion);planetRoute.cancel(motion);if(docking.locked)docking.pause()}
+    fun toggleAutopilot():Boolean{if(docking.locked){if(docking.docked)return false;if(docking.paused)return docking.resume();docking.pause();return true};if(autopilot.active||planetRoute.active){cancelAutopilot();return true};return startAutopilot()}
+    val canStartAutopilot get()=!docking.locked&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&!battle&&hp>0&&navigationContact?.depleted==false
     fun restoreEngine(type:EngineType){engine=type;installed[5]=type!=EngineType.BASIC;motion.profile=flightProfile}
     fun buyEngine(type:EngineType):Boolean{
         if(type==EngineType.BASIC||credits<type.price||engineStock[type.ordinal]>=999)return false
@@ -260,6 +307,21 @@ class GameState {
     var approachWarning:String?=null
         private set
     fun advanceFlight(dt:Float){
+        if(docking.locked){
+            val phase=docking.phase
+            val before=pose
+            val next=docking.advance(dt,before){candidate->
+                val asteroid=AsteroidApproach.firstIntersection(before,candidate,survey.all(sector))
+                val celestial=CelestialApproach.firstIntersection(before,candidate)
+                celestial?.body?.name?:asteroid?.deposit?.name
+            }
+            pose=motion.stationPose(next);heading=pose.heading;speed=pose.speed
+            if(phase!=docking.phase){
+                if(docking.docked)log("Стыковка завершена · "+docking.stationName)
+                else if(!docking.locked)log("Диспетчер: выход из зоны дока")
+            }
+            return
+        }
         if(mining.active||scout.active||fighters.active||repairDrone.active){pose=motion.restoreStopped(pose);heading=pose.heading;speed=0;return}
         val normal=poweredFlightProfile()
         motion.profile=CruiseDrive.exitProfile(normal,pose.speed)
@@ -348,12 +410,13 @@ class GameState {
     }
     val needsRepair get()=hp<24800||armor<maxArmor||shield<maxShield||energy<maxEnergy
     fun restoreFlight(p:FlightMotion.Pose){
-        autopilot.reset(motion);planetRoute.cancel(motion)
+        docking.reset();autopilot.reset(motion);planetRoute.cancel(motion)
         mining.reset();scout.reset();fighters.reset();repairDrone.reset()
         pose=motion.restoreStopped(p);heading=pose.heading;speed=0
     }
     /** Training recovery deliberately preserves credits, equipment and progress. */
     fun repairForTest():Boolean{
+        if(docking.locked)return false
         if(repairDrone.active){repairDrone.recall();return false}
         if(fighters.active){fighters.recall();return false}
         if(scout.active){scout.recall();return false}
@@ -366,6 +429,7 @@ class GameState {
         return true
     }
     fun beginBattle(){
+        if(docking.locked)return
         if(repairDrone.active){repairDrone.recall();return}
         if(scout.active){scout.recall();return}
         if(mining.active){mining.recall();return}
@@ -378,7 +442,7 @@ class GameState {
     /** Start a fresh campaign while retaining device/audio preferences. */
     fun newGame(){
         val fresh=GameState()
-        trafficEpoch++;trafficContacts=emptyList()
+        altairWorld=AltairWorld();docking.reset()
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
         mined=0;scanned=false;kills=0;fighters.freshRoster();droneRosters().forEach{it.fresh()}
@@ -422,18 +486,62 @@ class GameState {
         refreshProductionPlan()
         return true
     }
+    fun cargoBuyUnit(item:CargoItem)=if(dockedStation!=null)altairWorld.market.buyPrice(item) else item.price
+    fun cargoSellUnit(item:CargoItem)=if(dockedStation!=null)altairWorld.market.sellPrice(item) else item.price
     fun canBuyCargo(item:CargoItem,count:Int=item.tradeBatch):Boolean{
-        return !battle&&item.tradeable&&count>0&&item.price.toLong()*count<=credits&&cargoHold.canAdd(item,count)
+        if(battle||!item.tradeable||count<=0||cargoBuyUnit(item).toLong()*count>credits||!cargoHold.canAdd(item,count))return false
+        val station=dockedStation?:return !docking.locked
+        val market=altairWorld.market
+        return market.quantity(station,item)>=count&&market.balance(station).toLong()+cargoBuyUnit(item).toLong()*count<=Int.MAX_VALUE
     }
     fun buyCargo(item:CargoItem,count:Int=item.tradeBatch):Boolean{
         if(!canBuyCargo(item,count))return false
-        if(!cargoHold.add(item,count))return false
-        credits-=(item.price.toLong()*count).toInt();refreshProductionPlan();log("Торговля: куплено "+item.label+" × "+count);return true
+        val cost=cargoBuyUnit(item).toLong()*count
+        val station=dockedStation
+        if(station!=null){
+            val market=altairWorld.market
+            if(!market.take(station,item,count))return false
+            if(!market.receiveCredits(station,cost)){market.put(station,item,count);return false}
+        }
+        check(cargoHold.add(item,count))
+        credits-=cost.toInt();refreshProductionPlan();log("Торговля: куплено "+item.label+" × "+count);return true
+    }
+    fun canSellCargo(item:CargoItem,count:Int=item.tradeBatch):Boolean{
+        val value=cargoSellUnit(item).toLong()*count
+        if(battle||!item.tradeable||count<=0||credits.toLong()+value>Int.MAX_VALUE||cargo[item.ordinal]<count)return false
+        val station=dockedStation?:return !docking.locked
+        return altairWorld.market.room(station,item)>=count&&altairWorld.market.balance(station)>=value
     }
     fun sellCargo(item:CargoItem,count:Int=item.tradeBatch):Boolean{
-        val value=item.price.toLong()*count
-        if(battle||!item.tradeable||count<=0||credits.toLong()+value>Int.MAX_VALUE||!cargoHold.remove(item,count))return false
+        if(!canSellCargo(item,count))return false
+        val value=cargoSellUnit(item).toLong()*count
+        val station=dockedStation
+        if(station!=null){
+            val market=altairWorld.market
+            if(!market.payCredits(station,value))return false
+            if(!market.put(station,item,count)){market.receiveCredits(station,value);return false}
+        }
+        check(cargoHold.remove(item,count))
         credits+=value.toInt();refreshProductionPlan();log("Торговля: продано "+item.label+" × "+count);return true
+    }
+    val stationRepairPrice get()=altairWorld.market.buyPrice(CargoItem.ARMOR_PANEL)+50
+    fun stationRepair():Int{
+        val station=dockedStation?:return 0
+        if(battle||hp<=0)return 0
+        val missing=(24800-hp).coerceAtLeast(0)+(maxArmor-armor).coerceAtLeast(0)
+        val market=altairWorld.market
+        val n=minOf((missing+HangarService.HULL_PER_PLATE-1)/HangarService.HULL_PER_PLATE,
+            market.quantity(station,CargoItem.ARMOR_PANEL),credits/stationRepairPrice,
+            (Int.MAX_VALUE-market.balance(station))/stationRepairPrice)
+        if(n<=0)return 0
+        val cost=n.toLong()*stationRepairPrice
+        if(!market.take(station,CargoItem.ARMOR_PANEL,n))return 0
+        if(!market.receiveCredits(station,cost)){market.put(station,CargoItem.ARMOR_PANEL,n);return 0}
+        credits-=cost.toInt()
+        val points=minOf(missing,n*HangarService.HULL_PER_PLATE)
+        val hull=minOf(24800-hp,points);hp+=hull;armor+=points-hull
+        log("Станция: ремонт "+points+" ед. · "+cost+" КР")
+        return points
     }
     fun receiveMinedCargo(item:CargoItem,count:Int):Boolean{
         if(item.group.ordinal>=6||!cargoHold.add(item,count))return false

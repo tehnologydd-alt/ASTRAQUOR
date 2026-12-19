@@ -33,6 +33,13 @@ class FlightMotion {
         releaseSteering();yawRate=0f;pitchRate=0f;rollRate=0f
         return pose()
     }
+    /** Adopt a speed-limited station-controlled pose without carrying
+     * residual steering or velocity into free flight after docking. */
+    fun stationPose(p:Pose):Pose{
+        restoreStopped(p)
+        velocity=p.speed.toFloat()
+        return pose()
+    }
     fun advance(seconds:Float,autoLevel:Boolean=false):Pose{
         val dt=seconds.coerceIn(0f,.10f)
         fun axis(v:Float)=if(v.isFinite())v.coerceIn(-1f,1f) else 0f

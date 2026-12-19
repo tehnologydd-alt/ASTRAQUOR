@@ -21,10 +21,20 @@ object AltairMap {
         header.addView(t.text("АЛЬТАИР-7  /  ТАРГОНЫ",13f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
         header.addView(t.button("×"){popup.dismiss()},LinearLayout.LayoutParams(t.dp(32),t.dp(26)))
         frame.addView(header)
-        var selected=s.planetRoute.target
+        var selected=s.docking.port?.let{AltairSystem.stations[it.station]}?:s.planetRoute.target
         val info=t.text("Выберите объект на карте",11f,t.white)
         val route=t.button("ОТПРАВИТЬСЯ"){selected?.let{if(s.startPlanetRoute(it)){changed();popup.dismiss()}else info.text="Маршрут недоступен: проверьте состояние корабля и расстояние"} }
-        route.isEnabled=selected!=null
+        route.isEnabled=selected!=null&&!s.docking.locked
+        val dock=t.button(if(s.docking.docked)"СТАНЦИЯ" else if(s.docking.locked)"ПРОДОЛЖИТЬ / ПАУЗА" else "СТЫКОВКА"){
+            if(s.docking.docked){popup.dismiss();StationServices.show(t,anchor,s,changed)}
+            else if(s.docking.locked){s.toggleAutopilot();changed();popup.dismiss()}
+            else {
+                val i=selected?.let{AltairSystem.stations.indexOf(it)}?:-1
+                val error=s.requestDock(i)
+                if(error==null){changed();popup.dismiss()}else info.text=error
+            }
+        }
+        dock.isEnabled=s.docking.locked||selected in AltairSystem.stations
         val map=object:View(t.c){
             val p=Paint(Paint.ANTI_ALIAS_FLAG)
             val bodies=AltairSystem.bodies
@@ -54,7 +64,7 @@ object AltairMap {
                     else c.drawRect(x-r,y-r,x+r,y+r,p)
                 }
                 p.color=t.white;p.textSize=t.dp(10).toFloat()
-                c.drawText("Трафик: "+traffic.size+"  •  Гражд. "+traffic.count{it.civilian}+"  •  Воен. "+traffic.count{!it.civilian},t.dp(5).toFloat(),height-t.dp(6).toFloat(),p)
+                c.drawText("Трафик: "+traffic.size+"  •  Гражд. "+traffic.count{it.civilian}+"  •  Воен. "+traffic.count{!it.civilian}+"  •  Доставлено "+com.astraquor.game.model.CargoHold.massText(s.altairWorld.market.deliveredKg),t.dp(5).toFloat(),height-t.dp(6).toFloat(),p)
                 postInvalidateDelayed(500)
                 p.color=t.cyan;c.drawCircle(sx,sy,t.dp(4).toFloat(),p);p.textSize=t.dp(10).toFloat();c.drawText("М7",sx+t.dp(6),sy+t.dp(12),p)
             }
@@ -62,7 +72,7 @@ object AltairMap {
                 if(e.action==MotionEvent.ACTION_UP){
                     val b=bodies.minByOrNull{hypot((px(it.x)-e.x).toDouble(),(py(it.z)-e.y).toDouble())}
                     if(b!=null&&hypot((px(b.x)-e.x).toDouble(),(py(b.z)-e.y).toDouble())<t.dp(32)){
-                        selected=b;route.isEnabled=b!=bodies.first()
+                        selected=b;route.isEnabled=b!=bodies.first()&&!s.docking.locked;dock.isEnabled=s.docking.locked||b in AltairSystem.stations
                         info.text=b.name+"  ·  "+(b.distance(s.pose)/1000).toLong()+" км"+if(b==bodies.first())"  ·  Звезда" else ""
                         invalidate()
                     };performClick()
@@ -75,7 +85,8 @@ object AltairMap {
         frame.addView(info)
         val actions=t.row()
         actions.addView(route,LinearLayout.LayoutParams(0,t.dp(30),1f))
-        actions.addView(t.button("ОТМЕНА"){s.cancelAutopilot();changed();popup.dismiss()},LinearLayout.LayoutParams(0,t.dp(30),1f))
+        actions.addView(dock,LinearLayout.LayoutParams(0,t.dp(30),1f))
+        actions.addView(t.button("ОТМЕНА"){if(!s.abortDock())s.cancelAutopilot();changed();popup.dismiss()},LinearLayout.LayoutParams(0,t.dp(30),1f))
         actions.addView(t.button("СЕКТОРЫ"){popup.dismiss();sectors()},LinearLayout.LayoutParams(0,t.dp(30),1f))
         frame.addView(actions)
         popup.contentView=frame;popup.width=(viewport.width()-t.dp(24)).coerceAtLeast(t.dp(200));popup.height=-2

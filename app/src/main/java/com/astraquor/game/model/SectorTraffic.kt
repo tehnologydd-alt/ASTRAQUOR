@@ -11,6 +11,8 @@ data class TrafficPoint(val x:Double,val y:Double,val z:Double){
     fun distance(b:TrafficPoint)=(this-b).length()
     fun lerp(b:TrafficPoint,t:Double)=this+(b-this)*t
     fun altitude(h:Double)=copy(y=h)
+    fun dot(b:TrafficPoint)=x*b.x+y*b.y+z*b.z
+    fun unit():TrafficPoint{val n=length();return if(n>.000001)this*(1.0/n) else TrafficPoint(0.0,0.0,1.0)}
 }
 
 data class TrafficHull(val length:Int,val width:Double,val height:Double){
@@ -37,10 +39,10 @@ enum class TrafficPhase(val label:String){
 data class TrafficContact(
     val id:Int,val name:String,val civilian:Boolean,val modelIndex:Int,val hull:TrafficHull,
     val position:TrafficPoint,val yaw:Float,val pitch:Float,val phase:TrafficPhase,
-    val station:Int,val portLabel:String,val operation:String
+    val station:Int,val portLabel:String,val operation:String,val waiting:Boolean=false,val freightKg:Long=0L
 ){
     fun distance(pose:FlightMotion.Pose)=position.distance(TrafficPoint(pose.x,pose.y,pose.z))
-    val status get()=if(phase==TrafficPhase.SERVICE)operation else phase.label
+    val status get()=if(waiting)"Ожидание дока" else if(phase==TrafficPhase.SERVICE)operation else phase.label
 }
 
 data class TrafficCraft(val id:Int,val name:String,val civilian:Boolean,val modelIndex:Int,
@@ -144,6 +146,7 @@ class SectorTraffic(val craft:List<TrafficCraft>){
         val time=if(seconds.isFinite())seconds.coerceAtLeast(0.0) else 0.0
         return trips.map{it.sample(time)}
     }
+    fun sample(id:Int,seconds:Double):TrafficContact=trips.first{it.vessel.id==id}.sample(seconds)
     fun cycleSeconds(id:Int)=trips.first{it.vessel.id==id}.duration
     companion object{
         const val FIRST_ID=3000

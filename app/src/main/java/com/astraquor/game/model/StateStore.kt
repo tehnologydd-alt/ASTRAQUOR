@@ -100,6 +100,8 @@ class StateStore(private val context: Context,private val namespace:String="astr
         combat.turrets.configure(turretSlots)
         claimed.indices.forEach { claimed[it]=p.getBoolean("claimed"+it,false) }
         p.getString("journal",null)?.let { journal.clear(); journal.addAll(it.split("\n").take(100)) }
+        restoreWorld(p.getString("altair_economy_v1",null),p.getString("altair_traffic_v1",null))
+        restoreDocking(p.getString("player_docking_v1","")?:"")
     }
     fun save(s: GameState, immediate:Boolean=false):Boolean {
         val e=p.edit().putInt("credits",s.credits).putInt("faction",s.faction).putInt("shipClass",s.shipClass).putString("sector",s.sector)
@@ -137,6 +139,9 @@ class StateStore(private val context: Context,private val namespace:String="astr
         s.missileStock.indices.forEach{i->e.putInt("missile_stock_"+i,s.missileStock[i])}
         e.putInt("missile_selected",s.selectedMissile.ordinal).putBoolean("missile_salvo",s.missileSalvo).putBoolean("missile_auto",s.autoMissiles)
         s.claimed.indices.forEach { e.putBoolean("claimed"+it,s.claimed[it]) }
+        e.putString("altair_economy_v1",s.altairWorld.market.encode())
+            .putString("altair_traffic_v1",s.altairWorld.encodeTraffic())
+            .putString("player_docking_v1",s.docking.encode())
         return if(immediate)e.commit() else {e.apply();true}
     }
 }

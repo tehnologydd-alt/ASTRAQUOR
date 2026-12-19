@@ -129,25 +129,10 @@ class SpaceScene:ApplicationAdapter(){
     private var cruiseVisual=0f
     private var cruiseTime=0f
     private var miningClock=0f
-    // Session-local ambient traffic, separate from training enemies.
+    // Immutable contacts provided by the game simulation, independent of FPS.
     @Volatile var trafficActive=false
-    @Volatile var trafficEpoch=0
     @Volatile var trafficContacts:List<TrafficContact> = emptyList()
-        private set
-    private var traffic:SectorTraffic?=null
-    private var trafficClock=0.0
-    private var lastTrafficEpoch=-1
     private val trafficInstances=mutableMapOf<Int,ModelInstance>()
-    private fun advanceTraffic(dt:Float){
-        if(lastTrafficEpoch!=trafficEpoch){
-            lastTrafficEpoch=trafficEpoch;trafficClock=0.0;trafficContacts=emptyList()
-        }
-        if(sector!="Альтаир-7"){trafficContacts=emptyList();return}
-        if(!trafficActive)return
-        val simulation=traffic?:AltairTraffic.create().also{traffic=it}
-        trafficClock+=dt.toDouble()
-        trafficContacts=simulation.snapshot(trafficClock)
-    }
     private val cruiseForward=Vector3()
     private val trialStars=Array(240){Vector3()}.also{points->
         val r=kotlin.random.Random(87)
@@ -942,7 +927,6 @@ class SpaceScene:ApplicationAdapter(){
         deckGallery.advance(Gdx.graphics.deltaTime)?.let{renderDeckGallery(w,h,it);return}
         val trial=fleetTrial.advance(Gdx.graphics.deltaTime)
         val fxDt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
-        if(trial==null)advanceTraffic(Gdx.graphics.deltaTime.coerceIn(0f,.1f))
         miningClock=(miningClock+fxDt)%1000f
         val fxGoal=if(trial==null&&effects&&!telemetry.battle)cruiseIntensity.coerceIn(0f,1f) else 0f
         cruiseVisual+=(fxGoal-cruiseVisual)*(1f-kotlin.math.exp(-5f*fxDt))
