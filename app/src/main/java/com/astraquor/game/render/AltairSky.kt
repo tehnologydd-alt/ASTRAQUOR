@@ -154,6 +154,16 @@ internal class AltairSky {
             val c=Color(((surface.rgb shr 16) and 255)/255f,((surface.rgb shr 8) and 255)/255f,(surface.rgb and 255)/255f,1f)
             val mat=Material(ColorAttribute.createDiffuse(c))
             if(surface.emissive)mat.set(ColorAttribute.createEmissive(c))
+            if(surface in listOf(VektarFleet.Surface.STATION_FIELD,VektarFleet.Surface.STATION_RIPPLE,VektarFleet.Surface.STATION_BEAM)){
+                val alpha=when(surface){
+                    VektarFleet.Surface.STATION_BEAM->.09f
+                    VektarFleet.Surface.STATION_RIPPLE->.22f
+                    else->.12f
+                }
+                mat.set(BlendingAttribute(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA,alpha))
+                mat.set(DepthTestAttribute(GL20.GL_LEQUAL, false))
+                mat.set(IntAttribute.createCullFace(GL20.GL_NONE))
+            }
             // LibGDX mesh indices are 16-bit. Start a new builder before
             // accumulated vertices can exceed the supported index range.
             for((index,chunk) in faces.chunked(3000).withIndex()){
@@ -198,7 +208,7 @@ internal class AltairSky {
     fun draw(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose){
         time=(time+Gdx.graphics.deltaTime.coerceIn(0f,.05f))%7200f
         camera.fieldOfView=source.fieldOfView;camera.viewportWidth=source.viewportWidth;camera.viewportHeight=source.viewportHeight
-        camera.near=.05f;camera.far=100000f;camera.position.setZero()
+        camera.near=2f;camera.far=100000f;camera.position.setZero()
         camera.direction.set(source.direction);camera.up.set(source.up);camera.update()
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthMask(true)
         fun relative(b:Body):Vector3 {
@@ -227,7 +237,13 @@ internal class AltairSky {
             instance.transform.rotate(Vector3.Y,i*37f).scale(size,size,size)
             batch.render(instance,light)
             val holo=stationHolograms[i]
-            holo.transform.set(instance.transform).translate(0f,1.85f,0f).rotate(Vector3.Y,(time*18f)%360f)
+            val facing=atan2(-pos.x,-pos.z)*180f/PI.toFloat()
+            holo.transform.idt().translate(pos)
+            if(inverse!=null)holo.transform.rotate(inverse)
+            holo.transform.translate(0f,1.85f*size,0f)
+            // Face the viewer; gently oscillate rather than expose mirrored text.
+            val hp=Vector3();holo.transform.getTranslation(hp)
+            holo.transform.idt().translate(hp).rotate(Vector3.Y,atan2(-hp.x,-hp.z)*180f/PI.toFloat()+sin(time*.7f)*18f).scale(size,size,size)
             batch.render(holo,light)
         }
         for(b in rings){

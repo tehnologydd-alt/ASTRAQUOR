@@ -27,6 +27,9 @@ object TargonStations {
         val trim=Part(Surface.STATION_YELLOW,faces)
         val light=Part(Surface.STATION_AMBER,faces)
         val glass=Part(Surface.SIRAN_LIGHT,faces)
+        val field=Part(Surface.STATION_FIELD,faces)
+        val ripple=Part(Surface.STATION_RIPPLE,faces)
+        val beamGlow=Part(Surface.STATION_BEAM,faces)
         fun armored(x:Float,y:Float,z:Float,w:Float,h:Float,d:Float){
             val cut=min(w,h)*.24f
             val outline=listOf(
@@ -182,6 +185,15 @@ object TargonStations {
             hangarNumber++
             for(end in listOf(-1f,1f)){
                 val zz=z+end*(d*.5f+.018f)
+                // Translucent portal, subdivided into gently undulating bands.
+                for(ix in 0..15)for(iy in 0..11){
+                    fun v(i:Int,j:Int):Vector3{
+                        val u=i/16f;val t=j/12f
+                        return Vector3(x+(u-.5f)*w*.97f,y+(t-.5f)*h*.97f,zz+sin(u*19f+t*12f)*.007f)
+                    }
+                    val part=if((ix+iy*2)%9==0)ripple else field
+                    part.rect(v(ix,iy),v(ix+1,iy),v(ix+1,iy+1),v(ix,iy+1),Vector3.Z)
+                }
                 label("HANGAR "+hangarNumber,x,y+h*.5f+.10f,zz,minOf(.09f,w*.13f),end<0)
                 for(i in 1..8){
                     val approach=zz+end*i*.065f
@@ -303,9 +315,16 @@ object TargonStations {
             for(side in listOf(-1f,1f)){
                 val from=Vector3(side*.24f,base,0f)
                 val to=Vector3(side*.07f,1.76f,0f)
-                val u=Vector3(0f,0f,.009f)
-                glass.rect(from.cpy().sub(u),from.cpy().add(u),to.cpy().add(u),to.cpy().sub(u),Vector3())
-                glass.rect(from.cpy().add(u),from.cpy().sub(u),to.cpy().sub(u),to.cpy().add(u),Vector3())
+                val axis=to.cpy().sub(from).nor()
+                val u=axis.cpy().crs(Vector3.Z).nor()
+                val v=axis.cpy().crs(u).nor()
+                for(j in 0..15){
+                    fun ring(p:Vector3,k:Int,r:Float):Vector3{
+                        val a=k*PI.toFloat()/8f
+                        return p.cpy().mulAdd(u,cos(a)*r).mulAdd(v,sin(a)*r)
+                    }
+                    beamGlow.rect(ring(from,j,.025f),ring(from,j+1,.025f),ring(to,j+1,.14f),ring(to,j,.14f),Vector3())
+                }
                 light.box(from.x,from.y,from.z,.09f,.035f,.09f)
             }
         }
