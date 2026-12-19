@@ -145,10 +145,11 @@ internal class AltairSky {
         halos.add(Body(ModelInstance(m),Vector3(x,y,z).nor(),r,0f))
     }
     private val stationInstances=mutableListOf<ModelInstance>()
-    private fun station(kind:Int):ModelInstance{
+    private val stationHolograms=mutableListOf<ModelInstance>()
+    private fun station(kind:Int,hologram:Boolean=false):ModelInstance{
         val builder=ModelBuilder();builder.begin()
         val attrs=(VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal).toLong()
-        val ship=TargonStations.ships[kind]
+        val ship=if(hologram)TargonStations.holograms[kind] else TargonStations.ships[kind]
         for((surface,faces) in ship.faces.groupBy{it.surface}){
             val c=Color(((surface.rgb shr 16) and 255)/255f,((surface.rgb shr 8) and 255)/255f,(surface.rgb and 255)/255f,1f)
             val mat=Material(ColorAttribute.createDiffuse(c))
@@ -170,7 +171,7 @@ internal class AltairSky {
         val m=builder.end();models.add(m);return ModelInstance(m)
     }
     init {
-        repeat(4){stationInstances.add(station(it))}
+        repeat(4){stationInstances.add(station(it));stationHolograms.add(station(it,true))}
         val skyMat=Material(TextureAttribute.createDiffuse(cloudTexture()),IntAttribute.createCullFace(GL20.GL_NONE))
         val sky=ModelBuilder().createSphere(2f,2f,2f,48,32,skyMat,attrs);models.add(sky);nebula=ModelInstance(sky)
         halo(-.65f,.22f,1f,21f,Color(1f,.53f,.13f,1f),true)
@@ -225,6 +226,9 @@ internal class AltairSky {
             val size=(b.radius/unit).toFloat()/TargonStations.ships[i].radius
             instance.transform.rotate(Vector3.Y,i*37f).scale(size,size,size)
             batch.render(instance,light)
+            val holo=stationHolograms[i]
+            holo.transform.set(instance.transform).translate(0f,1.85f,0f).rotate(Vector3.Y,(time*18f)%360f)
+            batch.render(holo,light)
         }
         for(b in rings){
             val pos=relative(b);inverse?.transform(pos)
