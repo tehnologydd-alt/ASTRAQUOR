@@ -140,7 +140,7 @@ object TargonStations {
             }
         }
         // Continuous monoline lettering, not pixel blocks.
-        fun label(value:String,x:Float,y:Float,z:Float,size:Float,back:Boolean=false){
+        fun label(value:String,x:Float,y:Float,z:Float,size:Float,back:Boolean=false,axis:Float=0f){
             val glyphs=mapOf(
                 'A' to "06 30 66|14 54",'B' to "06 00 40 51 43 03|43 55 46 06",
                 'D' to "06 00 40 62 64 46 06",'E' to "60 00 06 66|03 43",
@@ -157,9 +157,10 @@ object TargonStations {
                 val dx=bx-ax;val dy=by-ay;val len=sqrt(dx*dx+dy*dy)
                 if(len<.00001f)return
                 val w=size*.085f;val nx=-dy/len*w;val ny=dx/len*w
-                fun v(px:Float,py:Float)=Vector3(px,py,z)
+                fun v(px:Float,py:Float)=if(axis==0f)Vector3(px,py,z) else Vector3(x,py,z-axis*(px-x))
                 val a=v(ax+nx,ay+ny);val b=v(bx+nx,by+ny);val c=v(bx-nx,by-ny);val d=v(ax-nx,ay-ny)
-                (if(hologram)glass else Part(Surface.TARGON_LIGHT,faces)).rect(d,c,b,a,Vector3.Z)
+                val ink=if(hologram)glass else Part(Surface.TARGON_LIGHT,faces)
+                if(back)ink.rect(a,b,c,d,Vector3.Z) else ink.rect(d,c,b,a,Vector3.Z)
             }
             value.forEachIndexed{i,ch->glyphs[ch]?.split("|")?.forEach{path->
                 val pts=path.split(" ").map{q->
@@ -168,6 +169,23 @@ object TargonStations {
                 }
                 pts.zipWithNext().forEach{(a,b)->stroke(a.first,a.second,b.first,b.second)}
             }}
+        }
+        val entry=Part(Surface.STATION_ENTRY,faces)
+        val exit=Part(Surface.STATION_EXIT,faces)
+        fun trafficSign(x:Float,y:Float,z:Float,r:Float,allowed:Boolean,axis:Float=0f){
+            val ink=if(allowed)entry else exit
+            fun dot(u:Float,v:Float){
+                if(axis==0f)ink.box(x+u,y+v,z,r*.22f,r*.22f,.012f)
+                else ink.box(x,y+v,z+u,r*.012f+.008f,r*.22f,r*.22f)
+            }
+            for(i in 0..23){
+                val a=i*PI.toFloat()/12f
+                dot(cos(a)*r,sin(a)*r)
+            }
+            if(allowed){
+                for(i in -3..3)dot(0f,i*r*.18f)
+                for(i in 1..3){dot(i*r*.18f,(3-i)*r*.18f);dot(-i*r*.18f,(3-i)*r*.18f)}
+            }else for(i in -4..4)dot(i*r*.18f,0f)
         }
         var hangarNumber=0
         var dockNumber=0
@@ -194,12 +212,13 @@ object TargonStations {
                     val part=if((ix+iy*2)%9==0)ripple else field
                     part.rect(v(ix,iy),v(ix+1,iy),v(ix+1,iy+1),v(ix,iy+1),Vector3.Z)
                 }
-                label("HANGAR "+hangarNumber,x,y+h*.5f+.10f,zz,minOf(.09f,w*.13f),end<0)
+                label("HANGAR "+hangarNumber,x,y+h*.5f+.10f,zz+end*.045f,minOf(.09f,w*.13f),end<0)
+                trafficSign(x+w*.39f,y+h*.5f+.10f,zz+end*.065f,minOf(.045f,h*.12f),end>0)
                 for(i in 1..8){
                     val approach=zz+end*i*.065f
                     for(side in listOf(-1f,1f)){
                         val xx=x+side*w*.43f
-                        glass.box(xx,y-h*.46f,approach,.018f,.012f,.035f)
+                        (if(end>0)entry else exit).box(xx,y-h*.46f,approach,.018f,.012f,.035f)
                     }
                 }
                 for(side in listOf(-1f,1f)){
@@ -227,13 +246,16 @@ object TargonStations {
                 light.box(end,.16f,z+k*.34f,.12f,.035f,.09f)
             }
             for(i in 0..7)light.box(side*(1.15f+length*i/8f),-.075f,z,.045f,.018f,.08f)
-            label("DOCK "+dockNumber,end,.26f,z+.37f,.075f)
+            label("DOCK "+dockNumber,end,.43f,z+.46f,.075f)
+            label("DOCK "+dockNumber,end,.43f,z-.46f,.075f,true)
+            label("DOCK "+dockNumber,end+side*.19f,.43f,z,.075f,false,side)
+            trafficSign(end+side*.21f,.30f,z,.065f,true,side)
             // External docking face: illuminated target frame in the YZ plane.
             val target=end+side*.145f
             for(k in listOf(-1f,1f)){
                 glass.box(target,-.20f+k*.16f,z,.012f,.018f,.48f)
                 glass.box(target,-.20f,z+k*.24f,.012f,.32f,.018f)
-                for(i in 1..8)glass.box(target+side*i*.075f,-.20f,z+k*.24f,.038f,.014f,.018f)
+                for(i in 1..8)entry.box(target+side*i*.075f,-.20f,z+k*.24f,.038f,.014f,.018f)
             }
             for(i in 1..3){
                 val xx=target+side*i*.16f
