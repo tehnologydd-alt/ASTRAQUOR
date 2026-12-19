@@ -18,7 +18,12 @@ class CivilianFleetTest{
                 assertEquals(ship.hardpoints.size,CivilianFleet.weapons(index).size)
                 assertEquals(ship.hardpoints.size,ship.hardpoints.map{it.id}.distinct().size)
                 assertTrue(ship.hardpoints.all{it.radius>0f&&it.x.isFinite()&&it.y.isFinite()&&it.z.isFinite()})
-                assertTrue(ship.faces.size in 100..20000)
+                val weaponFaces=CivilianFleet.weapons(index).sumOf{type->
+                    ArkonM7.head(type).faces.size+ArkonM7.guns(type).faces.size
+                }
+                val hullFaces=ship.faces.size-weaponFaces
+                assertTrue("${ship.name}: hull triangles=$hullFaces, weapon triangles=$weaponFaces",
+                    hullFaces in 100..20000)
                 assertTrue(ship.nozzles.size>=2)
                 assertTrue(ship.radius.isFinite()&&ship.radius>0f)
                 assertTrue(ship.longitudinalSpan>0f)
