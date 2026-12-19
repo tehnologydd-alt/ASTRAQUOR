@@ -49,8 +49,14 @@ class MilitaryArmamentTest{
         assertEquals(fired.type.mount.barrels,fired.muzzles.size)
         assertTrue(fired.muzzles.any{it.x!=enemy.x||it.y!=enemy.y||it.z!=enemy.z})
     }
-    @Test fun unarmedDroneAndCivilianMountsRemainIndependent(){
-        assertTrue(RaceFleet.ships(1).first().hardpoints.isEmpty())
+    @Test fun singleDroneCrownAndCivilianMountsRemainIndependent(){
+        val drone=RaceFleet.ships(1).first()
+        assertEquals(1,drone.hardpoints.size)
+        val crown=drone.hardpoints.single()
+        assertEquals(MountClass.S,crown.type!!.mount)
+        assertEquals(0f,crown.x,.001f)
+        assertEquals(0f,crown.z,.001f)
+        assertTrue(crown.y>1.023f&&!crown.inverted)
         for(faction in 0..3)for((i,ship) in CivilianFleet.ships(faction).withIndex()){
             assertEquals(listOf(0,2,6,4)[i],ship.hardpoints.size)
             assertTrue(ship.hardpoints.all{it.type==null&&!it.inverted})

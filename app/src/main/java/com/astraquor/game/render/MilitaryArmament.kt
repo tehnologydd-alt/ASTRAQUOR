@@ -16,17 +16,18 @@ object MilitaryArmament {
     private data class Station(val x:Float,val z:Float,val kind:MountClass,val size:Float,
         val paired:Boolean=true,val lower:Boolean=false,val ceiling:Float=Float.POSITIVE_INFINITY)
     /** Equal armament budgets for comparable roles, independent of race.
-     * The Siran sphere is a drone, not an armed spacecraft. */
+     * The compact Siran sphere has one S-class crown turret. */
     fun budget(faction:Int,index:Int):List<MountClass>{
         val count=when(faction){
             0->intArrayOf(2,2,4,4,6,8)
-            1->intArrayOf(0,2,6,6,8,8)
+            1->intArrayOf(1,2,6,6,8,8)
             2->intArrayOf(2,4,4,4,6,8)
             else->intArrayOf(2,2,4,6,8,8)
         }[index]
         val s=MountClass.S;val m=MountClass.M;val l=MountClass.L
         return when(count){
             0->emptyList()
+            1->listOf(s)
             2->List(2){s}
             4->if((faction==0&&index==2)||(faction==2&&index==1))List(4){s} else listOf(m,m,s,s)
             6->listOf(m,m,m,m,s,s)
@@ -54,9 +55,9 @@ object MilitaryArmament {
                 }
             }
             1->{
-                // Siran drone is intentionally unarmed. Mounts go on the
-                // annulus, never the open central void, spires or carrier mouths.
-                if(i==0)return emptyList()
+                // The spherical drone has a dedicated flat armored crown.
+                // Larger Siran ships retain annulus-mounted armament.
+                if(i==0){add(0f,0f,small,.085f,false);return list}
                 val r=floatArrayOf(0f,1.55f,1.82f,2.10f,2.76f,3.12f)[i]
                 val size=floatArrayOf(0f,.065f,.11f,.14f,.16f,.19f)[i]
                 val angles=when(i){

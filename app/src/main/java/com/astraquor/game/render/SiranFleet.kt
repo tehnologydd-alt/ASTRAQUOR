@@ -190,6 +190,27 @@ object SiranFleet {
                 }
             }
         }
+        /** Reinforced circular crown for the drone's single turret.
+         * The old upper glazed cap is replaced by a solid bevel; the forward
+         * camera lens, equatorial energy strip and spherical shell are unchanged. */
+        fun droneCrown(){
+            val count=32
+            fun at(j:Int,r:Float,y:Float):Vector3{
+                val a=2f*PI.toFloat()*j/count
+                return v(r*cos(a),y,r*sin(a))
+            }
+            val center=v(0f,1.023f,0f)
+            for(j in 0 until count){
+                val k=(j+1)%count
+                val a=at(j,.32f,.895f);val b=at(k,.32f,.895f)
+                val c=at(k,.29f,.976f);val d=at(j,.29f,.976f)
+                val e=at(j,.235f,1.023f);val f=at(k,.235f,1.023f)
+                val n=v(cos(2f*PI.toFloat()*(j+.5f)/count),.45f,sin(2f*PI.toFloat()*(j+.5f)/count))
+                quad(a,b,c,d,Surface.HULL,n)
+                quad(d,c,f,e,Surface.EDGE,n)
+                tri(center,f,e,Surface.PLATE_ALT,v(0f,1f,0f))
+            }
+        }
         fun drive(x:Float,y:Float,z:Float,r:Float){
             // Separate nacelle, collar and rear aperture with a blue emissive core.
             // The exhaust origin is behind every face of the nozzle assembly.
@@ -349,7 +370,7 @@ object SiranFleet {
                 m.band(.98f,.18f,0f,.28f,12,.012f,Surface.SIDE_DARK)
                 m.band(1.055f,.052f,.035f,.075f,12,.008f,Surface.SIRAN_LIGHT)
                 m.band(.79f,.12f,.54f,.11f,10,.018f,Surface.HULL,1.0f)
-                m.globe(0f,.81f,0f,.38f,.18f,.38f,Surface.GLASS,10,32)
+                m.droneCrown()
                 m.band(.35f,.055f,.89f,.04f,8,.008f,Surface.EDGE)
                 m.droneMark()
                 m.globe(0f,.12f,.99f,.24f,.17f,.10f,Surface.GLASS,8,24)

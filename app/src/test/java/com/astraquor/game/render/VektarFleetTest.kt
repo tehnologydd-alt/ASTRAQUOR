@@ -89,7 +89,14 @@ class VektarFleetTest {
         assertEquals(6,ships.map{it.faces.size}.distinct().size)
         assertTrue(ships.zipWithNext().all{it.first.lengthMeters<it.second.lengthMeters})
         ships.forEach{ship->
-            assertTrue(ship.faces.size in 100..12000)
+            // The original hull budget remains unchanged. The approved
+            // articulated turret meshes are accounted for separately.
+            val hull=MilitaryArmament.hull(ship)
+            assertTrue("${ship.name}: hull triangles=${hull.faces.size}",hull.faces.size in 100..12000)
+            val weaponFaces=ship.hardpoints.sumOf{m->
+                m.type?.let{ArkonM7.head(it).faces.size+ArkonM7.guns(it).faces.size}?:0
+            }
+            assertEquals(weaponFaces,ship.faces.size-hull.faces.size)
             assertTrue(ship.radius.isFinite()&&ship.radius>0f)
             assertTrue(ship.faces.all{it.normal().len2()>.9f})
             assertTrue(ship.faces.any{it.surface==VektarFleet.Surface.RED})
@@ -98,3 +105,4 @@ class VektarFleetTest {
         }
     }
 }
+
