@@ -19,7 +19,7 @@ class CameraOrbitTest{
         assertEquals(-50f,ViewLook.elevation(-90f),0f)
         assertEquals(-10f,ViewLook.elevation(-10f),0f)
         assertTrue(ViewLook.orbitOffset(Vector3(),10f,0f,-50f).y<0f)
-        assertEquals(35f,ViewLook.elevation(Float.NaN),0f)
+        assertEquals(10f,ViewLook.elevation(Float.NaN),0f)
         val stern=ViewLook.orbitOffset(Vector3(),10f,0f,35f)
         val bow=ViewLook.orbitOffset(Vector3(),10f,180f,35f)
         assertTrue(stern.z<0f);assertTrue(bow.z>0f)
@@ -27,4 +27,17 @@ class CameraOrbitTest{
         assertEquals(10f,stern.len(),.001f)
         assertTrue(ViewLook.orbitOffset(Vector3(),10f,0f,50f).y>stern.y)
     }
+    @Test fun defaultOverviewIsLowAftWithClearForwardView(){
+        val angle=ViewLook.CHASE_ELEVATION
+        assertEquals(10f,angle,0f)
+        val offset=ViewLook.orbitOffset(Vector3(),10f,0f,angle)
+        assertEquals(0f,offset.x,.001f)
+        assertTrue(offset.z< -9.7f)
+        assertTrue(offset.y in 1.7f..1.8f)
+        val direction=ViewLook.orbitDirection(Vector3(),0f,angle,3f)
+        assertTrue(direction.z>.98f)
+        assertTrue(direction.y<0f)
+        assertTrue(ViewLook.orbitOffset(Vector3(),10f,0f,35f).y>offset.y)
+    }
 }
+

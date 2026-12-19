@@ -7,7 +7,8 @@ object ViewLook {
     fun clamp(yaw:Float)=if(yaw.isFinite())yaw.coerceIn(-LIMIT,LIMIT) else 0f
     fun drag(yaw:Float,deltaX:Float,width:Float)=
         if(width>0f)clamp(yaw-deltaX/width*(LIMIT*2f)) else clamp(yaw)
-    const val CHASE_ELEVATION=35f
+    // Standard overview: low aft chase, matching the player-approved reference.
+    const val CHASE_ELEVATION=10f
     const val MIN_ELEVATION=-50f
     const val MAX_ELEVATION=50f
     fun wrap(yaw:Float):Float=if(yaw.isFinite())((yaw%360f+540f)%360f)-180f else 0f
@@ -44,7 +45,7 @@ object ViewLook {
         return out.set(horizontal*sin(angle),distance*sin(elevation),-horizontal*cos(angle))
     }
     /** Tilt the optical axis upward relative to the line toward the hull.
-     * This changes framing, not the 35 degree orbital elevation. */
+     * This changes framing, not the default orbital elevation. */
     fun chaseDirection(out:com.badlogic.gdx.math.Vector3,yaw:Float):com.badlogic.gdx.math.Vector3{
         val angle=clamp(yaw)*PI.toFloat()/180f
         val depression=(CHASE_ELEVATION-CHASE_FRAMING)*PI.toFloat()/180f
@@ -55,3 +56,4 @@ object ViewLook {
         return if(abs(goal-current)<.04f)goal else clamp(current+(goal-current)*(1f-exp(-15f*dt.coerceIn(0f,.1f))))
     }
 }
+

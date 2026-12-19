@@ -270,9 +270,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var targetLabel:TextView
     private val shortScreen get()=t.c.resources.configuration.screenHeightDp<420
     private val compactHeight get()=if(shortScreen)30 else 36
-    private val controlHeight get()=if(shortScreen)37 else 44
-    private val stickSizeDp get()=(t.c.resources.configuration.screenHeightDp*.18f).toInt().coerceIn(66,92)
-    private val throttleHeightDp get()=(t.c.resources.configuration.screenHeightDp*.27f).toInt().coerceIn(94,132)
+    private lateinit var controlLayout:FlightHudLayout
+    private val controlHeight get()=controlLayout.combatButtonHeight
     private val blue=0xff399cff.toInt()
     private val green=0xff48e4a0.toInt()
     private val orange=0xffff9c36.toInt()
@@ -295,14 +294,18 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         }
     }
     private fun combatIcon(button:Button,glyph:String,color:Int=t.white):Button{
-        val size=t.dp(if(shortScreen)12 else 16)
+        val size=t.dp(if(shortScreen)11 else 13)
         val icon=HudGlyph(glyph,color,size).apply{setBounds(0,0,size,size)}
         button.setCompoundDrawables(null,icon,null,null)
         button.compoundDrawablePadding=0
         button.gravity=Gravity.CENTER
         button.setPadding(t.dp(1),t.dp(2),t.dp(1),t.dp(1))
         button.maxLines=1
-        button.textSize=if(shortScreen)9f else 10f
+        button.textSize=when{
+            controlLayout.combatWidth<340->8f
+            shortScreen->9f
+            else->9.5f
+        }
         return button
     }
     private fun sideButton(parent:LinearLayout,label:String,glyph:String,color:Int=t.cyan,action:()->Unit):Button{
@@ -340,7 +343,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         parent.addView(cell,LinearLayout.LayoutParams(0,-2,1f));meters.add(Meter(value,bar))
     }
     fun build():View {
-        hudRoot=FrameLayout(t.c)
+        val config=t.c.resources.configuration
+        controlLayout=FlightHudLayout.fit(config.screenWidthDp,config.screenHeightDp)
+        hudRoot=FrameLayout(t.c).apply{isMotionEventSplittingEnabled=true}
         val root=t.column().apply { setPadding(t.dp(5),0,t.dp(5),t.dp(5)) }
         val brand=FlightBrand(t)
         root.addView(brand,LinearLayout.LayoutParams(-1,t.dp(18)))
@@ -445,7 +450,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         navigationPanel.addView(View(t.c).apply{setBackgroundColor(0xff35414a.toInt())},LinearLayout.LayoutParams(-1,t.dp(1)).apply{topMargin=t.dp(2);bottomMargin=t.dp(3)})
         val tabs=t.column()
         val screenHeight=t.c.resources.configuration.screenHeightDp
-        val tabHeight=((screenHeight-(18+compactHeight+8)-throttleHeightDp-22)/4).coerceIn(30,62)
+        // Drawer/tab sizing is unchanged: they overlay the corner controls only when opened.
+        val tabHeight=((screenHeight-(18+compactHeight+8)-controlLayout.drawerReserve-22)/4).coerceIn(30,62)
         listOf("ЦЕЛЬ","ЗАДАНИЯ","МАРШРУТ","ПЕРЕХОД").forEachIndexed{i,label->
             val b=FlightEdgeTab(t,label,true){selectNavigationTab(i)}
             navigationTabs.add(b);tabs.addView(b,LinearLayout.LayoutParams(-1,t.dp(tabHeight)).apply{bottomMargin=t.dp(1)})
@@ -504,7 +510,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         scaleButton("Авто",1.5f){scannerMap.resetZoom()}
         scannerPanel.addView(scale)
         val sh=t.c.resources.configuration.screenHeightDp
-        val available=sh-(18+compactHeight+8)-throttleHeightDp-20
+        val available=sh-(18+compactHeight+8)-controlLayout.drawerReserve-20
         val mapHeight=(available-116).coerceIn(40,150)
         scannerPanel.addView(scannerMap,LinearLayout.LayoutParams(-1,t.dp(mapHeight)))
         scannerDetail=t.text("Выберите контакт",9f,t.gold,true).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
@@ -551,6 +557,21 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         actions=t.column(); bottom.addView(actions)
         root.addView(bottom)
         hudRoot.addView(root,FrameLayout.LayoutParams(-1,-1))
+        readout=FlightReadout(t)
+        bigStick=FlightStick(t,{s.manualFlightInput()}){input->
+            s.motion.yawInput=input.yaw
+            s.motion.pitchInput=input.pitch
+            s.motion.rollInput=input.roll
+        }
+        thrustSlider=VerticalFlightControl(t,"ТЯГА","up",green,false,{s.manualFlightInput()}){v->s.motion.thrust=if(kotlin.math.abs(v)<=3)0 else v}
+        // Both flight controls are real, independent touch surfaces anchored to the screen.
+        // Keeping their height out of the bottom row preserves the central tactical viewport.
+        hudRoot.addView(bigStick,FrameLayout.LayoutParams(t.dp(controlLayout.stickSize),t.dp(controlLayout.stickSize),Gravity.LEFT or Gravity.BOTTOM).apply{
+            leftMargin=t.dp(controlLayout.stickLeft);bottomMargin=t.dp(controlLayout.edge)
+        })
+        hudRoot.addView(thrustSlider,FrameLayout.LayoutParams(t.dp(controlLayout.throttleWidth),t.dp(controlLayout.throttleHeight),Gravity.RIGHT or Gravity.BOTTOM).apply{
+            rightMargin=t.dp(controlLayout.edge);bottomMargin=t.dp(controlLayout.edge)
+        })
         val compassWidth=(t.c.resources.configuration.screenWidthDp*.45f).toInt()
         val screenWidth=t.c.resources.configuration.screenWidthDp
         val navWidth=(screenWidth*.215f).toInt().coerceIn(138,210)
@@ -574,14 +595,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             cell.addView(label);cell.addView(bar,LinearLayout.LayoutParams(-1,t.dp(3)))
             miningStrip.addView(cell,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(t.dp(1),0,t.dp(1),0)})
         }
-        hudRoot.addView(miningStrip,FrameLayout.LayoutParams(t.dp((screenWidth*.57f).toInt()),t.dp(23),Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply{bottomMargin=t.dp(controlHeight+16)})
-        readout=FlightReadout(t)
-        bigStick=FlightStick(t,{s.manualFlightInput()}){input->
-            s.motion.yawInput=input.yaw
-            s.motion.pitchInput=input.pitch
-            s.motion.rollInput=input.roll
-        }
-        thrustSlider=VerticalFlightControl(t,"ТЯГА","up",green,false,{s.manualFlightInput()}){v->s.motion.thrust=if(kotlin.math.abs(v)<=3)0 else v}
+        hudRoot.addView(miningStrip,FrameLayout.LayoutParams(t.dp(controlLayout.miningWidth),t.dp(23),Gravity.BOTTOM or Gravity.LEFT).apply{
+            leftMargin=t.dp(controlLayout.miningLeft);bottomMargin=t.dp(controlHeight+24)
+        })
         refresh()
         return hudRoot
     }
@@ -609,9 +625,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 val button=combatIcon(hudButton(label,"",color,action),glyph.ifEmpty{"stop"}).apply{contentDescription=description}
                 row.addView(button,LinearLayout.LayoutParams(0,t.dp(controlHeight),weight).apply{setMargins(t.dp(2),0,t.dp(2),0)})
             }
-            val width=t.c.resources.configuration.screenWidthDp
-            val stick=t.dp(stickSizeDp)
-            bottomRow.addView(bigStick,LinearLayout.LayoutParams(stick,stick).apply{rightMargin=t.dp(4)})
+            // Width-only reserves align the combat bar with the enlarged corner controls.
+            bottomRow.addView(View(t.c),LinearLayout.LayoutParams(t.dp(controlLayout.leftReserve),1))
             control("СТОП","",orange,.85f){s.stopFlight();bigStick.cancelInput();thrustSlider.cancelInput();thrustSlider.setCommand(0);changed()}
             run{
                 battleToggle=combatIcon(hudButton("АВТОБОЙ","",green){s.combat.automatic=!s.combat.automatic;changed()},"play",green)
@@ -646,18 +661,20 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 retreatButton=combatIcon(hudButton("ОТХОД","",orange){if(s.battle){s.retreat();changed()}},"return")
                 row.addView(retreatButton,LinearLayout.LayoutParams(0,t.dp(controlHeight),.8f))
             }
-            val combat=t.column().apply{background=glassPanel();setPadding(t.dp(5),t.dp(3),t.dp(5),t.dp(5));gravity=Gravity.CENTER_HORIZONTAL}
-            pendingDots?.let{combat.addView(it,LinearLayout.LayoutParams(t.dp(78),t.dp(7)).apply{bottomMargin=t.dp(2)})}
+            val combat=t.column().apply{background=glassPanel();setPadding(t.dp(4),t.dp(2),t.dp(4),t.dp(3));gravity=Gravity.CENTER_HORIZONTAL}
+            pendingDots?.let{combat.addView(it,LinearLayout.LayoutParams(t.dp(70),t.dp(5)).apply{bottomMargin=t.dp(1)})}
             // Equal cells and common baseline, separate from the sticks.
             for(i in 0 until row.childCount){val v=row.getChildAt(i);v.layoutParams=LinearLayout.LayoutParams(0,t.dp(controlHeight),1f).apply{setMargins(t.dp(1),0,t.dp(1),0)}}
             combat.addView(row,LinearLayout.LayoutParams(-1,-2))
-            bottomRow.addView(combat,LinearLayout.LayoutParams(0,-2,1f))
-            // Real speed/attitude are read-only, immediately left of the sole thrust control.
-            // All controls use the same bottom baseline; no overlay at the reticle or above the buttons.
-            val instrumentWidth=t.dp((width*.125f).toInt().coerceIn(84,106))
-            val thrustWidth=t.dp((width*.082f).toInt().coerceIn(52,68))
-            bottomRow.addView(readout,LinearLayout.LayoutParams(instrumentWidth,t.dp(if(shortScreen)55 else 62)).apply{leftMargin=t.dp(4);rightMargin=t.dp(3)})
-            bottomRow.addView(thrustSlider,LinearLayout.LayoutParams(thrustWidth,t.dp(throttleHeightDp)))
+            val combatFrame=FrameLayout(t.c)
+            val trayWidth=if(controlLayout.combatWidth==controlLayout.combatRegionWidth)-1 else t.dp(controlLayout.combatWidth)
+            combatFrame.addView(combat,FrameLayout.LayoutParams(trayWidth,-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+            bottomRow.addView(combatFrame,LinearLayout.LayoutParams(0,-2,1f))
+            // Real speed/attitude stay immediately left of the taller throttle.
+            bottomRow.addView(readout,LinearLayout.LayoutParams(t.dp(controlLayout.instrumentWidth),t.dp(controlLayout.instrumentHeight)).apply{
+                leftMargin=t.dp(controlLayout.instrumentLeftGap);rightMargin=t.dp(controlLayout.instrumentRightGap)
+            })
+            bottomRow.addView(View(t.c),LinearLayout.LayoutParams(t.dp(controlLayout.throttleWidth),1))
             actions.addView(bottomRow)
         }
         controlsBuilt=true
@@ -794,4 +811,5 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         }
     }
 }
+
 

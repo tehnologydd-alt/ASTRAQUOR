@@ -311,7 +311,7 @@ class SpaceScene:ApplicationAdapter(){
         if(trial==null){
             camera.near=.5f;camera.far=max(180f*ShipScale.worldToScene,200000f/ShipScale.sceneMetresPerUnit)
             val distance=ArkonM7.ship.radius*externalDistanceFactor
-            // 35 degrees above the stern, centered horizontally, hull
+            // Low stern view (10° by default), centered horizontally, hull
             // below the optical center to keep the forward view clear.
             val flightPose=pose
             val attitude=flightPose.rotation()
@@ -924,4 +924,5 @@ class SpaceScene:ApplicationAdapter(){
         modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();stars.dispose();altairSky.dispose()
     }
 }
+
 
