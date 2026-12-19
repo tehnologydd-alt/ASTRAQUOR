@@ -40,13 +40,14 @@ class BattleDirector {
     var lastAction="Ожидание"
         private set
     private val cooldown=FloatArray(6)
+    private val civilianCooldown=mutableMapOf<Pair<Int,Int>,Float>()
     private var age=0f
     private var autoMissileWait=0f
     private var evade=0f
     private val flashes=mutableListOf<Pair<Pulse,Float>>()
     val pulses get()=flashes.map{it.first}+volleys.map{it.pulse.copy(progress=(it.age/it.duration).coerceIn(0f,1f))}
     fun begin(){
-        cooldown.fill(0f);age=0f;autoMissileWait=0f;evade=0f;flashes.clear();volleys.clear();hitEffects.clear();nextHit=1
+        cooldown.fill(0f);civilianCooldown.clear();age=0f;autoMissileWait=0f;evade=0f;flashes.clear();volleys.clear();hitEffects.clear();nextHit=1
         automatic=true;lastAction="Построение";turrets.reset();missiles.reset()
     }
     fun ready(i:Int)=i in cooldown.indices&&cooldown[i]<=0f
@@ -128,6 +129,29 @@ class BattleDirector {
             }
         }
     }
+    // Civilian defensive fire is limited to hostile encounter targets in local range.
+    private fun civilianDefense(s:GameState,dt:Float){
+        val scale=ShipScale.WORLD_METRES
+        for(c in s.trafficContacts){
+            if(!c.civilian||c.phase==TrafficPhase.SERVICE)continue
+            val types=com.astraquor.game.render.CivilianFleet.weapons(c.modelIndex)
+            val origin=Vector3((c.position.x/scale).toFloat(),(c.position.y/scale).toFloat(),(c.position.z/scale).toFloat())
+            for((i,type) in types.withIndex()){
+                val key=c.id to i
+                val wait=((civilianCooldown[key]?:0f)-dt).coerceAtLeast(0f)
+                civilianCooldown[key]=wait
+                if(wait>0f)continue
+                val target=s.targeting.targets.filter{it.hp>0&&it.faction!=SectorTraffic.OWNER_FACTION}
+                    .minByOrNull{origin.dst2(it.x,it.y,it.z)}?:continue
+                val distance=origin.dst(target.x,target.y,target.z)*scale
+                if(distance>type.range)continue
+                civilianCooldown[key]=type.interval
+                val muzzle=TurretRig.Muzzle(origin.x,origin.y,origin.z)
+                val duration=if(type.family==WeaponFamily.LASER).32f else (.12f+distance/23000f).coerceAtMost(.45f)
+                volleys.add(Volley(Pulse(target.id,false,false,listOf(muzzle),type),duration,type.damage))
+            }
+        }
+    }
     fun advance(s:GameState,seconds:Float){
         if(!s.battle)return
         val dt=seconds.coerceIn(0f,.1f);age+=dt;advanceEffects(dt)
@@ -158,6 +182,7 @@ class BattleDirector {
         }
         turrets.advanceAssigned(candidates,focus,dt)
         if(age<2f)return
+        civilianDefense(s,dt)
         for(id in incoming){
             if(automatic&&ready(5)&&kotlin.math.abs(s.speed)>80)action(s,5)
             var dmg=if(evade>0f)80 else if(kotlin.math.abs(s.speed)>300)190 else 320
