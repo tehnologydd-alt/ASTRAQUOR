@@ -133,6 +133,7 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var trafficActive=false
     @Volatile var trafficContacts:List<TrafficContact> = emptyList()
     private val trafficInstances=mutableMapOf<Int,ModelInstance>()
+    private val npcExhausts=mutableMapOf<Pair<Int,Int>,List<ModelInstance>>()
     private val cruiseForward=Vector3()
     private val trialStars=Array(240){Vector3()}.also{points->
         val r=kotlin.random.Random(87)
@@ -582,6 +583,19 @@ class SpaceScene:ApplicationAdapter(){
     }
     /** The traffic hulls share the actual flight depth buffer and world
      * coordinate system, including the inverse bridge attitude. */
+    private fun renderNpcExhaust(id:Int,race:Int,transform:Matrix4,ship:VektarFleet.Ship,speed:Int){
+        if(speed<=0||ship.nozzles.isEmpty())return
+        val fx=exhaustModels.getOrPut(race){VektarExhaust.create(race==1||race==4,race==2,race==3)}
+        val key=id to race
+        val jets=npcExhausts[key]?.takeIf{it.size==ship.nozzles.size}?:ship.nozzles.map{ModelInstance(fx)}.also{npcExhausts[key]=it}
+        val length=VektarExhaust.length(speed,miningClock*8f+id)*ship.radius*.43f
+        ship.nozzles.forEachIndexed{i,n->
+            val width=n.radius*VektarExhaust.width(speed)
+            val jet=jets[i]
+            jet.transform.set(transform).translate(n.x,n.y,n.z).scale(width,width,length)
+            modelBatch.render(jet)
+        }
+    }
     private fun renderTraffic(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean,marks:MutableList<TargetMark>){
         if(sector!="Альтаир-7"||!trafficActive)return
         val player=pose
@@ -618,6 +632,13 @@ class SpaceScene:ApplicationAdapter(){
                 instance.transform.rotate(Vector3.Y,contact.yaw).rotate(Vector3.X,-contact.pitch)
                     .scale(scale,scale,scale).translate(-centre.x,-centre.y,-centre.z)
                 modelBatch.render(instance,droneLight)
+                val jetSpeed=if(contact.waiting)0 else when(contact.phase){
+                    TrafficPhase.SERVICE->0
+                    TrafficPhase.DEPARTURE->650
+                    TrafficPhase.TRANSIT->900
+                    TrafficPhase.APPROACH->420
+                }
+                renderNpcExhaust(contact.id,SectorTraffic.OWNER_FACTION,instance.transform,ship,jetSpeed)
             }
             if(contact.phase==TrafficPhase.SERVICE&&contact.hull.size.internal)continue
             if(local){
@@ -662,6 +683,7 @@ class SpaceScene:ApplicationAdapter(){
                 if(local)target.transform.rotate(pose.rotation().conjugate())
                 target.transform.rotate(Vector3.Y,enemy.yaw).scale(scale,scale,scale)
                 modelBatch.render(target,environment)
+                renderNpcExhaust(enemy.id,enemy.faction,target.transform,ship,750)
                 val bearing=com.astraquor.game.model.TargetNavigation.bearing(delta.dot(right),delta.dot(cam.up),forward)
                 val metres=distance.toInt()
                 var visible=forward>0f
@@ -955,7 +977,7 @@ class SpaceScene:ApplicationAdapter(){
         flightFrameReady=request
     }
     override fun dispose(){
-        trafficInstances.clear();trafficContacts=emptyList()
+        trafficInstances.clear();npcExhausts.clear();trafficContacts=emptyList()
         models.values.forEach{it.dispose()};models.clear()
         asteroidModels.values.forEach{it.dispose()};asteroidModels.clear();asteroidInstances.clear();asteroidNear.clear()
         asteroidMaterials.values.forEach{it.dispose()};asteroidMaterials.clear()
