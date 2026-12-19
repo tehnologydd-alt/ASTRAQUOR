@@ -13,8 +13,11 @@ class CivilianFleetTest{
             val ships=CivilianFleet.ships(r)
             assertEquals(4,ships.size)
             assertTrue(ships.zipWithNext().all{(a,b)->a.lengthMeters<b.lengthMeters})
-            for(ship in ships){
-                assertTrue(ship.hardpoints.isEmpty())
+            for((index,ship) in ships.withIndex()){
+                assertEquals(listOf(0,2,6,4)[index],ship.hardpoints.size)
+                assertEquals(ship.hardpoints.size,CivilianFleet.weapons(index).size)
+                assertEquals(ship.hardpoints.size,ship.hardpoints.map{it.id}.distinct().size)
+                assertTrue(ship.hardpoints.all{it.radius>0f&&it.x.isFinite()&&it.y.isFinite()&&it.z.isFinite()})
                 assertTrue(ship.faces.size in 100..20000)
                 assertTrue(ship.nozzles.size>=2)
                 assertTrue(ship.radius.isFinite()&&ship.radius>0f)
