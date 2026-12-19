@@ -254,9 +254,7 @@ internal class AltairSky {
             batch.render(instance,light)
             val holo=stationHolograms[i]
             val facing=atan2(-pos.x,-pos.z)*180f/PI.toFloat()
-            holo.transform.idt().translate(pos)
-            if(inverse!=null)holo.transform.rotate(inverse)
-            holo.transform.translate(0f,2.45f*size,0f)
+            holo.transform.set(instance.transform).translate(0f,2.45f,TargonStations.projectorZ(i))
             // Face the viewer; gently oscillate rather than expose mirrored text.
             val hp=Vector3();holo.transform.getTranslation(hp)
             holo.transform.idt().translate(hp).rotate(Vector3.Y,atan2(-hp.x,-hp.z)*180f/PI.toFloat()+sin(time*.7f)*18f).scale(size,size,size)

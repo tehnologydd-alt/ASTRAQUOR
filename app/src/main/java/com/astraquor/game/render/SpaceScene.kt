@@ -240,6 +240,17 @@ class SpaceScene:ApplicationAdapter(){
         val metal=VektarModel.createMetalTexture().also{metalTexture=it}
         val art=VektarModel.createArkonTexture().also{arkonArtTexture=it}
         models[24]=VektarModel.create(ArkonM7.flightHull,metal,null,null,null,art,null)
+        bridge=ArkonBridge()
+        exhaustModels[4]=VektarExhaust.create(true,false,false)
+        lidModel=VektarModel.create(ArkonM7.launchLid,metal)
+        missileModel=VektarModel.create(ArkonM7.missile,metal)
+        miningDroneModel=MiningDroneModel.create(droneTexture())
+        scoutModel=ScoutDroneModel.create(droneTexture())
+        repairModel=FighterMaterials.create(DroneGeometry.repair,FighterMaterials.texture().also{repairGrain=it})
+        val grain=FighterMaterials.texture().also{fighterGrain=it}
+        fighterModels[DeckGallery.Craft.LIGHT]=FighterMaterials.create(FighterGeometry.light,grain)
+        fighterModels[DeckGallery.Craft.HEAVY]=FighterMaterials.create(FighterGeometry.heavy,grain)
+        dronePlume=VektarExhaust.create(blue=true)
     }
     private fun renderVektar(w:Float,h:Float,trial:FleetTrial.Frame?=null){
         val race=trial?.faction?:4
