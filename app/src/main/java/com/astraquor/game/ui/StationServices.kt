@@ -74,8 +74,8 @@ object StationServices{
                 row.hold.text="М7: $held / $capacity ${item.unit}"
                 fill(row.stockBar,stock,StationEconomy.LIMIT.toLong())
                 fill(row.holdBar,held,capacity)
-                row.buy.text="КУПИТЬ · "+s.cargoBuyUnit(item)+"/"+item.unit
-                row.sell.text="ПРОДАТЬ · "+s.cargoSellUnit(item)+"/"+item.unit
+                row.buy.text="КУПИТЬ · "+s.cargoBuyUnit(item)+" КР"
+                row.sell.text="ПРОДАТЬ · "+s.cargoSellUnit(item)+" КР"
                 row.buy.isEnabled=s.dockedStation==station&&s.maxCargoBuy(item)>0
                 row.sell.isEnabled=s.dockedStation==station&&s.maxCargoSell(item)>0
             }
