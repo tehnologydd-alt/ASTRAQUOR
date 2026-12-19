@@ -218,7 +218,7 @@ object TargonStations {
                 'C' to "60 20 02 04 26 66",'D' to "06 00 40 62 64 46 06",'E' to "60 00 06 66|03 43",
                 'F' to "60 00 06|03 43",'G' to "60 20 02 04 26 66 63 43",
                 'H' to "00 06|60 66|03 63",'I' to "10 50|30 36|16 56",
-                'M' to "06 00 33 60 66",'K' to "00 06|60 03 66",'N' to "06 00 66 60",
+                'L' to "00 06 66",'M' to "06 00 33 60 66",'K' to "00 06|60 03 66",'N' to "06 00 66 60",
                 'O' to "20 40 62 64 46 26 04 02 20",'P' to "06 00 40 61 62 43 03",
                 'R' to "06 00 40 61 62 43 03|33 66",'S' to "60 20 01 02 23 43 64 65 46 06",
                 'T' to "00 60|30 36",'U' to "00 04 26 46 64 60",'Y' to "00 33 60|33 36",'X' to "00 66|60 06",
@@ -405,6 +405,36 @@ object TargonStations {
             }
             glass.box(0f,.35f,0f,.12f,.12f,.025f)
             // Service pictograms share the camera-facing hologram, below the station title.
+            if(kind!=1){
+                fun icon(cx:Float,name:String,paths:List<List<Pair<Float,Float>>>){
+                    for(points in paths)for((a,b) in points.zipWithNext()){
+                        val dx=b.first-a.first;val dy=b.second-a.second
+                        val len=sqrt(dx*dx+dy*dy)
+                        if(len<.00001f)continue
+                        val nx=-dy/len*.018f;val ny=dx/len*.018f
+                        fun v(p:Pair<Float,Float>,sign:Float)=Vector3(cx+p.first+nx*sign,-.25f+p.second+ny*sign,.012f)
+                        val p=v(a,1f);val q=v(b,1f);val r=v(b,-1f);val t=v(a,-1f)
+                        glass.rect(p,q,r,t,Vector3.Z);glass.rect(t,r,q,p,Vector3.Z)
+                    }
+                    label(name,cx,-.48f,0f,.065f)
+                }
+                fun path(vararg xy:Float)=xy.toList().chunked(2).map{it[0] to it[1]}
+                when(kind){
+                    0->{
+                        icon(-.62f,"BUILD",listOf(path(0f,.16f,.14f,-.10f,.045f,-.06f,0f,-.14f,-.045f,-.06f,-.14f,-.10f,0f,.16f),path(0f,.09f,0f,-.06f)))
+                        icon(0f,"REPAIR",listOf(path(-.12f,-.13f,.04f,.03f,.02f,.12f,.07f,.16f,.08f,.08f,.15f,.07f,.12f,.01f,.04f,.03f),path(-.12f,-.13f,-.07f,-.16f,.08f,-.01f)))
+                        icon(.62f,"UPGRADE",listOf(path(-.14f,.01f,0f,.15f,.14f,.01f,.06f,.01f,.06f,-.14f,-.06f,-.14f,-.06f,.01f,-.14f,.01f)))
+                    }
+                    2->{
+                        icon(-.46f,"CARGO",listOf(path(-.14f,-.11f,.14f,-.11f,.14f,.10f,-.14f,.10f,-.14f,-.11f),path(-.07f,-.11f,-.07f,.10f),path(.07f,-.11f,.07f,.10f)))
+                        icon(.46f,"CREDITS",listOf(path(-.13f,0f,-.09f,.10f,0f,.14f,.09f,.10f,.13f,0f,.09f,-.10f,0f,-.14f,-.09f,-.10f,-.13f,0f),path(.05f,.06f,-.04f,.06f,-.07f,0f,-.04f,-.06f,.05f,-.06f)))
+                    }
+                    else->{
+                        icon(-.46f,"DEFENSE",listOf(path(-.13f,.10f,0f,.15f,.13f,.10f,.11f,-.04f,0f,-.15f,-.11f,-.04f,-.13f,.10f)))
+                        icon(.46f,"AMMO",(-1..1).map{j->val x=j*.10f;path(x-.035f,-.13f,x+.035f,-.13f,x+.035f,.06f,x,.14f,x-.035f,.06f,x-.035f,-.13f)})
+                    }
+                }
+            }
             if(kind==1){
                 fun line(x:Float,y:Float,xx:Float,yy:Float){
                     val dx=xx-x;val dy=yy-y;val len=sqrt(dx*dx+dy*dy)
