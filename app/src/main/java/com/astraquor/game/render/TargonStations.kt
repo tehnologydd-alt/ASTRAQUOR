@@ -18,13 +18,13 @@ object TargonStations {
     val ships by lazy{(0..3).map{build(it)}}
     private fun build(kind:Int):VektarFleet.Ship{
         val faces=mutableListOf<VektarFleet.Face>()
-        val hull=Part(Surface.CT_PLATE,faces)
-        val panel=Part(Surface.CT_HULL,faces)
+        val hull=Part(Surface.STATION_SILVER,faces)
+        val panel=Part(Surface.STATION_PANEL,faces)
         val edge=Part(Surface.EDGE,faces)
-        val warm=Part(Surface.SIRAN_AMBER,faces)
+        val warm=Part(Surface.STATION_LAMP,faces)
         val dark=Part(Surface.DARK,faces)
-        val trim=Part(Surface.TARGON_OCHRE,faces)
-        val light=Part(Surface.TARGON_LIGHT,faces)
+        val trim=Part(Surface.STATION_YELLOW,faces)
+        val light=Part(Surface.STATION_AMBER,faces)
         val glass=Part(Surface.SIRAN_LIGHT,faces)
         fun armored(x:Float,y:Float,z:Float,w:Float,h:Float,d:Float){
             val cut=min(w,h)*.24f
@@ -60,17 +60,26 @@ object TargonStations {
                     val zz=z+d*((i+.5f)/5f-.5f)*.76f
                     panel.box(x,yy,zz,span*.94f,.008f,d*.139f)
                     edge.box(x,yy+side*.005f,zz,span*.87f,.004f,d*.116f)
+                    if(i==0||i==4){
+                        trim.box(x,yy+side*.009f,zz,span*.92f,.005f,d*.11f)
+                        warm.box(x,yy+side*.013f,zz,span*.54f,.004f,d*.009f)
+                    }
                     if(w>.38f&&d>.38f){
                         val hx=x+span*.23f
                         dark.box(hx,yy+side*.008f,zz,span*.28f,.005f,d*.095f)
                         panel.box(hx,yy+side*.012f,zz,span*.23f,.004f,d*.075f)
                         trim.box(hx,yy+side*.015f,zz,span*.11f,.003f,d*.012f)
+                        for(k in listOf(-1f,1f)){
+                            warm.box(hx+k*span*.105f,yy+side*.016f,zz,span*.012f,.004f,d*.065f)
+                        }
                         if(i%2==0){
                             dark.box(x-span*.23f,yy+side*.009f,zz,span*.30f,.005f,d*.10f)
                             for(k in -2..2)edge.box(x-span*.23f,yy+side*.013f,zz+k*d*.017f,span*.26f,.004f,d*.006f)
                         }
                     }
                     if(h>.30f&&d>.40f&&w>.32f){
+                        trim.box(xx,y+h*.29f,zz,.006f,h*.09f,d*.135f)
+                        warm.box(xx+side*.005f,y+h*.29f,zz,.004f,h*.022f,d*.095f)
                         for(deck in listOf(-.16f,.16f)){
                             val wy=y+h*deck
                             dark.box(xx,wy,zz,.006f,h*.105f,d*.125f)
