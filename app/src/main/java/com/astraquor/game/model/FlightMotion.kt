@@ -16,7 +16,7 @@ class FlightMotion {
     private val q=Quaternion()
     private val delta=Quaternion()
     private val forward=Vector3()
-    private val up=Vector3()
+    private var lastHeading=0f
     private var x=0.0;private var y=0.0;private var z=0.0
     private var velocity=0f
     var yawInput=0f;var pitchInput=0f;var rollInput=0f
@@ -28,23 +28,33 @@ class FlightMotion {
     /** Restore position and orientation with the engines safely stopped. */
     fun restoreStopped(p:Pose):Pose{
         q.set(p.qx,p.qy,p.qz,p.qw).nor()
+        lastHeading=FlightAttitude.wrap(p.heading.toFloat())
         x=p.x;y=p.y;z=p.z;velocity=0f;thrust=0;braking=false
         releaseSteering();yawRate=0f;pitchRate=0f;rollRate=0f
         return pose()
     }
-    fun advance(seconds:Float):Pose{
+    fun advance(seconds:Float,autoLevel:Boolean=false):Pose{
         val dt=seconds.coerceIn(0f,.10f)
         fun axis(v:Float)=if(v.isFinite())v.coerceIn(-1f,1f) else 0f
         fun approach(current:Float,target:Float):Float{
             val step=profile.angularAcceleration*dt
             return current+(target-current).coerceIn(-step,step)
         }
-        yawRate=approach(yawRate,axis(yawInput)*profile.yaw)
-        pitchRate=approach(pitchRate,axis(pitchInput)*profile.pitch)
-        rollRate=approach(rollRate,axis(rollInput)*profile.roll)
+        val yaw=axis(yawInput);val pitch=axis(pitchInput);val roll=axis(rollInput)
+        yawRate=approach(yawRate,yaw*profile.yaw)
+        pitchRate=approach(pitchRate,pitch*profile.pitch)
+        rollRate=approach(rollRate,roll*profile.roll)
         q.mul(delta.setFromAxis(0f,1f,0f,-yawRate*dt))
         q.mul(delta.setFromAxis(1f,0f,0f,-pitchRate*dt))
         q.mul(delta.setFromAxis(0f,0f,1f,rollRate*dt)).nor()
+        // Respect active steering and finish rotational braking first.
+        // Route controllers own all three axes while an autopilot is active.
+        if(autoLevel&&dt>0f&&yaw==0f&&pitch==0f&&roll==0f&&maxOf(abs(yawRate),abs(pitchRate),abs(rollRate))<.001f){
+            val current=attitude()
+            val level=FlightAttitude.level(current,profile,dt)
+            if(level.pitch!=current.pitch||level.roll!=current.roll)
+                q.set(FlightAttitude.rotation(level.heading,level.pitch,level.roll))
+        }
         val target=thrust/100f*(if(thrust>=0)profile.forward else profile.reverse)
         val step=(if(braking)profile.braking else profile.acceleration)*dt
         velocity+=(target-velocity).coerceIn(-step,step)
@@ -53,17 +63,14 @@ class FlightMotion {
         x+=forward.x*velocity*dt;y+=forward.y*velocity*dt;z+=forward.z*velocity*dt
         return pose()
     }
+    private fun attitude():FlightAttitude.Angles{
+        val result=FlightAttitude.angles(q,lastHeading)
+        lastHeading=result.heading
+        return result
+    }
     fun pose():Pose{
-        forward.set(0f,0f,1f);q.transform(forward)
-        up.set(0f,1f,0f);q.transform(up)
-        val heading=((atan2(-forward.x,forward.z)*180f/PI.toFloat()).roundToInt()%360+360)%360
-        val pitch=(asin(forward.y.coerceIn(-1f,1f))*180f/PI.toFloat()).roundToInt()
-        val right=Vector3(0f,1f,0f).crs(forward)
-        val roll=if(right.len2()<.00001f)0 else {
-            right.nor()
-            val levelUp=forward.cpy().crs(right).nor()
-            (atan2(-up.dot(right),up.dot(levelUp))*180f/PI.toFloat()).roundToInt()
-        }
-        return Pose(q.x,q.y,q.z,q.w,x,y,z,heading,pitch,roll,velocity.roundToInt(),thrust)
+        val a=attitude()
+        val heading=(a.heading.roundToInt()%360+360)%360
+        return Pose(q.x,q.y,q.z,q.w,x,y,z,heading,a.pitch.roundToInt(),a.roll.roundToInt(),velocity.roundToInt(),thrust)
     }
 }

@@ -62,9 +62,13 @@ class ResourceAutopilot{
             // Do not swing the carrier while still carrying cruise velocity.
             if(fast)return
         }
-        motion.rollInput=0f
-        motion.yawInput=(-yaw*1.6f/p.yaw.coerceAtLeast(.1f)).coerceIn(-1f,1f)
-        motion.pitchInput=if(abs(yaw)>100f&&abs(pitch)<65f)0f else (pitch*1.6f/p.pitch.coerceAtLeast(.1f)).coerceIn(-1f,1f)
+        // The carrier turns and banks as one physical hull. Sector-relative
+        // steering compensates for its existing pitch and roll, then returns
+        // the bank smoothly to zero as the course error disappears.
+        val steering=FlightAttitude.routeControls(pose,deposit.x,deposit.y,deposit.z,p)
+        motion.yawInput=steering.yaw
+        motion.pitchInput=steering.pitch
+        motion.rollInput=steering.roll
         if(alignment>10||pose.speed< -1)return
         if(cruising){
             val boost=CruiseDrive.boostProfile(p)
@@ -82,3 +86,4 @@ class ResourceAutopilot{
         phase=if(fast)Phase.EXIT_CRUISE else if(percent<85||pose.speed>desired+2)Phase.BRAKE else Phase.CRUISE
     }
 }
+

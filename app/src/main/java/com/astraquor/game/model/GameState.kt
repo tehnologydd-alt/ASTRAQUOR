@@ -156,7 +156,7 @@ class GameState {
     fun navigationBearing():SurveyBearing?=navigationContact?.bearing(pose)
     var faction = 0
     var shipClass = 3
-    var external = false
+    var external = true
     var battle = false
     var sound = true
     var effects = true
@@ -263,7 +263,7 @@ class GameState {
         val cruisePower=availableEnergy(EnergyPriority.ENGINES)>=maxEnergy*(if((autopilot.cruising||planetRoute.cruising)).12f else .25f)
         if(autopilot.active)autopilot.command(sector,navigationContact,before,motion,survey.all(sector),battle,hp>0,normal,cruiseEnabled&&cruisePower)
         if(planetRoute.active)planetRoute.command(sector,before,motion,survey.all(sector),battle,hp>0,normal,cruiseEnabled&&cruisePower)
-        val next=motion.advance(dt)
+        val next=motion.advance(dt,autoLevel=!autopilot.active&&!planetRoute.active&&hp>0)
         val hit=AsteroidApproach.firstIntersection(before,next,survey.all(sector))
         val celestial=if(sector=="Альтаир-7")CelestialApproach.firstIntersection(before,next) else null
         if(celestial!=null&&(hit==null||celestial.fraction<=hit.fraction)){
@@ -512,3 +512,4 @@ class GameState {
         }else log("Бой: выполнено тестовое комбо по "+target.name)
     }
 }
+

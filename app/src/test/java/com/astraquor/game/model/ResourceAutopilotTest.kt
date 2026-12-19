@@ -11,6 +11,7 @@ class ResourceAutopilotTest{
         val target=deposit(0,-7000.0,1800.0,-8000.0)
         val pilot=ResourceAutopilot()
         var pose=motion.pose()
+        var peakBank=0
         assertTrue(pilot.start("A",target,pose,motion,false,true))
         repeat(6000){
             if(pilot.active){
@@ -18,8 +19,11 @@ class ResourceAutopilotTest{
                 val next=motion.advance(.05f)
                 assertNull(AsteroidApproach.firstIntersection(pose,next,listOf(target)))
                 pose=next
+                peakBank=maxOf(peakBank,pose.roll)
             }
         }
+        assertTrue("Right turn must bank the physical hull",peakBank>12)
+        assertTrue("Bank must settle on the route",abs(pose.roll)<=3)
         assertEquals(ResourceAutopilot.Phase.ARRIVED,pilot.phase)
         assertTrue(target.readyForDrones(pose))
         assertEquals(0,pose.speed)
@@ -61,3 +65,4 @@ class ResourceAutopilotTest{
         assertFalse(pilot.active)
     }
 }
+

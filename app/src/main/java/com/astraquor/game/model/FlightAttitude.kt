@@ -1,0 +1,76 @@
+package com.astraquor.game.model
+
+import com.badlogic.gdx.math.Quaternion
+import com.badlogic.gdx.math.Vector3
+import kotlin.math.*
+
+/** Shared sector reference: +Y is up, +Z is heading zero.
+ * All reported and commanded attitudes use the real hull quaternion. */
+object FlightAttitude {
+    private const val RAD_TO_DEG=57.2957795f
+    private const val DEG_TO_RAD=.0174532925f
+    const val MAX_ROUTE_BANK=28f
+    data class Angles(val heading:Float,val pitch:Float,val roll:Float)
+    data class Controls(val yaw:Float,val pitch:Float,val roll:Float)
+
+    fun wrap(degrees:Float)=((degrees%360f+540f)%360f)-180f
+
+    fun angles(q:Quaternion,previousHeading:Float=0f):Angles {
+        val forward=Vector3(0f,0f,1f)
+        val up=Vector3(0f,1f,0f)
+        q.transform(forward);q.transform(up)
+        val horizontal=hypot(forward.x,forward.z)
+        // Hold the previous azimuth at a vertical attitude instead of letting
+        // numerical noise choose a random heading.
+        val heading=if(horizontal>.001f)atan2(-forward.x,forward.z)*RAD_TO_DEG else previousHeading
+        val pitch=atan2(forward.y,horizontal)*RAD_TO_DEG
+        val h=heading*DEG_TO_RAD
+        val right=Vector3(cos(h),0f,sin(h))
+        val levelUp=forward.cpy().crs(right).nor()
+        val roll=atan2(-up.dot(right),up.dot(levelUp))*RAD_TO_DEG
+        return Angles(wrap(heading),pitch,wrap(roll))
+    }
+
+    fun rotation(heading:Float,pitch:Float,roll:Float):Quaternion =
+        Quaternion().setFromAxis(0f,1f,0f,-heading)
+            .mul(Quaternion().setFromAxis(1f,0f,0f,-pitch))
+            .mul(Quaternion().setFromAxis(0f,0f,1f,roll)).nor()
+
+    /** Level only pitch and roll. Keep the present azimuth and bound the
+     * correction by the installed engine's rotational envelope. */
+    fun level(current:Angles,profile:FlightProfile,dt:Float):Angles {
+        fun settle(value:Float,limit:Float):Float {
+            if(dt<=0f||limit<=0f)return value
+            if(abs(value)<=.08f)return 0f
+            val step=min(abs(value)*(1f-exp(-2.2f*dt)),limit*dt)
+            return value-sign(value)*step
+        }
+        return current.copy(pitch=settle(current.pitch,profile.pitch),roll=settle(current.roll,profile.roll))
+    }
+
+    /** Convert sector-relative course/pitch/roll rates back into the local
+     * yaw, pitch and roll axes. Banking then remains independent of the nose's
+     * course even while the ship is pitched up or down. */
+    fun routeControls(pose:FlightMotion.Pose,targetX:Double,targetY:Double,targetZ:Double,profile:FlightProfile):Controls {
+        val a=angles(pose.rotation(),pose.heading.toFloat())
+        val dx=targetX-pose.x;val dy=targetY-pose.y;val dz=targetZ-pose.z
+        val horizontal=hypot(dx,dz)
+        val distance=hypot(horizontal,dy)
+        if(distance<.001||!distance.isFinite())return Controls(0f,0f,0f)
+        val targetHeading=if(horizontal/distance>.001) Math.toDegrees(atan2(-dx,dz)).toFloat() else a.heading
+        val targetPitch=Math.toDegrees(atan2(dy,horizontal)).toFloat()
+        val headingError=wrap(targetHeading-a.heading)
+        val desiredBank=(headingError*.45f).coerceIn(-MAX_ROUTE_BANK,MAX_ROUTE_BANK)*
+            cos(targetPitch*DEG_TO_RAD).coerceIn(0f,1f)
+        val headingRate=(headingError*1.6f).coerceIn(-profile.yaw,profile.yaw)
+        val pitchRate=((targetPitch-a.pitch)*1.6f).coerceIn(-profile.pitch,profile.pitch)
+        val bankRate=(wrap(desiredBank-a.roll)*1.8f).coerceIn(-profile.roll,profile.roll)
+        val r=a.roll*DEG_TO_RAD
+        val p=a.pitch*DEG_TO_RAD
+        val localYaw=headingRate*cos(p)*cos(r)-pitchRate*sin(r)
+        val localPitch=headingRate*cos(p)*sin(r)+pitchRate*cos(r)
+        val localRoll=bankRate-headingRate*sin(p)
+        fun axis(rate:Float,limit:Float)=if(limit>0f)(rate/limit).coerceIn(-1f,1f) else 0f
+        return Controls(axis(localYaw,profile.yaw),axis(localPitch,profile.pitch),axis(localRoll,profile.roll))
+    }
+}

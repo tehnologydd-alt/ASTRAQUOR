@@ -119,6 +119,7 @@ class SpaceScene:ApplicationAdapter(){
     private var currentIndex=-1
     private var cameraYaw=0f
     private var externalYaw=0f
+    private var externalHeading:Float?=null
     private var enginePhase=0f
     @Volatile var cruiseIntensity=0f
     private var cruiseVisual=0f
@@ -312,12 +313,18 @@ class SpaceScene:ApplicationAdapter(){
             val distance=ArkonM7.ship.radius*externalDistanceFactor
             // 35 degrees above the stern, centered horizontally, hull
             // below the optical center to keep the forward view clear.
-            val attitude=pose.rotation()
+            val flightPose=pose
+            val attitude=flightPose.rotation()
+            // Orbit shares the sector's vertical and follows only the hull's
+            // azimuth. Pitch and bank remain visible on the real ship model.
+            val headingGoal=flightPose.heading.toFloat()
+            val cameraHeading=externalHeading?.let{ViewLook.approachOrbit(it,headingGoal,dt)}?:headingGoal
+            externalHeading=cameraHeading
             ViewLook.orbitOffset(camera.position,distance,externalYaw,externalElevation)
-            attitude.transform(camera.position)
+            camera.position.rotate(Vector3.Y,-cameraHeading)
             ViewLook.orbitDirection(camera.direction,externalYaw,externalElevation,if(closeCombatView)2f else 3f)
-            attitude.transform(camera.direction)
-            camera.up.set(0f,1f,0f);attitude.transform(camera.up)
+            camera.direction.rotate(Vector3.Y,-cameraHeading)
+            camera.up.set(0f,1f,0f)
             camera.normalizeUp();camera.update()
             current?.transform?.idt()?.rotate(attitude)
             drawPlayerSpace(w,h,camera)
@@ -917,3 +924,4 @@ class SpaceScene:ApplicationAdapter(){
         modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();stars.dispose();altairSky.dispose()
     }
 }
+
