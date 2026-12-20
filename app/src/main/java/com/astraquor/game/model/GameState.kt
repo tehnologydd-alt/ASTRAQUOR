@@ -770,6 +770,24 @@ class GameState {
         mining.reset();scout.reset();fighters.reset();repairDrone.reset()
         pose=motion.restoreStopped(p);heading=pose.heading;speed=0
     }
+    /** Direct arrival at a real campaign anomaly, exclusively from the
+     * separate test save. It uses the normal simulation and research ledger. */
+    fun prepareAnomalyTest(site:ResearchSite,testMode:Boolean,repeatStudy:Boolean=false):Boolean{
+        if(!testMode)return false
+        val system=GalaxyCatalog.systems.getOrNull(site.systemId)?:return false
+        if(site !in system.researchSites||!repairForTest())return false
+        sector=system.name
+        survey.clearSelection(sector)
+        research.discover(system)
+        if(repeatStudy&&research.clearTestStudy(site))homeCampaign.reset()
+        val distance=if(site.kind==ResearchKind.ION_STORM)IonStormField.OBSERVE_DISTANCE else 9_000.0
+        val body=site.body
+        // Identity attitude faces +Z; spawn on the near side of the object.
+        restoreFlight(FlightMotion.Pose(x=body.x,y=body.y,z=body.z-body.radius-distance))
+        approachWarning=null;external=true
+        log("Полигон: "+site.kind.title+" · "+system.name)
+        return true
+    }
     /** Training recovery deliberately preserves credits, equipment and progress. */
     fun repairForTest():Boolean{
         if(wormhole.active||docking.locked)return false

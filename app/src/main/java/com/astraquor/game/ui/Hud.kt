@@ -97,6 +97,15 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             else->null
         }
     }
+    /** Test entry points immediately open the normal research card. */
+    fun inspectTestAnomaly(site:ResearchSite){
+        if(!::glass.isInitialized||site !in s.currentSystem.researchSites)return
+        releaseCameraControls();closeEdgePanels();clearInspection();clearCelestialSelection()
+        celestialSector=s.sector;celestialHits=emptyList()
+        selectedBodyId=s.currentSystem.bodies.indexOf(site.body).takeIf{it>=0}
+        selectCamera(1)
+        refreshCelestialCard()
+    }
     /** Map selection uses the same live inspection card as a tap in flight. */
     fun inspectMapContact(id:Int){
         if(!::glass.isInitialized)return

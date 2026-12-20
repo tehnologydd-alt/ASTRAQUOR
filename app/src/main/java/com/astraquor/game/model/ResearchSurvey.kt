@@ -47,6 +47,7 @@ class ResearchLedger{
     fun canStudy(site:ResearchSite,pose:FlightMotion.Pose)=known(site)&&!complete(site)&&
         site.body.surfaceDistance(pose) in CelestialApproach.clearance(site.body)-25.0..ResearchSite.STUDY_RANGE&&abs(pose.speed)<=10
     fun finish(site:ResearchSite):Boolean=known(site)&&studied.add(site.systemId)
+    internal fun clearTestStudy(site:ResearchSite):Boolean=studied.remove(site.systemId)
     val entries get()=GalaxyCatalog.systems.flatMap{it.researchSites}.filter{complete(it)}
     val signatures get()=discovered.size
     fun reset(){discovered.clear();studied.clear()}

@@ -5,7 +5,7 @@ import android.widget.*
 import com.astraquor.game.model.*
 import com.astraquor.game.render.CivilianFleet
 
-class Screens(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,private val changed:()->Unit,private val resumeFlight:()->Unit,private val saveGame:()->Boolean,private val hasSave:()->Boolean,private val hasCheckpoint:()->Boolean,private val loadCheckpoint:()->Unit,private val toggleTest:()->Unit,private val testMode:Boolean,private val inspectMapContact:(Int)->Unit={}){
+class Screens(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,private val changed:()->Unit,private val resumeFlight:()->Unit,private val saveGame:()->Boolean,private val hasSave:()->Boolean,private val hasCheckpoint:()->Boolean,private val loadCheckpoint:()->Unit,private val toggleTest:()->Unit,private val testMode:Boolean,private val inspectMapContact:(Int)->Unit={},private val inspectTestAnomaly:(ResearchSite)->Unit={}){
     private var shopTab=0
     private var marketCategory="Вооружение"
     private var marketSelection=""
@@ -21,6 +21,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private var selectedMount=0
     private var hangarDeck=0
     private var hangarCraft=1
+    private var anomalyTestTab=0
     private var factionTab=0
     private var stationChoice=0
     private var civilianRace=0
@@ -455,6 +456,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 section(body,"ИСПЫТАТЕЛЬНЫЙ ПОЛИГОН",if(testMode)"Изолированное тестовое сохранение" else "Для испытаний откройте отдельный тестовый режим")
                 if(!testMode){t.addButton(body,"Запустить тестовый режим",toggleTest)}
                 else{
+                    t.addButton(body,"ТЕСТ АНОМАЛИЙ · 30 ОБЪЕКТОВ"){open("Тест аномалий")}
                     t.addButton(body,if(s.battle)"Продолжить тест боя" else "Начать тест боя"){if(!s.battle){s.repairForTest();s.beginBattle();changed()};resumeFlight()}
                     t.addButton(body,"Восстановить корабль"){if(s.repairForTest()){changed();notice("Восстановлено")}else notice("Сначала завершите бой")}
                     if(!s.battle)t.addButton(body,"Тест индивидуального оснащения NPC"){s.repairForTest();s.beginBattle(individual=true);changed();resumeFlight()}
@@ -468,6 +470,34 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     t.addButton(body,"Тест флота Таргонов"){open("Тест флота Таргонов")}
                     t.addButton(body,"Тест флота Элиоров"){open("Тест флота Элиоров")}
                     t.addButton(body,"Вернуться в основную игру",toggleTest)
+                }
+            }
+            "Тест аномалий"->{
+                section(body,"ТЕСТ АНОМАЛИЙ","Все 30 объектов · отдельное тестовое сохранение")
+                if(!testMode)t.addButton(body,"Запустить тестовый режим",toggleTest)
+                else{
+                    val kinds=ResearchKind.values()
+                    val labels=listOf("Чёрные дыры","Кротовые норы","Ионные","Реликвии")
+                    tabs(body,labels,anomalyTestTab){anomalyTestTab=it;open(page)}
+                    val kind=kinds[anomalyTestTab]
+                    val sites=GalaxyCatalog.systems.flatMap{it.researchSites}.filter{it.kind==kind}.sortedBy{it.systemId}
+                    body.addView(t.text(kind.title+" · "+sites.size+" объектов · кристаллы "+s.homeCampaign.progress+"/"+HomeCampaign.REQUIRED,13f,kind.colour,true))
+                    body.addView(t.text("Выберите объект: корабль окажется напротив него на дистанции исследования. Повтор сбрасывает только выбранный кристалл и финальные разблокировки тестовой кампании.",10f,t.muted))
+                    fun launch(site:ResearchSite,repeatStudy:Boolean){
+                        if(s.prepareAnomalyTest(site,testMode,repeatStudy)){
+                            inspectTestAnomaly(site);changed();resumeFlight()
+                        }else notice("Завершите бой, расстыкуйтесь и верните аппараты в ангар")
+                    }
+                    for(site in sites){
+                        val system=GalaxyCatalog.systems[site.systemId]
+                        val studied=s.research.complete(site)
+                        val distance=if(site.kind==ResearchKind.ION_STORM)"11,25 км" else "9 км"
+                        val actions=mutableListOf<Pair<String,()->Unit>>("Перейти" to {launch(site,false)})
+                        if(studied)actions.add("Повтор" to {launch(site,true)})
+                        line(body,system.name+" · №"+s.homeCampaign.fragmentNumber(site),
+                            distance+" · "+if(studied)"Изучено" else "Не исследовано",actions)
+                    }
+                    t.addButton(body,"Вернуться на полигон"){open("Полигон")}
                 }
             }
             "Ангар"->{
