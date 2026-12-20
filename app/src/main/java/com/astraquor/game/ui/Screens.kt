@@ -406,6 +406,12 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         else start()
     }
     fun build(page:String):View {
+        val prefs=t.c.getSharedPreferences("astraquor.interface",0)
+        if(prefs.getBoolean("experimental",false)){
+            val experimental=ExperimentalMenu(t,s,open,resumeFlight)
+            if(page=="Титульный экран")return experimental.title(hasSave(),hasCheckpoint(),testMode,::startNew,loadCheckpoint,toggleTest)
+            if(page=="Главное меню")return experimental.command(saveGame,testMode)
+        }
         val menu=NeonMenu(t,s,open,close,changed,resumeFlight)
         if(page=="Титульный экран")return menu.title(hasSave(),hasCheckpoint(),testMode,::startNew,loadCheckpoint,toggleTest)
         if(page=="Главное меню")return menu.command(saveGame,testMode)
@@ -1297,6 +1303,17 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 refreshSelection()
             }
             "Настройки"->{
+                section(body,"Интерфейс","Экспериментальное меню · обратимое переключение")
+                body.addView(Switch(t.c).apply{
+                    text="Интерфейс 2.0";setTextColor(t.white)
+                    val prefs=t.c.getSharedPreferences("astraquor.interface",0)
+                    isChecked=prefs.getBoolean("experimental",false)
+                    setOnCheckedChangeListener{_,enabled->
+                        prefs.edit().putBoolean("experimental",enabled).apply()
+                        open("Титульный экран")
+                    }
+                })
+
                 fun toggle(name:String,value:Boolean,action:(Boolean)->Unit){body.addView(Switch(t.c).apply{text=name;setTextColor(t.white);isChecked=value;setOnCheckedChangeListener{_,b->action(b);changed()}})}
                 section(body,"Аудио и эффекты","Параметры сохраняются локально")
                 toggle("Звук",s.sound){s.sound=it};toggle("Эффекты",s.effects){s.effects=it};toggle("Компактный HUD",s.compact){s.compact=it}
@@ -1309,5 +1326,104 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             }
         }
         return frame
+    }
+}
+
+/** Isolated opt-in interface. Existing screens and game actions are reused. */
+private class ExperimentalMenu(private val t:Theme,private val s:GameState,
+    private val open:(String)->Unit,private val flight:()->Unit){
+    private fun panel()=t.column().apply{
+        background=t.panel(0xef101c29.toInt());setPadding(t.dp(6),t.dp(5),t.dp(6),t.dp(5))
+    }
+    private fun shell():Pair<FrameLayout,LinearLayout>{
+        val root=FrameLayout(t.c)
+        root.addView(MenuSky(t),FrameLayout.LayoutParams(-1,-1))
+        val body=t.column().apply{setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
+        root.addView(body,FrameLayout.LayoutParams(-1,-1))
+        return root to body
+    }
+    private fun action(parent:LinearLayout,label:String,enabled:Boolean=true,run:()->Unit){
+        parent.addView(t.button(label,run).apply{isEnabled=enabled;textSize=12f},
+            LinearLayout.LayoutParams(-1,t.compactHeight(38,30)).apply{bottomMargin=t.dp(3)})
+    }
+    private fun column(parent:LinearLayout,weight:Float):LinearLayout{
+        val content=panel()
+        val scroll=ScrollView(t.c).apply{isFillViewport=true;addView(content)}
+        parent.addView(scroll,LinearLayout.LayoutParams(0,-1,weight).apply{setMargins(t.dp(2),0,t.dp(2),0)})
+        return content
+    }
+    private fun heading(parent:LinearLayout,label:String){
+        parent.addView(t.text(label,14f,t.orange,true))
+    }
+    private fun preview(parent:LinearLayout){
+        parent.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots)),
+            LinearLayout.LayoutParams(-1,t.compactHeight(180,120)))
+    }
+    private fun meter(parent:LinearLayout,label:String,value:Int,max:Int,color:Int){
+        parent.addView(t.text("$label  $value / $max",11f,t.white,true))
+        parent.addView(HudMeter(t,color,max.coerceAtLeast(1)).apply{this.value=value},
+            LinearLayout.LayoutParams(-1,t.dp(6)).apply{bottomMargin=t.dp(4)})
+    }
+    fun title(saved:Boolean,checkpoint:Boolean,test:Boolean,newGame:()->Unit,load:()->Unit,toggleTest:()->Unit):View{
+        val (root,body)=shell()
+        body.addView(t.text("A S T R A Q U O R",26f,t.orange,true))
+        body.addView(t.text("ЭКСПЕДИЦИЯ ЧЕЛОВЕЧЕСТВА  /  ИНТЕРФЕЙС 2.0",11f,t.muted,true))
+        val row=t.row()
+        val art=column(row,1.6f)
+        heading(art,"АРКОН-М7 · XL")
+        preview(art)
+        art.addView(t.text(if(saved)"Сектор: "+s.sector+" · "+s.credits+" кр." else "Новая экспедиция",12f,t.white))
+        val nav=column(row,1f)
+        heading(nav,if(test)"ПОЛИГОН" else "ЭКСПЕДИЦИЯ")
+        action(nav,"Продолжить",saved){open("Главное меню")}
+        action(nav,if(test)"Начать тестовую игру" else "Новая экспедиция",run=newGame)
+        action(nav,"Загрузить сохранение",checkpoint,load)
+        action(nav,if(test)"Выйти из полигона" else "Тестовый режим",run=toggleTest)
+        action(nav,"Настройки"){open("Настройки")}
+        action(nav,"Классический интерфейс"){
+            t.c.getSharedPreferences("astraquor.interface",0).edit().putBoolean("experimental",false).apply()
+            open("Титульный экран")
+        }
+        body.addView(row,LinearLayout.LayoutParams(-1,0,1f))
+        return root
+    }
+    fun command(save:()->Boolean,test:Boolean):View{
+        val (root,body)=shell()
+        val header=t.row()
+        header.addView(t.text("КОМАНДНЫЙ ЦЕНТР",18f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
+        header.addView(t.text(s.sector+"  ·  "+s.credits+" кр.",12f,t.white,true))
+        body.addView(header)
+        val row=t.row()
+        val nav=column(row,1f)
+        heading(nav,"УПРАВЛЕНИЕ")
+        action(nav,"Полёт",run=flight)
+        listOf("Корабль" to "Ангар","Вооружение" to "Вооружение","Модули" to "Модули","Дроны" to "Дроны",
+            "Экипаж" to "Экипаж","Фракции" to "Фракции","Карта" to "Карта","Сканер" to "Сканер",
+            "Задания" to "Задания","Журнал" to "Журнал","Полигон" to "Полигон").forEach{(label,page)->action(nav,label){open(page)}}
+        val overview=column(row,1.6f)
+        heading(overview,"АРКОН-М7 · СОСТОЯНИЕ")
+        preview(overview)
+        meter(overview,"Корпус",s.hp,24800,0xff5bdbb0.toInt())
+        meter(overview,"Броня",s.armor,s.maxArmor,t.gold)
+        meter(overview,"Щиты",s.shield,s.maxShield,t.shield)
+        meter(overview,"Энергия",s.energy,s.maxEnergy,0xffc595ff.toInt())
+        val logistics=column(row,1.2f)
+        heading(logistics,"ЛОГИСТИКА")
+        logistics.addView(t.text(CargoHold.massText(s.cargoHold.massKg)+" / "+CargoHold.volumeText(s.cargoHold.volumeLitres),11f,t.white))
+        listOf("Трюм" to "Грузовой трюм","Склад" to "Склад","Инвентарь" to "Инвентарь",
+            "Производство" to "Бортовой ИИ","Магазин (старый)" to "Магазин").forEach{(label,page)->action(logistics,label){open(page)}}
+        logistics.addView(t.text("Цели производства: "+s.productionGoals.count{it>0},11f,t.white))
+        logistics.addView(t.text("Маршрут: "+(s.navigationContact?.name?:"Не выбран"),11f,t.muted))
+        if(test)logistics.addView(t.text("ТЕСТОВЫЙ РЕЖИМ",11f,t.gold,true))
+        body.addView(row,LinearLayout.LayoutParams(-1,0,1f))
+        val footer=t.row()
+        listOf("Титульный экран","Настройки","Сохранить").forEach{label->
+            footer.addView(t.button(label){
+                if(label=="Сохранить")Toast.makeText(t.c,if(save())"Сохранение создано" else "Ошибка сохранения",Toast.LENGTH_SHORT).show()
+                else open(label)
+            },LinearLayout.LayoutParams(0,t.compactHeight(36,28),1f))
+        }
+        body.addView(footer)
+        return root
     }
 }
