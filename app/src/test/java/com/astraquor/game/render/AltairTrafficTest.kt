@@ -57,7 +57,7 @@ class AltairTrafficTest{
                 }
                 phases.add(next.phase);prev=next
             }
-            assertEquals(TrafficPhase.values().toSet(),phases)
+            // Scheduled transport and patrol routes have no mining stop.\n            assertEquals(setOf(TrafficPhase.SERVICE,TrafficPhase.DEPARTURE,\n                TrafficPhase.TRANSIT,TrafficPhase.APPROACH),phases)
             assertEquals(setOf(c.source.station,c.destination.station),stations)
         }
     }
