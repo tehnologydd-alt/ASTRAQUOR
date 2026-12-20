@@ -33,6 +33,13 @@ class BattleDirector {
         }
         hitEffects.add(Impact(nextHit++,family,tier,layer,player,v.x,v.y,v.z,duration))
     }
+    fun collisionEffect(s:GameState,h:ShipCollision.Hit,playerShield:Boolean){
+        val playerMoving=h.moving.id==ShipCollision.PLAYER
+        val n=h.normal*(if(playerMoving)-1.0 else 1.0)
+        val direction=Vector3(n.x.toFloat(),n.y.toFloat(),n.z.toFloat())
+        s.pose.rotation().conjugate().transform(direction)
+        impact(WeaponFamily.KINETIC,1,if(playerShield)HitLayer.SHIELD else HitLayer.HULL,true,direction)
+    }
     val activeVolleys get()=volleys.size
     val turrets=TurretRig()
     private val military=MilitaryTurrets()
@@ -167,7 +174,8 @@ class BattleDirector {
         for(i in flashes.lastIndex downTo 0){
             val f=flashes[i];if(f.second<=dt)flashes.removeAt(i)else flashes[i]=f.first to f.second-dt
         }
-        val incoming=s.targeting.advance(s.pose,dt)
+        val incoming=s.targeting.advance(s.pose,dt,s.shipCollisionObstacles(includePlayer=true,includeCombat=false),s::onShipCollision)
+        if(!s.battle)return
         military.advance(s.targeting.targets,s.pose,dt,s.trafficContacts)
         for(id in incoming)pendingMilitary[id]=age+1.5f
         s.advanceRecovery(dt)

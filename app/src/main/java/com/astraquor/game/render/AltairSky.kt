@@ -19,6 +19,9 @@ import com.astraquor.game.model.FlightMotion
 /** Distant celestial layer. Independent of local combat coordinates. */
 internal class AltairSky {
     private val batch=ModelBatch()
+    private val reliefShader=PlanetSurfaceShader.create()
+    private val reliefBatch=reliefShader?.let{ModelBatch(PlanetSurfaceShader.Provider(it))}
+    private val planetTextures=mutableMapOf<Int,Texture>()
     private val models=mutableListOf<Model>()
     private val textures=mutableListOf<Texture>()
     private val camera=PerspectiveCamera()
@@ -59,6 +62,8 @@ internal class AltairSky {
     }
     private fun texture(kind:Int):Texture {
         val p=Pixmap(2048,1024,Pixmap.Format.RGBA8888)
+        p.setBlending(Pixmap.Blending.None)
+        val impacts=if(kind==4||kind==0)PlanetCraters.height(p.width,p.height,12341+kind*711) else null
         for(y in 0 until p.height){
             val b=(y+.5f)/p.height*PI.toFloat();val ny=cos(b);val sb=sin(b)
             for(x in 0 until p.width){
@@ -66,11 +71,15 @@ internal class AltairSky {
                 val nx=cos(a)*sb;val nz=sin(a)*sb
                 val n=fbm(nx*3.4f+12f,ny*3.4f,nz*3.4f)
                 val detail=terrain(nx*95f,ny*95f,nz*95f)
+                val grain=terrain(nx*240f+7f,ny*240f,nz*240f)
                 val ridge=abs(terrain(nx*17f+n*2f,ny*17f,nz*17f))
+                val crater=impacts?.get(y*p.width+x)?:0f
+                var elevation=.5f
                 val c=when(kind){
                     0->{
                         val lava=(1f-ridge*22f).coerceIn(0f,1f)*(.5f+n).coerceIn(0f,1f)
-                        val rock=.13f+n*.12f+detail*.035f
+                        val rock=.16f+n*.15f+detail*.06f+grain*.025f+crater*.20f
+                        elevation=.52f+n*.23f+detail*.14f+grain*.045f+crater*.62f-lava*.13f
                         Color(rock+lava*.85f,rock*.78f+lava*.27f,rock*.67f+lava*.025f,1f)
                     }
                     1->{
@@ -81,32 +90,39 @@ internal class AltairSky {
                         else if(coast<.035f)Color(.45f,.43f,.27f,1f)
                         else if(coast>.26f)Color(.48f+detail*.10f,.43f,.36f,1f)
                         else Color(.18f+abs(ny)*.22f+detail*.05f,.32f+detail*.08f,.13f,1f)
+                        val landHeight=if(coast<0f)detail*.012f else (coast*.65f+abs(terrain(nx*28f,ny*28f,nz*28f))*.19f+detail*.065f+grain*.02f)
+                        elevation=.44f+landHeight*(1f-cloud*.72f)+cloud*.045f
                         land.lerp(Color(.94f,.95f,.97f,1f),cloud)
                     }
                     2->{
                         val warp=fbm(nx*7f,ny*16f,nz*7f)
                         val v=(.5f+.32f*sin(ny*42f+warp*5f)+.12f*sin(ny*110f+warp*9f)+detail*.04f).coerceIn(0f,1f)
+                        elevation=.45f+v*.10f+detail*.025f
                         Color(.40f+v*.46f,.25f+v*.47f,.16f+v*.44f,1f)
                     }
                     3->{
                         val crack=(1f-ridge*25f).coerceIn(0f,1f)
-                        Color(.57f+n*.30f-crack*.28f,.72f+n*.23f-crack*.21f,.83f+n*.19f-crack*.12f,1f)
+                        elevation=.54f+n*.22f-crack*.26f+detail*.13f+grain*.045f
+                        Color(.57f+n*.30f-crack*.28f+detail*.04f,.72f+n*.23f-crack*.21f+detail*.03f,.83f+n*.19f-crack*.12f,1f)
                     }
                     else->{
-                        val crater=abs(terrain(nx*25f,ny*25f,nz*25f))
-                        val v=.36f+n*.24f+detail*.08f-(1f-crater*4f).coerceIn(0f,1f)*.10f
+                        val strata=terrain(nx*21f,ny*21f,nz*21f)
+                        val v=.43f+n*.19f+strata*.055f+detail*.09f+grain*.035f+crater*.26f
+                        elevation=.53f+n*.18f+strata*.085f+detail*.145f+grain*.055f+crater
                         Color(v,v*.96f,v*.89f,1f)
                     }
                 }
+                c.a=elevation.coerceIn(.03f,.97f)
                 p.drawPixel(x,y,Color.rgba8888(c.clamp()))
             }
         }
-        val t=Texture(p,true);p.dispose();t.setFilter(Texture.TextureFilter.MipMapLinearLinear,Texture.TextureFilter.Linear);textures.add(t);return t
+        val t=Texture(p,true);p.dispose();t.setFilter(Texture.TextureFilter.MipMapLinearLinear,Texture.TextureFilter.Linear)
+        t.setWrap(Texture.TextureWrap.Repeat,Texture.TextureWrap.ClampToEdge);textures.add(t);return t
     }
     private fun add(kind:Int,body:AltairSystem.Body,spin:Float){
         val mat=if(kind==5)Material(ColorAttribute.createDiffuse(1f,.77f,.38f,1f),ColorAttribute.createEmissive(1f,.65f,.22f,1f))
-            else Material(TextureAttribute.createDiffuse(texture(kind)))
-        val m=ModelBuilder().createSphere(2f,2f,2f,96,64,mat,attrs);models.add(m)
+            else Material("PLANET_"+kind,TextureAttribute.createDiffuse(planetTextures.getOrPut(kind){texture(kind)}))
+        val m=ModelBuilder().createSphere(2f,2f,2f,144,96,mat,attrs);models.add(m)
         bodies.add(Body(ModelInstance(m),body,skyRadius(body),spin))
     }
     private fun ring(body:AltairSystem.Body,innerRatio:Float,outerRatio:Float,color:Color){
@@ -240,18 +256,22 @@ internal class AltairSky {
             val unit=AltairSystem.METRES_PER_SKY_UNIT
             return Vector3(((b.celestial.x-pose.x)/unit).toFloat(),((b.celestial.y-pose.y)/unit).toFloat(),((b.celestial.z-pose.z)/unit).toFloat())
         }
-        batch.begin(camera)
         for(b in bodies){
             val pos=relative(b);inverse?.transform(pos)
             b.instance.transform.idt().translate(pos)
             if(inverse!=null)b.instance.transform.rotate(inverse)
-            b.instance.transform.rotate(Vector3.Y,time*b.spin).scale(b.radius,b.radius,b.radius)
+            b.instance.transform.rotate(Vector3.Y,time*b.spin+if(b.celestial==AltairSystem.planets.last())137f else 0f).scale(b.radius,b.radius,b.radius)
             val sun=bodies.first().celestial
             val ray=Vector3((b.celestial.x-sun.x).toFloat(),(b.celestial.y-sun.y).toFloat(),(b.celestial.z-sun.z).toFloat()).nor()
-            inverse?.transform(ray);batch.flush();sunLight.direction.set(ray)
-            batch.render(b.instance,light)
+            inverse?.transform(ray);sunLight.direction.set(ray)
+            if(b.celestial!=sun&&reliefBatch!=null&&reliefShader!=null){
+                reliefShader.sun.set(ray).scl(-1f)
+                reliefBatch.begin(camera);reliefBatch.render(b.instance);reliefBatch.end()
+            }else{
+                batch.begin(camera);batch.render(b.instance,light);batch.end()
+            }
         }
-        batch.flush()
+        batch.begin(camera)
         for(b in rings){
             val pos=relative(b);inverse?.transform(pos)
             b.instance.transform.idt().translate(pos)
@@ -345,5 +365,5 @@ internal class AltairSky {
         }
         batch.end()
     }
-    fun dispose(){batch.dispose();models.forEach{it.dispose()};textures.forEach{it.dispose()}}
+    fun dispose(){batch.dispose();reliefBatch?.dispose();models.forEach{it.dispose()};textures.forEach{it.dispose()}}
 }

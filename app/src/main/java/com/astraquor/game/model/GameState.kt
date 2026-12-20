@@ -123,7 +123,10 @@ class GameState {
     var altairWorld=AltairWorld()
         private set
     val trafficContacts:List<TrafficContact> get()=if(sector=="Альтаир-7")altairWorld.contacts else emptyList()
-    fun advanceTraffic(dt:Float){if(sector=="Альтаир-7")altairWorld.advance(dt,docking.port,survey.all(sector))}
+    fun advanceTraffic(dt:Float){
+        if(sector=="Альтаир-7")altairWorld.advance(dt,docking.port,survey.all(sector),
+            shipCollisionObstacles(includePlayer=true,includeTraffic=false),::onShipCollision)
+    }
     val survey=SectorSurvey()
     val routeBookmarks=RouteBookmarks()
     var scanner=ScannerType.BASIC
@@ -385,18 +388,62 @@ class GameState {
         private set
     var approachWarning:String?=null
         private set
+    private val collisionLatch=ShipCollision.ContactLatch()
+    internal fun shipCollisionObstacles(includePlayer:Boolean=false,includeCombat:Boolean=true,includeTraffic:Boolean=true):List<ShipCollision.Body>{
+        val result=mutableListOf<ShipCollision.Body>()
+        if(includePlayer&&hp>0)result.add(ShipCollision.player(pose))
+        if(includeTraffic)trafficContacts.forEach{result.add(ShipCollision.traffic(it))}
+        if(includeCombat&&battle)targeting.targets.filter{it.hp>0}.forEach{result.add(ShipCollision.combat(it))}
+        return result
+    }
+    internal fun onShipCollision(hit:ShipCollision.Hit){
+        val playerHit=hit.moving.id==ShipCollision.PLAYER||hit.other.id==ShipCollision.PLAYER
+        val fresh=collisionLatch.fresh(hit)
+        if(playerHit&&hp>0){
+            val other=if(hit.moving.id==ShipCollision.PLAYER)hit.other else hit.moving
+            pose=motion.restoreStopped(pose);speed=0;heading=pose.heading
+            approachWarning="СТОЛКНОВЕНИЕ · "+other.name
+            autopilot.block(motion,other.name);planetRoute.block(motion,other.name);shipApproach.block(motion,other.name)
+            docking.block(approachWarning!!)
+            if(fresh)log(approachWarning!!)
+        }
+        if(!fresh)return
+        fun apply(victim:ShipCollision.Body,other:ShipCollision.Body){
+            val damage=ShipCollision.damage(hit.speed,victim,other)
+            if(damage<=0)return
+            when{
+                victim.id==ShipCollision.PLAYER&&hp>0->{
+                    combat.collisionEffect(this,hit,shield>0)
+                    recovery.onDamage(this)
+                    val absorbed=minOf(shield,damage);shield-=absorbed
+                    hp=(hp-absorbArmor(damage-absorbed)).coerceAtLeast(0)
+                    if(hp==0){combat.missiles.cancelPending(this);combat.npcMissiles.reset();battle=false;stopFlight();log("Столкновение: корабль потерял боеспособность")}
+                }
+                victim.id>=SectorTraffic.FIRST_ID->altairWorld.damage(victim.id,damage)
+                victim.id>0->targeting.damage(victim.id,damage)
+            }
+        }
+        apply(hit.moving,hit.other);apply(hit.other,hit.moving)
+    }
     fun advanceFlight(dt:Float){
+        collisionLatch.advance(dt)
+        if(hp<=0){pose=motion.restoreStopped(pose);speed=0;return}
         updateDockInvitations()
         val brakingDock=docking.phase==DockingPilot.Phase.BRAKING
         if(docking.locked&&!brakingDock){
             val phase=docking.phase
             val before=pose
+            var shipImpact:ShipCollision.Hit?=null
             val next=docking.advance(dt,before){candidate->
                 val asteroid=AsteroidApproach.firstIntersection(before,candidate,survey.all(sector))
                 val celestial=CelestialApproach.firstIntersection(before,candidate)
-                celestial?.body?.name?:asteroid?.deposit?.name
+                val h=ShipCollision.firstHit(ShipCollision.player(before),ShipCollision.player(candidate),shipCollisionObstacles(),dt)
+                if(h!=null&&(asteroid==null||h.fraction<=asteroid.fraction)&&(celestial==null||h.fraction<=celestial.fraction)){
+                    shipImpact=h;h.other.name
+                }else celestial?.body?.name?:asteroid?.deposit?.name
             }
             pose=motion.stationPose(next);heading=pose.heading;speed=pose.speed
+            shipImpact?.let{onShipCollision(it)}
             if(phase!=docking.phase){
                 if(docking.docked)log("Стыковка завершена · "+docking.stationName)
                 else if(!docking.locked)log("Диспетчер: выход из зоны дока")
@@ -420,7 +467,13 @@ class GameState {
         val next=motion.advance(dt,autoLevel=!brakingDock&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&hp>0)
         val hit=AsteroidApproach.firstIntersection(before,next,survey.all(sector))
         val celestial=if(sector=="Альтаир-7")CelestialApproach.firstIntersection(before,next) else null
-        if(celestial!=null&&(hit==null||celestial.fraction<=hit.fraction)){
+        val shipImpact=ShipCollision.firstHit(ShipCollision.player(before),ShipCollision.player(next),shipCollisionObstacles(),dt)
+        val shipFirst=shipImpact!=null&&(hit==null||shipImpact.fraction<=hit.fraction)&&(celestial==null||shipImpact.fraction<=celestial.fraction)
+        if(shipFirst&&shipImpact!=null){
+            val f=(shipImpact.fraction-.0001).coerceAtLeast(0.0)
+            pose=motion.restoreStopped(before.copy(x=before.x+(next.x-before.x)*f,y=before.y+(next.y-before.y)*f,z=before.z+(next.z-before.z)*f))
+            onShipCollision(shipImpact)
+        }else if(celestial!=null&&(hit==null||celestial.fraction<=hit.fraction)){
             val f=(celestial.fraction-.0001).coerceAtLeast(0.0)
             pose=motion.restoreStopped(next.copy(x=before.x+(next.x-before.x)*f,y=before.y+(next.y-before.y)*f,z=before.z+(next.z-before.z)*f))
             approachWarning="Граница сближения · "+celestial.body.name
@@ -435,7 +488,7 @@ class GameState {
             if(absSpeedAboveWarning())approachWarning=null
         }
         if(brakingDock){
-            if(celestial!=null||hit!=null)docking.block(approachWarning?:"Препятствие")
+            if(celestial!=null||hit!=null||shipFirst)docking.block(approachWarning?:"Препятствие")
             if(pose.speed==0&&!docking.paused){
                 pose=motion.restoreStopped(pose)
                 val port=docking.port
@@ -508,7 +561,7 @@ class GameState {
     }
     val needsRepair get()=hp<24800||armor<maxArmor||shield<maxShield||energy<maxEnergy
     fun restoreFlight(p:FlightMotion.Pose){
-        declinedDockOffers.clear()
+        declinedDockOffers.clear();collisionLatch.reset()
         docking.reset();autopilot.reset(motion);planetRoute.cancel(motion);shipApproach.cancel(motion)
         mining.reset();scout.reset();fighters.reset();repairDrone.reset()
         pose=motion.restoreStopped(p);heading=pose.heading;speed=0

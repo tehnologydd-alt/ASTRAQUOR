@@ -30,10 +30,10 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
             if(id in SectorTraffic.FIRST_ID until SectorTraffic.FIRST_ID+manifests.size)manifests[index(id)].fill(0)
             else reinforcements.firstOrNull{it.craft.id==id}?.manifest?.fill(0)
         }
+        else contacts=contacts.map{if(it.id==id)it.copy(hullFraction=health.hullFraction,armorPoints=health.armor,shieldPoints=health.shield,platesNeeded=health.platesNeeded) else it}
         return destroyed
     }
-    // Only the isolated test menu uses deliberate damage. Ordinary flights
-    // receive damage exclusively from combat.
+    // Isolated test menu can request deliberate maintenance damage.
     fun testMaintenance():Int{
         val selected=vessels().filter{condition(it)?.alive==true}.groupBy{it.civilian}
         var count=0
@@ -129,7 +129,8 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
             load(r.craft,source.station,r.manifest)
         }
     }
-    fun advance(seconds:Float,playerPort:TrafficPort?=null,deposits:List<Deposit> = referenceDeposits){
+    fun advance(seconds:Float,playerPort:TrafficPort?=null,deposits:List<Deposit> = referenceDeposits,
+        externalHulls:List<ShipCollision.Body> = emptyList(),onImpact:((ShipCollision.Hit)->Unit)?=null){
         val dt=if(seconds.isFinite())seconds.coerceIn(0f,.1f).toDouble() else 0.0
         if(!started){
             for(c in route.craft){
@@ -145,6 +146,12 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
         market.advance(dt,::serviceRequirements)
         shipyard.advance(dt,market)
         val occupied=occupancy()
+        val bodies=mutableMapOf<Int,ShipCollision.Body>()
+        if(onImpact!=null){
+            for(c in route.craft.filter{condition(it)?.alive!=false})bodies[c.id]=ShipCollision.traffic(route.sample(c.id,clocks[index(c.id)]))
+            for(r in reinforcements.filter{condition(it.craft)?.alive!=false})bodies[r.craft.id]=ShipCollision.traffic(r.route.sample(r.craft.id,r.clock))
+            for(t in contacts)bodies[t.id]?.let{bodies[t.id]=it.copy(velocity=t.velocity)}
+        }
         fun advanceCraft(c:TrafficCraft,path:SectorTraffic,clock:Double,manifest:IntArray,miner:Reinforcement?=null,saveClock:(Double)->Unit):TrafficContact{
             val previous=path.sample(c.id,clock)
             val health=condition(c)
@@ -161,9 +168,15 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
             val owner=next?.let{occupied[it.key]}
             // Only entry into a reserved lane is blocked. Ships already
             // departing keep their reservation until outside the port.
-            val waiting=next!=null&&before?.key!=next.key&&
+            val portWaiting=next!=null&&before?.key!=next.key&&
                 (playerPort?.key==next.key||owner!=null&&owner!=c.id)
-            val p=if(waiting||hold)previous else {
+            val impact=if(!portWaiting&&!hold&&onImpact!=null&&health?.alive!=false){
+                ShipCollision.firstHit(ShipCollision.traffic(previous),ShipCollision.traffic(proposed),
+                    externalHulls+bodies.values,dt.toFloat())
+            }else null
+            if(impact!=null)onImpact?.invoke(impact)
+            val waiting=portWaiting||impact!=null
+            val p=if(waiting||hold||health?.alive==false)previous else {
                 saveClock((clock+step)%path.cycleSeconds(c.id))
                 if(before!=null&&before.key!=next?.key&&occupied[before.key]==c.id)occupied.remove(before.key)
                 if(next!=null)occupied[next.key]=c.id
@@ -197,7 +210,13 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
             }
             val dronesActive=heavy&&p.phase==TrafficPhase.MINING&&
                 NpcMiningDroneOps.flights(p.miningElapsed,miner?.droneStopElapsed).any{it.phase!=MiningFleet.Phase.DOCKED}
-            return p.copy(miningActive=if(heavy)dronesActive else p.phase==TrafficPhase.MINING&&ore!=null&&NpcMining.canExtract(ore,manifest,cargo),
+            val velocity=if(dt>0.0)(p.position-previous.position)*(1.0/dt) else TrafficPoint(0.0,0.0,0.0)
+            if(onImpact!=null){
+                if(health?.alive==false)bodies.remove(c.id)
+                else bodies[c.id]=ShipCollision.traffic(p.copy(velocity=velocity))
+                if(impact!=null&&vessels().firstOrNull{it.id==impact.other.id}?.let{condition(it)?.alive==false}==true)bodies.remove(impact.other.id)
+            }
+            return p.copy(velocity=velocity,miningActive=if(heavy)dronesActive else p.phase==TrafficPhase.MINING&&ore!=null&&NpcMining.canExtract(ore,manifest,cargo),
                 droneStopElapsed=miner?.droneStopElapsed,waiting=waiting,freightKg=CargoItem.values().sumOf{it.kg.toLong()*manifest[it.ordinal]},
                 loadout=health?.fit?:p.loadout,hullFraction=health?.hullFraction?:1f,
                 armorPoints=health?.armor?:p.loadout?.maxArmor?:0,shieldPoints=health?.shield?:p.loadout?.maxShield?:0,
@@ -223,7 +242,11 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
             }
             live.add(advanceCraft(r.craft,r.route,r.clock,r.manifest,r){r.clock=it})
         }
-        contacts=live
+        val healthById=vessels().associateBy{it.id}
+        contacts=live.mapNotNull{p->
+            val h=healthById[p.id]?.let{condition(it)}
+            if(h?.alive==false)null else if(h==null)p else p.copy(hullFraction=h.hullFraction,armorPoints=h.armor,shieldPoints=h.shield,platesNeeded=h.platesNeeded)
+        }
     }
     /** Original comma-separated traffic state remains readable. New state
      * appends the yard and each reinforcement's manifest to the same atomic

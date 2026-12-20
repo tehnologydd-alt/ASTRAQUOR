@@ -891,10 +891,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         refreshMissileDots()
         if(::dangerLabel.isInitialized){
             val danger=s.planetaryDanger
-            val show=danger!=null
+            val collision=s.approachWarning?.takeIf{it.startsWith("СТОЛКНОВЕНИЕ")}
+            val show=danger!=null||collision!=null
             dangerLabel.visibility=if(show)View.VISIBLE else View.GONE
             glass.externalReticle?.visibility=if(!show&&s.battle&&s.external)View.VISIBLE else View.GONE
-            if(danger!=null){
+            if(collision!=null){
+                if(dangerLabel.text.toString()!=collision)dangerLabel.text=collision
+            }else if(danger!=null){
                 val msg="ОПАСНОСТЬ · "+danger.body.name+"\nДо поверхности "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",danger.distance/1000.0)
                 if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
             }

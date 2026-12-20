@@ -8,7 +8,7 @@ import kotlin.math.*
 data class CombatTarget(val id:Int,val name:String,val x:Float,val y:Float,val z:Float,
     val hp:Int=16500,val maxHp:Int=16500,val yaw:Float=0f,val faction:Int=0,val shipClass:Int=0,val shield:Int=0,
     val loadout:NpcLoadout?=null,val armor:Int=0,val energy:Float=0f,
-    val shieldDelay:Float=0f,val shieldCarry:Float=0f){
+    val shieldDelay:Float=0f,val shieldCarry:Float=0f,val velocity:TrafficPoint=TrafficPoint(0.0,0.0,0.0)){
     val distanceSquared get()=x*x+y*y+z*z
 }
 data class TargetMark(val id:Int,val x:Float,val y:Float,val radiusX:Float,val radiusY:Float,
@@ -57,11 +57,13 @@ class Targeting {
     }
     /** Begin in formation, then use distinct orbital slots around M7.
      * Speed-limited pursuit, vertical offsets and a minimum standoff. */
-    fun advance(pose:FlightMotion.Pose,seconds:Float):List<Int>{
+    fun advance(pose:FlightMotion.Pose,seconds:Float,obstacles:List<ShipCollision.Body> = emptyList(),onImpact:((ShipCollision.Hit)->Unit)?=null):List<Int>{
         val dt=seconds.coerceIn(0f,.1f);elapsed+=dt
         player.set(ShipScale.fromMetres(pose.x),ShipScale.fromMetres(pose.y),ShipScale.fromMetres(pose.z))
         if(elapsed<2f)return emptyList()
         val attacks=mutableListOf<Int>()
+        val hits=mutableListOf<ShipCollision.Hit>()
+        val bodies=if(onImpact!=null)items.filter{it.hp>0}.associate{it.id to ShipCollision.combat(it)}.toMutableMap() else mutableMapOf<Int,ShipCollision.Body>()
         items=items.map{t->
             if(t.hp<=0)return@map t
             val baseMobility=FleetMobility.forLength(ShipScale.ship(t.faction,t.shipClass).lengthMeters)
@@ -83,6 +85,13 @@ class Targeting {
                 attacks.add(t.id);attackTimers[t.id]=3.2f+t.id*.25f
             }else attackTimers[t.id]=timer.coerceAtLeast(0f)
             var updated=t.copy(x=pos.x,y=pos.y,z=pos.z,yaw=yaw)
+            if(onImpact!=null){
+                val from=bodies.getValue(t.id)
+                val hit=ShipCollision.firstHit(from,ShipCollision.combat(updated),obstacles+bodies.values,dt)
+                if(hit!=null){hits.add(hit);updated=t}
+                val velocity=if(dt>0f)TrafficPoint((updated.x-t.x).toDouble(),(updated.y-t.y).toDouble(),(updated.z-t.z).toDouble())*(ShipScale.WORLD_METRES.toDouble()/dt) else TrafficPoint(0.0,0.0,0.0)
+                updated=updated.copy(velocity=velocity);bodies[t.id]=ShipCollision.combat(updated)
+            }
             if(fit!=null){
                 var energy=(t.energy+(fit.generation-fit.engineDemand)*dt).coerceIn(0f,fit.maxEnergy.toFloat())
                 val delay=(t.shieldDelay-dt).coerceAtLeast(0f)
@@ -94,6 +103,7 @@ class Targeting {
             }
             updated
         }
+        if(onImpact!=null)hits.forEach{onImpact(it)}
         return attacks
     }
     fun spendEnergy(id:Int,cost:Float):Boolean{

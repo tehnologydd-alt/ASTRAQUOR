@@ -1,0 +1,117 @@
+package com.astraquor.game.render
+
+import com.badlogic.gdx.Gdx
+import com.badlogic.gdx.graphics.Camera
+import com.badlogic.gdx.graphics.GL20
+import com.badlogic.gdx.graphics.g3d.Renderable
+import com.badlogic.gdx.graphics.g3d.Shader
+import com.badlogic.gdx.graphics.g3d.attributes.TextureAttribute
+import com.badlogic.gdx.graphics.g3d.utils.BaseShaderProvider
+import com.badlogic.gdx.graphics.g3d.utils.RenderContext
+import com.badlogic.gdx.graphics.glutils.ShaderProgram
+import com.badlogic.gdx.math.Matrix3
+import com.badlogic.gdx.math.Vector3
+
+/** Height is kept in the diffuse texture's alpha, not opacity. Calculate
+ * a per-pixel surface normal so craters respond to the actual star light. */
+internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
+    val sun=Vector3(0f,1f,0f)
+    private val normalMatrix=Matrix3()
+    private lateinit var context:RenderContext
+    override fun init(){}
+    override fun canRender(instance:Renderable)=true
+    override fun compareTo(other:Shader)=0
+    override fun begin(camera:Camera,context:RenderContext){
+        this.context=context
+        program.bind()
+        program.setUniformMatrix("u_projView",camera.combined)
+        program.setUniformf("u_sun",sun)
+        context.setDepthTest(GL20.GL_LEQUAL)
+        context.setDepthMask(true)
+        context.setCullFace(GL20.GL_BACK)
+        context.setBlending(false,GL20.GL_ONE,GL20.GL_ZERO)
+    }
+    override fun render(renderable:Renderable){
+        val material=renderable.material
+        val tile=material.get(TextureAttribute.Diffuse) as TextureAttribute
+        program.setUniformi("u_colorHeight",context.textureBinder.bind(tile.textureDescription))
+        val texture=tile.textureDescription.texture
+        program.setUniformf("u_texel",1f/texture.width,1f/texture.height)
+        val kind=material.id.removePrefix("PLANET_").toFloatOrNull()?:4f
+        program.setUniformf("u_kind",kind)
+        program.setUniformMatrix("u_world",renderable.worldTransform)
+        normalMatrix.set(renderable.worldTransform).inv().transpose()
+        program.setUniformMatrix("u_normalMatrix",normalMatrix)
+        renderable.meshPart.render(program)
+    }
+    override fun end(){}
+    override fun dispose(){program.dispose()}
+    class Provider(private val shader:PlanetSurfaceShader):BaseShaderProvider(){
+        override fun createShader(renderable:Renderable):Shader=shader
+    }
+    companion object{
+        fun create():PlanetSurfaceShader?{
+            val p=ShaderProgram(VERTEX,FRAGMENT)
+            if(!p.isCompiled){Gdx.app.error("Altair","Planet relief shader fallback: "+p.log);p.dispose();return null}
+            return PlanetSurfaceShader(p)
+        }
+        private const val VERTEX="""
+            attribute vec3 a_position;
+            attribute vec3 a_normal;
+            attribute vec2 a_texCoord0;
+            uniform mat4 u_projView;
+            uniform mat4 u_world;
+            uniform mat3 u_normalMatrix;
+            varying vec3 v_local;
+            varying vec3 v_normal;
+            varying vec2 v_uv;
+            void main(){
+                v_local=normalize(a_position);
+                v_normal=normalize(u_normalMatrix*a_normal);
+                v_uv=a_texCoord0;
+                gl_Position=u_projView*u_world*vec4(a_position,1.0);
+            }
+        """
+        private const val FRAGMENT="""
+            #ifdef GL_ES
+            precision highp float;
+            #endif
+            uniform sampler2D u_colorHeight;
+            uniform vec2 u_texel;
+            uniform float u_kind;
+            uniform vec3 u_sun;
+            uniform mat3 u_normalMatrix;
+            varying vec3 v_local;
+            varying vec3 v_normal;
+            varying vec2 v_uv;
+            void main(){
+                vec4 tile=texture2D(u_colorHeight,v_uv);
+                vec2 du=vec2(u_texel.x,0.0);
+                vec2 dv=vec2(0.0,u_texel.y);
+                float sx=texture2D(u_colorHeight,v_uv+du).a-texture2D(u_colorHeight,v_uv-du).a;
+                float sy=texture2D(u_colorHeight,v_uv+dv).a-texture2D(u_colorHeight,v_uv-dv).a;
+                vec3 q=normalize(v_local);
+                vec3 east=vec3(q.z,0.0,-q.x);
+                float polar=length(east);
+                east=polar>.0001?east/polar:vec3(1.0,0.0,0.0);
+                vec3 south=normalize(cross(east,q));
+                vec3 n=normalize(v_normal);
+                float strength=u_kind>1.5&&u_kind<2.5?.55:(u_kind>.5&&u_kind<1.5?1.9:4.2);
+                vec3 tangent=normalize(u_normalMatrix*east);
+                vec3 bitangent=normalize(u_normalMatrix*south);
+                n=normalize(n-strength*(sx*tangent*smoothstep(.05,.30,polar)+sy*bitangent));
+                float lit=max(0.0,dot(n,normalize(u_sun)));
+                float macro=max(0.0,dot(normalize(v_normal),normalize(u_sun)));
+                // The terminator still follows the planet, not a baked light direction.
+                float day=smoothstep(-.08,.10,dot(normalize(v_normal),normalize(u_sun)));
+                vec3 color=tile.rgb*(vec3(.115,.125,.155)+vec3(1.10,1.04,.94)*lit*day);
+                if(u_kind<.5){
+                    float lava=smoothstep(.18,.48,tile.r-tile.g);
+                    color+=tile.rgb*lava*.38;
+                }
+                color+=tile.rgb*.045*macro;
+                gl_FragColor=vec4(clamp(color,0.0,1.0),1.0);
+            }
+        """
+    }
+}
