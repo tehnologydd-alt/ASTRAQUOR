@@ -11,7 +11,13 @@ class SectorSurveyTest{
         val second=SectorSurvey().all(sector).first()
         assertEquals(first.x,second.x,0.0);assertArrayEquals(first.remaining,second.remaining)
         assertTrue(s.survey.select(sector,first.id))
-        assertTrue(s.changeSector(Catalog.sectors[1]));assertNull(s.navigationContact)
+        // The galaxy allows only one adjacent jump at a time. A rejected long
+        // jump must leave the current system and its mining target untouched.
+        val distant=GalaxyCatalog.systems.first{it.name!=sector&&!GalaxyCatalog.canJump(sector,it.name)}.name
+        assertFalse(s.changeSector(distant))
+        assertEquals(sector,s.sector);assertEquals(first.id,s.navigationContact?.id)
+        val neighbour=GalaxyCatalog.neighbours(sector).first().name
+        assertTrue(s.changeSector(neighbour));assertNull(s.navigationContact)
         assertTrue(s.survey.known(s.sector).isEmpty())
         assertTrue(s.changeSector(sector));assertEquals(first.id,s.navigationContact?.id)
     }
