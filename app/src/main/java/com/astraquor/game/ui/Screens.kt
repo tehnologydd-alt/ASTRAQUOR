@@ -697,58 +697,77 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             }
             "Вооружение"->{
                 if(prefs.getBoolean("experimental",false)){
-                    val slot=selectedMount.coerceIn(0,WeaponLayout.classes.lastIndex)
-                    val current=s.turretSlots[slot]
-                    val types=TurretType.values().filter{WeaponLayout.compatible(slot,it)}.sortedBy{it.family.ordinal}
-                    val choice=types[weaponChoice.coerceIn(0,types.lastIndex)]
+                    fun surface(fill:Int=0xff142331.toInt())=android.graphics.drawable.GradientDrawable().apply{setColor(fill);cornerRadius=t.dp(4).toFloat()}
+                    fun flat(label:String,active:Boolean=false,run:()->Unit)=t.button(label,run).apply{
+                        background=surface(if(active)0xffe69b50.toInt() else 0xff142331.toInt())
+                        setTextColor(if(active)0xff101820.toInt() else t.white);textSize=11f
+                    }
+                    root.background=surface(0xff080e17.toInt())
                     val tabs=t.row()
-                    listOf("Вооружение" to page,"Щиты" to "Генераторы щитов","Броня" to "Бронепластины","Энергия" to "Реакторы","Двигатели" to "Двигатели","Ракеты" to "Ракеты").forEach{(label,dest)->
-                        tabs.addView(selectedButton(label,dest==page){if(dest!=page)open(dest)},LinearLayout.LayoutParams(0,t.compactHeight(32,25),1f))
+                    listOf("Турели" to page,"Ракеты" to "Ракеты","Щиты" to "Генераторы щитов","Броня" to "Бронепластины","Энергия" to "Реакторы","Двигатели" to "Двигатели").forEach{(label,dest)->
+                        tabs.addView(flat(label,dest==page){if(dest!=page)open(dest)},LinearLayout.LayoutParams(0,t.compactHeight(32,25),1f).apply{setMargins(t.dp(1),0,t.dp(1),t.dp(2))})
                     }
                     body.addView(tabs)
-                    val split=t.row().apply{gravity=android.view.Gravity.TOP}
-                    val left=detailPanel()
-                    left.addView(t.text("АРКОН-М7 · 9 КРЕПЛЕНИЙ",12f,t.orange,true))
-                    left.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots)),LinearLayout.LayoutParams(-1,0,1f))
-                    WeaponLayout.classes.indices.chunked(3).forEach{group->
-                        val row=t.row()
-                        group.forEach{i->
-                            val label=(i+1).toString()+" · "+WeaponLayout.classes[i]+" · "+(if(s.turretSlots[i]!=null)"●" else "○")
-                            row.addView(selectedButton(label,slot==i){selectedMount=i;weaponChoice=0;open(page)}.apply{textSize=10f},LinearLayout.LayoutParams(0,t.compactHeight(27,22),1f))
+                    val content=t.column()
+                    body.addView(content,LinearLayout.LayoutParams(-1,0,1f))
+                    var comparing=false
+                    fun render(){
+                        content.removeAllViews()
+                        val slot=selectedMount.coerceIn(0,WeaponLayout.classes.lastIndex)
+                        val current=s.turretSlots[slot]
+                        val types=TurretType.values().filter{WeaponLayout.compatible(slot,it)}.sortedBy{it.family.ordinal}
+                        val choice=types[weaponChoice.coerceIn(0,types.lastIndex)]
+                        fun stat(parent:LinearLayout,label:String,value:String){
+                            val row=t.row();row.addView(t.text(label,11f,t.muted),LinearLayout.LayoutParams(0,-2,1f));row.addView(t.text(value,11f,t.white,true));parent.addView(row)
                         }
-                        left.addView(row)
+                        fun card(type:TurretType?,label:String):LinearLayout{
+                            val panel=t.column().apply{background=surface();setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
+                            panel.addView(t.text(label,11f,t.orange,true))
+                            if(type==null){panel.addView(t.text("Свободное крепление",13f,t.muted));return panel}
+                            panel.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.weaponPreview(type)),LinearLayout.LayoutParams(-1,0,1f))
+                            panel.addView(t.text(type.label,13f,t.white,true))
+                            stat(panel,"Урон",type.damage.toString());stat(panel,"Дальность",type.range.toInt().toString()+" м")
+                            stat(panel,"Цикл",type.interval.toString()+" с");stat(panel,"Энергия",type.energy.toString())
+                            return panel
+                        }
+                        if(comparing){
+                            val options=t.row()
+                            types.forEachIndexed{i,type->options.addView(flat(type.family.label,choice==type){weaponChoice=i;render()},LinearLayout.LayoutParams(0,t.compactHeight(30,24),1f))}
+                            content.addView(options)
+                            val pair=t.row()
+                            pair.addView(card(current,"УСТАНОВЛЕННАЯ"),LinearLayout.LayoutParams(0,-1,1f).apply{rightMargin=t.dp(3)})
+                            val replacement=card(choice,"ДОСТУПНАЯ ЗАМЕНА")
+                            replacement.addView(t.text("Запас: "+s.turretStock[choice.ordinal],11f,t.gold))
+                            if(current!=null){
+                                val delta=(choice.damage.toDouble()/current.damage.coerceAtLeast(1)-1)*100
+                                replacement.addView(t.text("Изменение урона: "+(if(delta>=0)"+" else "")+delta.toInt()+"%",11f,if(delta>=0)0xff54cba3.toInt() else t.gold))
+                            }
+                            pair.addView(replacement,LinearLayout.LayoutParams(0,-1,1f))
+                            content.addView(pair,LinearLayout.LayoutParams(-1,0,1f))
+                            val actions=t.row()
+                            actions.addView(flat("НАЗАД"){comparing=false;render()},LinearLayout.LayoutParams(0,t.compactHeight(32,26),1f))
+                            actions.addView(flat("УСТАНОВИТЬ",true){if(s.equipTurret(slot,choice))update(page)}.apply{isEnabled=s.turretStock[choice.ordinal]>0&&current!=choice},LinearLayout.LayoutParams(0,t.compactHeight(32,26),1f))
+                            content.addView(actions)
+                        }else{
+                            val split=t.row()
+                            val left=t.column()
+                            left.addView(t.text("АРКОН-М7 · ВЫБЕРИТЕ КРЕПЛЕНИЕ",11f,t.orange,true))
+                            val preview=ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots))
+                            preview.selectedHardpoint=slot
+                            preview.occupiedHardpoints=s.turretSlots.indices.filter{s.turretSlots[it]!=null}.toSet()
+                            preview.onHardpointSelected={i->selectedMount=i;weaponChoice=0;render()}
+                            left.addView(preview,LinearLayout.LayoutParams(-1,0,1f))
+                            left.addView(t.text("● Установлено   ○ Свободно   · Оранжевый — выбрано",10f,0xff54cba3.toInt()))
+                            split.addView(left,LinearLayout.LayoutParams(0,-1,1.8f).apply{rightMargin=t.dp(4)})
+                            val detail=card(current,"КРЕПЛЕНИЕ "+(slot+1)+" · "+WeaponLayout.classes[slot])
+                            detail.addView(flat("ЗАМЕНИТЬ ТУРЕЛЬ",true){comparing=true;render()},LinearLayout.LayoutParams(-1,t.compactHeight(32,26)))
+                            detail.addView(flat("СНЯТЬ"){if(s.removeTurret(slot))update(page)}.apply{isEnabled=current!=null},LinearLayout.LayoutParams(-1,t.compactHeight(29,23)))
+                            split.addView(detail,LinearLayout.LayoutParams(0,-1,1f))
+                            content.addView(split,LinearLayout.LayoutParams(-1,0,1f))
+                            content.addView(t.text("УСТАНОВЛЕНО "+s.turretSlots.count{it!=null}+" / 9   ·   2 L / 4 M / 3 S",11f,t.muted,true))
+                        }
                     }
-                    split.addView(left,LinearLayout.LayoutParams(0,-1,1.3f))
-                    val right=detailPanel()
-                    val scroll=ScrollView(t.c).apply{isFillViewport=true}
-                    val info=t.column()
-                    scroll.addView(info)
-                    info.addView(t.text("СЛОТ "+(slot+1)+" · "+WeaponLayout.classes[slot],12f,t.orange,true))
-                    info.addView(t.text("Установлено: "+(current?.label?:"Свободен"),11f,if(current!=null)0xff50cda3.toInt() else t.muted))
-                    val options=t.row()
-                    types.forEachIndexed{i,type->options.addView(selectedButton(type.family.label,choice==type){weaponChoice=i;open(page)}.apply{textSize=10f},LinearLayout.LayoutParams(0,t.compactHeight(29,24),1f))}
-                    info.addView(options)
-                    val previewRow=t.row()
-                    previewRow.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.weaponPreview(choice)),LinearLayout.LayoutParams(0,t.compactHeight(90,65),1f))
-                    previewRow.addView(t.text(choice.label+"\n"+choice.mount.barrels+" ств.\nЗапас: "+s.turretStock[choice.ordinal],11f,t.white,true),LinearLayout.LayoutParams(0,-2,1.4f))
-                    info.addView(previewRow)
-                    fun stat(label:String,value:String){
-                        val row=t.row()
-                        row.addView(t.text(label,11f,t.muted),LinearLayout.LayoutParams(0,-2,1f))
-                        row.addView(t.text(value,11f,t.white,true))
-                        info.addView(row)
-                    }
-                    stat("Урон",choice.damage.toString())
-                    stat("Дальность",choice.range.toInt().toString()+" м")
-                    stat("Цикл",choice.interval.toString()+" с")
-                    stat("Энергия",choice.energy.toString())
-                    right.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-                    val actions=t.row()
-                    actions.addView(t.button("Снять"){if(s.removeTurret(slot))update(page)}.apply{isEnabled=current!=null},LinearLayout.LayoutParams(0,t.compactHeight(32,26),1f))
-                    actions.addView(t.goldButton("Установить"){if(s.equipTurret(slot,choice))update(page)}.apply{isEnabled=s.turretStock[choice.ordinal]>0&&current!=choice},LinearLayout.LayoutParams(0,t.compactHeight(32,26),1f))
-                    right.addView(actions)
-                    split.addView(right,LinearLayout.LayoutParams(0,-1,1f))
-                    body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
+                    render()
                 }else{
                 val slot=selectedMount.coerceIn(0,WeaponLayout.classes.lastIndex)
                 val current=s.turretSlots[slot]
