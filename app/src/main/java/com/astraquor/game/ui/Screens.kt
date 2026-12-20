@@ -744,6 +744,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     "Выработка +10%",s::upgradeReactor,s::buyReactor,s::sellReactor,s::equipReactor)
             }
             "Двигатели"->{
+                if(s.homeCampaign.blueprintUnlocked)t.addButton(body,"Дальний прыжок · "+LongRangeJumpDrive.TITLE+" · "+s.jumpRange+" переходов"){JumpDriveWorkshop.show(t,s){update(page)}}
                 equipment(body,page,EngineType.values().toList(),s.engine.ordinal,s.upgrades[5],
                     {it.label},{it.price},{s.engineStock[it.ordinal]},{EnginePreview(t,it)},
                     {val p=it.profile(0);it.role+"\nВперёд "+p.forward.toInt()+" · назад "+p.reverse.toInt()+" м/с\nРазгон "+p.acceleration.toInt()+" · торможение "+p.braking.toInt()+" м/с²\nПоворот "+p.yaw.toInt()+"°/с"},
@@ -982,6 +983,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             "Бортовой ИИ"->{
                 val plan=s.refreshProductionPlan()
                 val toolbar=t.row()
+                if(s.homeCampaign.blueprintUnlocked)smallAction(toolbar,"Горизонт"){JumpDriveWorkshop.show(t,s){update(page)}}
                 toolbar.addView(t.text(if(s.automaticCargo)"● Автологистика" else "○ Ручная логистика",11f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
                 smallAction(toolbar,"Трюм"){open("Грузовой трюм")}
                 smallAction(toolbar,"Найти ресурсы"){open("Сканер")}
@@ -1211,7 +1213,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             "Сканер"->scannerWorkspace(body,page)
 
             "Карта"->{
-                section(body,"ГАЛАКТИКА ASTRAQUOR","100 звёздных систем · один соседний сектор за прыжок")
+                section(body,"ГАЛАКТИКА ASTRAQUOR","100 звёздных систем · дальность: "+s.jumpRange+" переходов за прыжок")
                 t.addButton(body,"КАРТА ТЕКУЩЕГО СЕКТОРА · 2D / 3D"){
                     AltairMap.show(t,body,s,changed,{open("Карта")},resume=resumeFlight,inspect=inspectMapContact)
                 }
@@ -1225,7 +1227,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val confirm=t.goldButton("ПРЫЖОК"){}
                 details.addView(t.text("НАВИГАЦИЯ",11f,t.gold,true))
                 details.addView(current);details.addView(destination);details.addView(status)
-                details.addView(t.text("Сверхсветовой двигатель · без ворот. Выберите соседнюю систему.",12f,t.muted))
+                details.addView(t.text(if(s.homeCampaign.driveInstalled)"«"+LongRangeJumpDrive.TITLE+"» · без ворот · до "+s.jumpRange+" переходов за прыжок"
+                    else "Сверхсветовой двигатель · без ворот. Выберите соседнюю систему.",12f,t.muted))
                 t.addButton(details,"Карта месторождений"){open("Сканер")}
                 details.addView(confirm,LinearLayout.LayoutParams(-1,t.dp(44)))
                 fun refreshSelection(){
@@ -1239,13 +1242,13 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         " · Планет: "+target.objects.count{!it.kind.stellar&&it.kind!=CelestialKind.MOON}+
                         "\n"+when{
                             selected==s.sector->"Вы находитесь здесь"
-                            GalaxyCatalog.canJump(s.sector,selected)->"Один прыжок · доступно"
-                            else->"Прыжков: "+jumps+" · следующий: "+(route.getOrNull(1)?.name?:"—")
+                            s.inJumpRange(selected)->if(jumps==1)"Один прыжок · доступно" else "Дальний прыжок · "+jumps+" переходов · доступно"
+                            else->"Прыжков: "+((jumps+s.jumpRange-1)/s.jumpRange)+" · следующий: "+(route.getOrNull(s.jumpRange)?.name?:"—")
                         }
                     confirm.isEnabled=s.canJumpTo(selected)
-                    confirm.text=if(selected==s.sector)"ТЕКУЩАЯ СИСТЕМА" else if(GalaxyCatalog.canJump(s.sector,selected))"ПРЫЖОК" else "ВНЕ ДАЛЬНОСТИ"
+                    confirm.text=if(selected==s.sector)"ТЕКУЩАЯ СИСТЕМА" else if(s.inJumpRange(selected))if(jumps>1)"ДАЛЬНИЙ ПРЫЖОК" else "ПРЫЖОК" else "ВНЕ ДАЛЬНОСТИ"
                 }
-                val map=SectorMap(t,selected,{s.sector},s.galaxyOwnership::owner){n->selected=n;refreshSelection()}
+                val map=SectorMap(t,selected,{s.sector},s.galaxyOwnership::owner,s.jumpRange){n->selected=n;refreshSelection()}
                 mapPanel.addView(map.build(),LinearLayout.LayoutParams(-1,0,1f))
                 val toolsRow=t.row()
                 smallAction(toolsRow,"−"){map.scaleBy(.8f)};smallAction(toolsRow,"Обзор"){map.reset()};smallAction(toolsRow,"+"){map.scaleBy(1.25f)}
@@ -1253,7 +1256,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val legend=t.row()
                 GalaxyOwner.values().forEach{owner->legend.addView(t.text("● "+owner.label,9f,owner.colour),LinearLayout.LayoutParams(0,-2,1f))}
                 mapPanel.addView(legend)
-                mapPanel.addView(t.text("Бирюзовый контур — соседние · оранжевый — маршрут",10f,t.muted))
+                mapPanel.addView(t.text("Бирюзовый контур — в дальности прыжка · оранжевый — маршрут",10f,t.muted))
                 split.addView(mapPanel,LinearLayout.LayoutParams(0,-1,3f).apply{rightMargin=t.dp(6)})
                 val detailScroll=ScrollView(t.c).apply{isFillViewport=true;addView(details,FrameLayout.LayoutParams(-1,-2))}
                 split.addView(detailScroll,LinearLayout.LayoutParams(0,-1,2f))

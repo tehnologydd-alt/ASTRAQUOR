@@ -743,7 +743,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         celestialCard.addView(celestialActions)
         celestialResearch=t.goldButton("ИССЛЕДОВАТЬ"){
             val site=currentBody()?.let{s.researchSite(it)}
-            if(site!=null&&s.study(site)){changed();Toast.makeText(t.c,"Получен "+site.kind.artifact+" · фрагменты "+s.homeCampaign.progress+"/"+HomeCampaign.REQUIRED,Toast.LENGTH_SHORT).show()}
+            if(site!=null&&s.study(site)){changed();Toast.makeText(t.c,"Получен "+site.kind.artifact+" · кристаллы "+s.homeCampaign.progress+"/"+HomeCampaign.REQUIRED,Toast.LENGTH_SHORT).show()}
             refreshCelestialCard()
         }.apply{visibility=View.GONE;textSize=10f}
         celestialCard.addView(celestialResearch,LinearLayout.LayoutParams(-1,t.dp(30)))

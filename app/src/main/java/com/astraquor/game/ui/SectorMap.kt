@@ -12,7 +12,7 @@ import kotlin.math.*
 
 /** One canvas for 100 systems. Touch to inspect, pinch to zoom, drag to pan. */
 class SectorMap(private val t:Theme,private var selected:String,private val current:()->String,
-    private val owner:(String)->GalaxyOwner,private val select:(String)->Unit):View(t.c){
+    private val owner:(String)->GalaxyOwner,private val jumpRange:Int=1,private val select:(String)->Unit):View(t.c){
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     private val systems=GalaxyCatalog.systems
     private var zoom=1f
@@ -50,7 +50,7 @@ class SectorMap(private val t:Theme,private var selected:String,private val curr
             val x=width*.5f+p+offX;val y=height*.5f+p+offY
             canvas.drawLine(x,0f,x,height.toFloat(),paint);canvas.drawLine(0f,y,width.toFloat(),y,paint)
         }
-        val now=current();val available=GalaxyCatalog.neighbours(now).map{it.id}.toSet()
+        val now=current();val available=GalaxyCatalog.reachable(now,jumpRange).map{it.id}.toSet()
         val origin=GalaxyCatalog.get(now).id
         val route=GalaxyCatalog.route(now,selected).map{it.id}
         val path=route.zipWithNext().map{minOf(it.first,it.second) to maxOf(it.first,it.second)}.toSet()
@@ -78,7 +78,7 @@ class SectorMap(private val t:Theme,private var selected:String,private val curr
             }
         }
         paint.style=Paint.Style.FILL;paint.color=t.muted;paint.textSize=t.dp(10).toFloat()
-        canvas.drawText("100 систем · "+available.size+" соседних",t.dp(7).toFloat(),t.dp(15).toFloat(),paint)
+        canvas.drawText("100 систем · "+available.size+" в дальности",t.dp(7).toFloat(),t.dp(15).toFloat(),paint)
     }
     override fun onTouchEvent(e:MotionEvent):Boolean{
         scaleDetector.onTouchEvent(e)

@@ -123,7 +123,10 @@ class GameState {
     var sector = Catalog.sectors.first()
     val galaxyOwnership=GalaxyOwnership()
     val currentSystem get()=GalaxyCatalog.get(sector)
-    fun canJumpTo(destination:String)=!battle&&hp>0&&!docking.locked&&GalaxyCatalog.canJump(sector,destination)
+    val jumpRange get()=homeCampaign.jumpRange
+    fun jumpDistanceTo(destination:String)=GalaxyCatalog.jumpDistance(sector,destination)
+    fun inJumpRange(destination:String)=jumpDistanceTo(destination) in 1..jumpRange
+    fun canJumpTo(destination:String)=!battle&&hp>0&&!docking.locked&&inJumpRange(destination)
     var altairWorld=AltairWorld()
         private set
     val trafficContacts:List<TrafficContact> get()=if(sector=="Альтаир-7")altairWorld.contacts else emptyList()
@@ -137,7 +140,17 @@ class GameState {
     val homeCampaign=HomeCampaign(research)
     fun reconstructHomeRoute():Boolean{
         if(!homeCampaign.reconstruct())return false
-        log("Миссия: Путь домой · координаты Солнечной системы восстановлены")
+        log("Миссия: Путь домой · координаты Солнечной системы и чертёж «"+LongRangeJumpDrive.TITLE+"» восстановлены")
+        return true
+    }
+    val jumpDriveAssemblySafe get()=hp>0&&!battle&&pose.speed==0&&motion.thrust==0&&
+        !manualCruise&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&
+        !mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&(!docking.locked||docking.docked)
+    fun canAssembleJumpDrive()=jumpDriveAssemblySafe&&homeCampaign.canAssemble(cargo,warehouse)
+    fun assembleJumpDrive():Boolean{
+        if(!canAssembleJumpDrive()||!homeCampaign.assemble(cargo,warehouse))return false
+        log("Производство: двигатель «"+LongRangeJumpDrive.TITLE+"» изготовлен и установлен · дальность "+jumpRange+" переходов")
+        refreshProductionPlan()
         return true
     }
     fun researchSite(body:AltairSystem.Body)=currentSystem.researchSites.firstOrNull{it.body==body}
@@ -191,8 +204,10 @@ class GameState {
         if(fighters.active){fighters.recall();return false}
         if(scout.active){scout.recall();return false}
         if(mining.active){mining.recall();return false}
+        val hops=jumpDistanceTo(destination)
         sector=destination;approachWarning=null;restoreFlight(FlightMotion.Pose())
-        log("Сверхсветовой прыжок: "+destination);return true
+        log(if(hops>1)"Дальний прыжок «"+LongRangeJumpDrive.TITLE+"» · "+hops+" переходов · "+destination
+            else "Сверхсветовой прыжок: "+destination);return true
     }
     fun resourceContacts()=survey.contacts(sector,pose,productionPlan().raw,cargoHold)
     val navigationContact get()=survey.selected(sector)

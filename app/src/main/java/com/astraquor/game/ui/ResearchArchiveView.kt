@@ -8,9 +8,11 @@ object ResearchArchiveView{
     fun show(t:Theme,s:GameState,changed:()->Unit={}){
         val mission=s.homeCampaign
         val text=buildString{
-            append("ПУТЬ ДОМОЙ · "+mission.progress+"/"+HomeCampaign.REQUIRED+" фрагментов\n"+mission.status)
+            append("ПУТЬ ДОМОЙ · "+mission.progress+"/"+HomeCampaign.REQUIRED+" кристаллов\n"+mission.status)
             append("\n"+mission.coordinateRows().joinToString("\n"))
-            append("\n\nОбнаружено сигнатур: "+s.research.signatures+"\nАртефактов в коллекции: "+s.research.entries.size)
+            append("\n\nЧертёж · "+mission.progress+"/"+HomeCampaign.REQUIRED+"\n"+mission.blueprintRows().joinToString("\n"))
+            if(mission.blueprintUnlocked)append("\nЧертёж «"+LongRangeJumpDrive.TITLE+"» восстановлен"+if(mission.driveInstalled)" · установлен" else " · доступен в производстве")
+            append("\n\nОбнаружено сигнатур: "+s.research.signatures+"\nКристаллов в коллекции: "+s.research.entries.size)
             append("\n\nТекущий сектор: "+s.sector)
             val local=s.research.known(s.currentSystem)
             if(local.isEmpty())append("\nСигнатуры не обнаружены. Выполните сканирование.")
@@ -26,7 +28,7 @@ object ResearchArchiveView{
         if(mission.ready)dialog.setNeutralButton("Расшифровать"){_,_->
             if(s.reconstructHomeRoute()){changed();HomeCampaignView.finale(t,s)}
         }
-        else if(mission.completed)dialog.setNeutralButton("Итог"){_,_->HomeCampaignView.finale(t,s)}
+        else if(mission.completed)dialog.setNeutralButton("Чертёж"){_,_->JumpDriveWorkshop.show(t,s,changed)}
         dialog.show()
     }
 }

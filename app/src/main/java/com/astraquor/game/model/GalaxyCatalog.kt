@@ -168,6 +168,26 @@ object GalaxyCatalog{
     }
     fun neighbours(name:String):List<GalaxySystem> = find(name)?.let{neighbours[it.id].orEmpty().map{n->systems[n]}}?:emptyList()
     fun canJump(from:String,to:String)=from!=to&&neighbours(from).any{it.name==to}
+    /** Number of ordinary adjacent-system transitions bypassed by a direct
+     * jump. The map's schematic geometric distances are not flight units. */
+    fun jumpDistance(from:String,to:String):Int{
+        val path=route(from,to)
+        return if(path.isEmpty())-1 else path.size-1
+    }
+    fun reachable(from:String,maxHops:Int):List<GalaxySystem>{
+        val origin=find(from)?.id?:return emptyList()
+        if(maxHops<=0)return emptyList()
+        val depths=IntArray(systems.size){-1};depths[origin]=0
+        val queue=java.util.ArrayDeque<Int>();queue.add(origin)
+        while(queue.isNotEmpty()){
+            val id=queue.removeFirst()
+            if(depths[id]>=maxHops)continue
+            for(next in neighbours[id].orEmpty())if(depths[next]<0){
+                depths[next]=depths[id]+1;queue.add(next)
+            }
+        }
+        return systems.filter{depths[it.id] in 1..maxHops}
+    }
     fun route(from:String,to:String):List<GalaxySystem>{
         val a=find(from)?.id?:return emptyList();val b=find(to)?.id?:return emptyList()
         val previous=IntArray(systems.size){-1};previous[a]=a

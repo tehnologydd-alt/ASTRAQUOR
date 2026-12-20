@@ -401,7 +401,7 @@ object AltairMap {
         val action=button("ВЫБРАТЬ ЦЕЛЬ"){
             val e=entry()
             when{
-                e?.site!=null->{if(s.study(e.site)){changed();status.text="Артефакт получен · "+e.site.kind.artifact+" · "+s.homeCampaign.progress+"/"+HomeCampaign.REQUIRED+" фрагментов"}else status.text=s.researchStatus(e.site)}
+                e?.site!=null->{if(s.study(e.site)){changed();status.text="Кристалл получен · "+e.site.kind.artifact+" · "+s.homeCampaign.progress+"/"+HomeCampaign.REQUIRED}else status.text=s.researchStatus(e.site)}
                 s.docking.docked&&e?.station==s.dockedStation->{popup.dismiss();StationServices.show(t,anchor,s,changed)}
                 s.docking.locked&&e?.station==s.docking.port?.station->{if(!s.toggleAutopilot())status.text="Стыковка недоступна" else finish()}
                 e?.station!=null->{val error=s.requestDock(e.station);if(error==null)finish()else status.text=error}
