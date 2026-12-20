@@ -26,7 +26,7 @@ class TrafficDefense{
                 List(ship.hardpoints.size){TurretRig.Aim()}).also{rigs[c.id]=it}
             rig.power.advance(dt)
             val origin=Vector3(ShipScale.fromMetres(c.position.x),ShipScale.fromMetres(c.position.y),ShipScale.fromMetres(c.position.z))
-            val enemy=if(c.phase==TrafficPhase.TRANSIT)targets.filter{it.hp>0&&it.faction!=SectorTraffic.OWNER_FACTION}
+            val enemy=if((c.phase==TrafficPhase.TRANSIT||c.phase==TrafficPhase.MINING))targets.filter{it.hp>0&&it.faction!=SectorTraffic.OWNER_FACTION}
                 .minByOrNull{origin.dst2(it.x,it.y,it.z)} else null
             val worldScale=ShipScale.visualScale(ship)*ShipScale.sceneToWorld
             val centre=AltairTraffic.centreByModel.getValue(c.civilian to c.modelIndex)

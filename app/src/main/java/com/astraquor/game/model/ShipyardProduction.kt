@@ -69,8 +69,8 @@ class ShipyardProduction{
         supplyClock+=step
         if(supplyClock>=SUPPLY_INTERVAL){
             supplyClock-=SUPPLY_INTERVAL
-            val next=jobs.firstOrNull{it.phase==YardPhase.WAITING}
-            if(next!=null){
+            val pending=jobs.filter{it.phase==YardPhase.WAITING}
+            for(next in listOfNotNull(pending.firstOrNull(),pending.firstOrNull{it.key.mining}).distinct()){
                 for((item,need) in missing(next,market)){
                     val inputs=componentInputs[item]?:continue
                     // No output if the complete recipe cannot be reserved.
@@ -88,8 +88,8 @@ class ShipyardProduction{
                 else j.copy(phase=YardPhase.READY,elapsed=0.0)
             }else j.copy(elapsed=elapsed)
         }else{
-            // Strict queue: no hoarding by orders behind the active request.
-            val i=jobs.indexOfFirst{it.phase==YardPhase.WAITING}
+            // Oldest materially ready order; a shortage cannot deadlock the yard.
+            val i=jobs.indexOfFirst{it.phase==YardPhase.WAITING&&missing(it,market).isEmpty()}
             if(i>=0&&market.takeBatch(STATION,jobs[i].recipe.total))
                 jobs[i]=jobs[i].copy(phase=YardPhase.HULL,elapsed=0.0)
         }
@@ -129,7 +129,7 @@ class ShipyardProduction{
         const val SUPPLY_INTERVAL=15.0
         // Ordered demands belong to this faction, not the player's wallet.
         val wave=listOf(FleetHullKey(2,false,0),FleetHullKey(2,true,1),
-            FleetHullKey(2,false,4),FleetHullKey(2,true,2))
+            FleetHullKey(2,false,4),FleetHullKey(2,true,2),FleetHullKey(2,true,4),FleetHullKey(2,true,5))
         val componentInputs=mapOf(
             CargoItem.FRAME to mapOf(CargoItem.STEEL to 2),
             CargoItem.MOTOR to mapOf(CargoItem.NICKEL_ALLOY to 1,CargoItem.COPPER to 1),
@@ -137,7 +137,8 @@ class ShipyardProduction{
             CargoItem.CHIP to mapOf(CargoItem.COPPER to 1,CargoItem.SILICON to 1),
             CargoItem.CONTROL to mapOf(CargoItem.CHIP to 2,CargoItem.SILICON to 1),
             CargoItem.CELL to mapOf(CargoItem.NICKEL_ALLOY to 1,CargoItem.COPPER to 1),
-            CargoItem.CONTAINER to mapOf(CargoItem.STEEL to 1)
+            CargoItem.CONTAINER to mapOf(CargoItem.STEEL to 1),
+            CargoItem.DRILL to mapOf(CargoItem.STEEL to 2,CargoItem.NICKEL_ALLOY to 1,CargoItem.COPPER to 1)
         )
         fun recipe(fit:NpcLoadout):YardRecipe{
             val scale=intArrayOf(1,3,7,13)[fit.size.ordinal]
@@ -164,6 +165,7 @@ class ShipyardProduction{
                 if(t.family==WeaponFamily.KINETIC)add(CargoItem.STEEL,t.mount.ordinal+1)
                 else add(CargoItem.COPPER,t.mount.ordinal+1)
             }
+            if(fit.key.mining){val heads=if(fit.key.index==4)2 else 4;add(CargoItem.DRILL,heads);add(CargoItem.CONTROL,heads)}
             add(CargoItem.STEEL,fit.missiles.size*2)
             if(fit.size>=ShipSizeClass.L)add(CargoItem.ASTRAQUOR_CRYSTAL,fit.size.ordinal-1)
             return YardRecipe(hull,systems,12.0+scale*5.0,8.0+scale*3.0)

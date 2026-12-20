@@ -39,7 +39,7 @@ class NpcMaintenanceTest{
         assertTrue(h.armor>armor||!h.damaged)
     }
     @Test fun allFortyHullTypesKeepSlotsAndMirrorBanksThroughRefits(){
-        for(faction in 0..3)for(civilian in listOf(true,false))for(i in 0..(if(civilian)3 else 5)){
+        for(faction in 0..3)for(civilian in listOf(true,false))for(i in 0..5){
             val bp=FleetBlueprints.get(faction,civilian,i)
             val base=NpcShipyard.commission(901+i,bp.key)
             var current=base

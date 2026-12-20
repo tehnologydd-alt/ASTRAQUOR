@@ -115,7 +115,7 @@ class MilitaryArmamentTest{
         assertEquals(0f,crown.z,.001f)
         assertTrue(crown.y>1.023f&&!crown.inverted)
         for(faction in 0..3)for((i,ship) in CivilianFleet.ships(faction).withIndex()){
-            assertEquals(listOf(0,2,6,4)[i],ship.hardpoints.size)
+            assertEquals(listOf(0,2,6,4,2,6)[i],ship.hardpoints.size)
             assertTrue(ship.hardpoints.all{it.type==null&&!it.inverted})
         }
     }

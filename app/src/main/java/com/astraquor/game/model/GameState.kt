@@ -123,7 +123,7 @@ class GameState {
     var altairWorld=AltairWorld()
         private set
     val trafficContacts:List<TrafficContact> get()=if(sector=="Альтаир-7")altairWorld.contacts else emptyList()
-    fun advanceTraffic(dt:Float){if(sector=="Альтаир-7")altairWorld.advance(dt,docking.port)}
+    fun advanceTraffic(dt:Float){if(sector=="Альтаир-7")altairWorld.advance(dt,docking.port,survey.all(sector))}
     val survey=SectorSurvey()
     var scanner=ScannerType.BASIC
         private set

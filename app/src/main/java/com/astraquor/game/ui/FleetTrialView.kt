@@ -16,7 +16,7 @@ class FleetTrialView(private val t:Theme,private val trial:FleetTrial,exit:()->U
     private val fit=t.text("",11f,t.white)
     private val configuration=t.button("Комплект: штатный"){trial.nextConfiguration();refresh()}
     private val speed=t.text("",12f,t.gold,true)
-    private val shipCount=if(trial.snapshot()?.civilian==true)4 else 6
+    private val shipCount=if(trial.snapshot()?.civilian==true)CivilianFleet.COUNT else 6
     private val maxProgress=shipCount*250
     private val progress=HudMeter(t,when(trial.snapshot()?.faction){1->0xff54dfff.toInt();2->0xffffc873.toInt();3->0xffb58cff.toInt();else->0xffff656c.toInt()},maxProgress)
     private val pause=t.button("Пауза"){trial.togglePause();refresh()}
@@ -57,13 +57,13 @@ class FleetTrialView(private val t:Theme,private val trial:FleetTrial,exit:()->U
         val fleet=if(f.civilian)CivilianFleet.ships(f.faction) else RaceFleet.ships(f.faction)
         title.text=(if(f.civilian)"ГРАЖДАНСКИЙ ПОЛИГОН" else "ПОЛИГОН")+"  /  "+(f.index+1)+"/"+shipCount+"  ·  "+fleet[f.index].name
         phase.text=if(f.finished)"Тест завершён · "+shipCount+" из "+shipCount else
-            (if(f.paused)"Пауза · " else "")+f.sample.phase+" · "+f.sample.time.toInt()+"/25 с"
+            (if(f.paused)"Пауза · " else "")+(if(fleet[f.index].miningHeads.isNotEmpty()&&f.sample.time in 6f..9f)"Проверка добывающих лазеров" else f.sample.phase)+" · "+f.sample.time.toInt()+"/25 с"
         run{
             val ship=fleet[f.index]
             val top=ship.hardpoints.count{!it.inverted}
             val bottom=ship.hardpoints.count{it.inverted}
             val side=if(f.sample.time>=12.5f&&bottom>0)"НИЗ" else "ВЕРХ"
-            arms.text="Турели: верх $top · низ $bottom   |   Шахты: ${ship.missileCells.size}/4   |   Проверка: $side"
+            arms.text="Турели: верх $top · низ $bottom   |   Шахты: ${ship.missileCells.size}/4   |   Проверка: $side"+if(ship.miningHeads.isNotEmpty())" · Добывающих лазеров: ${ship.miningHeads.size}" else ""
         }
         configuration.text=if(f.configuration==0)"Комплект: штатный" else "Комплект ${f.configuration}"
         fit.text=f.loadout?.let{it.summary()+"  |  "+it.systemsSummary()+"  |  "+"Двиг.: "+it.drives.joinToString(" / "){d->d.label}+" · Щиты: "+it.shields.joinToString(" / "){d->d.label}+" · Реакторы: "+it.reactors.joinToString(" / "){d->d.label}}?:"Штатный образец · выберите комплект NPC"

@@ -7,7 +7,7 @@ import org.junit.Test
 
 class NpcLoadoutTest{
     @Test fun everyHullHasCompatibleStableVariedEquipment(){
-        for(f in 0..3)for(civil in listOf(false,true))for(i in 0..(if(civil)3 else 5)){
+        for(f in 0..3)for(civil in listOf(false,true))for(i in 0..5){
             val bp=FleetBlueprints.get(f,civil,i)
             val ship=if(civil)com.astraquor.game.render.CivilianFleet.ships(f)[i] else com.astraquor.game.render.RaceFleet.ships(f)[i]
             for(a in ship.hardpoints)for(b in ship.hardpoints){

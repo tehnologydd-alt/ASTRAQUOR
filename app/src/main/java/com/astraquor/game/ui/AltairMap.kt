@@ -58,13 +58,13 @@ object AltairMap {
                 for(contact in traffic){
                     val x=px(contact.position.x);val y=py(contact.position.z)
                     val r=t.dp(if(contact.hull.size.internal)2 else 3).toFloat()
-                    p.color=if(contact.civilian)0xff57cee9.toInt() else 0xffffbc73.toInt()
+                    p.color=if(contact.mineId!=null)0xffa7e65b.toInt() else if(contact.civilian)0xff57cee9.toInt() else 0xffffbc73.toInt()
                     p.style=Paint.Style.FILL
                     if(contact.civilian)c.drawCircle(x,y,r,p)
                     else c.drawRect(x-r,y-r,x+r,y+r,p)
                 }
                 p.color=t.white;p.textSize=t.dp(10).toFloat()
-                c.drawText("Трафик: "+traffic.size+"  •  Гражд. "+traffic.count{it.civilian}+"  •  Воен. "+traffic.count{!it.civilian}+"  •  Доставлено "+com.astraquor.game.model.CargoHold.massText(s.altairWorld.market.deliveredKg),t.dp(5).toFloat(),height-t.dp(6).toFloat(),p)
+                c.drawText("Трафик: "+traffic.size+"  •  Гражд. "+traffic.count{it.civilian}+"  •  Добытчики "+traffic.count{it.mineId!=null}+"  •  Воен. "+traffic.count{!it.civilian}+"  •  Доставлено "+com.astraquor.game.model.CargoHold.massText(s.altairWorld.market.deliveredKg),t.dp(5).toFloat(),height-t.dp(6).toFloat(),p)
                 postInvalidateDelayed(500)
                 p.color=t.cyan;c.drawCircle(sx,sy,t.dp(4).toFloat(),p);p.textSize=t.dp(10).toFloat();c.drawText("М7",sx+t.dp(6),sy+t.dp(12),p)
             }

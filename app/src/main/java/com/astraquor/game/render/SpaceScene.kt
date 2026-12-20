@@ -269,7 +269,7 @@ class SpaceScene:ApplicationAdapter(){
         val race=trial?.faction?:4
         val ships=if(trial==null)listOf(ArkonM7.flightHull) else if(trial.civilian)CivilianFleet.ships(race) else RaceFleet.ships(race)
         val index=(trial?.index?:0).coerceIn(0,ships.lastIndex)
-        val key=if(trial?.civilian==true)100+race*4+index else race*6+index
+        val key=if(trial?.civilian==true)100+race*CivilianFleet.COUNT+index else race*6+index
         if(currentIndex!=key){
             val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
             val art=if(race==1)siranArtTexture?:VektarModel.createSiranTexture().also{siranArtTexture=it} else null
@@ -412,6 +412,12 @@ class SpaceScene:ApplicationAdapter(){
                 if(weapons.traces.isNotEmpty()){
                     val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
                     fx.drawFleetTrial(camera,transform,weapons.traces)
+                }
+                if(ship.miningHeads.isNotEmpty()&&trial.sample.time in 6f..9f){
+                    val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
+                    fx.drawIndustrialBeams(camera,ship.miningHeads.map{head->
+                        head.cpy().mul(transform) to head.cpy().add(0f,0f,ship.radius*1.3f).mul(transform)
+                    },trial.sample.time)
                 }
             }
         }
@@ -678,7 +684,7 @@ class SpaceScene:ApplicationAdapter(){
             if(!cam.frustum.sphereInFrustum(position,boundsRadius))continue
             // Keep the physical scale even at ports; distant targets are
             // discoverable with neutral HUD contacts, not enlarged hulls.
-            val key=if(contact.civilian)100+SectorTraffic.OWNER_FACTION*4+contact.modelIndex else SectorTraffic.OWNER_FACTION*6+contact.modelIndex
+            val key=if(contact.civilian)100+SectorTraffic.OWNER_FACTION*CivilianFleet.COUNT+contact.modelIndex else SectorTraffic.OWNER_FACTION*6+contact.modelIndex
             if(distance<18_000f||contact.hull.length/distance.coerceAtLeast(1f)*h>2f){
                 val model=models.getOrPut(key){
                     val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
@@ -701,7 +707,7 @@ class SpaceScene:ApplicationAdapter(){
                     renderMilitaryTurrets(1000+contact.id,mounts,instance.transform,trafficAims[contact.id],miningClock)
                 }else renderMilitaryTurrets(1000+contact.id,ship,instance.transform,trafficAims[contact.id],miningClock,contact.loadout)
                 val jetSpeed=if(contact.waiting)0 else when(contact.phase){
-                    TrafficPhase.SERVICE->0
+                    TrafficPhase.SERVICE,TrafficPhase.MINING->0
                     TrafficPhase.DEPARTURE->650
                     TrafficPhase.TRANSIT->900
                     TrafficPhase.APPROACH->420
@@ -870,6 +876,38 @@ class SpaceScene:ApplicationAdapter(){
     }
     private fun drawMiningEffects(cam:PerspectiveCamera,local:Boolean){
         if(!effects)return
+        if(trafficActive&&sector=="Альтаир-7"){
+            val unit=ShipScale.sceneMetresPerUnit
+            val inverse=if(local)pose.rotation().conjugate() else null
+            fun position(x:Double,y:Double,z:Double):Vector3{
+                val p=Vector3(((x-pose.x)/unit).toFloat(),((y-pose.y)/unit).toFloat(),((z-pose.z)/unit).toFloat())
+                inverse?.transform(p);return p
+            }
+            val beams=trafficContacts.filter{it.miningActive&&it.distance(pose)<45_000.0}.flatMap{c->
+                val rock=asteroids.firstOrNull{it.id==c.mineId&&!it.depleted}?:return@flatMap emptyList<Pair<Vector3,Vector3>>()
+                val ship=AltairTraffic.ship(c.civilian,c.modelIndex)
+                val centre=AltairTraffic.centreByModel.getValue(c.civilian to c.modelIndex)
+                val p=position(c.position.x,c.position.y,c.position.z)
+                val transform=Matrix4().translate(p)
+                if(inverse!=null)transform.rotate(inverse)
+                val scale=ShipScale.visualScale(ship)
+                transform.rotate(Vector3.Y,c.yaw).rotate(Vector3.X,-c.pitch).scale(scale,scale,scale).translate(-centre.x,-centre.y,-centre.z)
+                val target=position(rock.x,rock.y,rock.z)
+                ship.miningHeads.map{head->
+                    val origin=head.cpy().mul(transform)
+                    val normal=origin.cpy().sub(target).nor()
+                    val worldNormal=normal.cpy()
+                    if(local)pose.rotation().transform(worldNormal)
+                    worldNormal.rotate(Vector3.Y,-rock.id*37f).rotate(Vector3.X,-rock.id*19f)
+                    val surface=target.cpy().mulAdd(normal,(rock.radiusMetres*AsteroidModel.radial(worldNormal,rock.id)+2f)/unit)
+                    origin to surface
+                }
+            }
+            if(beams.isNotEmpty()){
+                val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
+                fx.drawIndustrialBeams(cam,beams,miningClock)
+            }
+        }
         val drones=miningDrones
         val scout=scoutDrone
         val services=repairFlights

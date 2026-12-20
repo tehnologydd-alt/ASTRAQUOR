@@ -268,6 +268,35 @@ class CombatVisuals{
             Gdx.gl.glEnable(GL20.GL_CULL_FACE)
         }
     }
+    fun drawIndustrialBeams(camera:PerspectiveCamera,beams:List<Pair<Vector3,Vector3>>,clock:Float){
+        if(beams.isEmpty())return
+        cam=camera;count=0
+        right.set(cam.direction).crs(cam.up).nor();up.set(cam.up).nor()
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthMask(false)
+        Gdx.gl.glDisable(GL20.GL_CULL_FACE);Gdx.gl.glEnable(GL20.GL_BLEND)
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE)
+        try{
+            mesh.begin(cam.combined,GL20.GL_TRIANGLES)
+            for((i,beam) in beams.withIndex()){
+                val (a,b)=beam
+                val width=max(px(a)*1.5f,2f/ShipScale.sceneMetresPerUnit)
+                val flicker=.8f+.2f*sin(clock*23f+i)
+                streak(a,b,width*2f,0xff982a,.4f*flicker)
+                streak(a,b,width*.44f,0xffe0a3,.95f)
+                disk(a,width*2.2f,0xffb34c,.75f)
+                flash(b,width*3f,0xffb34c,flicker)
+                for(k in 0 until 5){
+                    val t=(clock*2f+k*.2f+i*.13f)%1f
+                    val d=right.cpy().scl(cos(k*2.4f)).mulAdd(up,sin(k*2.4f))
+                    val end=b.cpy().mulAdd(d,width*12f*t)
+                    streak(b.cpy().lerp(end,.70f),end,width*.3f,0xffce78,1f-t,0f)
+                }
+            }
+            mesh.end()
+        }finally{
+            Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND);Gdx.gl.glEnable(GL20.GL_CULL_FACE)
+        }
+    }
     fun drawMissiles(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,
         launches:List<MissileBay.LaunchFx>,flights:List<MissileBay.Projectile>){
         cam=camera

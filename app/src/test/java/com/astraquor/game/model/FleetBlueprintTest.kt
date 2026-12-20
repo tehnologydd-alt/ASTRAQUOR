@@ -6,7 +6,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FleetBlueprintTest{
-    @Test fun allFortyBlueprintsMatchPhysicalModelsAndInstalledWeapons(){
+    @Test fun allFortyEightBlueprintsMatchPhysicalModelsAndInstalledWeapons(){
         val keys=mutableSetOf<FleetHullKey>()
         for(faction in 0..3)for(civilian in listOf(false,true)){
             val models=if(civilian)CivilianFleet.ships(faction) else RaceFleet.ships(faction)
@@ -36,7 +36,7 @@ class FleetBlueprintTest{
                 assertTrue(bp.missileCells<=4)
             }
         }
-        assertEquals(40,keys.size)
+        assertEquals(48,keys.size)
     }
     @Test fun freightRemainsCompatibleAndOtherStorageIsNotFreight(){
         for(f in 0..3){

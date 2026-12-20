@@ -10,7 +10,8 @@ import kotlin.math.roundToInt
  * passenger capacity and non-freight storage are the outfitting plan.
  * Actual equipment comes from NpcShipyard; service slots remain reserved. */
 data class FleetHullKey(val faction:Int,val civilian:Boolean,val index:Int){
-    init{require(faction in 0..3&&index in 0..(if(civilian)3 else 5))}
+    val mining get()=civilian&&CivilianFleet.isMiner(index)
+    init{require(faction in 0..3&&index in 0..(if(civilian)CivilianFleet.COUNT-1 else 5))}
 }
 enum class FleetSystem(val label:String){
     SHIELD("Генераторы щитов"),REACTOR("Реакторы"),DRIVE("Двигательные блоки"),
@@ -26,7 +27,7 @@ data class FleetCargo(val massKg:Long,val volumeLitres:Long,val freight:Boolean)
 data class FleetBlueprint(val key:FleetHullKey,val name:String,val role:String,val size:ShipSizeClass,
     val length:Int,val beam:Int,val height:Int,val cargo:FleetCargo,val passengers:Int,
     val turretSlots:List<FleetWeaponSlot>,val missileCells:Int,val nozzles:Int,
-    val systemSlots:List<FleetSystemSlot>,val cruiseSpeed:Int,val flightDeck:Boolean){
+    val systemSlots:List<FleetSystemSlot>,val cruiseSpeed:Int,val flightDeck:Boolean,val miningHeads:Int=0){
     fun slots(kind:FleetSystem)=systemSlots.count{it.system==kind}
     fun turrets(kind:MountClass)=turretSlots.count{it.mount==kind}
     val upperTurrets get()=turretSlots.count{!it.lower}
@@ -52,14 +53,14 @@ object FleetBlueprints{
      * liner capacities refer to baggage, not station freight contracts.
      * Military capacities are reserved for future onboard stores. */
     fun cargo(key:FleetHullKey,size:ShipSizeClass):FleetCargo{
-        val kg=if(key.civilian)longArrayOf(6_000L,120_000L,600_000L,90_000L)[key.index]
+        val kg=if(key.civilian)longArrayOf(6_000L,120_000L,600_000L,90_000L,180_000L,720_000L)[key.index]
             else if(key.faction==1&&key.index==0)0L else when(size){
                 ShipSizeClass.S->2_000L
                 ShipSizeClass.M->20_000L
                 ShipSizeClass.L->80_000L
                 ShipSizeClass.XL->240_000L
             }
-        return FleetCargo(kg,kg*2L,key.civilian&&key.index in 1..2)
+        return FleetCargo(kg,kg*2L,key.civilian&&(key.index in 1..2||key.mining))
     }
     fun cruiseSpeed(size:ShipSizeClass)=when(size){
         ShipSizeClass.S->370
@@ -105,6 +106,6 @@ object FleetBlueprints{
         return FleetBlueprint(key,ship.name,role,size,ship.lengthMeters,dimensions.x.roundToInt().coerceAtLeast(1),
             dimensions.y.roundToInt().coerceAtLeast(1),cargo(key,size),passengers, weapons,
             ship.missileCells.size,ship.nozzles.size,systems(size),cruiseSpeed(size),
-            !key.civilian&&key.faction==1&&key.index==4)
+            !key.civilian&&key.faction==1&&key.index==4,ship.miningHeads.size)
     }
 }

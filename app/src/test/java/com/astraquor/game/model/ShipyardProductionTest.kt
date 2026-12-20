@@ -35,7 +35,7 @@ class ShipyardProductionTest{
         CargoItem.values().forEach{item->val n=m.quantity(0,item);if(n>0)assertTrue(m.take(0,item,n))}
         val y=ShipyardProduction()
         repeat(60){y.advance(1.0,m)}
-        assertEquals(4,y.waiting);assertEquals(0,y.building)
+        assertEquals(ShipyardProduction.wave.size,y.waiting);assertEquals(0,y.building)
         assertTrue(y.missing(y.orders.first(),m).isNotEmpty())
         assertEquals(0,m.quantity(0,CargoItem.CELL))
         assertFalse(m.fabricate(0,CargoItem.CELL,mapOf(CargoItem.NICKEL_ALLOY to 1,CargoItem.COPPER to 1)))
@@ -75,12 +75,12 @@ class ShipyardProductionTest{
         repeat(1000){
             a.advance(.1f);b.advance(.1f)
             assertEquals(a.contacts,b.contacts)
-            val busy=a.contacts.filter{it.phase!=TrafficPhase.TRANSIT}.map{it.station to it.portLabel}
+            val busy=a.contacts.filter{it.phase!=TrafficPhase.TRANSIT&&it.phase!=TrafficPhase.MINING}.map{it.station to it.portLabel}
             assertEquals(busy.size,busy.distinct().size)
         }
         assertEquals(a.market.encode(),b.market.encode())
         assertEquals(a.encodeTraffic(),b.encodeTraffic())
-        assertTrue(a.contacts.size in 15..18)
+        assertTrue(a.contacts.size in 15..(14+ShipyardProduction.wave.size))
     }
     @Test fun oldTrafficSaveIsStillReadable(){
         val a=AltairWorld();a.advance(.1f)

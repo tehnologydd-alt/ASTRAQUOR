@@ -10,7 +10,7 @@ class AltairTrafficTest{
         assertEquals(listOf(listOf("S","S","S","M","L","XL"),listOf("S","S","M","L","XL","XL"),
             listOf("S","S","M","M","L","XL"),listOf("S","S","M","L","XL","XL")),
             military.map{classes->classes.map{it.name}})
-        assertEquals(listOf("S","M","XL","XL"),CivilianFleet.ships(2).map{ShipSizeClass.forLength(it.lengthMeters).name})
+        assertEquals(listOf("S","M","XL","XL","M","XL"),CivilianFleet.ships(2).map{ShipSizeClass.forLength(it.lengthMeters).name})
         assertEquals(ShipSizeClass.XL,ShipSizeClass.forLength(ArkonM7.LENGTH))
     }
     @Test fun everyTargonModelAndStationAppearsWithExclusiveCompatiblePorts(){

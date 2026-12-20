@@ -125,7 +125,7 @@ class BattleDirector {
             val v=iterator.next()
             if(v.pulse.targetId>=SectorTraffic.FIRST_ID){
                 val contact=s.trafficContacts.firstOrNull{it.id==v.pulse.targetId}
-                if(contact==null||contact.phase!=TrafficPhase.TRANSIT){iterator.remove();continue}
+                if(contact==null||(contact.phase!=TrafficPhase.TRANSIT&&contact.phase!=TrafficPhase.MINING)){iterator.remove();continue}
                 v.age+=dt
                 if(v.age>=v.duration){
                     val type=v.pulse.type

@@ -121,12 +121,14 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         row("Маршевая скорость","${bp.cruiseSpeed} м/с")
         parent.addView(t.text(bp.role,11f,t.white))
         val title=when{
+            bp.key.mining->"Рудный трюм"
             bp.cargo.freight->"Грузовой трюм"
             bp.key.civilian->"Багаж (проект)"
             else->"Служебный трюм (проект)"
         }
         row(title,if(bp.cargo.massKg==0L)"Нет" else
             CargoHold.massText(bp.cargo.massKg)+" / "+CargoHold.volumeText(bp.cargo.volumeLitres))
+        if(bp.miningHeads>0)row("Добывающие лазеры",bp.miningHeads.toString())
         if(bp.passengers>0)row("Пассажирские места (проект)",bp.passengers.toString())
         if(bp.flightDeck)row("Палубный ангар","Объём уточняется")
 
@@ -511,7 +513,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 t.addButton(body,"Назад в ангар"){open("Ангар")}
             }
             "Фракции"->{
-                section(body,"РАСЫ ВСЕЛЕННОЙ ASTRAQUOR","Четыре цивилизации · 24 боевых + 16 гражданских кораблей")
+                section(body,"РАСЫ ВСЕЛЕННОЙ ASTRAQUOR","Четыре цивилизации · 24 боевых + 24 гражданских корабля")
                 tabs(body,listOf("Расы","Флот","История","Гражданский флот","Станции"),factionTab){if(it!=factionTab){factionTab=it;open(page)}}
                 when(factionTab){
                     0->{
@@ -574,7 +576,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         split.addView(detail,LinearLayout.LayoutParams(0,-2,2f));body.addView(split)
                     }
                     3->{
-                        section(body,"ГРАЖДАНСКИЙ ФЛОТ","16 транспортных кораблей · 4 типа каждой расы")
+                        section(body,"ГРАЖДАНСКИЙ ФЛОТ","16 транспортных + 8 добывающих кораблей")
                         val raceRow=t.row()
                         Catalog.factions.take(4).forEachIndexed{i,f->
                             raceRow.addView(selectedButton(f.name,i==civilianRace,f.color){civilianRace=i;open(page)},LinearLayout.LayoutParams(0,t.dp(40),1f))
@@ -587,10 +589,14 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         left.addView(ShipPreview(t,civilianClass,civilianRace,ship),LinearLayout.LayoutParams(-1,t.dp(176)))
                         left.addView(t.text("3D · вращайте модель касанием",11f,t.muted))
                         val classes=t.row()
-                        CivilianFleet.roles.forEachIndexed{i,name->
-                            classes.addView(selectedButton("T"+(i+1)+" "+name,i==civilianClass,f.color){civilianClass=i;open(page)},LinearLayout.LayoutParams(0,t.dp(43),1f))
+                        for(i in 0..3){
+                            classes.addView(selectedButton(CivilianFleet.label(i),i==civilianClass,f.color){civilianClass=i;open(page)},LinearLayout.LayoutParams(0,t.dp(40),1f))
                         }
                         left.addView(classes)
+                        val mining=t.row()
+                        for(i in CivilianFleet.MINER_T2..CivilianFleet.MINER_T3)
+                            mining.addView(selectedButton(CivilianFleet.label(i),i==civilianClass,f.color){civilianClass=i;open(page)},LinearLayout.LayoutParams(0,t.dp(40),1f))
+                        left.addView(mining)
                         split.addView(left,LinearLayout.LayoutParams(0,-2,3f).apply{rightMargin=t.dp(6)})
                         val detail=detailPanel()
                         detail.addView(factionTitle(civilianRace,f.name,16f))

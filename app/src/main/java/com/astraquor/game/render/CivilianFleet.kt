@@ -10,15 +10,23 @@ import kotlin.math.*
 /** Civilian fleet uses the same immutable meshes for the catalog and GL flight trial.
  * +Z bow. Dimensions in catalogue meters are independent of display geometry. */
 object CivilianFleet{
-    val roles=listOf("Шаттл","Транспорт","Грузовоз","Лайнер")
+    const val MINER_T2=4
+    const val MINER_T3=5
+    const val COUNT=6
+    fun isMiner(index:Int)=index==MINER_T2||index==MINER_T3
+    fun tier(index:Int)=when(index){MINER_T2->2;MINER_T3->3;else->index+1}
+    val roles=listOf("Шаттл","Транспорт","Грузовоз","Лайнер","Добытчик","Тяжёлый добытчик")
+    fun label(index:Int)="T"+tier(index)+" "+roles[index]
     val descriptions=listOf("Малый курьерский и пассажирский корабль.",
         "Средний транспорт со сменными грузовыми модулями.",
         "Тяжёлый грузовоз для больших партий ресурсов.",
-        "Межзвёздный пассажирский лайнер с несколькими палубами.")
+        "Межзвёздный пассажирский лайнер с несколькими палубами.",
+        "Средний добывающий корабль с двумя промышленными лазерами и рудным трюмом.",
+        "Тяжёлая добывающая платформа с четырьмя промышленными лазерами и усиленными рудными бункерами.")
     private val lengths=listOf(listOf(38,125,340,680),listOf(42,140,380,740),
         listOf(48,155,440,820),listOf(35,110,310,650))
     private val names=listOf("Вектар","Сиран","Таргон","Элиор")
-    private val fleet by lazy{(0..3).map{r->(0..3).map{c->build(r,c)}}}
+    private val fleet by lazy{(0..3).map{r->(0 until COUNT).map{c->if(isMiner(c))buildMiner(r,c) else build(r,c)}}}
     fun ships(faction:Int):List<Ship> = fleet[faction.coerceIn(0,3)]
     private data class Palette(val body:Surface,val plate:Surface,val trim:Surface,val dark:Surface,
         val glass:Surface,val light:Surface,val engine:Surface)
@@ -216,11 +224,102 @@ object CivilianFleet{
     fun weapons(c:Int):List<com.astraquor.game.model.TurretType>{
         val s=com.astraquor.game.model.TurretType.KINETIC_S
         val m=com.astraquor.game.model.TurretType.LASER_M
-        return when(c){1->List(2){s};2->List(4){s}+List(2){m};3->List(4){s};else->emptyList()}
+        return when(c){1,MINER_T2->List(2){s};2,MINER_T3->List(4){s}+List(2){m};3->List(4){s};else->emptyList()}
     }
     fun hull(ship:Ship,index:Int):Ship{
         val count=weapons(index).sumOf{ArkonM7.head(it).faces.size+ArkonM7.guns(it).faces.size}
         return if(count==0)ship else ship.copy(faces=ship.faces.dropLast(count))
+    }
+    /** Eight dedicated mining hulls. Same faction materials, no alteration
+     * to the original sixteen transports. All mining optics face +Z and
+     * are separate from the defensive weapon hardpoints. */
+    private fun buildMiner(r:Int,c:Int):Ship{
+        val heavy=c==MINER_T3
+        val p=palettes[r];val m=Mesh(p)
+        val l=if(heavy)8.7f else 6.3f
+        val w=if(heavy)1.40f else 1.00f
+        val h=if(heavy).76f else .58f
+        val round=r==1||r==3
+        fun sec(z:Float,x:Float,y:Float,offset:Float=0f)=Section(z*l,x*w,y*h,offset)
+        val shell=when(r){
+            0->listOf(sec(-.46f,.72f,.85f),sec(-.32f,1f,1f),sec(.05f,.96f,.81f),sec(.30f,.54f,.65f),sec(.45f,.19f,.30f))
+            1->listOf(sec(-.47f,.48f,.64f),sec(-.31f,.83f,.91f),sec(.10f,.89f,1f),sec(.30f,.82f,.88f),sec(.445f,.24f,.35f))
+            2->listOf(sec(-.47f,.82f,.86f),sec(-.34f,1f,1f),sec(.27f,1f,1f),sec(.40f,.83f,.80f),sec(.45f,.62f,.65f))
+            else->listOf(sec(-.47f,.32f,.55f),sec(-.34f,.86f,.82f),sec(-.12f,1f,1f),sec(.16f,.90f,.83f),sec(.34f,.58f,.62f),sec(.45f,.17f,.22f))
+        }
+        val canopy=Canopy(l*.19f,l*.39f,l*.014f,if(round)1.0f else .9f)
+        m.loft(0f,shell,p.body,round,canopy=canopy)
+        // Faction-specific backbone: swept industrial vanes, circular
+        // braces, square reinforced trusses or streamlined side fairings.
+        when(r){
+            0->for(side in listOf(-1,1))m.wing(side,-l*.12f,w*1.42f,l*.56f)
+            1->{
+                m.ringSupports(-l*.19f,w*1.18f,.13f);m.ring(-l*.19f,w*1.18f,.13f,p.body)
+                if(heavy){m.ringSupports(-l*.37f,w*1.18f,.13f);m.ring(-l*.37f,w*1.18f,.13f,p.body)}
+            }
+            2->for(side in listOf(-1,1)){
+                m.block(side*w*.94f,-h*.52f,-l*.02f,.19f,h*.18f,l*.82f,p.trim)
+                m.block(side*w*.94f,h*.43f,-l*.10f,.15f,h*.13f,l*.59f,p.plate)
+            }
+            3->for(side in listOf(-1,1))m.loft(side*w*.84f,
+                listOf(Section(-l*.43f,.13f,.13f),Section(-l*.29f,w*.33f,h*.39f),
+                    Section(l*.17f,w*.30f,h*.32f),Section(l*.35f,.085f,.12f)),p.plate,true,false)
+        }
+        // Armored ore bins, visible sorting hatches and industrial warning bands.
+        for(side in listOf(-1,1)){
+            val x=side*w*.78f
+            m.engine(side*w*.56f,-h*.13f,-l*.44f,if(heavy).37f else .27f)
+            if(heavy)m.engine(side*w*.87f,-h*.24f,-l*.40f,.24f)
+            for(i in 0 until (if(heavy)3 else 2)){
+                val z=-l*.32f+i*l*.19f
+                m.cargo(x,h*.23f,z,w*.37f,h*.49f,l*.165f,round)
+                m.block(x,h*.69f,z,w*.24f,.055f,l*.105f,p.plate)
+                m.block(x,h*.745f,z,w*.13f,.024f,l*.051f,p.dark)
+                for(k in listOf(-1,1))m.block(x+k*w*.18f,h*.73f,z,.035f,.035f,l*.07f,Surface.STATION_YELLOW)
+            }
+            // Front load-bearing arm runs back into the main hull.
+            m.block(side*w*.68f,-h*.30f,l*.20f,w*.24f,h*.28f,l*.52f,p.body)
+            m.block(side*w*.96f,-h*.25f,l*.32f,w*.13f,h*.17f,l*.28f,p.plate)
+        }
+        val heads=mutableListOf<Vector3>()
+        fun head(x:Float,y:Float,z:Float,radius:Float){
+            val a=z-l*.17f
+            m.loft(x,listOf(Section(a,radius*.80f,radius*.80f,y),Section(a+.18f,radius*1.18f,radius*1.18f,y),
+                Section(z-.14f,radius,radius,y),Section(z,radius*.83f,radius*.83f,y)),p.body,round,false)
+            m.loft(x,listOf(Section(z-.10f,radius*1.04f,radius*1.04f,y),Section(z+.025f,radius*1.04f,radius*1.04f,y)),p.plate,true,false)
+            m.loft(x,listOf(Section(z+.026f,radius*.69f,radius*.69f,y),Section(z+.038f,radius*.69f,radius*.69f,y)),p.dark,true,false)
+            m.loft(x,listOf(Section(z+.039f,radius*.46f,radius*.46f,y),Section(z+.055f,radius*.46f,radius*.46f,y)),p.light,true,false)
+            for(k in listOf(-1,1))m.block(x+k*radius*.73f,y,z-.21f,.045f,radius*.46f,.37f,Surface.STATION_YELLOW)
+            heads.add(Vector3(x,y,z+.056f))
+        }
+        for(side in listOf(-1,1)){
+            head(side*w*.79f,-h*.15f,l*.505f,if(heavy).24f else .19f)
+            if(heavy){
+                m.block(side*w*.34f,-h*.51f,l*.29f,w*.18f,h*.18f,l*.34f,p.body)
+                head(side*w*.34f,-h*.57f,l*.475f,.19f)
+            }
+        }
+        m.docking(0f,-l*.37f)
+        // Identical mirrored banks on separate armored platforms, never on
+        // the windshield or the mining optics. T2: 2 S, T3: 4 S + 2 M.
+        val types=weapons(c)
+        val rows=if(heavy)listOf(.03f,-.30f,-.135f) else listOf(-.12f)
+        val mounts=types.indices.map{i->
+            val x=(if(i%2==0)-1f else 1f)*w*.54f
+            val z=l*rows[i/2]
+            m.block(x,h*.79f,z,.23f,h*.19f,.40f,p.plate)
+            m.weaponMount(x,z,if(i>=4).19f else .13f,i)?:error("Miner mount $r/$c/$i")
+        }
+        // Sample all mounts against the completed hull before adding turrets.
+        val finalMounts=mounts.mapIndexed{i,a->m.weaponMount(a.x,a.z,a.radius,i)!!}
+        for((i,mount) in finalMounts.withIndex())for(part in listOf(ArkonM7.head(types[i]),ArkonM7.guns(types[i]))){
+            fun at(v:Vector3)=v.cpy().scl(mount.radius).add(mount.x,mount.y+.04f,mount.z)
+            for(f in part.faces)m.faces.add(Face(at(f.a),at(f.b),at(f.c),f.surface))
+        }
+        val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
+        val metres=listOf(130 to 350,145 to 380,160 to 440,120 to 330)[r].let{if(heavy)it.second else it.first}
+        return Ship(names[r]+" · "+label(c),metres,m.faces.toList(),radius,m.nozzles.toList(),
+            finalMounts,miningHeads=heads.toList())
     }
     private fun build(r:Int,c:Int):Ship{
         val p=palettes[r];val m=Mesh(p)

@@ -63,7 +63,7 @@ class FleetTrial {
     data class Frame(val index:Int,val sample:FleetTrialPath.Sample,val paused:Boolean,val finished:Boolean,val faction:Int=0,val civilian:Boolean=false,val inspection:Inspection=Inspection.AUTO,val configuration:Int=0,val loadout:com.astraquor.game.model.NpcLoadout?=null)
     private var race=0
     private var civilian=false
-    private val count get()=if(civilian)4 else FleetTrialPath.SHIPS
+    private val count get()=if(civilian)CivilianFleet.COUNT else FleetTrialPath.SHIPS
     private var inspection=Inspection.AUTO
     private var configuration=0
     private var active=false

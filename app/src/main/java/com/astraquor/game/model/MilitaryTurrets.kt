@@ -30,7 +30,7 @@ class MilitaryTurrets {
             // Training hostiles may target a closer hostile-faction traffic
             // vessel in open space. Docked ships remain outside this encounter.
             val victim=if(enemy.faction==SectorTraffic.OWNER_FACTION)null else traffic.asSequence()
-                .filter{it.phase==TrafficPhase.TRANSIT&&it.hullFraction>0f}
+                .filter{(it.phase==TrafficPhase.TRANSIT||it.phase==TrafficPhase.MINING)&&it.hullFraction>0f}
                 .map{it to Vector3(ShipScale.fromMetres(it.position.x),ShipScale.fromMetres(it.position.y),ShipScale.fromMetres(it.position.z))}
                 .filter{origin.dst2(it.second)<playerDistance&&origin.dst(it.second)*ShipScale.WORLD_METRES<=6500f}
                 .minByOrNull{origin.dst2(it.second)}

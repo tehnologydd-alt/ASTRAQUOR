@@ -6,16 +6,18 @@ import org.junit.Test
 class CivilianFleetTest{
     @Test fun completeDistinctCivilianCatalog(){
         val all=(0..3).flatMap{CivilianFleet.ships(it)}
-        assertEquals(16,all.size)
-        assertEquals(16,all.map{it.name}.distinct().size)
-        assertEquals(16,all.map{it.faces}.distinct().size)
+        assertEquals(24,all.size)
+        assertEquals(24,all.map{it.name}.distinct().size)
+        assertEquals(24,all.map{it.faces}.distinct().size)
         for(r in 0..3){
             val ships=CivilianFleet.ships(r)
-            assertEquals(4,ships.size)
-            assertTrue(ships.zipWithNext().all{(a,b)->a.lengthMeters<b.lengthMeters})
+            assertEquals(6,ships.size)
+            assertTrue(ships.take(4).zipWithNext().all{(a,b)->a.lengthMeters<b.lengthMeters})
             for((index,ship) in ships.withIndex()){
-                assertEquals(listOf(0,2,6,4)[index],ship.hardpoints.size)
+                assertEquals(listOf(0,2,6,4,2,6)[index],ship.hardpoints.size)
                 assertEquals(ship.hardpoints.size,CivilianFleet.weapons(index).size)
+                assertEquals(if(index==4)2 else if(index==5)4 else 0,ship.miningHeads.size)
+                assertTrue(ship.miningHeads.all{h->ship.miningHeads.any{it.x==-h.x&&it.y==h.y&&it.z==h.z}})
                 assertEquals(ship.hardpoints.size,ship.hardpoints.map{it.id}.distinct().size)
                 assertTrue(ship.hardpoints.all{it.radius>0f&&it.x.isFinite()&&it.y.isFinite()&&it.z.isFinite()})
                 val weaponFaces=CivilianFleet.weapons(index).sumOf{type->
@@ -74,7 +76,7 @@ class CivilianFleetTest{
         assertTrue(siran[2].y>siran[5].y)
     }
     @Test fun civilianPairsRemainMirroredAndRowsSeparated(){
-        for(r in 0..3)for(c in 0..3){
+        for(r in 0..3)for(c in 0..5){
             val ship=CivilianFleet.ships(r)[c]
             val mounts=ship.hardpoints
             val types=CivilianFleet.weapons(c)
@@ -88,7 +90,7 @@ class CivilianFleetTest{
         }
     }
     @Test fun movedMountsSitOnOriginalGeometry(){
-        for(r in 0..3)for(c in 1..2){
+        for(r in 0..3)for(c in listOf(1,2,4,5)){
             val ship=CivilianFleet.ships(r)[c]
             val weaponFaces=CivilianFleet.weapons(c).sumOf{
                 ArkonM7.head(it).faces.size+ArkonM7.guns(it).faces.size
@@ -112,7 +114,7 @@ class CivilianFleetTest{
         }
     }
     @Test fun integratedCabinIsPartOfBowSurface(){
-        for(r in listOf(0,1,3))for((c,ship) in CivilianFleet.ships(r).withIndex()){
+        for(r in listOf(0,1,3))for((c,ship) in CivilianFleet.ships(r).take(4).withIndex()){
             val surface=if(r==3)VektarFleet.Surface.ELIOR_GLASS else VektarFleet.Surface.GLASS
             val glass=ship.faces.filter{it.surface==surface}
             assertTrue(glass.size>=4)
@@ -156,14 +158,14 @@ class CivilianFleetTest{
     }
     @Test fun originalCatalogueDimensionsPreserved(){
         val lengths=listOf(listOf(38,125,340,680),listOf(42,140,380,740),listOf(48,155,440,820),listOf(35,110,310,650))
-        for(r in 0..3)assertEquals(lengths[r],CivilianFleet.ships(r).map{it.lengthMeters})
+        for(r in 0..3)assertEquals(lengths[r],CivilianFleet.ships(r).take(4).map{it.lengthMeters})
     }
-    @Test fun trialPreservesCivilianModeAndEndsAfterFour(){
+    @Test fun trialPreservesCivilianModeAndEndsAfterSix(){
         val trial=FleetTrial()
         trial.start(3,true)
         assertTrue(trial.snapshot()!!.civilian)
-        repeat(3){trial.next()}
-        assertEquals(3,trial.snapshot()!!.index)
+        repeat(5){trial.next()}
+        assertEquals(5,trial.snapshot()!!.index)
         assertFalse(trial.snapshot()!!.finished)
         trial.next()
         assertTrue(trial.snapshot()!!.finished)

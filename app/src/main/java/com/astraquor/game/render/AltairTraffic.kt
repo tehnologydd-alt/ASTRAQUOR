@@ -12,7 +12,7 @@ object AltairTraffic{
         return TrafficHull(ship.lengthMeters,size.x.toDouble(),size.y.toDouble())
     }
     val centreByModel:Map<Pair<Boolean,Int>,com.badlogic.gdx.math.Vector3> by lazy{
-        ((0..3).map{true to it}+(0..5).map{false to it}).associateWith{(civilian,index)->CarrierHangar.bounds(ship(civilian,index)).center}
+        ((0 until CivilianFleet.COUNT).map{true to it}+(0..5).map{false to it}).associateWith{(civilian,index)->CarrierHangar.bounds(ship(civilian,index)).center}
     }
     private data class Assignment(val civilian:Boolean,val index:Int,val a:Int,val b:Int,val operation:String)
     private val assignments=listOf(

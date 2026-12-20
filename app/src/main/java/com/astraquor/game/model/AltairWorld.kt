@@ -14,8 +14,9 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
     private val route by lazy{factory()}
     private val clocks=DoubleArray(14)
     private val manifests=Array(14){IntArray(CargoItem.values().size)}
-    private data class Reinforcement(val craft:TrafficCraft,val route:SectorTraffic,
-        var clock:Double=0.0,val manifest:IntArray=IntArray(CargoItem.values().size))
+    private val referenceDeposits by lazy{SectorSurvey().all("Альтаир-7")}
+    private data class Reinforcement(var craft:TrafficCraft,var route:SectorTraffic,
+        var clock:Double=0.0,val manifest:IntArray=IntArray(CargoItem.values().size),var miningCarry:Double=0.0)
     private val reinforcements=mutableListOf<Reinforcement>()
     private val maintenance=mutableMapOf<Int,NpcMaintenance>()
     private fun condition(c:TrafficCraft):NpcMaintenance?=c.loadout?.let{fit->maintenance.getOrPut(c.id){NpcMaintenance(fit)}}
@@ -76,7 +77,7 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
         FleetHullKey(SectorTraffic.OWNER_FACTION,c.civilian,c.modelIndex),c.hull.size)
     private fun load(c:TrafficCraft,station:Int,manifest:IntArray){
         val cargo=capacity(c)
-        if(!cargo.freight)return
+        if(!cargo.freight||c.mine!=null)return
         val dest=other(c,station)
         market.load(station,dest,manifest,cargo.massKg,cargo.volumeLitres,
             requests(dest).mapValues{(item,n)->(n-market.quantity(dest,item)).coerceAtLeast(0)},
@@ -84,11 +85,12 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
     }
     private fun service(c:TrafficCraft,station:Int,manifest:IntArray){
         if(!capacity(c).freight)return
+        if(c.mine!=null&&station!=c.destination.station)return
         market.unload(station,manifest)
         load(c,station,manifest)
     }
     private fun berth(c:TrafficCraft,p:TrafficContact):TrafficPort?=
-        if(p.phase==TrafficPhase.TRANSIT)null else if(p.station==c.source.station)c.source else c.destination
+        if(p.phase==TrafficPhase.TRANSIT||p.phase==TrafficPhase.MINING)null else if(p.station==c.source.station)c.source else c.destination
 
     /** A berth is reserved from entry into approach until the vessel has
      * cleared the departure lane. Both fleets use this same gate. */
@@ -100,33 +102,34 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
     }
     fun canReserve(port:TrafficPort):Boolean=port.key !in occupancy()
 
-    private fun craftFor(order:YardOrder,source:TrafficPort,dest:TrafficPort):Reinforcement{
+    private fun craftFor(order:YardOrder,source:TrafficPort,dest:TrafficPort,mine:MiningSite?=null):Reinforcement{
         val key=order.key
         val h=AltairTraffic.hull(AltairTraffic.ship(key.civilian,key.index))
         val fit=order.loadout
         val c=TrafficCraft(order.serial,order.name+" · "+order.serial,key.civilian,key.index,h,
-            fit.cruiseSpeed.toDouble(),if(key.civilian)"Погрузка / разгрузка" else "Обслуживание патруля",source,dest,fit)
+            fit.cruiseSpeed.toDouble(),if(key.mining)"Обслуживание добытчика" else if(key.civilian)"Погрузка / разгрузка" else "Обслуживание патруля",source,dest,fit,mine)
         return Reinforcement(c,SectorTraffic(listOf(c),initialOffsets=false,
             laneBase=14+order.serial-ShipyardProduction.FIRST_SERIAL))
     }
-    private fun dispatch(occupied:MutableMap<Triple<Int,Boolean,Int>,Int>,playerPort:TrafficPort?){
+    private fun dispatch(occupied:MutableMap<Triple<Int,Boolean,Int>,Int>,playerPort:TrafficPort?,deposits:List<Deposit>){
         for(order in shipyard.ready){
             val key=order.key
             val h=AltairTraffic.hull(AltairTraffic.ship(key.civilian,key.index))
             val source=StationPortLayout.allPorts.firstOrNull{
                 it.station==ShipyardProduction.STATION&&it.accepts(h)&&it.key !in occupied&&it.key!=playerPort?.key
             }?:continue
-            val destinations=if(key.civilian)listOf(1,2,3) else listOf(3,2,1)
+            val destinations=if(key.mining)listOf(1) else if(key.civilian)listOf(1,2,3) else listOf(3,2,1)
             val dest=destinations.asSequence().flatMap{station->StationPortLayout.ports(station).asSequence()}
                 .firstOrNull{it.accepts(h)&&it.key!=playerPort?.key}?:continue
-            val r=craftFor(order,source,dest)
+            val mine=if(key.mining)NpcMining.choose(deposits,market,reinforcements.filter{condition(it.craft)?.alive!=false}.mapNotNull{it.craft.mine?.id}.toSet())?:continue else null
+            val r=craftFor(order,source,dest,mine)
             if(!shipyard.markDeployed(order.serial))continue
             reinforcements.add(r)
             occupied[source.key]=r.craft.id
             load(r.craft,source.station,r.manifest)
         }
     }
-    fun advance(seconds:Float,playerPort:TrafficPort?=null){
+    fun advance(seconds:Float,playerPort:TrafficPort?=null,deposits:List<Deposit> = referenceDeposits){
         val dt=if(seconds.isFinite())seconds.coerceIn(0f,.1f).toDouble() else 0.0
         if(!started){
             for(c in route.craft){
@@ -142,7 +145,7 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
         market.advance(dt,::serviceRequirements)
         shipyard.advance(dt,market)
         val occupied=occupancy()
-        fun advanceCraft(c:TrafficCraft,path:SectorTraffic,clock:Double,manifest:IntArray,saveClock:(Double)->Unit):TrafficContact{
+        fun advanceCraft(c:TrafficCraft,path:SectorTraffic,clock:Double,manifest:IntArray,miner:Reinforcement?=null,saveClock:(Double)->Unit):TrafficContact{
             val previous=path.sample(c.id,clock)
             val health=condition(c)
             health?.recover(dt)
@@ -168,7 +171,14 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
                     service(c,proposed.station,manifest)
                 proposed
             }
-            return p.copy(waiting=waiting,freightKg=CargoItem.values().sumOf{it.kg.toLong()*manifest[it.ordinal]},
+            val ore=if(p.phase==TrafficPhase.MINING)deposits.firstOrNull{it.id==c.mine?.id} else null
+            if(previous.phase==TrafficPhase.MINING&&ore!=null&&miner!=null){
+                miner.miningCarry+=dt*NpcMining.rate(c.modelIndex)
+                val units=miner.miningCarry.toInt()
+                miner.miningCarry-=units
+                NpcMining.take(ore,manifest,capacity(c),units)
+            }
+            return p.copy(miningActive=ore!=null&&NpcMining.canExtract(ore,manifest,capacity(c)),waiting=waiting,freightKg=CargoItem.values().sumOf{it.kg.toLong()*manifest[it.ordinal]},
                 loadout=health?.fit?:p.loadout,hullFraction=health?.hullFraction?:1f,
                 armorPoints=health?.armor?:p.loadout?.maxArmor?:0,shieldPoints=health?.shield?:p.loadout?.maxShield?:0,
                 repairState=health?.state.orEmpty(),upgrades=health?.upgrades?:0,platesNeeded=health?.platesNeeded?:0,
@@ -178,8 +188,21 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
             val i=index(c.id)
             advanceCraft(c,route,clocks[i],manifests[i]){clocks[i]=it}
         }.toMutableList()
-        dispatch(occupied,playerPort)
-        for(r in reinforcements.filter{condition(it.craft)?.alive!=false})live.add(advanceCraft(r.craft,r.route,r.clock,r.manifest){r.clock=it})
+        dispatch(occupied,playerPort,deposits)
+        for(r in reinforcements.filter{condition(it.craft)?.alive!=false}){
+            val c=r.craft
+            val p=r.route.sample(c.id,r.clock)
+            if(c.mine!=null&&p.phase==TrafficPhase.SERVICE&&p.station==c.source.station&&
+                deposits.none{it.id==c.mine.id&&!it.depleted}){
+                val mine=NpcMining.choose(deposits,market,reinforcements.filter{it!==r&&condition(it.craft)?.alive!=false}.mapNotNull{it.craft.mine?.id}.toSet())
+                if(mine!=null){
+                    r.craft=c.copy(mine=mine)
+                    r.route=SectorTraffic(listOf(r.craft),initialOffsets=false,laneBase=14+c.id-ShipyardProduction.FIRST_SERIAL)
+                    r.clock=0.0;r.miningCarry=0.0
+                }
+            }
+            live.add(advanceCraft(r.craft,r.route,r.clock,r.manifest,r){r.clock=it})
+        }
         contacts=live
     }
     /** Original comma-separated traffic state remains readable. New state
@@ -190,7 +213,7 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
             manifests.flatMap{row->row.map{it.toString()}}).joinToString(",")
         val extra=reinforcements.joinToString(";"){r->
             listOf(r.craft.id,r.craft.source.number,r.craft.destination.station,r.craft.destination.number,r.clock)
-                .joinToString(":")+":"+r.manifest.joinToString(",")
+                .joinToString(":")+":"+r.manifest.joinToString(",")+(r.craft.mine?.let{":${it.id}:${r.miningCarry}"}?:"")
         }
         val services=maintenance.entries.sortedBy{it.key}.joinToString(";"){(id,h)->"$id:"+h.encode()}
         return original+"|"+shipyard.encode()+"|"+extra+"|"+services
@@ -212,7 +235,7 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
             if(tokens.size!=yard.deployed||tokens.size>ShipyardProduction.wave.size)return false
             for(token in tokens){
                 val v=token.split(':')
-                if(v.size!=6)return false
+                if(v.size !in listOf(6,8))return false
                 val serial=v[0].toIntOrNull()?:return false
                 val order=yard.orders.firstOrNull{it.serial==serial&&it.phase==YardPhase.DEPLOYED}?:return false
                 if(extra.any{it.craft.id==serial})return false
@@ -221,10 +244,16 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
                     it.number==v[1].toIntOrNull()&&it.accepts(h)}?:return false
                 val dest=StationPortLayout.allPorts.firstOrNull{it.station!=source.station&&
                     it.station==v[2].toIntOrNull()&&it.number==v[3].toIntOrNull()&&it.accepts(h)}?:return false
-                val r=craftFor(order,source,dest)
+                if(order.key.mining!=(v.size==8))return false
+                val site=if(order.key.mining){
+                    if(dest.station!=1)return false
+                    referenceDeposits.firstOrNull{it.id==v[6].toIntOrNull()}?.let{MiningSite.from(it)}?:return false
+                }else null
+                val r=craftFor(order,source,dest,site)
+                if(site!=null)r.miningCarry=v[7].toDoubleOrNull()?.takeIf{it.isFinite()&&it>=0.0&&it<1.0}?:return false
                 r.clock=v[4].toDoubleOrNull()?.takeIf{it.isFinite()&&it>=0&&it<=r.route.cycleSeconds(serial)}?:return false
                 val manifest=v[5].split(',').map{it.toIntOrNull()?.takeIf{n->n in 0..StationEconomy.LIMIT}?:return false}
-                if(manifest.size!=items)return false
+                if(manifest.size!=items||site!=null&&manifest.drop(6).any{it>0})return false
                 val cargo=capacity(r.craft)
                 if(CargoItem.values().sumOf{it.kg.toLong()*manifest[it.ordinal]}>cargo.massKg||
                     CargoItem.values().sumOf{it.litres.toLong()*manifest[it.ordinal]}>cargo.volumeLitres||
