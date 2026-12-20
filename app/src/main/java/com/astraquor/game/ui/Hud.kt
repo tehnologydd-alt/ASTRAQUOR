@@ -187,6 +187,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var routeAuto:Button
     private lateinit var bookmarkRoutes:Button
     private lateinit var cruiseToggle:Button
+    private lateinit var manualCruiseButton:Button
     private fun toggleFlightAuto(){releaseCameraControls();if(s.docking.docked){StationServices.show(t,hudRoot,s,changed);return};s.toggleAutopilot();changed()}
     private fun autoButton(b:Button){
         if(s.docking.locked){
@@ -359,7 +360,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(navigationTab==2&&::routeAuto.isInitialized){
             autoButton(routeAuto)
             bookmarkRoutes.text="★ Закладки (${s.routeBookmarks.all.size})"
-            val label=if(s.cruiseEnabled)"КРУИЗ ×8 ✓" else "КРУИЗ ВЫКЛ"
+            val label=if(s.cruiseEnabled)"АВТО ×8 ✓" else "АВТО ×8 ВЫКЛ"
             if(cruiseToggle.text.toString()!=label){cruiseToggle.text=label;cruiseToggle.background=controlPanel(if(s.cruiseEnabled)orange else 0xff56707d.toInt(),s.cruiseEnabled)}
             cruiseToggle.isEnabled=!s.battle
         }
@@ -601,7 +602,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         routeAuto=hudButton("АВТОПИЛОТ",""){toggleFlightAuto()}.apply{textSize=9f;visibility=View.GONE}
         val autoRow=t.row()
         autoRow.addView(routeAuto,LinearLayout.LayoutParams(0,t.dp(24),1f))
-        cruiseToggle=hudButton("КРУИЗ ×8",""){s.cruiseEnabled=!s.cruiseEnabled;changed()}.apply{textSize=8.5f;maxLines=1;visibility=View.GONE}
+        cruiseToggle=hudButton("АВТО ×8",""){s.cruiseEnabled=!s.cruiseEnabled;changed()}.apply{textSize=8.5f;maxLines=1;visibility=View.GONE}
         autoRow.addView(cruiseToggle,LinearLayout.LayoutParams(0,t.dp(24),1f))
         navigationBody.addView(autoRow)
         bookmarkRoutes=hudButton("★ Закладки",""){
@@ -686,6 +687,30 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         })
         hudRoot.addView(thrustSlider,FrameLayout.LayoutParams(t.dp(controlLayout.throttleWidth),t.dp(controlLayout.throttleHeight),Gravity.RIGHT or Gravity.BOTTOM).apply{
             rightMargin=t.dp(controlLayout.edge);bottomMargin=t.dp(controlLayout.edge)
+        })
+        // Two independent drive switches above the existing speed/attitude
+        // instrument, not inside the compact weapons tray or throttle.
+        val drives=t.row().apply{gravity=Gravity.CENTER_VERTICAL}
+        val driveText=if(controlLayout.instrumentWidth<92)8f else 9f
+        manualCruiseButton=hudButton("КРУИЗ","",green){
+            val error=s.toggleManualCruise()
+            if(error!=null)Toast.makeText(t.c,error,Toast.LENGTH_SHORT).show()
+            else {thrustSlider.cancelInput();thrustSlider.setCommand(s.motion.thrust);changed()}
+        }.apply{
+            textSize=driveText;maxLines=1;setTextColor(t.white)
+            contentDescription="Ручной круиз ×8"
+        }
+        val jump=hudButton("ПРЫЖОК","",violet){}.apply{
+            textSize=driveText;maxLines=1;isEnabled=false
+            setTextColor(0xff78909c.toInt())
+            contentDescription="Сверхсветовой двигатель для перехода между секторами · пока недоступен"
+        }
+        val driveHeight=t.dp(if(shortScreen)31 else 35)
+        drives.addView(manualCruiseButton,LinearLayout.LayoutParams(0,driveHeight,1f).apply{rightMargin=t.dp(2)})
+        drives.addView(jump,LinearLayout.LayoutParams(0,driveHeight,1f))
+        hudRoot.addView(drives,FrameLayout.LayoutParams(t.dp(controlLayout.instrumentWidth),-2,Gravity.RIGHT or Gravity.BOTTOM).apply{
+            rightMargin=t.dp(5+controlLayout.throttleWidth+controlLayout.instrumentRightGap)
+            bottomMargin=t.dp(5+controlLayout.instrumentHeight+4)
         })
         val compassWidth=(t.c.resources.configuration.screenWidthDp*.45f).toInt()
         val screenWidth=t.c.resources.configuration.screenWidthDp
@@ -889,6 +914,16 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     }
     fun refreshFlight(){
         refreshMissileDots()
+        if(::manualCruiseButton.isInitialized){
+            val active=s.manualCruise
+            if(manualCruiseButton.isSelected!=active){
+                manualCruiseButton.isSelected=active
+                manualCruiseButton.background=controlPanel(if(active)green else 0xff56707d.toInt(),active)
+                manualCruiseButton.setTextColor(if(active)green else t.white)
+                manualCruiseButton.contentDescription=if(active)"Отключить ручной круиз" else "Включить ручной круиз ×8"
+            }
+            manualCruiseButton.isEnabled=active||s.canStartManualCruise
+        }
         if(::dangerLabel.isInitialized){
             val danger=s.planetaryDanger
             val collision=s.approachWarning?.takeIf{it.startsWith("СТОЛКНОВЕНИЕ")}
@@ -979,7 +1014,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         else glass.selectedId=target?.id
         camera.text=if(s.external)"КАМЕРА ▾" else "МОСТИК ▾"
         camera.isEnabled=true
-        modeLabel.text=if(s.docking.locked)s.docking.status else if(s.battle)"КОНТАКТ" else if(s.shipApproach.active)"АВТО · "+s.shipApproach.status else if(s.planetRoute.active)"АВТО · "+s.planetRoute.status else if(s.mining.active)"ДОБЫЧА · "+s.mining.airborne+"/"+MiningFleet.COUNT else if(s.autopilot.active)if(s.autopilot.phase==ResourceAutopilot.Phase.FAST)"КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else "АВТО · "+s.autopilot.phase.label else if(s.autopilot.phase==ResourceAutopilot.Phase.ARRIVED)"ЗОНА ДОБЫЧИ" else "СВОБОДНЫЙ ПОЛЁТ"
+        modeLabel.text=if(s.docking.locked)s.docking.status else if(s.battle)"КОНТАКТ" else if(s.manualCruise)"РУЧНОЙ · КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else if(s.shipApproach.active)"АВТО · "+s.shipApproach.status else if(s.planetRoute.active)"АВТО · "+s.planetRoute.status else if(s.mining.active)"ДОБЫЧА · "+s.mining.airborne+"/"+MiningFleet.COUNT else if(s.autopilot.active)if(s.autopilot.phase==ResourceAutopilot.Phase.FAST)"КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else "АВТО · "+s.autopilot.phase.label else if(s.speed>s.flightProfile.forward*1.02f)"ВЫХОД ИЗ КРУИЗА" else if(s.autopilot.phase==ResourceAutopilot.Phase.ARRIVED)"ЗОНА ДОБЫЧИ" else "СВОБОДНЫЙ ПОЛЁТ"
         modeLabel.setTextColor(if(s.battle)0xfff97b85.toInt() else t.cyan)
         combo.text=if(s.battle) "КОМБО "+s.queue.size+"/3   •   Нажмите слот, чтобы убрать действие" else "НАВИГАЦИЯ  /  "+if(s.external)"Внешняя камера" else "Командный мостик"
         combo.visibility=View.GONE

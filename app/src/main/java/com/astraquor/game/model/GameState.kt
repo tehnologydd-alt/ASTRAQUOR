@@ -98,7 +98,7 @@ class GameState {
         if(battle||reactor==ReactorType.BASIC||upgrades[4]>=10||credits<500)return false
         credits-=500;upgrades[4]++;return true
     }
-    val engineDemand get()=if(hp<=0)0f else engine.energyDraw*kotlin.math.abs(motion.thrust)/100f*(if((autopilot.cruising||planetRoute.cruising))CruiseDrive.ENERGY_MULTIPLIER else 1f)+
+    val engineDemand get()=if(hp<=0)0f else engine.energyDraw*kotlin.math.abs(motion.thrust)/100f*(if((manualCruise||autopilot.cruising||planetRoute.cruising))CruiseDrive.ENERGY_MULTIPLIER else 1f)+
         3f*maxOf(kotlin.math.abs(motion.yawInput),kotlin.math.abs(motion.pitchInput),kotlin.math.abs(motion.rollInput)).coerceIn(0f,1f)
     private fun protectedEnergy(forSystem:EnergyPriority):Int{
         if(energyPriority==EnergyPriority.BALANCED||energyPriority==forSystem)return 0
@@ -307,20 +307,20 @@ class GameState {
     val scout=ScoutDrone()
     val repairDrone=RepairDrone()
     fun droneRosters()=listOf(mining.integrity,scout.integrity,repairDrone.integrity)
-    val canLaunchRepair get()=!docking.locked&&warehouse[CargoItem.ARMOR_PANEL.ordinal]>0&&repairDrone.integrity.available>0&&!battle&&hp>0&&(hp<24800||armor<maxArmor)&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
+    val canLaunchRepair get()=!manualCruise&&!docking.locked&&warehouse[CargoItem.ARMOR_PANEL.ordinal]>0&&repairDrone.integrity.available>0&&!battle&&hp>0&&(hp<24800||armor<maxArmor)&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
     fun toggleRepairDrone():Boolean{
         if(repairDrone.active){repairDrone.recall();return true}
         if(!canLaunchRepair||!repairDrone.start(this))return false
         pose=motion.restoreStopped(pose);log("Ремонтная бригада: выпуск "+RepairDrone.COUNT+" аппаратов");return true
     }
     val fighters=FighterWing()
-    fun canLaunchFighters(kind:FighterWing.Kind)=!docking.locked&&hp>0&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!repairDrone.active&&fighters.airborne(kind)==0&&fighters.available(kind)>0
+    fun canLaunchFighters(kind:FighterWing.Kind)=!manualCruise&&!docking.locked&&hp>0&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!repairDrone.active&&fighters.airborne(kind)==0&&fighters.available(kind)>0
     fun toggleFighters(kind:FighterWing.Kind,count:Int=2):Boolean{
         if(fighters.airborne(kind)>0){fighters.recall(kind);return true}
         if(!canLaunchFighters(kind)||!fighters.start(this,kind,count))return false
         pose=motion.restoreStopped(pose);log(kind.label+": выпуск "+count+" аппаратов");return true
     }
-    val canLaunchScout get()=!docking.locked&&scout.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&energy>=ScoutDrone.COST
+    val canLaunchScout get()=!manualCruise&&!docking.locked&&scout.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&energy>=ScoutDrone.COST
     fun toggleScout():Boolean{
         if(scout.active){scout.recall();return true}
         if(!canLaunchScout)return false
@@ -333,7 +333,7 @@ class GameState {
         if(!scout.advance(dt,sector))return false
         survey.discover(sector,2);scanned=true;log("Разведчик: данные сектора · "+survey.known(sector).size+" месторождений");return true
     }
-    val canLaunchDrones get()=!docking.locked&&mining.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&navigationContact?.readyForDrones(pose)==true&&mining.hasCapacity(navigationContact,cargoHold)
+    val canLaunchDrones get()=!manualCruise&&!docking.locked&&mining.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&navigationContact?.readyForDrones(pose)==true&&mining.hasCapacity(navigationContact,cargoHold)
     fun toggleMining():Boolean{
         if(mining.active){mining.recall();return true}
         if(!canLaunchDrones)return false
@@ -342,7 +342,7 @@ class GameState {
         if(result){pose=motion.restoreStopped(pose);log("Добыча: выпуск дронов · "+target.name)}
         return result
     }
-    fun manualFlightInput(){if(docking.locked)return;cancelAutopilot();if(mining.active)mining.recall();if(scout.active)scout.recall();if(fighters.active)fighters.recall();if(repairDrone.active)repairDrone.recall()}
+    fun manualFlightInput(){if(docking.locked)return;cancelFlightRoutes();if(mining.active)mining.recall();if(scout.active)scout.recall();if(fighters.active)fighters.recall();if(repairDrone.active)repairDrone.recall()}
     fun advanceMining(dt:Float):Boolean{
         val before=mining.revision
         if(mining.active){
@@ -353,15 +353,49 @@ class GameState {
         }
         return before!=mining.revision
     }
+
+    // The route setting remains separate from the player's manual cruise switch.
     var cruiseEnabled=true
-    val cruiseIntensity get()=if(battle)0f else CruiseDrive.effectIntensity(pose.speed,flightProfile.forward,(autopilot.cruising||planetRoute.cruising))
+    var manualCruise=false
+        private set
+    val canStartManualCruise get()=routeFlightReady&&pose.speed>=0&&
+        availableEnergy(EnergyPriority.ENGINES)>=maxEnergy*.25f
+    val cruiseIntensity get()=if(battle)0f else CruiseDrive.effectIntensity(pose.speed,flightProfile.forward,(manualCruise||autopilot.cruising||planetRoute.cruising))
+    private fun cruiseHazard(profile:FlightProfile):String?=ManualCruiseGuard.firstObstacle(pose,profile,survey.all(sector),
+        if(sector=="Альтаир-7")AltairSystem.bodies else emptyList(),trafficContacts)
+    /** null is success. Cruise is a real sustained command, not an AP permission. */
+    fun toggleManualCruise():String?{
+        if(manualCruise){
+            manualCruise=false
+            log("Круиз: ручное отключение")
+            // Preserve the commanded throttle; exitProfile smoothly decelerates to normal speed.
+            return null
+        }
+        if(!routeFlightReady)return "Круиз недоступен во время боя, стыковки или выпуска аппаратов"
+        if(pose.speed<0)return "Сначала прекратите движение назад"
+        if(!canStartManualCruise)return "Недостаточно энергии для круиза"
+        cruiseHazard(poweredFlightProfile())?.let{return "Курс занят: "+it}
+        cancelFlightRoutes()
+        manualCruise=true
+        approachWarning=null
+        motion.thrust=100
+        log("Круиз: ручное включение")
+        return null
+    }
+    private fun abortManualCruise(reason:String){
+        if(!manualCruise)return
+        manualCruise=false;motion.stop()
+        log("Круиз: "+reason)
+    }
     fun startAutopilot():Boolean{
         if(!canStartAutopilot)return false
+        manualCruise=false
         if(planetRoute.target!=null)planetRoute.cancel(motion)
         if(shipApproach.targetId!=null)shipApproach.cancel(motion)
         return autopilot.start(sector,navigationContact,pose,motion,battle,hp>0)
     }
-    fun cancelAutopilot(){autopilot.cancel(motion);planetRoute.cancel(motion);shipApproach.cancel(motion);if(docking.locked)docking.pause()}
+    private fun cancelFlightRoutes(){autopilot.cancel(motion);planetRoute.cancel(motion);shipApproach.cancel(motion);if(docking.locked)docking.pause()}
+    fun cancelAutopilot(){manualCruise=false;cancelFlightRoutes()}
     fun toggleAutopilot():Boolean{if(docking.locked){if(docking.docked)return false;if(docking.paused)return docking.resume();docking.pause();return true};if(autopilot.active||planetRoute.active||shipApproach.active){cancelAutopilot();return true};return startAutopilot()}
     val canStartAutopilot get()=!docking.locked&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&!battle&&hp>0&&navigationContact?.depleted==false
     fun restoreEngine(type:EngineType){engine=type;installed[5]=type!=EngineType.BASIC;motion.profile=flightProfile}
@@ -400,6 +434,7 @@ class GameState {
         val playerHit=hit.moving.id==ShipCollision.PLAYER||hit.other.id==ShipCollision.PLAYER
         val fresh=collisionLatch.fresh(hit)
         if(playerHit&&hp>0){
+            manualCruise=false
             val other=if(hit.moving.id==ShipCollision.PLAYER)hit.other else hit.moving
             pose=motion.restoreStopped(pose);speed=0;heading=pose.heading
             approachWarning="СТОЛКНОВЕНИЕ · "+other.name
@@ -427,6 +462,11 @@ class GameState {
     }
     fun advanceFlight(dt:Float){
         collisionLatch.advance(dt)
+        if(manualCruise){
+            if(!routeFlightReady||autopilot.active||planetRoute.active||shipApproach.active)abortManualCruise("режим полёта изменён")
+            else if(motion.thrust<=0)manualCruise=false
+            else if(availableEnergy(EnergyPriority.ENGINES)<maxEnergy*.12f)abortManualCruise("недостаточно энергии")
+        }
         if(hp<=0){pose=motion.restoreStopped(pose);speed=0;return}
         updateDockInvitations()
         val brakingDock=docking.phase==DockingPilot.Phase.BRAKING
@@ -457,6 +497,11 @@ class GameState {
         val cruisePower=availableEnergy(EnergyPriority.ENGINES)>=maxEnergy*(if((autopilot.cruising||planetRoute.cruising)).12f else .25f)
         if(brakingDock)motion.stop()
         else{
+            if(manualCruise){
+                val hazard=cruiseHazard(normal)
+                if(hazard!=null){abortManualCruise("препятствие · "+hazard);approachWarning="Торможение круиза · "+hazard}
+                else motion.profile=CruiseDrive.boostProfile(normal)
+            }
             if(autopilot.active)autopilot.command(sector,navigationContact,before,motion,survey.all(sector),battle,hp>0,normal,cruiseEnabled&&cruisePower)
             if(planetRoute.active)planetRoute.command(sector,before,motion,survey.all(sector),battle,hp>0,normal,cruiseEnabled&&cruisePower)
             if(shipApproach.active){
@@ -476,11 +521,13 @@ class GameState {
         }else if(celestial!=null&&(hit==null||celestial.fraction<=hit.fraction)){
             val f=(celestial.fraction-.0001).coerceAtLeast(0.0)
             pose=motion.restoreStopped(next.copy(x=before.x+(next.x-before.x)*f,y=before.y+(next.y-before.y)*f,z=before.z+(next.z-before.z)*f))
+            manualCruise=false
             approachWarning="Граница сближения · "+celestial.body.name
             autopilot.block(motion,celestial.body.name);planetRoute.block(motion,celestial.body.name);shipApproach.block(motion,celestial.body.name)
         }else if(hit!=null){
             val f=(hit.fraction-0.0001).coerceAtLeast(0.0)
             pose=motion.restoreStopped(next.copy(x=before.x+(next.x-before.x)*f,y=before.y+(next.y-before.y)*f,z=before.z+(next.z-before.z)*f))
+            manualCruise=false
             approachWarning="Защитное торможение · "+hit.deposit.name
             autopilot.block(motion,hit.deposit.name);planetRoute.block(motion,hit.deposit.name);shipApproach.block(motion,hit.deposit.name)
         }else{
@@ -561,6 +608,7 @@ class GameState {
     }
     val needsRepair get()=hp<24800||armor<maxArmor||shield<maxShield||energy<maxEnergy
     fun restoreFlight(p:FlightMotion.Pose){
+        manualCruise=false
         declinedDockOffers.clear();collisionLatch.reset()
         docking.reset();autopilot.reset(motion);planetRoute.cancel(motion);shipApproach.cancel(motion)
         mining.reset();scout.reset();fighters.reset();repairDrone.reset()
