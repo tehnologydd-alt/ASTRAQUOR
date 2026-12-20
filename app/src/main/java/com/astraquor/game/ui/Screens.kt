@@ -446,7 +446,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             if(n==page){button.setTextColor(t.orange);button.background=t.buttonSurface(t.orange,true)}
             rail.addView(button,LinearLayout.LayoutParams(-1,if(scannerLayout)t.dp(((t.c.resources.configuration.screenHeightDp-53)/11-1).coerceIn(18,31)) else t.compactHeight(32,25)).apply{bottomMargin=t.dp(1)})
         }
-        if(!(page=="Вооружение"&&prefs.getBoolean("experimental",false))){
+        if(!((page=="Вооружение"||page=="Дроны")&&prefs.getBoolean("experimental",false))){
         workspace.addView(navScroll,LinearLayout.LayoutParams(t.dp(if(scannerLayout)36 else if(t.c.resources.configuration.screenWidthDp<760)104 else 128),-1))
         }
         trackScroll("navigation",navScroll)
@@ -1286,6 +1286,83 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     "Снизить расход",s::upgradeScanner,s::buyScanner,s::sellScanner,s::equipScanner)
             }
             "Дроны"->{
+                if(prefs.getBoolean("experimental",false)){
+                    fun surface(fill:Int=0xff142331.toInt())=android.graphics.drawable.GradientDrawable().apply{setColor(fill);cornerRadius=t.dp(4).toFloat()}
+                    fun flat(label:String,active:Boolean=false,run:()->Unit)=t.button(label,run).apply{
+                        background=surface(if(active)0xffe69b50.toInt() else 0xff142331.toInt())
+                        setTextColor(if(active)0xff101820.toInt() else t.white);textSize=11f
+                    }
+                    root.background=surface(0xff080e17.toInt())
+                    val tabs=t.row();body.addView(tabs)
+                    val content=t.column();body.addView(content,LinearLayout.LayoutParams(-1,0,1f))
+                    var selected=0
+                    fun render(){
+                        tabs.removeAllViews();content.removeAllViews()
+                        listOf("Истребители","Добывающие","Разведчики","Ремонтные").forEachIndexed{i,label->
+                            tabs.addView(flat(label,i==selected){selected=i;render()},LinearLayout.LayoutParams(0,t.compactHeight(32,25),1f).apply{setMargins(t.dp(1),0,t.dp(1),t.dp(3))})
+                        }
+                        fun panel()=t.column().apply{background=surface();setPadding(t.dp(6),t.dp(4),t.dp(6),t.dp(4))}
+                        if(selected==0){
+                            val pair=t.row()
+                            for(kind in FighterWing.Kind.values()){
+                                val light=kind==FighterWing.Kind.LIGHT
+                                val item=if(light)CargoItem.LIGHT_FIGHTER else CargoItem.HEAVY_FIGHTER
+                                val card=panel()
+                                card.addView(t.text(kind.label.uppercase(),13f,t.orange,true))
+                                card.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(-1,0,1f))
+                                card.addView(t.text(if(light)"Кинетические пулемёты" else "Лазеры + ракеты",11f,t.white))
+                                val available=s.fighters.available(kind)
+                                val status=t.row()
+                                status.addView(t.text("ГОТОВЫ К ВЫЛЕТУ",10f,0xff54cba3.toInt(),true),LinearLayout.LayoutParams(0,-2,1f))
+                                status.addView(t.text(available.toString()+" / "+FighterWing.COUNT_PER_KIND,11f,t.white,true))
+                                card.addView(status)
+                                card.addView(HudMeter(t,0xff54cba3.toInt(),FighterWing.COUNT_PER_KIND).apply{value=available},LinearLayout.LayoutParams(-1,t.dp(5)))
+                                card.addView(t.text("В полёте: "+s.fighters.airborne(kind)+" · Потери: "+(FighterWing.COUNT_PER_KIND-s.fighters.total(kind)),10f,t.muted))
+                                card.addView(t.text(s.fighters.status(kind),10f,t.muted))
+                                val actions=t.row()
+                                for(n in FighterWing.launchSizes+listOf(-1)){
+                                    val count=if(n<0)available else n
+                                    actions.addView(flat(if(n<0)"Все" else n.toString(),n==2){
+                                        if(s.toggleFighters(kind,count)){changed();resumeFlight()}else notice("Вылет недоступен: проверьте путь")
+                                    }.apply{isEnabled=s.canLaunchFighters(kind)&&FighterWing.validLaunchCount(count,available)},LinearLayout.LayoutParams(0,t.compactHeight(30,24),1f))
+                                }
+                                card.addView(actions)
+                                card.addView(flat("Отозвать"){s.fighters.recall(kind);changed();resumeFlight()}.apply{isEnabled=s.fighters.airborne(kind)>0},LinearLayout.LayoutParams(-1,t.compactHeight(29,23)))
+                                pair.addView(card,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(t.dp(2),0,t.dp(2),0)})
+                            }
+                            content.addView(pair,LinearLayout.LayoutParams(-1,0,1f))
+                        }else{
+                            val item=when(selected){1->CargoItem.MINING_DRONE;2->CargoItem.PROBE;else->CargoItem.REPAIR_DRONE}
+                            val active=when(selected){1->s.mining.active;2->s.scout.active;else->s.repairDrone.active}
+                            val enabled=active||when(selected){1->s.canLaunchDrones;2->s.canLaunchScout;else->s.canLaunchRepair}
+                            val status=when(selected){1->s.mining.status;2->s.scout.status;else->s.repairDrone.status}
+                            val pair=t.row()
+                            val art=panel();art.addView(t.text(item.label.removeSuffix(" (в упаковке)"),13f,t.orange,true))
+                            art.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(-1,0,1f))
+                            pair.addView(art,LinearLayout.LayoutParams(0,-1,1.3f))
+                            val info=panel()
+                            info.addView(t.text("СОСТОЯНИЕ",12f,t.orange,true))
+                            info.addView(t.text(status,12f,t.white))
+                            if(selected==3){
+                                info.addView(t.text("Бригада: "+s.repairDrone.integrity.available,12f,t.white))
+                                info.addView(t.text("Бронепластины: "+s.warehouse[CargoItem.ARMOR_PANEL.ordinal],11f,t.muted))
+                            }
+                            info.addView(View(t.c),LinearLayout.LayoutParams(-1,0,1f))
+                            info.addView(flat(if(active)"ОТОЗВАТЬ" else "ВЫПУСТИТЬ",true){
+                                val ok=when(selected){1->s.toggleMining();2->s.toggleScout();else->s.toggleRepairDrone()}
+                                if(ok){changed();resumeFlight()}else notice("Вылет недоступен: проверьте позицию и путь")
+                            }.apply{isEnabled=enabled},LinearLayout.LayoutParams(-1,t.compactHeight(34,27)))
+                            pair.addView(info,LinearLayout.LayoutParams(0,-1,1f))
+                            content.addView(pair,LinearLayout.LayoutParams(-1,0,1f))
+                        }
+                        val footer=t.row()
+                        footer.addView(t.text("АВТОРЕМОНТ · пластин: "+s.warehouse[CargoItem.ARMOR_PANEL.ordinal],10f,0xff54cba3.toInt()),LinearLayout.LayoutParams(0,-2,2f))
+                        footer.addView(flat("3D-осмотр"){open("Палубная группа")},LinearLayout.LayoutParams(0,t.compactHeight(30,24),1f))
+                        footer.addView(flat("Полёт"){resumeFlight()},LinearLayout.LayoutParams(0,t.compactHeight(30,24),1f))
+                        content.addView(footer)
+                    }
+                    render()
+                }else{
                 section(body,"ПАЛУБНАЯ ГРУППА М7","Автоматический ремонт в ангаре · пластин на складе: "+s.warehouse[CargoItem.ARMOR_PANEL.ordinal])
                 fun craftRow(item:CargoItem,status:String,active:Boolean,enabled:Boolean,action:()->Boolean){
                     val row=t.row().apply{background=t.panel()}
@@ -1321,6 +1398,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     card.addView(actions);body.addView(card)
                 }
                 val links=t.row();smallAction(links,"Сканер"){open("Сканер")};smallAction(links,"3D-осмотр"){open("Палубная группа")};smallAction(links,"Полёт"){resumeFlight()};body.addView(links)
+                }
             }
             "Сканер"->scannerWorkspace(body,page)
 
