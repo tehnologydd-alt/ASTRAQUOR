@@ -21,14 +21,14 @@ class FlightMotionTest{
         val n=FlightMotion();n.yawInput=1f;repeat(10){n.advance(.1f)}
         assertTrue(n.pose().heading in 30..34)
     }
-    @Test fun gameStartsInExternalViewAndLevelsWhenSteeringIsReleased(){
+    @Test fun gameStartsInExternalViewAndKeepsCourseWhenSteeringIsReleased(){
         val state=GameState()
         assertTrue(state.external)
         val q=FlightAttitude.rotation(110f,-11f,-4f)
         state.restoreFlight(FlightMotion.Pose(q.x,q.y,q.z,q.w,heading=110))
         repeat(120){state.advanceFlight(.05f)}
         assertEquals(110,state.heading)
-        assertEquals(0,state.pose.pitch)
+        assertEquals(-11,state.pose.pitch)
         assertEquals(0,state.pose.roll)
     }
 }

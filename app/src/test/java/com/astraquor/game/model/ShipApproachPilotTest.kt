@@ -80,12 +80,11 @@ class ShipApproachPilotTest{
     }
     @Test fun planetWarningMeasuresSurfaceNotCentre(){
         val b=AltairSystem.planets.last()
-        fun at(surface:Double)=FlightMotion.Pose(x=b.x,y=b.y,z=b.z+surface+b.radius)
         // Use isolated moon and move vertically away from all nearby bodies.
-        val far=FlightMotion.Pose(x=b.x,y=b.y+10_000.0+b.radius,z=b.z)
-        assertNull(CelestialApproach.danger(far))
-        val near=FlightMotion.Pose(x=b.x,y=b.y+4500.0+b.radius,z=b.z)
-        val warning=CelestialApproach.danger(near)
-        assertNotNull(warning);assertTrue(warning!!.distance<=5000.0)
+        fun at(surface:Double)=FlightMotion.Pose(x=b.x,y=b.y+surface+b.radius,z=b.z)
+        assertNull(CelestialApproach.danger(at(20_026.0)))
+        val warning=CelestialApproach.danger(at(19_990.0))
+        assertNotNull(warning);assertEquals(b,warning!!.body)
+        assertEquals(19_990.0,warning.distance,.01)
     }
 }

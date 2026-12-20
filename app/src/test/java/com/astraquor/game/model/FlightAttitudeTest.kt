@@ -1,5 +1,6 @@
 package com.astraquor.game.model
 
+import com.badlogic.gdx.math.Vector3
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -22,12 +23,12 @@ class FlightAttitudeTest{
         val m=motion(110f,-11f,-4f)
         val first=m.advance(.1f,autoLevel=true)
         assertEquals(110,first.heading)
-        assertTrue(first.pitch in -10..-1)
+        assertEquals(-11,first.pitch)
         assertTrue(first.roll in -4..-1)
         repeat(100){m.advance(.05f,autoLevel=true)}
         val end=m.pose()
         assertEquals(110,end.heading)
-        assertEquals(0,end.pitch);assertEquals(0,end.roll)
+        assertEquals(-11,end.pitch);assertEquals(0,end.roll)
         assertEquals(0.0,end.x,0.0);assertEquals(0.0,end.y,0.0);assertEquals(0.0,end.z,0.0)
     }
     @Test fun levelingRespectsManualPitchAndRouteAuthority(){
@@ -40,20 +41,53 @@ class FlightAttitudeTest{
         val held=m.pose().pitch
         assertTrue(held>20)
         repeat(120){m.advance(.05f,autoLevel=true)}
-        assertEquals(0,m.pose().pitch)
+        assertEquals(held,m.pose().pitch)
         assertEquals(75,m.pose().heading)
     }
     @Test fun upsideDownAndVerticalReturnWithoutNaN(){
         val inverted=motion(-45f,30f,175f)
         repeat(350){inverted.advance(.05f,autoLevel=true)}
         assertEquals(315,inverted.pose().heading)
-        assertEquals(0,inverted.pose().pitch)
+        assertEquals(30,inverted.pose().pitch)
         assertEquals(0,inverted.pose().roll)
-        val vertical=motion(70f,90f,0f)
+        val vertical=motion(70f,90f,37f)
         repeat(350){vertical.advance(.05f,autoLevel=true)}
         assertEquals(70,vertical.pose().heading)
-        assertEquals(0,vertical.pose().pitch)
+        assertEquals(90,vertical.pose().pitch)
         assertEquals(0,vertical.pose().roll)
+    }
+    @Test fun bankCorrectionNeverChangesForwardVector(){
+        for(pitch in listOf(-89.9f,-40f,35f,89.9f,90f)){
+            val m=motion(127f,pitch,-65f)
+            val initial=m.pose().rotation().transform(Vector3(0f,0f,1f))
+            repeat(200){m.advance(.05f,autoLevel=true)}
+            val end=m.pose()
+            val forward=end.rotation().transform(Vector3(0f,0f,1f))
+            assertEquals(0,end.roll)
+            assertEquals(initial.x,forward.x,.0001f)
+            assertEquals(initial.y,forward.y,.0001f)
+            assertEquals(initial.z,forward.z,.0001f)
+        }
+    }
+    @Test fun manualClimbAndDescentContinueAfterReleasingJoystick(){
+        for(direction in listOf(-1f,1f)){
+            val m=motion(123f,0f,0f)
+            m.pitchInput=direction
+            repeat(20){m.advance(.1f,autoLevel=true)}
+            m.releaseSteering()
+            repeat(20){m.advance(.05f,autoLevel=true)}
+            val start=m.pose()
+            assertTrue(start.pitch*direction>10f)
+            m.thrust=100
+            repeat(100){m.advance(.05f,autoLevel=true)}
+            val end=m.pose()
+            val forward=start.rotation().transform(Vector3(0f,0f,1f))
+            val displacement=Vector3((end.x-start.x).toFloat(),(end.y-start.y).toFloat(),(end.z-start.z).toFloat()).nor()
+            assertEquals(start.pitch,end.pitch)
+            assertEquals(start.heading,end.heading)
+            assertTrue((end.y-start.y)*direction>0.0)
+            assertEquals(1f,displacement.dot(forward),.0001f)
+        }
     }
     @Test fun routeBanksIntoBothDirectionsAndStraightensOnCourse(){
         val neutral=FlightMotion.Pose()

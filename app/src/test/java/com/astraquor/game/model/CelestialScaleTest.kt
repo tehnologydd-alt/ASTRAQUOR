@@ -24,14 +24,14 @@ class CelestialScaleTest {
                 assertTrue(station.distance(centre)>a.radius+station.radius+CelestialApproach.PLANET_CLEARANCE)
         }
     }
-    @Test fun allCelestialBodiesUseFixedFiveKilometreSurfaceLimit(){
+    @Test fun allCelestialBodiesUseFixedTwentyKilometreSurfaceLimit(){
         for(body in AltairSystem.planets){
-            assertEquals(5000.0,CelestialApproach.clearance(body),0.0)
+            assertEquals(20_000.0,CelestialApproach.clearance(body),0.0)
             fun at(clearance:Double)=FlightMotion.Pose(x=body.x,y=body.y+body.radius+clearance,z=body.z)
-            val outside=at(6000.0);val inside=at(4000.0)
+            val outside=at(21_000.0);val inside=at(19_000.0)
             assertNull(CelestialApproach.danger(outside))
-            assertEquals(4000.0,CelestialApproach.danger(inside)!!.distance,.01)
-            assertEquals(5000.0,AltairSystem.navigationDistance(body,at(5000.0)),.01)
+            assertEquals(19_000.0,CelestialApproach.danger(inside)!!.distance,.01)
+            assertEquals(20_000.0,AltairSystem.navigationDistance(body,at(20_000.0)),.01)
             val hit=CelestialApproach.firstIntersection(outside,inside)!!
             assertEquals(body,hit.body);assertEquals(.5,hit.fraction,.00001)
             assertNull(CelestialApproach.firstIntersection(inside,outside))
@@ -39,10 +39,10 @@ class CelestialScaleTest {
     }
     @Test fun navigationBookmarksReadDistanceToNewSurface(){
         val body=AltairSystem.planets[4]
-        val pose=FlightMotion.Pose(x=body.x,y=body.y+body.radius+12_000.0,z=body.z)
-        assertEquals(12_000.0,RouteBookmark.body(4).distance(pose,SectorSurvey())!!,.01)
+        val pose=FlightMotion.Pose(x=body.x,y=body.y+body.radius+32_000.0,z=body.z)
+        assertEquals(32_000.0,RouteBookmark.body(4).distance(pose,SectorSurvey())!!,.01)
         assertTrue(PlanetRoute().canStart(body,pose))
-        val near=pose.copy(y=body.y+body.radius+5000.0)
+        val near=pose.copy(y=body.y+body.radius+20_000.0)
         assertFalse(PlanetRoute().canStart(body,near))
     }
 }

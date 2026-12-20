@@ -36,8 +36,8 @@ object FlightAttitude {
             .mul(Quaternion().setFromAxis(1f,0f,0f,-pitch))
             .mul(Quaternion().setFromAxis(0f,0f,1f,roll)).nor()
 
-    /** Level only pitch and roll. Keep the present azimuth and bound the
-     * correction by the installed engine's rotational envelope. */
+    /** Stabilize bank only, preserving the pilot's full three-dimensional
+     * course (both heading and pitch). Bound the correction by the engine. */
     fun level(current:Angles,profile:FlightProfile,dt:Float):Angles {
         fun settle(value:Float,limit:Float):Float {
             if(dt<=0f||limit<=0f)return value
@@ -45,7 +45,7 @@ object FlightAttitude {
             val step=min(abs(value)*(1f-exp(-2.2f*dt)),limit*dt)
             return value-sign(value)*step
         }
-        return current.copy(pitch=settle(current.pitch,profile.pitch),roll=settle(current.roll,profile.roll))
+        return current.copy(roll=settle(current.roll,profile.roll))
     }
 
     /** Convert sector-relative course/pitch/roll rates back into the local

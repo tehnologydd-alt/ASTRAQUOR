@@ -59,8 +59,11 @@ class FlightMotion {
         if(autoLevel&&dt>0f&&yaw==0f&&pitch==0f&&roll==0f&&maxOf(abs(yawRate),abs(pitchRate),abs(rollRate))<.001f){
             val current=attitude()
             val level=FlightAttitude.level(current,profile,dt)
-            if(level.pitch!=current.pitch||level.roll!=current.roll)
-                q.set(FlightAttitude.rotation(level.heading,level.pitch,level.roll))
+            // Rotate around the hull's own forward axis: correcting bank
+            // must never redirect the nose, even when pointing vertically.
+            val bankCorrection=FlightAttitude.wrap(level.roll-current.roll)
+            if(bankCorrection!=0f)
+                q.mul(delta.setFromAxis(0f,0f,1f,bankCorrection)).nor()
         }
         val requested=thrust/100f*(if(thrust>=0)profile.forward else profile.reverse)
         val limit=speedLimit.coerceAtLeast(0f)
