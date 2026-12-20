@@ -346,7 +346,7 @@ internal class AltairSky {
         nebula.transform.rotate(Vector3.Y,profile.yaw).rotate(Vector3.X,profile.pitch).rotate(Vector3.Z,profile.roll).scale(350f,350f,350f)
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthMask(true);batch.begin(camera);batch.render(nebula);batch.end();Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
     }
-    fun draw(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose){
+    fun draw(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,relicState:com.astraquor.game.model.RelicDecoder.Visual?=null){
         time=(time+Gdx.graphics.deltaTime.coerceIn(0f,.05f))%7200f
         camera.fieldOfView=source.fieldOfView;camera.viewportWidth=source.viewportWidth;camera.viewportHeight=source.viewportHeight
         // Include the scaled rings and stellar corona, even at the remote edge of the sector.
@@ -416,7 +416,7 @@ internal class AltairSky {
                 coronaBatch.begin(camera);coronaBatch.render(b.instance);coronaBatch.end()
             }
         }
-        researchVisuals.draw(batch,camera,system.researchSites,pose,inverse,time)
+        researchVisuals.draw(batch,camera,system.researchSites,pose,inverse,time,relicState)
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
     }

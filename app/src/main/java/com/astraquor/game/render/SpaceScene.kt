@@ -209,6 +209,7 @@ class SpaceScene:ApplicationAdapter(){
     private var enginePhase=0f
     @Volatile var cruiseIntensity=0f
     @Volatile var wormholeIntensity=0f
+    @Volatile var relicVisual:com.astraquor.game.model.RelicDecoder.Visual?=null
     private var wormholeVisual=0f
     private var cruiseVisual=0f
     private var cruiseTime=0f
@@ -257,7 +258,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         drawNavigationRefs(w,h,cam,false)
         stars.end();cam.far=oldFar;cam.update()
-        altairSky.draw(cam,null,pose)
+        altairSky.draw(cam,null,pose,relicVisual)
     }
     private fun drawCruiseTunnel(cam:PerspectiveCamera,local:Boolean){
         if(!effects||maxOf(cruiseVisual,wormholeVisual)<.015f)return
@@ -1140,7 +1141,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         drawNavigationRefs(w,h,cam,true)
         stars.end()
-        altairSky.draw(cam,inverse,pose)
+        altairSky.draw(cam,inverse,pose,relicVisual)
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)

@@ -138,6 +138,11 @@ class GameState {
     val routeBookmarks=RouteBookmarks()
     val research=ResearchLedger()
     val wormhole=WormholeTransit()
+    val relicDecoder=RelicDecoder()
+    val relicVisual get()=currentSystem.researchSites.firstOrNull{it.kind==ResearchKind.RELIC}?.let{site->
+        val active=relicDecoder.target==site
+        RelicDecoder.Visual(site.systemId,if(active)relicDecoder.progress else 0f,active,research.complete(site))
+    }
     private val ionStorm=IonStormField()
     val ionField get()=IonStormField.local(currentSystem.researchSites,pose)
     val ionDischargeActive get()=ionStorm.flashing
@@ -173,16 +178,42 @@ class GameState {
     fun researchStatus(site:ResearchSite):String=when{
         research.complete(site)->"Изучено · "+site.kind.artifact+" · кристалл №"+homeCampaign.fragmentNumber(site)+"\n"+homeCampaign.progressLabel+
             (WormholeNetwork.destinationName(site)?.let{"\nВыход: "+it+(if(canEnterWormhole(site))" · переход готов" else " · остановитесь в 5–12 км от норы")}?:"")
+        relicDecoder.target==site->relicDecoder.phase+" · "+relicDecoder.percent+"%"
         !research.known(site)->"Не обнаружено"
         !research.identified(site,pose,scanner.resolution)->"Подлетите для распознавания"
         !research.canStudy(site,pose)->"Сближение до 12 км · скорость ≤10 м/с"
+        site.kind==ResearchKind.RELIC&&(pose.speed!=0||motion.thrust!=0)->"Остановите корабль и установите тягу 0%"
         energy<ResearchSite.STUDY_ENERGY->"Недостаточно энергии"
-        else->"Готово к исследованию · "+ResearchSite.STUDY_ENERGY+" Э"+(if(site.kind==ResearchKind.ION_STORM)" · спокойная зона 10,5–12 км" else "")
+        else->"Готово к исследованию · "+ResearchSite.STUDY_ENERGY+" Э"+when(site.kind){
+            ResearchKind.ION_STORM->" · спокойная зона 10,5–12 км"
+            ResearchKind.RELIC->" · расшифровка 12 с"
+            else->""
+        }
     }
-    fun canStudy(site:ResearchSite)=site in currentSystem.researchSites&&routeFlightReady&&!manualCruise&&
-        !autopilot.active&&!planetRoute.active&&!shipApproach.active&&energy>=ResearchSite.STUDY_ENERGY&&research.canStudy(site,pose)
+    private fun studyConditions(site:ResearchSite)=site in currentSystem.researchSites&&routeFlightReady&&!manualCruise&&
+        !autopilot.active&&!planetRoute.active&&!shipApproach.active&&energy>=ResearchSite.STUDY_ENERGY&&research.canStudy(site,pose)&&
+        (site.kind!=ResearchKind.RELIC||pose.speed==0&&motion.thrust==0)
+    fun canStudy(site:ResearchSite)=!relicDecoder.active&&studyConditions(site)
     fun study(site:ResearchSite):Boolean{
-        if(!canStudy(site)||!research.finish(site))return false
+        if(!canStudy(site))return false
+        if(site.kind==ResearchKind.RELIC){
+            if(!relicDecoder.start(site))return false
+            log("Реликвия: начата расшифровка древнего сигнала");return true
+        }
+        return finishResearch(site)
+    }
+    private fun advanceRelic(dt:Float){
+        val site=relicDecoder.target?:return
+        if(!studyConditions(site)){cancelRelic();return}
+        if(!relicDecoder.advance(dt))return
+        relicDecoder.reset()
+        finishResearch(site)
+    }
+    fun cancelRelic(){
+        if(relicDecoder.active){relicDecoder.reset();log("Реликвия: расшифровка прервана")}
+    }
+    private fun finishResearch(site:ResearchSite):Boolean{
+        if(!studyConditions(site)||!research.finish(site))return false
         energy-=ResearchSite.STUDY_ENERGY
         log("Исследование: "+site.kind.title+" · получен "+site.kind.artifact+" · "+sector)
         log("Миссия: "+homeCampaign.fragmentLabel(site)+" · собрано "+homeCampaign.progress+"/"+HomeCampaign.REQUIRED)
@@ -525,6 +556,7 @@ class GameState {
     }
     fun advanceFlight(dt:Float){
         collisionLatch.advance(dt)
+        advanceRelic(dt)
         if(wormhole.active){ionStorm.reset();advanceWormhole(dt);return}
         val ion=ionField
         if(manualCruise){
@@ -672,7 +704,7 @@ class GameState {
         pose=motion.stationPose(frame.pose);heading=pose.heading;speed=pose.speed
     }
     private fun absSpeedAboveWarning()=kotlin.math.abs(pose.speed)>10
-    fun stopFlight(){if(wormhole.active){if(wormhole.cancel()){pose=motion.restoreStopped(pose);speed=0;log("Кротовая нора: переход отменён")};return};cancelAutopilot();if(mining.active)mining.recall();if(scout.active)scout.recall();if(fighters.active)fighters.recall();if(repairDrone.active)repairDrone.recall();motion.stop()}
+    fun stopFlight(){cancelRelic();if(wormhole.active){if(wormhole.cancel()){pose=motion.restoreStopped(pose);speed=0;log("Кротовая нора: переход отменён")};return};cancelAutopilot();if(mining.active)mining.recall();if(scout.active)scout.recall();if(fighters.active)fighters.recall();if(repairDrone.active)repairDrone.recall();motion.stop()}
     var scanned = false
     var mined = 0
     val targeting=Targeting()
@@ -732,7 +764,7 @@ class GameState {
     }
     val needsRepair get()=hp<24800||armor<maxArmor||shield<maxShield||energy<maxEnergy
     fun restoreFlight(p:FlightMotion.Pose){
-        wormhole.reset();ionStorm.reset();manualCruise=false
+        wormhole.reset();ionStorm.reset();relicDecoder.reset();manualCruise=false
         declinedDockOffers.clear();collisionLatch.reset()
         docking.reset();autopilot.reset(motion);planetRoute.cancel(motion);shipApproach.cancel(motion)
         mining.reset();scout.reset();fighters.reset();repairDrone.reset()

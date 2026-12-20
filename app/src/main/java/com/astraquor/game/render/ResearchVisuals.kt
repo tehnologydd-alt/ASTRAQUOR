@@ -20,6 +20,7 @@ internal class ResearchVisuals{
     private val cache=mutableMapOf<Pair<ResearchKind,Boolean>,Visual>()
     private var blackHole:BlackHoleVisual?=null
     private var ionStorm:IonStormVisual?=null
+    private var relic:RelicVisual?=null
     private val attrs=(VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal or VertexAttributes.Usage.TextureCoordinates).toLong()
     private fun ring(distance:Float,centre:Float,width:Float)=exp(-((distance-centre)/width).pow(2))
     private fun build(kind:ResearchKind,glow:Boolean):Visual{
@@ -86,7 +87,7 @@ internal class ResearchVisuals{
         val model=ModelBuilder().createRect(-1f,-1f,0f,1f,-1f,0f,1f,1f,0f,-1f,1f,0f,0f,0f,1f,mat,attrs)
         return Visual(model,texture,ModelInstance(model))
     }
-    fun draw(batch:ModelBatch,camera:PerspectiveCamera,sites:List<ResearchSite>,pose:FlightMotion.Pose,inverse:Quaternion?,time:Float){
+    fun draw(batch:ModelBatch,camera:PerspectiveCamera,sites:List<ResearchSite>,pose:FlightMotion.Pose,inverse:Quaternion?,time:Float,relicState:RelicDecoder.Visual?=null){
         if(sites.isEmpty())return
         for(site in sites){
             val b=site.body;val unit=AltairSystem.METRES_PER_SKY_UNIT
@@ -102,6 +103,11 @@ internal class ResearchVisuals{
                 val visual=ionStorm?:IonStormVisual().also{ionStorm=it}
                 if(visual.draw(camera,pos,radius,time,site.systemId))continue
             }
+            if(site.kind==ResearchKind.RELIC){
+                val visual=relic?:RelicVisual().also{relic=it}
+                visual.draw(batch,camera,pos,radius,inverse,time,site.systemId,relicState)
+                continue
+            }
             val phase=site.systemId*73f
             // The core pass is rendered before its additive glow on purpose.
             for(glow in listOf(false,true)){
@@ -116,5 +122,5 @@ internal class ResearchVisuals{
             }
         }
     }
-    fun dispose(){blackHole?.dispose();blackHole=null;ionStorm?.dispose();ionStorm=null;cache.values.forEach{it.model.dispose();it.texture.dispose()};cache.clear()}
+    fun dispose(){blackHole?.dispose();blackHole=null;ionStorm?.dispose();ionStorm=null;relic?.dispose();relic=null;cache.values.forEach{it.model.dispose();it.texture.dispose()};cache.clear()}
 }

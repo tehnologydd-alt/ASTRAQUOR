@@ -174,7 +174,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(site!=null)celestialInfo.text=java.lang.String.format(java.util.Locale.ROOT,"%.1f км",body.surfaceDistance(s.pose)/1000.0)+" · "+s.researchStatus(site)
         celestialResearch.visibility=if(site!=null)View.VISIBLE else View.GONE
         val transit=site!=null&&site.kind==ResearchKind.WORMHOLE&&s.research.complete(site)
-        celestialResearch.text=if(transit)"ПРОСТРАНСТВЕННЫЙ ПЕРЕХОД" else if(site!=null&&s.research.complete(site))"ИЗУЧЕНО" else "ИССЛЕДОВАТЬ"
+        celestialResearch.text=if(transit)"ПРОСТРАНСТВЕННЫЙ ПЕРЕХОД" else if(site!=null&&s.research.complete(site))"ИЗУЧЕНО" else if(site!=null&&s.relicDecoder.target==site)"РАСШИФРОВКА · "+s.relicDecoder.percent+"%" else "ИССЛЕДОВАТЬ"
         celestialResearch.isEnabled=site?.let{if(transit)s.canEnterWormhole(it) else s.canStudy(it)}==true
         celestialFly.text=if(active)"СТОП АП" else "ЛЕТЕТЬ"
         celestialFly.isEnabled=active||s.canStartPlanetRoute(body)
@@ -747,7 +747,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             if(site!=null){
                 if(site.kind==ResearchKind.WORMHOLE&&s.research.complete(site)){
                     if(s.startWormhole(site)){releaseCameraControls();clearCelestialSelection();changed()}
-                }else if(s.study(site)){changed();Toast.makeText(t.c,"Получен "+site.kind.artifact+" · кристаллы "+s.homeCampaign.progress+"/"+HomeCampaign.REQUIRED,Toast.LENGTH_SHORT).show()}
+                }else if(s.study(site)){changed();if(s.research.complete(site))Toast.makeText(t.c,"Получен "+site.kind.artifact+" · кристаллы "+s.homeCampaign.progress+"/"+HomeCampaign.REQUIRED,Toast.LENGTH_SHORT).show()}
             }
             refreshCelestialCard()
         }.apply{visibility=View.GONE;textSize=10f}
@@ -940,8 +940,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             val collision=s.approachWarning?.takeIf{it.startsWith("СТОЛКНОВЕНИЕ")||it.startsWith("ТОРМОЖЕНИЕ")}
             val gravity=s.blackHoleField
             val ion=s.ionField
-            val show=s.wormhole.active||danger!=null||collision!=null||gravity!=null||ion!=null
+            val show=s.wormhole.active||s.relicDecoder.active||danger!=null||collision!=null||gravity!=null||ion!=null
             dangerLabel.visibility=if(show)View.VISIBLE else View.GONE
+            dangerLabel.setTextColor(if(s.relicDecoder.active&&danger==null&&collision==null&&!s.wormhole.active)0xffffd276.toInt() else 0xffff777b.toInt())
             glass.externalReticle?.visibility=if(!show&&s.battle&&s.external)View.VISIBLE else View.GONE
             if(s.wormhole.active){
                 val msg=s.wormhole.status+"\n"+(s.wormhole.destination?.let{GalaxyCatalog.systems[it.systemId].name}?:"")
@@ -950,6 +951,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 if(dangerLabel.text.toString()!=collision)dangerLabel.text=collision
             }else if(danger!=null){
                 val msg="ОПАСНОСТЬ · "+danger.body.name+"\nДо поверхности "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",danger.distance/1000.0)
+                if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
+            }else if(s.relicDecoder.active){
+                val msg=s.relicDecoder.phase+" · "+s.relicDecoder.percent+"%\nСохраняйте положение · СТОП: отмена"
                 if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
             }else if(gravity!=null){
                 val msg="ГРАВИТАЦИОННОЕ ПОЛЕ · "+(gravity.strength*100).toInt()+"%\nКруиз недоступен · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",gravity.distance/1000.0)

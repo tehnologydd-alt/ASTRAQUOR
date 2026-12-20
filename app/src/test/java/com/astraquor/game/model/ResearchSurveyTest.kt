@@ -48,6 +48,10 @@ class ResearchSurveyTest{
         assertTrue(s.canStudy(site))
         val energy=s.energy
         assertTrue(s.study(site))
+        if(site.kind==ResearchKind.RELIC){
+            assertEquals(0,s.homeCampaign.progress)
+            repeat(125){s.advanceFlight(.1f)}
+        }
         assertEquals(energy-ResearchSite.STUDY_ENERGY,s.energy)
         assertFalse(s.study(site))
         assertEquals(1,s.research.entries.size)

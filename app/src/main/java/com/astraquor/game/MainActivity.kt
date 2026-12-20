@@ -36,7 +36,12 @@ class MainActivity:AndroidApplication(){
                 val wasBattle=state.battle
                 val wasDocking=state.docking.phase
                 val wasSector=state.sector
+                val decoding=state.relicDecoder.target
                 state.advanceFlight(dt)
+                if(decoding!=null&&state.research.complete(decoding)){
+                    if(!suppressSave)store.save(state)
+                    android.widget.Toast.makeText(this@MainActivity,"Получен "+decoding.kind.artifact+" · кристаллы "+state.homeCampaign.progress+"/"+HomeCampaign.REQUIRED,android.widget.Toast.LENGTH_LONG).show()
+                }
                 if(wasBattle)state.combat.advance(state,dt) else {state.advanceRecovery(dt);state.combat.advanceEffects(dt)}
                 val delivered=state.advanceMining(dt)
                 val surveyed=state.advanceScout(dt)
@@ -186,6 +191,7 @@ class MainActivity:AndroidApplication(){
         scene.miningTargetId=state.mining.targetId
         scene.cruiseIntensity=state.cruiseIntensity
         scene.wormholeIntensity=state.wormholeIntensity
+        scene.relicVisual=state.relicVisual
         scene.resourceWaypoint=state.navigationContact?.let{ResourceWaypoint(state.sector,it.id,it.name,it.x,it.y,it.z)}
         scene.asteroids=state.survey.all(state.sector).map{it.snapshot()}
         scene.combatTargets=if(state.battle)state.targeting.targets else emptyList()
