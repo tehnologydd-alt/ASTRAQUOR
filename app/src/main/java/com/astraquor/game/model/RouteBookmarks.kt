@@ -5,7 +5,7 @@ enum class RouteKind{BODY,DEPOSIT}
 data class RouteBookmark(val sector:String,val kind:RouteKind,val id:Int){
     val valid get()=sector in Catalog.sectors&&when(kind){
         RouteKind.BODY->GalaxyCatalog.find(sector)?.let{system->id in system.bodies.indices&&system.objects.getOrNull(id)?.kind?.stellar!=true}==true
-        RouteKind.DEPOSIT->id in 0..11
+        RouteKind.DEPOSIT->id in 0 until SectorSurvey.depositCount(sector)
     }
     val body get()=if(kind==RouteKind.BODY&&valid)GalaxyCatalog.get(sector).bodies[id] else null
     fun deposit(survey:SectorSurvey)=if(kind==RouteKind.DEPOSIT&&valid)survey.known(sector).firstOrNull{it.id==id} else null

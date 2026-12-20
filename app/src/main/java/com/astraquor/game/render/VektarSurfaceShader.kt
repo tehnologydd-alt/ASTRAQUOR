@@ -1,6 +1,8 @@
 package com.astraquor.game.render
 
 import com.badlogic.gdx.graphics.Camera
+import com.astraquor.game.model.SolarField
+import com.astraquor.game.model.SolarRay
 import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.graphics.g3d.Renderable
 import com.badlogic.gdx.graphics.g3d.Shader
@@ -13,7 +15,7 @@ import com.badlogic.gdx.math.Matrix3
 
 /** Per-fragment metallic/roughness shading with analytical studio reflections.
  * No cubemap or baked AO is implied. All solid surfaces write depth. */
-class VektarSurfaceShader(private val program:ShaderProgram):Shader{
+class VektarSurfaceShader(private val program:ShaderProgram,private val sunlight:()->SolarField?={null}):Shader{
     private val normalMatrix=Matrix3()
     private lateinit var renderContext:RenderContext
     override fun init(){}
@@ -24,6 +26,21 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
         program.bind()
         program.setUniformMatrix("u_projView",camera.combined)
         program.setUniformf("u_eye",camera.position)
+        val field=sunlight()
+        program.setUniformf("u_solarEnabled",if(field!=null)1f else 0f)
+        fun upload(direction:String,radiance:String,ray:SolarRay?,gain:Float){
+            if(ray==null){
+                program.setUniformf(direction,0f,1f,0f);program.setUniformf(radiance,0f,0f,0f)
+            }else{
+                val c=ray.colour;val power=ray.strength*gain
+                program.setUniformf(direction,ray.x,ray.y,ray.z)
+                program.setUniformf(radiance,c.r*power,c.g*power,c.b*power)
+            }
+        }
+        upload("u_sunDirection","u_sunRGB",field?.rays?.getOrNull(0),3.2f)
+        upload("u_secondDirection","u_secondRGB",field?.rays?.getOrNull(1),2.0f)
+        val tint=field?.ambient
+        program.setUniformf("u_skyTint",tint?.r?:1f,tint?.g?:1f,tint?.b?:1f)
         context.setDepthTest(GL20.GL_LEQUAL)
         context.setDepthMask(true)
         context.setCullFace(GL20.GL_NONE)
@@ -98,14 +115,14 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
     }
     override fun end(){}
     override fun dispose(){program.dispose()}
-    class Provider:BaseShaderProvider(){
+    class Provider(private val sunlight:()->SolarField?={null}):BaseShaderProvider(){
         override fun createShader(renderable:Renderable):Shader{
             val program=ShaderProgram(VERTEX,FRAGMENT)
             if(!program.isCompiled){
                 val log=program.log;program.dispose()
                 throw IllegalStateException("Vektar surface shader: "+log)
             }
-            return VektarSurfaceShader(program)
+            return VektarSurfaceShader(program,sunlight)
         }
     }
     companion object {
@@ -131,6 +148,12 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
             precision highp float;
             #endif
             uniform vec3 u_eye;
+            uniform float u_solarEnabled;
+            uniform vec3 u_sunDirection;
+            uniform vec3 u_sunRGB;
+            uniform vec3 u_secondDirection;
+            uniform vec3 u_secondRGB;
+            uniform vec3 u_skyTint;
             uniform vec3 u_base;
             uniform vec4 u_properties;
             uniform float u_mark;
@@ -260,9 +283,16 @@ class VektarSurfaceShader(private val program:ShaderProgram):Shader{
                 vec3 reflection=studio(reflect(-v,n),rough);
                 vec3 fresnel=f0+(1.0-f0)*pow(1.0-max(dot(n,v),0.0),5.0);
                 vec3 color=base*.18+reflection*fresnel*1.35;
-                color+=brdf(n,v,normalize(vec3(-.48,.82,.35)),base,m,rough,vec3(3.4,3.25,3.1));
-                color+=brdf(n,v,normalize(vec3(.65,.36,-.65)),base,m,rough,vec3(1.45,1.65,2.1));
-                color+=brdf(n,v,normalize(vec3(.2,-.45,.8)),base,m,rough,vec3(.45,.55,.85));
+                if(u_solarEnabled>.5){
+                    color=base*.21*u_skyTint+reflection*fresnel*.82*u_skyTint;
+                    color+=brdf(n,v,normalize(u_sunDirection),base,m,rough,u_sunRGB);
+                    if(length(u_secondRGB)>.001)color+=brdf(n,v,normalize(u_secondDirection),base,m,rough,u_secondRGB);
+                    color+=brdf(n,v,normalize(vec3(.65,.36,-.65)),base,m,rough,vec3(.54,.61,.72));
+                }else{
+                    color+=brdf(n,v,normalize(vec3(-.48,.82,.35)),base,m,rough,vec3(3.4,3.25,3.1));
+                    color+=brdf(n,v,normalize(vec3(.65,.36,-.65)),base,m,rough,vec3(1.45,1.65,2.1));
+                    color+=brdf(n,v,normalize(vec3(.2,-.45,.8)),base,m,rough,vec3(.45,.55,.85));
+                }
                 // Local artistic bounce only on M7 armor; no global
                 // illumination changes for the four NPC fleets.
                 if(u_art>3.5){

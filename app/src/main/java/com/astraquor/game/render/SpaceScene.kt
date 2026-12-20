@@ -1,6 +1,14 @@
 package com.astraquor.game.render
 
 import com.astraquor.game.model.NpcLoadout
+import com.astraquor.game.model.GalaxyCatalog
+import com.astraquor.game.model.GalaxySystem
+import com.astraquor.game.model.GalaxyEnvironment
+import com.astraquor.game.model.SkyProfile
+import com.astraquor.game.model.SkyRgb
+import com.astraquor.game.model.SolarField
+import com.astraquor.game.model.SolarRay
+import com.badlogic.gdx.math.Quaternion
 import com.astraquor.game.model.SectorTraffic
 import com.astraquor.game.model.TrafficContact
 import com.astraquor.game.model.TrafficPhase
@@ -100,6 +108,74 @@ class SpaceScene:ApplicationAdapter(){
         val rng=kotlin.random.Random(109)
         points.forEach{p->p.set(rng.nextFloat()*2f-1f,rng.nextFloat()*2f-1f,rng.nextFloat()*2f-1f).nor().scl(110f+rng.nextFloat()*25f)}
     }
+    private data class FlightStar(val point:Vector3,val colour:SkyRgb,val radius:Float)
+    private var visualSystem=GalaxyCatalog.get("Альтаир-7")
+    private var skyProfile=GalaxyEnvironment.profile(visualSystem)
+    private var sectorStars=emptyList<FlightStar>()
+    private var solarField:SolarField?=null
+    private val flightLights=Array(3){DirectionalLight()}
+    private val droneLights=Array(3){DirectionalLight()}
+    private val lightDir=Vector3()
+    private fun selectSky(system:GalaxySystem){
+        if(system.id==visualSystem.id)return
+        visualSystem=system;skyProfile=GalaxyEnvironment.profile(system);skyTravel=0f
+        sectorStars=if(system.id==0)emptyList() else GalaxyEnvironment.stars(skyProfile).map{star->
+            val p=Vector3(star.x,star.y,star.z).rotate(Vector3.Z,skyProfile.roll)
+                .rotate(Vector3.X,skyProfile.pitch).rotate(Vector3.Y,skyProfile.yaw)
+            FlightStar(p,star.colour,star.radius)
+        }
+        asteroidNear.clear()
+    }
+    private fun drawSectorStars(w:Float,h:Float,cam:PerspectiveCamera,inverse:Quaternion?){
+        for(star in sectorStars){
+            skyPoint.set(star.point);inverse?.transform(skyPoint)
+            if(projectedStar.set(skyPoint).sub(cam.position).dot(cam.direction)<=0f)continue
+            cam.project(skyPoint,0f,0f,w,h)
+            if(skyPoint.z in 0f..1f&&skyPoint.x in 0f..w&&skyPoint.y in 0f..h){
+                val c=star.colour;stars.setColor(c.r,c.g,c.b,1f)
+                stars.circle(skyPoint.x,skyPoint.y,star.radius,6)
+            }
+        }
+    }
+    private fun originalLights(){
+        flightLights[0].set(.95f,.95f,1f,-.5f,-1f,-.6f)
+        flightLights[1].set(.43f,.22f,.26f,.8f,.1f,.65f)
+        flightLights[2].set(.45f,.52f,.64f,.2f,-.6f,.8f)
+        droneLights[0].set(.87f,.84f,.80f,-.55f,-1f,-.45f)
+        droneLights[1].set(.45f,.48f,.52f,.8f,-.35f,.7f)
+        droneLights[2].set(.25f,.27f,.30f,.1f,.4f,-1f)
+        (environment.get(ColorAttribute.AmbientLight) as ColorAttribute).color.set(.31f,.32f,.37f,1f)
+        (droneLight.get(ColorAttribute.AmbientLight) as ColorAttribute).color.set(.39f,.39f,.40f,1f)
+    }
+    private fun updateSunlight(flight:Boolean,local:Boolean){
+        // The original system and fleet test keep their approved studio lighting.
+        if(!flight||visualSystem.id==0){
+            if(solarField!=null){solarField=null;originalLights()}
+            return
+        }
+        val p=pose
+        val field=GalaxyEnvironment.sunlight(visualSystem,p.x,p.y,p.z,skyProfile)
+        solarField=field
+        val inverse=if(local)p.rotation().conjugate() else null
+        fun setRay(light:DirectionalLight,ray:SolarRay,gain:Float){
+            lightDir.set(-ray.x,-ray.y,-ray.z);inverse?.transform(lightDir)
+            val c=ray.colour;val f=(ray.strength*gain).coerceIn(0f,1.30f)
+            light.set(c.r*f,c.g*f,c.b*f,lightDir.x,lightDir.y,lightDir.z)
+        }
+        val primary=field.rays.firstOrNull()?:return
+        setRay(flightLights[0],primary,.86f);setRay(droneLights[0],primary,.80f)
+        val secondary=field.rays.getOrNull(1)
+        if(secondary!=null){setRay(flightLights[1],secondary,.63f);setRay(droneLights[1],secondary,.55f)}
+        else{
+            flightLights[1].set(.22f,.23f,.27f,.8f,.1f,.65f)
+            droneLights[1].set(.25f,.26f,.30f,.8f,-.35f,.7f)
+        }
+        flightLights[2].set(.24f,.29f,.37f,.2f,-.6f,.8f)
+        droneLights[2].set(.20f,.22f,.28f,.1f,.4f,-1f)
+        val c=field.ambient
+        (environment.get(ColorAttribute.AmbientLight) as ColorAttribute).color.set(c.r*.36f,c.g*.36f,c.b*.36f,1f)
+        (droneLight.get(ColorAttribute.AmbientLight) as ColorAttribute).color.set(c.r*.43f,c.g*.43f,c.b*.43f,1f)
+    }
     private lateinit var modelBatch:ModelBatch
     private lateinit var surfaceBatch:ModelBatch
     private var glowPass:VektarGlow?=null
@@ -168,7 +244,7 @@ class SpaceScene:ApplicationAdapter(){
         stars.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
         stars.begin(ShapeRenderer.ShapeType.Filled)
         val oldFar=cam.far;cam.far=250f;cam.update()
-        for(i in bridgeStars.indices){
+        if(visualSystem.id!=0)drawSectorStars(w,h,cam,null) else for(i in bridgeStars.indices){
             skyPoint.set(bridgeStars[i])
             cam.project(skyPoint,0f,0f,w,h)
             if(skyPoint.z in 0f..1f&&skyPoint.x in 0f..w&&skyPoint.y in 0f..h){
@@ -200,22 +276,19 @@ class SpaceScene:ApplicationAdapter(){
     }
     override fun create(){
         modelBatch=ModelBatch()
-        surfaceBatch=ModelBatch(VektarSurfaceShader.Provider())
+        surfaceBatch=ModelBatch(VektarSurfaceShader.Provider{solarField})
         glowPass=VektarGlow()
         camera=PerspectiveCamera(46f,Gdx.graphics.width.toFloat(),Gdx.graphics.height.toFloat()).apply{near=.5f;far=80f}
         environment=Environment().apply{
             set(ColorAttribute(ColorAttribute.AmbientLight,.31f,.32f,.37f,1f))
-            add(DirectionalLight().set(.95f,.95f,1f,-.5f,-1f,-.6f))
-            add(DirectionalLight().set(.43f,.22f,.26f,.8f,.1f,.65f))
-            add(DirectionalLight().set(.45f,.52f,.64f,.2f,-.6f,.8f))
+            flightLights.forEach{add(it)}
             add(engineGlow)
         }
         droneLight=Environment().apply{
             set(ColorAttribute(ColorAttribute.AmbientLight,.39f,.39f,.40f,1f))
-            add(DirectionalLight().set(.87f,.84f,.80f,-.55f,-1f,-.45f))
-            add(DirectionalLight().set(.45f,.48f,.52f,.8f,-.35f,.7f))
-            add(DirectionalLight().set(.25f,.27f,.30f,.1f,.4f,-1f))
+            droneLights.forEach{add(it)}
         }
+        originalLights()
         bridgeCamera=PerspectiveCamera(ArkonBridge.FOV,1f,1f)
         bridgeEnvironment=Environment().apply{
             set(ColorAttribute(ColorAttribute.AmbientLight,.24f,.28f,.34f,1f))
@@ -1043,7 +1116,7 @@ class SpaceScene:ApplicationAdapter(){
         stars.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
         stars.begin(ShapeRenderer.ShapeType.Filled)
         val inverse=pose.rotation().conjugate()
-        for(i in bridgeStars.indices){
+        if(visualSystem.id!=0)drawSectorStars(w,h,cam,inverse) else for(i in bridgeStars.indices){
             skyPoint.set(bridgeStars[i])
             skyPoint.z-=skyTravel*.10f
             inverse.transform(skyPoint)
@@ -1129,7 +1202,7 @@ class SpaceScene:ApplicationAdapter(){
         val request=flightFrameRequest
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
         if(w<=0||h<=0)return
-        deckGallery.advance(Gdx.graphics.deltaTime)?.let{renderDeckGallery(w,h,it);return}
+        deckGallery.advance(Gdx.graphics.deltaTime)?.let{updateSunlight(false,false);renderDeckGallery(w,h,it);return}
         val trial=fleetTrial.advance(Gdx.graphics.deltaTime)
         val fxDt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
         miningClock=(miningClock+fxDt)%1000f
@@ -1139,7 +1212,8 @@ class SpaceScene:ApplicationAdapter(){
         cruiseTime=(cruiseTime+fxDt*(.5f+cruiseVisual*3f))%1000f
         val isShip=trial!=null||mode==1
         if(trial!=null)resourceMark=null
-        if(trial==null){altairSky.selectSector(sector);prepareAsteroids()}
+        if(trial==null){val name=sector;selectSky(GalaxyCatalog.get(name));altairSky.selectSector(name);prepareAsteroids()}
+        updateSunlight(trial==null,mode!=1)
         val glow=if(isShip&&(trial!=null||effects))glowPass else null
         Gdx.gl.glColorMask(true,true,true,true)
         Gdx.gl.glDisable(GL20.GL_SCISSOR_TEST)

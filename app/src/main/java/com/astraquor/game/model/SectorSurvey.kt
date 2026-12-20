@@ -36,6 +36,9 @@ class Deposit(val id:Int,val name:String,val x:Double,val y:Double,val z:Double,
 data class ResourceContact(val deposit:Deposit,val distance:Double,val need:Map<CargoItem,Int>,val useful:Int,val deliverable:Int)
 /** Stable fictional sector data. Discovery does not generate cargo; resources are finite. */
 class SectorSurvey{
+    companion object{
+        fun depositCount(sector:String)=if(GalaxyCatalog.find(sector)?.type==SystemType.BELT)24 else 12
+    }
     private val sectors=mutableMapOf<String,List<Deposit>>()
     val generatedSectors get()=(sectors.keys+resolutions.keys).toList()
     private val resolutions=mutableMapOf<String,Int>()
@@ -43,7 +46,7 @@ class SectorSurvey{
     fun reset(){sectors.clear();resolutions.clear();destinations.clear()}
     fun all(sector:String):List<Deposit> = sectors.getOrPut(sector){
         val random=Random(sector.hashCode() xor 0x41535452)
-        List(12){id->
+        val deposits=MutableList(12){id->
             val angle=id*2*PI/12+random.nextDouble(-.13,.13)
             val range=random.nextDouble(3600.0,24000.0)
             val amount=IntArray(6)
@@ -58,6 +61,27 @@ class SectorSurvey{
             if(GalaxyCatalog.find(sector)?.type==SystemType.BELT)for(i in amount.indices)amount[i]=(amount[i]*1.8).toInt()
             Deposit(id,"М-"+(id+1).toString().padStart(2,'0'),sin(angle)*range,y,cos(angle)*range,amount)
         }
+        // Keep the original twelve deposits (IDs, locations and quantities)
+        // for existing saves. Rich belts get twelve additional physical rocks,
+        // forming two outlying clusters, with the same mining/collision rules.
+        if(depositCount(sector)>12){
+            val extra=Random(sector.hashCode() xor 0x42454c54)
+            val orientation=extra.nextDouble(0.0,2*PI)
+            for(id in 12 until depositCount(sector)){
+                val cluster=(id-12)/6
+                val slot=(id-12)%6
+                val a=orientation+cluster*PI+(slot-2.5)*.105+extra.nextDouble(-.018,.018)
+                val range=43_000.0+cluster*32_000.0+slot*2100.0+extra.nextDouble(-400.0,400.0)
+                val amount=IntArray(6)
+                val primary=id%6
+                amount[primary]=if(primary==5)extra.nextInt(45,181) else extra.nextInt(650,2101)
+                val secondary=(primary+1+extra.nextInt(5))%6
+                amount[secondary]=if(secondary==5)extra.nextInt(8,42) else extra.nextInt(90,501)
+                deposits.add(Deposit(id,"М-"+(id+1).toString().padStart(2,'0'),sin(a)*range,
+                    extra.nextDouble(-5200.0,5200.0),cos(a)*range,amount))
+            }
+        }
+        deposits.toList()
     }
     fun resolution(sector:String)=resolutions[sector]?:0
     fun discover(sector:String,level:Int){resolutions[sector]=maxOf(resolution(sector),level.coerceIn(1,3))}

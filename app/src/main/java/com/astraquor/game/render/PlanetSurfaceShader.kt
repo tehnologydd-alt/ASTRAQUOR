@@ -16,6 +16,7 @@ import com.badlogic.gdx.math.Vector3
  * a per-pixel surface normal so craters respond to the actual star light. */
 internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
     val sun=Vector3(0f,1f,0f)
+    val sunTint=Vector3(.91f,.90f,.86f)
     private val normalMatrix=Matrix3()
     private lateinit var context:RenderContext
     override fun init(){}
@@ -26,6 +27,7 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
         program.bind()
         program.setUniformMatrix("u_projView",camera.combined)
         program.setUniformf("u_sun",sun)
+        program.setUniformf("u_sunTint",sunTint)
         context.setDepthTest(GL20.GL_LEQUAL)
         context.setDepthMask(true)
         context.setCullFace(GL20.GL_BACK)
@@ -80,6 +82,7 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
             uniform vec2 u_texel;
             uniform float u_kind;
             uniform vec3 u_sun;
+            uniform vec3 u_sunTint;
             uniform mat3 u_normalMatrix;
             varying vec3 v_local;
             varying vec3 v_normal;
@@ -110,7 +113,7 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
                 float macro=max(0.0,dot(normalize(v_normal),normalize(u_sun)));
                 // The terminator still follows the planet, not a baked light direction.
                 float day=smoothstep(-.08,.10,dot(normalize(v_normal),normalize(u_sun)));
-                vec3 color=tile.rgb*(vec3(.12,.13,.15)+vec3(.91,.90,.86)*lit*day);
+                vec3 color=tile.rgb*(vec3(.12,.13,.15)+u_sunTint*lit*day);
                 if(u_kind<.5){
                     float lava=smoothstep(.18,.48,tile.r-tile.g);
                     color+=tile.rgb*lava*.38;

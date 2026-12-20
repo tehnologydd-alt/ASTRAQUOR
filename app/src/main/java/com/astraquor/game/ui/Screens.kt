@@ -1230,9 +1230,10 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     current.text="Текущий: "+s.sector
                     destination.text=selected
                     val target=GalaxyCatalog.get(selected)
+                    val sky=GalaxyEnvironment.profile(target)
                     val route=GalaxyCatalog.route(s.sector,selected)
                     val jumps=(route.size-1).coerceAtLeast(0)
-                    status.text=s.galaxyOwnership.owner(selected).label+" · "+target.type.label+"\nЗвёзд: "+target.objects.count{it.kind.stellar}+
+                    status.text=s.galaxyOwnership.owner(selected).label+" · "+target.type.label+"\nТуманность: "+sky.style.title+"\nЗвёзд: "+target.objects.count{it.kind.stellar}+
                         " · Планет: "+target.objects.count{!it.kind.stellar&&it.kind!=CelestialKind.MOON}+
                         "\n"+when{
                             selected==s.sector->"Вы находитесь здесь"
