@@ -44,6 +44,7 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var closeCombatView=false
     private var externalElevation=ViewLook.CHASE_ELEVATION
     private var externalDistanceFactor=3.10f
+    private var externalOpticalZoom=1f
     @Volatile var pose=com.astraquor.game.model.FlightMotion.Pose()
     private var bridge:ArkonBridge?=null
     @Volatile var resourceWaypoint:com.astraquor.game.model.ResourceWaypoint?=null
@@ -344,8 +345,10 @@ class SpaceScene:ApplicationAdapter(){
         if(trial==null){
             externalYaw=ViewLook.approachOrbit(externalYaw,lookYaw,dt)
             externalElevation=ViewLook.approachElevation(externalElevation,lookElevation,dt)
-            val goal=((if(closeCombatView)2.70f else 3.10f)/lookZoom.coerceIn(.45f,1.65f)).coerceIn(1.9f,7f)
-            externalDistanceFactor+=(goal-externalDistanceFactor)*(1f-kotlin.math.exp(-12f*dt))
+            val goal=if(closeCombatView)2.70f else 3.10f
+            val ease=1f-kotlin.math.exp(-12f*dt)
+            externalDistanceFactor+=(goal-externalDistanceFactor)*ease
+            externalOpticalZoom+=(lookZoom.coerceIn(.45f,1.65f)-externalOpticalZoom)*ease
             enginePhase=(enginePhase+dt*(3f+flightSpeed.coerceIn(0,900)/180f))%(2f*kotlin.math.PI.toFloat())
         }
         val phase=trial?.sample?.let{it.time*(3f+it.speed/180f)}?:enginePhase
@@ -370,6 +373,7 @@ class SpaceScene:ApplicationAdapter(){
             }
         }
         camera.viewportWidth=w;camera.viewportHeight=h
+        camera.fieldOfView=if(trial==null)ViewLook.opticalFov(46f,externalOpticalZoom) else 46f
         if(trial==null){
             camera.near=.5f;camera.far=max(180f*ShipScale.worldToScene,200000f/ShipScale.sceneMetresPerUnit)
             val distance=ArkonM7.ship.radius*externalDistanceFactor
@@ -1104,6 +1108,9 @@ class SpaceScene:ApplicationAdapter(){
         cockpit.update(data)
         val cam=bridgeCamera
         cam.viewportWidth=w;cam.viewportHeight=h;cam.near=.18f;cam.far=max(180f*ShipScale.worldToScene,200000f/ShipScale.sceneMetresPerUnit)
+        // Cockpit retains its own fixed lens; the exterior pinch changes
+        // only the common exterior projection, including all celestial marks.
+        cam.fieldOfView=ArkonBridge.FOV
         cam.position.set(0f,ArkonBridge.EYE_Y,ArkonBridge.EYE_Z)
         cameraYaw=ViewLook.approach(cameraYaw,lookYaw,Gdx.graphics.deltaTime)
         cam.up.set(0f,1f,0f);cam.direction.set(0f,0f,1f).rotate(Vector3.Y,-cameraYaw);cam.update()
@@ -1158,7 +1165,7 @@ class SpaceScene:ApplicationAdapter(){
         val yaw=if(f.testing).6f+f.seconds/FleetTrialPath.DURATION*6.283185f else f.yaw
         val pitch=if(f.testing).38f else f.pitch
         val distance=r*3.1f/f.zoom
-        camera.viewportWidth=w;camera.viewportHeight=h;camera.far=r*100f
+        camera.viewportWidth=w;camera.viewportHeight=h;camera.far=r*100f;camera.fieldOfView=46f
         camera.position.set(position).add(sin(yaw)*cos(pitch)*distance,sin(pitch)*distance,cos(yaw)*cos(pitch)*distance)
         camera.up.set(0f,1f,0f);camera.lookAt(position);camera.update()
         drawTrialSpace(w,h,r)

@@ -2,6 +2,7 @@ package com.astraquor.game.model
 
 import com.astraquor.game.render.PlayerDockGeometry
 import com.astraquor.game.render.StationPortLayout
+import kotlin.math.abs
 
 class GameState {
     var credits = 1248000
@@ -528,8 +529,14 @@ class GameState {
         else{
             if(manualCruise){
                 val hazard=cruiseHazard(normal)
-                if(hazard!=null){abortManualCruise("препятствие · "+hazard);approachWarning="Торможение круиза · "+hazard}
-                else motion.profile=CruiseDrive.boostProfile(normal)
+                if(hazard!=null){
+                    // For a planet, exit cruise and keep approaching at
+                    // ordinary speed; the envelope governor handles braking.
+                    if(currentSystem.celestialBodies.any{it.name==hazard&&CelestialApproach.isPlanetEnvelope(it)}){
+                        manualCruise=false;log("Круиз: безопасное сближение · "+hazard)
+                    }else abortManualCruise("препятствие · "+hazard)
+                    approachWarning="Торможение круиза · "+hazard
+                }else motion.profile=CruiseDrive.boostProfile(normal)
             }
             if(autopilot.active)autopilot.command(sector,navigationContact,before,motion,survey.all(sector),battle,hp>0,normal,cruiseEnabled&&cruisePower)
             if(planetRoute.active)planetRoute.command(sector,before,motion,survey.all(sector),battle,hp>0,normal,cruiseEnabled&&cruisePower)
@@ -538,7 +545,16 @@ class GameState {
                 else shipApproach.command(shipRouteContact,before,motion,normal,TacticalSectorMap.identificationRange(scanner.resolution),survey.all(sector))
             }
         }
-        val next=motion.advance(dt,autoLevel=!brakingDock&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&hp>0)
+        val reverse=before.speed<0||(before.speed==0&&motion.thrust<0)
+        val limit=CelestialApproach.approachLimit(before,motion.profile,currentSystem.celestialBodies,reverse)
+        val commanded=abs(motion.thrust)/100f*(if(reverse)motion.profile.reverse else motion.profile.forward)
+        val limiting=limit!=null&&(commanded>limit.speed||abs(before.speed)>limit.speed)
+        if(limiting&&limit!=null){
+            approachWarning="ТОРМОЖЕНИЕ · "+limit.body.name
+            if(limit.speed==0f&&abs(before.speed)<=1)motion.stop()
+        }
+        val next=motion.advance(dt,autoLevel=!brakingDock&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&hp>0,
+            speedLimit=limit?.speed?:Float.POSITIVE_INFINITY)
         val hit=AsteroidApproach.firstIntersection(before,next,survey.all(sector))
         val celestial=CelestialApproach.firstIntersection(before,next,currentSystem.bodies)
         val shipImpact=ShipCollision.firstHit(ShipCollision.player(before),ShipCollision.player(next),shipCollisionObstacles(),dt)
@@ -561,7 +577,7 @@ class GameState {
             autopilot.block(motion,hit.deposit.name);planetRoute.block(motion,hit.deposit.name);shipApproach.block(motion,hit.deposit.name)
         }else{
             pose=next
-            if(absSpeedAboveWarning())approachWarning=null
+            if(!limiting&&absSpeedAboveWarning())approachWarning=null
         }
         if(brakingDock){
             if(celestial!=null||hit!=null||shipFirst)docking.block(approachWarning?:"Препятствие")

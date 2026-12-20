@@ -113,7 +113,15 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
                 float macro=max(0.0,dot(normalize(v_normal),normalize(u_sun)));
                 // The terminator still follows the planet, not a baked light direction.
                 float day=smoothstep(-.08,.10,dot(normalize(v_normal),normalize(u_sun)));
-                vec3 color=tile.rgb*(vec3(.12,.13,.15)+u_sunTint*lit*day);
+                // Fine continuous spherical pigment detail remains sharp
+                // under magnification; it does not alter the terrain normal.
+                // This is separate from the height field used for real relief.
+                float speckle=sin(q.x*293.0+sin(q.z*177.0))*sin(q.y*251.0+q.z*109.0);
+                float fleck=sin(q.z*527.0+q.y*73.0)*sin(q.x*419.0+q.y*201.0);
+                float landTint=smoothstep(.02,.14,tile.g-tile.b);
+                float amplitude=u_kind<.5?.040:(u_kind<1.5?.012+.027*landTint:(u_kind<2.5?.008:.026));
+                vec3 pigment=tile.rgb*(1.0+amplitude*(speckle*.7+fleck*.3));
+                vec3 color=pigment*(vec3(.12,.13,.15)+u_sunTint*lit*day);
                 if(u_kind<.5){
                     float lava=smoothstep(.18,.48,tile.r-tile.g);
                     color+=tile.rgb*lava*.38;

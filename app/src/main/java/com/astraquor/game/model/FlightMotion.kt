@@ -40,7 +40,7 @@ class FlightMotion {
         velocity=p.speed.toFloat()
         return pose()
     }
-    fun advance(seconds:Float,autoLevel:Boolean=false):Pose{
+    fun advance(seconds:Float,autoLevel:Boolean=false,speedLimit:Float=Float.POSITIVE_INFINITY):Pose{
         val dt=seconds.coerceIn(0f,.10f)
         fun axis(v:Float)=if(v.isFinite())v.coerceIn(-1f,1f) else 0f
         fun approach(current:Float,target:Float):Float{
@@ -62,8 +62,10 @@ class FlightMotion {
             if(level.pitch!=current.pitch||level.roll!=current.roll)
                 q.set(FlightAttitude.rotation(level.heading,level.pitch,level.roll))
         }
-        val target=thrust/100f*(if(thrust>=0)profile.forward else profile.reverse)
-        val step=(if(braking)profile.braking else profile.acceleration)*dt
+        val requested=thrust/100f*(if(thrust>=0)profile.forward else profile.reverse)
+        val limit=speedLimit.coerceAtLeast(0f)
+        val target=requested.coerceIn(-limit,limit)
+        val step=(if(braking||abs(velocity)>limit)profile.braking else profile.acceleration)*dt
         velocity+=(target-velocity).coerceIn(-step,step)
         if(abs(velocity)<.01f&&target==0f){velocity=0f;braking=false}
         forward.set(0f,0f,1f);q.transform(forward)

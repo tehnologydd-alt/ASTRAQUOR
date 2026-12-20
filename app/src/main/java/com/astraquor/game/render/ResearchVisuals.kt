@@ -21,7 +21,7 @@ internal class ResearchVisuals{
     private val attrs=(VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal or VertexAttributes.Usage.TextureCoordinates).toLong()
     private fun ring(distance:Float,centre:Float,width:Float)=exp(-((distance-centre)/width).pow(2))
     private fun build(kind:ResearchKind,glow:Boolean):Visual{
-        val image=Pixmap(384,384,Pixmap.Format.RGBA8888)
+        val image=Pixmap(768,768,Pixmap.Format.RGBA8888)
         image.setBlending(Pixmap.Blending.None)
         val tint=Color(((kind.colour ushr 16) and 255)/255f,((kind.colour ushr 8) and 255)/255f,(kind.colour and 255)/255f,1f)
         for(j in 0 until image.height)for(i in 0 until image.width){
@@ -47,7 +47,9 @@ internal class ResearchVisuals{
                     val throat=ring(d,.35f,.055f)
                     val rim=ring(d,.55f,.13f)
                     value=if(glow)rim*spiral.pow(2)*.8f+throat*.26f else throat*.72f+rim*(.23f+.76f*spiral)+exp(-d*7f)*.38f
-                    alpha=(value+if(!glow&&d<.28f).68f else 0f).coerceIn(0f,1f)
+                    val edgeMix=((.29f-d)/.022f).coerceIn(0f,1f)
+                    val throatFill=edgeMix*edgeMix*(3f-2f*edgeMix)
+                    alpha=(value+if(!glow).68f*throatFill else 0f).coerceIn(0f,1f)
                     white=throat*.35f+spiral*rim*.24f
                 }
                 ResearchKind.ION_STORM->{

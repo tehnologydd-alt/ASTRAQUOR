@@ -932,7 +932,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         }
         if(::dangerLabel.isInitialized){
             val danger=s.planetaryDanger
-            val collision=s.approachWarning?.takeIf{it.startsWith("СТОЛКНОВЕНИЕ")}
+            val collision=s.approachWarning?.takeIf{it.startsWith("СТОЛКНОВЕНИЕ")||it.startsWith("ТОРМОЖЕНИЕ")}
             val show=danger!=null||collision!=null
             dangerLabel.visibility=if(show)View.VISIBLE else View.GONE
             glass.externalReticle?.visibility=if(!show&&s.battle&&s.external)View.VISIBLE else View.GONE

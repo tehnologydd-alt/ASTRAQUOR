@@ -35,6 +35,11 @@ object ViewLook {
         val depression=(elevation(pitch)-framing)*PI.toFloat()/180f
         return out.set(-sin(angle)*cos(depression),-sin(depression),cos(angle)*cos(depression))
     }
+    /** Magnification changes focal length, not the camera-to-ship distance. */
+    fun opticalFov(base:Float,zoom:Float):Float{
+        val factor=if(zoom.isFinite())zoom.coerceIn(.45f,1.65f) else 1f
+        return (2.0*atan(tan(base*Math.PI/360.0)/factor)*180.0/Math.PI).toFloat()
+    }
     // Aim above the hull by 9 degrees to leave clear space ahead.
     const val CHASE_FRAMING=9f
     /** Ship-local chase camera: +Z is bow, -Z is stern. */

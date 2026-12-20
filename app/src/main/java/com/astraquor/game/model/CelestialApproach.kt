@@ -1,6 +1,6 @@
 package com.astraquor.game.model
 
-import kotlin.math.sqrt
+import kotlin.math.*
 import com.astraquor.game.render.TargonStations
 import com.astraquor.game.render.VektarFleet.Surface
 import com.badlogic.gdx.math.Vector3
@@ -8,15 +8,35 @@ import com.badlogic.gdx.math.Vector3
 /** Swept sphere guard, including high-speed cruise. Outbound motion remains possible. */
 object CelestialApproach {
     data class Hit(val body:AltairSystem.Body,val fraction:Double)
-    const val PLANET_CLEARANCE=5000.0
+    const val PLANET_CLEARANCE=20_000.0
     const val WARNING_RANGE=PLANET_CLEARANCE
-    fun clearance(body:AltairSystem.Body)=if(body in AltairSystem.stations)500.0 else PLANET_CLEARANCE
+    fun clearance(body:AltairSystem.Body)=if(body in AltairSystem.stations)500.0 else body.approachClearance
+    fun isPlanetEnvelope(body:AltairSystem.Body)=body !in AltairSystem.stations&&body.approachClearance>=PLANET_CLEARANCE
+    data class BrakeLimit(val body:AltairSystem.Body,val distance:Double,val speed:Float)
+    /** Distance along the actual direction of travel, not just the radial
+     * distance. Brake only on a course intersecting the safety sphere. */
+    fun approachLimit(pose:FlightMotion.Pose,profile:FlightProfile,bodies:List<AltairSystem.Body>,reverse:Boolean=false):BrakeLimit?{
+        val dir=pose.rotation().transform(Vector3(0f,0f,if(reverse)-1f else 1f)).nor()
+        val braking=profile.braking.toDouble().coerceAtLeast(1.0)
+        val maximum=(if(reverse)profile.reverse else profile.forward).toDouble().coerceAtLeast(1.0)
+        return bodies.asSequence().filter{isPlanetEnvelope(it)}.mapNotNull{body->
+            val dx=body.x-pose.x;val dy=body.y-pose.y;val dz=body.z-pose.z
+            val along=dx*dir.x+dy*dir.y+dz*dir.z
+            if(along<=0.0)return@mapNotNull null
+            val r=body.radius+clearance(body)
+            val cross=(dx*dx+dy*dy+dz*dz-along*along).coerceAtLeast(0.0)
+            if(cross>=r*r)return@mapNotNull null
+            val distance=(along-sqrt((r*r-cross).coerceAtLeast(0.0))).coerceAtLeast(0.0)
+            val limit=if(distance<=1.0)0.0 else sqrt(2.0*braking*(distance-1.0))*.78
+            if(limit>=max(maximum,abs(pose.speed).toDouble()))null else BrakeLimit(body,distance,limit.toFloat())
+        }.minByOrNull{it.speed}
+    }
     data class Danger(val body:AltairSystem.Body,val distance:Double)
     /** The warning is measured from the visible surface, not the centre.
      * The 25 m tolerance keeps the warning visible after swept braking. */
     fun danger(pose:FlightMotion.Pose,bodies:List<AltairSystem.Body> = AltairSystem.planets):Danger?=bodies.mapNotNull{body->
         val distance=body.distance(pose)-body.radius
-        if(distance<=maxOf(WARNING_RANGE,clearance(body)+25.0))Danger(body,distance.coerceAtLeast(0.0)) else null
+        if(distance<=maxOf(5_000.0,clearance(body)+25.0))Danger(body,distance.coerceAtLeast(0.0)) else null
     }.minByOrNull{it.distance}
     // Station collision uses the same solid triangles and transform as the renderer.
     private val solids by lazy {

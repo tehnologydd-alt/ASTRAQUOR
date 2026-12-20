@@ -78,9 +78,16 @@ internal class AltairSky {
         return n
     }
     private fun texture(kind:Int):Texture {
-        val p=Pixmap(2048,1024,Pixmap.Format.RGBA8888)
+        // The highest contrast coast/cloud texture benefits from more source
+        // texels. Other materials retain their memory-conscious 2K tiles.
+        val width=if(kind==1)3072 else 2048
+        val p=Pixmap(width,width/2,Pixmap.Format.RGBA8888)
         p.setBlending(Pixmap.Blending.None)
         val impacts=if(kind==4||kind==0)PlanetCraters.height(p.width,p.height,12341+kind*711) else null
+        fun blend(a:Float,b:Float,v:Float):Float{
+            val t=((v-a)/(b-a)).coerceIn(0f,1f)
+            return t*t*(3f-2f*t)
+        }
         for(y in 0 until p.height){
             val b=(y+.5f)/p.height*PI.toFloat();val ny=cos(b);val sb=sin(b)
             for(x in 0 until p.width){
@@ -103,18 +110,26 @@ internal class AltairSky {
                         Color(rock+lava*.78f,rock*.78f+lava*.25f,rock*.67f+lava*.025f,1f)
                     }
                     1->{
-                        val coast=n+.035f
-                        val ice=abs(ny)>.86f+n*.15f
-                        val cloud=((fbm(nx*8f+32f,ny*8f,nz*8f)-.12f)*4f).coerceIn(0f,.94f)
-                        val land=if(ice)Color(.82f,.87f,.9f,1f) else if(coast<0f)Color(.018f,.09f+(.13f+coast).coerceAtLeast(0f)*.7f,.23f+(.15f+coast).coerceAtLeast(0f),1f)
-                        else if(coast<.035f)Color(.45f,.43f,.27f,1f)
-                        else if(coast>.26f)Color(.48f+detail*.10f,.43f,.36f,1f)
-                        else Color(.18f+abs(ny)*.22f+detail*.05f,.32f+detail*.08f,.13f,1f)
-                        // Oceans have no terrain bumps. Mountains are colored by the same field
-                        // that raises them; clouds remain color, not solid relief.
-                        val mountain=if(coast>0f)PlanetRelief.mountain(coast,terrain(nx*15f,ny*15f,nz*15f)) else 0f
+                        val coastalDetail=terrain(nx*28f+9f,ny*28f,nz*28f)
+                        val coast=n+.035f+coastalDetail*.014f+detail*.004f
+                        val ice=blend(.825f,.89f,abs(ny)-n*.15f+coastalDetail*.012f)
+                        val cloudField=fbm(nx*8f+32f,ny*8f,nz*8f)+
+                            terrain(nx*38f+32f,ny*38f,nz*38f)*.055f+detail*.016f
+                        val cloud=blend(.075f,.34f,cloudField)*.92f
+                        // Blend shelf, shore and biome over continuous fields.
+                        // Do not quantize an entire coastline into 1-texel steps.
+                        val ocean=Color(.018f,.075f,.19f,1f)
+                        ocean.lerp(Color(.055f,.23f,.30f,1f),blend(-.18f,-.008f,coast))
+                        val shore=Color(.43f,.40f,.25f,1f)
+                        val inland=Color(.16f+abs(ny)*.21f+detail*.035f,.30f+coastalDetail*.06f+detail*.035f,.115f+grain*.008f,1f)
+                        inland.lerp(Color(.46f+detail*.035f,.41f,.34f,1f),blend(.19f,.32f,coast)*.80f)
+                        shore.lerp(inland,blend(.003f,.055f,coast))
+                        val land=ocean.lerp(shore,blend(-.006f,.012f,coast))
+                        // Relief still follows altitude; ocean and clouds are not bumps.
+                        val mountain=PlanetRelief.mountain(coast.coerceAtLeast(0f),terrain(nx*15f,ny*15f,nz*15f))*blend(.0f,.05f,coast)
                         elevation=PlanetRelief.terrestrial(coast,mountain)
-                        if(coast>0f&&!ice)land.lerp(Color(.51f,.47f,.40f,1f),mountain*.55f)
+                        land.lerp(Color(.51f,.47f,.40f,1f),mountain*.55f)
+                        land.lerp(Color(.82f,.87f,.9f,1f),ice)
                         land.lerp(Color(.91f,.93f,.95f,1f),cloud)
                     }
                     2->{

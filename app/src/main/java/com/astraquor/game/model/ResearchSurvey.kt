@@ -12,6 +12,7 @@ enum class ResearchKind(val title:String,val colour:Int,val radius:Double,val ar
 data class ResearchSite(val systemId:Int,val kind:ResearchKind,val body:AltairSystem.Body){
     companion object{
         const val STUDY_RANGE=12_000.0
+        const val SAFE_CLEARANCE=5_000.0
         const val STUDY_ENERGY=180
         /** Keep all sites outside the local station, mine and spawn zones.
          * The larger envelope also avoids existing rings and planets. */
@@ -22,7 +23,7 @@ data class ResearchSite(val systemId:Int,val kind:ResearchKind,val body:AltairSy
             val yFraction=r.nextDouble(-.3,.3)
             while(true){
                 val body=AltairSystem.Body("Аномалия "+(system.id+1).toString().padStart(3,'0'),
-                    cos(angle)*range,yFraction*range,sin(angle)*range,kind.radius)
+                    cos(angle)*range,yFraction*range,sin(angle)*range,kind.radius,SAFE_CLEARANCE)
                 if(system.bodies.all{b->
                     val d=sqrt((body.x-b.x).pow(2)+(body.y-b.y).pow(2)+(body.z-b.z).pow(2))
                     d>body.radius*2+b.radius*2.6+30_000.0
@@ -44,7 +45,7 @@ class ResearchLedger{
     fun identified(site:ResearchSite,pose:FlightMotion.Pose,resolution:Int)=complete(site)||known(site)&&
         site.body.surfaceDistance(pose)<=TacticalSectorMap.identificationRange(resolution)
     fun canStudy(site:ResearchSite,pose:FlightMotion.Pose)=known(site)&&!complete(site)&&
-        site.body.surfaceDistance(pose) in CelestialApproach.PLANET_CLEARANCE-25.0..ResearchSite.STUDY_RANGE&&abs(pose.speed)<=10
+        site.body.surfaceDistance(pose) in CelestialApproach.clearance(site.body)-25.0..ResearchSite.STUDY_RANGE&&abs(pose.speed)<=10
     fun finish(site:ResearchSite):Boolean=known(site)&&studied.add(site.systemId)
     val entries get()=GalaxyCatalog.systems.flatMap{it.researchSites}.filter{complete(it)}
     val signatures get()=discovered.size
