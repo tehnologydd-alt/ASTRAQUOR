@@ -10,7 +10,7 @@ data class RouteBookmark(val sector:String,val kind:RouteKind,val id:Int){
     val body get()=if(kind==RouteKind.BODY&&valid)AltairSystem.bodies[id] else null
     fun deposit(survey:SectorSurvey)=if(kind==RouteKind.DEPOSIT&&valid)survey.known(sector).firstOrNull{it.id==id} else null
     fun title(survey:SectorSurvey)=body?.name?:deposit(survey)?.name?:"Месторождение "+(id+1)
-    fun distance(pose:FlightMotion.Pose,survey:SectorSurvey):Double?=body?.distance(pose)?:deposit(survey)?.bearing(pose)?.distance
+    fun distance(pose:FlightMotion.Pose,survey:SectorSurvey):Double?=body?.let{AltairSystem.navigationDistance(it,pose)}?:deposit(survey)?.bearing(pose)?.distance
     companion object{
         fun body(index:Int)=RouteBookmark("Альтаир-7",RouteKind.BODY,index)
         fun deposit(sector:String,id:Int)=RouteBookmark(sector,RouteKind.DEPOSIT,id)

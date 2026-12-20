@@ -8,11 +8,12 @@ import com.badlogic.gdx.math.Vector3
 /** Swept sphere guard, including high-speed cruise. Outbound motion remains possible. */
 object CelestialApproach {
     data class Hit(val body:AltairSystem.Body,val fraction:Double)
-    fun clearance(body:AltairSystem.Body)=if(body in AltairSystem.stations)500.0 else maxOf(2000.0,body.radius*.65)
-    const val WARNING_RANGE=5000.0
+    const val PLANET_CLEARANCE=5000.0
+    const val WARNING_RANGE=PLANET_CLEARANCE
+    fun clearance(body:AltairSystem.Body)=if(body in AltairSystem.stations)500.0 else PLANET_CLEARANCE
     data class Danger(val body:AltairSystem.Body,val distance:Double)
     /** The warning is measured from the visible surface, not the centre.
-     * Larger bodies may enforce a wider existing physical safety envelope. */
+     * The 25 m tolerance keeps the warning visible after swept braking. */
     fun danger(pose:FlightMotion.Pose):Danger?=AltairSystem.planets.mapNotNull{body->
         val distance=body.distance(pose)-body.radius
         if(distance<=maxOf(WARNING_RANGE,clearance(body)+25.0))Danger(body,distance.coerceAtLeast(0.0)) else null

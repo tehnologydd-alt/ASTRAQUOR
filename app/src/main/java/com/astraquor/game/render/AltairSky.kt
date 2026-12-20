@@ -27,7 +27,8 @@ internal class AltairSky {
         set(ColorAttribute(ColorAttribute.AmbientLight,.12f,.13f,.17f,1f))
         add(sunLight)
     }
-    private data class Body(val instance:ModelInstance,val direction:Vector3,val radius:Float,val spin:Float)
+    private data class Body(val instance:ModelInstance,val celestial:AltairSystem.Body,val radius:Float,val spin:Float)
+    private fun skyRadius(body:AltairSystem.Body)=(body.radius/AltairSystem.METRES_PER_SKY_UNIT).toFloat()
     private val bodies=mutableListOf<Body>()
     private val rings=mutableListOf<Body>()
     private val halos=mutableListOf<Body>()
@@ -102,13 +103,14 @@ internal class AltairSky {
         }
         val t=Texture(p,true);p.dispose();t.setFilter(Texture.TextureFilter.MipMapLinearLinear,Texture.TextureFilter.Linear);textures.add(t);return t
     }
-    private fun add(kind:Int,x:Float,y:Float,z:Float,r:Float,spin:Float){
+    private fun add(kind:Int,body:AltairSystem.Body,spin:Float){
         val mat=if(kind==5)Material(ColorAttribute.createDiffuse(1f,.77f,.38f,1f),ColorAttribute.createEmissive(1f,.65f,.22f,1f))
             else Material(TextureAttribute.createDiffuse(texture(kind)))
         val m=ModelBuilder().createSphere(2f,2f,2f,96,64,mat,attrs);models.add(m)
-        bodies.add(Body(ModelInstance(m),Vector3(x,y,z).nor(),r,spin))
+        bodies.add(Body(ModelInstance(m),body,skyRadius(body),spin))
     }
-    private fun ring(x:Float,y:Float,z:Float,inner:Float,outer:Float,color:Color){
+    private fun ring(body:AltairSystem.Body,innerRatio:Float,outerRatio:Float,color:Color){
+        val inner=skyRadius(body)*innerRatio;val outer=skyRadius(body)*outerRatio
         val builder=ModelBuilder();builder.begin()
         val mat=Material(ColorAttribute.createDiffuse(color),ColorAttribute.createEmissive(color.r*.35f,color.g*.35f,color.b*.35f,1f),IntAttribute.createCullFace(GL20.GL_NONE),BlendingAttribute(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA,color.a))
         val part=builder.part("ring",GL20.GL_TRIANGLES,(VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal).toLong(),mat)
@@ -116,7 +118,7 @@ internal class AltairSky {
             val a=i*2f*PI.toFloat()/128f;val b=(i+1)*2f*PI.toFloat()/128f
             part.rect(Vector3(cos(a)*inner,0f,sin(a)*inner),Vector3(cos(b)*inner,0f,sin(b)*inner),Vector3(cos(b)*outer,0f,sin(b)*outer),Vector3(cos(a)*outer,0f,sin(a)*outer),Vector3.Y)
         }
-        val model=builder.end();models.add(model);rings.add(Body(ModelInstance(model),Vector3(x,y,z).nor(),1f,0f))
+        val model=builder.end();models.add(model);rings.add(Body(ModelInstance(model),body,1f,0f))
     }
     private fun cloudTexture():Texture {
         val p=Pixmap(1024,512,Pixmap.Format.RGBA8888)
@@ -131,7 +133,7 @@ internal class AltairSky {
         }
         val t=Texture(p,true);p.dispose();t.setFilter(Texture.TextureFilter.MipMapLinearLinear,Texture.TextureFilter.Linear);textures.add(t);return t
     }
-    private fun halo(x:Float,y:Float,z:Float,r:Float,color:Color,solar:Boolean=false){
+    private fun halo(body:AltairSystem.Body,radiusRatio:Float,color:Color,solar:Boolean=false){
         val p=Pixmap(256,256,Pixmap.Format.RGBA8888)
         for(j in 0 until 256)for(i in 0 until 256){
             val dx=(i-127.5f)/127.5f;val dy=(j-127.5f)/127.5f;val d=sqrt(dx*dx+dy*dy)
@@ -142,7 +144,7 @@ internal class AltairSky {
         val t=Texture(p);p.dispose();t.setFilter(Texture.TextureFilter.Linear,Texture.TextureFilter.Linear);textures.add(t)
         val mat=Material(TextureAttribute.createDiffuse(t),ColorAttribute.createEmissive(color.r*.35f,color.g*.35f,color.b*.35f,1f),BlendingAttribute(GL20.GL_SRC_ALPHA,GL20.GL_ONE,1f),IntAttribute.createCullFace(GL20.GL_NONE),DepthTestAttribute(GL20.GL_LEQUAL,false))
         val m=ModelBuilder().createRect(-1f,-1f,0f,1f,-1f,0f,1f,1f,0f,-1f,1f,0f,0f,0f,1f,mat,attrs);models.add(m)
-        halos.add(Body(ModelInstance(m),Vector3(x,y,z).nor(),r,0f))
+        halos.add(Body(ModelInstance(m),body,skyRadius(body)*radiusRatio,0f))
     }
     private val stationInstances=mutableListOf<ModelInstance>()
     private val stationHolograms=mutableListOf<ModelInstance>()
@@ -204,19 +206,21 @@ internal class AltairSky {
         repeat(4){stationInstances.add(station(it));stationHolograms.add(station(it,true))}
         val skyMat=Material(TextureAttribute.createDiffuse(cloudTexture()),IntAttribute.createCullFace(GL20.GL_NONE))
         val sky=ModelBuilder().createSphere(2f,2f,2f,48,32,skyMat,attrs);models.add(sky);nebula=ModelInstance(sky)
-        halo(-.65f,.22f,1f,21f,Color(1f,.53f,.13f,1f),true)
-        halo(.40f,.12f,1f,11.3f,Color(.22f,.62f,1f,1f))
-        halo(-.65f,.35f,-1f,7.6f,Color(.38f,.68f,1f,1f))
-        add(5,-.65f,.22f,1f,7f,0f)
-        add(0,-.92f,-.19f,.62f,3f,.6f)
-        add(1,.40f,.12f,1f,9f,.5f)
-        add(4,.58f,.19f,1f,1.7f,.2f)
-        add(2,1f,-.24f,-.45f,15f,.8f)
-        ring(1f,-.24f,-.45f,19f,23f,Color(.65f,.53f,.37f,.68f))
-        ring(1f,-.24f,-.45f,24f,29f,Color(.78f,.65f,.48f,.48f))
-        ring(1f,-.24f,-.45f,30f,34f,Color(.46f,.39f,.31f,.32f))
-        add(3,-.65f,.35f,-1f,6f,.4f)
-        add(4,-.8f,.46f,-1f,1.4f,.2f)
+        val p=AltairSystem.planets
+        halo(p[0],3f,Color(1f,.53f,.13f,1f),true)
+        halo(p[2],1.28f,Color(.22f,.62f,1f,1f))
+        halo(p[4],1.28f,Color(.92f,.68f,.39f,1f))
+        halo(p[5],1.28f,Color(.38f,.68f,1f,1f))
+        add(5,p[0],0f)
+        add(0,p[1],.6f)
+        add(1,p[2],.5f)
+        add(4,p[3],.2f)
+        add(2,p[4],.8f)
+        ring(p[4],19f/15f,23f/15f,Color(.65f,.53f,.37f,.68f))
+        ring(p[4],24f/15f,29f/15f,Color(.78f,.65f,.48f,.48f))
+        ring(p[4],30f/15f,34f/15f,Color(.46f,.39f,.31f,.32f))
+        add(3,p[5],.4f)
+        add(4,p[6],.2f)
     }
     private var time=0f
     fun drawNebula(source:PerspectiveCamera,inverse:Quaternion?){
@@ -228,12 +232,13 @@ internal class AltairSky {
     fun draw(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose){
         time=(time+Gdx.graphics.deltaTime.coerceIn(0f,.05f))%7200f
         camera.fieldOfView=source.fieldOfView;camera.viewportWidth=source.viewportWidth;camera.viewportHeight=source.viewportHeight
-        camera.near=2f;camera.far=max(500f,(sqrt(pose.x*pose.x+pose.y*pose.y+pose.z*pose.z)/AltairSystem.METRES_PER_SKY_UNIT).toFloat()+300f);camera.position.setZero()
+        // Include the scaled rings and stellar corona, even at the remote edge of the sector.
+        camera.near=1f;camera.far=max(500f,(AltairSystem.planets.maxOf{it.distance(pose)+it.radius*3.0}/AltairSystem.METRES_PER_SKY_UNIT).toFloat()+20f);camera.position.setZero()
         camera.direction.set(source.direction);camera.up.set(source.up);camera.update()
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthMask(true)
         fun relative(b:Body):Vector3 {
             val unit=AltairSystem.METRES_PER_SKY_UNIT
-            return b.direction.cpy().scl(AltairSystem.SKY_DISTANCE).sub((pose.x/unit).toFloat(),(pose.y/unit).toFloat(),(pose.z/unit).toFloat())
+            return Vector3(((b.celestial.x-pose.x)/unit).toFloat(),((b.celestial.y-pose.y)/unit).toFloat(),((b.celestial.z-pose.z)/unit).toFloat())
         }
         batch.begin(camera)
         for(b in bodies){
@@ -241,7 +246,8 @@ internal class AltairSky {
             b.instance.transform.idt().translate(pos)
             if(inverse!=null)b.instance.transform.rotate(inverse)
             b.instance.transform.rotate(Vector3.Y,time*b.spin).scale(b.radius,b.radius,b.radius)
-            val ray=b.direction.cpy().sub(bodies.first().direction).nor()
+            val sun=bodies.first().celestial
+            val ray=Vector3((b.celestial.x-sun.x).toFloat(),(b.celestial.y-sun.y).toFloat(),(b.celestial.z-sun.z).toFloat()).nor()
             inverse?.transform(ray);batch.flush();sunLight.direction.set(ray)
             batch.render(b.instance,light)
         }
@@ -256,7 +262,12 @@ internal class AltairSky {
         for(b in halos){
             val pos=relative(b);inverse?.transform(pos)
             val normal=pos.cpy().nor().scl(-1f)
-            b.instance.transform.idt().translate(pos).rotate(Vector3.Z,normal).scale(b.radius,b.radius,b.radius)
+            // A close sphere's apparent limb expands faster than a flat disk.
+            // Match the tangent silhouette so atmosphere stays at its rim.
+            val distance=pos.len();val r=skyRadius(b.celestial)
+            val correction=if(distance>r)distance/sqrt((distance*distance-r*r).coerceAtLeast(1f)) else 1f
+            val size=b.radius*correction
+            b.instance.transform.idt().translate(pos).rotate(Vector3.Z,normal).scale(size,size,size)
             batch.render(b.instance)
         }
         batch.end()
@@ -295,7 +306,7 @@ internal class AltairSky {
             val tangent=if(forward>radius&&radius>0f)radius*forward/sqrt((forward*forward-radius*radius).coerceAtLeast(.0001f)) else radius
             val rx=if(onScreen)abs(cam.project(pos.cpy().mulAdd(right,tangent),0f,0f,w,h).x-screen.x).coerceIn(5f,w) else 5f
             val ry=if(onScreen)abs(cam.project(pos.cpy().mulAdd(up,tangent),0f,0f,w,h).y-screen.y).coerceIn(5f,h) else 5f
-            val metres=body.distance(pose).coerceAtMost(Int.MAX_VALUE.toDouble()).toInt()
+            val metres=AltairSystem.navigationDistance(body,pose).coerceAtMost(Int.MAX_VALUE.toDouble()).toInt()
             com.astraquor.game.model.TargetMark(id,if(onScreen)screen.x/w else .5f,if(onScreen)1f-screen.y/h else .5f,
                 rx/w,ry/h,metres.toFloat(),edge=!onScreen,dx=bearing.x,dy=bearing.y,rear=bearing.rear,name=body.name,metres=metres)
         }

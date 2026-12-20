@@ -108,14 +108,17 @@ object AltairMap {
         private fun visible(e:Entry)=TacticalSectorMap.visible(e.kind,e.relation,layers)
         fun reset(){
             centre=TrafficPoint(0.0,0.0,0.0)
-            span=maxOf(if(s.sector=="Альтаир-7")105_000.0 else 30_000.0,player(s).length()*1.1)
+            span=maxOf(if(s.sector=="Альтаир-7")AltairSystem.overviewRadius else 30_000.0,player(s).length()*1.1)
             zoom=1.0;offX=0.0;offY=0.0;azimuth=25.0;tilt=46.0;invalidate()
         }
         fun focus(v:TrafficPoint){centre=v;offX=0.0;offY=0.0;invalidate()}
-        fun focusPlayer(){focus(player(s));zoom=max(zoom,4.0);invalidate()}
+        // Opening the map stays useful for station traffic and the scanner.
+        // Overview is the full sector; M7 jumps back to tactical scale.
+        fun focusLocal(){focus(player(s));zoom=max(1.0,span/105_000.0);invalidate()}
+        fun focusPlayer(){focus(player(s));zoom=max(4.0,span/26_250.0);invalidate()}
         fun toggleMode(){spatial=!spatial;invalidate()}
         fun magnify(factor:Double,x:Float=width/2f,y:Float=height/2f){
-            val previous=zoom;zoom=(zoom*factor).coerceIn(.45,80.0)
+            val previous=zoom;zoom=(zoom*factor).coerceIn(.45,max(80.0,span/1300.0))
             val ratio=zoom/previous
             offX=x-width/2.0+(offX+width/2.0-x)*ratio
             offY=y-height/2.0+(offY+height/2.0-y)*ratio
@@ -208,8 +211,21 @@ object AltairMap {
             label(c,"СКАНЕР · "+km(range),d(7f),d(41f),cyan,9f)
         }
         override fun onDraw(c:Canvas){
-            super.onDraw(c);c.drawColor(0xff07111b.toInt());grid(c);drawScanner(c)
+            super.onDraw(c);c.drawColor(0xff07111b.toInt());grid(c)
             val present=entries.filter(::visible)
+            // Metric planetary outlines remain visible when the centre is off-screen.
+            // The marker on top stays a fixed-size navigation symbol.
+            for(e in present){
+                val body=e.body?:continue
+                if(e.station!=null)continue
+                val q=project(e.point);val r=(body.radius*scale()).toFloat()
+                if(r<d(2f)||q.x+r<0||q.x-r>width||q.y+r<0||q.y-r>height)continue
+                p.style=Paint.Style.FILL;p.color=(e.colour and 0x00ffffff) or 0x18000000
+                c.drawCircle(q.x,q.y,r,p)
+                p.style=Paint.Style.STROKE;p.color=(e.colour and 0x00ffffff) or 0x80000000.toInt();p.strokeWidth=d(.85f)
+                c.drawCircle(q.x,q.y,r,p);p.style=Paint.Style.FILL
+            }
+            drawScanner(c)
             val current=entries.firstOrNull{it.key==selected}
             val own=project(player(s))
             val route=if(s.docking.locked&&!s.docking.docked)s.docking.port?.approach else if(s.shipApproach.active)s.shipApproach.targetPoint else if(s.planetRoute.active)s.planetRoute.target?.let(::point) else if(s.autopilot.active)s.navigationContact?.let{TrafficPoint(it.x,it.y,it.z)} else null
@@ -229,7 +245,7 @@ object AltairMap {
                 if(e.key==selected){
                     p.color=orange;p.style=Paint.Style.STROKE;p.strokeWidth=d(1.4f);c.drawCircle(q.x,q.y,r+d(5f),p);p.style=Paint.Style.FILL
                 }
-                if(e.kind==MapKind.PLAYER||e.key==selected||e.kind.station||e.body!=null||zoom>=5&&e.kind==MapKind.DEPOSIT){
+                if(e.kind==MapKind.PLAYER||e.key==selected||e.kind.station||e.body!=null||span/zoom<=21_000.0&&e.kind==MapKind.DEPOSIT){
                     val name=if(e.kind==MapKind.PLAYER)"М7" else e.name
                     p.textSize=d(9f);val tw=p.measureText(name)
                     val lx=(q.x+r+d(4f)).coerceAtMost((width-tw-d(4f)).coerceAtLeast(d(2f)))
@@ -418,10 +434,13 @@ object AltairMap {
                     append("\n\nРаспознавание: "+km(TacticalSectorMap.identificationRange(s.scanner.resolution)))
                 }else{
                     append(kindLabel(e.kind));e.size?.let{append(" · "+it.name)};e.relation?.let{append(" · "+it.label)}
-                    append("\nДистанция: "+km(e.point.distance(player(s))))
+                    val body=e.body
+                    val celestial=body!=null&&e.station==null
+                    val distance=if(body!=null&&celestial)body.surfaceDistance(s.pose) else e.point.distance(player(s))
+                    append("\n"+(if(celestial)"До поверхности: " else "Дистанция: ")+km(distance))
                     append("\nX "+km(e.point.x)+"\nY "+km(e.point.y)+"\nZ "+km(e.point.z))
                     e.hull?.let{append("\nКорпус: "+(it*100).roundToInt()+"%")}
-                    e.body?.let{append("\nРадиус: "+km(it.radius))}
+                    e.body?.let{if(e.station!=null)append("\nРадиус: "+km(it.radius)) else append("\nДиаметр: "+km(it.radius*2))}
                     e.traffic?.let{c->
                         append("\n"+c.status+"\n"+c.operation+"\n"+(AltairSystem.stations.getOrNull(c.station)?.name?:"")+" · "+c.portLabel)
                         append("\nГруз: "+CargoHold.massText(c.freightKg))
@@ -485,7 +504,7 @@ object AltairMap {
             mode.text=if(map.spatial)"3D • 2D" else "2D • 3D"
             map.invalidate()
         }
-        map.reset();refresh()
+        map.reset();if(s.sector=="Альтаир-7")map.focusLocal();refresh()
         val tick=object:Runnable{override fun run(){if(popup.isShowing){refresh();frame.postDelayed(this,300L)}}}
         popup.contentView=frame;popup.width=(viewport.width()-t.dp(12)).coerceAtLeast(t.dp(200));popup.height=(viewport.height()-t.dp(12)).coerceAtLeast(t.dp(180))
         popup.isFocusable=true;popup.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT));popup.elevation=t.dp(10).toFloat()

@@ -2,29 +2,32 @@ package com.astraquor.game.model
 
 import kotlin.math.sqrt
 
-/** Compressed game-system scale, in metres. Shared by navigation and rendering. */
+/** Celestial positions and physical radii in metres, shared by navigation, map and rendering.
+ * The inhabited station/asteroid region stays compact; only the celestial layer expands. */
 object AltairSystem {
-    const val SKY_DISTANCE=190f
     const val METRES_PER_SKY_UNIT=500.0
+    const val PLANET_DISTANCE=950_000.0
+    const val STAR_DISTANCE=1_900_000.0
     data class Body(val name:String,val x:Double,val y:Double,val z:Double,val radius:Double){
         fun distance(p:FlightMotion.Pose):Double{
             val dx=x-p.x;val dy=y-p.y;val dz=z-p.z
             return sqrt(dx*dx+dy*dy+dz*dz)
         }
+        fun surfaceDistance(p:FlightMotion.Pose)=(distance(p)-radius).coerceAtLeast(0.0)
+        val centreDistance get()=sqrt(x*x+y*y+z*z)
     }
-    fun body(name:String,x:Float,y:Float,z:Float,r:Float):Body{
-        val len=sqrt((x*x+y*y+z*z).toDouble())
-        val d=SKY_DISTANCE*METRES_PER_SKY_UNIT/len
-        return Body(name,x*d,y*d,z*d,r*METRES_PER_SKY_UNIT)
+    private fun body(name:String,x:Double,y:Double,z:Double,radius:Double,distance:Double=PLANET_DISTANCE):Body{
+        val d=distance/sqrt(x*x+y*y+z*z)
+        return Body(name,x*d,y*d,z*d,radius)
     }
     val planets=listOf(
-        body("Альтаир",-.65f,.22f,1f,7f),
-        body("Альтаир I",-.92f,-.19f,.62f,3f),
-        body("Альтаир II",.40f,.12f,1f,9f),
-        body("Спутник II",.58f,.19f,1f,1.7f),
-        body("Альтаир III",1f,-.24f,-.45f,15f),
-        body("Альтаир IV",-.65f,.35f,-1f,6f),
-        body("Спутник IV",-.8f,.46f,-1f,1.4f)
+        body("Альтаир",-.65,.22,1.0,150_000.0,STAR_DISTANCE),
+        body("Альтаир I",-.92,-.19,.62,15_000.0),
+        body("Альтаир II",.40,.12,1.0,45_000.0),
+        body("Спутник II",.58,.19,1.0,8_500.0),
+        body("Альтаир III",1.0,-.24,-.45,75_000.0),
+        body("Альтаир IV",-.65,.35,-1.0,30_000.0),
+        body("Спутник IV",-.8,.46,-1.0,7_000.0)
     )
     val stations=listOf(
         Body("Верфь Таргонов",32000.0,4000.0,54000.0,3000.0),
@@ -33,4 +36,7 @@ object AltairSystem {
         Body("Военная база",-34000.0,8000.0,-45000.0,3500.0)
     )
     val bodies=planets+stations
+    val overviewRadius=1.08*bodies.maxOf{it.centreDistance+it.radius}
+    fun navigationDistance(body:Body,pose:FlightMotion.Pose)=
+        if(body in planets)body.surfaceDistance(pose) else body.distance(pose)
 }

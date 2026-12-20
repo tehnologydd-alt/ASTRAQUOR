@@ -166,7 +166,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val active=s.planetRoute.active&&s.planetRoute.target==body
         val ref=RouteBookmark.body(id)
         celestialTitle.text=body.name
-        celestialInfo.text=type+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",body.distance(s.pose)/1000.0)+(if(s.planetRoute.target==body)"\n"+s.planetRoute.status else "")
+        celestialInfo.text=type+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",AltairSystem.navigationDistance(body,s.pose)/1000.0)+(if(s.planetRoute.target==body)"\n"+s.planetRoute.status else "")
         celestialFly.text=if(active)"СТОП АП" else "ЛЕТЕТЬ"
         celestialFly.isEnabled=active||s.canStartPlanetRoute(body)
         celestialSave.text=if(ref in s.routeBookmarks)"★" else "☆"
@@ -348,11 +348,11 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 val body=s.planetRoute.target
                 val d=s.navigationContact
                 if(s.shipApproach.targetId!=null)shipRouteText()
-                else if(body!=null)body.name+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",body.distance(s.pose)/1000.0)+"\n"+s.planetRoute.status
+                else if(body!=null)body.name+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",AltairSystem.navigationDistance(body,s.pose)/1000.0)+"\n"+s.planetRoute.status
                 else if(d==null)"Маршрут не выбран\nВыберите объект или закладку"
                 else d.name+" · "+d.bearing(s.pose).distance.toInt()+" м\nX "+d.x.toInt()+" · Y "+d.y.toInt()+"\nZ "+d.z.toInt()+" м\n"+(if(s.autopilot.active||s.autopilot.status!="ВЫКЛ")s.autopilot.status else if(d.readyForDrones(s.pose))"Зона добычи" else "Ручной полёт")
             }
-            3->if(s.sector=="Альтаир-7") "Альтаир-7 · Таргоны\n"+(s.planetRoute.target?.let{it.name+" · "+s.planetRoute.status+"\n"}?:"")+com.astraquor.game.model.AltairSystem.bodies.filter{!it.name.startsWith("Спутник")}.joinToString("\n"){it.name+" · "+(it.distance(s.pose)/1000).toLong()+" км"} else "Текущий сектор: "+s.sector+"\nИзвестные сектора:\n"+Catalog.sectors.filter{it!=s.sector}.joinToString(" · ")+"\nАвтопереход ещё не подключён"
+            3->if(s.sector=="Альтаир-7") "Альтаир-7 · Таргоны\n"+(s.planetRoute.target?.let{it.name+" · "+s.planetRoute.status+"\n"}?:"")+com.astraquor.game.model.AltairSystem.bodies.filter{!it.name.startsWith("Спутник")}.joinToString("\n"){it.name+" · "+(AltairSystem.navigationDistance(it,s.pose)/1000).toLong()+" км"} else "Текущий сектор: "+s.sector+"\nИзвестные сектора:\n"+Catalog.sectors.filter{it!=s.sector}.joinToString(" · ")+"\nАвтопереход ещё не подключён"
             else->""
         }
         if(tabText.text.toString()!=value)tabText.text=value
@@ -950,7 +950,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val waypoint=if(!s.battle)s.navigationContact else null
         val bearing=if(waypoint!=null)s.navigationBearing() else null
         val celestial=if(!s.battle)s.planetRoute.target else null
-        val targetText=if(!s.battle&&s.shipApproach.targetId!=null)shipRouteText() else if(celestial!=null)celestial.name+"\n"+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",celestial.distance(s.pose)/1000.0)+"\n"+s.planetRoute.status else if(waypoint!=null&&bearing!=null){
+        val targetText=if(!s.battle&&s.shipApproach.targetId!=null)shipRouteText() else if(celestial!=null)celestial.name+"\n"+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",AltairSystem.navigationDistance(celestial,s.pose)/1000.0)+"\n"+s.planetRoute.status else if(waypoint!=null&&bearing!=null){
             val turn=if(kotlin.math.abs(bearing.yaw)<3f)"↑" else if(bearing.yaw>0f)"→" else "←"
             val vertical=if(bearing.pitch>3f)" ↑" else if(bearing.pitch < -3f)" ↓" else ""
             waypoint.name+"\n"+turn+" "+kotlin.math.abs(bearing.yaw).toInt()+"°"+vertical+" "+kotlin.math.abs(bearing.pitch).toInt()+"°\n"+bearing.distance.toInt()+" м"+(if(waypoint.depleted)" · ИСТОЩЁН" else if(waypoint.readyForDrones(s.pose))" · ЗОНА ДОБЫЧИ" else "")
