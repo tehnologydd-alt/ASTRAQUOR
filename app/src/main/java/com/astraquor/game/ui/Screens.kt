@@ -446,7 +446,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             if(n==page){button.setTextColor(t.orange);button.background=t.buttonSurface(t.orange,true)}
             rail.addView(button,LinearLayout.LayoutParams(-1,if(scannerLayout)t.dp(((t.c.resources.configuration.screenHeightDp-53)/11-1).coerceIn(18,31)) else t.compactHeight(32,25)).apply{bottomMargin=t.dp(1)})
         }
-        if(!((page=="Вооружение"||page=="Дроны")&&prefs.getBoolean("experimental",false))){
+        if(!((page=="Вооружение"||page=="Дроны"||page=="Фракции")&&prefs.getBoolean("experimental",false))){
         workspace.addView(navScroll,LinearLayout.LayoutParams(t.dp(if(scannerLayout)36 else if(t.c.resources.configuration.screenWidthDp<760)104 else 128),-1))
         }
         trackScroll("navigation",navScroll)
@@ -561,6 +561,97 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 t.addButton(body,"Назад в ангар"){open("Ангар")}
             }
             "Фракции"->{
+                if(prefs.getBoolean("experimental",false)){
+                    fun surface(fill:Int=0xff142331.toInt())=android.graphics.drawable.GradientDrawable().apply{setColor(fill);cornerRadius=t.dp(4).toFloat()}
+                    fun flat(label:String,active:Boolean=false,run:()->Unit)=t.button(label,run).apply{
+                        background=surface(if(active)0xffe69b50.toInt() else 0xff142331.toInt())
+                        setTextColor(if(active)0xff101820.toInt() else t.white);textSize=11f
+                    }
+                    root.background=surface(0xff080e17.toInt())
+                    val workspace=t.row()
+                    val rail=t.column()
+                    val content=t.column()
+                    workspace.addView(rail,LinearLayout.LayoutParams(0,-1,1f).apply{rightMargin=t.dp(4)})
+                    workspace.addView(content,LinearLayout.LayoutParams(0,-1,4f))
+                    body.addView(workspace,LinearLayout.LayoutParams(-1,0,1f))
+                    var tab=0
+                    var dossier=-1
+                    fun render(){
+                        rail.removeAllViews();content.removeAllViews()
+                        Catalog.factions.take(4).forEachIndexed{i,f->
+                            val card=t.column().apply{background=surface(if(i==racePreview)0xff30404e.toInt() else 0xff142331.toInt());setPadding(t.dp(3),t.dp(2),t.dp(3),t.dp(2));setOnClickListener{racePreview=i;dossier=-1;render()}}
+                            card.addView(factionTitle(i,f.name,12f))
+                            card.addView(portrait(i),LinearLayout.LayoutParams(-1,0,1f))
+                            rail.addView(card,LinearLayout.LayoutParams(-1,0,1f).apply{bottomMargin=t.dp(3)})
+                        }
+                        val f=Catalog.factions[racePreview]
+                        content.addView(factionTitle(racePreview,f.name.uppercase(),16f))
+                        val tabs=t.row()
+                        listOf("История","Военный флот","Гражданский","Станции").forEachIndexed{i,label->
+                            tabs.addView(flat(label,i==tab){tab=i;dossier=-1;render()},LinearLayout.LayoutParams(0,t.compactHeight(32,25),1f))
+                        }
+                        content.addView(tabs)
+                        if(tab==0){
+                            val scroll=ScrollView(t.c);val info=t.column().apply{background=surface();setPadding(t.dp(6),t.dp(5),t.dp(6),t.dp(5))}
+                            info.addView(t.text(f.epithet,15f,f.color,true));info.addView(t.text(f.history,13f,t.white))
+                            info.addView(t.text("ОСОБЕННОСТИ",12f,t.orange,true))
+                            f.traits.forEach{info.addView(t.text("• "+it,12f,t.white))}
+                            info.addView(t.text("ИСТОРИЯ ВСЕЛЕННОЙ",12f,t.orange,true))
+                            info.addView(t.text(Catalog.universeHistory,12f,t.white))
+                            Catalog.universeTimeline.forEach{(date,event)->info.addView(t.text(date+" · "+event,11f,t.muted))}
+                            scroll.addView(info);content.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+                        }else if(tab==1||tab==2){
+                            val civilian=tab==2
+                            fun model(i:Int)=if(civilian)ShipPreview(t,i,racePreview,CivilianFleet.preview(CivilianFleet.ships(racePreview)[i])) else ShipPreview(t,i,racePreview)
+                            fun name(i:Int)=if(civilian)CivilianFleet.ships(racePreview)[i].name else f.classes[i]
+                            if(dossier<0){
+                                for(group in (0..5).chunked(3)){
+                                    val row=t.row()
+                                    group.forEach{i->
+                                        val card=t.column().apply{background=surface();setPadding(t.dp(3),t.dp(2),t.dp(3),t.dp(2))}
+                                        card.addView(model(i),LinearLayout.LayoutParams(-1,0,1f))
+                                        card.addView(flat(name(i)){dossier=i;render()},LinearLayout.LayoutParams(-1,t.compactHeight(30,24)))
+                                        row.addView(card,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
+                                    }
+                                    content.addView(row,LinearLayout.LayoutParams(-1,0,1f))
+                                }
+                            }else{
+                                val i=dossier
+                                val row=t.row()
+                                val art=t.column();art.addView(model(i),LinearLayout.LayoutParams(-1,0,1f))
+                                art.addView(flat("‹ К каталогу"){dossier=-1;render()},LinearLayout.LayoutParams(-1,t.compactHeight(32,25)))
+                                row.addView(art,LinearLayout.LayoutParams(0,-1,1.2f))
+                                val info=t.column().apply{background=surface();setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
+                                info.addView(t.text(name(i),15f,f.color,true))
+                                val bp=FleetBlueprints.get(racePreview,civilian,i)
+                                info.addView(t.text("Класс "+bp.size.name,12f,t.white,true))
+                                fleetSpecifications(info,bp,f.color)
+                                val scroll=ScrollView(t.c);scroll.addView(info)
+                                row.addView(scroll,LinearLayout.LayoutParams(0,-1,1f))
+                                content.addView(row,LinearLayout.LayoutParams(-1,0,1f))
+                            }
+                        }else{
+                            if(racePreview!=2){
+                                content.addView(t.text("Каталог станций этой фракции пока не готов.",13f,t.muted))
+                            }else{
+                                val row=t.row()
+                                val art=t.column()
+                                art.addView(ShipPreview(t,stationChoice,2,com.astraquor.game.render.TargonStations.ships[stationChoice]),LinearLayout.LayoutParams(-1,0,1f))
+                                val choices=t.row()
+                                listOf("Верфь","Переработка","Торговля","Военная").forEachIndexed{i,n->choices.addView(flat(n,i==stationChoice){stationChoice=i;render()},LinearLayout.LayoutParams(0,t.compactHeight(32,25),1f))}
+                                art.addView(choices);row.addView(art,LinearLayout.LayoutParams(0,-1,1.4f))
+                                val info=t.column().apply{background=surface();setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
+                                info.addView(t.text(AltairSystem.stations[stationChoice].name,15f,f.color,true))
+                                info.addView(t.text(listOf("Строительство и ремонт кораблей","Переработка сырья","Торговля ресурсами и оборудованием","Оборона системы")[stationChoice],12f,t.white))
+                                val ports=com.astraquor.game.render.StationPortLayout.ports(stationChoice)
+                                ShipSizeClass.values().forEach{size->info.addView(t.text(size.name+" · "+ports.count{it.size==size}+" мест",12f,t.white))}
+                                if(stationChoice==ShipyardProduction.STATION)info.addView(flat("Очередь строительства"){ShipyardView.show(t,info,s)})
+                                row.addView(info,LinearLayout.LayoutParams(0,-1,1f));content.addView(row,LinearLayout.LayoutParams(-1,0,1f))
+                            }
+                        }
+                    }
+                    render()
+                }else{
                 section(body,"РАСЫ ВСЕЛЕННОЙ ASTRAQUOR","Четыре цивилизации · 24 боевых + 24 гражданских корабля")
                 tabs(body,listOf("Расы","Флот","История","Гражданский флот","Станции"),factionTab){if(it!=factionTab){factionTab=it;open(page)}}
                 when(factionTab){
@@ -693,6 +784,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             body.addView(row,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(3)})
                         }
                     }
+                }
                 }
             }
             "Вооружение"->{
