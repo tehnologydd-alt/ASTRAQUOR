@@ -133,11 +133,17 @@ class GameState {
     val survey=SectorSurvey()
     val routeBookmarks=RouteBookmarks()
     val research=ResearchLedger()
+    val homeCampaign=HomeCampaign(research)
+    fun reconstructHomeRoute():Boolean{
+        if(!homeCampaign.reconstruct())return false
+        log("Миссия: Путь домой · координаты Солнечной системы восстановлены")
+        return true
+    }
     fun researchSite(body:AltairSystem.Body)=currentSystem.researchSites.firstOrNull{it.body==body}
     fun knownBody(body:AltairSystem.Body)=researchSite(body)?.let{research.known(it)}!=false
     fun researchTitle(site:ResearchSite)=if(research.identified(site,pose,scanner.resolution))site.kind.title else "Неизученная сигнатура"
     fun researchStatus(site:ResearchSite):String=when{
-        research.complete(site)->"Изучено · "+site.kind.artifact
+        research.complete(site)->"Изучено · "+site.kind.artifact+" · фрагмент "+homeCampaign.fragmentNumber(site)+"/"+HomeCampaign.REQUIRED
         !research.known(site)->"Не обнаружено"
         !research.identified(site,pose,scanner.resolution)->"Подлетите для распознавания"
         !research.canStudy(site,pose)->"Сближение до 12 км · скорость ≤10 м/с"
@@ -150,6 +156,8 @@ class GameState {
         if(!canStudy(site)||!research.finish(site))return false
         energy-=ResearchSite.STUDY_ENERGY
         log("Исследование: "+site.kind.title+" · получен "+site.kind.artifact+" · "+sector)
+        log("Миссия: "+homeCampaign.fragmentLabel(site)+" · собрано "+homeCampaign.progress+"/"+HomeCampaign.REQUIRED)
+        homeCampaign.milestone()?.let{log("Миссия: "+it)}
         return true
     }
     var scanner=ScannerType.BASIC
@@ -669,7 +677,7 @@ class GameState {
         mined=0;scanned=false;kills=0;fighters.freshRoster();droneRosters().forEach{it.fresh()}
         fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
-        approachWarning=null;survey.reset();research.reset();routeBookmarks.clear();galaxyOwnership.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
+        approachWarning=null;survey.reset();research.reset();homeCampaign.reset();routeBookmarks.clear();galaxyOwnership.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
         restoreReactor(fresh.reactor);reactorStock.fill(0);energyPriority=EnergyPriority.BALANCED
         restoreEngine(fresh.engine);engineStock.fill(0)
         restoreArmorPlate(fresh.armorPlate);armorStock.fill(0)

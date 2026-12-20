@@ -281,7 +281,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             navHeading.text=listOf("ЦЕЛЬ","ЗАДАНИЯ","МАРШРУТ","ПЕРЕХОД")[selected]
             targetContent.visibility=if(selected==0)View.VISIBLE else View.GONE
             navigationBody.visibility=if(selected==0)View.GONE else View.VISIBLE
-            tabAction.text=when(selected){1->"План производства";2->"Карта месторождений";3->"Карта системы";else->""}
+            tabAction.text=when(selected){1->"Главная миссия";2->"Карта месторождений";3->"Карта системы";else->""}
             bookmarkRoutes.visibility=if(selected==2)View.VISIBLE else View.GONE
             routeAuto.visibility=if(selected==2)View.VISIBLE else View.GONE
             cruiseToggle.visibility=if(selected==2)View.VISIBLE else View.GONE
@@ -343,15 +343,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(navigationTab<=0||!::tabText.isInitialized)return
         val value=when(navigationTab){
             1->{
-                val plan=s.productionPlan()
-                val goals=ProductionPlanner.targets.filter{s.productionGoals[it.ordinal]>0}
-                val lines=mutableListOf<String>()
-                if(goals.isEmpty())lines.add("Нет производственных целей")
-                else goals.take(2).forEach{lines.add(it.label+" "+s.cargo[it.ordinal]+"/"+s.productionGoals[it.ordinal])}
-                plan.miningPriorities.take(3).forEach{(item,n)->lines.add("Добыть: "+item.label+" "+n+" "+item.unit)}
-                if(goals.isNotEmpty()&&plan.raw.isEmpty())lines.add("Сырьё обеспечено")
-                if(plan.withdraw.isNotEmpty())lines.add("Со склада: "+plan.withdraw.size+" поз.")
-                lines.joinToString("\n")
+                val campaign=s.homeCampaign
+                HomeCampaign.TITLE+" · "+campaign.progress+"/"+HomeCampaign.REQUIRED+"\n"+campaign.status
             }
             2->{
                 val body=s.planetRoute.target
@@ -604,7 +597,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         tabAction=hudButton("Открыть",""){
             if(navigationTab==3){
                 releaseCameraControls();AltairMap.show(t,tabAction,s,changed,{open("Карта")},inspect=::inspectMapContact)
-            }else open(when(navigationTab){1->"Бортовой ИИ";2->"Сканер";else->"Карта"})
+            }else open(when(navigationTab){1->"Задания";2->"Сканер";else->"Карта"})
         }.apply{textSize=9f}
         navigationBody.addView(tabAction,LinearLayout.LayoutParams(-1,t.dp(24)))
         routeAuto=hudButton("АВТОПИЛОТ",""){toggleFlightAuto()}.apply{textSize=9f;visibility=View.GONE}
@@ -750,7 +743,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         celestialCard.addView(celestialActions)
         celestialResearch=t.goldButton("ИССЛЕДОВАТЬ"){
             val site=currentBody()?.let{s.researchSite(it)}
-            if(site!=null&&s.study(site)){changed();Toast.makeText(t.c,"Получен "+site.kind.artifact,Toast.LENGTH_SHORT).show()}
+            if(site!=null&&s.study(site)){changed();Toast.makeText(t.c,"Получен "+site.kind.artifact+" · фрагменты "+s.homeCampaign.progress+"/"+HomeCampaign.REQUIRED,Toast.LENGTH_SHORT).show()}
             refreshCelestialCard()
         }.apply{visibility=View.GONE;textSize=10f}
         celestialCard.addView(celestialResearch,LinearLayout.LayoutParams(-1,t.dp(30)))

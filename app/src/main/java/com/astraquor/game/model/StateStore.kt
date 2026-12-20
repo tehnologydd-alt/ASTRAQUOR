@@ -23,6 +23,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         shipClass=p.getInt("shipClass",3).coerceIn(0,5); sector=p.getString("sector",sector)?.takeIf{GalaxyCatalog.find(it)!=null} ?: sector
         galaxyOwnership.restore(p.getString("galaxy_ownership_v1","")?:"")
         research.restore(p.getString("research_ledger_v1","")?:"")
+        homeCampaign.restore(p.getBoolean("home_route_decoded_v1",false))
         sound=p.getBoolean("sound",true); effects=p.getBoolean("effects",true); compact=p.getBoolean("compact",false)
         external=p.getBoolean("external",external); volume=p.getInt("volume",50); quality=p.getString("quality",quality) ?: quality
         mined=p.getInt("mined",0); scanned=p.getBoolean("scanned",false); kills=p.getInt("kills",0)
@@ -123,6 +124,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         s.stock.indices.forEach { e.putInt("stock"+it,s.stock[it]).putBoolean("installed"+it,s.installed[it]).putInt("upgrade"+it,s.upgrades[it]) }
         e.putString("route_bookmarks_v1",s.routeBookmarks.encode()).putString("galaxy_ownership_v1",s.galaxyOwnership.encode())
             .putString("research_ledger_v1",s.research.encode())
+            .putBoolean("home_route_decoded_v1",s.homeCampaign.completed)
         e.putInt("scanner_type",s.scanner.ordinal)
         s.scannerStock.indices.forEach{i->e.putInt("scanner_stock_"+i,s.scannerStock[i])}
         s.survey.generatedSectors.forEach{sectorName->

@@ -401,7 +401,7 @@ object AltairMap {
         val action=button("ВЫБРАТЬ ЦЕЛЬ"){
             val e=entry()
             when{
-                e?.site!=null->{if(s.study(e.site)){changed();status.text="Артефакт получен · "+e.site.kind.artifact}else status.text=s.researchStatus(e.site)}
+                e?.site!=null->{if(s.study(e.site)){changed();status.text="Артефакт получен · "+e.site.kind.artifact+" · "+s.homeCampaign.progress+"/"+HomeCampaign.REQUIRED+" фрагментов"}else status.text=s.researchStatus(e.site)}
                 s.docking.docked&&e?.station==s.dockedStation->{popup.dismiss();StationServices.show(t,anchor,s,changed)}
                 s.docking.locked&&e?.station==s.docking.port?.station->{if(!s.toggleAutopilot())status.text="Стыковка недоступна" else finish()}
                 e?.station!=null->{val error=s.requestDock(e.station);if(error==null)finish()else status.text=error}
@@ -428,8 +428,8 @@ object AltairMap {
             rowButton(footer,button("Верфь"){ShipyardView.show(t,frame,s)},.8f)
             rowButton(footer,button("Сервис NPC"){NpcMaintenanceView.show(t,frame,s,entry()?.station)},1f)
         }
-        rowButton(footer,button("Архив"){ResearchArchiveView.show(t,s)},.85f)
-        rowButton(footer,button("Скан"){if(s.scan()){changed();status.text="Сканирование завершено · сигнатур "+s.research.known(s.currentSystem).size}else status.text="Сканирование недоступно"}},.75f)
+        rowButton(footer,button("Архив"){ResearchArchiveView.show(t,s,changed)},.85f)
+        rowButton(footer,button("Скан"){if(s.scan()){changed();status.text="Сканирование завершено · сигнатур "+s.research.known(s.currentSystem).size}else status.text="Сканирование недоступно"},.75f)
         rowButton(footer,button("Закладки"){RouteBookmarksView.show(t,frame,s,changed){popup.dismiss();resume()}},1.0f)
         rowButton(footer,button("Секторы"){popup.dismiss();sectors()},.9f)
         frame.addView(footer)

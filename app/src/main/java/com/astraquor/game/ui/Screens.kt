@@ -294,7 +294,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         controls.addView(t.goldButton("Сканировать · "+s.scanCost+" Э"){if(s.scan())update(page)else notice("Недостаточно энергии или активен бой")}.apply{textSize=11f;maxLines=1;isEnabled=!s.battle&&s.hp>0&&s.energy>=s.scanCost},LinearLayout.LayoutParams(0,buttonH,1.3f))
         controls.addView(t.button("Оборудование"){open("Сканеры")}.apply{textSize=10f;maxLines=1},LinearLayout.LayoutParams(0,buttonH,1f))
         controls.addView(t.button("Задания ИИ"){open("Бортовой ИИ")}.apply{textSize=10f;maxLines=1},LinearLayout.LayoutParams(0,buttonH,1f))
-        controls.addView(t.button("Архив · "+s.research.entries.size){ResearchArchiveView.show(t,s)}.apply{textSize=10f;maxLines=1},LinearLayout.LayoutParams(0,buttonH,1f))
+        controls.addView(t.button("Архив · "+s.research.entries.size){ResearchArchiveView.show(t,s,changed)}.apply{textSize=10f;maxLines=1},LinearLayout.LayoutParams(0,buttonH,1f))
         body.addView(controls)
         lateinit var renderDetails:()->Unit
         val map=ResourceSurveyMap(t,s.pose,contacts,s.navigationContact?.id){id->
@@ -1117,6 +1117,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 cargoTable(body,true,page)
             }
             "Задания"->{
+                HomeCampaignView.add(t,body,s){update(page)}
                 section(body,"Контракты","Завершено: "+s.claimed.count{it}+" / 3")
                 val values=listOf(s.kills,if(s.scanned)1 else 0,s.mined)
                 val targets=listOf(1,1,500)
