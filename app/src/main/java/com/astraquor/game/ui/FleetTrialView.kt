@@ -63,7 +63,10 @@ class FleetTrialView(private val t:Theme,private val trial:FleetTrial,exit:()->U
             val top=ship.hardpoints.count{!it.inverted}
             val bottom=ship.hardpoints.count{it.inverted}
             val side=if(f.sample.time>=12.5f&&bottom>0)"НИЗ" else "ВЕРХ"
-            arms.text="Турели: верх $top · низ $bottom   |   Шахты: ${ship.missileCells.size}/4   |   Проверка: $side"+if(ship.miningHeads.isNotEmpty())" · Добывающих лазеров: ${ship.miningHeads.size}" else ""
+            arms.text="Турели: верх $top · низ $bottom   |   Шахты: ${ship.missileCells.size}/4   |   Проверка: $side"+if(ship.miningHeads.isNotEmpty())" · Добывающих лазеров: ${ship.miningHeads.size}" else if(ship.miningHangar!=null){
+                val flights=com.astraquor.game.model.NpcMiningDroneOps.flights(f.sample.time.toDouble(),window=FleetTrialPath.DURATION.toDouble())
+                " · ДРОНЫ ${flights.count{it.phase!=com.astraquor.game.model.MiningFleet.Phase.DOCKED}} / ${ship.miningHangar.berths.size} в полёте"
+            }else ""
         }
         configuration.text=if(f.configuration==0)"Комплект: штатный" else "Комплект ${f.configuration}"
         fit.text=f.loadout?.let{it.summary()+"  |  "+it.systemsSummary()+"  |  "+"Двиг.: "+it.drives.joinToString(" / "){d->d.label}+" · Щиты: "+it.shields.joinToString(" / "){d->d.label}+" · Реакторы: "+it.reactors.joinToString(" / "){d->d.label}}?:"Штатный образец · выберите комплект NPC"

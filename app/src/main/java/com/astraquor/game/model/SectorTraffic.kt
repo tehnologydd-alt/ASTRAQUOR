@@ -41,7 +41,7 @@ data class TrafficContact(
     val position:TrafficPoint,val yaw:Float,val pitch:Float,val phase:TrafficPhase,
     val station:Int,val portLabel:String,val operation:String,val waiting:Boolean=false,val freightKg:Long=0L,val loadout:NpcLoadout?=null,
     val hullFraction:Float=1f,val armorPoints:Int=loadout?.maxArmor?:0,val shieldPoints:Int=loadout?.maxShield?:0,
-    val repairState:String="",val upgrades:Int=0,val platesNeeded:Int=0,val repairedPoints:Long=0L,val mineId:Int?=null,val miningActive:Boolean=false
+    val repairState:String="",val upgrades:Int=0,val platesNeeded:Int=0,val repairedPoints:Long=0L,val mineId:Int?=null,val miningActive:Boolean=false,val miningElapsed:Double=0.0,val droneStopElapsed:Double?=null
 ){
     fun distance(pose:FlightMotion.Pose)=position.distance(TrafficPoint(pose.x,pose.y,pose.z))
     val status get()=if(waiting)"Ожидание дока" else if(phase==TrafficPhase.SERVICE)repairState.ifEmpty{operation} else if(platesNeeded>0)"К станции · ремонт" else if(phase==TrafficPhase.MINING&&!miningActive)"Добыча завершена" else phase.label
@@ -78,7 +78,7 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
             val eased=fraction*fraction*(3.0-2.0*fraction)
             val a=leg.start.lerp(leg.end,eased)
             return TrafficContact(vessel.id,vessel.name,vessel.civilian,vessel.modelIndex,vessel.hull,
-                leg.from.lerp(leg.to,eased),a.yaw.toFloat(),a.pitch.toFloat(),leg.phase,leg.port.station,leg.port.label,vessel.operation,loadout=vessel.loadout,mineId=vessel.mine?.id)
+                leg.from.lerp(leg.to,eased),a.yaw.toFloat(),a.pitch.toFloat(),leg.phase,leg.port.station,leg.port.label,vessel.operation,loadout=vessel.loadout,mineId=vessel.mine?.id,miningElapsed=if(leg.phase==TrafficPhase.MINING)t else 0.0)
         }
     }
     private class Builder(start:TrafficPoint,initial:Attitude){
@@ -132,7 +132,7 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
                 builder.move(work.altitude(altitude),v.cruiseSpeed,TrafficPhase.TRANSIT,to)
                 builder.move(work,v.cruiseSpeed*.65,TrafficPhase.TRANSIT,to)
                 builder.turn(site.centre-work,TrafficPhase.TRANSIT,to)
-                builder.hold(if(v.modelIndex==4)90.0 else 180.0,TrafficPhase.MINING,to)
+                builder.hold(if(v.modelIndex==4)90.0 else NpcMiningDroneOps.WINDOW,TrafficPhase.MINING,to)
                 builder.move(work.altitude(altitude),v.cruiseSpeed,TrafficPhase.TRANSIT,to)
             }
             builder.move(to.approach.altitude(altitude),v.cruiseSpeed,TrafficPhase.TRANSIT,to)

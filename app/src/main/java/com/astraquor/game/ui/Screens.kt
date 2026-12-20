@@ -129,6 +129,10 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         row(title,if(bp.cargo.massKg==0L)"Нет" else
             CargoHold.massText(bp.cargo.massKg)+" / "+CargoHold.volumeText(bp.cargo.volumeLitres))
         if(bp.miningHeads>0)row("Добывающие лазеры",bp.miningHeads.toString())
+        if(bp.miningDrones>0){
+            row("Добывающий ангар","${bp.miningDrones} мест")
+            row("Дроны / загрузка","${bp.miningDrones} × ${MiningFleet.CAPACITY} т")
+        }
         if(bp.passengers>0)row("Пассажирские места (проект)",bp.passengers.toString())
         if(bp.flightDeck)row("Палубный ангар","Объём уточняется")
 
@@ -586,7 +590,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         val ship=CivilianFleet.ships(civilianRace)[civilianClass]
                         val split=t.row().apply{gravity=android.view.Gravity.TOP}
                         val left=detailPanel()
-                        left.addView(ShipPreview(t,civilianClass,civilianRace,ship),LinearLayout.LayoutParams(-1,t.dp(176)))
+                        left.addView(ShipPreview(t,civilianClass,civilianRace,CivilianFleet.preview(ship)),LinearLayout.LayoutParams(-1,t.dp(176)))
                         left.addView(t.text("3D · вращайте модель касанием",11f,t.muted))
                         val classes=t.row()
                         for(i in 0..3){

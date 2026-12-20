@@ -60,6 +60,7 @@ class SpaceScene:ApplicationAdapter(){
     private var scoutInstance:ModelInstance?=null
     private var miningDroneModel:Model?=null
     private val miningDroneInstances=mutableMapOf<Int,ModelInstance>()
+    private val npcMiningDroneInstances=mutableMapOf<Int,ModelInstance>()
     @Volatile var asteroids:List<com.astraquor.game.model.AsteroidSnapshot> = emptyList()
     private val asteroidModels=mutableMapOf<Int,Model>()
     private val asteroidMaterials=mutableMapOf<Int,AsteroidModel.Maps>()
@@ -352,7 +353,7 @@ class SpaceScene:ApplicationAdapter(){
             camera.far=radius*90f
             // The military test deliberately inspects both decks. Keep a
             // high view for the first half and smoothly move below for the second.
-            val elevation=if(trial.civilian||ship.hardpoints.none{it.inverted}) .44f
+            val elevation=if(ship.miningHangar!=null) -.30f else if(trial.civilian||ship.hardpoints.none{it.inverted}) .44f
                 else .72f*cos(q.time/FleetTrialPath.DURATION*kotlin.math.PI.toFloat())
             val orientation=Matrix4().rotate(0f,1f,0f,q.yaw).rotate(1f,0f,0f,q.pitch).rotate(0f,0f,1f,q.roll)
             current?.transform?.set(orientation)?.setTranslation(trialTarget)
@@ -412,6 +413,9 @@ class SpaceScene:ApplicationAdapter(){
                 if(weapons.traces.isNotEmpty()){
                     val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
                     fx.drawFleetTrial(camera,transform,weapons.traces)
+                }
+                if(ship.miningHangar!=null){
+                    drawNpcMiningWing(camera,ship,transform,-100-race,trial.sample.time.toDouble(),null,null,false,FleetTrialPath.DURATION.toDouble())
                 }
                 if(ship.miningHeads.isNotEmpty()&&trial.sample.time in 6f..9f){
                     val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
@@ -874,8 +878,87 @@ class SpaceScene:ApplicationAdapter(){
         val scale=ShipScale.droneMagnification(p.len()*unit,depth,ship.lengthMeters.toFloat(),cam.fieldOfView,d.drilling,d.launching)/unit
         return Matrix4().translate(p).rotate(orientation).scale(scale,scale,scale)
     }
+    /** Render the same four native 12 m mining models at true scale. The
+     * bay coordinate is shared with the mesh and preview, including parking.
+     * A drone travels down its own unobstructed lane, works at the rock,
+     * then backs into that lane. Flight time is owned by the simulation. */
+    private fun drawNpcMiningWing(cam:PerspectiveCamera,carrier:VektarFleet.Ship,parent:Matrix4,id:Int,
+        elapsed:Double,stop:Double?,rock:com.astraquor.game.model.AsteroidSnapshot?,local:Boolean,
+        window:Double=com.astraquor.game.model.NpcMiningDroneOps.WINDOW){
+        val bay=carrier.miningHangar?:return
+        val drone=DroneGeometry.mining
+        val nativePerMetre=carrier.longitudinalSpan/carrier.lengthMeters
+        val ratio=nativePerMetre*drone.lengthMeters/drone.longitudinalSpan
+        val droneCentre=CarrierHangar.bounds(drone).center
+        // GL model is already shared with the player's drones, not duplicated.
+        val model=miningDroneModel?:MiningDroneModel.create(droneTexture()).also{miningDroneModel=it}
+        val wing=com.astraquor.game.model.NpcMiningDroneOps.flights(elapsed,stop,window)
+        val beams=mutableListOf<Pair<Vector3,Vector3>>()
+        val jets=mutableListOf<Matrix4>()
+        val inverse=if(local)pose.rotation().conjugate() else null
+        val unit=ShipScale.sceneMetresPerUnit
+        val centre=rock?.let{
+            val v=Vector3(((it.x-pose.x)/unit).toFloat(),((it.y-pose.y)/unit).toFloat(),((it.z-pose.z)/unit).toFloat())
+            inverse?.transform(v);v
+        }
+        val parentInverse=parent.cpy().inv()
+        modelBatch.begin(cam)
+        for(flight in wing){
+            val berth=bay.berths[flight.id]
+            val mouth=berth.cpy().apply{z=bay.mouthZ+nativePerMetre*16f}
+            val mouthWorld=mouth.cpy().mul(parent)
+            val impact=if(rock!=null&&centre!=null){
+                val normal=mouthWorld.cpy().sub(centre).nor()
+                val worldNormal=normal.cpy()
+                if(local)pose.rotation().transform(worldNormal)
+                worldNormal.rotate(Vector3.Y,-rock.id*37f).rotate(Vector3.X,-rock.id*19f)
+                centre.cpy().mulAdd(normal,(rock.radiusMetres*AsteroidModel.radial(worldNormal,rock.id)+2f)/unit)
+            }else berth.cpy().apply{z=bay.mouthZ+carrier.radius*.95f}.mul(parent)
+            val end=impact.cpy().mul(parentInverse)
+            val direction=end.cpy().sub(mouth).nor()
+            val work=end.cpy().mulAdd(direction,-nativePerMetre*11f)
+            val lane=mouth.cpy().sub(berth)
+            val segment=work.cpy().sub(mouth)
+            val laneLength=lane.len()
+            val total=laneLength+segment.len()
+            val travel=when(flight.phase){
+                com.astraquor.game.model.MiningFleet.Phase.DOCKED->0f
+                com.astraquor.game.model.MiningFleet.Phase.OUTBOUND->flight.progress
+                com.astraquor.game.model.MiningFleet.Phase.DRILL->1f
+                com.astraquor.game.model.MiningFleet.Phase.RETURN->1f-flight.progress
+            }*total
+            val pos=if(travel<=laneLength)berth.cpy().mulAdd(lane.nor(),travel)
+                else mouth.cpy().mulAdd(segment.nor(),travel-laneLength)
+            // Use a fixed +Z alignment inside the bay; turn smoothly outside.
+            val blend=((travel-laneLength)/(nativePerMetre*16f)).coerceIn(0f,1f)
+            val dir=Vector3.Z.cpy().lerp(direction,blend).nor()
+            val rotation=com.badlogic.gdx.math.Quaternion().setFromCross(Vector3.Z,dir)
+            val matrix=parent.cpy().translate(pos).rotate(rotation).scale(ratio,ratio,ratio)
+                .translate(-droneCentre.x,-droneCentre.y,-droneCentre.z)
+            val instance=npcMiningDroneInstances.getOrPut(id*8+flight.id){ModelInstance(model)}
+            instance.transform.set(matrix)
+            modelBatch.render(instance,droneLight)
+            if(flight.phase==com.astraquor.game.model.MiningFleet.Phase.OUTBOUND||
+                flight.phase==com.astraquor.game.model.MiningFleet.Phase.RETURN)jets.add(matrix)
+            if(flight.phase==com.astraquor.game.model.MiningFleet.Phase.DRILL&&(rock==null||!rock.depleted)){
+                for(side in listOf(-1f,1f)){
+                    val tip=Vector3(side*3.25f,-.83f,7.45f).mul(matrix)
+                    beams.add(tip to impact.cpy())
+                }
+            }
+        }
+        modelBatch.end()
+        if((id<0||effects)&&jets.isNotEmpty()){
+            modelBatch.begin(cam);var offset=0
+            for(matrix in jets)offset=droneJets(matrix,drone,.7f,miningClock,offset)
+            modelBatch.end()
+        }
+        if((id<0||effects)&&beams.isNotEmpty()){
+            val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
+            fx.drawIndustrialBeams(cam,beams,miningClock)
+        }
+    }
     private fun drawMiningEffects(cam:PerspectiveCamera,local:Boolean){
-        if(!effects)return
         if(trafficActive&&sector=="Альтаир-7"){
             val unit=ShipScale.sceneMetresPerUnit
             val inverse=if(local)pose.rotation().conjugate() else null
@@ -883,7 +966,19 @@ class SpaceScene:ApplicationAdapter(){
                 val p=Vector3(((x-pose.x)/unit).toFloat(),((y-pose.y)/unit).toFloat(),((z-pose.z)/unit).toFloat())
                 inverse?.transform(p);return p
             }
-            val beams=trafficContacts.filter{it.miningActive&&it.distance(pose)<45_000.0}.flatMap{c->
+            for(c in trafficContacts.filter{it.civilian&&CivilianFleet.isMiner(it.modelIndex)&&it.modelIndex==CivilianFleet.MINER_T3&&it.distance(pose)<18_000.0}){
+                val ship=AltairTraffic.ship(true,c.modelIndex)
+                val centre=AltairTraffic.centreByModel.getValue(true to c.modelIndex)
+                val p=position(c.position.x,c.position.y,c.position.z)
+                val transform=Matrix4().translate(p)
+                if(inverse!=null)transform.rotate(inverse)
+                val scale=ShipScale.visualScale(ship)
+                transform.rotate(Vector3.Y,c.yaw).rotate(Vector3.X,-c.pitch).scale(scale,scale,scale).translate(-centre.x,-centre.y,-centre.z)
+                val rock=if(c.phase==TrafficPhase.MINING)asteroids.firstOrNull{it.id==c.mineId} else null
+                val elapsed=if(rock!=null)c.miningElapsed else -1.0
+                drawNpcMiningWing(cam,ship,transform,c.id,elapsed,c.droneStopElapsed,rock,local)
+            }
+            val beams=if(!effects)emptyList() else trafficContacts.filter{it.miningActive&&it.distance(pose)<45_000.0}.flatMap{c->
                 val rock=asteroids.firstOrNull{it.id==c.mineId&&!it.depleted}?:return@flatMap emptyList<Pair<Vector3,Vector3>>()
                 val ship=AltairTraffic.ship(c.civilian,c.modelIndex)
                 val centre=AltairTraffic.centreByModel.getValue(c.civilian to c.modelIndex)
@@ -908,6 +1003,7 @@ class SpaceScene:ApplicationAdapter(){
                 fx.drawIndustrialBeams(cam,beams,miningClock)
             }
         }
+        if(!effects)return
         val drones=miningDrones
         val scout=scoutDrone
         val services=repairFlights
@@ -1097,7 +1193,7 @@ class SpaceScene:ApplicationAdapter(){
         dronePlumes.clear();dronePlume?.dispose();dronePlume=null
         droneGrain?.dispose();droneGrain=null
         scoutModel?.dispose();scoutModel=null;scoutInstance=null
-        miningDroneModel?.dispose();miningDroneModel=null;miningDroneInstances.clear()
+        miningDroneModel?.dispose();miningDroneModel=null;miningDroneInstances.clear();npcMiningDroneInstances.clear()
         metalTexture?.dispose();metalTexture=null
         civilianVektarTexture?.dispose();civilianVektarTexture=null
         civilianSiranTexture?.dispose();civilianSiranTexture=null

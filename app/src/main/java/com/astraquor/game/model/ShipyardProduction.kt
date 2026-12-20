@@ -165,7 +165,16 @@ class ShipyardProduction{
                 if(t.family==WeaponFamily.KINETIC)add(CargoItem.STEEL,t.mount.ordinal+1)
                 else add(CargoItem.COPPER,t.mount.ordinal+1)
             }
-            if(fit.key.mining){val heads=if(fit.key.index==4)2 else 4;add(CargoItem.DRILL,heads);add(CargoItem.CONTROL,heads)}
+            if(fit.key.mining){
+                val count=if(fit.key.index==4)2 else MiningFleet.COUNT
+                add(CargoItem.DRILL,count);add(CargoItem.CONTROL,count)
+                if(fit.key.index==5){
+                    // An actual four-drone industrial wing is installed on
+                    // the hull; finished units consume their subassemblies.
+                    add(CargoItem.FRAME,count);add(CargoItem.MOTOR,count)
+                    add(CargoItem.CELL,count);add(CargoItem.CONTAINER,count)
+                }
+            }
             add(CargoItem.STEEL,fit.missiles.size*2)
             if(fit.size>=ShipSizeClass.L)add(CargoItem.ASTRAQUOR_CRYSTAL,fit.size.ordinal-1)
             return YardRecipe(hull,systems,12.0+scale*5.0,8.0+scale*3.0)

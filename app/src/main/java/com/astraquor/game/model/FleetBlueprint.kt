@@ -27,7 +27,7 @@ data class FleetCargo(val massKg:Long,val volumeLitres:Long,val freight:Boolean)
 data class FleetBlueprint(val key:FleetHullKey,val name:String,val role:String,val size:ShipSizeClass,
     val length:Int,val beam:Int,val height:Int,val cargo:FleetCargo,val passengers:Int,
     val turretSlots:List<FleetWeaponSlot>,val missileCells:Int,val nozzles:Int,
-    val systemSlots:List<FleetSystemSlot>,val cruiseSpeed:Int,val flightDeck:Boolean,val miningHeads:Int=0){
+    val systemSlots:List<FleetSystemSlot>,val cruiseSpeed:Int,val flightDeck:Boolean,val miningHeads:Int=0,val miningDrones:Int=0){
     fun slots(kind:FleetSystem)=systemSlots.count{it.system==kind}
     fun turrets(kind:MountClass)=turretSlots.count{it.mount==kind}
     val upperTurrets get()=turretSlots.count{!it.lower}
@@ -106,6 +106,6 @@ object FleetBlueprints{
         return FleetBlueprint(key,ship.name,role,size,ship.lengthMeters,dimensions.x.roundToInt().coerceAtLeast(1),
             dimensions.y.roundToInt().coerceAtLeast(1),cargo(key,size),passengers, weapons,
             ship.missileCells.size,ship.nozzles.size,systems(size),cruiseSpeed(size),
-            !key.civilian&&key.faction==1&&key.index==4,ship.miningHeads.size)
+            !key.civilian&&key.faction==1&&key.index==4,ship.miningHeads.size,ship.miningHangar?.berths?.size?:0)
     }
 }

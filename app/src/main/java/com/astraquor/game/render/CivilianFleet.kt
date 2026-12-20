@@ -22,7 +22,7 @@ object CivilianFleet{
         "Тяжёлый грузовоз для больших партий ресурсов.",
         "Межзвёздный пассажирский лайнер с несколькими палубами.",
         "Средний добывающий корабль с двумя промышленными лазерами и рудным трюмом.",
-        "Тяжёлая добывающая платформа с четырьмя промышленными лазерами и усиленными рудными бункерами.")
+        "Тяжёлый добывающий носитель: открытый ангар для четырёх промышленных дронов и усиленные рудные бункеры.")
     private val lengths=listOf(listOf(38,125,340,680),listOf(42,140,380,740),
         listOf(48,155,440,820),listOf(35,110,310,650))
     private val names=listOf("Вектар","Сиран","Таргон","Элиор")
@@ -230,6 +230,19 @@ object CivilianFleet{
         val count=weapons(index).sumOf{ArkonM7.head(it).faces.size+ArkonM7.guns(it).faces.size}
         return if(count==0)ship else ship.copy(faces=ship.faces.dropLast(count))
     }
+    /** Parked craft are shown only in the catalogue preview. In flight the
+     * same geometry is instanced individually, never baked into the hull. */
+    fun preview(ship:Ship):Ship{
+        val hangar=ship.miningHangar?:return ship
+        val drone=DroneGeometry.mining
+        val factor=ship.longitudinalSpan/ship.lengthMeters*drone.lengthMeters/drone.longitudinalSpan
+        val centre=CarrierHangar.bounds(drone).center
+        val extra=hangar.berths.flatMap{berth->
+            fun at(v:Vector3)=v.cpy().sub(centre).scl(factor).add(berth)
+            drone.faces.map{Face(at(it.a),at(it.b),at(it.c),it.surface)}
+        }
+        return ship.copy(faces=ship.faces+extra)
+    }
     /** Eight dedicated mining hulls. Same faction materials, no alteration
      * to the original sixteen transports. All mining optics face +Z and
      * are separate from the defensive weapon hardpoints. */
@@ -277,9 +290,11 @@ object CivilianFleet{
                 m.block(x,h*.745f,z,w*.13f,.024f,l*.051f,p.dark)
                 for(k in listOf(-1,1))m.block(x+k*w*.18f,h*.73f,z,.035f,.035f,l*.07f,Surface.STATION_YELLOW)
             }
-            // Front load-bearing arm runs back into the main hull.
-            m.block(side*w*.68f,-h*.30f,l*.20f,w*.24f,h*.28f,l*.52f,p.body)
-            m.block(side*w*.96f,-h*.25f,l*.32f,w*.13f,h*.17f,l*.28f,p.plate)
+            // Only the laser-equipped T2 needs forward optical arms.
+            if(!heavy){
+                m.block(side*w*.68f,-h*.30f,l*.20f,w*.24f,h*.28f,l*.52f,p.body)
+                m.block(side*w*.96f,-h*.25f,l*.32f,w*.13f,h*.17f,l*.28f,p.plate)
+            }
         }
         val heads=mutableListOf<Vector3>()
         fun head(x:Float,y:Float,z:Float,radius:Float){
@@ -292,13 +307,44 @@ object CivilianFleet{
             for(k in listOf(-1,1))m.block(x+k*radius*.73f,y,z-.21f,.045f,radius*.46f,.37f,Surface.STATION_YELLOW)
             heads.add(Vector3(x,y,z+.056f))
         }
-        for(side in listOf(-1,1)){
-            head(side*w*.79f,-h*.15f,l*.505f,if(heavy).24f else .19f)
-            if(heavy){
-                m.block(side*w*.34f,-h*.51f,l*.29f,w*.18f,h*.18f,l*.34f,p.body)
-                head(side*w*.34f,-h*.57f,l*.475f,.19f)
+        if(!heavy)for(side in listOf(-1,1))head(side*w*.79f,-h*.15f,l*.505f,.19f)
+        val hangar=if(heavy){
+            // Four parallel 12 m craft fit in a single recessed, forward-facing
+            // bay. Only the rear, roof, floor and sides are closed. No face
+            // crosses the entrance; the hull nose is above the flight corridor.
+            val mouth=l*.505f+.056f
+            val rear=mouth-1.48f
+            val half=.78f
+            val floor=-h*1.56f
+            val roof=-h*.91f
+            val length=mouth-rear
+            val z=(mouth+rear)*.5f
+            val y=(floor+roof)*.5f
+            fun slab(x:Float,yy:Float,zz:Float,wx:Float,hy:Float,lz:Float,s:Surface){
+                m.block(x,yy,zz,wx,hy,lz,s)
             }
-        }
+            slab(0f,floor-.045f,z,half+.095f,.065f,length,p.body)
+            slab(0f,roof+.045f,z,half+.095f,.065f,length,p.plate)
+            slab(0f,y,rear-.035f,half+.095f,(roof-floor)*.5f,.10f,p.dark)
+            for(side in listOf(-1,1)){
+                slab(side*(half+.045f),y,z,.065f,(roof-floor)*.5f+.04f,length,p.body)
+                // Mounting struts join the bay to the ventral bow.
+                slab(side*.42f,roof+.16f,rear+.29f,.17f,.24f,.58f,p.trim)
+                slab(side*(half+.045f),y,mouth-.055f,.10f,(roof-floor)*.5f+.045f,.12f,p.trim)
+                slab(side*(half+.02f),y,mouth+.001f,.020f,(roof-floor)*.25f,.025f,p.light)
+            }
+            for(yy in listOf(floor-.025f,roof+.025f))slab(0f,yy,mouth-.055f,half+.095f,.055f,.12f,p.trim)
+            val berths=(0 until com.astraquor.game.model.MiningFleet.COUNT).map{i->
+                val x=(i-1.5f)*.38f
+                // Low rails and runway lamps outside the swept centreline.
+                for(side in listOf(-1,1)){
+                    slab(x+side*.13f,floor+.027f,z,.012f,.018f,length*.86f,Surface.STATION_YELLOW)
+                    slab(x+side*.13f,floor+.045f,mouth-.10f,.025f,.015f,.07f,p.light)
+                }
+                Vector3(x,y,mouth-.60f)
+            }
+            VektarFleet.MiningHangar(berths,rear,mouth,half,floor,roof)
+        }else null
         m.docking(0f,-l*.37f)
         // Identical mirrored banks on separate armored platforms, never on
         // the windshield or the mining optics. T2: 2 S, T3: 4 S + 2 M.
@@ -319,7 +365,7 @@ object CivilianFleet{
         val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
         val metres=listOf(130 to 350,145 to 380,160 to 440,120 to 330)[r].let{if(heavy)it.second else it.first}
         return Ship(names[r]+" · "+label(c),metres,m.faces.toList(),radius,m.nozzles.toList(),
-            finalMounts,miningHeads=heads.toList())
+            finalMounts,miningHeads=heads.toList(),miningHangar=hangar)
     }
     private fun build(r:Int,c:Int):Ship{
         val p=palettes[r];val m=Mesh(p)

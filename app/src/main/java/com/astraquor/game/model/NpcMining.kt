@@ -34,3 +34,42 @@ object NpcMining{
                 .thenByDescending{it.remaining.sum()}.thenBy{it.id})
             .firstOrNull()?.let{MiningSite.from(it)}
 }
+
+/** NPC equivalent of the player's mining wing: four physical drones, each
+ * with a ten-tonne load, five-second working stop and distinct return event.
+ * Route-local time makes flight progress deterministic across save/load;
+ * ore is moved atomically only on a landing, as in MiningFleet. */
+object NpcMiningDroneOps{
+    const val WINDOW=180.0
+    const val COUNT=MiningFleet.COUNT
+    private const val OUT=7.0
+    private const val WORK=5.0
+    private const val BACK=7.0
+    const val SORTIE=OUT+WORK+BACK
+    private const val PERIOD=21.0
+    private const val STAGGER=.8
+    data class Flight(val id:Int,val phase:MiningFleet.Phase,val progress:Float)
+    private fun starts(id:Int,window:Double,stop:Double?)=
+        generateSequence(id*STAGGER){it+PERIOD}.takeWhile{
+            it+SORTIE<=window+1e-6&&(stop==null||it<stop)
+        }
+    fun flights(elapsed:Double,stop:Double?=null,window:Double=WINDOW):List<Flight>{
+        return List(COUNT){id->
+            val start=starts(id,window,stop).lastOrNull{it<=elapsed}
+            val t=if(start==null)-1.0 else elapsed-start
+            when{
+                t<0||t>=SORTIE->Flight(id,MiningFleet.Phase.DOCKED,0f)
+                t<OUT->Flight(id,MiningFleet.Phase.OUTBOUND,(t/OUT).toFloat())
+                t<OUT+WORK->Flight(id,MiningFleet.Phase.DRILL,((t-OUT)/WORK).toFloat())
+                else->Flight(id,MiningFleet.Phase.RETURN,((t-OUT-WORK)/BACK).toFloat())
+            }
+        }
+    }
+    fun landings(before:Double,after:Double,stop:Double?=null,window:Double=WINDOW):Int{
+        if(after<=before)return 0
+        return (0 until COUNT).sumOf{id->starts(id,window,stop).count{start->
+            val landing=start+SORTIE
+            landing>before&&landing<=after
+        }}
+    }
+}

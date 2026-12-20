@@ -16,7 +16,8 @@ class CivilianFleetTest{
             for((index,ship) in ships.withIndex()){
                 assertEquals(listOf(0,2,6,4,2,6)[index],ship.hardpoints.size)
                 assertEquals(ship.hardpoints.size,CivilianFleet.weapons(index).size)
-                assertEquals(if(index==4)2 else if(index==5)4 else 0,ship.miningHeads.size)
+                assertEquals(if(index==4)2 else 0,ship.miningHeads.size)
+                assertEquals(if(index==5)4 else 0,ship.miningHangar?.berths?.size?:0)
                 assertTrue(ship.miningHeads.all{h->ship.miningHeads.any{it.x==-h.x&&it.y==h.y&&it.z==h.z}})
                 assertEquals(ship.hardpoints.size,ship.hardpoints.map{it.id}.distinct().size)
                 assertTrue(ship.hardpoints.all{it.radius>0f&&it.x.isFinite()&&it.y.isFinite()&&it.z.isFinite()})
@@ -31,6 +32,39 @@ class CivilianFleetTest{
                 assertTrue(ship.longitudinalSpan>0f)
                 assertTrue(ship.faces.all{it.normal().len2()>.9f})
             }
+        }
+    }
+    @Test fun heavyMinersHaveFourRealClearHangarLanes(){
+        val drone=DroneGeometry.mining
+        val dimensions=CarrierHangar.physicalSize(drone)
+        for(r in 0..3){
+            val ship=CivilianFleet.ships(r)[CivilianFleet.MINER_T3]
+            val bay=ship.miningHangar!!
+            val scale=ship.lengthMeters/ship.longitudinalSpan
+            assertTrue(ship.miningHeads.isEmpty())
+            assertEquals(4,bay.berths.size)
+            assertTrue((bay.ceiling-bay.floor)*scale>dimensions.y+1f)
+            for((i,berth) in bay.berths.withIndex()){
+                assertTrue((bay.halfWidth-kotlin.math.abs(berth.x))*scale>dimensions.x*.5f+.5f)
+                assertTrue((berth.y-bay.floor)*scale>dimensions.y*.5f)
+                assertTrue((bay.ceiling-berth.y)*scale>dimensions.y*.5f)
+                assertTrue((berth.z-bay.rearZ)*scale>dimensions.z*.5f)
+                assertTrue((bay.mouthZ-berth.z)*scale>dimensions.z*.5f)
+                if(i>0)assertTrue((berth.x-bay.berths[i-1].x)*scale>dimensions.x+1f)
+                // Ray through the centre of every parking lane and entrance.
+                for(f in CivilianFleet.hull(ship,5).faces){
+                    val bx=f.b.x-f.a.x;val by=f.b.y-f.a.y
+                    val cx=f.c.x-f.a.x;val cy=f.c.y-f.a.y
+                    val d=bx*cy-by*cx
+                    if(kotlin.math.abs(d)<1e-8f)continue
+                    val u=((berth.x-f.a.x)*cy-(berth.y-f.a.y)*cx)/d
+                    val v=(bx*(berth.y-f.a.y)-by*(berth.x-f.a.x))/d
+                    if(u<0f||v<0f||u+v>1f)continue
+                    val z=f.a.z+u*(f.b.z-f.a.z)+v*(f.c.z-f.a.z)
+                    assertFalse("${ship.name}: obstructed bay lane $i at $z",z>berth.z+.001f&&z<=bay.mouthZ+.10f)
+                }
+            }
+            assertTrue(CivilianFleet.preview(ship).faces.size>ship.faces.size)
         }
     }
     @Test fun markedTransportsUseTwoCenterlineMounts(){

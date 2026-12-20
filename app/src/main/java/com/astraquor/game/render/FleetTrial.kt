@@ -97,7 +97,11 @@ class FleetTrial {
     private fun frame():Frame{
         val loadout=if(configuration==0)null else com.astraquor.game.model.NpcShipyard.commission(
             20000+configuration,com.astraquor.game.model.FleetHullKey(race,civilian,index))
-        return Frame(index,FleetTrialPath.sample(seconds),paused,finished,race,civilian,inspection,configuration,loadout)
+        val sample=FleetTrialPath.sample(seconds)
+        // T3 tests a complete launch, work and recovery cycle in place.
+        val displayed=if(civilian&&index==CivilianFleet.MINER_T3)
+            sample.copy(phase="Проверка добывающего ангара",speed=0,yaw=0f,pitch=0f,roll=0f,x=0f,y=0f,z=0f) else sample
+        return Frame(index,displayed,paused,finished,race,civilian,inspection,configuration,loadout)
     }
 }
 
