@@ -30,6 +30,12 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null)
     private var lastX=0f
     private var lastY=0f
     private var moved=false
+    var selectedHardpoint:Int=-1
+    var occupiedHardpoints:Set<Int> = emptySet()
+    var onHardpointSelected:((Int)->Unit)?=null
+    private val markerPoints=mutableListOf<Pair<Float,Float>>()
+    private val markerPaint=Paint(Paint.ANTI_ALIAS_FLAG)
+
     private data class Prepared(val face:VektarFleet.Face,val normal:Vector3,val textured:Boolean,
         val uvA:VektarMetal.UV,val uvB:VektarMetal.UV,val uvC:VektarMetal.UV)
     private data class Key(val x:Int,val y:Int,val z:Int,val surface:VektarFleet.Surface)
@@ -64,6 +70,11 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null)
             }
             min(min(w*.45f,h*.91f)/ship.radius,min(w*.46f/mx,h*.46f/my))
         }else min(w*.44f,h*.72f)/ship.radius
+        markerPoints.clear()
+        ship.hardpoints.forEach{m->
+            val q=rotate(Vector3(m.x,m.y+.25f,m.z))
+            markerPoints.add((.5f+q.x*scale/w) to (.5f-q.y*scale/h))
+        }
         val light=Vector3(-.35f,.58f,.74f).nor()
         val half=light.cpy().add(0f,0f,1f).nor()
         for(f in prepared){
@@ -121,6 +132,21 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null)
         }
         destination.set(0,0,width,height)
         bitmap?.let{canvas.drawBitmap(it,null,destination,paint)}
+        if(onHardpointSelected!=null){
+            val density=resources.displayMetrics.density
+            val radius=10f*density
+            markerPoints.forEachIndexed{i,p->
+                val x=p.first*width;val y=p.second*height
+                markerPaint.style=Paint.Style.FILL;markerPaint.color=0xee101b28.toInt()
+                canvas.drawCircle(x,y,radius,markerPaint)
+                markerPaint.style=Paint.Style.STROKE;markerPaint.strokeWidth=1.5f*density
+                markerPaint.color=if(i==selectedHardpoint)0xffff9b43.toInt() else if(i in occupiedHardpoints)0xff54cba3.toInt() else 0xff91a6b8.toInt()
+                canvas.drawCircle(x,y,radius,markerPaint)
+                markerPaint.style=Paint.Style.FILL;markerPaint.color=0xffe4edf5.toInt()
+                markerPaint.textSize=10f*density;markerPaint.textAlign=Paint.Align.CENTER
+                canvas.drawText((i+1).toString(),x,y-(markerPaint.ascent()+markerPaint.descent())/2,markerPaint)
+            }
+        }
     }
     override fun onDetachedFromWindow(){
         bitmap?.recycle();bitmap=null;buffer=null;dirty=true
@@ -135,7 +161,12 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null)
                 pitch=(pitch+(event.y-lastY)*.012f)%turn
                 lastX=event.x;lastY=event.y;moved=true;dirty=true;postInvalidateOnAnimation();return true
             }
-            MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{parent.requestDisallowInterceptTouchEvent(false);if(!moved&&event.actionMasked==MotionEvent.ACTION_UP)performClick();return true}
+            MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{parent.requestDisallowInterceptTouchEvent(false);if(!moved&&event.actionMasked==MotionEvent.ACTION_UP){
+                val callback=onHardpointSelected
+                val nearest=markerPoints.indices.minByOrNull{i->val p=markerPoints[i];hypot(p.first*width-event.x,p.second*height-event.y)}
+                if(callback!=null&&nearest!=null&&hypot(markerPoints[nearest].first*width-event.x,markerPoints[nearest].second*height-event.y)<=20f*resources.displayMetrics.density)callback(nearest)
+                else performClick()
+            };return true}
         }
         return true
     }
