@@ -139,9 +139,10 @@ class GameState {
     val research=ResearchLedger()
     val wormhole=WormholeTransit()
     val relicDecoder=RelicDecoder()
+    val relicDefense=RelicDefense()
     val relicVisual get()=currentSystem.researchSites.firstOrNull{it.kind==ResearchKind.RELIC}?.let{site->
         val active=relicDecoder.target==site
-        RelicDecoder.Visual(site.systemId,if(active)relicDecoder.progress else 0f,active,research.complete(site))
+        RelicDecoder.Visual(site.systemId,if(active)relicDecoder.progress else 0f,active,research.complete(site),relicDefense.visual(site.systemId))
     }
     private val ionStorm=IonStormField()
     val ionField get()=IonStormField.local(currentSystem.researchSites,pose)
@@ -179,6 +180,7 @@ class GameState {
         research.complete(site)->"Изучено · "+site.kind.artifact+" · кристалл №"+homeCampaign.fragmentNumber(site)+"\n"+homeCampaign.progressLabel+
             (WormholeNetwork.destinationName(site)?.let{"\nВыход: "+it+(if(canEnterWormhole(site))" · переход готов" else " · остановитесь в 5–12 км от норы")}?:"")
         relicDecoder.target==site->relicDecoder.phase+" · "+relicDecoder.percent+"%"
+        site.kind==ResearchKind.RELIC&&relicDefense.locked(site.systemId)->"Режим защиты · повтор через "+kotlin.math.ceil(relicDefense.visual(site.systemId)!!.remaining).toInt()+" с"
         !research.known(site)->"Не обнаружено"
         !research.identified(site,pose,scanner.resolution)->"Подлетите для распознавания"
         !research.canStudy(site,pose)->"Сближение до 12 км · скорость ≤10 м/с"
@@ -192,7 +194,7 @@ class GameState {
     }
     private fun studyConditions(site:ResearchSite)=site in currentSystem.researchSites&&routeFlightReady&&!manualCruise&&
         !autopilot.active&&!planetRoute.active&&!shipApproach.active&&energy>=ResearchSite.STUDY_ENERGY&&research.canStudy(site,pose)&&
-        (site.kind!=ResearchKind.RELIC||pose.speed==0&&motion.thrust==0)
+        (site.kind!=ResearchKind.RELIC||pose.speed==0&&motion.thrust==0&&!relicDefense.locked(site.systemId))
     fun canStudy(site:ResearchSite)=!relicDecoder.active&&studyConditions(site)
     fun study(site:ResearchSite):Boolean{
         if(!canStudy(site))return false
@@ -210,7 +212,41 @@ class GameState {
         finishResearch(site)
     }
     fun cancelRelic(){
-        if(relicDecoder.active){relicDecoder.reset();log("Реликвия: расшифровка прервана")}
+        val site=relicDecoder.target?:return
+        relicDecoder.reset()
+        relicDefense.trigger(site)
+        log("Реликвия: расшифровка прервана · активирована лазерная защита")
+    }
+    private fun advanceRelicDefense(dt:Float){
+        val site=currentSystem.researchSites.firstOrNull{it.kind==ResearchKind.RELIC}
+        if(!relicDefense.advance(dt,site?.systemId)||site==null)return
+        val points=mutableListOf<TrafficPoint>()
+        fun hit(point:TrafficPoint,apply:()->Unit){
+            if(relicDefense.inRange(site,point)){points.add(point);apply()}
+        }
+        val player=TrafficPoint(pose.x,pose.y,pose.z)
+        val encounter=if(battle)targeting.targets.filter{it.hp>0} else emptyList()
+        if(hp>0)hit(player){
+            combat.relicLaserEffect(pose,site.body,shield>0)
+            recovery.onDamage(this)
+            val absorbed=minOf(shield,RelicDefense.DAMAGE);shield-=absorbed
+            hp=(hp-absorbArmor(RelicDefense.DAMAGE-absorbed)).coerceAtLeast(0)
+            if(hp==0){combat.missiles.cancelPending(this);combat.npcMissiles.reset();battle=false;stopFlight();log("Реликвия: корабль потерял боеспособность")}
+        }
+        trafficContacts.filter{it.hullFraction>0f}.forEach{c->hit(c.position){altairWorld.damage(c.id,RelicDefense.DAMAGE)}}
+        val unit=com.astraquor.game.render.ShipScale.WORLD_METRES.toDouble()
+        encounter.forEach{c->
+            hit(TrafficPoint(c.x*unit,c.y*unit,c.z*unit)){targeting.damage(c.id,RelicDefense.DAMAGE)}
+        }
+        fun local(c:MiningDroneSnapshot):TrafficPoint{
+            val v=pose.rotation().transform(com.badlogic.gdx.math.Vector3(c.x,c.y,c.z))
+            return player+TrafficPoint(v.x.toDouble(),v.y.toDouble(),v.z.toDouble())
+        }
+        fighters.snapshots().forEach{c->hit(local(c.flight)){fighters.damageFighter(this,c.flight.id,RelicDefense.DRONE_DAMAGE)}}
+        mining.snapshots().forEach{c->hit(local(c)){mining.damage(c.id,RelicDefense.DRONE_DAMAGE)}}
+        scout.snapshot()?.let{c->hit(local(c)){scout.damage(RelicDefense.DRONE_DAMAGE)}}
+        repairDrone.snapshots().forEach{c->hit(local(c.flight)){repairDrone.damage(c.flight.id,RelicDefense.DRONE_DAMAGE)}}
+        relicDefense.recordBeams(site.systemId,points)
     }
     private fun finishResearch(site:ResearchSite):Boolean{
         if(!studyConditions(site)||!research.finish(site))return false
@@ -557,6 +593,7 @@ class GameState {
     fun advanceFlight(dt:Float){
         collisionLatch.advance(dt)
         advanceRelic(dt)
+        advanceRelicDefense(dt)
         if(wormhole.active){ionStorm.reset();advanceWormhole(dt);return}
         val ion=ionField
         if(manualCruise){
@@ -764,7 +801,7 @@ class GameState {
     }
     val needsRepair get()=hp<24800||armor<maxArmor||shield<maxShield||energy<maxEnergy
     fun restoreFlight(p:FlightMotion.Pose){
-        wormhole.reset();ionStorm.reset();relicDecoder.reset();manualCruise=false
+        wormhole.reset();ionStorm.reset();cancelRelic();manualCruise=false
         declinedDockOffers.clear();collisionLatch.reset()
         docking.reset();autopilot.reset(motion);planetRoute.cancel(motion);shipApproach.cancel(motion)
         mining.reset();scout.reset();fighters.reset();repairDrone.reset()
@@ -784,6 +821,7 @@ class GameState {
         val body=site.body
         // Identity attitude faces +Z; spawn on the near side of the object.
         restoreFlight(FlightMotion.Pose(x=body.x,y=body.y,z=body.z-body.radius-distance))
+        relicDefense.clear(site.systemId)
         approachWarning=null;external=true
         log("Полигон: "+site.kind.title+" · "+system.name)
         return true
@@ -815,6 +853,7 @@ class GameState {
     }
     /** Start a fresh campaign while retaining device/audio preferences. */
     fun newGame(){
+        relicDecoder.reset();relicDefense.clear()
         val fresh=GameState()
         altairWorld=AltairWorld();docking.reset()
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy

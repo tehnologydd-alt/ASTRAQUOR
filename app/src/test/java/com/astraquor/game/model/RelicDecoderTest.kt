@@ -37,28 +37,58 @@ class RelicDecoderTest{
         assertFalse(loaded.study(site))
         assertEquals(1,loaded.homeCampaign.progress)
     }
-    @Test fun cancelOrMoveOrReloadDoesNotGiveReward(){
+    @Test fun interruptionActivatesDefenseAndLocksUntilCooldown(){
         val s=ready()
         val initial=s.energy
+        val shield=s.shield
         assertTrue(s.study(site))
         repeat(50){s.advanceFlight(.1f)}
         s.stopFlight()
         assertFalse(s.relicDecoder.active)
         assertEquals(initial,s.energy)
         assertEquals(0,s.homeCampaign.progress)
+        assertTrue(s.relicVisual!!.defense!!.attacking)
+        assertFalse(s.study(site))
+        repeat(7){s.advanceFlight(.1f)}
+        assertEquals(shield-RelicDefense.DAMAGE,s.shield)
+        assertTrue(s.relicVisual!!.defense!!.beams.isNotEmpty())
+        repeat(75){s.advanceFlight(.1f)}
+        assertEquals(shield-5*RelicDefense.DAMAGE,s.shield)
+        assertFalse(s.relicVisual!!.defense!!.attacking)
+        assertFalse(s.canStudy(site))
+        repeat(290){s.advanceFlight(.1f)}
+        assertFalse(s.canStudy(site))
+        repeat(15){s.advanceFlight(.1f)}
+        assertTrue(s.canStudy(site))
         assertTrue(s.study(site))
         s.motion.thrust=25
         s.advanceFlight(.1f)
         assertFalse(s.relicDecoder.active)
+        assertTrue(s.relicDefense.locked(site.systemId))
         assertEquals(0,s.homeCampaign.progress)
-        s.restoreFlight(at(13_000.0))
-        assertFalse(s.study(site))
-        s.restoreFlight(at(8000.0))
-        assertTrue(s.study(site))
-        val loaded=ready()
-        loaded.research.restore(s.research.encode())
+    }
+    @Test fun interruptedOrActiveSaveCannotBypassDefense(){
+        val s=ready();assertTrue(s.study(site))
+        val saved=s.relicDefense.encode(s.relicDecoder.target?.systemId)
+        val loaded=ready();loaded.research.restore(s.research.encode());loaded.relicDefense.restore(saved)
         assertFalse(loaded.relicDecoder.active)
+        assertFalse(loaded.study(site))
         assertEquals(0,loaded.homeCampaign.progress)
-        assertTrue(loaded.study(site))
+        s.restoreFlight(at(20_000.0))
+        val shield=s.shield
+        repeat(90){s.advanceFlight(.1f)}
+        assertEquals(shield,s.shield)
+        assertTrue(s.relicDefense.locked(site.systemId))
+        assertTrue(s.prepareAnomalyTest(site,true))
+        assertTrue(s.canStudy(site))
+    }
+    @Test fun protectionUsesSurfaceDistanceAndTicksOutsideSector(){
+        val d=RelicDefense()
+        d.trigger(site)
+        val b=site.body
+        assertTrue(d.inRange(site,TrafficPoint(b.x+b.radius+15_000.0,b.y,b.z)))
+        assertFalse(d.inRange(site,TrafficPoint(b.x+b.radius+15_001.0,b.y,b.z)))
+        repeat(390){assertFalse(d.advance(.1f,null))}
+        assertFalse(d.locked(site.systemId))
     }
 }

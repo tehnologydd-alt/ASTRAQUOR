@@ -27,5 +27,5 @@ class RelicDecoder {
     companion object{const val DURATION=12f}
 
     /** Immutable render snapshot shared across the Android and GL threads. */
-    data class Visual(val systemId:Int,val progress:Float,val decoding:Boolean,val recovered:Boolean)
+    data class Visual(val systemId:Int,val progress:Float,val decoding:Boolean,val recovered:Boolean,val defense:RelicDefense.Visual?=null)
 }

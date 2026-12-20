@@ -949,9 +949,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             val collision=s.approachWarning?.takeIf{it.startsWith("СТОЛКНОВЕНИЕ")||it.startsWith("ТОРМОЖЕНИЕ")}
             val gravity=s.blackHoleField
             val ion=s.ionField
-            val show=s.wormhole.active||s.relicDecoder.active||danger!=null||collision!=null||gravity!=null||ion!=null
+            val defense=s.relicVisual?.defense
+            val show=defense!=null||s.wormhole.active||s.relicDecoder.active||danger!=null||collision!=null||gravity!=null||ion!=null
             dangerLabel.visibility=if(show)View.VISIBLE else View.GONE
-            dangerLabel.setTextColor(if(s.relicDecoder.active&&danger==null&&collision==null&&!s.wormhole.active)0xffffd276.toInt() else 0xffff777b.toInt())
+            dangerLabel.setTextColor(if(s.relicDecoder.active&&danger==null&&collision==null&&!s.wormhole.active)0xff43ed80.toInt() else 0xffff777b.toInt())
             glass.externalReticle?.visibility=if(!show&&s.battle&&s.external)View.VISIBLE else View.GONE
             if(s.wormhole.active){
                 val msg=s.wormhole.status+"\n"+(s.wormhole.destination?.let{GalaxyCatalog.systems[it.systemId].name}?:"")
@@ -963,6 +964,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
             }else if(s.relicDecoder.active){
                 val msg=s.relicDecoder.phase+" · "+s.relicDecoder.percent+"%\nСохраняйте положение · СТОП: отмена"
+                if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
+            }else if(defense!=null){
+                val msg=(if(defense.attacking)"РЕЛИКВИЯ · ЛАЗЕРНАЯ ЗАЩИТА" else "РЕЛИКВИЯ · ОХЛАЖДЕНИЕ")+"\nПовтор исследования через "+kotlin.math.ceil(defense.remaining).toInt()+" с"
                 if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
             }else if(gravity!=null){
                 val msg="ГРАВИТАЦИОННОЕ ПОЛЕ · "+(gravity.strength*100).toInt()+"%\nКруиз недоступен · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",gravity.distance/1000.0)

@@ -47,6 +47,11 @@ class BattleDirector {
         pose.rotation().conjugate().transform(direction)
         impact(WeaponFamily.IMPULSE,1,if(shieldHit)HitLayer.SHIELD else HitLayer.HULL,true,direction)
     }
+    fun relicLaserEffect(pose:FlightMotion.Pose,body:AltairSystem.Body,shieldHit:Boolean){
+        val direction=Vector3((body.x-pose.x).toFloat(),(body.y-pose.y).toFloat(),(body.z-pose.z).toFloat()).nor()
+        pose.rotation().conjugate().transform(direction)
+        impact(WeaponFamily.LASER,1,if(shieldHit)HitLayer.SHIELD else HitLayer.HULL,true,direction)
+    }
     val activeVolleys get()=volleys.size
     val turrets=TurretRig()
     private val military=MilitaryTurrets()

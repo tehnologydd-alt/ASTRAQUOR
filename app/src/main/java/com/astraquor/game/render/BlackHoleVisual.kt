@@ -25,7 +25,7 @@ internal class BlackHoleVisual {
     }
     fun draw(camera:PerspectiveCamera,pos:Vector3,radius:Float,inverse:Quaternion?,time:Float,id:Int):Boolean{
         if(!shader.isCompiled||pos.len2()<.0001f)return false
-        val normal=pos.cpy().nor().scl(-1f)
+        val normal=camera.position.cpy().sub(pos).nor()
         val rotation=Quaternion().setFromCross(Vector3.Z,normal)
         val axis=Vector3(.23f,1f,.41f).nor().rotate(Vector3.Z,id*19f)
         inverse?.transform(axis)
@@ -86,28 +86,33 @@ internal class BlackHoleVisual {
                 float inner=smoothstep(.30,.38,r);
                 float outer=1.0-smoothstep(.73,.94,r);
                 float swirl=a-t*(.52+.19/max(.30,r))+u_seed;
-                float detail=.52+.23*sin(44.0*r+4.0*swirl+1.4*sin(3.0*swirl))
-                    +.16*sin(105.0*r-7.0*swirl)+.09*sin(15.0*swirl+34.0*r);
+                // Multiple fine turbulent bands rather than a handful of bright spiral arms.
+                float turbulence=sin(7.0*swirl+19.0*r)+.5*sin(13.0*swirl-36.0*r);
+                float detail=.52+.11*sin(69.0*r+1.3*swirl+.8*turbulence)
+                    +.075*sin(133.0*r-2.1*swirl+1.5*turbulence)
+                    +.05*sin(229.0*r+4.1*swirl)+.045*sin(17.0*swirl+41.0*r);
+                detail*=.76+.24*sin(3.0*swirl+13.0*r)*sin(3.0*swirl+13.0*r);
                 float hot=1.0-smoothstep(.39,.82,r);
-                float doppler=.55+.75*smoothstep(-.8,.7,cos(a));
+                float doppler=.32+.88*smoothstep(-.8,.7,cos(a));
                 float disk=inner*outer*clamp(detail,.10,1.0)*doppler;
                 float shadow=1.0-smoothstep(.282,.292,d);
                 // The near half of the disk remains in front of the shadow.
                 float visibility=max(1.0-shadow,(1.0-smoothstep(-.018,.018,p.y))*(1.0-u_tilt));
                 disk*=visibility;
                 float asym=.55+.45*(.5+.5*cos(angle-.6+t*.19));
-                float photon=band(d,.303,.012)*asym;
-                float lensWidth=.014+.008*(1.0-u_tilt);
+                float photon=band(d,.303,.0065)*asym;
+                float photonHalo=band(d,.306,.022)*.19*asym;
+                float lensWidth=.009+.006*(1.0-u_tilt);
                 float arcCurve=.365+.095*(1.0-u_tilt)*sin(angle)*sin(angle);
                 float lensed=band(d,arcCurve,lensWidth) * (.25+.75*pow(abs(sin(angle)),.6))
-                    *(.68+.32*sin(6.0*angle+t*1.2+u_seed))*(1.0-.45*u_tilt);
+                    *(.80+.20*sin(6.0*angle+t*.75+u_seed))*(1.0-.45*u_tilt);
                 float halo=band(d,.36,.11)*.14+band(r,.55,.31)*.08;
                 halo*=1.0-shadow;
                 vec3 cool=vec3(.84,.20,.045);
                 vec3 warm=vec3(1.0,.68,.27);
-                vec3 color=mix(cool,warm,hot)*disk*1.6+
-                    vec3(1.0,.91,.73)*photon*1.2+vec3(1.0,.53,.15)*lensed*.85+vec3(.68,.25,.08)*halo;
-                float alpha=clamp(max(shadow,disk*.92+photon+lensed*.78+halo),0.0,1.0);
+                vec3 color=mix(cool,warm,hot)*disk*.95+
+                    vec3(1.0,.91,.73)*(photon*.96+photonHalo)+vec3(1.0,.53,.15)*lensed*.66+vec3(.68,.25,.08)*halo;
+                float alpha=clamp(max(shadow,disk*.88+photon+photonHalo+lensed*.68+halo),0.0,1.0);
                 alpha*=1.0-smoothstep(.91,1.0,d);
                 if(alpha<.003)discard;
                 gl_FragColor=vec4(clamp(color/max(alpha,.05),0.0,1.0),alpha);

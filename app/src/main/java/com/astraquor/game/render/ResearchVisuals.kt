@@ -105,7 +105,7 @@ internal class ResearchVisuals{
             }
             if(site.kind==ResearchKind.RELIC){
                 val visual=relic?:RelicVisual().also{relic=it}
-                visual.draw(batch,camera,pos,radius,inverse,time,site.systemId,relicState)
+                visual.draw(batch,camera,pos,radius,inverse,time,site.systemId,relicState,pose)
                 continue
             }
             val phase=site.systemId*73f
