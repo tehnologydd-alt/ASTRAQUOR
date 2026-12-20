@@ -9,6 +9,14 @@ import com.badlogic.gdx.math.Vector3
 object CelestialApproach {
     data class Hit(val body:AltairSystem.Body,val fraction:Double)
     fun clearance(body:AltairSystem.Body)=if(body in AltairSystem.stations)500.0 else maxOf(2000.0,body.radius*.65)
+    const val WARNING_RANGE=5000.0
+    data class Danger(val body:AltairSystem.Body,val distance:Double)
+    /** The warning is measured from the visible surface, not the centre.
+     * Larger bodies may enforce a wider existing physical safety envelope. */
+    fun danger(pose:FlightMotion.Pose):Danger?=AltairSystem.planets.mapNotNull{body->
+        val distance=body.distance(pose)-body.radius
+        if(distance<=maxOf(WARNING_RANGE,clearance(body)+25.0))Danger(body,distance.coerceAtLeast(0.0)) else null
+    }.minByOrNull{it.distance}
     // Station collision uses the same solid triangles and transform as the renderer.
     private val solids by lazy {
         TargonStations.ships.map { ship -> ship.faces.filter { it.surface in setOf(

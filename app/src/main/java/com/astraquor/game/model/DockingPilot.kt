@@ -184,10 +184,12 @@ class DockingPilot{
         return (listOf(header)+legs.map{it.encode()}).joinToString("|")
     }
     companion object{
-        const val OFFER_RANGE=18_000.0
+        // Range is measured from the station's outer envelope, not its centre.
+        const val OFFER_RANGE=3_000.0
         const val OFFER_CLEARANCE=650.0
+        fun surfaceDistance(body:AltairSystem.Body,pose:FlightMotion.Pose)=body.distance(pose)-body.radius
         fun inOfferRange(body:AltairSystem.Body,pose:FlightMotion.Pose):Boolean=
-            body.distance(pose) in (body.radius+OFFER_CLEARANCE)..OFFER_RANGE
+            surfaceDistance(body,pose) in OFFER_CLEARANCE..OFFER_RANGE
     }
     fun restore(value:String,pose:FlightMotion.Pose,portLookup:(Int,Int)->TrafficPort?,berth:(TrafficPort)->TrafficPoint):Boolean{
         if(value.isBlank())return false

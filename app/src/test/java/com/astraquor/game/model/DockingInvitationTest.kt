@@ -7,10 +7,19 @@ import org.junit.Test
 class DockingInvitationTest{
     private fun nearStation(s:GameState,distance:Double):GameState.DockOffer{
         for(body in AltairSystem.stations){
-            s.restoreFlight(FlightMotion.Pose(x=body.x,y=body.y,z=body.z+distance))
+            s.restoreFlight(FlightMotion.Pose(x=body.x,y=body.y,z=body.z+body.radius+distance))
             s.dockingOffer()?.let{return it}
         }
         error("No available XL berth")
+    }
+    @Test fun invitationMeasuresDistanceFromStationEnvelope(){
+        for(body in AltairSystem.stations){
+            fun at(surface:Double)=FlightMotion.Pose(x=body.x,y=body.y,z=body.z+body.radius+surface)
+            assertFalse(DockingPilot.inOfferRange(body,at(3100.0)))
+            assertTrue(DockingPilot.inOfferRange(body,at(3000.0)))
+            assertTrue(DockingPilot.inOfferRange(body,at(1000.0)))
+            assertFalse(DockingPilot.inOfferRange(body,at(600.0)))
+        }
     }
     @Test fun proximityDoesNotReserveAndDeclineLastsUntilLeavingZone(){
         val s=GameState()
@@ -26,7 +35,7 @@ class DockingInvitationTest{
         // outer radius rearms the invitation but never starts docking.
         s.motion.thrust=100
         repeat(40){s.advanceFlight(.1f)}
-        assertTrue(AltairSystem.stations[offer.station].distance(s.pose)>DockingPilot.OFFER_RANGE)
+        assertTrue(DockingPilot.surfaceDistance(AltairSystem.stations[offer.station],s.pose)>DockingPilot.OFFER_RANGE)
         assertNull(s.dockingOffer())
         s.motion.thrust=-100
         repeat(150){s.advanceFlight(.1f)}
@@ -38,7 +47,7 @@ class DockingInvitationTest{
     }
     @Test fun confirmWhileMovingBrakesThenReservesAndApproaches(){
         val s=GameState()
-        val offer=nearStation(s,11_000.0)
+        val offer=nearStation(s,1600.0)
         s.motion.thrust=100
         repeat(40){s.advanceFlight(.1f)}
         assertTrue(s.pose.speed>100)
@@ -65,7 +74,7 @@ class DockingInvitationTest{
         assertFalse(s.docking.paused)
     }
     @Test fun ignoreAndCancelDoNotForceADock(){
-        val s=GameState();val offer=nearStation(s,10_000.0)
+        val s=GameState();val offer=nearStation(s,2000.0)
         assertFalse(s.docking.locked)
         assertNull(s.requestDock(offer.station))
         assertTrue(s.abortDock())

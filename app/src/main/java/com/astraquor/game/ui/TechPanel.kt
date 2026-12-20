@@ -46,10 +46,12 @@ class TacticalGlass(private val t:Theme):View(t.c){
     var manualTarget=false
         set(value){field=value;invalidate()}
     var battle=false
-        set(value){field=value;invalidate()}
+        set(value){field=value;refreshReticle();invalidate()}
     var externalReticle:View?=null
+        set(value){field=value;refreshReticle()}
     var cockpit=true
-        set(value){field=value;externalReticle?.visibility=if(value)View.GONE else View.VISIBLE;invalidate()}
+        set(value){field=value;refreshReticle();invalidate()}
+    private fun refreshReticle(){externalReticle?.visibility=if(battle&&!cockpit)View.VISIBLE else View.GONE}
     var lookYaw=0f
         set(value){field=value;invalidate()}
     override fun performClick():Boolean{super.performClick();return true}

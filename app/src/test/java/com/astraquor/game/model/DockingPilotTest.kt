@@ -15,7 +15,7 @@ class DockingPilotTest{
             val center=TrafficPoint(body.x,body.y,body.z)
             val approach=PlayerDockGeometry.approach(port)
             val berth=PlayerDockGeometry.berth(port)
-            val from=center+(approach-center).unit()*(body.radius+3500.0)
+            val from=center+(approach-center).unit()*(body.radius+2500.0)
             var p=FlightMotion.Pose(x=from.x,y=from.y,z=from.z)
             val pilot=DockingPilot()
             val profile=EngineType.BASIC.profile(0)

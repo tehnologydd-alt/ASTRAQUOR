@@ -208,7 +208,7 @@ object AltairMap {
             val present=entries.filter(::visible)
             val current=entries.firstOrNull{it.key==selected}
             val own=project(player(s))
-            val route=if(s.docking.locked&&!s.docking.docked)s.docking.port?.approach else if(s.planetRoute.active)s.planetRoute.target?.let(::point) else if(s.autopilot.active)s.navigationContact?.let{TrafficPoint(it.x,it.y,it.z)} else null
+            val route=if(s.docking.locked&&!s.docking.docked)s.docking.port?.approach else if(s.shipApproach.active)s.shipApproach.targetPoint else if(s.planetRoute.active)s.planetRoute.target?.let(::point) else if(s.autopilot.active)s.navigationContact?.let{TrafficPoint(it.x,it.y,it.z)} else null
             route?.let{line(c,own,project(it),green,1.5f)}
             if(current!=null&&visible(current)&&current.kind!=MapKind.PLAYER&&current.point!=route)line(c,own,project(current.point),0xffab792f.toInt(),1f,true)
             val labels=mutableListOf<RectF>()
@@ -347,7 +347,11 @@ object AltairMap {
         }
         fun finish(){changed();popup.dismiss();resume()}
         val route=button("АВТОПИЛОТ"){
-            val started=destination()?.let{s.startRoute(it)}==true
+            val traffic=entry()?.traffic
+            val started=if(traffic!=null){
+                if(s.shipApproach.active&&s.shipApproach.targetId==traffic.id){s.cancelAutopilot();true}
+                else s.startShipRoute(traffic.id).also{if(it)inspect(traffic.id)}
+            }else destination()?.let{s.startRoute(it)}==true
             if(started)finish()else status.text="Маршрут недоступен"
         }
         val bookmark=button("☆ В ЗАКЛАДКИ"){
@@ -408,6 +412,7 @@ object AltairMap {
                     e.traffic?.let{c->
                         append("\n"+c.status+"\n"+c.operation+"\n"+(AltairSystem.stations.getOrNull(c.station)?.name?:"")+" · "+c.portLabel)
                         append("\nГруз: "+CargoHold.massText(c.freightKg))
+                        if(s.shipApproach.targetId==c.id)append("\nМаршрут: "+s.shipApproach.status)
                         c.loadout?.let{append("\nТурели: "+it.weapons.size+"\nЩит: "+c.shieldPoints)}
                     }
                     e.combat?.let{c->append("\nЩит: "+c.shield)}
@@ -441,7 +446,10 @@ object AltairMap {
             }
             if(details.text.toString()!=text){val y=scroll.scrollY;details.text=text;scroll.post{scroll.scrollTo(0,y)}}
             val ref=destination()
-            route.isEnabled=ref?.let{s.canStartRoute(it)}==true
+            val ship=e?.traffic
+            val tracking=ship!=null&&s.shipApproach.active&&s.shipApproach.targetId==ship.id
+            route.text=if(tracking)"ОТМЕНА СБЛИЖЕНИЯ" else if(ship!=null)"ЛЕТЕТЬ К КОРАБЛЮ" else "АВТОПИЛОТ"
+            route.isEnabled=tracking||if(ship!=null)s.canStartShipRoute(ship.id) else ref?.let{s.canStartRoute(it)}==true
             bookmark.isEnabled=ref!=null
             bookmark.text=if(ref!=null&&ref in s.routeBookmarks)"★ УДАЛИТЬ" else "☆ В ЗАКЛАДКИ"
             action.text=when{
@@ -453,7 +461,7 @@ object AltairMap {
             }
             action.isEnabled=e!=null&&(e.targetId!=null||e.deposit!=null&&!s.docking.locked||e.station!=null&&(!s.docking.locked||s.docking.port?.station==e.station))
             val traffic=map.entries.count{it.targetId!=null||it.kind==MapKind.UNKNOWN}
-            summary.text="Контакты: "+traffic+" · ? "+map.entries.count{it.kind==MapKind.UNKNOWN}+"   "+if(s.docking.locked)s.docking.phase.label else if(s.planetRoute.active)s.planetRoute.status else if(s.autopilot.active)s.autopilot.status else ""
+            summary.text="Контакты: "+traffic+" · ? "+map.entries.count{it.kind==MapKind.UNKNOWN}+"   "+if(s.docking.locked)s.docking.phase.label else if(s.shipApproach.active)s.shipApproach.status else if(s.planetRoute.active)s.planetRoute.status else if(s.autopilot.active)s.autopilot.status else ""
             mode.text=if(map.spatial)"3D • 2D" else "2D • 3D"
             map.invalidate()
         }

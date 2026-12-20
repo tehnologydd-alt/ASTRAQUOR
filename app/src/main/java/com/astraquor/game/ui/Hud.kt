@@ -13,6 +13,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var flight:TextView
     private lateinit var combo:TextView
     private lateinit var modeLabel:TextView
+    private lateinit var dangerLabel:TextView
     private lateinit var dockingPrompt:LinearLayout
     private lateinit var dockingPromptTitle:TextView
     private var offeredStation:Int?=null
@@ -114,7 +115,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     fun updateResourceMark(value:WaypointProjection?){
         if(!::glass.isInitialized)return
         val target=s.navigationContact
-        if(s.planetRoute.target!=null||value==null||target==null||value.waypoint.sector!=s.sector||value.waypoint.id!=target.id){
+        if(s.planetRoute.target!=null||s.shipApproach.active||value==null||target==null||value.waypoint.sector!=s.sector||value.waypoint.id!=target.id){
             resourceEdge=false;glass.resourceMark=null;return
         }
         val origin=IntArray(2);val rootOrigin=IntArray(2)
@@ -192,11 +193,11 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             if(b.text.toString()!=label){b.text=label;b.background=controlPanel(green,true);b.setTextColor(green)}
             b.isEnabled=true;b.contentDescription=s.docking.status;return
         }
-        val active=s.autopilot.active||s.planetRoute.active
+        val active=s.autopilot.active||s.planetRoute.active||s.shipApproach.active
         val label=if(active)"АВТОПИЛОТ ✓" else "АВТОПИЛОТ"
         if(b.text.toString()!=label){b.text=label;b.background=controlPanel(if(active)green else 0xff56707d.toInt(),active);b.setTextColor(if(active)green else t.white)}
         b.isEnabled=active||s.canStartAutopilot
-        b.contentDescription=if(s.planetRoute.active)s.planetRoute.status else s.autopilot.status
+        b.contentDescription=if(s.shipApproach.active)s.shipApproach.status else if(s.planetRoute.active)s.planetRoute.status else s.autopilot.status
     }
     private val navigationTabs=mutableListOf<FlightEdgeTab>()
     private var navigationTab=-1
@@ -309,6 +310,11 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             scoutAction.isEnabled=s.scout.active||s.canLaunchScout
         }
     }
+    private fun shipRouteText():String{
+        val contact=s.shipRouteContact?.takeIf{TacticalSectorMap.identified(it.distance(s.pose),s.scanner.resolution)}
+        val distance=contact?.let{java.lang.String.format(java.util.Locale.ROOT,"%.1f км",it.distance(s.pose)/1000.0)}?:"—"
+        return s.shipApproach.targetName+" · "+distance+"\n"+s.shipApproach.status
+    }
     private fun refreshNavigationTab(){
         if(navigationTab<=0||!::tabText.isInitialized)return
         val value=when(navigationTab){
@@ -326,7 +332,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             2->{
                 val body=s.planetRoute.target
                 val d=s.navigationContact
-                if(body!=null)body.name+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",body.distance(s.pose)/1000.0)+"\n"+s.planetRoute.status
+                if(s.shipApproach.targetId!=null)shipRouteText()
+                else if(body!=null)body.name+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",body.distance(s.pose)/1000.0)+"\n"+s.planetRoute.status
                 else if(d==null)"Маршрут не выбран\nВыберите объект или закладку"
                 else d.name+" · "+d.bearing(s.pose).distance.toInt()+" м\nX "+d.x.toInt()+" · Y "+d.y.toInt()+"\nZ "+d.z.toInt()+" м\n"+(if(s.autopilot.active||s.autopilot.status!="ВЫКЛ")s.autopilot.status else if(d.readyForDrones(s.pose))"Зона добычи" else "Ручной полёт")
             }
@@ -693,6 +700,14 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         hudRoot.addView(reticle,FrameLayout.LayoutParams(t.dp(38),t.dp(38),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=t.dp((t.c.resources.configuration.screenHeightDp*.285f).toInt())})
         reticle.isClickable=false
         glass.externalReticle=reticle
+        dangerLabel=t.text("",if(shortScreen)11f else 13f,0xffff777b.toInt(),true).apply{
+            gravity=Gravity.CENTER;maxLines=2;isClickable=false
+            background=t.activePanel(0xf52b1016.toInt(),0xfff54b58.toInt())
+            setPadding(t.dp(9),t.dp(3),t.dp(9),t.dp(3));visibility=View.GONE
+        }
+        hudRoot.addView(dangerLabel,FrameLayout.LayoutParams(-2,t.dp(38),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{
+            topMargin=t.dp((t.c.resources.configuration.screenHeightDp*.285f).toInt())
+        })
         miningStrip=t.row().apply{background=glassPanel();setPadding(t.dp(3),t.dp(2),t.dp(3),t.dp(2));visibility=View.GONE}
         repeat(MiningFleet.COUNT){i->
             val cell=t.column().apply{background=FlightChrome(0xff08141e.toInt(),0xff3c6670.toInt(),t.dp(4).toFloat(),false);setPadding(t.dp(2),0,t.dp(2),0)}
@@ -764,7 +779,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             bottomRow.addView(View(t.c),LinearLayout.LayoutParams(t.dp(controlLayout.leftReserve),1))
             control("СТОП","",orange,.85f){s.stopFlight();bigStick.cancelInput();thrustSlider.cancelInput();thrustSlider.setCommand(0);changed()}
             run{
-                battleToggle=combatIcon(hudButton("АВТОБОЙ","",green){if(s.docking.locked)toggleFlightAuto() else {s.combat.automatic=!s.combat.automatic;changed()}},"play",green)
+                battleToggle=combatIcon(hudButton("АВТОБОЙ","",green){if(s.docking.locked||s.shipApproach.active||s.planetRoute.active||s.autopilot.active)toggleFlightAuto() else {s.combat.automatic=!s.combat.automatic;changed()}},"play",green)
                 row.addView(battleToggle,LinearLayout.LayoutParams(0,t.dp(controlHeight),1.05f))
                 fire=combatIcon(hudButton("ОГОНЬ","",0xffff7885.toInt()){s.combat.action(s,0);changed()},"crosshair")
                 row.addView(fire,LinearLayout.LayoutParams(0,t.dp(controlHeight),.82f))
@@ -849,6 +864,16 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     }
     fun refreshFlight(){
         refreshMissileDots()
+        if(::dangerLabel.isInitialized){
+            val danger=s.planetaryDanger
+            val show=danger!=null
+            dangerLabel.visibility=if(show)View.VISIBLE else View.GONE
+            glass.externalReticle?.visibility=if(!show&&s.battle&&s.external)View.VISIBLE else View.GONE
+            if(danger!=null){
+                val msg="ОПАСНОСТЬ · "+danger.body.name+"\nДо поверхности "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",danger.distance/1000.0)
+                if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
+            }
+        }
         val q=s.pose
         val value=s.sector+"\nX "+q.x.toLong()+"\nY "+q.y.toLong()+"\nZ "+q.z.toLong()+" м"
         if(flight.text.toString()!=value)flight.text=value
@@ -894,17 +919,18 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(viewMode!=nextMode){viewMode=nextMode;previousEdges=emptySet();resetLook();releaseCameraControls()}
         glass.battle=s.battle
         glass.cockpit=!s.external
+        if(::dangerLabel.isInitialized&&dangerLabel.visibility==View.VISIBLE)glass.externalReticle?.visibility=View.GONE
         placeCompass()
         val target=if(s.battle)s.targeting.selected else null
         val waypoint=if(!s.battle)s.navigationContact else null
         val bearing=if(waypoint!=null)s.navigationBearing() else null
         val celestial=if(!s.battle)s.planetRoute.target else null
-        val targetText=if(celestial!=null)celestial.name+"\n"+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",celestial.distance(s.pose)/1000.0)+"\n"+s.planetRoute.status else if(waypoint!=null&&bearing!=null){
+        val targetText=if(!s.battle&&s.shipApproach.targetId!=null)shipRouteText() else if(celestial!=null)celestial.name+"\n"+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",celestial.distance(s.pose)/1000.0)+"\n"+s.planetRoute.status else if(waypoint!=null&&bearing!=null){
             val turn=if(kotlin.math.abs(bearing.yaw)<3f)"↑" else if(bearing.yaw>0f)"→" else "←"
             val vertical=if(bearing.pitch>3f)" ↑" else if(bearing.pitch < -3f)" ↓" else ""
             waypoint.name+"\n"+turn+" "+kotlin.math.abs(bearing.yaw).toInt()+"°"+vertical+" "+kotlin.math.abs(bearing.pitch).toInt()+"°\n"+bearing.distance.toInt()+" м"+(if(waypoint.depleted)" · ИСТОЩЁН" else if(waypoint.readyForDrones(s.pose))" · ЗОНА ДОБЫЧИ" else "")
         }else if(target==null)"Цель: —\nНет контактов\n—" else target.name+"\n"+(if(s.targeting.manualId!=null)"РУЧНОЙ" else "АВТО")+" • "+target.hp+"\n"+(s.targeting.distance(target).toInt())+" м"
-        val navText=if(s.docking.locked)s.docking.stationName+"\n"+s.docking.port?.label+" · "+s.docking.status else if(!s.battle&&s.approachWarning!=null)targetText+"\n"+s.approachWarning else if(!s.battle&&celestial==null&&waypoint!=null&&s.autopilot.status!="ВЫКЛ")targetText+"\n"+s.autopilot.status else targetText
+        val navText=if(s.docking.locked)s.docking.stationName+"\n"+s.docking.port?.label+" · "+s.docking.status else if(!s.battle&&s.approachWarning!=null)targetText+"\n"+s.approachWarning else if(!s.battle&&s.shipApproach.targetId==null&&celestial==null&&waypoint!=null&&s.autopilot.status!="ВЫКЛ")targetText+"\n"+s.autopilot.status else targetText
         if(targetLabel.text.toString()!=navText)targetLabel.text=navText
         targetLabel.setTextColor(if(s.battle)0xffff777b.toInt() else if(s.approachWarning!=null)t.gold else t.orange)
         targetLabel.visibility=View.VISIBLE
@@ -924,7 +950,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         else glass.selectedId=target?.id
         camera.text=if(s.external)"КАМЕРА ▾" else "МОСТИК ▾"
         camera.isEnabled=true
-        modeLabel.text=if(s.docking.locked)s.docking.status else if(s.battle)"КОНТАКТ" else if(s.planetRoute.active)"АВТО · "+s.planetRoute.status else if(s.mining.active)"ДОБЫЧА · "+s.mining.airborne+"/"+MiningFleet.COUNT else if(s.autopilot.active)if(s.autopilot.phase==ResourceAutopilot.Phase.FAST)"КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else "АВТО · "+s.autopilot.phase.label else if(s.autopilot.phase==ResourceAutopilot.Phase.ARRIVED)"ЗОНА ДОБЫЧИ" else "СВОБОДНЫЙ ПОЛЁТ"
+        modeLabel.text=if(s.docking.locked)s.docking.status else if(s.battle)"КОНТАКТ" else if(s.shipApproach.active)"АВТО · "+s.shipApproach.status else if(s.planetRoute.active)"АВТО · "+s.planetRoute.status else if(s.mining.active)"ДОБЫЧА · "+s.mining.airborne+"/"+MiningFleet.COUNT else if(s.autopilot.active)if(s.autopilot.phase==ResourceAutopilot.Phase.FAST)"КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else "АВТО · "+s.autopilot.phase.label else if(s.autopilot.phase==ResourceAutopilot.Phase.ARRIVED)"ЗОНА ДОБЫЧИ" else "СВОБОДНЫЙ ПОЛЁТ"
         modeLabel.setTextColor(if(s.battle)0xfff97b85.toInt() else t.cyan)
         combo.text=if(s.battle) "КОМБО "+s.queue.size+"/3   •   Нажмите слот, чтобы убрать действие" else "НАВИГАЦИЯ  /  "+if(s.external)"Внешняя камера" else "Командный мостик"
         combo.visibility=View.GONE
@@ -940,11 +966,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         thrustSlider.setCommand(s.motion.thrust)
         run{
             retreatButton?.isEnabled=s.battle
-            battleToggle?.text=if(s.docking.docked)"СТАНЦИЯ" else if(s.docking.locked)if(s.docking.paused)"ДАЛЕЕ" else "ПАУЗА" else if(s.combat.automatic)"АВТО ✓" else "АВТО"
-            if(previousAutoState!=s.combat.automatic){
-                previousAutoState=s.combat.automatic
-                battleToggle?.background=if(s.combat.automatic)controlPanel(green,true) else controlPanel(0xff56707d.toInt())
-                battleToggle?.setTextColor(if(s.combat.automatic)green else t.white)
+            val routeActive=s.shipApproach.active||s.planetRoute.active||s.autopilot.active
+            val autoActive=routeActive||s.combat.automatic
+            battleToggle?.text=if(s.docking.docked)"СТАНЦИЯ" else if(s.docking.locked)if(s.docking.paused)"ДАЛЕЕ" else "ПАУЗА" else if(autoActive)"АВТО ✓" else "АВТО"
+            if(previousAutoState!=autoActive){
+                previousAutoState=autoActive
+                battleToggle?.background=if(autoActive)controlPanel(green,true) else controlPanel(0xff56707d.toInt())
+                battleToggle?.setTextColor(if(autoActive)green else t.white)
             }
             val aligned=target?.let{s.combat.turrets.alignedFor(it.id)}==true
             fire?.text=if(!s.battle||aligned)"ОГОНЬ" else "НАВОД."
