@@ -275,7 +275,8 @@ object AltairMap {
                             .sortedBy{(_,p)->hypot(p.x-q.x,p.y-q.y)}
                         // Consecutive taps cycle overlapping tracks, e.g. ships at a dock.
                         val index=hits.indexOfFirst{it.first.key==selected}
-                        selected=if(hits.isEmpty())null else hits[(index+1)%hits.size].first.key;onSelect(selected);invalidate();performClick()
+                        selected=if(hits.isEmpty()||hits.size==1&&index==0&&hits.first().first.kind==MapKind.DEPOSIT)null else hits[(index+1)%hits.size].first.key
+                        onSelect(selected);invalidate();performClick()
                     }
                     parent?.requestDisallowInterceptTouchEvent(false)
                 }
@@ -300,7 +301,10 @@ object AltairMap {
         }?:s.navigationContact?.let{"ore:${it.id}"}
         val header=t.row()
         header.addView(t.text(s.sector.uppercase()+"  /  "+(Catalog.sectorOwners[s.sector]?.uppercase()?:"НЕРАЗВЕДАННЫЙ СЕКТОР"),if(small)11f else 13f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
-        val map=MapView(t,s){chosen=it}
+        val map=MapView(t,s){next->
+            if(next==null&&chosen==s.navigationContact?.let{"ore:${it.id}"}&&s.clearResourceSelection())changed()
+            chosen=next
+        }
         val mode=button("2D / 3D"){map.toggleMode()}
         header.addView(mode,LinearLayout.LayoutParams(t.dp(64),buttonHeight))
         header.addView(button("М7"){map.focusPlayer()},LinearLayout.LayoutParams(t.dp(36),buttonHeight))
@@ -372,7 +376,11 @@ object AltairMap {
                 e?.station!=null->{val error=s.requestDock(e.station);if(error==null)finish()else status.text=error}
                 e?.combat!=null->{if(s.targeting.select(e.combat.id)){inspect(e.combat.id);finish()}}
                 e?.targetId!=null->{inspect(e.targetId);finish()}
-                e?.deposit!=null&&!s.docking.locked->{if(s.survey.select(s.sector,e.deposit.id)){s.cancelAutopilot();finish()}}
+                e?.deposit!=null->{
+                    if(s.navigationContact?.id==e.deposit.id){
+                        if(s.clearResourceSelection()){chosen=null;map.selected=null;map.invalidate();changed()}
+                    }else if(s.markResourceTarget(e.deposit.id))finish()
+                }
             }
         }
         card.addView(route,LinearLayout.LayoutParams(-1,buttonHeight))
@@ -467,10 +475,11 @@ object AltairMap {
                 e?.station!=null&&s.dockedStation==e.station->"СТАНЦИЯ"
                 e?.station!=null&&s.docking.locked&&s.docking.port?.station==e.station->"ПРОДОЛЖИТЬ / ПАУЗА"
                 e?.station!=null->"АВТОСТЫКОВКА"
+                e?.deposit!=null&&s.navigationContact?.id==e.deposit.id->"СНЯТЬ ЦЕЛЬ"
                 e?.deposit!=null->"ОТМЕТИТЬ ЦЕЛЬ"
                 else->"ВЫБРАТЬ ЦЕЛЬ"
             }
-            action.isEnabled=e!=null&&(e.targetId!=null||e.deposit!=null&&!s.docking.locked||e.station!=null&&(!s.docking.locked||s.docking.port?.station==e.station))
+            action.isEnabled=e!=null&&(e.targetId!=null||e.deposit!=null&&(s.navigationContact?.id==e.deposit.id||!s.docking.locked&&!s.battle&&!s.mining.active)||e.station!=null&&(!s.docking.locked||s.docking.port?.station==e.station))
             val traffic=map.entries.count{it.targetId!=null||it.kind==MapKind.UNKNOWN}
             summary.text="Контакты: "+traffic+" · ? "+map.entries.count{it.kind==MapKind.UNKNOWN}+"   "+if(s.docking.locked)s.docking.phase.label else if(s.shipApproach.active)s.shipApproach.status else if(s.planetRoute.active)s.planetRoute.status else if(s.autopilot.active)s.autopilot.status else ""
             mode.text=if(map.spatial)"3D • 2D" else "2D • 3D"

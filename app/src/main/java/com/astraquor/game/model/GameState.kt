@@ -163,6 +163,21 @@ class GameState {
     fun resourceContacts()=survey.contacts(sector,pose,productionPlan().raw,cargoHold)
     val navigationContact get()=survey.selected(sector)
     fun navigationBearing():SurveyBearing?=navigationContact?.bearing(pose)
+    /** Clearing an ore marker must not interrupt a separate ship/celestial
+     * route, a docking manoeuvre or already launched mining drones. */
+    fun clearResourceSelection():Boolean{
+        if(navigationContact==null)return false
+        autopilot.reset(motion)
+        survey.clearSelection(sector)
+        return true
+    }
+    fun markResourceTarget(id:Int):Boolean{
+        if(battle||docking.locked||mining.active)return false
+        if(navigationContact?.id==id)return true
+        if(!survey.select(sector,id))return false
+        cancelAutopilot()
+        return true
+    }
     var faction = 0
     var shipClass = 3
     var external = true

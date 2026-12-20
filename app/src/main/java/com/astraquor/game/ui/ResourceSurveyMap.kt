@@ -8,7 +8,7 @@ import kotlin.math.*
 
 /** Real discovered sector coordinates, independent viewport zoom and focus. */
 class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var contacts:List<ResourceContact>,
-    private var selected:Int?,private val choose:(Int)->Unit):View(t.c){
+    private var selected:Int?,private val choose:(Int?)->Unit):View(t.c){
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private val points=mutableListOf<Triple<Int,Float,Float>>()
     private val density=resources.displayMetrics.density
@@ -119,7 +119,8 @@ class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var c
                 if(hypot(event.x-downX,event.y-downY)>10*density)return true
                 performClick()
                 val point=points.minByOrNull{hypot(it.second-event.x,it.third-event.y)}
-                if(point!=null&&hypot(point.second-event.x,point.third-event.y)<15*density)choose(point.first)
+                val hit=point?.takeIf{hypot(it.second-event.x,it.third-event.y)<15*density}?.first
+                choose(if(hit==candidate||hit==selected)null else hit)
                 return true
             }
             MotionEvent.ACTION_CANCEL->{parent?.requestDisallowInterceptTouchEvent(false);return true}

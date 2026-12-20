@@ -27,6 +27,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var hudRoot:FrameLayout
     private lateinit var bigStick:FlightStick
     private lateinit var autoTarget:Button
+    private lateinit var clearOreTarget:Button
     private lateinit var miningButton:Button
     private lateinit var miningStatus:TextView
     private lateinit var miningStrip:LinearLayout
@@ -214,8 +215,17 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var scannerFocus:Button
     private var scannerCandidate:Int?=null
     private var scannerSector=""
-    private fun pickScanner(id:Int){
-        scannerCandidate=id;refreshScanner()
+    private var scannerRouteId:Int?=null
+    private fun clearOreSelection(){
+        scannerCandidate=null;scannerRouteId=null
+        val cleared=s.clearResourceSelection()
+        updateResourceMark(null)
+        if(cleared)changed()
+        refreshScanner()
+    }
+    private fun pickScanner(id:Int?){
+        if(id==null)clearOreSelection()
+        else{scannerCandidate=id;refreshScanner()}
     }
     private lateinit var readout:FlightReadout
     private var scannerOpen=false
@@ -288,9 +298,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private fun refreshScanner(){
         if(!scannerOpen||!::scannerMap.isInitialized)return
         val contacts=s.resourceContacts()
-        if(scannerSector!=s.sector){scannerSector=s.sector;scannerCandidate=s.navigationContact?.id;scannerMap.resetZoom()}
-        val candidate=contacts.firstOrNull{it.deposit.id==scannerCandidate}
-        if(candidate==null)scannerCandidate=s.navigationContact?.id
+        val activeRoute=s.navigationContact?.id
+        if(scannerSector!=s.sector){scannerSector=s.sector;scannerCandidate=activeRoute;scannerRouteId=activeRoute;scannerMap.resetZoom()}
+        if(scannerRouteId!=activeRoute){
+            if(scannerCandidate==scannerRouteId||activeRoute!=null)scannerCandidate=activeRoute
+            scannerRouteId=activeRoute
+        }
+        if(scannerCandidate!=null&&contacts.none{it.deposit.id==scannerCandidate})scannerCandidate=null
         val item=contacts.firstOrNull{it.deposit.id==scannerCandidate}
         scannerMap.update(s.pose,contacts,s.navigationContact?.id)
         scannerMap.preview(item?.deposit?.id)
@@ -301,8 +315,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         scannerChoice.text=item?.deposit?.name?.plus(" ▾")?:"Цель ▾"
         scannerChoice.isEnabled=contacts.isNotEmpty()
         val active=item!=null&&item.deposit.id==s.navigationContact?.id
-        scannerRoute.text=if(active)"Снять маршрут" else "Маршрут"
-        scannerRoute.isEnabled=item!=null&&!s.battle
+        scannerRoute.text=if(active)"Снять цель" else "Маршрут"
+        scannerRoute.isEnabled=active||item!=null&&!s.battle&&!s.docking.locked&&!s.mining.active
         scannerAction.text="Скан · "+s.scanCost+" Э"
         scannerAction.isEnabled=!s.battle&&s.hp>0&&s.energy>=s.scanCost
         if(::scoutAction.isInitialized){
@@ -509,7 +523,11 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                     if(!moved){
                         val hit=Targeting.inspect(glass.targetMarks,event.x,event.y,t.dp(6).toFloat())
                         val bodyHit=if(!s.battle)CelestialNavigation.hit(celestialHits,event.x,event.y,t.dp(6).toFloat()) else null
-                        if(hit!=null&&inspectionContact(hit.id)!=null){
+                        val oreHit=glass.resourceMark?.let{m->
+                            kotlin.math.abs(event.x-m.x)<=t.dp(58)&&event.y>=m.y-t.dp(18)&&event.y<=m.y+t.dp(36)
+                        }==true
+                        if(oreHit&&!s.battle&&s.navigationContact!=null){clearOreSelection()}
+                        else if(hit!=null&&inspectionContact(hit.id)!=null){
                             clearCelestialSelection()
                             val previous=glass.inspectedId
                             glass.inspectedId=hit.id
@@ -520,7 +538,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                             clearInspection();selectedBodyId=bodyHit.id;celestialEdge=false;glass.celestialMark=bodyHit;refreshCelestialCard()
                         }else if(selectedBodyId!=null){clearCelestialSelection()}
                         else if(glass.inspectedId!=null){clearInspection()}
-                        else if(!closeEdgePanels()&&!s.external)resetLook() // Free-space taps close drawers first.
+                        else if(!closeEdgePanels()){
+                            if(!s.battle&&s.navigationContact!=null&&s.planetRoute.target==null&&!s.shipApproach.active)clearOreSelection()
+                            else if(!s.external)resetLook()
+                        } // Free-space taps close drawers first.
                         v.performClick()
                     }
                     v.parent.requestDisallowInterceptTouchEvent(false);true
@@ -559,6 +580,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         target.addView(targetBar,LinearLayout.LayoutParams(-1,t.dp(3)))
         autoTarget=hudButton("АВТОЦЕЛЬ",""){if(s.battle){glass.inspectedId=null;s.targeting.auto();changed()}else toggleFlightAuto()}.apply{textSize=9f;maxLines=1}
         target.addView(autoTarget,LinearLayout.LayoutParams(-1,t.dp(24)).apply{topMargin=t.dp(3)})
+        clearOreTarget=hudButton("СНЯТЬ ЦЕЛЬ",""){clearOreSelection()}.apply{textSize=9f;maxLines=1;visibility=View.GONE}
+        target.addView(clearOreTarget,LinearLayout.LayoutParams(-1,t.dp(24)).apply{topMargin=t.dp(2)})
         targetContent.addView(target,LinearLayout.LayoutParams(0,-2,1f))
         navigationPanel.addView(targetContent)
         miningStatus=t.text("",9f,t.gold,true).apply{maxLines=2;visibility=View.GONE}
@@ -611,15 +634,16 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val routeRow=t.row()
         scannerChoice=hudButton("Цель ▾",""){}.apply{textSize=9f;maxLines=1}
         scannerChoice.setOnClickListener{
-            val items=s.resourceContacts().map{contact->NeonPopup.Entry((if(contact.deposit.id==scannerCandidate)"● " else "")+contact.deposit.name+" · "+(contact.distance/1000).toInt()+" км"+(if(contact.useful>0)" · ИИ" else ""),""){pickScanner(contact.deposit.id)}}
+            val items=s.resourceContacts().map{contact->NeonPopup.Entry((if(contact.deposit.id==scannerCandidate)"● " else "")+contact.deposit.name+" · "+(contact.distance/1000).toInt()+" км"+(if(contact.useful>0)" · ИИ" else ""),""){pickScanner(contact.deposit.id)}}.toMutableList()
+            if(scannerCandidate!=null||s.navigationContact!=null)items.add(0,NeonPopup.Entry("Снять цель",""){clearOreSelection()})
             if(items.isNotEmpty())NeonPopup.show(t,scannerChoice,"ВЫБОР МЕСТОРОЖДЕНИЯ",items,2)
         }
         routeRow.addView(scannerChoice,LinearLayout.LayoutParams(0,t.dp(24),1f))
         scannerRoute=hudButton("Маршрут",""){
             val id=scannerCandidate
-            if(id!=null&&!s.battle){
-                if(s.navigationContact?.id==id){s.cancelAutopilot();s.survey.clearSelection(s.sector);changed()}
-                else if(s.survey.select(s.sector,id)){s.cancelAutopilot();changed()}
+            if(id!=null){
+                if(s.navigationContact?.id==id)clearOreSelection()
+                else if(s.markResourceTarget(id))changed()
             }
         }.apply{textSize=9f;maxLines=1}
         routeRow.addView(scannerRoute,LinearLayout.LayoutParams(0,t.dp(24),1.4f))
@@ -935,6 +959,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(targetLabel.text.toString()!=navText)targetLabel.text=navText
         targetLabel.setTextColor(if(s.battle)0xffff777b.toInt() else if(s.approachWarning!=null)t.gold else t.orange)
         targetLabel.visibility=View.VISIBLE
+        clearOreTarget.visibility=if(!s.battle&&s.navigationContact!=null)View.VISIBLE else View.GONE
         targetBar.visibility=if(s.battle&&target!=null)View.VISIBLE else View.GONE
         targetBar.max=target?.maxHp?:16500;targetBar.progress=target?.hp?:0
         autoTarget.visibility=View.VISIBLE

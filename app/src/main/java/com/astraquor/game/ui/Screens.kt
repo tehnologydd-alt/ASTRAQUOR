@@ -286,7 +286,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     /** Fixed landscape workspace: only the ore list scrolls, never the map or actions. */
     private fun scannerWorkspace(body:LinearLayout,page:String){
         val contacts=s.resourceContacts()
-        var candidate=s.navigationContact?.id?:contacts.firstOrNull()?.deposit?.id
+        var candidate=s.navigationContact?.id
         val compact=t.c.resources.configuration.screenHeightDp<420
         val buttonH=t.dp(if(compact)25 else 32)
         section(body,"РАЗВЕДКА СЕКТОРА",s.sector+" · "+s.scanner.label)
@@ -296,7 +296,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         controls.addView(t.button("Задания ИИ"){open("Бортовой ИИ")}.apply{textSize=10f;maxLines=1},LinearLayout.LayoutParams(0,buttonH,1f))
         body.addView(controls)
         lateinit var renderDetails:()->Unit
-        val map=ResourceSurveyMap(t,s.pose,contacts,s.navigationContact?.id){id->candidate=id;renderDetails()}
+        val map=ResourceSurveyMap(t,s.pose,contacts,s.navigationContact?.id){id->
+            candidate=id
+            if(id==null&&s.clearResourceSelection())changed()
+            renderDetails()
+        }
         val scale=t.row()
         fun scaleButton(label:String,weight:Float=1f,action:()->Unit):Button{
             val b=t.button(label,action).apply{textSize=10f;maxLines=1}
@@ -328,7 +332,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         detail.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         val pick=t.goldButton("Выбрать цель ▾"){}.apply{textSize=10f;maxLines=1}
         pick.setOnClickListener{
-            val choices=contacts.map{c->NeonPopup.Entry(c.deposit.name+" · "+(c.distance/1000).toInt()+" км",""){candidate=c.deposit.id;renderDetails()}}
+            val choices=contacts.map{c->NeonPopup.Entry(c.deposit.name+" · "+(c.distance/1000).toInt()+" км",""){candidate=c.deposit.id;renderDetails()}}.toMutableList()
+            if(candidate!=null||s.navigationContact!=null)choices.add(0,NeonPopup.Entry("Снять цель",""){candidate=null;if(s.clearResourceSelection())changed();renderDetails()})
             if(choices.isNotEmpty())NeonPopup.show(t,pick,"МЕСТОРОЖДЕНИЯ",choices,2)
         }
         detail.addView(pick,LinearLayout.LayoutParams(-1,buttonH))
@@ -336,10 +341,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         val auto=t.button("Автопилот"){}.apply{textSize=10f;maxLines=1}
         route.setOnClickListener{
             val id=candidate
-            if(id!=null&&!s.battle&&!s.mining.active){
-                s.cancelAutopilot()
-                if(s.navigationContact?.id==id)s.survey.clearSelection(s.sector) else s.survey.select(s.sector,id)
-                changed();renderDetails()
+            if(id!=null){
+                if(s.navigationContact?.id==id){candidate=null;if(s.clearResourceSelection())changed();renderDetails()}
+                else if(s.markResourceTarget(id)){changed();renderDetails()}
             }
         }
         auto.setOnClickListener{
@@ -363,7 +367,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             map.update(s.pose,contacts,s.navigationContact?.id);map.preview(candidate)
             glyph.removeAllViews();ore.removeAllViews()
             if(d==null){
-                name.text="Нет контактов";distance.text="Запустите сканирование";bearing.text=""
+                name.text=if(contacts.isEmpty())"Нет контактов" else "Цель не выбрана"
+                distance.text=if(contacts.isEmpty())"Запустите сканирование" else "Выберите месторождение на карте";bearing.text=""
             }else{
                 val primary=CargoItem.values()[d.mineralType]
                 glyph.addView(MaterialGlyph(t,primary),FrameLayout.LayoutParams(-1,-1))
@@ -380,8 +385,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
             }
             pick.isEnabled=contacts.isNotEmpty()
-            route.text=if(selected)"Снять маршрут" else "Проложить маршрут"
-            route.isEnabled=d!=null&&!s.battle&&!s.mining.active
+            route.text=if(selected)"Снять цель" else "Проложить маршрут"
+            route.isEnabled=selected||d!=null&&!s.battle&&!s.mining.active&&!s.docking.locked
             auto.text=if(s.mining.active)"Отозвать дроны" else if(s.autopilot.active)"Отключить авто" else if(selected&&s.canLaunchDrones)"Выпустить дроны" else "Автопилот"
             auto.isEnabled=s.mining.active||s.autopilot.active||(selected&&(s.canLaunchDrones||s.canStartAutopilot))
             legend()
