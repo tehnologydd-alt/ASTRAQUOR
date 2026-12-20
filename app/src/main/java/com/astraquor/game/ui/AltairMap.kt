@@ -88,6 +88,7 @@ object AltairMap {
         actions.addView(dock,LinearLayout.LayoutParams(0,t.dp(30),1f))
         actions.addView(t.button("ОТМЕНА"){if(!s.abortDock())s.cancelAutopilot();changed();popup.dismiss()},LinearLayout.LayoutParams(0,t.dp(30),1f))
         actions.addView(t.button("ВЕРФЬ"){ShipyardView.show(t,frame,s)},LinearLayout.LayoutParams(0,t.dp(30),1f))
+        actions.addView(t.button("СЕРВИС NPC"){NpcMaintenanceView.show(t,frame,s)},LinearLayout.LayoutParams(0,t.dp(30),1f))
         actions.addView(t.button("СЕКТОРЫ"){popup.dismiss();sectors()},LinearLayout.LayoutParams(0,t.dp(30),1f))
         frame.addView(actions)
         popup.contentView=frame;popup.width=(viewport.width()-t.dp(24)).coerceAtLeast(t.dp(200));popup.height=-2

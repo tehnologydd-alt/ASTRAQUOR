@@ -9,13 +9,13 @@ import kotlin.math.*
 /** Independent NPC bearings/cycles. Uses the actual fitted pivot and only
  * permits firing into the checked outward hemisphere, not through the hull. */
 class MilitaryTurrets {
-    data class Shot(val type:TurretType,val muzzles:List<TurretRig.Muzzle>)
+    data class Shot(val type:TurretType,val muzzles:List<TurretRig.Muzzle>,val targetId:Int=0)
     private data class Rig(val ship:VektarFleet.Ship,var aims:List<TurretRig.Aim>,
         val cooldown:FloatArray,var next:Int=0)
     private val rigs=mutableMapOf<Int,Rig>()
     val snapshot:Map<Int,List<TurretRig.Aim>> get()=rigs.mapValues{it.value.aims}
     fun reset(){rigs.clear()}
-    fun advance(targets:List<CombatTarget>,pose:FlightMotion.Pose,seconds:Float){
+    fun advance(targets:List<CombatTarget>,pose:FlightMotion.Pose,seconds:Float,traffic:List<TrafficContact> = emptyList()){
         val dt=seconds.coerceIn(0f,.1f)
         val player=Vector3(ShipScale.fromMetres(pose.x),ShipScale.fromMetres(pose.y),ShipScale.fromMetres(pose.z))
         val alive=targets.filter{it.hp>0}
@@ -25,7 +25,17 @@ class MilitaryTurrets {
             val rig=rigs[enemy.id]?.takeIf{it.ship===ship}?:Rig(ship,List(ship.hardpoints.size){TurretRig.Aim()},
                 FloatArray(ship.hardpoints.size)).also{rigs[enemy.id]=it}
             val worldScale=ShipScale.visualScale(ship)*ShipScale.sceneToWorld
-            val delta=player.cpy().sub(enemy.x,enemy.y,enemy.z)
+            val origin=Vector3(enemy.x,enemy.y,enemy.z)
+            val playerDistance=origin.dst2(player)
+            // Training hostiles may target a closer hostile-faction traffic
+            // vessel in open space. Docked ships remain outside this encounter.
+            val victim=if(enemy.faction==SectorTraffic.OWNER_FACTION)null else traffic.asSequence()
+                .filter{it.phase==TrafficPhase.TRANSIT&&it.hullFraction>0f}
+                .map{it to Vector3(ShipScale.fromMetres(it.position.x),ShipScale.fromMetres(it.position.y),ShipScale.fromMetres(it.position.z))}
+                .filter{origin.dst2(it.second)<playerDistance&&origin.dst(it.second)*ShipScale.WORLD_METRES<=6500f}
+                .minByOrNull{origin.dst2(it.second)}
+            val targetId=victim?.first?.id?:0
+            val delta=(victim?.second?:player).cpy().sub(origin)
             val distance=delta.len()*ShipScale.WORLD_METRES
             val local=delta.rotate(Vector3.Y,-enemy.yaw).scl(1f/worldScale)
             rig.aims=ship.hardpoints.mapIndexed{i,m->
@@ -43,7 +53,7 @@ class MilitaryTurrets {
                 val pitch=old.pitch+(pitchGoal-old.pitch).coerceIn(-65f*dt,65f*dt)
                 val aligned=rawPitch in -.5f..75f&&distance<=minOf(type.range,enemy.loadout?.detectionRange?:type.range)&&
                     abs(TurretRig.wrap(yawGoal-yaw))<=3f&&abs(rawPitch-pitch)<=3f
-                TurretRig.Aim(yaw,pitch,aligned,if(aligned)0 else null,(old.recoil-dt*1.8f).coerceAtLeast(0f))
+                TurretRig.Aim(yaw,pitch,aligned,if(aligned)targetId else null,(old.recoil-dt*1.8f).coerceAtLeast(0f))
             }
         }
     }
@@ -66,7 +76,7 @@ class MilitaryTurrets {
             rig.cooldown[i]=type.interval
             rig.next=(i+1)%count
             rig.aims=rig.aims.mapIndexed{j,old->if(j==i)old.copy(recoil=if(type.family==WeaponFamily.KINETIC).20f else .06f)else old}
-            return Shot(type,muzzles)
+            return Shot(type,muzzles,a.targetId?:0)
         }
         return null
     }

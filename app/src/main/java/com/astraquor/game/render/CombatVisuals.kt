@@ -2,6 +2,7 @@ package com.astraquor.game.render
 
 import com.astraquor.game.model.BattleDirector
 import com.astraquor.game.model.CombatTarget
+import com.astraquor.game.model.TrafficContact
 import com.astraquor.game.model.FlightMotion
 import com.astraquor.game.model.WeaponFamily
 import com.astraquor.game.model.MissileBay
@@ -75,7 +76,7 @@ class CombatVisuals{
         }
     }
     fun draw(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,targets:List<CombatTarget>,
-        pulses:List<BattleDirector.Pulse>,impacts:List<BattleDirector.Impact>){
+        pulses:List<BattleDirector.Pulse>,impacts:List<BattleDirector.Impact>,traffic:List<TrafficContact> = emptyList()){
         cam=camera;count=0
         right.set(cam.direction).crs(cam.up).nor();up.set(cam.up).nor()
         val q=pose.rotation()
@@ -101,13 +102,15 @@ class CombatVisuals{
         mesh.begin(cam.combined,GL20.GL_TRIANGLES)
         try{
             for(p in pulses){
-                val enemy=targets.firstOrNull{it.id==p.targetId}?:continue
-                val enemyCenter=world(enemy.x,enemy.y,enemy.z)
+                val enemy=targets.firstOrNull{it.id==p.targetId}
+                val npc=traffic.firstOrNull{it.id==p.targetId}
+                val enemyCenter=if(enemy!=null)world(enemy.x,enemy.y,enemy.z) else if(npc!=null)
+                    world(ShipScale.fromMetres(npc.position.x),ShipScale.fromMetres(npc.position.y),ShipScale.fromMetres(npc.position.z)) else continue
                 val end=if(p.incoming)player(Vector3(0f,.55f,0f))else contact(enemyCenter.cpy())
                 val type=p.type?:continue
                 // The distant visual-only magnification must apply to the
                 // emitted muzzle too, so it stays at the displayed barrel.
-                val mag=if(p.incoming)ShipScale.combatMagnification(
+                val mag=if(p.incoming&&enemy!=null)ShipScale.combatMagnification(
                     enemyCenter.len()*ShipScale.sceneMetresPerUnit,
                     enemyCenter.cpy().sub(cam.position).dot(cam.direction)*ShipScale.sceneMetresPerUnit,
                     ShipScale.ship(enemy.faction,enemy.shipClass).lengthMeters.toFloat(),cam.fieldOfView)else 1f

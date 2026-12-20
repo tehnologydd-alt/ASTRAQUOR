@@ -123,6 +123,19 @@ class BattleDirector {
         val iterator=volleys.iterator()
         while(iterator.hasNext()){
             val v=iterator.next()
+            if(v.pulse.targetId>=SectorTraffic.FIRST_ID){
+                val contact=s.trafficContacts.firstOrNull{it.id==v.pulse.targetId}
+                if(contact==null||contact.phase!=TrafficPhase.TRANSIT){iterator.remove();continue}
+                v.age+=dt
+                if(v.age>=v.duration){
+                    val type=v.pulse.type
+                    if(type!=null)impact(type.family,type.mount.ordinal,if(contact.shieldPoints>0)HitLayer.SHIELD else HitLayer.HULL,false,
+                        Vector3(ShipScale.fromMetres(contact.position.x),ShipScale.fromMetres(contact.position.y),ShipScale.fromMetres(contact.position.z)))
+                    if(s.altairWorld.damage(contact.id,v.damage))s.log("Флот NPC: потерян "+contact.name)
+                    iterator.remove()
+                }
+                continue
+            }
             val target=s.targeting.targets.firstOrNull{it.id==v.pulse.targetId&&it.hp>0}
             if(target==null){iterator.remove();continue}
             v.age+=dt
@@ -155,7 +168,7 @@ class BattleDirector {
             val f=flashes[i];if(f.second<=dt)flashes.removeAt(i)else flashes[i]=f.first to f.second-dt
         }
         val incoming=s.targeting.advance(s.pose,dt)
-        military.advance(s.targeting.targets,s.pose,dt)
+        military.advance(s.targeting.targets,s.pose,dt,s.trafficContacts)
         for(id in incoming)pendingMilitary[id]=age+1.5f
         s.advanceRecovery(dt)
         advanceVolleys(s,dt)
@@ -197,6 +210,10 @@ class BattleDirector {
             if(attacker==null||age>pendingMilitary.getValue(id)){pendingMilitary.remove(id);continue}
             val shot=military.fire(attacker){cost->s.targeting.spendEnergy(id,cost)}?:continue
             pendingMilitary.remove(id)
+            if(shot.targetId>=SectorTraffic.FIRST_ID){
+                volleys.add(Volley(Pulse(shot.targetId,false,false,shot.muzzles,shot.type),.4f,shot.type.damage))
+                continue
+            }
             if(automatic&&ready(5)&&kotlin.math.abs(s.speed)>80)action(s,5)
             var dmg=if(attacker.loadout!=null)(shot.type.damage*(if(evade>0f).25f else if(kotlin.math.abs(s.speed)>300).60f else 1f)).toInt() else if(evade>0f)80 else if(kotlin.math.abs(s.speed)>300)190 else 320
             if(s.fighters.interceptAttack(s,attacker,dmg))continue

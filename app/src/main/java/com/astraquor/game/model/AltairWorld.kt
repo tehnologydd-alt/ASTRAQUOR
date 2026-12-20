@@ -17,6 +17,56 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
     private data class Reinforcement(val craft:TrafficCraft,val route:SectorTraffic,
         var clock:Double=0.0,val manifest:IntArray=IntArray(CargoItem.values().size))
     private val reinforcements=mutableListOf<Reinforcement>()
+    private val maintenance=mutableMapOf<Int,NpcMaintenance>()
+    private fun condition(c:TrafficCraft):NpcMaintenance?=c.loadout?.let{fit->maintenance.getOrPut(c.id){NpcMaintenance(fit)}}
+    private fun vessels()=route.craft+reinforcements.map{it.craft}
+    fun damage(id:Int,amount:Int):Boolean{
+        val c=vessels().firstOrNull{it.id==id}?:return false
+        val health=condition(c)?:return false
+        val destroyed=health.damage(amount)
+        if(destroyed){
+            contacts=contacts.filter{it.id!=id}
+            if(id in SectorTraffic.FIRST_ID until SectorTraffic.FIRST_ID+manifests.size)manifests[index(id)].fill(0)
+            else reinforcements.firstOrNull{it.craft.id==id}?.manifest?.fill(0)
+        }
+        return destroyed
+    }
+    // Only the isolated test menu uses deliberate damage. Ordinary flights
+    // receive damage exclusively from combat.
+    fun testMaintenance():Int{
+        val selected=vessels().filter{condition(it)?.alive==true}.groupBy{it.civilian}
+        var count=0
+        for(group in selected.values){
+            val c=group.firstOrNull{v->contacts.any{it.id==v.id&&it.phase==TrafficPhase.SERVICE}}?:group.first()
+            val h=condition(c)?:continue
+            if(!h.damaged){
+                h.damage(h.shield+((h.armor*100)/(100-h.fit.armorResistance).coerceAtLeast(1))+h.fit.maxHull/4)
+                count++
+            }
+        }
+        return count
+    }
+    fun serviceRequirements(station:Int):Map<CargoItem,Int>{
+        val result=mutableMapOf<CargoItem,Int>()
+        fun collect(c:TrafficCraft,path:SectorTraffic,clock:Double){
+            val h=condition(c)?:return
+            if(path.sample(c.id,clock).station!=station)return
+            h.requirements(station).forEach{(item,n)->result[item]=(result[item]?:0)+n}
+        }
+        for(c in route.craft)collect(c,route,clocks[index(c.id)])
+        for(r in reinforcements)collect(r.craft,r.route,r.clock)
+        return result
+    }
+    private fun requests(station:Int):Map<CargoItem,Int>{
+        val repair=serviceRequirements(station)
+        val yard=if(station==ShipyardProduction.STATION)shipyard.requirements(market) else emptyMap()
+        val demand=(repair.keys+yard.keys).associateWith{(repair[it]?:0)+(yard[it]?:0)}.toMutableMap()
+        for((item,inputs) in ShipyardProduction.componentInputs.entries.toList().asReversed()){
+            val need=((repair[item]?:0)-market.quantity(station,item)).coerceAtLeast(0)
+            if(need>0)for((input,n) in inputs)demand[input]=(demand[input]?:0)+n*need
+        }
+        return demand
+    }
     private var started=false
     var contacts:List<TrafficContact> = emptyList()
         private set
@@ -29,8 +79,8 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
         if(!cargo.freight)return
         val dest=other(c,station)
         market.load(station,dest,manifest,cargo.massKg,cargo.volumeLitres,
-            if(dest==ShipyardProduction.STATION)shipyard.demand(market) else emptyMap(),
-            if(station==ShipyardProduction.STATION)shipyard.requirements(market) else emptyMap())
+            requests(dest).mapValues{(item,n)->(n-market.quantity(dest,item)).coerceAtLeast(0)},
+            requests(station))
     }
     private fun service(c:TrafficCraft,station:Int,manifest:IntArray){
         if(!capacity(c).freight)return
@@ -44,8 +94,8 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
      * cleared the departure lane. Both fleets use this same gate. */
     private fun occupancy():MutableMap<Triple<Int,Boolean,Int>,Int>{
         val result=mutableMapOf<Triple<Int,Boolean,Int>,Int>()
-        for(c in route.craft)berth(c,route.sample(c.id,clocks[index(c.id)]))?.let{result[it.key]=c.id}
-        for(r in reinforcements)berth(r.craft,r.route.sample(r.craft.id,r.clock))?.let{result[it.key]=r.craft.id}
+        for(c in route.craft.filter{condition(it)?.alive!=false})berth(c,route.sample(c.id,clocks[index(c.id)]))?.let{result[it.key]=c.id}
+        for(r in reinforcements.filter{condition(it.craft)?.alive!=false})berth(r.craft,r.route.sample(r.craft.id,r.clock))?.let{result[it.key]=r.craft.id}
         return result
     }
     fun canReserve(port:TrafficPort):Boolean=port.key !in occupancy()
@@ -82,19 +132,27 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
             for(c in route.craft){
                 val p=route.sample(c.id,clocks[index(c.id)])
                 val cargo=capacity(c)
-                if(cargo.freight){
+                if(cargo.freight&&condition(c)?.alive!=false){
                     val origin=if(p.phase==TrafficPhase.SERVICE||p.phase==TrafficPhase.DEPARTURE)p.station else other(c,p.station)
                     load(c,origin,manifests[index(c.id)])
                 }
             }
             started=true
         }
-        market.advance(dt)
+        market.advance(dt,::serviceRequirements)
         shipyard.advance(dt,market)
         val occupied=occupancy()
         fun advanceCraft(c:TrafficCraft,path:SectorTraffic,clock:Double,manifest:IntArray,saveClock:(Double)->Unit):TrafficContact{
             val previous=path.sample(c.id,clock)
-            val proposed=path.sample(c.id,clock+dt)
+            val health=condition(c)
+            health?.recover(dt)
+            val hold=previous.phase==TrafficPhase.SERVICE&&health?.service(previous.station,dt,market)==true
+            if(previous.phase!=TrafficPhase.SERVICE)health?.leave()
+            val standard=path.sample(c.id,clock+dt)
+            val scaled=if(previous.phase==TrafficPhase.TRANSIT&&standard.phase==TrafficPhase.TRANSIT&&health!=null)
+                dt*(health.fit.cruiseSpeed/c.cruiseSpeed).coerceIn(.75,1.3) else dt
+            val step=if(scaled==dt||path.sample(c.id,clock+scaled).phase==standard.phase)scaled else dt
+            val proposed=path.sample(c.id,clock+step)
             val before=berth(c,previous)
             val next=berth(c,proposed)
             val owner=next?.let{occupied[it.key]}
@@ -102,22 +160,26 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
             // departing keep their reservation until outside the port.
             val waiting=next!=null&&before?.key!=next.key&&
                 (playerPort?.key==next.key||owner!=null&&owner!=c.id)
-            val p=if(waiting)previous else {
-                saveClock((clock+dt)%path.cycleSeconds(c.id))
+            val p=if(waiting||hold)previous else {
+                saveClock((clock+step)%path.cycleSeconds(c.id))
                 if(before!=null&&before.key!=next?.key&&occupied[before.key]==c.id)occupied.remove(before.key)
                 if(next!=null)occupied[next.key]=c.id
                 if(previous.phase!=TrafficPhase.SERVICE&&proposed.phase==TrafficPhase.SERVICE)
                     service(c,proposed.station,manifest)
                 proposed
             }
-            return p.copy(waiting=waiting,freightKg=CargoItem.values().sumOf{it.kg.toLong()*manifest[it.ordinal]})
+            return p.copy(waiting=waiting,freightKg=CargoItem.values().sumOf{it.kg.toLong()*manifest[it.ordinal]},
+                loadout=health?.fit?:p.loadout,hullFraction=health?.hullFraction?:1f,
+                armorPoints=health?.armor?:p.loadout?.maxArmor?:0,shieldPoints=health?.shield?:p.loadout?.maxShield?:0,
+                repairState=health?.state.orEmpty(),upgrades=health?.upgrades?:0,platesNeeded=health?.platesNeeded?:0,
+                repairedPoints=health?.repairedPoints?:0L)
         }
-        val live=route.craft.map{c->
+        val live=route.craft.filter{condition(it)?.alive!=false}.map{c->
             val i=index(c.id)
             advanceCraft(c,route,clocks[i],manifests[i]){clocks[i]=it}
         }.toMutableList()
         dispatch(occupied,playerPort)
-        for(r in reinforcements)live.add(advanceCraft(r.craft,r.route,r.clock,r.manifest){r.clock=it})
+        for(r in reinforcements.filter{condition(it.craft)?.alive!=false})live.add(advanceCraft(r.craft,r.route,r.clock,r.manifest){r.clock=it})
         contacts=live
     }
     /** Original comma-separated traffic state remains readable. New state
@@ -130,11 +192,12 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
             listOf(r.craft.id,r.craft.source.number,r.craft.destination.station,r.craft.destination.number,r.clock)
                 .joinToString(":")+":"+r.manifest.joinToString(",")
         }
-        return original+"|"+shipyard.encode()+"|"+extra
+        val services=maintenance.entries.sortedBy{it.key}.joinToString(";"){(id,h)->"$id:"+h.encode()}
+        return original+"|"+shipyard.encode()+"|"+extra+"|"+services
     }
     fun restoreTraffic(value:String):Boolean{
         val sections=value.split('|')
-        if(sections.size!=1&&sections.size!=3)return false
+        if(sections.size !in listOf(1,3,4))return false
         val p=sections[0].split(',')
         val n=clocks.size
         val items=CargoItem.values().size
@@ -143,7 +206,7 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
         val goods=p.drop(1+n).map{it.toIntOrNull()?.takeIf{v->v in 0..StationEconomy.LIMIT}?:return false}
         val yard=ShipyardProduction()
         val extra=mutableListOf<Reinforcement>()
-        if(sections.size==3){
+        if(sections.size>=3){
             if(!yard.restore(sections[1]))return false
             val tokens=if(sections[2].isEmpty())emptyList() else sections[2].split(';')
             if(tokens.size!=yard.deployed||tokens.size>ShipyardProduction.wave.size)return false
@@ -170,9 +233,24 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
                 extra.add(r)
             }
         }
+        val restoredMaintenance=mutableMapOf<Int,NpcMaintenance>()
+        if(sections.size==4&&sections[3].isNotEmpty()){
+            val fleet=(route.craft+extra.map{it.craft}).associateBy{it.id}
+            for(token in sections[3].split(';')){
+                val fields=token.split(':',limit=2)
+                if(fields.size!=2)return false
+                val id=fields[0].toIntOrNull()?:return false
+                val fit=fleet[id]?.loadout?:return false
+                if(id in restoredMaintenance)return false
+                val health=NpcMaintenance(fit)
+                if(!health.restore(fields[1]))return false
+                restoredMaintenance[id]=health
+            }
+        }
         // Restore only after all sections have been validated.
         started=p[0]=="1";times.forEachIndexed{i,v->clocks[i]=v};goods.forEachIndexed{i,v->manifests[i/items][i%items]=v}
         shipyard=yard;reinforcements.clear();reinforcements.addAll(extra)
+        maintenance.clear();maintenance.putAll(restoredMaintenance)
         contacts=emptyList()
         return true
     }

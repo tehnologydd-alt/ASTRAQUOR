@@ -39,10 +39,12 @@ enum class TrafficPhase(val label:String){
 data class TrafficContact(
     val id:Int,val name:String,val civilian:Boolean,val modelIndex:Int,val hull:TrafficHull,
     val position:TrafficPoint,val yaw:Float,val pitch:Float,val phase:TrafficPhase,
-    val station:Int,val portLabel:String,val operation:String,val waiting:Boolean=false,val freightKg:Long=0L,val loadout:NpcLoadout?=null
+    val station:Int,val portLabel:String,val operation:String,val waiting:Boolean=false,val freightKg:Long=0L,val loadout:NpcLoadout?=null,
+    val hullFraction:Float=1f,val armorPoints:Int=loadout?.maxArmor?:0,val shieldPoints:Int=loadout?.maxShield?:0,
+    val repairState:String="",val upgrades:Int=0,val platesNeeded:Int=0,val repairedPoints:Long=0L
 ){
     fun distance(pose:FlightMotion.Pose)=position.distance(TrafficPoint(pose.x,pose.y,pose.z))
-    val status get()=if(waiting)"Ожидание дока" else if(phase==TrafficPhase.SERVICE)operation else phase.label
+    val status get()=if(waiting)"Ожидание дока" else if(phase==TrafficPhase.SERVICE)repairState.ifEmpty{operation} else if(platesNeeded>0)"К станции · ремонт" else phase.label
 }
 
 data class TrafficCraft(val id:Int,val name:String,val civilian:Boolean,val modelIndex:Int,

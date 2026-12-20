@@ -447,6 +447,10 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     t.addButton(body,"Восстановить корабль"){if(s.repairForTest()){changed();notice("Восстановлено")}else notice("Сначала завершите бой")}
                     if(!s.battle)t.addButton(body,"Тест индивидуального оснащения NPC"){s.repairForTest();s.beginBattle(individual=true);changed();resumeFlight()}
                     if(!s.battle)t.addButton(body,"Тест ракет NPC"){s.repairForTest();s.beginBattle(missileTrial=true);s.combat.automatic=false;changed();resumeFlight()}
+                    t.addButton(body,"Тест ремонта NPC"){
+                        if(s.sector!="Альтаир-7")notice("Перейдите в Альтаир-7 для теста")
+                        else {val n=s.altairWorld.testMaintenance();changed();resumeFlight();notice("Тест: повреждено кораблей "+n+" · Карта → Сервис NPC")}
+                    }
                     t.addButton(body,"Тест флота Вектаров"){open("Тест флота")}
                     t.addButton(body,"Тест флота Сиранов"){open("Тест флота Сиранов")}
                     t.addButton(body,"Тест флота Таргонов"){open("Тест флота Таргонов")}

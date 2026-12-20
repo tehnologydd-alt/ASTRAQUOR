@@ -720,7 +720,7 @@ class SpaceScene:ApplicationAdapter(){
             val radius=kotlin.math.abs(edge.x-projected.x).coerceIn(h*.009f,h*.028f)
             marks.add(TargetMark(contact.id,projected.x/w,1f-projected.y/h,radius/w,radius/h,delta.len2(),
                 name=contact.name,metres=distance.toInt(),faction=SectorTraffic.OWNER_FACTION,
-                unitName=contact.hull.size.name+" · "+contact.status,neutral=true))
+                unitName=contact.hull.size.name+" · "+contact.status,neutral=true,hullFraction=contact.hullFraction))
         }
     }
     private fun renderEnemies(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean){
@@ -909,7 +909,7 @@ class SpaceScene:ApplicationAdapter(){
     private fun drawCombatPulses(cam:PerspectiveCamera,local:Boolean){
         if(!effects||(combatPulses.isEmpty()&&combatImpacts.isEmpty()))return
         val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
-        fx.draw(cam,pose,local,combatTargets,combatPulses,combatImpacts)
+        fx.draw(cam,pose,local,combatTargets,combatPulses,combatImpacts,trafficContacts)
     }
     private fun renderBridge(w:Float,h:Float){
         val cockpit=bridge?:ArkonBridge().also{bridge=it}

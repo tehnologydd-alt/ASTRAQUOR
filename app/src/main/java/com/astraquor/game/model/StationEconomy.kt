@@ -72,7 +72,7 @@ class StationEconomy {
             else->listOf(CargoItem.ARMOR_PANEL,CargoItem.CHIP)
         }
         // Prioritize commodities that the receiving station actually needs.
-        val ordered=items.filter{room(destination,it)>0}.sortedWith(compareByDescending<CargoItem>{priority[it]?:0}.thenBy{quantity(destination,it)})
+        val ordered=(items+priority.filterValues{it>0}.keys.filter{it.tradeable}).distinct().filter{room(destination,it)>0}.sortedWith(compareByDescending<CargoItem>{priority[it]?:0}.thenBy{quantity(destination,it)})
         for((i,item) in ordered.withIndex()){
             if(free<item.kg||volume<item.litres)continue
             // Preserve demand ordering and receiving stock limits; also enforce volume.
@@ -84,7 +84,7 @@ class StationEconomy {
             }
         }
     }
-    fun advance(dt:Double){
+    fun advance(dt:Double,serviceDemand:(Int)->Map<CargoItem,Int> = {emptyMap()}){
         productionTime+=dt.coerceIn(0.0,1.0)
         while(productionTime>=15.0){
             productionTime-=15.0
@@ -99,6 +99,15 @@ class StationEconomy {
             }
             recipe(CargoItem.STEEL,CargoItem.NICKEL_ALLOY,CargoItem.ARMOR_PANEL)
             recipe(CargoItem.COPPER,CargoItem.SILICON,CargoItem.CHIP)
+            // Local maintenance workshops fabricate requested parts only
+            // when the necessary refined stock is physically available.
+            for(station in stock.indices){
+                val demand=serviceDemand(station)
+                for((item,n) in demand){
+                    val inputs=ShipyardProduction.componentInputs[item]?:continue
+                    repeat((n-quantity(station,item)).coerceIn(0,4)){fabricate(station,item,inputs)}
+                }
+            }
         }
     }
     fun encode():String=(listOf(productionTime.toString(),deliveredKg.toString())+funds.map{it.toString()}+

@@ -110,7 +110,7 @@ class TacticalGlass(private val t:Theme):View(t.c){
             c.drawLine(x+sx*r,y+sy*r,x+sx*r,y+sy*(r-k),p)
         }
         val half=maxOf(r,t.dp(10).toFloat());val top=y+r+t.dp(3)
-        if(m.neutral)return
+        if(m.neutral&&m.hullFraction>=.999f)return
         val fraction=m.hullFraction.coerceIn(0f,1f)
         p.style=Paint.Style.FILL;p.color=0xcc10221c.toInt()
         c.drawRect(x-half,top,x+half,top+t.dp(3),p)
@@ -152,7 +152,7 @@ class TacticalGlass(private val t:Theme):View(t.c){
         val hp=m.hullFraction.coerceIn(0f,1f)
         line(m.name,y+t.dp(11),color,true)
         if(m.neutral){
-            line(distanceLabel(m),y+t.dp(22),0xffe9f2f7.toInt())
+            line(distanceLabel(m)+" · "+(hp*100f).toInt()+"%",y+t.dp(22),0xffe9f2f7.toInt())
             line(m.unitName,y+t.dp(33),0xffe9f2f7.toInt())
             p.typeface=Typeface.DEFAULT;p.textAlign=Paint.Align.CENTER
             return
