@@ -446,7 +446,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             if(n==page){button.setTextColor(t.orange);button.background=t.buttonSurface(t.orange,true)}
             rail.addView(button,LinearLayout.LayoutParams(-1,if(scannerLayout)t.dp(((t.c.resources.configuration.screenHeightDp-53)/11-1).coerceIn(18,31)) else t.compactHeight(32,25)).apply{bottomMargin=t.dp(1)})
         }
+        if(!(page=="Вооружение"&&prefs.getBoolean("experimental",false))){
         workspace.addView(navScroll,LinearLayout.LayoutParams(t.dp(if(scannerLayout)36 else if(t.c.resources.configuration.screenWidthDp<760)104 else 128),-1))
+        }
         trackScroll("navigation",navScroll)
         val body=t.column().apply{setPadding(t.dp(4),t.dp(2),t.dp(2),t.dp(3))}
         if(page in listOf("Модули","Улучшения","Карта","Ангар","Вооружение","Инвентарь","Склад","Грузовой трюм","Бортовой ИИ","Двигатели","Реакторы","Бронепластины","Генераторы щитов","Сканеры","Ракеты","Сканер")){
@@ -694,6 +696,60 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
             }
             "Вооружение"->{
+                if(prefs.getBoolean("experimental",false)){
+                    val slot=selectedMount.coerceIn(0,WeaponLayout.classes.lastIndex)
+                    val current=s.turretSlots[slot]
+                    val types=TurretType.values().filter{WeaponLayout.compatible(slot,it)}.sortedBy{it.family.ordinal}
+                    val choice=types[weaponChoice.coerceIn(0,types.lastIndex)]
+                    val tabs=t.row()
+                    listOf("Вооружение" to page,"Щиты" to "Генераторы щитов","Броня" to "Бронепластины","Энергия" to "Реакторы","Двигатели" to "Двигатели","Ракеты" to "Ракеты").forEach{(label,dest)->
+                        tabs.addView(selectedButton(label,dest==page){if(dest!=page)open(dest)},LinearLayout.LayoutParams(0,t.compactHeight(32,25),1f))
+                    }
+                    body.addView(tabs)
+                    val split=t.row().apply{gravity=android.view.Gravity.TOP}
+                    val left=detailPanel()
+                    left.addView(t.text("АРКОН-М7 · 9 КРЕПЛЕНИЙ",12f,t.orange,true))
+                    left.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots)),LinearLayout.LayoutParams(-1,0,1f))
+                    WeaponLayout.classes.indices.chunked(3).forEach{group->
+                        val row=t.row()
+                        group.forEach{i->
+                            val label=(i+1).toString()+" · "+WeaponLayout.classes[i]+" · "+(if(s.turretSlots[i]!=null)"●" else "○")
+                            row.addView(selectedButton(label,slot==i){selectedMount=i;weaponChoice=0;open(page)}.apply{textSize=10f},LinearLayout.LayoutParams(0,t.compactHeight(27,22),1f))
+                        }
+                        left.addView(row)
+                    }
+                    split.addView(left,LinearLayout.LayoutParams(0,-1,1.3f))
+                    val right=detailPanel()
+                    val scroll=ScrollView(t.c).apply{isFillViewport=true}
+                    val info=t.column()
+                    scroll.addView(info)
+                    info.addView(t.text("СЛОТ "+(slot+1)+" · "+WeaponLayout.classes[slot],12f,t.orange,true))
+                    info.addView(t.text("Установлено: "+(current?.label?:"Свободен"),11f,if(current!=null)0xff50cda3.toInt() else t.muted))
+                    val options=t.row()
+                    types.forEachIndexed{i,type->options.addView(selectedButton(type.family.label,choice==type){weaponChoice=i;open(page)}.apply{textSize=10f},LinearLayout.LayoutParams(0,t.compactHeight(29,24),1f))}
+                    info.addView(options)
+                    val previewRow=t.row()
+                    previewRow.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.weaponPreview(choice)),LinearLayout.LayoutParams(0,t.compactHeight(90,65),1f))
+                    previewRow.addView(t.text(choice.label+"\n"+choice.mount.barrels+" ств.\nЗапас: "+s.turretStock[choice.ordinal],11f,t.white,true),LinearLayout.LayoutParams(0,-2,1.4f))
+                    info.addView(previewRow)
+                    fun stat(label:String,value:String){
+                        val row=t.row()
+                        row.addView(t.text(label,11f,t.muted),LinearLayout.LayoutParams(0,-2,1f))
+                        row.addView(t.text(value,11f,t.white,true))
+                        info.addView(row)
+                    }
+                    stat("Урон",choice.damage.toString())
+                    stat("Дальность",choice.range.toInt().toString()+" м")
+                    stat("Цикл",choice.interval.toString()+" с")
+                    stat("Энергия",choice.energy.toString())
+                    right.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+                    val actions=t.row()
+                    actions.addView(t.button("Снять"){if(s.removeTurret(slot))update(page)}.apply{isEnabled=current!=null},LinearLayout.LayoutParams(0,t.compactHeight(32,26),1f))
+                    actions.addView(t.goldButton("Установить"){if(s.equipTurret(slot,choice))update(page)}.apply{isEnabled=s.turretStock[choice.ordinal]>0&&current!=choice},LinearLayout.LayoutParams(0,t.compactHeight(32,26),1f))
+                    right.addView(actions)
+                    split.addView(right,LinearLayout.LayoutParams(0,-1,1f))
+                    body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
+                }else{
                 val slot=selectedMount.coerceIn(0,WeaponLayout.classes.lastIndex)
                 val current=s.turretSlots[slot]
                 val top=t.row()
@@ -730,6 +786,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 listOf(buy,equip).forEach{buttons.addView(it,LinearLayout.LayoutParams(0,t.compactHeight(32,26),1f))}
                 info.addView(buttons);split.addView(info,LinearLayout.LayoutParams(0,-1,1.35f))
                 body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
+                }
             }
             "Ракеты"->{
                 val controls=t.row()
