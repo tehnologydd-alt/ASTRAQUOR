@@ -26,6 +26,8 @@ internal class AltairSky {
     private val batch=ModelBatch()
     private val reliefShader=PlanetSurfaceShader.create()
     private val reliefBatch=reliefShader?.let{ModelBatch(PlanetSurfaceShader.Provider(it))}
+    private val coronaShader=SolarCoronaShader.create()
+    private val coronaBatch=coronaShader?.let{ModelBatch(SolarCoronaShader.Provider(it))}
     private val planetTextures=mutableMapOf<Int,Texture>()
     private val models=mutableListOf<Model>()
     private val textures=mutableListOf<Texture>()
@@ -194,7 +196,7 @@ internal class AltairSky {
         val t=Texture(p);p.dispose();t.setFilter(Texture.TextureFilter.Linear,Texture.TextureFilter.Linear);textures.add(t)
         val mat=Material(TextureAttribute.createDiffuse(t),ColorAttribute.createEmissive(color.r*.35f,color.g*.35f,color.b*.35f,1f),BlendingAttribute(GL20.GL_SRC_ALPHA,GL20.GL_ONE,1f),IntAttribute.createCullFace(GL20.GL_NONE),DepthTestAttribute(GL20.GL_LEQUAL,false))
         val m=ModelBuilder().createRect(-1f,-1f,0f,1f,-1f,0f,1f,1f,0f,-1f,1f,0f,0f,0f,1f,mat,attrs);models.add(m)
-        halos.add(Body(ModelInstance(m),body,skyRadius(body)*radiusRatio,0f))
+        halos.add(Body(ModelInstance(m),body,skyRadius(body)*radiusRatio,0f,if(solar)5 else -1))
     }
     private val stationInstances=mutableListOf<ModelInstance>()
     private val stationHolograms=mutableListOf<ModelInstance>()
@@ -264,7 +266,7 @@ internal class AltairSky {
         val skyMat=Material(TextureAttribute.createDiffuse(originalNebulaTexture),IntAttribute.createCullFace(GL20.GL_NONE))
         val sky=ModelBuilder().createSphere(2f,2f,2f,48,32,skyMat,attrs);models.add(sky);nebula=ModelInstance(sky)
         val p=AltairSystem.planets
-        halo(p[0],3f,Color(1f,.53f,.13f,1f),true)
+        halo(p[0],3f,Color(1f,.53f,.13f,1f),true,true)
         halo(p[2],1.28f,Color(.22f,.62f,1f,1f))
         halo(p[4],1.28f,Color(.92f,.68f,.39f,1f))
         halo(p[5],1.28f,Color(.38f,.68f,1f,1f))
@@ -379,11 +381,25 @@ internal class AltairSky {
             val correction=if(distance>r)distance/sqrt((distance*distance-r*r).coerceAtLeast(1f)) else 1f
             val size=b.radius*correction
             b.instance.transform.idt().translate(pos).rotate(Vector3.Z,normal)
-            if(b.kind==5)b.instance.transform.rotate(Vector3.Z,b.phase+time*.4f)
-            b.instance.transform.scale(size,size,size)
-            batch.render(b.instance)
+            if(b.kind==5&&coronaBatch==null){
+                // Older GPUs still get a smooth, visible pulse without a custom shader.
+                val motion=SolarCoronaMotion.sample(time,b.phase)
+                b.instance.transform.rotate(Vector3.Z,motion.rotationDegrees)
+                b.instance.transform.scale(size*motion.scale,size*motion.scale,size*motion.scale)
+                for(mat in b.instance.materials)(mat.get(BlendingAttribute.Type) as? BlendingAttribute)?.opacity=motion.opacity
+            }else b.instance.transform.scale(size,size,size)
+            if(b.kind!=5||coronaBatch==null)batch.render(b.instance)
         }
         batch.end()
+        // The animated solar coronas share one shader, with an independent phase
+        // per star. Planetary atmospheres keep their existing appearance.
+        if(coronaBatch!=null&&coronaShader!=null){
+            for(b in halos)if(b.kind==5){
+                val motion=SolarCoronaMotion.sample(time,b.phase)
+                coronaShader.cycle=motion.cycle;coronaShader.seed=motion.seed
+                coronaBatch.begin(camera);coronaBatch.render(b.instance);coronaBatch.end()
+            }
+        }
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
     }
@@ -458,5 +474,5 @@ internal class AltairSky {
         }
         batch.end()
     }
-    fun dispose(){batch.dispose();reliefBatch?.dispose();models.forEach{it.dispose()};activeNebulaTexture?.dispose();activeNebulaTexture=null;textures.forEach{it.dispose()}}
+    fun dispose(){batch.dispose();reliefBatch?.dispose();coronaBatch?.dispose();models.forEach{it.dispose()};activeNebulaTexture?.dispose();activeNebulaTexture=null;textures.forEach{it.dispose()}}
 }
