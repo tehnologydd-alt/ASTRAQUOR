@@ -1433,22 +1433,34 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
                 LinearLayout.LayoutParams(0,t.compactHeight(34,25),1f).apply{setMargins(t.dp(1),t.dp(2),t.dp(1),t.dp(2))})}
             return row
         }
-        fun choices(title:String,items:List<Pair<String,String>>){
-            android.app.AlertDialog.Builder(t.c).setTitle(title).setItems(items.map{it.first}.toTypedArray()){_,i->open(items[i].second)}.show()
+        val subnav=t.row()
+        val mainnav=t.row()
+        val groups=listOf(
+            "Обзор" to emptyList<Pair<String,String>>(),
+            "Корабль" to listOf("Характеристики" to "Ангар","Вооружение" to "Вооружение","Модули" to "Модули","Экипаж" to "Экипаж"),
+            "Ангар" to listOf("Аппараты" to "Дроны"),
+            "Логистика" to listOf("Трюм" to "Грузовой трюм","Склад" to "Склад","Инвентарь" to "Инвентарь","Производство" to "Бортовой ИИ"),
+            "Фракции" to listOf("Энциклопедия" to "Фракции"),
+            "Навигация" to listOf("Карта" to "Карта","Сканер" to "Сканер","Задания" to "Задания","Полигон" to "Полигон")
+        )
+        fun selectGroup(index:Int){
+            mainnav.removeAllViews();subnav.removeAllViews()
+            groups.forEachIndexed{i,group->
+                mainnav.addView(flat(group.first,i==index){selectGroup(i)},LinearLayout.LayoutParams(0,t.compactHeight(34,25),1f).apply{setMargins(t.dp(1),t.dp(2),t.dp(1),t.dp(2))})
+            }
+            groups[index].second.forEach{(label,page)->
+                subnav.addView(flat(label){open(page)},LinearLayout.LayoutParams(0,t.compactHeight(30,23),1f).apply{setMargins(t.dp(1),0,t.dp(1),t.dp(2))})
+            }
+            subnav.visibility=if(groups[index].second.isEmpty())View.GONE else View.VISIBLE
         }
         val header=t.row().apply{background=surface(0xff152331.toInt())}
         header.addView(flat("ASTRAQUOR"){open("Титульный экран")},LinearLayout.LayoutParams(0,t.compactHeight(35,26),1f))
         header.addView(t.text("КОМАНДНЫЙ ЦЕНТР",14f,t.white,true).apply{gravity=android.view.Gravity.CENTER},LinearLayout.LayoutParams(0,-2,1.5f))
         header.addView(t.text(s.sector+" · "+s.credits+" кр.",10f,t.gold).apply{gravity=android.view.Gravity.RIGHT},LinearLayout.LayoutParams(0,-2,1.2f))
         body.addView(header)
-        body.addView(strip(listOf(
-            "Обзор" to {open("Главное меню")},
-            "Корабль" to {choices("Корабль",listOf("Корабль" to "Ангар","Вооружение" to "Вооружение","Модули" to "Модули","Экипаж" to "Экипаж"))},
-            "Ангар" to {open("Дроны")},
-            "Логистика" to {choices("Логистика",listOf("Трюм" to "Грузовой трюм","Склад" to "Склад","Инвентарь" to "Инвентарь","Производство" to "Бортовой ИИ"))},
-            "Фракции" to {open("Фракции")},
-            "Навигация" to {choices("Навигация",listOf("Карта" to "Карта","Сканер" to "Сканер","Задания" to "Задания","Полигон" to "Полигон"))}
-        ),0))
+        body.addView(mainnav)
+        body.addView(subnav)
+        selectGroup(0)
         val workspace=t.row().apply{gravity=android.view.Gravity.TOP}
         val ship=t.column().apply{background=surface();setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
         heading(ship,"АРКОН-М7")
