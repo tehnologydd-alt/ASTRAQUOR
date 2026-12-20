@@ -38,4 +38,12 @@ object TacticalSectorMap {
      * No undiscovered asteroids or fabricated contacts are exposed. */
     fun identificationRange(resolution:Int)=when(resolution){1->20_000.0;2->35_000.0;else->50_000.0}
     fun identified(distance:Double,resolution:Int)=distance<=identificationRange(resolution)
+    /** Three great circles of the same spherical range used for identification. */
+    fun scannerCircle(centre:TrafficPoint,radius:Double,plane:Int,segments:Int=64):List<TrafficPoint>{
+        require(plane in 0..2&&segments>=4&&radius>=0)
+        return (0..segments).map{i->
+            val a=2*PI*i/segments;val u=radius*cos(a);val v=radius*sin(a)
+            centre+when(plane){0->TrafficPoint(u,0.0,v);1->TrafficPoint(u,v,0.0);else->TrafficPoint(0.0,u,v)}
+        }
+    }
 }

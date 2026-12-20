@@ -63,6 +63,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
                 deposit.remaining[i]=p.getInt("survey_stock_"+sectorName+"_"+deposit.id+"_"+i,deposit.remaining[i]).coerceIn(0,deposit.remaining[i])
             }}
         }
+        routeBookmarks.restore(p.getString("route_bookmarks_v1","")?:"")
         reactorStock.indices.forEach{i->reactorStock[i]=p.getInt("reactor_stock_"+i,0).coerceIn(0,999)}
         val savedReactor=if(p.contains("reactor_type"))ReactorType.fromId(p.getInt("reactor_type",0))
             else if(installed[4])ReactorType.BALANCED else ReactorType.BASIC
@@ -118,6 +119,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         CargoItem.values().forEach{item->e.putInt("cargo_item_"+item.name,s.cargo[item.ordinal]).putInt("warehouse_item_"+item.name,s.warehouse[item.ordinal])}
         CargoGroup.values().forEach{group->e.putInt("cargo_share_"+group.name,s.cargoHold.share(group))}
         s.stock.indices.forEach { e.putInt("stock"+it,s.stock[it]).putBoolean("installed"+it,s.installed[it]).putInt("upgrade"+it,s.upgrades[it]) }
+        e.putString("route_bookmarks_v1",s.routeBookmarks.encode())
         e.putInt("scanner_type",s.scanner.ordinal)
         s.scannerStock.indices.forEach{i->e.putInt("scanner_stock_"+i,s.scannerStock[i])}
         Catalog.sectors.forEach{sectorName->

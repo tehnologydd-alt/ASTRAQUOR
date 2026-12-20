@@ -263,6 +263,43 @@ internal class AltairSky {
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
     }
+    /** Hit regions use the very same cameras and scales as the rendered
+     * objects. Sky objects use the origin-centred sky camera; stations the
+     * flight camera, including the external orbit and cockpit look. */
+    fun navigationMarks(source:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,w:Float,h:Float):List<com.astraquor.game.model.TargetMark>{
+        if(w<=5f||h<=5f)return emptyList()
+        val inverse=if(local)pose.rotation().conjugate() else null
+        return AltairSystem.bodies.mapIndexed{id,body->
+            val sky=id<AltairSystem.planets.size
+            val cam=if(sky)camera else source
+            val unit=if(sky)AltairSystem.METRES_PER_SKY_UNIT else ShipScale.sceneMetresPerUnit.toDouble()
+            val pos=Vector3(((body.x-pose.x)/unit).toFloat(),((body.y-pose.y)/unit).toFloat(),((body.z-pose.z)/unit).toFloat())
+            inverse?.transform(pos)
+            val delta=pos.cpy().sub(cam.position)
+            val right=cam.direction.cpy().crs(cam.up).nor()
+            val up=right.cpy().crs(cam.direction).nor()
+            val forward=delta.dot(cam.direction)
+            val bearing=com.astraquor.game.model.TargetNavigation.bearing(delta.dot(right),delta.dot(up),forward)
+            val radius=(body.radius/unit).toFloat()
+            var visible=forward>cam.near&&forward<cam.far+radius
+            if(local&&visible){
+                if(delta.z<=.0001f)visible=false else{
+                    val hit=source.position.cpy().mulAdd(delta,(ArkonBridge.WINDOW_Z-source.position.z)/delta.z)
+                    visible=hit.y in 2f..4.12f&&abs(hit.x)<=7.55f
+                }
+            }
+            val screen=if(visible)cam.project(pos.cpy(),0f,0f,w,h) else Vector3(-1f,-1f,-1f)
+            val onScreen=visible&&screen.x in 0f..w&&screen.y in 0f..h&&screen.z in 0f..1f
+            // A perspective sphere's tangent outline is larger than the
+            // diameter at its centre when close. Keep small targets tappable.
+            val tangent=if(forward>radius&&radius>0f)radius*forward/sqrt((forward*forward-radius*radius).coerceAtLeast(.0001f)) else radius
+            val rx=if(onScreen)abs(cam.project(pos.cpy().mulAdd(right,tangent),0f,0f,w,h).x-screen.x).coerceIn(5f,w) else 5f
+            val ry=if(onScreen)abs(cam.project(pos.cpy().mulAdd(up,tangent),0f,0f,w,h).y-screen.y).coerceIn(5f,h) else 5f
+            val metres=body.distance(pose).coerceAtMost(Int.MAX_VALUE.toDouble()).toInt()
+            com.astraquor.game.model.TargetMark(id,if(onScreen)screen.x/w else .5f,if(onScreen)1f-screen.y/h else .5f,
+                rx/w,ry/h,metres.toFloat(),edge=!onScreen,dx=bearing.x,dy=bearing.y,rear=bearing.rear,name=body.name,metres=metres)
+        }
+    }
     // Stations share the flight camera and depth buffer, not the sky camera.
     fun drawStations(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,metresPerUnit:Float){
         batch.begin(source)

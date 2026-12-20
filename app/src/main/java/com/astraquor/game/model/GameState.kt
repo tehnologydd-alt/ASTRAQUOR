@@ -125,6 +125,7 @@ class GameState {
     val trafficContacts:List<TrafficContact> get()=if(sector=="Альтаир-7")altairWorld.contacts else emptyList()
     fun advanceTraffic(dt:Float){if(sector=="Альтаир-7")altairWorld.advance(dt,docking.port,survey.all(sector))}
     val survey=SectorSurvey()
+    val routeBookmarks=RouteBookmarks()
     var scanner=ScannerType.BASIC
         private set
     val scannerStock=IntArray(ScannerType.values().size)
@@ -248,9 +249,30 @@ class GameState {
         val candidate=AltairWorld()
         if(candidate.market.restore(economy)&&candidate.restoreTraffic(traffic))altairWorld=candidate
     }
+    private val routeFlightReady get()=!docking.locked&&!battle&&hp>0&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
+    fun canStartPlanetRoute(body:AltairSystem.Body)=routeFlightReady&&sector=="Альтаир-7"&&
+        body in AltairSystem.bodies.drop(1)&&planetRoute.canStart(body,pose)
     fun startPlanetRoute(body:AltairSystem.Body):Boolean{
-        if(docking.locked||sector!="Альтаир-7"||battle||hp<=0||mining.active||scout.active||fighters.active||repairDrone.active)return false
+        if(!canStartPlanetRoute(body))return false
         cancelAutopilot();return planetRoute.start(body,pose,motion)
+    }
+    fun canStartRoute(ref:RouteBookmark):Boolean{
+        if(!ref.valid||ref.sector!=sector||!routeFlightReady)return false
+        return when(ref.kind){
+            RouteKind.BODY->ref.body?.let{canStartPlanetRoute(it)}==true
+            RouteKind.DEPOSIT->ref.deposit(survey)?.depleted==false
+        }
+    }
+    fun startRoute(ref:RouteBookmark):Boolean{
+        if(!canStartRoute(ref))return false
+        ref.body?.let{return startPlanetRoute(it)}
+        val deposit=ref.deposit(survey)?:return false
+        cancelAutopilot()
+        return survey.select(sector,deposit.id)&&startAutopilot()
+    }
+    fun toggleBookmark(ref:RouteBookmark):Boolean{
+        if(ref.sector!=sector||!ref.valid||ref.body==null&&ref.deposit(survey)==null)return false
+        return if(ref in routeBookmarks)routeBookmarks.remove(ref) else routeBookmarks.add(ref)
     }
     val mining=MiningFleet()
     val scout=ScoutDrone()
@@ -304,7 +326,11 @@ class GameState {
     }
     var cruiseEnabled=true
     val cruiseIntensity get()=if(battle)0f else CruiseDrive.effectIntensity(pose.speed,flightProfile.forward,(autopilot.cruising||planetRoute.cruising))
-    fun startAutopilot():Boolean=!docking.locked&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&autopilot.start(sector,navigationContact,pose,motion,battle,hp>0)
+    fun startAutopilot():Boolean{
+        if(!canStartAutopilot)return false
+        if(planetRoute.target!=null)planetRoute.cancel(motion)
+        return autopilot.start(sector,navigationContact,pose,motion,battle,hp>0)
+    }
     fun cancelAutopilot(){autopilot.cancel(motion);planetRoute.cancel(motion);if(docking.locked)docking.pause()}
     fun toggleAutopilot():Boolean{if(docking.locked){if(docking.docked)return false;if(docking.paused)return docking.resume();docking.pause();return true};if(autopilot.active||planetRoute.active){cancelAutopilot();return true};return startAutopilot()}
     val canStartAutopilot get()=!docking.locked&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&!battle&&hp>0&&navigationContact?.depleted==false
@@ -490,7 +516,7 @@ class GameState {
         mined=0;scanned=false;kills=0;fighters.freshRoster();droneRosters().forEach{it.fresh()}
         fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
-        approachWarning=null;survey.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
+        approachWarning=null;survey.reset();routeBookmarks.clear();restoreScanner(fresh.scanner);scannerStock.fill(0)
         restoreReactor(fresh.reactor);reactorStock.fill(0);energyPriority=EnergyPriority.BALANCED
         restoreEngine(fresh.engine);engineStock.fill(0)
         restoreArmorPlate(fresh.armorPlate);armorStock.fill(0)

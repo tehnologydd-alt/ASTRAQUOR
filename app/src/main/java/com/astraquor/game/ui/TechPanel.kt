@@ -34,6 +34,8 @@ class TacticalGlass(private val t:Theme):View(t.c){
         set(value){field=value;invalidate()}
     var resourceMark:com.astraquor.game.model.TargetMark?=null
         set(value){if(field!=value){field=value;invalidate()}}
+    var celestialMark:com.astraquor.game.model.TargetMark?=null
+        set(value){if(field!=value){field=value;invalidate()}}
     var inspectedMark:com.astraquor.game.model.TargetMark?=null
         set(value){if(field!=value){field=value;invalidate()}}
     var inspectedId:Int?=null
@@ -75,8 +77,8 @@ class TacticalGlass(private val t:Theme):View(t.c){
         c.drawText((if(m.rear)"СЗАДИ • " else "")+distanceLabel(m),x,y+t.dp(24),p)
         p.strokeCap=Paint.Cap.BUTT;p.strokeJoin=Paint.Join.MITER
     }
-    private fun drawWaypoint(c:Canvas,m:com.astraquor.game.model.TargetMark){
-        val x=m.x;val y=m.y;val color=0xff36e1d3.toInt()
+    private fun drawWaypoint(c:Canvas,m:com.astraquor.game.model.TargetMark,celestial:Boolean=false){
+        val x=m.x;val y=m.y;val color=if(celestial)t.orange else 0xff36e1d3.toInt()
         val r=t.dp(8).toFloat()
         p.color=color;p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(1).toFloat()
         val symbol=Path()
@@ -93,7 +95,7 @@ class TacticalGlass(private val t:Theme):View(t.c){
         val baseline=y+t.dp(if(m.edge)9 else 22)
         p.style=Paint.Style.FILL;p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(10).toFloat()
         val title="◇ "+m.name+" · "+distanceLabel(m)
-        val hint=if(m.edge&&m.rear)"СЗАДИ" else "МЕСТОРОЖДЕНИЕ"
+        val hint=if(m.edge&&m.rear)"СЗАДИ" else if(celestial)"НАВИГАЦИЯ" else "МЕСТОРОЖДЕНИЕ"
         val half=maxOf(p.measureText(title)/2,t.dp(39).toFloat())+t.dp(4)
         val rect=RectF(x-half,baseline-t.dp(11),x+half,baseline+t.dp(12))
         p.color=0xe007151c.toInt();c.drawRoundRect(rect,t.dp(3).toFloat(),t.dp(3).toFloat(),p)
@@ -168,6 +170,7 @@ class TacticalGlass(private val t:Theme):View(t.c){
         super.onDraw(c)
         val w=width.toFloat();val h=height.toFloat();if(w<2||h<2)return
         resourceMark?.let{drawWaypoint(c,it)}
+        celestialMark?.let{drawWaypoint(c,it,true)}
         // No duplicate floating radar: the bridge console carries the
         // navigation display. Only the battle aim remains on the window.
         if(battle||targetMarks.any{it.nonHostile}){

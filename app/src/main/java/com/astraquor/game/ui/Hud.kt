@@ -99,6 +99,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     fun inspectMapContact(id:Int){
         if(!::glass.isInitialized)return
         val live=inspectionContact(id)?:return
+        clearCelestialSelection()
         val previous=glass.inspectedId
         glass.inspectedId=id;glass.inspectedMark=live.copy(x=glass.width-t.dp(40).toFloat(),y=t.dp(88).toFloat(),edge=true)
         if(!live.nonHostile&&s.battle)s.targeting.select(id)
@@ -113,7 +114,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     fun updateResourceMark(value:WaypointProjection?){
         if(!::glass.isInitialized)return
         val target=s.navigationContact
-        if(value==null||target==null||value.waypoint.sector!=s.sector||value.waypoint.id!=target.id){
+        if(s.planetRoute.target!=null||value==null||target==null||value.waypoint.sector!=s.sector||value.waypoint.id!=target.id){
             resourceEdge=false;glass.resourceMark=null;return
         }
         val origin=IntArray(2);val rootOrigin=IntArray(2)
@@ -124,6 +125,51 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val next=TargetNavigation.layout(listOf(projected),glass.width.toFloat(),glass.height.toFloat(),t.c.resources.displayMetrics.density,if(s.external)t.dp(30).toFloat() else 0f,m.id,if(resourceEdge)setOf(m.id) else emptySet()).firstOrNull()
         resourceEdge=next?.edge==true
         if(glass.resourceMark!=next)glass.resourceMark=next
+    }
+    private var celestialHits:List<TargetMark> = emptyList()
+    private var selectedBodyId:Int?=null
+    private var celestialEdge=false
+    private lateinit var celestialCard:LinearLayout
+    private lateinit var celestialTitle:TextView
+    private lateinit var celestialInfo:TextView
+    private lateinit var celestialFly:Button
+    private lateinit var celestialSave:Button
+    private fun currentBody()=selectedBodyId?.let{AltairSystem.bodies.getOrNull(it)}?.takeIf{s.sector=="Альтаир-7"&&!s.battle}
+    private fun clearCelestialSelection(){
+        selectedBodyId=null;celestialEdge=false
+        if(::celestialCard.isInitialized)celestialCard.visibility=View.GONE
+        if(::glass.isInitialized)glass.celestialMark=null
+    }
+    fun updateCelestialMarks(value:List<TargetMark>){
+        if(!::glass.isInitialized)return
+        if(s.sector!="Альтаир-7"||s.battle){celestialHits=emptyList();clearCelestialSelection();return}
+        val origin=IntArray(2);val rootOrigin=IntArray(2)
+        glass.getLocationInWindow(origin);hudRoot.getLocationInWindow(rootOrigin)
+        val projected=value.map{m->m.copy(x=m.x*hudRoot.width-origin[0]+rootOrigin[0],
+            y=m.y*hudRoot.height-origin[1]+rootOrigin[1],radiusX=m.radiusX*hudRoot.width,radiusY=m.radiusY*hudRoot.height)}
+        celestialHits=projected.filter{!it.edge}
+        val id=selectedBodyId?:s.planetRoute.target?.let{AltairSystem.bodies.indexOf(it)}?.takeIf{it>=0}
+        val mark=projected.firstOrNull{it.id==id}
+        val next=mark?.let{TargetNavigation.layout(listOf(it),glass.width.toFloat(),glass.height.toFloat(),t.c.resources.displayMetrics.density,if(s.external)t.dp(30).toFloat() else 0f,it.id,if(celestialEdge)setOf(it.id) else emptySet()).firstOrNull()}
+        celestialEdge=next?.edge==true
+        if(glass.celestialMark!=next)glass.celestialMark=next
+    }
+    private fun refreshCelestialCard(){
+        if(!::celestialCard.isInitialized)return
+        val body=currentBody()
+        if(body==null){if(selectedBodyId!=null)clearCelestialSelection();return}
+        celestialCard.visibility=if(scannerOpen)View.GONE else View.VISIBLE
+        val id=selectedBodyId?:return
+        val type=when{body in AltairSystem.stations->"Станция";id==0->"Звезда";body.name.startsWith("Спутник")->"Спутник";else->"Планета"}
+        val active=s.planetRoute.active&&s.planetRoute.target==body
+        val ref=RouteBookmark.body(id)
+        celestialTitle.text=body.name
+        celestialInfo.text=type+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",body.distance(s.pose)/1000.0)+(if(s.planetRoute.target==body)"\n"+s.planetRoute.status else "")
+        celestialFly.text=if(active)"СТОП АП" else "ЛЕТЕТЬ"
+        celestialFly.isEnabled=active||s.canStartPlanetRoute(body)
+        celestialSave.text=if(ref in s.routeBookmarks)"★" else "☆"
+        celestialSave.contentDescription=if(ref in s.routeBookmarks)"Убрать закладку" else "Сохранить маршрут"
+        celestialSave.isEnabled=ref.valid
     }
     private var lookZoom=1f
     private var lookYaw=0f
@@ -137,6 +183,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var tabText:TextView
     private lateinit var tabAction:Button
     private lateinit var routeAuto:Button
+    private lateinit var bookmarkRoutes:Button
     private lateinit var cruiseToggle:Button
     private fun toggleFlightAuto(){releaseCameraControls();if(s.docking.docked){StationServices.show(t,hudRoot,s,changed);return};s.toggleAutopilot();changed()}
     private fun autoButton(b:Button){
@@ -145,10 +192,11 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             if(b.text.toString()!=label){b.text=label;b.background=controlPanel(green,true);b.setTextColor(green)}
             b.isEnabled=true;b.contentDescription=s.docking.status;return
         }
-        val label=if(s.autopilot.active)"АВТОПИЛОТ ✓" else "АВТОПИЛОТ"
-        if(b.text.toString()!=label){b.text=label;b.background=controlPanel(if(s.autopilot.active)green else 0xff56707d.toInt(),s.autopilot.active);b.setTextColor(if(s.autopilot.active)green else t.white)}
-        b.isEnabled=s.autopilot.active||s.canStartAutopilot
-        b.contentDescription=s.autopilot.status
+        val active=s.autopilot.active||s.planetRoute.active
+        val label=if(active)"АВТОПИЛОТ ✓" else "АВТОПИЛОТ"
+        if(b.text.toString()!=label){b.text=label;b.background=controlPanel(if(active)green else 0xff56707d.toInt(),active);b.setTextColor(if(active)green else t.white)}
+        b.isEnabled=active||s.canStartAutopilot
+        b.contentDescription=if(s.planetRoute.active)s.planetRoute.status else s.autopilot.status
     }
     private val navigationTabs=mutableListOf<FlightEdgeTab>()
     private var navigationTab=-1
@@ -214,6 +262,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             targetContent.visibility=if(selected==0)View.VISIBLE else View.GONE
             navigationBody.visibility=if(selected==0)View.GONE else View.VISIBLE
             tabAction.text=when(selected){1->"План производства";2->"Карта месторождений";3->if(s.sector=="Альтаир-7")"Карта системы" else "Карта секторов";else->""}
+            bookmarkRoutes.visibility=if(selected==2)View.VISIBLE else View.GONE
             routeAuto.visibility=if(selected==2)View.VISIBLE else View.GONE
             cruiseToggle.visibility=if(selected==2)View.VISIBLE else View.GONE
             refreshNavigationTab()
@@ -227,6 +276,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         scannerTab.active=scannerOpen
         if(scannerOpen)refreshScanner()
         reveal(scannerPanel,scannerOpen,false,wasOpen)
+        refreshCelestialCard()
     }
     private fun closeEdgePanels():Boolean{
         val hadOpen=navigationTab>=0||scannerOpen
@@ -274,8 +324,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 lines.joinToString("\n")
             }
             2->{
+                val body=s.planetRoute.target
                 val d=s.navigationContact
-                if(d==null)"Маршрут не выбран\nВыберите месторождение на карте"
+                if(body!=null)body.name+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",body.distance(s.pose)/1000.0)+"\n"+s.planetRoute.status
+                else if(d==null)"Маршрут не выбран\nВыберите объект или закладку"
                 else d.name+" · "+d.bearing(s.pose).distance.toInt()+" м\nX "+d.x.toInt()+" · Y "+d.y.toInt()+"\nZ "+d.z.toInt()+" м\n"+(if(s.autopilot.active||s.autopilot.status!="ВЫКЛ")s.autopilot.status else if(d.readyForDrones(s.pose))"Зона добычи" else "Ручной полёт")
             }
             3->if(s.sector=="Альтаир-7") "Альтаир-7 · Таргоны\n"+(s.planetRoute.target?.let{it.name+" · "+s.planetRoute.status+"\n"}?:"")+com.astraquor.game.model.AltairSystem.bodies.filter{!it.name.startsWith("Спутник")}.joinToString("\n"){it.name+" · "+(it.distance(s.pose)/1000).toLong()+" км"} else "Текущий сектор: "+s.sector+"\nИзвестные сектора:\n"+Catalog.sectors.filter{it!=s.sector}.joinToString(" · ")+"\nАвтопереход ещё не подключён"
@@ -284,6 +336,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(tabText.text.toString()!=value)tabText.text=value
         if(navigationTab==2&&::routeAuto.isInitialized){
             autoButton(routeAuto)
+            bookmarkRoutes.text="★ Закладки (${s.routeBookmarks.all.size})"
             val label=if(s.cruiseEnabled)"КРУИЗ ×8 ✓" else "КРУИЗ ВЫКЛ"
             if(cruiseToggle.text.toString()!=label){cruiseToggle.text=label;cruiseToggle.background=controlPanel(if(s.cruiseEnabled)orange else 0xff56707d.toInt(),s.cruiseEnabled)}
             cruiseToggle.isEnabled=!s.battle
@@ -447,13 +500,18 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 android.view.MotionEvent.ACTION_UP->{
                     if(!moved){
                         val hit=Targeting.inspect(glass.targetMarks,event.x,event.y,t.dp(6).toFloat())
+                        val bodyHit=if(!s.battle)CelestialNavigation.hit(celestialHits,event.x,event.y,t.dp(6).toFloat()) else null
                         if(hit!=null&&inspectionContact(hit.id)!=null){
+                            clearCelestialSelection()
                             val previous=glass.inspectedId
                             glass.inspectedId=hit.id
                             glass.inspectedMark=hit
                             if(!hit.nonHostile&&s.battle&&s.targeting.manualId!=hit.id&&s.targeting.select(hit.id))changed()
                             else if(hit.nonHostile&&previous!=null&&previous<1000&&s.targeting.manualId==previous){s.targeting.auto();changed()}
-                        }else if(glass.inspectedId!=null){clearInspection()}
+                        }else if(bodyHit!=null&&s.sector=="Альтаир-7"){
+                            clearInspection();selectedBodyId=bodyHit.id;celestialEdge=false;glass.celestialMark=bodyHit;refreshCelestialCard()
+                        }else if(selectedBodyId!=null){clearCelestialSelection()}
+                        else if(glass.inspectedId!=null){clearInspection()}
                         else if(!closeEdgePanels()&&!s.external)resetLook() // Free-space taps close drawers first.
                         v.performClick()
                     }
@@ -515,6 +573,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         cruiseToggle=hudButton("КРУИЗ ×8",""){s.cruiseEnabled=!s.cruiseEnabled;changed()}.apply{textSize=8.5f;maxLines=1;visibility=View.GONE}
         autoRow.addView(cruiseToggle,LinearLayout.LayoutParams(0,t.dp(24),1f))
         navigationBody.addView(autoRow)
+        bookmarkRoutes=hudButton("★ Закладки",""){
+            releaseCameraControls();RouteBookmarksView.show(t,bookmarkRoutes,s,changed)
+        }.apply{textSize=9f;visibility=View.GONE}
+        navigationBody.addView(bookmarkRoutes,LinearLayout.LayoutParams(-1,t.dp(25)))
         navigationPanel.addView(navigationBody)
         navigationPanel.visibility=View.GONE
         scannerPanel=t.column().apply{background=glassPanel();setPadding(t.dp(4),t.dp(3),t.dp(4),t.dp(4));isClickable=true;visibility=View.GONE}
@@ -599,6 +661,30 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val railWidth=t.dp(27)
         val panelTop=t.dp(18+compactHeight+8)
         hudRoot.addView(navigationPanel,FrameLayout.LayoutParams(t.dp(navWidth),-2,Gravity.TOP or Gravity.LEFT).apply{leftMargin=railWidth+t.dp(2);topMargin=panelTop})
+        celestialCard=t.column().apply{background=glassPanel();setPadding(t.dp(4),t.dp(3),t.dp(4),t.dp(4));isClickable=true;visibility=View.GONE}
+        val celestialHeader=t.row()
+        celestialTitle=t.text("",12f,t.orange,true).apply{maxLines=2}
+        celestialHeader.addView(celestialTitle,LinearLayout.LayoutParams(0,-2,1f))
+        celestialHeader.addView(t.button("×"){clearCelestialSelection()},LinearLayout.LayoutParams(t.dp(27),t.dp(25)))
+        celestialCard.addView(celestialHeader)
+        celestialInfo=t.text("",10f,t.white).apply{maxLines=3}
+        celestialCard.addView(celestialInfo)
+        val celestialActions=t.row()
+        celestialFly=t.button("ЛЕТЕТЬ"){
+            val body=currentBody()
+            if(body!=null){
+                releaseCameraControls()
+                if(s.planetRoute.active&&s.planetRoute.target==body){s.cancelAutopilot();changed()}
+                else if(s.startPlanetRoute(body))changed()
+                else Toast.makeText(t.c,"Маршрут недоступен",Toast.LENGTH_SHORT).show()
+                refreshCelestialCard()
+            }
+        }.apply{textSize=10f}
+        celestialSave=t.button("☆"){selectedBodyId?.let{if(s.toggleBookmark(RouteBookmark.body(it)))changed()};refreshCelestialCard()}.apply{textSize=17f}
+        celestialActions.addView(celestialFly,LinearLayout.LayoutParams(0,t.dp(30),1f))
+        celestialActions.addView(celestialSave,LinearLayout.LayoutParams(t.dp(34),t.dp(30)))
+        celestialCard.addView(celestialActions)
+        hudRoot.addView(celestialCard,FrameLayout.LayoutParams(t.dp((screenWidth*.24f).toInt().coerceIn(145,220)),-2,Gravity.TOP or Gravity.RIGHT).apply{rightMargin=railWidth+t.dp(2);topMargin=panelTop})
         hudRoot.addView(scannerPanel,FrameLayout.LayoutParams(t.dp((screenWidth*.25f).toInt().coerceIn(155,235)),-2,Gravity.TOP or Gravity.RIGHT).apply{rightMargin=railWidth+t.dp(2);topMargin=panelTop})
         hudRoot.addView(tabs,FrameLayout.LayoutParams(railWidth,-2,Gravity.TOP or Gravity.LEFT).apply{topMargin=panelTop})
         hudRoot.addView(scannerTab,FrameLayout.LayoutParams(railWidth,t.dp((tabHeight*1.8f).toInt()),Gravity.TOP or Gravity.RIGHT).apply{topMargin=panelTop})
@@ -793,6 +879,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         refreshFlight()
         refreshNavigationTab()
         refreshScanner()
+        refreshCelestialCard()
         refreshMiningControls()
         if(::miningStrip.isInitialized){
             miningStrip.visibility=if(s.mining.active&&!s.battle)View.VISIBLE else View.GONE
@@ -811,12 +898,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val target=if(s.battle)s.targeting.selected else null
         val waypoint=if(!s.battle)s.navigationContact else null
         val bearing=if(waypoint!=null)s.navigationBearing() else null
-        val targetText=if(waypoint!=null&&bearing!=null){
+        val celestial=if(!s.battle)s.planetRoute.target else null
+        val targetText=if(celestial!=null)celestial.name+"\n"+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",celestial.distance(s.pose)/1000.0)+"\n"+s.planetRoute.status else if(waypoint!=null&&bearing!=null){
             val turn=if(kotlin.math.abs(bearing.yaw)<3f)"↑" else if(bearing.yaw>0f)"→" else "←"
             val vertical=if(bearing.pitch>3f)" ↑" else if(bearing.pitch < -3f)" ↓" else ""
             waypoint.name+"\n"+turn+" "+kotlin.math.abs(bearing.yaw).toInt()+"°"+vertical+" "+kotlin.math.abs(bearing.pitch).toInt()+"°\n"+bearing.distance.toInt()+" м"+(if(waypoint.depleted)" · ИСТОЩЁН" else if(waypoint.readyForDrones(s.pose))" · ЗОНА ДОБЫЧИ" else "")
         }else if(target==null)"Цель: —\nНет контактов\n—" else target.name+"\n"+(if(s.targeting.manualId!=null)"РУЧНОЙ" else "АВТО")+" • "+target.hp+"\n"+(s.targeting.distance(target).toInt())+" м"
-        val navText=if(s.docking.locked)s.docking.stationName+"\n"+s.docking.port?.label+" · "+s.docking.status else if(!s.battle&&s.approachWarning!=null)targetText+"\n"+s.approachWarning else if(!s.battle&&waypoint!=null&&s.autopilot.status!="ВЫКЛ")targetText+"\n"+s.autopilot.status else targetText
+        val navText=if(s.docking.locked)s.docking.stationName+"\n"+s.docking.port?.label+" · "+s.docking.status else if(!s.battle&&s.approachWarning!=null)targetText+"\n"+s.approachWarning else if(!s.battle&&celestial==null&&waypoint!=null&&s.autopilot.status!="ВЫКЛ")targetText+"\n"+s.autopilot.status else targetText
         if(targetLabel.text.toString()!=navText)targetLabel.text=navText
         targetLabel.setTextColor(if(s.battle)0xffff777b.toInt() else if(s.approachWarning!=null)t.gold else t.orange)
         targetLabel.visibility=View.VISIBLE
@@ -836,7 +924,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         else glass.selectedId=target?.id
         camera.text=if(s.external)"КАМЕРА ▾" else "МОСТИК ▾"
         camera.isEnabled=true
-        modeLabel.text=if(s.docking.locked)s.docking.status else if(s.battle)"КОНТАКТ" else if(s.mining.active)"ДОБЫЧА · "+s.mining.airborne+"/"+MiningFleet.COUNT else if(s.autopilot.active)if(s.autopilot.phase==ResourceAutopilot.Phase.FAST)"КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else "АВТО · "+s.autopilot.phase.label else if(s.autopilot.phase==ResourceAutopilot.Phase.ARRIVED)"ЗОНА ДОБЫЧИ" else "СВОБОДНЫЙ ПОЛЁТ"
+        modeLabel.text=if(s.docking.locked)s.docking.status else if(s.battle)"КОНТАКТ" else if(s.planetRoute.active)"АВТО · "+s.planetRoute.status else if(s.mining.active)"ДОБЫЧА · "+s.mining.airborne+"/"+MiningFleet.COUNT else if(s.autopilot.active)if(s.autopilot.phase==ResourceAutopilot.Phase.FAST)"КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else "АВТО · "+s.autopilot.phase.label else if(s.autopilot.phase==ResourceAutopilot.Phase.ARRIVED)"ЗОНА ДОБЫЧИ" else "СВОБОДНЫЙ ПОЛЁТ"
         modeLabel.setTextColor(if(s.battle)0xfff97b85.toInt() else t.cyan)
         combo.text=if(s.battle) "КОМБО "+s.queue.size+"/3   •   Нажмите слот, чтобы убрать действие" else "НАВИГАЦИЯ  /  "+if(s.external)"Внешняя камера" else "Командный мостик"
         combo.visibility=View.GONE

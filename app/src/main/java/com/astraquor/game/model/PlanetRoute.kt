@@ -11,10 +11,12 @@ class PlanetRoute {
     val active get()=pilot.active
     val cruising get()=pilot.cruising
     val status get()=if(pilot.phase==ResourceAutopilot.Phase.ARRIVED)"ПРИБЫТИЕ" else pilot.status
+    fun canStart(body:AltairSystem.Body,pose:FlightMotion.Pose)=
+        body.distance(pose)>body.radius+CelestialApproach.clearance(body)+2000.0
     fun start(body:AltairSystem.Body,pose:FlightMotion.Pose,motion:FlightMotion):Boolean{
+        if(!canStart(body,pose))return false
         val distance=body.distance(pose)
         val standOff=body.radius+CelestialApproach.clearance(body)+1000.0
-        if(distance<=standOff+1000)return false
         val f=(distance-standOff)/distance
         val d=Deposit(0,body.name,pose.x+(body.x-pose.x)*f,pose.y+(body.y-pose.y)*f,pose.z+(body.z-pose.z)*f,intArrayOf(1))
         target=body;waypoint=d

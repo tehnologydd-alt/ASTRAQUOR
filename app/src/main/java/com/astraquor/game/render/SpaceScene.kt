@@ -71,6 +71,8 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var combatImpacts:List<com.astraquor.game.model.BattleDirector.Impact> = emptyList()
     private var combatVisuals:CombatVisuals?=null
     @Volatile var targetMarks:List<com.astraquor.game.model.TargetMark> = emptyList()
+    @Volatile var celestialMarks:List<TargetMark> = emptyList()
+        private set
     private val practiceTargets=mutableMapOf<Int,ModelInstance>()
     private val practiceModels=mutableMapOf<Int,Model>()
     @Volatile var militaryAims:Map<Int,List<com.astraquor.game.model.TurretRig.Aim>> = emptyMap()
@@ -842,6 +844,7 @@ class SpaceScene:ApplicationAdapter(){
         for(r in repairFlights)markDrone(r.flight,DroneGeometry.repair,2200+r.flight.id,"Ремонт-"+(r.flight.id+1))
         renderTraffic(cam,w,h,local,marks)
         targetMarks=marks.toList()
+        celestialMarks=if(sector=="Альтаир-7"&&trafficActive)altairSky.navigationMarks(cam,pose,local,w,h) else emptyList()
     }
     private fun droneJets(transform:Matrix4,ship:VektarFleet.Ship,power:Float,phase:Float,offset:Int):Int{
         if(power<=0f)return offset
@@ -1172,7 +1175,7 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
         if(isShip){
             // Publish a complete snapshot once per combat frame, never an interim empty list.
-            if(trial!=null)targetMarks=emptyList()
+            if(trial!=null){targetMarks=emptyList();celestialMarks=emptyList()}
             try{renderVektar(w,h,trial)}
             finally{if(offscreen)glow?.end(w.toInt(),h.toInt(),trial==null||trial.faction==1,trial?.faction==2,trial?.faction==3)}
             if(trial==null)flightFrameReady=request
@@ -1207,7 +1210,7 @@ class SpaceScene:ApplicationAdapter(){
         arkonArtTexture?.dispose();arkonArtTexture=null
         exhausts=emptyList();exhaustModels.values.forEach{it.dispose()};exhaustModels.clear()
         bridge?.dispose();bridge=null
-        practiceModels.values.forEach{it.dispose()};practiceModels.clear();practiceTargets.clear();targetMarks=emptyList()
+        practiceModels.values.forEach{it.dispose()};practiceModels.clear();practiceTargets.clear();targetMarks=emptyList();celestialMarks=emptyList()
         weaponModels.values.forEach{(h,b)->h.dispose();b.dispose()};weaponModels.clear();weaponInstances.clear()
         lidModel?.dispose();lidModel=null;lidInstances.clear()
         missileModel?.dispose();missileModel=null

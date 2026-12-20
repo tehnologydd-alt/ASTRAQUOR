@@ -55,6 +55,7 @@ class MainActivity:AndroidApplication(){
                 }
                 hud.updateTargetMarks(scene.targetMarks)
                 hud.updateResourceMark(scene.resourceMark)
+                hud.updateCelestialMarks(scene.celestialMarks)
             }
             flightHandler.postDelayed(this,33L)
         }

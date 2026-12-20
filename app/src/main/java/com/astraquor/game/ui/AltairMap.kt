@@ -180,8 +180,31 @@ object AltairMap {
             }
             p.style=Paint.Style.FILL
         }
+        private fun drawScanner(c:Canvas){
+            val origin=player(s)
+            val range=TacticalSectorMap.identificationRange(s.scanner.resolution)
+            val q=project(origin)
+            val radius=(range*scale()).toFloat()
+            // Orthographic projection of a spherical sensor volume has a
+            // circular silhouette; the great circles expose the depth in 3D.
+            p.style=Paint.Style.FILL;p.color=0x1154dfff;c.drawCircle(q.x,q.y,radius,p)
+            p.style=Paint.Style.STROKE;p.color=0x9954dfff.toInt();p.strokeWidth=d(1.1f)
+            c.drawCircle(q.x,q.y,radius,p)
+            if(spatial){
+                p.color=0x6654dfff;p.strokeWidth=d(.8f)
+                for(plane in 0..2){
+                    val path=Path()
+                    TacticalSectorMap.scannerCircle(origin,range,plane).forEachIndexed{i,v->
+                        val a=project(v);if(i==0)path.moveTo(a.x,a.y) else path.lineTo(a.x,a.y)
+                    }
+                    path.close();c.drawPath(path,p)
+                }
+            }
+            p.style=Paint.Style.FILL
+            label(c,"СКАНЕР · "+km(range),d(7f),d(41f),cyan,9f)
+        }
         override fun onDraw(c:Canvas){
-            super.onDraw(c);c.drawColor(0xff07111b.toInt());grid(c)
+            super.onDraw(c);c.drawColor(0xff07111b.toInt());grid(c);drawScanner(c)
             val present=entries.filter(::visible)
             val current=entries.firstOrNull{it.key==selected}
             val own=project(player(s))
@@ -313,18 +336,24 @@ object AltairMap {
         card.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         card.addView(status)
         fun entry()=map.entries.firstOrNull{it.key==chosen}
+        fun destination():RouteBookmark?{
+            val e=entry()?:return null
+            val ref=when{
+                e.body!=null->RouteBookmark.body(AltairSystem.bodies.indexOf(e.body))
+                e.deposit!=null->RouteBookmark.deposit(s.sector,e.deposit.id)
+                else->null
+            }
+            return ref?.takeIf{it.valid}
+        }
         fun finish(){changed();popup.dismiss();resume()}
         val route=button("АВТОПИЛОТ"){
-            val e=entry()
-            val started=when{
-                e?.body!=null->s.startPlanetRoute(e.body)
-                e?.deposit!=null&&!e.deposit.depleted&&!s.docking.locked&&!s.battle&&s.hp>0&&!s.mining.active&&!s.scout.active&&!s.fighters.active&&!s.repairDrone.active->{
-                    s.cancelAutopilot()
-                    s.survey.select(s.sector,e.deposit.id)&&s.startAutopilot()
-                }
-                else->false
-            }
+            val started=destination()?.let{s.startRoute(it)}==true
             if(started)finish()else status.text="Маршрут недоступен"
+        }
+        val bookmark=button("☆ В ЗАКЛАДКИ"){
+            destination()?.let{ref->
+                if(s.toggleBookmark(ref)){changed();status.text=if(ref in s.routeBookmarks)"Маршрут сохранён" else "Закладка удалена"}
+            }
         }
         val action=button("ВЫБРАТЬ ЦЕЛЬ"){
             val e=entry()
@@ -339,6 +368,7 @@ object AltairMap {
         }
         card.addView(route,LinearLayout.LayoutParams(-1,buttonHeight))
         card.addView(action,LinearLayout.LayoutParams(-1,buttonHeight))
+        card.addView(bookmark,LinearLayout.LayoutParams(-1,buttonHeight))
         split.addView(card,LinearLayout.LayoutParams(0,-1,1.5f))
         frame.addView(split,LinearLayout.LayoutParams(-1,0,1f))
 
@@ -350,6 +380,7 @@ object AltairMap {
             rowButton(footer,button("Верфь"){ShipyardView.show(t,frame,s)},.8f)
             rowButton(footer,button("Сервис NPC"){NpcMaintenanceView.show(t,frame,s,entry()?.station)},1f)
         }
+        rowButton(footer,button("Закладки"){RouteBookmarksView.show(t,frame,s,changed){popup.dismiss();resume()}},1.0f)
         rowButton(footer,button("Секторы"){popup.dismiss();sectors()},.9f)
         frame.addView(footer)
         var lastChosen:String?=null
@@ -409,7 +440,10 @@ object AltairMap {
                 }
             }
             if(details.text.toString()!=text){val y=scroll.scrollY;details.text=text;scroll.post{scroll.scrollTo(0,y)}}
-            route.isEnabled=e!=null&&e.kind!=MapKind.STAR&&(e.body!=null||e.deposit?.depleted==false)&&!s.docking.locked&&!s.battle&&s.hp>0&&!s.mining.active&&!s.scout.active&&!s.fighters.active&&!s.repairDrone.active
+            val ref=destination()
+            route.isEnabled=ref?.let{s.canStartRoute(it)}==true
+            bookmark.isEnabled=ref!=null
+            bookmark.text=if(ref!=null&&ref in s.routeBookmarks)"★ УДАЛИТЬ" else "☆ В ЗАКЛАДКИ"
             action.text=when{
                 e?.station!=null&&s.dockedStation==e.station->"СТАНЦИЯ"
                 e?.station!=null&&s.docking.locked&&s.docking.port?.station==e.station->"ПРОДОЛЖИТЬ / ПАУЗА"
