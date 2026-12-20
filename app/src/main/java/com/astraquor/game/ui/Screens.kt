@@ -1365,26 +1365,58 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
             LinearLayout.LayoutParams(-1,t.dp(6)).apply{bottomMargin=t.dp(4)})
     }
     fun title(saved:Boolean,checkpoint:Boolean,test:Boolean,newGame:()->Unit,load:()->Unit,toggleTest:()->Unit):View{
-        val (root,body)=shell()
-        body.addView(t.text("A S T R A Q U O R",26f,t.orange,true))
-        body.addView(t.text("ЭКСПЕДИЦИЯ ЧЕЛОВЕЧЕСТВА  /  ИНТЕРФЕЙС 2.0",11f,t.muted,true))
-        val row=t.row()
-        val art=column(row,1.6f)
-        heading(art,"АРКОН-М7 · XL")
-        preview(art)
-        art.addView(t.text(if(saved)"Сектор: "+s.sector+" · "+s.credits+" кр." else "Новая экспедиция",12f,t.white))
-        val nav=column(row,1f)
-        heading(nav,if(test)"ПОЛИГОН" else "ЭКСПЕДИЦИЯ")
-        action(nav,"Продолжить",saved){open("Главное меню")}
-        action(nav,if(test)"Начать тестовую игру" else "Новая экспедиция",run=newGame)
-        action(nav,"Загрузить сохранение",checkpoint,load)
-        action(nav,if(test)"Выйти из полигона" else "Тестовый режим",run=toggleTest)
-        action(nav,"Настройки"){open("Настройки")}
-        action(nav,"Классический интерфейс"){
-            t.c.getSharedPreferences("astraquor.interface",0).edit().putBoolean("experimental",false).apply()
-            open("Титульный экран")
+        val root=FrameLayout(t.c)
+        root.addView(MenuSky(t),FrameLayout.LayoutParams(-1,-1))
+        val planet=object:View(t.c){
+            private val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            override fun onDraw(canvas:android.graphics.Canvas){
+                val x=width*.82f;val y=height*.42f;val r=height*.36f
+                if(r<=0f)return
+                paint.shader=android.graphics.RadialGradient(x-r*.35f,y-r*.35f,r*1.45f,
+                    intArrayOf(0xff668ca5.toInt(),0xff304d65.toInt(),0xff101e2d.toInt()),null,android.graphics.Shader.TileMode.CLAMP)
+                canvas.drawCircle(x,y,r,paint);paint.shader=null
+                paint.color=0x554e8cb5;paint.style=android.graphics.Paint.Style.STROKE;paint.strokeWidth=2f
+                canvas.drawCircle(x,y,r,paint);paint.style=android.graphics.Paint.Style.FILL
+            }
         }
-        body.addView(row,LinearLayout.LayoutParams(-1,0,1f))
+        root.addView(planet,FrameLayout.LayoutParams(-1,-1))
+        val ship=ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots))
+        val logo=t.column()
+        logo.addView(t.text("ASTRAQUOR",28f,t.white,true).apply{letterSpacing=.20f;includeFontPadding=false})
+        logo.addView(t.text("ЭКСПЕДИЦИЯ ЧЕЛОВЕЧЕСТВА",10f,t.orange,true).apply{letterSpacing=.12f})
+        val info=t.column().apply{background=t.panel(0xe60b1420.toInt());setPadding(t.dp(8),t.dp(4),t.dp(8),t.dp(4))}
+        info.addView(t.text(if(test)"ПОЛИГОН" else "ТЕКУЩАЯ ЭКСПЕДИЦИЯ",10f,t.orange,true))
+        info.addView(t.text("Аркон-М7",15f,t.white,true))
+        info.addView(t.text(if(saved)s.sector+" · Корпус "+(s.hp*100/24800)+"%" else "Новая экспедиция",11f,t.muted))
+        val nav=t.row()
+        fun button(label:String,enabled:Boolean=true,primary:Boolean=false,run:()->Unit){
+            nav.addView(t.button(label,run).apply{
+                isEnabled=enabled;textSize=11f;maxLines=1
+                if(primary){background=t.buttonSurface(t.orange,true);setTextColor(t.orange)}
+            },LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(t.dp(2),0,t.dp(2),0)})
+        }
+        button("ПРОДОЛЖИТЬ",saved,true){open("Главное меню")}
+        button("НОВАЯ ИГРА",run=newGame)
+        button("ЗАГРУЗИТЬ",checkpoint,run=load)
+        button(if(test)"ВЫХОД" else "ПОЛИГОН",run=toggleTest)
+        button("НАСТРОЙКИ"){open("Настройки")}
+        root.addView(ship,FrameLayout.LayoutParams(1,1))
+        root.addView(logo,FrameLayout.LayoutParams(-2,-2))
+        root.addView(info,FrameLayout.LayoutParams(-2,-2))
+        root.addView(nav,FrameLayout.LayoutParams(1,1))
+        root.addOnLayoutChangeListener{_,left,top,right,bottom,oldLeft,oldTop,oldRight,oldBottom->
+            val w=right-left;val h=bottom-top
+            if(w<=0||h<=0||(w==oldRight-oldLeft&&h==oldBottom-oldTop))return@addOnLayoutChangeListener
+            fun place(v:View,x:Float,y:Float,ww:Float,hh:Float){
+                v.layoutParams=FrameLayout.LayoutParams(if(ww<0)-2 else (w*ww).toInt(),if(hh<0)-2 else (h*hh).toInt()).apply{
+                    leftMargin=(w*x).toInt();topMargin=(h*y).toInt()
+                }
+            }
+            place(ship,.28f,.19f,.40f,.65f)
+            place(logo,.06f,.065f,-1f,-1f)
+            place(info,.032f,.675f,.30f,-1f)
+            place(nav,.03f,.875f,.94f,.085f)
+        }
         return root
     }
     fun command(save:()->Boolean,test:Boolean):View{
