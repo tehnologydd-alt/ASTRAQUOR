@@ -163,7 +163,7 @@ class SpaceScene:ApplicationAdapter(){
         stars.end()
     }
     private fun drawPlayerSpace(w:Float,h:Float,cam:PerspectiveCamera){
-        if(sector=="Альтаир-7")altairSky.drawNebula(cam,null)
+        altairSky.drawNebula(cam,null)
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
         stars.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
         stars.begin(ShapeRenderer.ShapeType.Filled)
@@ -178,7 +178,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         drawNavigationRefs(w,h,cam,false)
         stars.end();cam.far=oldFar;cam.update()
-        if(sector=="Альтаир-7")altairSky.draw(cam,null,pose)
+        altairSky.draw(cam,null,pose)
     }
     private fun drawCruiseTunnel(cam:PerspectiveCamera,local:Boolean){
         if(!effects||cruiseVisual<.015f)return
@@ -819,7 +819,7 @@ class SpaceScene:ApplicationAdapter(){
         for(r in repairFlights)markDrone(r.flight,DroneGeometry.repair,2200+r.flight.id,"Ремонт-"+(r.flight.id+1))
         renderTraffic(cam,w,h,local,marks)
         targetMarks=marks.toList()
-        celestialMarks=if(sector=="Альтаир-7"&&trafficActive)altairSky.navigationMarks(cam,pose,local,w,h) else emptyList()
+        celestialMarks=if(trafficActive)altairSky.navigationMarks(cam,pose,local,w,h) else emptyList()
     }
     private fun droneJets(transform:Matrix4,ship:VektarFleet.Ship,power:Float,phase:Float,offset:Int):Int{
         if(power<=0f)return offset
@@ -1037,7 +1037,7 @@ class SpaceScene:ApplicationAdapter(){
         projectResourceWaypoint(cam,w,h,true)
         // Star directions remain fixed in space as heading changes. Speed
         // produces a bounded parallax effect, not a claim of sector physics.
-        if(sector=="Альтаир-7")altairSky.drawNebula(cam,pose.rotation().conjugate())
+        altairSky.drawNebula(cam,pose.rotation().conjugate())
         skyTravel=((skyTravel+Gdx.graphics.deltaTime.coerceAtMost(.05f)*data.speed*.004f)%35f+35f)%35f
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
         stars.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
@@ -1057,7 +1057,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         drawNavigationRefs(w,h,cam,true)
         stars.end()
-        if(sector=="Альтаир-7")altairSky.draw(cam,inverse,pose)
+        altairSky.draw(cam,inverse,pose)
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
@@ -1139,7 +1139,7 @@ class SpaceScene:ApplicationAdapter(){
         cruiseTime=(cruiseTime+fxDt*(.5f+cruiseVisual*3f))%1000f
         val isShip=trial!=null||mode==1
         if(trial!=null)resourceMark=null
-        if(trial==null)prepareAsteroids()
+        if(trial==null){altairSky.selectSector(sector);prepareAsteroids()}
         val glow=if(isShip&&(trial!=null||effects))glowPass else null
         Gdx.gl.glColorMask(true,true,true,true)
         Gdx.gl.glDisable(GL20.GL_SCISSOR_TEST)

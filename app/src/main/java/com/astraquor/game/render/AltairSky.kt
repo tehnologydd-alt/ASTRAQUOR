@@ -14,6 +14,9 @@ import com.badlogic.gdx.math.Vector3
 import com.badlogic.gdx.math.Quaternion
 import kotlin.math.*
 import com.astraquor.game.model.AltairSystem
+import com.astraquor.game.model.GalaxyCatalog
+import com.astraquor.game.model.GalaxySystem
+import com.astraquor.game.model.CelestialKind
 import com.astraquor.game.model.FlightMotion
 
 /** Distant celestial layer. Independent of local combat coordinates. */
@@ -30,7 +33,7 @@ internal class AltairSky {
         set(ColorAttribute(ColorAttribute.AmbientLight,.12f,.13f,.17f,1f))
         add(sunLight)
     }
-    private data class Body(val instance:ModelInstance,val celestial:AltairSystem.Body,val radius:Float,val spin:Float)
+    private data class Body(val instance:ModelInstance,val celestial:AltairSystem.Body,val radius:Float,val spin:Float,val kind:Int=-1,val phase:Float=0f)
     private fun skyRadius(body:AltairSystem.Body)=(body.radius/AltairSystem.METRES_PER_SKY_UNIT).toFloat()
     private val bodies=mutableListOf<Body>()
     private val rings=mutableListOf<Body>()
@@ -135,7 +138,7 @@ internal class AltairSky {
         val mat=if(kind==5)Material(ColorAttribute.createDiffuse(1f,.77f,.38f,1f),ColorAttribute.createEmissive(1f,.65f,.22f,1f))
             else Material("PLANET_"+kind,TextureAttribute.createDiffuse(planetTextures.getOrPut(kind){texture(kind)}))
         val m=ModelBuilder().createSphere(2f,2f,2f,144,96,mat,attrs);models.add(m)
-        bodies.add(Body(ModelInstance(m),body,skyRadius(body),spin))
+        bodies.add(Body(ModelInstance(m),body,skyRadius(body),spin,kind))
     }
     private fun ring(body:AltairSystem.Body,innerRatio:Float,outerRatio:Float,color:Color){
         val inner=skyRadius(body)*innerRatio;val outer=skyRadius(body)*outerRatio
@@ -230,6 +233,11 @@ internal class AltairSky {
         }
         val m=builder.end();models.add(m);return ModelInstance(m)
     }
+    private val originalBodies=mutableListOf<Body>()
+    private val originalRings=mutableListOf<Body>()
+    private val originalHalos=mutableListOf<Body>()
+    private val starHalos=mutableMapOf<CelestialKind,Body>()
+    private var system:GalaxySystem=GalaxyCatalog.get("Альтаир-7")
     init {
         repeat(4){stationInstances.add(station(it));stationHolograms.add(station(it,true))}
         val skyMat=Material(TextureAttribute.createDiffuse(cloudTexture()),IntAttribute.createCullFace(GL20.GL_NONE))
@@ -249,6 +257,43 @@ internal class AltairSky {
         ring(p[4],30f/15f,34f/15f,Color(.46f,.39f,.31f,.32f))
         add(3,p[5],.4f)
         add(4,p[6],.2f)
+        originalBodies.addAll(bodies);originalRings.addAll(rings);originalHalos.addAll(halos)
+        starHalos[CelestialKind.STAR]=halos.first()
+        for((kind,colour) in listOf(CelestialKind.BLUE_STAR to Color(.44f,.72f,1f,1f),
+            CelestialKind.RED_STAR to Color(1f,.23f,.12f,1f),CelestialKind.WHITE_STAR to Color(.82f,.89f,1f,1f))){
+            halo(p[0],3f,colour,true);starHalos[kind]=halos.removeAt(halos.lastIndex)
+        }
+    }
+    /** Only the active system is instantiated. Planet textures, meshes and ring
+     * geometry are shared across all 100 systems, rather than loading a galaxy into GL. */
+    fun selectSector(name:String){
+        val next=GalaxyCatalog.get(name)
+        if(next.id==system.id)return
+        system=next;bodies.clear();rings.clear();halos.clear();time=0f
+        if(next.id==0){bodies.addAll(originalBodies);rings.addAll(originalRings);halos.addAll(originalHalos);return}
+        for(obj in next.objects){
+            val kind=obj.kind;val body=obj.body;val template=originalBodies.first{it.kind==kind.texture}
+            val instance=ModelInstance(template.instance.model)
+            if(kind.stellar){
+                val c=kind.colour
+                val r=((c ushr 16) and 255)/255f;val g=((c ushr 8) and 255)/255f;val b=(c and 255)/255f
+                for(mat in instance.materials){
+                    (mat.get(ColorAttribute.Diffuse) as? ColorAttribute)?.color?.set(r,g,b,1f)
+                    (mat.get(ColorAttribute.Emissive) as? ColorAttribute)?.color?.set(r,g,b,1f)
+                }
+            }
+            bodies.add(Body(instance,body,skyRadius(body),template.spin,kind.texture,obj.phase))
+            if(kind.stellar){
+                val h=starHalos.getValue(kind)
+                halos.add(Body(ModelInstance(h.instance.model),body,skyRadius(body)*3f,0f))
+            }else{
+                val h=when(kind){CelestialKind.TERRESTRIAL->originalHalos[1];CelestialKind.GAS->originalHalos[2];CelestialKind.ICE->originalHalos[3];else->null}
+                if(h!=null)halos.add(Body(ModelInstance(h.instance.model),body,skyRadius(body)*1.28f,0f))
+            }
+            if(obj.rings)for(ring in originalRings){
+                rings.add(Body(ModelInstance(ring.instance.model),body,skyRadius(body)/skyRadius(ring.celestial),0f))
+            }
+        }
     }
     private var time=0f
     fun drawNebula(source:PerspectiveCamera,inverse:Quaternion?){
@@ -261,7 +306,7 @@ internal class AltairSky {
         time=(time+Gdx.graphics.deltaTime.coerceIn(0f,.05f))%7200f
         camera.fieldOfView=source.fieldOfView;camera.viewportWidth=source.viewportWidth;camera.viewportHeight=source.viewportHeight
         // Include the scaled rings and stellar corona, even at the remote edge of the sector.
-        camera.near=1f;camera.far=max(500f,(AltairSystem.planets.maxOf{it.distance(pose)+it.radius*3.0}/AltairSystem.METRES_PER_SKY_UNIT).toFloat()+20f);camera.position.setZero()
+        camera.near=1f;camera.far=max(500f,(system.planets.maxOf{it.distance(pose)+it.radius*3.0}/AltairSystem.METRES_PER_SKY_UNIT).toFloat()+20f);camera.position.setZero()
         camera.direction.set(source.direction);camera.up.set(source.up);camera.update()
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthMask(true)
         fun relative(b:Body):Vector3 {
@@ -272,11 +317,11 @@ internal class AltairSky {
             val pos=relative(b);inverse?.transform(pos)
             b.instance.transform.idt().translate(pos)
             if(inverse!=null)b.instance.transform.rotate(inverse)
-            b.instance.transform.rotate(Vector3.Y,time*b.spin+if(b.celestial==AltairSystem.planets.last())137f else 0f).scale(b.radius,b.radius,b.radius)
-            val sun=bodies.first().celestial
+            b.instance.transform.rotate(Vector3.Y,time*b.spin+(if(system.id==0){if(b.celestial==AltairSystem.planets.last())137f else 0f}else b.phase)).scale(b.radius,b.radius,b.radius)
+            val sun=bodies.filter{it.kind==5}.minByOrNull{star->(star.celestial.x-b.celestial.x).pow(2)+(star.celestial.y-b.celestial.y).pow(2)+(star.celestial.z-b.celestial.z).pow(2)}!!.celestial
             val ray=Vector3((b.celestial.x-sun.x).toFloat(),(b.celestial.y-sun.y).toFloat(),(b.celestial.z-sun.z).toFloat()).nor()
             inverse?.transform(ray);sunLight.direction.set(ray)
-            if(b.celestial!=sun&&reliefBatch!=null&&reliefShader!=null){
+            if(b.kind!=5&&reliefBatch!=null&&reliefShader!=null){
                 reliefShader.sun.set(ray).scl(-1f)
                 reliefBatch.begin(camera);reliefBatch.render(b.instance);reliefBatch.end()
             }else{
@@ -288,7 +333,7 @@ internal class AltairSky {
             val pos=relative(b);inverse?.transform(pos)
             b.instance.transform.idt().translate(pos)
             if(inverse!=null)b.instance.transform.rotate(inverse)
-            b.instance.transform.rotate(Vector3.Z,22f).rotate(Vector3.X,18f)
+            b.instance.transform.rotate(Vector3.Z,22f).rotate(Vector3.X,18f).scale(b.radius,b.radius,b.radius)
             batch.render(b.instance,light)
         }
         for(b in halos){
@@ -312,8 +357,8 @@ internal class AltairSky {
     fun navigationMarks(source:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,w:Float,h:Float):List<com.astraquor.game.model.TargetMark>{
         if(w<=5f||h<=5f)return emptyList()
         val inverse=if(local)pose.rotation().conjugate() else null
-        return AltairSystem.bodies.mapIndexed{id,body->
-            val sky=id<AltairSystem.planets.size
+        return system.bodies.mapIndexed{id,body->
+            val sky=id<system.planets.size
             val cam=if(sky)camera else source
             val unit=if(sky)AltairSystem.METRES_PER_SKY_UNIT else ShipScale.sceneMetresPerUnit.toDouble()
             val pos=Vector3(((body.x-pose.x)/unit).toFloat(),((body.y-pose.y)/unit).toFloat(),((body.z-pose.z)/unit).toFloat())

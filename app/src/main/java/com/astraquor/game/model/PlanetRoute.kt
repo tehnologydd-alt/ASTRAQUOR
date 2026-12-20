@@ -13,14 +13,14 @@ class PlanetRoute {
     val status get()=if(pilot.phase==ResourceAutopilot.Phase.ARRIVED)"ПРИБЫТИЕ" else pilot.status
     fun canStart(body:AltairSystem.Body,pose:FlightMotion.Pose)=
         body.distance(pose)>body.radius+CelestialApproach.clearance(body)+2000.0
-    fun start(body:AltairSystem.Body,pose:FlightMotion.Pose,motion:FlightMotion):Boolean{
+    fun start(body:AltairSystem.Body,pose:FlightMotion.Pose,motion:FlightMotion,sector:String="Альтаир-7"):Boolean{
         if(!canStart(body,pose))return false
         val distance=body.distance(pose)
         val standOff=body.radius+CelestialApproach.clearance(body)+1000.0
         val f=(distance-standOff)/distance
         val d=Deposit(0,body.name,pose.x+(body.x-pose.x)*f,pose.y+(body.y-pose.y)*f,pose.z+(body.z-pose.z)*f,intArrayOf(1))
         target=body;waypoint=d
-        return pilot.start("Альтаир-7",d,pose,motion,false,true)
+        return pilot.start(sector,d,pose,motion,false,true)
     }
     fun cancel(motion:FlightMotion){pilot.cancel(motion);target=null;waypoint=null}
     fun command(sector:String,pose:FlightMotion.Pose,motion:FlightMotion,rocks:List<Deposit>,battle:Boolean,alive:Boolean,profile:FlightProfile,cruise:Boolean){

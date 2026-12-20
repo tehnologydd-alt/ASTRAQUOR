@@ -14,7 +14,7 @@ object CelestialApproach {
     data class Danger(val body:AltairSystem.Body,val distance:Double)
     /** The warning is measured from the visible surface, not the centre.
      * The 25 m tolerance keeps the warning visible after swept braking. */
-    fun danger(pose:FlightMotion.Pose):Danger?=AltairSystem.planets.mapNotNull{body->
+    fun danger(pose:FlightMotion.Pose,bodies:List<AltairSystem.Body> = AltairSystem.planets):Danger?=bodies.mapNotNull{body->
         val distance=body.distance(pose)-body.radius
         if(distance<=maxOf(WARNING_RANGE,clearance(body)+25.0))Danger(body,distance.coerceAtLeast(0.0)) else null
     }.minByOrNull{it.distance}
@@ -55,11 +55,11 @@ object CelestialApproach {
         }
         return if(best.isFinite())Hit(body,best.toDouble()) else null
     }
-    fun firstIntersection(before:FlightMotion.Pose,next:FlightMotion.Pose):Hit?{
+    fun firstIntersection(before:FlightMotion.Pose,next:FlightMotion.Pose,bodies:List<AltairSystem.Body> = AltairSystem.bodies):Hit?{
         val dx=next.x-before.x;val dy=next.y-before.y;val dz=next.z-before.z
         val a=dx*dx+dy*dy+dz*dz
         if(a<1e-12)return null
-        return AltairSystem.bodies.mapNotNull{body->
+        return bodies.mapNotNull{body->
             val index=AltairSystem.stations.indexOf(body)
             if(index>=0)return@mapNotNull stationHit(body,index,before,next)
             val x=before.x-body.x;val y=before.y-body.y;val z=before.z-body.z

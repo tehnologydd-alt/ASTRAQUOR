@@ -120,6 +120,9 @@ class GameState {
             yaw=p.yaw*f,pitch=p.pitch*f,roll=p.roll*f,angularAcceleration=p.angularAcceleration*f)
     }
     var sector = Catalog.sectors.first()
+    val galaxyOwnership=GalaxyOwnership()
+    val currentSystem get()=GalaxyCatalog.get(sector)
+    fun canJumpTo(destination:String)=!battle&&hp>0&&!docking.locked&&GalaxyCatalog.canJump(sector,destination)
     var altairWorld=AltairWorld()
         private set
     val trafficContacts:List<TrafficContact> get()=if(sector=="Альтаир-7")altairWorld.contacts else emptyList()
@@ -154,14 +157,13 @@ class GameState {
         credits-=500;upgrades[6]++;return true
     }
     fun changeSector(destination:String):Boolean{
-        if(docking.locked)return false
+        if(!canJumpTo(destination))return false
         if(repairDrone.active){repairDrone.recall();return false}
         if(fighters.active){fighters.recall();return false}
         if(scout.active){scout.recall();return false}
         if(mining.active){mining.recall();return false}
-        if(battle||destination !in Catalog.sectors||destination==sector)return false
         sector=destination;approachWarning=null;restoreFlight(FlightMotion.Pose())
-        log("Навигация: тестовый переход в "+destination);return true
+        log("Сверхсветовой прыжок: "+destination);return true
     }
     fun resourceContacts()=survey.contacts(sector,pose,productionPlan().raw,cargoHold)
     val navigationContact get()=survey.selected(sector)
@@ -278,12 +280,11 @@ class GameState {
         shipApproach.start(contact,motion,TacticalSectorMap.identificationRange(scanner.resolution))
         return true
     }
-    val planetaryDanger get()=if(sector=="Альтаир-7")CelestialApproach.danger(pose) else null
-    fun canStartPlanetRoute(body:AltairSystem.Body)=routeFlightReady&&sector=="Альтаир-7"&&
-        body in AltairSystem.bodies.drop(1)&&planetRoute.canStart(body,pose)
+    val planetaryDanger get()=CelestialApproach.danger(pose,currentSystem.planets)
+    fun canStartPlanetRoute(body:AltairSystem.Body)=routeFlightReady&&body in currentSystem.bodies&&currentSystem.objects.none{it.body==body&&it.kind.stellar}&&planetRoute.canStart(body,pose)
     fun startPlanetRoute(body:AltairSystem.Body):Boolean{
         if(!canStartPlanetRoute(body))return false
-        cancelAutopilot();return planetRoute.start(body,pose,motion)
+        cancelAutopilot();return planetRoute.start(body,pose,motion,sector)
     }
     fun canStartRoute(ref:RouteBookmark):Boolean{
         if(!ref.valid||ref.sector!=sector||!routeFlightReady)return false
@@ -362,7 +363,7 @@ class GameState {
         availableEnergy(EnergyPriority.ENGINES)>=maxEnergy*.25f
     val cruiseIntensity get()=if(battle)0f else CruiseDrive.effectIntensity(pose.speed,flightProfile.forward,(manualCruise||autopilot.cruising||planetRoute.cruising))
     private fun cruiseHazard(profile:FlightProfile):String?=ManualCruiseGuard.firstObstacle(pose,profile,survey.all(sector),
-        if(sector=="Альтаир-7")AltairSystem.bodies else emptyList(),trafficContacts)
+        currentSystem.bodies,trafficContacts)
     /** null is success. Cruise is a real sustained command, not an AP permission. */
     fun toggleManualCruise():String?{
         if(manualCruise){
@@ -511,7 +512,7 @@ class GameState {
         }
         val next=motion.advance(dt,autoLevel=!brakingDock&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&hp>0)
         val hit=AsteroidApproach.firstIntersection(before,next,survey.all(sector))
-        val celestial=if(sector=="Альтаир-7")CelestialApproach.firstIntersection(before,next) else null
+        val celestial=CelestialApproach.firstIntersection(before,next,currentSystem.bodies)
         val shipImpact=ShipCollision.firstHit(ShipCollision.player(before),ShipCollision.player(next),shipCollisionObstacles(),dt)
         val shipFirst=shipImpact!=null&&(hit==null||shipImpact.fraction<=hit.fraction)&&(celestial==null||shipImpact.fraction<=celestial.fraction)
         if(shipFirst&&shipImpact!=null){
@@ -648,7 +649,7 @@ class GameState {
         mined=0;scanned=false;kills=0;fighters.freshRoster();droneRosters().forEach{it.fresh()}
         fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
-        approachWarning=null;survey.reset();routeBookmarks.clear();restoreScanner(fresh.scanner);scannerStock.fill(0)
+        approachWarning=null;survey.reset();routeBookmarks.clear();galaxyOwnership.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
         restoreReactor(fresh.reactor);reactorStock.fill(0);energyPriority=EnergyPriority.BALANCED
         restoreEngine(fresh.engine);engineStock.fill(0)
         restoreArmorPlate(fresh.armorPlate);armorStock.fill(0)

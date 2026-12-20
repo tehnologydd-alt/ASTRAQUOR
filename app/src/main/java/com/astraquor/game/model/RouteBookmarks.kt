@@ -4,15 +4,15 @@ package com.astraquor.game.model
 enum class RouteKind{BODY,DEPOSIT}
 data class RouteBookmark(val sector:String,val kind:RouteKind,val id:Int){
     val valid get()=sector in Catalog.sectors&&when(kind){
-        RouteKind.BODY->sector=="Альтаир-7"&&id in 1..AltairSystem.bodies.lastIndex
+        RouteKind.BODY->GalaxyCatalog.find(sector)?.let{system->id in system.bodies.indices&&system.objects.getOrNull(id)?.kind?.stellar!=true}==true
         RouteKind.DEPOSIT->id in 0..11
     }
-    val body get()=if(kind==RouteKind.BODY&&valid)AltairSystem.bodies[id] else null
+    val body get()=if(kind==RouteKind.BODY&&valid)GalaxyCatalog.get(sector).bodies[id] else null
     fun deposit(survey:SectorSurvey)=if(kind==RouteKind.DEPOSIT&&valid)survey.known(sector).firstOrNull{it.id==id} else null
     fun title(survey:SectorSurvey)=body?.name?:deposit(survey)?.name?:"Месторождение "+(id+1)
     fun distance(pose:FlightMotion.Pose,survey:SectorSurvey):Double?=body?.let{AltairSystem.navigationDistance(it,pose)}?:deposit(survey)?.bearing(pose)?.distance
     companion object{
-        fun body(index:Int)=RouteBookmark("Альтаир-7",RouteKind.BODY,index)
+        fun body(index:Int,sector:String="Альтаир-7")=RouteBookmark(sector,RouteKind.BODY,index)
         fun deposit(sector:String,id:Int)=RouteBookmark(sector,RouteKind.DEPOSIT,id)
     }
 }

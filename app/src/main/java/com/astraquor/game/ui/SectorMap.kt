@@ -2,64 +2,108 @@ package com.astraquor.game.ui
 
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
-import android.widget.FrameLayout
-import com.astraquor.game.model.Catalog
+import com.astraquor.game.model.GalaxyCatalog
+import com.astraquor.game.model.GalaxyOwner
+import com.astraquor.game.model.GalaxySystem
+import kotlin.math.*
 
-/** Schematic sector selector, not a simulated star system. */
-class SectorMap(private val t:Theme,private var selected:String,private val select:(String)->Unit){
-    private val points=listOf(.20f to .50f,.40f to .24f,.48f to .75f,.69f to .43f,.84f to .70f)
-    private val links=listOf(0 to 1,0 to 2,1 to 3,2 to 3,3 to 4)
-    fun build():View{
-        val root=FrameLayout(t.c).apply{background=t.activePanel(0xff071724.toInt(),t.cyan)}
-        val grid=object:View(t.c){
-            private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
-            override fun onDraw(canvas:Canvas){
-                super.onDraw(canvas)
-                paint.color=0xff173244.toInt();paint.strokeWidth=1f
-                for(i in 1..9){val x=width*i/10f;canvas.drawLine(x,0f,x,height.toFloat(),paint)}
-                for(i in 1..5){val y=height*i/6f;canvas.drawLine(0f,y,width.toFloat(),y,paint)}
-                paint.style=Paint.Style.FILL
-                val random=kotlin.random.Random(41)
-                repeat(65){
-                    paint.color=if(it%5==0)0x998cceef.toInt() else 0x4454a0c8.toInt()
-                    canvas.drawCircle(random.nextFloat()*width,random.nextFloat()*height,if(it%5==0)1.6f else .8f,paint)
-                }
-                val chosen=Catalog.sectors.indexOf(selected)
-                links.forEach{(a,b)->
-                    val x=points[a];val y=points[b]
-                    val active=a==chosen||b==chosen
-                    paint.color=if(active)0x6654dfff.toInt() else 0xff387e9a.toInt()
-                    paint.strokeWidth=t.dp(if(active)3 else 1).toFloat()
-                    canvas.drawLine(x.first*width,x.second*height,y.first*width,y.second*height,paint)
-                }
-            }
+/** One canvas for 100 systems. Touch to inspect, pinch to zoom, drag to pan. */
+class SectorMap(private val t:Theme,private var selected:String,private val current:()->String,
+    private val owner:(String)->GalaxyOwner,private val select:(String)->Unit):View(t.c){
+    private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+    private val systems=GalaxyCatalog.systems
+    private var zoom=1f
+    private var offX=0f;private var offY=0f
+    private var lastX=0f;private var lastY=0f
+    private var startX=0f;private var startY=0f
+    private var moved=false
+    private var pinched=false
+    private val scaleDetector=ScaleGestureDetector(t.c,object:ScaleGestureDetector.SimpleOnScaleGestureListener(){
+        override fun onScale(detector:ScaleGestureDetector):Boolean{
+            val old=zoom
+            zoom=(zoom*detector.scaleFactor).coerceIn(1f,5f)
+            val ratio=zoom/old
+            offX=detector.focusX-width*.5f-(detector.focusX-width*.5f-offX)*ratio
+            offY=detector.focusY-height*.5f-(detector.focusY-height*.5f-offY)*ratio
+            constrain();invalidate();return true
         }
-        root.addView(grid,FrameLayout.LayoutParams(-1,-1))
-        val buttons=mutableListOf<android.widget.Button>()
-        fun highlight(){
-            buttons.forEachIndexed{i,button->
-                val n=Catalog.sectors[i];val active=n==selected
-                button.text=(if(active)"● " else "○ ")+n
-                button.setTextColor(if(active)t.gold else t.white)
-                button.background=t.buttonSurface(if(active)t.gold else t.cyan,active)
-                button.contentDescription=n+if(active)", выбран" else ", доступен"
-            }
-        }
-        Catalog.sectors.forEach{n->
-            val button=t.button(n){selected=n;highlight();grid.invalidate();select(n)}.apply{textSize=10f;setPadding(t.dp(3),0,t.dp(3),0)}
-            buttons.add(button)
-            root.addView(button,FrameLayout.LayoutParams(t.dp(76),t.dp(40)))
-        }
-        highlight()
-        root.addOnLayoutChangeListener{_,left,top,right,bottom,_,_,_,_->
-            val w=right-left;val h=bottom-top
-            buttons.forEachIndexed{i,b->
-                val pos=points[i]
-                b.translationX=(pos.first*w-b.width/2f).coerceIn(0f,(w-b.width).coerceAtLeast(0).toFloat())
-                b.translationY=(pos.second*h-b.height/2f).coerceIn(0f,(h-b.height).coerceAtLeast(0).toFloat())
-            }
-        }
-        return root
+    })
+    private fun mapSize()=min(width,height).coerceAtLeast(1)*.91f*zoom
+    private fun px(s:GalaxySystem)=width*.5f+(s.x.toFloat()-.5f)*mapSize()+offX
+    private fun py(s:GalaxySystem)=height*.5f+(s.y.toFloat()-.5f)*mapSize()+offY
+    private fun constrain(){
+        val max=(mapSize()*.5f+max(width,height)*.15f)
+        offX=offX.coerceIn(-max,max);offY=offY.coerceIn(-max,max)
+        if(zoom<=1.0001f){offX=0f;offY=0f}
     }
+    fun build():View {background=t.activePanel(0xff071724.toInt(),t.cyan);isClickable=true;return this}
+    fun reset(){zoom=1f;offX=0f;offY=0f;invalidate()}
+    fun scaleBy(factor:Float){zoom=(zoom*factor).coerceIn(1f,5f);constrain();invalidate()}
+    override fun onDraw(canvas:Canvas){
+        super.onDraw(canvas)
+        paint.style=Paint.Style.STROKE;paint.strokeWidth=1f;paint.color=0xff173244.toInt()
+        for(i in 0..10){
+            val p=(i/10f-.5f)*mapSize()
+            val x=width*.5f+p+offX;val y=height*.5f+p+offY
+            canvas.drawLine(x,0f,x,height.toFloat(),paint);canvas.drawLine(0f,y,width.toFloat(),y,paint)
+        }
+        val now=current();val available=GalaxyCatalog.neighbours(now).map{it.id}.toSet()
+        val origin=GalaxyCatalog.get(now).id
+        val route=GalaxyCatalog.route(now,selected).map{it.id}
+        val path=route.zipWithNext().map{minOf(it.first,it.second) to maxOf(it.first,it.second)}.toSet()
+        for(link in GalaxyCatalog.links){
+            val active=link.a==origin||link.b==origin
+            val marked=(link.a to link.b) in path
+            paint.color=if(marked)t.gold else if(active)t.cyan else 0x554b6d82
+            paint.strokeWidth=if(marked)t.dp(2).toFloat() else if(active)t.dp(2).toFloat() else 1f
+            canvas.drawLine(px(systems[link.a]),py(systems[link.a]),px(systems[link.b]),py(systems[link.b]),paint)
+        }
+        val r=t.dp(3).toFloat().coerceAtMost(mapSize()/32f)
+        for(s in systems){
+            val x=px(s);val y=py(s)
+            if(x<0||y<0||x>width||y>height)continue
+            paint.style=Paint.Style.FILL;paint.color=owner(s.name).colour
+            canvas.drawCircle(x,y,if(s.id==origin)r*1.55f else r,paint)
+            if(s.id in available||s.id==origin||s.name==selected){
+                paint.style=Paint.Style.STROKE;paint.strokeWidth=t.dp(1).toFloat()
+                paint.color=if(s.name==selected)t.gold else if(s.id==origin)0xff49e2a4.toInt() else t.cyan
+                canvas.drawCircle(x,y,r*(if(s.name==selected||s.id==origin)2.2f else 1.65f),paint)
+            }
+            if(zoom>=2.25f||s.id==origin||s.name==selected){
+                paint.style=Paint.Style.FILL;paint.textSize=t.dp(9).toFloat();paint.color=if(s.name==selected)t.gold else t.white
+                canvas.drawText(s.name,x+r*2f,y-r*1.2f,paint)
+            }
+        }
+        paint.style=Paint.Style.FILL;paint.color=t.muted;paint.textSize=t.dp(10).toFloat()
+        canvas.drawText("100 систем · "+available.size+" соседних",t.dp(7).toFloat(),t.dp(15).toFloat(),paint)
+    }
+    override fun onTouchEvent(e:MotionEvent):Boolean{
+        scaleDetector.onTouchEvent(e)
+        when(e.actionMasked){
+            MotionEvent.ACTION_DOWN->{startX=e.x;startY=e.y;lastX=e.x;lastY=e.y;moved=false;pinched=false;parent.requestDisallowInterceptTouchEvent(true)}
+            MotionEvent.ACTION_POINTER_DOWN->{pinched=true;moved=true}
+            MotionEvent.ACTION_MOVE->{
+                if(!pinched&&e.pointerCount==1&&!scaleDetector.isInProgress){
+                    if(hypot(e.x-startX,e.y-startY)>t.dp(5))moved=true
+                    if(moved){offX+=e.x-lastX;offY+=e.y-lastY;constrain();invalidate()}
+                }
+                lastX=e.x;lastY=e.y
+            }
+            MotionEvent.ACTION_UP->{
+                if(!moved&&!pinched){
+                    val nearest=systems.minByOrNull{hypot(px(it)-e.x,py(it)-e.y)}
+                    if(nearest!=null&&hypot(px(nearest)-e.x,py(nearest)-e.y)<=max(t.dp(13).toFloat(),mapSize()/25f)){
+                        selected=nearest.name;invalidate();select(nearest.name);performClick()
+                    }
+                }
+                parent.requestDisallowInterceptTouchEvent(false)
+            }
+            MotionEvent.ACTION_CANCEL->parent.requestDisallowInterceptTouchEvent(false)
+        }
+        return true
+    }
+    override fun performClick():Boolean{super.performClick();return true}
 }

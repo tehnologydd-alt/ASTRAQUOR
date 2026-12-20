@@ -37,6 +37,7 @@ data class ResourceContact(val deposit:Deposit,val distance:Double,val need:Map<
 /** Stable fictional sector data. Discovery does not generate cargo; resources are finite. */
 class SectorSurvey{
     private val sectors=mutableMapOf<String,List<Deposit>>()
+    val generatedSectors get()=(sectors.keys+resolutions.keys).toList()
     private val resolutions=mutableMapOf<String,Int>()
     private val destinations=mutableMapOf<String,Int>()
     fun reset(){sectors.clear();resolutions.clear();destinations.clear()}
@@ -53,7 +54,9 @@ class SectorSurvey{
                 if(secondary!=primary&&(secondary!=5||random.nextInt(5)==0))
                     amount[secondary]=if(secondary==5)random.nextInt(5,41) else random.nextInt(40,401)
             }
-            Deposit(id,"М-"+(id+1).toString().padStart(2,'0'),sin(angle)*range,random.nextDouble(-2200.0,2200.0),cos(angle)*range,amount)
+            val y=random.nextDouble(-2200.0,2200.0)
+            if(GalaxyCatalog.find(sector)?.type==SystemType.BELT)for(i in amount.indices)amount[i]=(amount[i]*1.8).toInt()
+            Deposit(id,"М-"+(id+1).toString().padStart(2,'0'),sin(angle)*range,y,cos(angle)*range,amount)
         }
     }
     fun resolution(sector:String)=resolutions[sector]?:0

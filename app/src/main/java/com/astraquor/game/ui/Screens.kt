@@ -1209,7 +1209,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             "Сканер"->scannerWorkspace(body,page)
 
             "Карта"->{
-                section(body,"НАВИГАЦИОННАЯ СЕТЬ","Карта секторов · тестовая схема")
+                section(body,"ГАЛАКТИКА ASTRAQUOR","100 звёздных систем · один соседний сектор за прыжок")
                 t.addButton(body,"КАРТА ТЕКУЩЕГО СЕКТОРА · 2D / 3D"){
                     AltairMap.show(t,body,s,changed,{open("Карта")},resume=resumeFlight,inspect=inspectMapContact)
                 }
@@ -1220,27 +1220,43 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val current=t.text("",12f,t.muted,true)
                 val destination=t.text("",18f,t.cyan,true)
                 val status=t.text("",13f,t.muted)
-                val confirm=t.goldButton("Выбрать сектор"){}
+                val confirm=t.goldButton("ПРЫЖОК"){}
                 details.addView(t.text("НАВИГАЦИЯ",11f,t.gold,true))
                 details.addView(current);details.addView(destination);details.addView(status)
-                details.addView(t.text("Переход между секторами пока тестовый. Внутри сектора доступны реальные координаты.",12f,t.muted))
+                details.addView(t.text("Сверхсветовой двигатель · без ворот. Выберите соседнюю систему.",12f,t.muted))
                 t.addButton(details,"Карта месторождений"){open("Сканер")}
                 details.addView(confirm,LinearLayout.LayoutParams(-1,t.dp(44)))
                 fun refreshSelection(){
                     current.text="Текущий: "+s.sector
                     destination.text=selected
-                    status.text=if(selected==s.sector)"● Текущий сектор" else "○ Выбран для перехода"
-                    confirm.isEnabled=selected!=s.sector&&!s.battle
+                    val target=GalaxyCatalog.get(selected)
+                    val route=GalaxyCatalog.route(s.sector,selected)
+                    val jumps=(route.size-1).coerceAtLeast(0)
+                    status.text=s.galaxyOwnership.owner(selected).label+" · "+target.type.label+"\nЗвёзд: "+target.objects.count{it.kind.stellar}+
+                        " · Планет: "+target.objects.count{!it.kind.stellar&&it.kind!=CelestialKind.MOON}+
+                        "\n"+when{
+                            selected==s.sector->"Вы находитесь здесь"
+                            GalaxyCatalog.canJump(s.sector,selected)->"Один прыжок · доступно"
+                            else->"Прыжков: "+jumps+" · следующий: "+(route.getOrNull(1)?.name?:"—")
+                        }
+                    confirm.isEnabled=s.canJumpTo(selected)
+                    confirm.text=if(selected==s.sector)"ТЕКУЩАЯ СИСТЕМА" else if(GalaxyCatalog.canJump(s.sector,selected))"ПРЫЖОК" else "ВНЕ ДАЛЬНОСТИ"
                 }
-                val map=SectorMap(t,selected){n->selected=n;refreshSelection()}
+                val map=SectorMap(t,selected,{s.sector},s.galaxyOwnership::owner){n->selected=n;refreshSelection()}
                 mapPanel.addView(map.build(),LinearLayout.LayoutParams(-1,0,1f))
-                mapPanel.addView(t.text("● Выбранный сектор   ○ Доступный сектор",11f,t.muted))
+                val toolsRow=t.row()
+                smallAction(toolsRow,"−"){map.scaleBy(.8f)};smallAction(toolsRow,"Обзор"){map.reset()};smallAction(toolsRow,"+"){map.scaleBy(1.25f)}
+                mapPanel.addView(toolsRow)
+                val legend=t.row()
+                GalaxyOwner.values().forEach{owner->legend.addView(t.text("● "+owner.label,9f,owner.colour),LinearLayout.LayoutParams(0,-2,1f))}
+                mapPanel.addView(legend)
+                mapPanel.addView(t.text("Бирюзовый контур — соседние · оранжевый — маршрут",10f,t.muted))
                 split.addView(mapPanel,LinearLayout.LayoutParams(0,-1,3f).apply{rightMargin=t.dp(6)})
                 val detailScroll=ScrollView(t.c).apply{isFillViewport=true;addView(details,FrameLayout.LayoutParams(-1,-2))}
                 split.addView(detailScroll,LinearLayout.LayoutParams(0,-1,2f))
                 body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
                 confirm.setOnClickListener{
-                    if(s.changeSector(selected)){changed();refreshSelection()}
+                    if(s.changeSector(selected)){changed();resumeFlight()}else notice("Прыжок недоступен. Проверьте стыковку и возвращение палубных аппаратов.")
                 }
                 refreshSelection()
             }

@@ -20,7 +20,8 @@ class StateStore(private val context: Context,private val namespace:String="astr
     fun restoreCheckpoint()=hasCheckpoint()&&copy(checkpoint,p)
     fun load() = GameState().apply {
         credits=p.getInt("credits",credits); faction=p.getInt("faction",0).coerceIn(0,3)
-        shipClass=p.getInt("shipClass",3).coerceIn(0,5); sector=p.getString("sector",sector) ?: sector
+        shipClass=p.getInt("shipClass",3).coerceIn(0,5); sector=p.getString("sector",sector)?.takeIf{GalaxyCatalog.find(it)!=null} ?: sector
+        galaxyOwnership.restore(p.getString("galaxy_ownership_v1","")?:"")
         sound=p.getBoolean("sound",true); effects=p.getBoolean("effects",true); compact=p.getBoolean("compact",false)
         external=p.getBoolean("external",external); volume=p.getInt("volume",50); quality=p.getString("quality",quality) ?: quality
         mined=p.getInt("mined",0); scanned=p.getBoolean("scanned",false); kills=p.getInt("kills",0)
@@ -57,7 +58,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
             else if(installed[6])ScannerType.DETAILED else ScannerType.BASIC
         if(!p.contains("scanner_type"))scannerStock[ScannerType.DETAILED.ordinal]=stock[6].coerceIn(0,999)
         stock[6]=0;restoreScanner(savedScanner)
-        Catalog.sectors.forEach{sectorName->
+        Catalog.sectors.filter{it=="Альтаир-7"||it==sector||p.contains("survey_resolution_"+it)}.forEach{sectorName->
             survey.restore(sectorName,p.getInt("survey_resolution_"+sectorName,0),p.getInt("survey_selected_"+sectorName,-1))
             survey.all(sectorName).forEach{deposit->deposit.remaining.indices.forEach{i->
                 deposit.remaining[i]=p.getInt("survey_stock_"+sectorName+"_"+deposit.id+"_"+i,deposit.remaining[i]).coerceIn(0,deposit.remaining[i])
@@ -119,10 +120,10 @@ class StateStore(private val context: Context,private val namespace:String="astr
         CargoItem.values().forEach{item->e.putInt("cargo_item_"+item.name,s.cargo[item.ordinal]).putInt("warehouse_item_"+item.name,s.warehouse[item.ordinal])}
         CargoGroup.values().forEach{group->e.putInt("cargo_share_"+group.name,s.cargoHold.share(group))}
         s.stock.indices.forEach { e.putInt("stock"+it,s.stock[it]).putBoolean("installed"+it,s.installed[it]).putInt("upgrade"+it,s.upgrades[it]) }
-        e.putString("route_bookmarks_v1",s.routeBookmarks.encode())
+        e.putString("route_bookmarks_v1",s.routeBookmarks.encode()).putString("galaxy_ownership_v1",s.galaxyOwnership.encode())
         e.putInt("scanner_type",s.scanner.ordinal)
         s.scannerStock.indices.forEach{i->e.putInt("scanner_stock_"+i,s.scannerStock[i])}
-        Catalog.sectors.forEach{sectorName->
+        s.survey.generatedSectors.forEach{sectorName->
             e.putInt("survey_resolution_"+sectorName,s.survey.resolution(sectorName))
             e.putInt("survey_selected_"+sectorName,s.survey.selected(sectorName)?.id?:-1)
             s.survey.all(sectorName).forEach{deposit->deposit.remaining.indices.forEach{i->e.putInt("survey_stock_"+sectorName+"_"+deposit.id+"_"+i,deposit.remaining[i])}}

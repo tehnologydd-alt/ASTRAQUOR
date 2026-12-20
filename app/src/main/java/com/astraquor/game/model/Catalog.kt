@@ -34,8 +34,8 @@ object Catalog {
     val modules = listOf("Лазерные установки","Ракетные установки","Бронепанели","Генераторы щитов","Реактор","Двигатели","Сканеры","Добывающие дроны","Грузовой трюм","Ремонтные модули","Вычислительные модули")
     val resources = CargoItem.values().map{it.label}
     val abilities = listOf("Лазерный залп","Ракетный удар","Щит","Ремонт","ЭМИ","Уклонение","Орбитальный удар")
-    val sectorOwners = mapOf("Альтаир-7" to "Таргоны")
-    val sectors = listOf("Альтаир-7","Сириус","Вега","Орион","Персей")
+    val sectorOwners get() = GalaxyCatalog.systems.associate{it.name to it.initialOwner.label}
+    val sectors get() = GalaxyCatalog.systems.map{it.name}
     val pages = listOf("Ангар","Модули","Вооружение","Улучшения","Экипаж","Фракции","Магазин","Инвентарь","Грузовой трюм","Бортовой ИИ","Склад","Задания","Журнал","Карта","Сканер","Настройки")
     fun price(i: Int) = 1000 + i * 250
 }

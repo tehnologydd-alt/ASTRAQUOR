@@ -40,12 +40,12 @@ object AltairMap {
     private fun snapshot(s:GameState):List<Entry>{
         val origin=player(s)
         val entries=mutableListOf(Entry("player","М7 · Ваш корабль",MapKind.PLAYER,origin,green,MapRelation.ALLIED,ShipSizeClass.XL,heading=s.pose.heading.toDouble()))
+        s.currentSystem.objects.forEachIndexed{i,obj->
+            val b=obj.body
+            val kind=when{obj.kind.stellar->MapKind.STAR;obj.kind==CelestialKind.MOON->MapKind.MOON;else->MapKind.PLANET}
+            entries.add(Entry("body:$i",b.name,kind,point(b),obj.kind.colour,body=b))
+        }
         if(s.sector=="Альтаир-7"){
-            val colours=intArrayOf(orange,0xffba6543.toInt(),0xff58a8e5.toInt(),neutral,ochre,cyan,neutral)
-            AltairSystem.planets.forEachIndexed{i,b->
-                val kind=when(i){0->MapKind.STAR;3,6->MapKind.MOON;else->MapKind.PLANET}
-                entries.add(Entry("body:$i",b.name,kind,point(b),colours[i],body=b))
-            }
             val kinds=listOf(MapKind.SHIPYARD,MapKind.REFINERY,MapKind.TRADE,MapKind.BASE)
             val stationColours=listOf(orange,ochre,cyan,violet)
             AltairSystem.stations.forEachIndexed{i,b->entries.add(Entry("station:$i",b.name,kinds[i],point(b),stationColours[i],body=b,station=i))}
@@ -108,7 +108,7 @@ object AltairMap {
         private fun visible(e:Entry)=TacticalSectorMap.visible(e.kind,e.relation,layers)
         fun reset(){
             centre=TrafficPoint(0.0,0.0,0.0)
-            span=maxOf(if(s.sector=="Альтаир-7")AltairSystem.overviewRadius else 30_000.0,player(s).length()*1.1)
+            span=maxOf(s.currentSystem.overviewRadius,player(s).length()*1.1)
             zoom=1.0;offX=0.0;offY=0.0;azimuth=25.0;tilt=46.0;invalidate()
         }
         fun focus(v:TrafficPoint){centre=v;offX=0.0;offY=0.0;invalidate()}
@@ -313,10 +313,10 @@ object AltairMap {
         fun button(name:String,action:()->Unit)=t.button(name,action).apply{textSize=if(small)9f else 10.5f;setPadding(t.dp(2),0,t.dp(2),0)}
         fun rowButton(row:LinearLayout,b:Button,weight:Float=1f){row.addView(b,LinearLayout.LayoutParams(0,buttonHeight,weight).apply{setMargins(t.dp(1),t.dp(1),t.dp(1),t.dp(1))})}
         var chosen=s.docking.port?.station?.let{"station:$it"}?:s.planetRoute.target?.let{b->
-            val i=AltairSystem.stations.indexOf(b);if(i>=0)"station:$i" else "body:${AltairSystem.planets.indexOf(b)}"
+            val i=AltairSystem.stations.indexOf(b);if(i>=0)"station:$i" else "body:${s.currentSystem.planets.indexOf(b)}"
         }?:s.navigationContact?.let{"ore:${it.id}"}
         val header=t.row()
-        header.addView(t.text(s.sector.uppercase()+"  /  "+(Catalog.sectorOwners[s.sector]?.uppercase()?:"НЕРАЗВЕДАННЫЙ СЕКТОР"),if(small)11f else 13f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
+        header.addView(t.text(s.sector.uppercase()+"  /  "+s.galaxyOwnership.owner(s.sector).label.uppercase(),if(small)11f else 13f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
         val map=MapView(t,s){next->
             if(next==null&&chosen==s.navigationContact?.let{"ore:${it.id}"}&&s.clearResourceSelection())changed()
             chosen=next
@@ -363,7 +363,7 @@ object AltairMap {
         fun destination():RouteBookmark?{
             val e=entry()?:return null
             val ref=when{
-                e.body!=null->RouteBookmark.body(AltairSystem.bodies.indexOf(e.body))
+                e.body!=null->RouteBookmark.body(s.currentSystem.bodies.indexOf(e.body),s.sector)
                 e.deposit!=null->RouteBookmark.deposit(s.sector,e.deposit.id)
                 else->null
             }
@@ -430,7 +430,7 @@ object AltairMap {
                 if(e==null){
                     append("Коснитесь объекта для просмотра. Щипок — масштаб. В 2D перетаскивание, в 3D вращение одним пальцем, сдвиг двумя.")
                     append("\n\n▲ Военные   ▬ Транспорт\n◆ Добытчики   ◇ Дроны\n□ Станции   ● Планеты")
-                    if(s.sector!="Альтаир-7")append("\n\nСтационарные объекты сектора пока не разведаны.")
+                    if(s.currentSystem.stations.isEmpty())append("\n\nСтанционная инфраструктура ещё не развёрнута.")
                     append("\n\nРаспознавание: "+km(TacticalSectorMap.identificationRange(s.scanner.resolution)))
                 }else{
                     append(kindLabel(e.kind));e.size?.let{append(" · "+it.name)};e.relation?.let{append(" · "+it.label)}

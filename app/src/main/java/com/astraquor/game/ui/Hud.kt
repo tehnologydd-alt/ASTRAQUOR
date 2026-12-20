@@ -130,13 +130,14 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     }
     private var celestialHits:List<TargetMark> = emptyList()
     private var selectedBodyId:Int?=null
+    private var celestialSector=s.sector
     private var celestialEdge=false
     private lateinit var celestialCard:LinearLayout
     private lateinit var celestialTitle:TextView
     private lateinit var celestialInfo:TextView
     private lateinit var celestialFly:Button
     private lateinit var celestialSave:Button
-    private fun currentBody()=selectedBodyId?.let{AltairSystem.bodies.getOrNull(it)}?.takeIf{s.sector=="Альтаир-7"&&!s.battle}
+    private fun currentBody()=selectedBodyId?.let{s.currentSystem.bodies.getOrNull(it)}?.takeIf{celestialSector==s.sector&&!s.battle}
     private fun clearCelestialSelection(){
         selectedBodyId=null;celestialEdge=false
         if(::celestialCard.isInitialized)celestialCard.visibility=View.GONE
@@ -144,13 +145,14 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     }
     fun updateCelestialMarks(value:List<TargetMark>){
         if(!::glass.isInitialized)return
-        if(s.sector!="Альтаир-7"||s.battle){celestialHits=emptyList();clearCelestialSelection();return}
+        if(celestialSector!=s.sector){celestialSector=s.sector;celestialHits=emptyList();clearCelestialSelection();return}
+        if(s.battle){celestialHits=emptyList();clearCelestialSelection();return}
         val origin=IntArray(2);val rootOrigin=IntArray(2)
         glass.getLocationInWindow(origin);hudRoot.getLocationInWindow(rootOrigin)
         val projected=value.map{m->m.copy(x=m.x*hudRoot.width-origin[0]+rootOrigin[0],
             y=m.y*hudRoot.height-origin[1]+rootOrigin[1],radiusX=m.radiusX*hudRoot.width,radiusY=m.radiusY*hudRoot.height)}
         celestialHits=projected.filter{!it.edge}
-        val id=selectedBodyId?:s.planetRoute.target?.let{AltairSystem.bodies.indexOf(it)}?.takeIf{it>=0}
+        val id=selectedBodyId?:s.planetRoute.target?.let{s.currentSystem.bodies.indexOf(it)}?.takeIf{it>=0}
         val mark=projected.firstOrNull{it.id==id}
         val next=mark?.let{TargetNavigation.layout(listOf(it),glass.width.toFloat(),glass.height.toFloat(),t.c.resources.displayMetrics.density,if(s.external)t.dp(30).toFloat() else 0f,it.id,if(celestialEdge)setOf(it.id) else emptySet()).firstOrNull()}
         celestialEdge=next?.edge==true
@@ -162,9 +164,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(body==null){if(selectedBodyId!=null)clearCelestialSelection();return}
         celestialCard.visibility=if(scannerOpen)View.GONE else View.VISIBLE
         val id=selectedBodyId?:return
-        val type=when{body in AltairSystem.stations->"Станция";id==0->"Звезда";body.name.startsWith("Спутник")->"Спутник";else->"Планета"}
+        val type=when{body in AltairSystem.stations->"Станция";s.currentSystem.objects.getOrNull(id)?.kind?.stellar==true->"Звезда";body.name.startsWith("Спутник")->"Спутник";else->"Планета"}
         val active=s.planetRoute.active&&s.planetRoute.target==body
-        val ref=RouteBookmark.body(id)
+        val ref=RouteBookmark.body(id,s.sector)
         celestialTitle.text=body.name
         celestialInfo.text=type+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",AltairSystem.navigationDistance(body,s.pose)/1000.0)+(if(s.planetRoute.target==body)"\n"+s.planetRoute.status else "")
         celestialFly.text=if(active)"СТОП АП" else "ЛЕТЕТЬ"
@@ -273,7 +275,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             navHeading.text=listOf("ЦЕЛЬ","ЗАДАНИЯ","МАРШРУТ","ПЕРЕХОД")[selected]
             targetContent.visibility=if(selected==0)View.VISIBLE else View.GONE
             navigationBody.visibility=if(selected==0)View.GONE else View.VISIBLE
-            tabAction.text=when(selected){1->"План производства";2->"Карта месторождений";3->if(s.sector=="Альтаир-7")"Карта системы" else "Карта секторов";else->""}
+            tabAction.text=when(selected){1->"План производства";2->"Карта месторождений";3->"Карта системы";else->""}
             bookmarkRoutes.visibility=if(selected==2)View.VISIBLE else View.GONE
             routeAuto.visibility=if(selected==2)View.VISIBLE else View.GONE
             cruiseToggle.visibility=if(selected==2)View.VISIBLE else View.GONE
@@ -353,7 +355,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 else if(d==null)"Маршрут не выбран\nВыберите объект или закладку"
                 else d.name+" · "+d.bearing(s.pose).distance.toInt()+" м\nX "+d.x.toInt()+" · Y "+d.y.toInt()+"\nZ "+d.z.toInt()+" м\n"+(if(s.autopilot.active||s.autopilot.status!="ВЫКЛ")s.autopilot.status else if(d.readyForDrones(s.pose))"Зона добычи" else "Ручной полёт")
             }
-            3->if(s.sector=="Альтаир-7") "Альтаир-7 · Таргоны\n"+(s.planetRoute.target?.let{it.name+" · "+s.planetRoute.status+"\n"}?:"")+com.astraquor.game.model.AltairSystem.bodies.filter{!it.name.startsWith("Спутник")}.joinToString("\n"){it.name+" · "+(AltairSystem.navigationDistance(it,s.pose)/1000).toLong()+" км"} else "Текущий сектор: "+s.sector+"\nИзвестные сектора:\n"+Catalog.sectors.filter{it!=s.sector}.joinToString(" · ")+"\nАвтопереход ещё не подключён"
+            3->s.sector+" · "+s.galaxyOwnership.owner(s.sector).label+"\n"+(s.planetRoute.target?.let{it.name+" · "+s.planetRoute.status+"\n"}?:"")+s.currentSystem.bodies.filter{!it.name.startsWith("Спутник")}.joinToString("\n"){it.name+" · "+(AltairSystem.navigationDistance(it,s.pose)/1000).toLong()+" км"}+"\nСоседние: "+GalaxyCatalog.neighbours(s.sector).size
             else->""
         }
         if(tabText.text.toString()!=value)tabText.text=value
@@ -535,7 +537,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                             glass.inspectedMark=hit
                             if(!hit.nonHostile&&s.battle&&s.targeting.manualId!=hit.id&&s.targeting.select(hit.id))changed()
                             else if(hit.nonHostile&&previous!=null&&previous<1000&&s.targeting.manualId==previous){s.targeting.auto();changed()}
-                        }else if(bodyHit!=null&&s.sector=="Альтаир-7"){
+                        }else if(bodyHit!=null){
                             clearInspection();selectedBodyId=bodyHit.id;celestialEdge=false;glass.celestialMark=bodyHit;refreshCelestialCard()
                         }else if(selectedBodyId!=null){clearCelestialSelection()}
                         else if(glass.inspectedId!=null){clearInspection()}
@@ -700,10 +702,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             textSize=driveText;maxLines=1;setTextColor(t.white)
             contentDescription="Ручной круиз ×8"
         }
-        val jump=hudButton("ПРЫЖОК","",violet){}.apply{
-            textSize=driveText;maxLines=1;isEnabled=false
-            setTextColor(0xff78909c.toInt())
-            contentDescription="Сверхсветовой двигатель для перехода между секторами · пока недоступен"
+        val jump=hudButton("ПРЫЖОК","",violet){releaseCameraControls();open("Карта")}.apply{
+            textSize=driveText;maxLines=1;setTextColor(t.white)
+            contentDescription="Сверхсветовой двигатель · выбрать соседнюю систему"
         }
         val driveHeight=t.dp(if(shortScreen)31 else 35)
         drives.addView(manualCruiseButton,LinearLayout.LayoutParams(0,driveHeight,1f).apply{rightMargin=t.dp(2)})
@@ -737,7 +738,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 refreshCelestialCard()
             }
         }.apply{textSize=10f}
-        celestialSave=t.button("☆"){selectedBodyId?.let{if(s.toggleBookmark(RouteBookmark.body(it)))changed()};refreshCelestialCard()}.apply{textSize=17f}
+        celestialSave=t.button("☆"){selectedBodyId?.let{if(s.toggleBookmark(RouteBookmark.body(it,s.sector)))changed()};refreshCelestialCard()}.apply{textSize=17f}
         celestialActions.addView(celestialFly,LinearLayout.LayoutParams(0,t.dp(30),1f))
         celestialActions.addView(celestialSave,LinearLayout.LayoutParams(t.dp(34),t.dp(30)))
         celestialCard.addView(celestialActions)
