@@ -70,17 +70,20 @@ internal class AltairSky {
                 val a=(x+.5f)/p.width*2f*PI.toFloat()
                 val nx=cos(a)*sb;val nz=sin(a)*sb
                 val n=fbm(nx*3.4f+12f,ny*3.4f,nz*3.4f)
-                val detail=terrain(nx*95f,ny*95f,nz*95f)
-                val grain=terrain(nx*240f+7f,ny*240f,nz*240f)
+                // Fine variation is pigment only. It must not displace every patch of the surface.
+                val detail=terrain(nx*72f,ny*72f,nz*72f)
+                val grain=terrain(nx*150f+7f,ny*150f,nz*150f)
                 val ridge=abs(terrain(nx*17f+n*2f,ny*17f,nz*17f))
                 val crater=impacts?.get(y*p.width+x)?:0f
                 var elevation=.5f
                 val c=when(kind){
                     0->{
-                        val lava=(1f-ridge*22f).coerceIn(0f,1f)*(.5f+n).coerceIn(0f,1f)
-                        val rock=.16f+n*.15f+detail*.06f+grain*.025f+crater*.20f
-                        elevation=.52f+n*.23f+detail*.14f+grain*.045f+crater*.62f-lava*.13f
-                        Color(rock+lava*.85f,rock*.78f+lava*.27f,rock*.67f+lava*.025f,1f)
+                        val core=PlanetRelief.channelCore(ridge)
+                        val channel=PlanetRelief.channelTrough(ridge)
+                        val lava=core*(.5f+n).coerceIn(0f,1f)
+                        val rock=.18f+n*.12f+detail*.025f+grain*.006f+crater*.18f-channel*.045f
+                        elevation=PlanetRelief.volcanic(n,crater,channel,core)
+                        Color(rock+lava*.78f,rock*.78f+lava*.25f,rock*.67f+lava*.025f,1f)
                     }
                     1->{
                         val coast=n+.035f
@@ -90,25 +93,34 @@ internal class AltairSky {
                         else if(coast<.035f)Color(.45f,.43f,.27f,1f)
                         else if(coast>.26f)Color(.48f+detail*.10f,.43f,.36f,1f)
                         else Color(.18f+abs(ny)*.22f+detail*.05f,.32f+detail*.08f,.13f,1f)
-                        val landHeight=if(coast<0f)detail*.012f else (coast*.65f+abs(terrain(nx*28f,ny*28f,nz*28f))*.19f+detail*.065f+grain*.02f)
-                        elevation=.44f+landHeight*(1f-cloud*.72f)+cloud*.045f
-                        land.lerp(Color(.94f,.95f,.97f,1f),cloud)
+                        // Oceans have no terrain bumps. Mountains are colored by the same field
+                        // that raises them; clouds remain color, not solid relief.
+                        val mountain=if(coast>0f)PlanetRelief.mountain(coast,terrain(nx*15f,ny*15f,nz*15f)) else 0f
+                        elevation=PlanetRelief.terrestrial(coast,mountain)
+                        if(coast>0f&&!ice)land.lerp(Color(.51f,.47f,.40f,1f),mountain*.55f)
+                        land.lerp(Color(.91f,.93f,.95f,1f),cloud)
                     }
                     2->{
                         val warp=fbm(nx*7f,ny*16f,nz*7f)
                         val v=(.5f+.32f*sin(ny*42f+warp*5f)+.12f*sin(ny*110f+warp*9f)+detail*.04f).coerceIn(0f,1f)
-                        elevation=.45f+v*.10f+detail*.025f
+                        elevation=PlanetRelief.GAS_HEIGHT
                         Color(.40f+v*.46f,.25f+v*.47f,.16f+v*.44f,1f)
                     }
                     3->{
-                        val crack=(1f-ridge*25f).coerceIn(0f,1f)
-                        elevation=.54f+n*.22f-crack*.26f+detail*.13f+grain*.045f
-                        Color(.57f+n*.30f-crack*.28f+detail*.04f,.72f+n*.23f-crack*.21f+detail*.03f,.83f+n*.19f-crack*.12f,1f)
+                        val core=PlanetRelief.channelCore(ridge)
+                        val trough=PlanetRelief.channelTrough(ridge)
+                        // The broad shallow walls and dark narrow floor share the same
+                        // continuous fault line. The ice plates themselves stay smooth.
+                        elevation=PlanetRelief.ice(n,trough,core)
+                        val frost=n*.11f+detail*.012f+grain*.003f
+                        Color(.62f+frost-trough*.075f-core*.18f,
+                            .73f+frost-trough*.052f-core*.14f,
+                            .83f+frost-trough*.032f-core*.085f,1f)
                     }
                     else->{
                         val strata=terrain(nx*21f,ny*21f,nz*21f)
-                        val v=.43f+n*.19f+strata*.055f+detail*.09f+grain*.035f+crater*.26f
-                        elevation=.53f+n*.18f+strata*.085f+detail*.145f+grain*.055f+crater
+                        val v=.46f+n*.14f+strata*.025f+detail*.025f+grain*.007f+crater*.24f
+                        elevation=PlanetRelief.airless(n,crater)
                         Color(v,v*.96f,v*.89f,1f)
                     }
                 }

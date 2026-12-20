@@ -86,30 +86,36 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
             varying vec2 v_uv;
             void main(){
                 vec4 tile=texture2D(u_colorHeight,v_uv);
-                vec2 du=vec2(u_texel.x,0.0);
-                vec2 dv=vec2(0.0,u_texel.y);
-                float sx=texture2D(u_colorHeight,v_uv+du).a-texture2D(u_colorHeight,v_uv-du).a;
-                float sy=texture2D(u_colorHeight,v_uv+dv).a-texture2D(u_colorHeight,v_uv-dv).a;
+                // A wider central difference smooths pixel quantization, without
+                // painting random roughness onto the flat parts of the planet.
+                vec2 du=vec2(u_texel.x*1.6,0.0);
+                vec2 dv=vec2(0.0,u_texel.y*1.6);
+                float sx=(texture2D(u_colorHeight,v_uv+du).a-texture2D(u_colorHeight,v_uv-du).a)/1.6;
+                float sy=(texture2D(u_colorHeight,v_uv+dv).a-texture2D(u_colorHeight,v_uv-dv).a)/1.6;
                 vec3 q=normalize(v_local);
                 vec3 east=vec3(q.z,0.0,-q.x);
                 float polar=length(east);
                 east=polar>.0001?east/polar:vec3(1.0,0.0,0.0);
                 vec3 south=normalize(cross(east,q));
                 vec3 n=normalize(v_normal);
-                float strength=u_kind>1.5&&u_kind<2.5?.55:(u_kind>.5&&u_kind<1.5?1.9:4.2);
+                float strength=u_kind<.5?2.4:(u_kind<1.5?1.65:(u_kind<2.5?0.0:(u_kind<3.5?2.9:2.55)));
                 vec3 tangent=normalize(u_normalMatrix*east);
                 vec3 bitangent=normalize(u_normalMatrix*south);
-                n=normalize(n-strength*(sx*tangent*smoothstep(.05,.30,polar)+sy*bitangent));
+                // Limit slopes, not elevation: trenches and crater rims keep their
+                // shape but cannot turn into exaggerated waves or glitter.
+                vec2 slope=strength*vec2(sx*smoothstep(.05,.30,polar),sy);
+                slope*=min(1.0,.39/max(length(slope),.00001));
+                n=normalize(n-slope.x*tangent-slope.y*bitangent);
                 float lit=max(0.0,dot(n,normalize(u_sun)));
                 float macro=max(0.0,dot(normalize(v_normal),normalize(u_sun)));
                 // The terminator still follows the planet, not a baked light direction.
                 float day=smoothstep(-.08,.10,dot(normalize(v_normal),normalize(u_sun)));
-                vec3 color=tile.rgb*(vec3(.115,.125,.155)+vec3(1.10,1.04,.94)*lit*day);
+                vec3 color=tile.rgb*(vec3(.12,.13,.15)+vec3(.91,.90,.86)*lit*day);
                 if(u_kind<.5){
                     float lava=smoothstep(.18,.48,tile.r-tile.g);
                     color+=tile.rgb*lava*.38;
                 }
-                color+=tile.rgb*.045*macro;
+                color+=tile.rgb*.025*macro;
                 gl_FragColor=vec4(clamp(color,0.0,1.0),1.0);
             }
         """
