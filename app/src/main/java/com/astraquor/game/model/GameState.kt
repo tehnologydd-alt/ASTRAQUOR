@@ -132,6 +132,26 @@ class GameState {
     }
     val survey=SectorSurvey()
     val routeBookmarks=RouteBookmarks()
+    val research=ResearchLedger()
+    fun researchSite(body:AltairSystem.Body)=currentSystem.researchSites.firstOrNull{it.body==body}
+    fun knownBody(body:AltairSystem.Body)=researchSite(body)?.let{research.known(it)}!=false
+    fun researchTitle(site:ResearchSite)=if(research.identified(site,pose,scanner.resolution))site.kind.title else "Неизученная сигнатура"
+    fun researchStatus(site:ResearchSite):String=when{
+        research.complete(site)->"Изучено · "+site.kind.artifact
+        !research.known(site)->"Не обнаружено"
+        !research.identified(site,pose,scanner.resolution)->"Подлетите для распознавания"
+        !research.canStudy(site,pose)->"Сближение до 12 км · скорость ≤10 м/с"
+        energy<ResearchSite.STUDY_ENERGY->"Недостаточно энергии"
+        else->"Готово к исследованию · "+ResearchSite.STUDY_ENERGY+" Э"
+    }
+    fun canStudy(site:ResearchSite)=site in currentSystem.researchSites&&routeFlightReady&&!manualCruise&&
+        !autopilot.active&&!planetRoute.active&&!shipApproach.active&&energy>=ResearchSite.STUDY_ENERGY&&research.canStudy(site,pose)
+    fun study(site:ResearchSite):Boolean{
+        if(!canStudy(site)||!research.finish(site))return false
+        energy-=ResearchSite.STUDY_ENERGY
+        log("Исследование: "+site.kind.title+" · получен "+site.kind.artifact+" · "+sector)
+        return true
+    }
     var scanner=ScannerType.BASIC
         private set
     val scannerStock=IntArray(ScannerType.values().size)
@@ -280,8 +300,8 @@ class GameState {
         shipApproach.start(contact,motion,TacticalSectorMap.identificationRange(scanner.resolution))
         return true
     }
-    val planetaryDanger get()=CelestialApproach.danger(pose,currentSystem.planets)
-    fun canStartPlanetRoute(body:AltairSystem.Body)=routeFlightReady&&body in currentSystem.bodies&&currentSystem.objects.none{it.body==body&&it.kind.stellar}&&planetRoute.canStart(body,pose)
+    val planetaryDanger get()=CelestialApproach.danger(pose,currentSystem.celestialBodies)
+    fun canStartPlanetRoute(body:AltairSystem.Body)=routeFlightReady&&body in currentSystem.bodies&&knownBody(body)&&currentSystem.objects.none{it.body==body&&it.kind.stellar}&&planetRoute.canStart(body,pose)
     fun startPlanetRoute(body:AltairSystem.Body):Boolean{
         if(!canStartPlanetRoute(body))return false
         cancelAutopilot();return planetRoute.start(body,pose,motion,sector)
@@ -301,7 +321,7 @@ class GameState {
         return survey.select(sector,deposit.id)&&startAutopilot()
     }
     fun toggleBookmark(ref:RouteBookmark):Boolean{
-        if(ref.sector!=sector||!ref.valid||ref.body==null&&ref.deposit(survey)==null)return false
+        if(ref.sector!=sector||!ref.valid||ref.body==null&&ref.deposit(survey)==null||ref.body?.let{!knownBody(it)}==true)return false
         return if(ref in routeBookmarks)routeBookmarks.remove(ref) else routeBookmarks.add(ref)
     }
     val mining=MiningFleet()
@@ -332,7 +352,7 @@ class GameState {
         if(hp<=0){scout.reset();return false}
         if(battle)scout.recall()
         if(!scout.advance(dt,sector))return false
-        survey.discover(sector,2);scanned=true;log("Разведчик: данные сектора · "+survey.known(sector).size+" месторождений");return true
+        survey.discover(sector,2);research.discover(currentSystem);scanned=true;log("Разведчик: данные сектора · "+survey.known(sector).size+" месторождений · "+research.known(currentSystem).size+" аномальных сигнатур");return true
     }
     val canLaunchDrones get()=!manualCruise&&!docking.locked&&mining.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&navigationContact?.readyForDrones(pose)==true&&mining.hasCapacity(navigationContact,cargoHold)
     fun toggleMining():Boolean{
@@ -649,7 +669,7 @@ class GameState {
         mined=0;scanned=false;kills=0;fighters.freshRoster();droneRosters().forEach{it.fresh()}
         fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
-        approachWarning=null;survey.reset();routeBookmarks.clear();galaxyOwnership.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
+        approachWarning=null;survey.reset();research.reset();routeBookmarks.clear();galaxyOwnership.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
         restoreReactor(fresh.reactor);reactorStock.fill(0);energyPriority=EnergyPriority.BALANCED
         restoreEngine(fresh.engine);engineStock.fill(0)
         restoreArmorPlate(fresh.armorPlate);armorStock.fill(0)
@@ -818,8 +838,8 @@ class GameState {
     fun mine() { if(!toggleMining())log("Добыча: выберите месторождение и остановитесь в зоне запуска") }
     fun scan():Boolean{
         if(battle||hp<=0||energy<scanCost)return false
-        energy-=scanCost;survey.discover(sector,scanner.resolution);scanned=true
-        log("Сканер: "+sector+" · обнаружено "+survey.known(sector).size+" месторождений")
+        energy-=scanCost;survey.discover(sector,scanner.resolution);research.discover(currentSystem);scanned=true
+        log("Сканер: "+sector+" · обнаружено "+survey.known(sector).size+" месторождений · "+research.known(currentSystem).size+" аномальных сигнатур")
         return true
     }
     fun executeCombo() {

@@ -59,28 +59,17 @@ internal object SectorBackdrop{
                 var r=.0035f+glow*(primary.r*colourMix+secondary.r*(1f-colourMix))+filament*primary.r
                 var g=.0048f+glow*(primary.g*colourMix+secondary.g*(1f-colourMix))+filament*primary.g
                 var b=.009f+glow*(primary.b*colourMix+secondary.b*(1f-colourMix))+filament*primary.b
-                // Distant galaxies and a stylised lens-like anomaly are part
-                // of the sky backdrop, not selectable bodies or collision hazards.
-                if((p.galaxy||p.anomaly)&&x*cx+y*cy+z*cz>.84f){
+                // Distant galaxies are sky art. Research anomalies are now real
+                // navigable objects instead of lookalike pictures on the backdrop.
+                if(p.galaxy&&x*cx+y*cy+z*cz>.84f){
                     val tx=x*ex+z*ez;val ty=x*ux+y*uy+z*uz
                     val gx=tx*ct-ty*st;val gy=tx*st+ty*ct
-                    if(p.anomaly){
-                        val d=sqrt(gx*gx+gy*gy)
-                        val a=atan2(gy,gx)
-                        val ringLight=exp(-((d-.107f)/.025f).pow(2))*(.35f+.65f*(.5f+.5f*sin(a*3f+d*62f)))
-                        val outer=exp(-((d-.18f)/.052f).pow(2))*(.45f+.55f*sin(a+d*23f).pow(2))
-                        val shadow=ramp(.043f,.074f,d)
-                        r=r*shadow+(ringLight*.28f+outer*.044f)*(.65f+primary.r)
-                        g=g*shadow+(ringLight*.18f+outer*.032f)*(.65f+primary.g)
-                        b=b*shadow+(ringLight*.38f+outer*.07f)*(.65f+primary.b)
-                    }else{
-                        val dx=gx/.15f;val dy=gy/.060f
-                        val d=sqrt(dx*dx+dy*dy);val a=atan2(dy,dx)
-                        val spiral=(.5f+.5f*cos(a*2f-d*8f+warp*4f)).pow(3)
-                        val disk=exp(-d*3.3f)*(.24f+spiral*.76f)*(1f-ramp(.65f,1.3f,d))
-                        val core=exp(-d*d*40f)
-                        r+=disk*.38f+core*.42f;g+=disk*.34f+core*.34f;b+=disk*.52f+core*.23f
-                    }
+                    val dx=gx/.15f;val dy=gy/.060f
+                    val d=sqrt(dx*dx+dy*dy);val a=atan2(dy,dx)
+                    val spiral=(.5f+.5f*cos(a*2f-d*8f+warp*4f)).pow(3)
+                    val disk=exp(-d*3.3f)*(.24f+spiral*.76f)*(1f-ramp(.65f,1.3f,d))
+                    val core=exp(-d*d*40f)
+                    r+=disk*.38f+core*.42f;g+=disk*.34f+core*.34f;b+=disk*.52f+core*.23f
                 }
                 image.drawPixel(i,j,Color.rgba8888(r.coerceIn(0f,1f),g.coerceIn(0f,1f),b.coerceIn(0f,1f),1f))
             }

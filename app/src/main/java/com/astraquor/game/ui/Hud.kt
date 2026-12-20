@@ -136,6 +136,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var celestialTitle:TextView
     private lateinit var celestialInfo:TextView
     private lateinit var celestialFly:Button
+    private lateinit var celestialResearch:Button
     private lateinit var celestialSave:Button
     private fun currentBody()=selectedBodyId?.let{s.currentSystem.bodies.getOrNull(it)}?.takeIf{celestialSector==s.sector&&!s.battle}
     private fun clearCelestialSelection(){
@@ -149,7 +150,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(s.battle){celestialHits=emptyList();clearCelestialSelection();return}
         val origin=IntArray(2);val rootOrigin=IntArray(2)
         glass.getLocationInWindow(origin);hudRoot.getLocationInWindow(rootOrigin)
-        val projected=value.map{m->m.copy(x=m.x*hudRoot.width-origin[0]+rootOrigin[0],
+        val projected=value.filter{m->s.currentSystem.bodies.getOrNull(m.id)?.let{s.knownBody(it)}==true}.map{m->m.copy(x=m.x*hudRoot.width-origin[0]+rootOrigin[0],
             y=m.y*hudRoot.height-origin[1]+rootOrigin[1],radiusX=m.radiusX*hudRoot.width,radiusY=m.radiusY*hudRoot.height)}
         celestialHits=projected.filter{!it.edge}
         val id=selectedBodyId?:s.planetRoute.target?.let{s.currentSystem.bodies.indexOf(it)}?.takeIf{it>=0}
@@ -164,11 +165,16 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(body==null){if(selectedBodyId!=null)clearCelestialSelection();return}
         celestialCard.visibility=if(scannerOpen)View.GONE else View.VISIBLE
         val id=selectedBodyId?:return
-        val type=when{body in AltairSystem.stations->"Станция";s.currentSystem.objects.getOrNull(id)?.kind?.stellar==true->"Звезда";body.name.startsWith("Спутник")->"Спутник";else->"Планета"}
+        val site=s.researchSite(body)
+        val type=when{site!=null->s.researchTitle(site);body in AltairSystem.stations->"Станция";s.currentSystem.objects.getOrNull(id)?.kind?.stellar==true->"Звезда";body.name.startsWith("Спутник")->"Спутник";else->"Планета"}
         val active=s.planetRoute.active&&s.planetRoute.target==body
         val ref=RouteBookmark.body(id,s.sector)
-        celestialTitle.text=body.name
+        celestialTitle.text=if(site!=null)s.researchTitle(site) else body.name
         celestialInfo.text=type+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",AltairSystem.navigationDistance(body,s.pose)/1000.0)+(if(s.planetRoute.target==body)"\n"+s.planetRoute.status else "")
+        if(site!=null)celestialInfo.text=java.lang.String.format(java.util.Locale.ROOT,"%.1f км",body.surfaceDistance(s.pose)/1000.0)+" · "+s.researchStatus(site)
+        celestialResearch.visibility=if(site!=null)View.VISIBLE else View.GONE
+        celestialResearch.text=if(site!=null&&s.research.complete(site))"ИЗУЧЕНО" else "ИССЛЕДОВАТЬ"
+        celestialResearch.isEnabled=site?.let{s.canStudy(it)}==true
         celestialFly.text=if(active)"СТОП АП" else "ЛЕТЕТЬ"
         celestialFly.isEnabled=active||s.canStartPlanetRoute(body)
         celestialSave.text=if(ref in s.routeBookmarks)"★" else "☆"
@@ -311,7 +317,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val item=contacts.firstOrNull{it.deposit.id==scannerCandidate}
         scannerMap.update(s.pose,contacts,s.navigationContact?.id)
         scannerMap.preview(item?.deposit?.id)
-        val text="СКАНЕР · "+contacts.size+" контактов"
+        val text="СКАНЕР · "+contacts.size+" рудн. · "+s.research.known(s.currentSystem).size+" аном."
         if(scannerStatus.text.toString()!=text)scannerStatus.text=text
         val detail=if(item==null)"Выберите контакт на карте или в списке" else item.deposit.name+" · "+item.distance.toInt()+" м"+(if(item.deposit.depleted)" · истощён" else if(item.useful>0)" · приоритет ИИ" else "")
         if(scannerDetail.text.toString()!=detail)scannerDetail.text=detail
@@ -355,7 +361,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 else if(d==null)"Маршрут не выбран\nВыберите объект или закладку"
                 else d.name+" · "+d.bearing(s.pose).distance.toInt()+" м\nX "+d.x.toInt()+" · Y "+d.y.toInt()+"\nZ "+d.z.toInt()+" м\n"+(if(s.autopilot.active||s.autopilot.status!="ВЫКЛ")s.autopilot.status else if(d.readyForDrones(s.pose))"Зона добычи" else "Ручной полёт")
             }
-            3->s.sector+" · "+s.galaxyOwnership.owner(s.sector).label+"\n"+(s.planetRoute.target?.let{it.name+" · "+s.planetRoute.status+"\n"}?:"")+s.currentSystem.bodies.filter{!it.name.startsWith("Спутник")}.joinToString("\n"){it.name+" · "+(AltairSystem.navigationDistance(it,s.pose)/1000).toLong()+" км"}+"\nСоседние: "+GalaxyCatalog.neighbours(s.sector).size
+            3->s.sector+" · "+s.galaxyOwnership.owner(s.sector).label+"\n"+(s.planetRoute.target?.let{it.name+" · "+s.planetRoute.status+"\n"}?:"")+s.currentSystem.bodies.filter{!it.name.startsWith("Спутник")&&s.knownBody(it)}.joinToString("\n"){it.name+" · "+(AltairSystem.navigationDistance(it,s.pose)/1000).toLong()+" км"}+"\nСоседние: "+GalaxyCatalog.neighbours(s.sector).size
             else->""
         }
         if(tabText.text.toString()!=value)tabText.text=value
@@ -742,6 +748,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         celestialActions.addView(celestialFly,LinearLayout.LayoutParams(0,t.dp(30),1f))
         celestialActions.addView(celestialSave,LinearLayout.LayoutParams(t.dp(34),t.dp(30)))
         celestialCard.addView(celestialActions)
+        celestialResearch=t.goldButton("ИССЛЕДОВАТЬ"){
+            val site=currentBody()?.let{s.researchSite(it)}
+            if(site!=null&&s.study(site)){changed();Toast.makeText(t.c,"Получен "+site.kind.artifact,Toast.LENGTH_SHORT).show()}
+            refreshCelestialCard()
+        }.apply{visibility=View.GONE;textSize=10f}
+        celestialCard.addView(celestialResearch,LinearLayout.LayoutParams(-1,t.dp(30)))
         hudRoot.addView(celestialCard,FrameLayout.LayoutParams(t.dp((screenWidth*.24f).toInt().coerceIn(145,220)),-2,Gravity.TOP or Gravity.RIGHT).apply{rightMargin=railWidth+t.dp(2);topMargin=panelTop})
         hudRoot.addView(scannerPanel,FrameLayout.LayoutParams(t.dp((screenWidth*.25f).toInt().coerceIn(155,235)),-2,Gravity.TOP or Gravity.RIGHT).apply{rightMargin=railWidth+t.dp(2);topMargin=panelTop})
         hudRoot.addView(tabs,FrameLayout.LayoutParams(railWidth,-2,Gravity.TOP or Gravity.LEFT).apply{topMargin=panelTop})

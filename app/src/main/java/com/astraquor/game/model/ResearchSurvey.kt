@@ -1,0 +1,63 @@
+package com.astraquor.game.model
+
+import kotlin.math.*
+import kotlin.random.Random
+
+enum class ResearchKind(val title:String,val colour:Int,val radius:Double,val artifact:String,val description:String){
+    BLACK_HOLE("Чёрная дыра",0xffffa45b.toInt(),12_000.0,"Гравитационный кристалл","Аккреционный диск и необычные гравитационные сигналы. Не пересекайте защитную границу."),
+    WORMHOLE("Кротовая нора",0xff86a8ff.toInt(),8_000.0,"Фазовый резонатор","Нестабильная пространственная воронка. Переход через неё пока не исследован."),
+    ION_STORM("Ионная аномалия",0xff7de8cb.toInt(),6_000.0,"Ионное ядро","Сгусток заряженной плазмы с переменной магнитной структурой."),
+    RELIC("Древняя реликвия",0xffffd276.toInt(),2_500.0,"Неизвестный артефакт","След древней технологии. Сигнатура не соответствует известным фракциям.")
+}
+data class ResearchSite(val systemId:Int,val kind:ResearchKind,val body:AltairSystem.Body){
+    companion object{
+        const val STUDY_RANGE=12_000.0
+        const val STUDY_ENERGY=180
+        /** Keep all sites outside the local station, mine and spawn zones.
+         * The larger envelope also avoids existing rings and planets. */
+        fun place(system:GalaxySystem,kind:ResearchKind):ResearchSite{
+            val r=Random(0x41524e xor system.id*7103)
+            var range=180_000.0+r.nextDouble(0.0,80_000.0)
+            var angle=r.nextDouble(0.0,2*PI)
+            val yFraction=r.nextDouble(-.3,.3)
+            while(true){
+                val body=AltairSystem.Body("Аномалия "+(system.id+1).toString().padStart(3,'0'),
+                    cos(angle)*range,yFraction*range,sin(angle)*range,kind.radius)
+                if(system.bodies.all{b->
+                    val d=sqrt((body.x-b.x).pow(2)+(body.y-b.y).pow(2)+(body.z-b.z).pow(2))
+                    d>body.radius*2+b.radius*2.6+30_000.0
+                })return ResearchSite(system.id,kind,body)
+                angle+=.83;range+=15_000.0
+            }
+        }
+    }
+}
+/** A persistent scientific archive. Each site has one unique reward, separate
+ * from market commodities and the NPC production/repair economy. */
+class ResearchLedger{
+    private val discovered=mutableSetOf<Int>()
+    private val studied=mutableSetOf<Int>()
+    fun discover(system:GalaxySystem):Int=system.researchSites.count{discovered.add(it.systemId)}
+    fun known(site:ResearchSite)=site.systemId in discovered
+    fun complete(site:ResearchSite)=site.systemId in studied
+    fun known(system:GalaxySystem)=system.researchSites.filter{known(it)}
+    fun identified(site:ResearchSite,pose:FlightMotion.Pose,resolution:Int)=complete(site)||known(site)&&
+        site.body.surfaceDistance(pose)<=TacticalSectorMap.identificationRange(resolution)
+    fun canStudy(site:ResearchSite,pose:FlightMotion.Pose)=known(site)&&!complete(site)&&
+        site.body.surfaceDistance(pose) in CelestialApproach.PLANET_CLEARANCE-25.0..ResearchSite.STUDY_RANGE&&abs(pose.speed)<=10
+    fun finish(site:ResearchSite):Boolean=known(site)&&studied.add(site.systemId)
+    val entries get()=GalaxyCatalog.systems.flatMap{it.researchSites}.filter{complete(it)}
+    val signatures get()=discovered.size
+    fun reset(){discovered.clear();studied.clear()}
+    fun encode()=discovered.sorted().joinToString(";"){it.toString()+":"+if(it in studied)"2" else "1"}
+    fun restore(value:String){
+        reset()
+        val valid=GalaxyCatalog.systems.flatMap{it.researchSites}.map{it.systemId}.toSet()
+        value.split(';').forEach{line->
+            val p=line.split(':');val id=p.firstOrNull()?.toIntOrNull()
+            if(id!=null&&id in valid&&p.size==2&&p[1] in listOf("1","2")){
+                discovered.add(id);if(p[1]=="2")studied.add(id)
+            }
+        }
+    }
+}

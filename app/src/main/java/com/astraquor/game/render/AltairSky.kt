@@ -24,6 +24,7 @@ import com.astraquor.game.model.FlightMotion
 /** Distant celestial layer. Independent of local combat coordinates. */
 internal class AltairSky {
     private val batch=ModelBatch()
+    private val researchVisuals=ResearchVisuals()
     private val reliefShader=PlanetSurfaceShader.create()
     private val reliefBatch=reliefShader?.let{ModelBatch(PlanetSurfaceShader.Provider(it))}
     private val coronaShader=SolarCoronaShader.create()
@@ -334,7 +335,7 @@ internal class AltairSky {
         time=(time+Gdx.graphics.deltaTime.coerceIn(0f,.05f))%7200f
         camera.fieldOfView=source.fieldOfView;camera.viewportWidth=source.viewportWidth;camera.viewportHeight=source.viewportHeight
         // Include the scaled rings and stellar corona, even at the remote edge of the sector.
-        camera.near=1f;camera.far=max(500f,(system.planets.maxOf{it.distance(pose)+it.radius*3.0}/AltairSystem.METRES_PER_SKY_UNIT).toFloat()+20f);camera.position.setZero()
+        camera.near=1f;camera.far=max(500f,(system.celestialBodies.maxOf{it.distance(pose)+it.radius*3.0}/AltairSystem.METRES_PER_SKY_UNIT).toFloat()+20f);camera.position.setZero()
         camera.direction.set(source.direction);camera.up.set(source.up);camera.update()
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthMask(true)
         fun relative(b:Body):Vector3 {
@@ -400,6 +401,7 @@ internal class AltairSky {
                 coronaBatch.begin(camera);coronaBatch.render(b.instance);coronaBatch.end()
             }
         }
+        researchVisuals.draw(batch,camera,system.researchSites,pose,inverse,time)
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
     }
@@ -410,7 +412,7 @@ internal class AltairSky {
         if(w<=5f||h<=5f)return emptyList()
         val inverse=if(local)pose.rotation().conjugate() else null
         return system.bodies.mapIndexed{id,body->
-            val sky=id<system.planets.size
+            val sky=id<system.planets.size||body in system.researchBodies
             val cam=if(sky)camera else source
             val unit=if(sky)AltairSystem.METRES_PER_SKY_UNIT else ShipScale.sceneMetresPerUnit.toDouble()
             val pos=Vector3(((body.x-pose.x)/unit).toFloat(),((body.y-pose.y)/unit).toFloat(),((body.z-pose.z)/unit).toFloat())
@@ -474,5 +476,5 @@ internal class AltairSky {
         }
         batch.end()
     }
-    fun dispose(){batch.dispose();reliefBatch?.dispose();coronaBatch?.dispose();models.forEach{it.dispose()};activeNebulaTexture?.dispose();activeNebulaTexture=null;textures.forEach{it.dispose()}}
+    fun dispose(){batch.dispose();reliefBatch?.dispose();coronaBatch?.dispose();researchVisuals.dispose();models.forEach{it.dispose()};activeNebulaTexture?.dispose();activeNebulaTexture=null;textures.forEach{it.dispose()}}
 }

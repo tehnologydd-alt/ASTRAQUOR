@@ -28,7 +28,7 @@ object AltairMap {
         val colour:Int,val relation:MapRelation?=null,val size:ShipSizeClass?=null,
         val body:AltairSystem.Body?=null,val station:Int?=null,val deposit:Deposit?=null,
         val traffic:TrafficContact?=null,val combat:CombatTarget?=null,val targetId:Int?=null,
-        val heading:Double=0.0,val hull:Float?=null,val signatureId:Int?=null){
+        val heading:Double=0.0,val hull:Float?=null,val signatureId:Int?=null,val site:ResearchSite?=null){
         // Only the private navigation reference is present for unknown ships.
         // The card does not receive their class, faction, loadout or name.
         val routeShipId get()=traffic?.id?:signatureId
@@ -49,6 +49,11 @@ object AltairMap {
             val kinds=listOf(MapKind.SHIPYARD,MapKind.REFINERY,MapKind.TRADE,MapKind.BASE)
             val stationColours=listOf(orange,ochre,cyan,violet)
             AltairSystem.stations.forEachIndexed{i,b->entries.add(Entry("station:$i",b.name,kinds[i],point(b),stationColours[i],body=b,station=i))}
+        }
+        for(site in s.research.known(s.currentSystem)){
+            val b=site.body;val identified=s.research.identified(site,s.pose,s.scanner.resolution)
+            entries.add(Entry("body:"+s.currentSystem.bodies.indexOf(b),s.researchTitle(site),MapKind.ANOMALY,point(b),
+                if(identified)site.kind.colour else unknown,body=b,site=site))
         }
         for(d in s.survey.known(s.sector)){
             entries.add(Entry("ore:${d.id}",d.name,MapKind.DEPOSIT,TrafficPoint(d.x,d.y,d.z),if(d.depleted)unknown else resource,deposit=d))
@@ -83,7 +88,7 @@ object AltairMap {
     private fun kindLabel(kind:MapKind)=when(kind){
         MapKind.PLAYER->"Флагман";MapKind.STAR->"Звезда";MapKind.PLANET->"Планета";MapKind.MOON->"Спутник"
         MapKind.SHIPYARD->"Верфь";MapKind.REFINERY->"Промышленная станция";MapKind.TRADE->"Торговая станция";MapKind.BASE->"Военная база"
-        MapKind.DEPOSIT->"Месторождение";MapKind.MILITARY->"Военный корабль";MapKind.TRANSPORT->"Транспорт";MapKind.MINER->"Добывающий корабль";MapKind.DRONE->"Палубный аппарат";MapKind.UNKNOWN->"Сигнатура"
+        MapKind.DEPOSIT->"Месторождение";MapKind.MILITARY->"Военный корабль";MapKind.TRANSPORT->"Транспорт";MapKind.MINER->"Добывающий корабль";MapKind.DRONE->"Палубный аппарат";MapKind.UNKNOWN->"Сигнатура";MapKind.ANOMALY->"Космическая аномалия"
     }
     private class MapView(val t:Theme,val s:GameState,val onSelect:(String?)->Unit):View(t.c){
         var entries:List<Entry> = emptyList()
@@ -153,7 +158,7 @@ object AltairMap {
         private fun radius(e:Entry):Float=d(when(e.kind){
             MapKind.PLAYER->9f;MapKind.STAR->9f;MapKind.PLANET->6f;MapKind.MOON->3.5f
             MapKind.SHIPYARD,MapKind.REFINERY,MapKind.TRADE,MapKind.BASE->7f
-            MapKind.DEPOSIT->5f;MapKind.UNKNOWN->6.5f;MapKind.DRONE->3.5f
+            MapKind.DEPOSIT->5f;MapKind.UNKNOWN,MapKind.ANOMALY->6.5f;MapKind.DRONE->3.5f
             else->when(e.size){ShipSizeClass.S->3.5f;ShipSizeClass.M->4.5f;ShipSizeClass.L->5.5f;ShipSizeClass.XL->7f;null->5f}
         })
         private fun shape(c:Canvas,e:Entry,q:PointF,r:Float){
@@ -173,6 +178,15 @@ object AltairMap {
                 }
                 MapKind.TRANSPORT->{c.drawRoundRect(x-r,y-r*.6f,x+r,y+r*.6f,d(1f),d(1f),p)}
                 MapKind.MINER,MapKind.DRONE,MapKind.DEPOSIT->{if(e.kind==MapKind.DRONE){p.style=Paint.Style.STROKE;p.strokeWidth=d(1.2f)};path.moveTo(x,y-r);path.lineTo(x+r,y);path.lineTo(x,y+r);path.lineTo(x-r,y);path.close();c.drawPath(path,p)}
+                MapKind.ANOMALY->{
+                    p.style=Paint.Style.STROKE;p.strokeWidth=d(1.5f)
+                    c.drawCircle(x,y,r,p);c.drawOval(x-r*1.45f,y-r*.52f,x+r*1.45f,y+r*.52f,p)
+                    p.style=Paint.Style.FILL
+                    val site=e.site
+                    p.textSize=d(9f);p.textAlign=Paint.Align.CENTER
+                    val symbol=if(site!=null&&s.research.complete(site))"✓" else if(site!=null&&s.research.identified(site,s.pose,s.scanner.resolution))"·" else "?"
+                    c.drawText(symbol,x,y-(p.ascent()+p.descent())/2,p);p.textAlign=Paint.Align.LEFT
+                }
                 MapKind.UNKNOWN->{
                     c.drawCircle(x,y,r,p)
                     p.color=0xffe1e4e7.toInt();p.textSize=d(10f);p.textAlign=Paint.Align.CENTER
@@ -313,7 +327,7 @@ object AltairMap {
         fun button(name:String,action:()->Unit)=t.button(name,action).apply{textSize=if(small)9f else 10.5f;setPadding(t.dp(2),0,t.dp(2),0)}
         fun rowButton(row:LinearLayout,b:Button,weight:Float=1f){row.addView(b,LinearLayout.LayoutParams(0,buttonHeight,weight).apply{setMargins(t.dp(1),t.dp(1),t.dp(1),t.dp(1))})}
         var chosen=s.docking.port?.station?.let{"station:$it"}?:s.planetRoute.target?.let{b->
-            val i=AltairSystem.stations.indexOf(b);if(i>=0)"station:$i" else "body:${s.currentSystem.planets.indexOf(b)}"
+            val i=AltairSystem.stations.indexOf(b);if(i>=0)"station:$i" else "body:${s.currentSystem.bodies.indexOf(b)}"
         }?:s.navigationContact?.let{"ore:${it.id}"}
         val header=t.row()
         header.addView(t.text(s.sector.uppercase()+"  /  "+s.galaxyOwnership.owner(s.sector).label.uppercase(),if(small)11f else 13f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
@@ -387,6 +401,7 @@ object AltairMap {
         val action=button("ВЫБРАТЬ ЦЕЛЬ"){
             val e=entry()
             when{
+                e?.site!=null->{if(s.study(e.site)){changed();status.text="Артефакт получен · "+e.site.kind.artifact}else status.text=s.researchStatus(e.site)}
                 s.docking.docked&&e?.station==s.dockedStation->{popup.dismiss();StationServices.show(t,anchor,s,changed)}
                 s.docking.locked&&e?.station==s.docking.port?.station->{if(!s.toggleAutopilot())status.text="Стыковка недоступна" else finish()}
                 e?.station!=null->{val error=s.requestDock(e.station);if(error==null)finish()else status.text=error}
@@ -413,6 +428,8 @@ object AltairMap {
             rowButton(footer,button("Верфь"){ShipyardView.show(t,frame,s)},.8f)
             rowButton(footer,button("Сервис NPC"){NpcMaintenanceView.show(t,frame,s,entry()?.station)},1f)
         }
+        rowButton(footer,button("Архив"){ResearchArchiveView.show(t,s)},.85f)
+        rowButton(footer,button("Скан"){if(s.scan()){changed();status.text="Сканирование завершено · сигнатур "+s.research.known(s.currentSystem).size}else status.text="Сканирование недоступно"}},.75f)
         rowButton(footer,button("Закладки"){RouteBookmarksView.show(t,frame,s,changed){popup.dismiss();resume()}},1.0f)
         rowButton(footer,button("Секторы"){popup.dismiss();sectors()},.9f)
         frame.addView(footer)
@@ -432,6 +449,7 @@ object AltairMap {
                     append("\n\n▲ Военные   ▬ Транспорт\n◆ Добытчики   ◇ Дроны\n□ Станции   ● Планеты")
                     if(s.currentSystem.stations.isEmpty())append("\n\nСтанционная инфраструктура ещё не развёрнута.")
                     append("\n\nРаспознавание: "+km(TacticalSectorMap.identificationRange(s.scanner.resolution)))
+                    append("\nАномальные сигнатуры: "+s.research.known(s.currentSystem).size+" · Скан для поиска")
                 }else{
                     append(kindLabel(e.kind));e.size?.let{append(" · "+it.name)};e.relation?.let{append(" · "+it.label)}
                     val body=e.body
@@ -441,6 +459,11 @@ object AltairMap {
                     append("\nX "+km(e.point.x)+"\nY "+km(e.point.y)+"\nZ "+km(e.point.z))
                     e.hull?.let{append("\nКорпус: "+(it*100).roundToInt()+"%")}
                     e.body?.let{if(e.station!=null)append("\nРадиус: "+km(it.radius)) else append("\nДиаметр: "+km(it.radius*2))}
+                    e.site?.let{site->
+                        append("\n\n"+s.researchStatus(site))
+                        if(s.research.identified(site,s.pose,s.scanner.resolution))append("\n"+site.kind.description)
+                        if(!s.research.complete(site))append("\nБезопасная зона исследования: 5–12 км от границы объекта.")
+                    }
                     e.traffic?.let{c->
                         append("\n"+c.status+"\n"+c.operation+"\n"+(AltairSystem.stations.getOrNull(c.station)?.name?:"")+" · "+c.portLabel)
                         append("\nГруз: "+CargoHold.massText(c.freightKg))
@@ -491,6 +514,7 @@ object AltairMap {
             bookmark.isEnabled=ref!=null
             bookmark.text=if(ref!=null&&ref in s.routeBookmarks)"★ УДАЛИТЬ" else "☆ В ЗАКЛАДКИ"
             action.text=when{
+                e?.site!=null->if(s.research.complete(e.site))"ИЗУЧЕНО" else "ИССЛЕДОВАТЬ"
                 e?.station!=null&&s.dockedStation==e.station->"СТАНЦИЯ"
                 e?.station!=null&&s.docking.locked&&s.docking.port?.station==e.station->"ПРОДОЛЖИТЬ / ПАУЗА"
                 e?.station!=null->"АВТОСТЫКОВКА"
@@ -498,7 +522,7 @@ object AltairMap {
                 e?.deposit!=null->"ОТМЕТИТЬ ЦЕЛЬ"
                 else->"ВЫБРАТЬ ЦЕЛЬ"
             }
-            action.isEnabled=e!=null&&(e.targetId!=null||e.deposit!=null&&(s.navigationContact?.id==e.deposit.id||!s.docking.locked&&!s.battle&&!s.mining.active)||e.station!=null&&(!s.docking.locked||s.docking.port?.station==e.station))
+            action.isEnabled=e!=null&&(e.site?.let{s.canStudy(it)}==true||e.targetId!=null||e.deposit!=null&&(s.navigationContact?.id==e.deposit.id||!s.docking.locked&&!s.battle&&!s.mining.active)||e.station!=null&&(!s.docking.locked||s.docking.port?.station==e.station))
             val traffic=map.entries.count{it.targetId!=null||it.kind==MapKind.UNKNOWN}
             summary.text="Контакты: "+traffic+" · ? "+map.entries.count{it.kind==MapKind.UNKNOWN}+"   "+if(s.docking.locked)s.docking.phase.label else if(s.shipApproach.active)s.shipApproach.status else if(s.planetRoute.active)s.planetRoute.status else if(s.autopilot.active)s.autopilot.status else ""
             mode.text=if(map.spatial)"3D • 2D" else "2D • 3D"

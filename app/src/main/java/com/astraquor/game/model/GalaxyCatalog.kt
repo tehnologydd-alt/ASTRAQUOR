@@ -27,9 +27,13 @@ enum class CelestialKind(val texture:Int,val colour:Int,val label:String){
 }
 data class GalaxyBody(val body:AltairSystem.Body,val kind:CelestialKind,val rings:Boolean=false,val phase:Float=0f)
 data class GalaxySystem(val id:Int,val name:String,val x:Double,val y:Double,val initialOwner:GalaxyOwner,
-    val type:SystemType,val objects:List<GalaxyBody>,val stations:List<AltairSystem.Body> = emptyList()){
+    val type:SystemType,val objects:List<GalaxyBody>,val stations:List<AltairSystem.Body> = emptyList(),
+    val researchSites:List<ResearchSite> = emptyList()){
     val planets=objects.map{it.body}
-    val bodies=planets+stations
+    // Append discoveries after existing body IDs to preserve old bookmarks.
+    val researchBodies=researchSites.map{it.body}
+    val celestialBodies=planets+researchBodies
+    val bodies=planets+stations+researchBodies
     val overviewRadius=if(id==0)AltairSystem.overviewRadius else 1.08*bodies.maxOf{it.centreDistance+it.radius*2.4}
 }
 data class GalaxyLink(val a:Int,val b:Int)
@@ -68,7 +72,7 @@ object GalaxyCatalog{
         // Preserve the five original sector names and IDs on old saves.
         val types=(List(49){SystemType.PLANETARY}+List(15){SystemType.BINARY}+List(15){SystemType.BELT}+
             List(10){SystemType.RED_DWARF}+List(5){SystemType.BLUE_GIANT}+List(5){SystemType.ANOMALOUS}).shuffled(Random(0x10A57))
-        order.mapIndexed{id,cell->
+        val base=order.mapIndexed{id,cell->
             val owner=GalaxyOwner.values()[owners[cell]]
             val name=if(id<6)homeNames[oldOrder[id]] else prefixes[(id-6)/suffixes.size]+suffixes[(id-6)%suffixes.size]
             val type=if(id==0)SystemType.PLANETARY else types[id-1]
@@ -78,6 +82,13 @@ object GalaxyCatalog{
                 GalaxySystem(id,name,p.first,p.second,owner,type,AltairSystem.planets.mapIndexed{i,b->GalaxyBody(b,kinds[i],i==4,if(i==6)137f else 0f)},AltairSystem.stations)
             }else GalaxySystem(id,name,p.first,p.second,owner,type,generate(id,name,type))
         }
+        // Exactly thirty distinct systems: five unusual systems and twenty-five
+        // other systems chosen independently of faction ownership. Altair stays intact.
+        val unusual=base.filter{it.type==SystemType.ANOMALOUS}
+        val extras=base.filter{it.id!=0&&it.type!=SystemType.ANOMALOUS}.shuffled(Random(0x524553)).take(30-unusual.size)
+        val chosen=(unusual+extras).shuffled(Random(0x414e4f4d))
+        val kinds=chosen.mapIndexed{i,s->s.id to ResearchKind.values()[i%ResearchKind.values().size]}.toMap()
+        base.map{s->kinds[s.id]?.let{s.copy(researchSites=listOf(ResearchSite.place(s,it)))}?:s}
     }
     private fun generate(id:Int,name:String,type:SystemType):List<GalaxyBody>{
         val r=Random(0x150000+id*7919)
