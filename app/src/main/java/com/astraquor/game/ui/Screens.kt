@@ -1421,41 +1421,78 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
     }
     fun command(save:()->Boolean,test:Boolean):View{
         val (root,body)=shell()
-        val header=t.row()
-        header.addView(t.text("КОМАНДНЫЙ ЦЕНТР",18f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
-        header.addView(t.text(s.sector+"  ·  "+s.credits+" кр.",12f,t.white,true))
-        body.addView(header)
-        val row=t.row()
-        val nav=column(row,1f)
-        heading(nav,"УПРАВЛЕНИЕ")
-        action(nav,"Полёт",run=flight)
-        listOf("Корабль" to "Ангар","Вооружение" to "Вооружение","Модули" to "Модули","Дроны" to "Дроны",
-            "Экипаж" to "Экипаж","Фракции" to "Фракции","Карта" to "Карта","Сканер" to "Сканер",
-            "Задания" to "Задания","Журнал" to "Журнал","Полигон" to "Полигон").forEach{(label,page)->action(nav,label){open(page)}}
-        val overview=column(row,1.6f)
-        heading(overview,"АРКОН-М7 · СОСТОЯНИЕ")
-        preview(overview)
-        meter(overview,"Корпус",s.hp,24800,0xff5bdbb0.toInt())
-        meter(overview,"Броня",s.armor,s.maxArmor,t.gold)
-        meter(overview,"Щиты",s.shield,s.maxShield,t.shield)
-        meter(overview,"Энергия",s.energy,s.maxEnergy,0xffc595ff.toInt())
-        val logistics=column(row,1.2f)
-        heading(logistics,"ЛОГИСТИКА")
-        logistics.addView(t.text(CargoHold.massText(s.cargoHold.massKg)+" / "+CargoHold.volumeText(s.cargoHold.volumeLitres),11f,t.white))
-        listOf("Трюм" to "Грузовой трюм","Склад" to "Склад","Инвентарь" to "Инвентарь",
-            "Производство" to "Бортовой ИИ","Магазин (старый)" to "Магазин").forEach{(label,page)->action(logistics,label){open(page)}}
-        logistics.addView(t.text("Цели производства: "+s.productionGoals.count{it>0},11f,t.white))
-        logistics.addView(t.text("Маршрут: "+(s.navigationContact?.name?:"Не выбран"),11f,t.muted))
-        if(test)logistics.addView(t.text("ТЕСТОВЫЙ РЕЖИМ",11f,t.gold,true))
-        body.addView(row,LinearLayout.LayoutParams(-1,0,1f))
-        val footer=t.row()
-        listOf("Титульный экран","Настройки","Сохранить").forEach{label->
-            footer.addView(t.button(label){
-                if(label=="Сохранить")Toast.makeText(t.c,if(save())"Сохранение создано" else "Ошибка сохранения",Toast.LENGTH_SHORT).show()
-                else open(label)
-            },LinearLayout.LayoutParams(0,t.compactHeight(36,28),1f))
+        fun surface(fill:Int=0xff101b28.toInt(),edge:Int=0xff293c4e.toInt())=
+            android.graphics.drawable.GradientDrawable().apply{setColor(fill);cornerRadius=t.dp(3).toFloat();setStroke(t.dp(1),edge)}
+        fun flat(label:String,selected:Boolean=false,run:()->Unit)=t.button(label,run).apply{
+            background=surface(if(selected)0xffe69b50.toInt() else 0xff142331.toInt())
+            setTextColor(if(selected)0xff101820.toInt() else t.white);textSize=11f;maxLines=1
         }
-        body.addView(footer)
+        fun strip(items:List<Pair<String,()->Unit>>,selected:Int=-1):LinearLayout{
+            val row=t.row()
+            items.forEachIndexed{i,item->row.addView(flat(item.first,i==selected,item.second),
+                LinearLayout.LayoutParams(0,t.compactHeight(34,25),1f).apply{setMargins(t.dp(1),t.dp(2),t.dp(1),t.dp(2))})}
+            return row
+        }
+        fun choices(title:String,items:List<Pair<String,String>>){
+            android.app.AlertDialog.Builder(t.c).setTitle(title).setItems(items.map{it.first}.toTypedArray()){_,i->open(items[i].second)}.show()
+        }
+        val header=t.row().apply{background=surface(0xff152331.toInt())}
+        header.addView(flat("ASTRAQUOR"){open("Титульный экран")},LinearLayout.LayoutParams(0,t.compactHeight(35,26),1f))
+        header.addView(t.text("КОМАНДНЫЙ ЦЕНТР",14f,t.white,true).apply{gravity=android.view.Gravity.CENTER},LinearLayout.LayoutParams(0,-2,1.5f))
+        header.addView(t.text(s.sector+" · "+s.credits+" кр.",10f,t.gold).apply{gravity=android.view.Gravity.RIGHT},LinearLayout.LayoutParams(0,-2,1.2f))
+        body.addView(header)
+        body.addView(strip(listOf(
+            "Обзор" to {open("Главное меню")},
+            "Корабль" to {choices("Корабль",listOf("Корабль" to "Ангар","Вооружение" to "Вооружение","Модули" to "Модули","Экипаж" to "Экипаж"))},
+            "Ангар" to {open("Дроны")},
+            "Логистика" to {choices("Логистика",listOf("Трюм" to "Грузовой трюм","Склад" to "Склад","Инвентарь" to "Инвентарь","Производство" to "Бортовой ИИ"))},
+            "Фракции" to {open("Фракции")},
+            "Навигация" to {choices("Навигация",listOf("Карта" to "Карта","Сканер" to "Сканер","Задания" to "Задания","Полигон" to "Полигон"))}
+        ),0))
+        val workspace=t.row().apply{gravity=android.view.Gravity.TOP}
+        val ship=t.column().apply{background=surface();setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
+        heading(ship,"АРКОН-М7")
+        ship.addView(t.text("ФЛАГМАН · КЛАСС XL",10f,t.muted))
+        ship.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots)),LinearLayout.LayoutParams(-1,0,1f))
+        ship.addView(t.text("ИНТЕРАКТИВНАЯ 3D-МОДЕЛЬ",9f,t.muted))
+        workspace.addView(ship,LinearLayout.LayoutParams(0,-1,1.4f).apply{rightMargin=t.dp(4)})
+        val right=t.column()
+        val scroll=ScrollView(t.c).apply{isFillViewport=true;addView(right)}
+        val stats=t.column().apply{background=surface();setPadding(t.dp(4),t.dp(3),t.dp(4),t.dp(3))}
+        heading(stats,"СОСТОЯНИЕ СИСТЕМ")
+        fun status(label:String,value:Int,max:Int,color:Int){
+            val line=t.row()
+            line.addView(t.text(label,10f,t.white),LinearLayout.LayoutParams(0,-2,1f))
+            line.addView(t.text(((value.toLong()*100/max.coerceAtLeast(1)).coerceIn(0,100)).toString()+"%",10f,color))
+            stats.addView(line)
+            stats.addView(HudMeter(t,color,max.coerceAtLeast(1)).apply{this.value=value},LinearLayout.LayoutParams(-1,t.dp(4)))
+        }
+        status("Корпус",s.hp,24800,0xff50cda3.toInt())
+        status("Броня",s.armor,s.maxArmor,t.gold)
+        status("Щиты",s.shield,s.maxShield,t.shield)
+        status("Энергия",s.energy,s.maxEnergy,0xffb99bef.toInt())
+        right.addView(stats)
+        fun tiles(items:List<Triple<String,String,String>>){
+            val row=t.row()
+            items.forEach{item->
+                val tile=t.column().apply{background=surface(0xff142331.toInt());setPadding(t.dp(3),t.dp(3),t.dp(3),t.dp(3));setOnClickListener{open(item.third)}}
+                tile.addView(t.text(item.first,9f,t.orange,true))
+                tile.addView(t.text(item.second,10f,t.white).apply{maxLines=2})
+                row.addView(tile,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(t.dp(1),t.dp(2),t.dp(1),0)})
+            }
+            right.addView(row)
+        }
+        tiles(listOf(Triple("ТРЮМ",CargoHold.massText(s.cargoHold.massKg),"Грузовой трюм"),Triple("ПРОИЗВОДСТВО",s.productionGoals.count{it>0}.toString()+" целей","Бортовой ИИ")))
+        tiles(listOf(Triple("АНГАР","Аппараты","Дроны"),Triple("ТЕКУЩАЯ ЦЕЛЬ",s.navigationContact?.name?:"Не выбрана","Сканер")))
+        if(test)right.addView(t.text("ТЕСТОВЫЙ РЕЖИМ",9f,t.gold,true))
+        workspace.addView(scroll,LinearLayout.LayoutParams(0,-1,1f))
+        body.addView(workspace,LinearLayout.LayoutParams(-1,0,1f))
+        body.addView(strip(listOf(
+            "СОХРАНИТЬ" to {Toast.makeText(t.c,if(save())"Сохранение создано" else "Ошибка сохранения",Toast.LENGTH_SHORT).show()},
+            "ЖУРНАЛ" to {open("Журнал")},
+            "НАСТРОЙКИ" to {open("Настройки")},
+            "ВЕРНУТЬСЯ В ПОЛЁТ" to flight
+        ),3))
         return root
     }
 }
