@@ -75,6 +75,8 @@ class FlightMotion {
         x+=forward.x*velocity*dt;y+=forward.y*velocity*dt;z+=forward.z*velocity*dt
         return pose()
     }
+    /** Apply environmental drift before the swept collision test, preserving commanded thrust and orientation. */
+    internal fun displace(dx:Double,dy:Double,dz:Double):Pose{x+=dx;y+=dy;z+=dz;return pose()}
     private fun attitude():FlightAttitude.Angles{
         val result=FlightAttitude.angles(q,lastHeading)
         lastHeading=result.heading

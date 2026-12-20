@@ -41,6 +41,22 @@ class HomeCampaignTest{
         resumed.restore(true)
         assertFalse(resumed.completed)
     }
+    @Test fun archiveNumberTwentyFiveIsNotTwentyFiveRewards(){
+        val ledger=ResearchLedger()
+        val mission=HomeCampaign(ledger)
+        val systems=GalaxyCatalog.systems.filter{it.researchSites.isNotEmpty()}.sortedBy{it.id}
+        val site=systems[24].researchSites.single()
+        for(system in systems)ledger.discover(system)
+        assertEquals(30,ledger.signatures)
+        assertEquals(0,mission.progress)
+        assertEquals(25,mission.fragmentNumber(site))
+        assertTrue(ledger.finish(site))
+        assertFalse(ledger.finish(site))
+        assertTrue(mission.fragmentLabel(site).contains("Кристалл №25"))
+        assertEquals("Собрано: 1 из 30",mission.progressLabel)
+        val resumed=HomeCampaign(ResearchLedger().apply{restore(ledger.encode())})
+        assertEquals(1,resumed.progress)
+    }
     @Test fun previousSurveyProgressCarriesOver(){
         val old=ResearchLedger()
         val system=GalaxyCatalog.systems.first{it.researchSites.isNotEmpty()}

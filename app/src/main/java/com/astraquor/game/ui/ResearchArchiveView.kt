@@ -8,7 +8,7 @@ object ResearchArchiveView{
     fun show(t:Theme,s:GameState,changed:()->Unit={}){
         val mission=s.homeCampaign
         val text=buildString{
-            append("ПУТЬ ДОМОЙ · "+mission.progress+"/"+HomeCampaign.REQUIRED+" кристаллов\n"+mission.status)
+            append("ПУТЬ ДОМОЙ · "+mission.progressLabel+" кристаллов\n"+mission.status)
             append("\n"+mission.coordinateRows().joinToString("\n"))
             append("\n\nЧертёж · "+mission.progress+"/"+HomeCampaign.REQUIRED+"\n"+mission.blueprintRows().joinToString("\n"))
             if(mission.blueprintUnlocked)append("\nЧертёж «"+LongRangeJumpDrive.TITLE+"» восстановлен"+if(mission.driveInstalled)" · установлен" else " · доступен в производстве")
@@ -17,7 +17,7 @@ object ResearchArchiveView{
             val local=s.research.known(s.currentSystem)
             if(local.isEmpty())append("\nСигнатуры не обнаружены. Выполните сканирование.")
             for(site in local)append("\n"+s.researchTitle(site)+" · "+s.researchStatus(site))
-            append("\n\nНАХОДКИ")
+            append("\n\nНАХОДКИ · номера кристаллов не являются счётчиком")
             if(s.research.entries.isEmpty())append("\nПока пусто.")
             for(site in s.research.entries.sortedBy{mission.fragmentNumber(it)}){
                 val system=GalaxyCatalog.systems[site.systemId]

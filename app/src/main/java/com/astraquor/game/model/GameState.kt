@@ -168,7 +168,7 @@ class GameState {
     fun knownBody(body:AltairSystem.Body)=researchSite(body)?.let{research.known(it)}!=false
     fun researchTitle(site:ResearchSite)=if(research.identified(site,pose,scanner.resolution))site.kind.title else "Неизученная сигнатура"
     fun researchStatus(site:ResearchSite):String=when{
-        research.complete(site)->"Изучено · "+site.kind.artifact+" · фрагмент "+homeCampaign.fragmentNumber(site)+"/"+HomeCampaign.REQUIRED+
+        research.complete(site)->"Изучено · "+site.kind.artifact+" · кристалл №"+homeCampaign.fragmentNumber(site)+"\n"+homeCampaign.progressLabel+
             (WormholeNetwork.destinationName(site)?.let{"\nВыход: "+it+(if(canEnterWormhole(site))" · переход готов" else " · остановитесь в 5–12 км от норы")}?:"")
         !research.known(site)->"Не обнаружено"
         !research.identified(site,pose,scanner.resolution)->"Подлетите для распознавания"
@@ -336,6 +336,7 @@ class GameState {
         shipApproach.start(contact,motion,TacticalSectorMap.identificationRange(scanner.resolution))
         return true
     }
+    val blackHoleField get()=BlackHoleField.local(currentSystem.researchSites,pose)
     val planetaryDanger get()=CelestialApproach.danger(pose,currentSystem.celestialBodies)
     fun canStartPlanetRoute(body:AltairSystem.Body)=routeFlightReady&&body in currentSystem.bodies&&knownBody(body)&&currentSystem.objects.none{it.body==body&&it.kind.stellar}&&planetRoute.canStart(body,pose)
     fun startPlanetRoute(body:AltairSystem.Body):Boolean{
@@ -415,7 +416,7 @@ class GameState {
     var cruiseEnabled=true
     var manualCruise=false
         private set
-    val canStartManualCruise get()=routeFlightReady&&pose.speed>=0&&
+    val canStartManualCruise get()=routeFlightReady&&blackHoleField==null&&pose.speed>=0&&
         availableEnergy(EnergyPriority.ENGINES)>=maxEnergy*.25f
     val cruiseIntensity get()=if(battle)0f else CruiseDrive.effectIntensity(pose.speed,flightProfile.forward,(manualCruise||autopilot.cruising||planetRoute.cruising))
     private fun cruiseHazard(profile:FlightProfile):String?=ManualCruiseGuard.firstObstacle(pose,profile,survey.all(sector),
@@ -429,6 +430,7 @@ class GameState {
             return null
         }
         if(!routeFlightReady)return "Круиз недоступен во время боя, стыковки или выпуска аппаратов"
+        if(blackHoleField!=null)return "Круиз недоступен в гравитационном поле"
         if(pose.speed<0)return "Сначала прекратите движение назад"
         if(!canStartManualCruise)return "Недостаточно энергии для круиза"
         cruiseHazard(poweredFlightProfile())?.let{return "Курс занят: "+it}
@@ -521,7 +523,8 @@ class GameState {
         collisionLatch.advance(dt)
         if(wormhole.active){advanceWormhole(dt);return}
         if(manualCruise){
-            if(!routeFlightReady||autopilot.active||planetRoute.active||shipApproach.active)abortManualCruise("режим полёта изменён")
+            if(blackHoleField!=null){manualCruise=false;log("Круиз: выход из режима в гравитационном поле")}
+            else if(!routeFlightReady||autopilot.active||planetRoute.active||shipApproach.active)abortManualCruise("режим полёта изменён")
             else if(motion.thrust<=0)manualCruise=false
             else if(availableEnergy(EnergyPriority.ENGINES)<maxEnergy*.12f)abortManualCruise("недостаточно энергии")
         }
@@ -552,7 +555,8 @@ class GameState {
         val normal=poweredFlightProfile()
         motion.profile=CruiseDrive.exitProfile(normal,pose.speed)
         val before=pose
-        val cruisePower=availableEnergy(EnergyPriority.ENGINES)>=maxEnergy*(if((autopilot.cruising||planetRoute.cruising)).12f else .25f)
+        val gravity=BlackHoleField.local(currentSystem.researchSites,before)
+        val cruisePower=gravity==null&&availableEnergy(EnergyPriority.ENGINES)>=maxEnergy*(if((autopilot.cruising||planetRoute.cruising)).12f else .25f)
         if(brakingDock)motion.stop()
         else{
             if(manualCruise){
@@ -574,15 +578,22 @@ class GameState {
             }
         }
         val reverse=before.speed<0||(before.speed==0&&motion.thrust<0)
-        val limit=CelestialApproach.approachLimit(before,motion.profile,currentSystem.celestialBodies,reverse)
+        val limit=CelestialApproach.approachLimit(before,motion.profile,currentSystem.celestialBodies,reverse,
+            currentSystem.researchSites.filter{it.kind==ResearchKind.BLACK_HOLE}.map{it.body})
         val commanded=abs(motion.thrust)/100f*(if(reverse)motion.profile.reverse else motion.profile.forward)
         val limiting=limit!=null&&(commanded>limit.speed||abs(before.speed)>limit.speed)
         if(limiting&&limit!=null){
             approachWarning="ТОРМОЖЕНИЕ · "+limit.body.name
             if(limit.speed==0f&&abs(before.speed)<=1)motion.stop()
         }
-        val next=motion.advance(dt,autoLevel=!brakingDock&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&hp>0,
-            speedLimit=limit?.speed?:Float.POSITIVE_INFINITY)
+        var next=motion.advance(dt,autoLevel=!brakingDock&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&hp>0,
+            speedLimit=minOf(limit?.speed?:Float.POSITIVE_INFINITY,gravity?.speedLimit(normal,reverse)?:Float.POSITIVE_INFINITY))
+        // Station keeping and route controllers compensate the field. Manual
+        // motion has a bounded inward drift, swept against all solid objects.
+        if(gravity!=null&&!brakingDock&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&motion.thrust!=0){
+            val drift=gravity.drift(next,dt)
+            next=motion.displace(drift.x,drift.y,drift.z)
+        }
         val hit=AsteroidApproach.firstIntersection(before,next,survey.all(sector))
         val celestial=CelestialApproach.firstIntersection(before,next,currentSystem.bodies)
         val shipImpact=ShipCollision.firstHit(ShipCollision.player(before),ShipCollision.player(next),shipCollisionObstacles(),dt)

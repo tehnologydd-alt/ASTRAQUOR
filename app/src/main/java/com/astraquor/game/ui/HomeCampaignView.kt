@@ -19,7 +19,7 @@ object HomeCampaignView{
         card.addView(t.text(mission.status,12f,t.white))
         val header=t.row()
         header.addView(t.text("Информационные кристаллы",12f,t.muted),LinearLayout.LayoutParams(0,-2,1f))
-        header.addView(t.text(mission.progress.toString()+" / "+HomeCampaign.REQUIRED,14f,color,true))
+        header.addView(t.text(mission.progressLabel,14f,color,true))
         card.addView(header)
         card.addView(ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{
             max=HomeCampaign.REQUIRED;progress=mission.progress

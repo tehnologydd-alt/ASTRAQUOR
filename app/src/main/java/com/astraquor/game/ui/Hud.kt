@@ -938,7 +938,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(::dangerLabel.isInitialized){
             val danger=s.planetaryDanger
             val collision=s.approachWarning?.takeIf{it.startsWith("СТОЛКНОВЕНИЕ")||it.startsWith("ТОРМОЖЕНИЕ")}
-            val show=s.wormhole.active||danger!=null||collision!=null
+            val gravity=s.blackHoleField
+            val show=s.wormhole.active||danger!=null||collision!=null||gravity!=null
             dangerLabel.visibility=if(show)View.VISIBLE else View.GONE
             glass.externalReticle?.visibility=if(!show&&s.battle&&s.external)View.VISIBLE else View.GONE
             if(s.wormhole.active){
@@ -948,6 +949,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 if(dangerLabel.text.toString()!=collision)dangerLabel.text=collision
             }else if(danger!=null){
                 val msg="ОПАСНОСТЬ · "+danger.body.name+"\nДо поверхности "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",danger.distance/1000.0)
+                if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
+            }else if(gravity!=null){
+                val msg="ГРАВИТАЦИОННОЕ ПОЛЕ · "+(gravity.strength*100).toInt()+"%\nКруиз недоступен · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",gravity.distance/1000.0)
                 if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
             }
         }

@@ -24,6 +24,7 @@ class HomeCampaign(private val ledger:ResearchLedger){
     val blueprintUnlocked get()=completed
     val jumpRange get()=if(driveInstalled)LongRangeJumpDrive.RANGE else 1
     val progress get()=sites.count{ledger.complete(it)}
+    val progressLabel get()="Собрано: "+progress+" из "+REQUIRED
     val ready get()=sites.size==REQUIRED&&progress==REQUIRED&&!completed
     val status get()=when{
         completed->"Координаты и чертёж восстановлены · миссия завершена"
@@ -34,7 +35,7 @@ class HomeCampaign(private val ledger:ResearchLedger){
     fun fragmentLabel(site:ResearchSite):String{
         val index=fragmentNumber(site)-1
         if(index !in 0 until REQUIRED||!ledger.complete(site))return "Фрагмент не получен"
-        return "Кристалл "+(index+1).toString().padStart(2,'0')+"/"+REQUIRED+
+        return "Кристалл №"+(index+1).toString().padStart(2,'0')+" (номер в архиве)"+
             " · "+axes[index/10]+" · позиция "+(index%10+1)+" · "+KEY[index]+
             " · фрагмент чертежа "+(index+1).toString().padStart(2,'0')
     }
