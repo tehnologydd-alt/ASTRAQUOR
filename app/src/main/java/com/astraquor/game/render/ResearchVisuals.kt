@@ -19,6 +19,7 @@ internal class ResearchVisuals{
     private data class Visual(val model:Model,val texture:Texture,val instance:ModelInstance)
     private val cache=mutableMapOf<Pair<ResearchKind,Boolean>,Visual>()
     private var blackHole:BlackHoleVisual?=null
+    private var ionStorm:IonStormVisual?=null
     private val attrs=(VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal or VertexAttributes.Usage.TextureCoordinates).toLong()
     private fun ring(distance:Float,centre:Float,width:Float)=exp(-((distance-centre)/width).pow(2))
     private fun build(kind:ResearchKind,glow:Boolean):Visual{
@@ -97,6 +98,10 @@ internal class ResearchVisuals{
                 val visual=blackHole?:BlackHoleVisual().also{blackHole=it}
                 if(visual.draw(camera,pos,radius,inverse,time,site.systemId))continue
             }
+            if(site.kind==ResearchKind.ION_STORM){
+                val visual=ionStorm?:IonStormVisual().also{ionStorm=it}
+                if(visual.draw(camera,pos,radius,time,site.systemId))continue
+            }
             val phase=site.systemId*73f
             // The core pass is rendered before its additive glow on purpose.
             for(glow in listOf(false,true)){
@@ -111,5 +116,5 @@ internal class ResearchVisuals{
             }
         }
     }
-    fun dispose(){blackHole?.dispose();blackHole=null;cache.values.forEach{it.model.dispose();it.texture.dispose()};cache.clear()}
+    fun dispose(){blackHole?.dispose();blackHole=null;ionStorm?.dispose();ionStorm=null;cache.values.forEach{it.model.dispose();it.texture.dispose()};cache.clear()}
 }
