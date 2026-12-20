@@ -1,98 +1,433 @@
 package com.astraquor.game.ui
 
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Color
+import android.graphics.*
 import android.graphics.drawable.ColorDrawable
-import android.view.View
-import android.view.MotionEvent
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.ScaleGestureDetector
+import android.view.View
 import android.widget.*
-import com.astraquor.game.model.AltairSystem
-import com.astraquor.game.model.GameState
+import com.astraquor.game.model.*
+import com.astraquor.game.render.ShipScale
+import com.astraquor.game.render.StationPortLayout
+import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
 
-/** Tactical X/Z projection; positions are shared with the celestial renderer. */
+/** Combined sector navigation: one live world snapshot for both views. */
 object AltairMap {
-    fun show(t:Theme,anchor:View,s:GameState,changed:()->Unit,sectors:()->Unit){
-        val popup=PopupWindow(t.c)
-        val frame=t.column().apply{background=t.activePanel(0xff091522.toInt(),t.orange);setPadding(t.dp(8),t.dp(5),t.dp(8),t.dp(5))}
-        val header=t.row()
-        header.addView(t.text("АЛЬТАИР-7  /  ТАРГОНЫ",13f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
-        header.addView(t.button("×"){popup.dismiss()},LinearLayout.LayoutParams(t.dp(32),t.dp(26)))
-        frame.addView(header)
-        var selected=s.docking.port?.let{AltairSystem.stations[it.station]}?:s.planetRoute.target
-        val info=t.text("Выберите объект на карте",11f,t.white)
-        val route=t.button("ОТПРАВИТЬСЯ"){selected?.let{if(s.startPlanetRoute(it)){changed();popup.dismiss()}else info.text="Маршрут недоступен: проверьте состояние корабля и расстояние"} }
-        route.isEnabled=selected!=null&&!s.docking.locked
-        val dock=t.button(if(s.docking.docked)"СТАНЦИЯ" else if(s.docking.locked)"ПРОДОЛЖИТЬ / ПАУЗА" else "АВТОСТЫКОВКА"){
-            if(s.docking.docked){popup.dismiss();StationServices.show(t,anchor,s,changed)}
-            else if(s.docking.locked){s.toggleAutopilot();changed();popup.dismiss()}
-            else {
-                val i=selected?.let{AltairSystem.stations.indexOf(it)}?:-1
-                val error=s.requestDock(i)
-                if(error==null){changed();popup.dismiss()}else info.text=error
+    private val green=0xff49e2a4.toInt()
+    private val neutral=0xffced5da.toInt()
+    private val red=0xffff656c.toInt()
+    private val unknown=0xff50565d.toInt()
+    private val cyan=0xff54dfff.toInt()
+    private val ochre=0xffd9ad62.toInt()
+    private val violet=0xffb58cff.toInt()
+    private val resource=0xffa7e65b.toInt()
+    private val orange=0xffff921f.toInt()
+    private data class Entry(val key:String,val name:String,val kind:MapKind,val point:TrafficPoint,
+        val colour:Int,val relation:MapRelation?=null,val size:ShipSizeClass?=null,
+        val body:AltairSystem.Body?=null,val station:Int?=null,val deposit:Deposit?=null,
+        val traffic:TrafficContact?=null,val combat:CombatTarget?=null,val targetId:Int?=null,
+        val heading:Double=0.0,val hull:Float?=null)
+    private fun point(b:AltairSystem.Body)=TrafficPoint(b.x,b.y,b.z)
+    private fun player(s:GameState)=TrafficPoint(s.pose.x,s.pose.y,s.pose.z)
+    private fun km(m:Double)=String.format(java.util.Locale.ROOT,"%.1f км",m/1000)
+    private fun unknown(key:String,p:TrafficPoint)=Entry(key,"Неопознанный контакт",MapKind.UNKNOWN,p,unknown,MapRelation.UNKNOWN)
+    private fun snapshot(s:GameState):List<Entry>{
+        val origin=player(s)
+        val entries=mutableListOf(Entry("player","М7 · Ваш корабль",MapKind.PLAYER,origin,green,MapRelation.ALLIED,ShipSizeClass.XL,heading=s.pose.heading.toDouble()))
+        if(s.sector=="Альтаир-7"){
+            val colours=intArrayOf(orange,0xffba6543.toInt(),0xff58a8e5.toInt(),neutral,ochre,cyan,neutral)
+            AltairSystem.planets.forEachIndexed{i,b->
+                val kind=when(i){0->MapKind.STAR;3,6->MapKind.MOON;else->MapKind.PLANET}
+                entries.add(Entry("body:$i",b.name,kind,point(b),colours[i],body=b))
+            }
+            val kinds=listOf(MapKind.SHIPYARD,MapKind.REFINERY,MapKind.TRADE,MapKind.BASE)
+            val stationColours=listOf(orange,ochre,cyan,violet)
+            AltairSystem.stations.forEachIndexed{i,b->entries.add(Entry("station:$i",b.name,kinds[i],point(b),stationColours[i],body=b,station=i))}
+        }
+        for(d in s.survey.known(s.sector)){
+            entries.add(Entry("ore:${d.id}",d.name,MapKind.DEPOSIT,TrafficPoint(d.x,d.y,d.z),if(d.depleted)unknown else resource,deposit=d))
+        }
+        for(c in s.trafficContacts){
+            val key="traffic:${c.id}"
+            if(!TacticalSectorMap.identified(c.position.distance(origin),s.scanner.resolution)){
+                entries.add(unknown(key,c.position));continue
+            }
+            val kind=when{c.mineId!=null->MapKind.MINER;c.civilian->MapKind.TRANSPORT;else->MapKind.MILITARY}
+            entries.add(Entry(key,c.name,kind,c.position,neutral,MapRelation.NEUTRAL,c.hull.size,traffic=c,targetId=c.id,heading=c.yaw.toDouble(),hull=c.hullFraction))
+        }
+        if(s.battle)for(c in s.targeting.targets.filter{it.hp>0}){
+            val p=TrafficPoint(c.x.toDouble()*ShipScale.WORLD_METRES,c.y.toDouble()*ShipScale.WORLD_METRES,c.z.toDouble()*ShipScale.WORLD_METRES)
+            val key="combat:${c.id}"
+            if(!TacticalSectorMap.identified(p.distance(origin),s.scanner.resolution)){entries.add(unknown(key,p));continue}
+            val size=ShipSizeClass.forLength(ShipScale.ship(c.faction,c.shipClass).lengthMeters)
+            entries.add(Entry(key,c.name,MapKind.MILITARY,p,red,MapRelation.HOSTILE,size,combat=c,targetId=c.id,heading=c.yaw.toDouble(),hull=c.hp.toFloat()/c.maxHp.coerceAtLeast(1)))
+        }
+        fun drone(d:MiningDroneSnapshot,id:Int,name:String,hull:Int=d.hull,maxHull:Int=d.maxHull,fighter:Boolean=false){
+            if(hull<=0)return
+            val v=Vector3(d.x,d.y,d.z);s.pose.rotation().transform(v)
+            entries.add(Entry("deck:$id",name,if(fighter)MapKind.MILITARY else MapKind.DRONE,
+                origin+TrafficPoint(v.x.toDouble(),v.y.toDouble(),v.z.toDouble()),green,MapRelation.ALLIED,ShipSizeClass.S,targetId=id,hull=hull.toFloat()/maxHull.coerceAtLeast(1)))
+        }
+        for(d in s.mining.snapshots())drone(d,2000+d.id,"Добыча-${d.id+1}")
+        s.scout.snapshot()?.let{drone(it,2100,"Разведчик")}
+        for(r in s.repairDrone.snapshots())drone(r.flight,2200+r.flight.id,"Ремонт-${r.flight.id+1}")
+        for(f in s.fighters.snapshots())drone(f.flight,1000+f.flight.id,f.kind.label+"-"+(f.flight.id%100+1),f.hull,f.maxHull,true)
+        return entries
+    }
+    private fun kindLabel(kind:MapKind)=when(kind){
+        MapKind.PLAYER->"Флагман";MapKind.STAR->"Звезда";MapKind.PLANET->"Планета";MapKind.MOON->"Спутник"
+        MapKind.SHIPYARD->"Верфь";MapKind.REFINERY->"Промышленная станция";MapKind.TRADE->"Торговая станция";MapKind.BASE->"Военная база"
+        MapKind.DEPOSIT->"Месторождение";MapKind.MILITARY->"Военный корабль";MapKind.TRANSPORT->"Транспорт";MapKind.MINER->"Добывающий корабль";MapKind.DRONE->"Палубный аппарат";MapKind.UNKNOWN->"Сигнатура"
+    }
+    private class MapView(val t:Theme,val s:GameState,val onSelect:(String?)->Unit):View(t.c){
+        var entries:List<Entry> = emptyList()
+        var selected:String?=null
+        val layers=MapLayer.values().toMutableSet()
+        var spatial=false
+        private var azimuth=25.0
+        private var tilt=46.0
+        private var centre=TrafficPoint(0.0,0.0,0.0)
+        private var span=105_000.0
+        private var zoom=1.0
+        private var offX=0.0
+        private var offY=0.0
+        private val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{strokeCap=Paint.Cap.ROUND;strokeJoin=Paint.Join.ROUND}
+        private val density=t.c.resources.displayMetrics.density
+        private fun d(n:Float)=n*density
+        private fun scale()=(min(width,height).coerceAtLeast(1)*.43/span)*zoom
+        private fun project(v:TrafficPoint):PointF{
+            val q=TacticalSectorMap.project(v,centre,if(spatial)azimuth else 0.0,if(spatial)tilt else 0.0)
+            return PointF((width/2.0+offX+q.x*scale()).toFloat(),(height/2.0+offY+q.y*scale()).toFloat())
+        }
+        private fun visible(e:Entry)=TacticalSectorMap.visible(e.kind,e.relation,layers)
+        fun reset(){
+            centre=TrafficPoint(0.0,0.0,0.0)
+            span=maxOf(if(s.sector=="Альтаир-7")105_000.0 else 30_000.0,player(s).length()*1.1)
+            zoom=1.0;offX=0.0;offY=0.0;azimuth=25.0;tilt=46.0;invalidate()
+        }
+        fun focus(v:TrafficPoint){centre=v;offX=0.0;offY=0.0;invalidate()}
+        fun focusPlayer(){focus(player(s));zoom=max(zoom,4.0);invalidate()}
+        fun toggleMode(){spatial=!spatial;invalidate()}
+        fun magnify(factor:Double,x:Float=width/2f,y:Float=height/2f){
+            val previous=zoom;zoom=(zoom*factor).coerceIn(.45,80.0)
+            val ratio=zoom/previous
+            offX=x-width/2.0+(offX+width/2.0-x)*ratio
+            offY=y-height/2.0+(offY+height/2.0-y)*ratio
+            invalidate()
+        }
+        private fun line(c:Canvas,a:PointF,b:PointF,colour:Int,w:Float=1f,dashed:Boolean=false){
+            p.style=Paint.Style.STROKE;p.color=colour;p.strokeWidth=d(w)
+            p.pathEffect=if(dashed)DashPathEffect(floatArrayOf(d(5f),d(4f)),0f) else null
+            c.drawLine(a.x,a.y,b.x,b.y,p);p.pathEffect=null;p.style=Paint.Style.FILL
+        }
+        private fun label(c:Canvas,text:String,x:Float,y:Float,colour:Int,size:Float=10f){
+            p.textSize=d(size);p.style=Paint.Style.FILL;p.color=0xe807111b.toInt()
+            val w=p.measureText(text);c.drawRect(x-d(2f),y-p.textSize,x+w+d(2f),y+d(2f),p)
+            p.color=colour;c.drawText(text,x,y,p)
+        }
+        private fun grid(c:Canvas){
+            // A local, metric X/Z grid. The 3D view projects the same plane.
+            val desired=70*density/scale()
+            val exponent=10.0.pow(floor(log10(desired.coerceAtLeast(1.0))))
+            val step=listOf(exponent,2*exponent,5*exponent,10*exponent).first{it>=desired}
+            val range=max(width,height)/scale()*(if(spatial)3.3 else 1.5)+hypot(offX,offY)/scale()
+            val n=ceil(range/step).toInt().coerceIn(1,150)
+            val gx=floor(centre.x/step)*step;val gz=floor(centre.z/step)*step
+            for(i in -n..n){
+                val x=gx+i*step;val z=gz+i*step
+                line(c,project(TrafficPoint(x,centre.y,gz-n*step)),project(TrafficPoint(x,centre.y,gz+n*step)),0xff213343.toInt(),.55f)
+                line(c,project(TrafficPoint(gx-n*step,centre.y,z)),project(TrafficPoint(gx+n*step,centre.y,z)),0xff213343.toInt(),.55f)
+            }
+            label(c,"Сетка "+km(step),d(7f),d(15f),0xff8295a4.toInt(),9f)
+            label(c,if(spatial)"3D  X / Y / Z" else "2D  X / Z",d(7f),d(28f),0xff8295a4.toInt(),9f)
+        }
+        private fun radius(e:Entry):Float=d(when(e.kind){
+            MapKind.PLAYER->9f;MapKind.STAR->9f;MapKind.PLANET->6f;MapKind.MOON->3.5f
+            MapKind.SHIPYARD,MapKind.REFINERY,MapKind.TRADE,MapKind.BASE->7f
+            MapKind.DEPOSIT->5f;MapKind.UNKNOWN->6.5f;MapKind.DRONE->3.5f
+            else->when(e.size){ShipSizeClass.S->3.5f;ShipSizeClass.M->4.5f;ShipSizeClass.L->5.5f;ShipSizeClass.XL->7f;null->5f}
+        })
+        private fun shape(c:Canvas,e:Entry,q:PointF,r:Float){
+            val x=q.x;val y=q.y
+            p.color=e.colour;p.style=Paint.Style.FILL
+            val path=Path()
+            when(e.kind){
+                MapKind.STAR,MapKind.PLANET,MapKind.MOON->{c.drawCircle(x,y,r,p);if(e.kind==MapKind.STAR){p.style=Paint.Style.STROKE;p.strokeWidth=d(1f);c.drawCircle(x,y,r+d(3f),p)}}
+                MapKind.PLAYER,MapKind.MILITARY->{
+                    val heading=e.heading*PI/180.0
+                    val v=project(e.point+TrafficPoint(sin(heading)*1000.0,0.0,cos(heading)*1000.0))
+                    val angle=atan2((v.x-x).toDouble(),(y-v.y).toDouble())*180.0/PI
+                    c.save();c.rotate(angle.toFloat(),x,y)
+                    path.moveTo(x,y-r);path.lineTo(x+r*.8f,y+r*.8f)
+                    if(e.kind==MapKind.PLAYER)path.lineTo(x,y+r*.3f)
+                    path.lineTo(x-r*.8f,y+r*.8f);path.close();c.drawPath(path,p);c.restore()
+                }
+                MapKind.TRANSPORT->{c.drawRoundRect(x-r,y-r*.6f,x+r,y+r*.6f,d(1f),d(1f),p)}
+                MapKind.MINER,MapKind.DRONE,MapKind.DEPOSIT->{if(e.kind==MapKind.DRONE){p.style=Paint.Style.STROKE;p.strokeWidth=d(1.2f)};path.moveTo(x,y-r);path.lineTo(x+r,y);path.lineTo(x,y+r);path.lineTo(x-r,y);path.close();c.drawPath(path,p)}
+                MapKind.UNKNOWN->{
+                    c.drawCircle(x,y,r,p)
+                    p.color=0xffe1e4e7.toInt();p.textSize=d(10f);p.textAlign=Paint.Align.CENTER
+                    c.drawText("?",x,y-(p.ascent()+p.descent())/2,p);p.textAlign=Paint.Align.LEFT
+                }
+                else->{
+                    p.style=Paint.Style.STROKE;p.strokeWidth=d(1.5f)
+                    c.drawRect(x-r,y-r,x+r,y+r,p);p.style=Paint.Style.FILL
+                    val letter=when(e.kind){MapKind.SHIPYARD->"В";MapKind.REFINERY->"П";MapKind.TRADE->"Т";else->"Б"}
+                    p.textSize=d(9f);p.textAlign=Paint.Align.CENTER;c.drawText(letter,x,y-(p.ascent()+p.descent())/2,p);p.textAlign=Paint.Align.LEFT
+                }
+            }
+            p.style=Paint.Style.FILL
+        }
+        override fun onDraw(c:Canvas){
+            super.onDraw(c);c.drawColor(0xff07111b.toInt());grid(c)
+            val present=entries.filter(::visible)
+            val current=entries.firstOrNull{it.key==selected}
+            val own=project(player(s))
+            val route=if(s.docking.locked&&!s.docking.docked)s.docking.port?.approach else if(s.planetRoute.active)s.planetRoute.target?.let(::point) else if(s.autopilot.active)s.navigationContact?.let{TrafficPoint(it.x,it.y,it.z)} else null
+            route?.let{line(c,own,project(it),green,1.5f)}
+            if(current!=null&&visible(current)&&current.kind!=MapKind.PLAYER&&current.point!=route)line(c,own,project(current.point),0xffab792f.toInt(),1f,true)
+            val labels=mutableListOf<RectF>()
+            // Draw large bodies first, moving objects next, then player and selected object.
+            val ordered=present.sortedBy{when{it.key==selected->3;it.kind==MapKind.PLAYER->2;it.targetId!=null||it.kind==MapKind.UNKNOWN->1;else->0}}
+            for(e in ordered){
+                val q=project(e.point);val r=radius(e)
+                if(q.x !in -d(25f)..(width+d(25f))||q.y !in -d(25f)..(height+d(25f)))continue
+                if(spatial&&abs(e.point.y-centre.y)>100.0){
+                    val ground=project(e.point.altitude(centre.y))
+                    line(c,ground,q,0x80587384.toInt(),.8f,true);p.color=0xff577082.toInt();c.drawCircle(ground.x,ground.y,d(1.5f),p)
+                }
+                shape(c,e,q,r)
+                if(e.key==selected){
+                    p.color=orange;p.style=Paint.Style.STROKE;p.strokeWidth=d(1.4f);c.drawCircle(q.x,q.y,r+d(5f),p);p.style=Paint.Style.FILL
+                }
+                if(e.kind==MapKind.PLAYER||e.key==selected||e.kind.station||e.body!=null||zoom>=5&&e.kind==MapKind.DEPOSIT){
+                    val name=if(e.kind==MapKind.PLAYER)"М7" else e.name
+                    p.textSize=d(9f);val tw=p.measureText(name)
+                    val lx=(q.x+r+d(4f)).coerceAtMost((width-tw-d(4f)).coerceAtLeast(d(2f)))
+                    val ly=(q.y-r-d(3f)).coerceIn(d(12f),(height-d(3f)).coerceAtLeast(d(12f)))
+                    val rect=RectF(lx-d(2f),ly-d(10f),lx+tw+d(2f),ly+d(2f))
+                    if(e.key==selected||e.kind==MapKind.PLAYER||labels.none{RectF.intersects(it,rect)}){
+                        label(c,name,lx,ly,if(e.key==selected)orange else e.colour,9f);labels.add(rect)
+                    }
+                }
+                if(e.station==0&&MapLayer.ECONOMY in layers){
+                    val yard=s.altairWorld.shipyard
+                    label(c,"Строится ${yard.building} / ожидает ${yard.waiting}",q.x+r+d(4f),q.y+d(13f),ochre,8f)
+                }
             }
         }
-        dock.isEnabled=s.docking.locked||selected in AltairSystem.stations
-        val map=object:View(t.c){
-            val p=Paint(Paint.ANTI_ALIAS_FLAG)
-            val bodies=AltairSystem.bodies
-            val colors=intArrayOf(0xffffb34d.toInt(),0xffba6543.toInt(),0xff58a8e5.toInt(),0xffa5a9b2.toInt(),0xffd5b17b.toInt(),0xff8bd9ef.toInt(),0xffa5a9b2.toInt())
-            fun scale()=min(width,height)*.38/maxOf(AltairSystem.SKY_DISTANCE*AltairSystem.METRES_PER_SKY_UNIT,abs(s.pose.x),abs(s.pose.z))
-            fun px(x:Double)=width/2f+(x*scale()).toFloat()
-            fun py(z:Double)=height/2f-(z*scale()).toFloat()
-            override fun onDraw(c:Canvas){
-                super.onDraw(c);c.drawColor(0xff07111e.toInt())
-                p.color=0xff203649.toInt();p.strokeWidth=1f
-                for(i in 1..9){c.drawLine(width*i/10f,0f,width*i/10f,height.toFloat(),p);c.drawLine(0f,height*i/10f,width.toFloat(),height*i/10f,p)}
-                val sx=px(s.pose.x);val sy=py(s.pose.z)
-                selected?.let{p.color=t.orange;p.strokeWidth=t.dp(1).toFloat();c.drawLine(sx,sy,px(it.x),py(it.z),p)}
-                bodies.forEachIndexed{i,b->
-                    val x=px(b.x);val y=py(b.z);val r=t.dp(if(i==0)9 else if(i==4)7 else if(i==3||i==6)3 else 5).toFloat()
-                    p.color=colors.getOrElse(i){t.orange};p.style=Paint.Style.FILL;if(i>=7)c.drawRect(x-r,y-r,x+r,y+r,p) else c.drawCircle(x,y,r,p)
-                    if(b==selected||i==4){p.style=Paint.Style.STROKE;p.strokeWidth=1.5f;c.drawCircle(x,y,r+t.dp(4),p);p.style=Paint.Style.FILL}
-                    p.color=t.white;p.textSize=t.dp(10).toFloat();c.drawText(b.name,x+t.dp(9),y-t.dp(5),p)
-                }
-                val traffic=s.trafficContacts
-                for(contact in traffic){
-                    val x=px(contact.position.x);val y=py(contact.position.z)
-                    val r=t.dp(if(contact.hull.size.internal)2 else 3).toFloat()
-                    p.color=if(contact.mineId!=null)0xffa7e65b.toInt() else if(contact.civilian)0xff57cee9.toInt() else 0xffffbc73.toInt()
-                    p.style=Paint.Style.FILL
-                    if(contact.civilian)c.drawCircle(x,y,r,p)
-                    else c.drawRect(x-r,y-r,x+r,y+r,p)
-                }
-                p.color=t.white;p.textSize=t.dp(10).toFloat()
-                c.drawText("Трафик: "+traffic.size+"  •  Гражд. "+traffic.count{it.civilian}+"  •  Добытчики "+traffic.count{it.mineId!=null}+"  •  Воен. "+traffic.count{!it.civilian}+"  •  Доставлено "+com.astraquor.game.model.CargoHold.massText(s.altairWorld.market.deliveredKg),t.dp(5).toFloat(),height-t.dp(6).toFloat(),p)
-                postInvalidateDelayed(500)
-                p.color=t.cyan;c.drawCircle(sx,sy,t.dp(4).toFloat(),p);p.textSize=t.dp(10).toFloat();c.drawText("М7",sx+t.dp(6),sy+t.dp(12),p)
+        private var lastX=0f;private var lastY=0f
+        private var downX=0f;private var downY=0f;private var moved=false
+        private val detector=ScaleGestureDetector(t.c,object:ScaleGestureDetector.SimpleOnScaleGestureListener(){
+            override fun onScale(detector:ScaleGestureDetector):Boolean{
+                magnify(detector.scaleFactor.toDouble(),detector.focusX,detector.focusY);moved=true;return true
             }
-            override fun onTouchEvent(e:MotionEvent):Boolean{
-                if(e.action==MotionEvent.ACTION_UP){
-                    val b=bodies.minByOrNull{hypot((px(it.x)-e.x).toDouble(),(py(it.z)-e.y).toDouble())}
-                    if(b!=null&&hypot((px(b.x)-e.x).toDouble(),(py(b.z)-e.y).toDouble())<t.dp(32)){
-                        selected=b;route.isEnabled=b!=bodies.first()&&!s.docking.locked;dock.isEnabled=s.docking.locked||b in AltairSystem.stations
-                        info.text=b.name+"  ·  "+(b.distance(s.pose)/1000).toLong()+" км"+if(b==bodies.first())"  ·  Звезда" else ""
+        })
+        private fun midpoint(e:MotionEvent):PointF=if(e.pointerCount>=2)PointF((e.getX(0)+e.getX(1))/2,(e.getY(0)+e.getY(1))/2)else PointF(e.x,e.y)
+        override fun onTouchEvent(e:MotionEvent):Boolean{
+            detector.onTouchEvent(e)
+            val q=midpoint(e)
+            when(e.actionMasked){
+                MotionEvent.ACTION_DOWN->{parent?.requestDisallowInterceptTouchEvent(true);downX=q.x;downY=q.y;lastX=q.x;lastY=q.y;moved=false}
+                MotionEvent.ACTION_POINTER_DOWN->{lastX=q.x;lastY=q.y;moved=true}
+                MotionEvent.ACTION_POINTER_UP->{val i=if(e.actionIndex==0)1 else 0;lastX=e.getX(i);lastY=e.getY(i);moved=true}
+                MotionEvent.ACTION_MOVE->{
+                    if(hypot(q.x-downX,q.y-downY)>d(5f)||e.pointerCount>1)moved=true
+                    if(moved){
+                        if(spatial&&e.pointerCount==1){azimuth=(azimuth+(q.x-lastX)*.35/density)%360.0;tilt=(tilt+(q.y-lastY)*.3/density).coerceIn(20.0,75.0)}
+                        else {offX+=q.x-lastX;offY+=q.y-lastY}
                         invalidate()
-                    };performClick()
-                };return true
+                    }
+                    lastX=q.x;lastY=q.y
+                }
+                MotionEvent.ACTION_UP->{
+                    if(!moved){
+                        val hits=entries.filter(::visible).map{it to project(it.point)}.filter{(v,p)->hypot(p.x-q.x,p.y-q.y)<=max(d(17f),radius(v)+d(5f))}
+                            .sortedBy{(_,p)->hypot(p.x-q.x,p.y-q.y)}
+                        // Consecutive taps cycle overlapping tracks, e.g. ships at a dock.
+                        val index=hits.indexOfFirst{it.first.key==selected}
+                        selected=if(hits.isEmpty())null else hits[(index+1)%hits.size].first.key;onSelect(selected);invalidate();performClick()
+                    }
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                }
+                MotionEvent.ACTION_CANCEL->parent?.requestDisallowInterceptTouchEvent(false)
             }
-            override fun performClick():Boolean{super.performClick();return true}
+            return true
         }
-        val viewport=android.graphics.Rect();anchor.getWindowVisibleDisplayFrame(viewport)
-        frame.addView(map,LinearLayout.LayoutParams(-1,(viewport.height()-t.dp(100)).coerceAtLeast(t.dp(90))))
-        frame.addView(info)
-        val actions=t.row()
-        actions.addView(route,LinearLayout.LayoutParams(0,t.dp(30),1f))
-        actions.addView(dock,LinearLayout.LayoutParams(0,t.dp(30),1f))
-        actions.addView(t.button("ОТМЕНА"){if(!s.abortDock())s.cancelAutopilot();changed();popup.dismiss()},LinearLayout.LayoutParams(0,t.dp(30),1f))
-        actions.addView(t.button("ВЕРФЬ"){ShipyardView.show(t,frame,s)},LinearLayout.LayoutParams(0,t.dp(30),1f))
-        actions.addView(t.button("СЕРВИС NPC"){NpcMaintenanceView.show(t,frame,s)},LinearLayout.LayoutParams(0,t.dp(30),1f))
-        actions.addView(t.button("СЕКТОРЫ"){popup.dismiss();sectors()},LinearLayout.LayoutParams(0,t.dp(30),1f))
-        frame.addView(actions)
-        popup.contentView=frame;popup.width=(viewport.width()-t.dp(24)).coerceAtLeast(t.dp(200));popup.height=-2
+        override fun performClick():Boolean{super.performClick();return true}
+    }
+
+    fun show(t:Theme,anchor:View,s:GameState,changed:()->Unit,sectors:()->Unit,
+             resume:()->Unit={},inspect:(Int)->Unit={}){
+        val popup=PopupWindow(t.c)
+        val frame=t.column().apply{background=t.activePanel(0xff091522.toInt(),t.orange);setPadding(t.dp(7),t.dp(5),t.dp(7),t.dp(5))}
+        val viewport=Rect();anchor.getWindowVisibleDisplayFrame(viewport)
+        val small=t.shortScreen
+        val buttonHeight=t.dp(if(small)26 else 32)
+        fun button(name:String,action:()->Unit)=t.button(name,action).apply{textSize=if(small)9f else 10.5f;setPadding(t.dp(2),0,t.dp(2),0)}
+        fun rowButton(row:LinearLayout,b:Button,weight:Float=1f){row.addView(b,LinearLayout.LayoutParams(0,buttonHeight,weight).apply{setMargins(t.dp(1),t.dp(1),t.dp(1),t.dp(1))})}
+        var chosen=s.docking.port?.station?.let{"station:$it"}?:s.planetRoute.target?.let{b->
+            val i=AltairSystem.stations.indexOf(b);if(i>=0)"station:$i" else "body:${AltairSystem.planets.indexOf(b)}"
+        }?:s.navigationContact?.let{"ore:${it.id}"}
+        val header=t.row()
+        header.addView(t.text(s.sector.uppercase()+"  /  "+(Catalog.sectorOwners[s.sector]?.uppercase()?:"НЕРАЗВЕДАННЫЙ СЕКТОР"),if(small)11f else 13f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
+        val map=MapView(t,s){chosen=it}
+        val mode=button("2D / 3D"){map.toggleMode()}
+        header.addView(mode,LinearLayout.LayoutParams(t.dp(64),buttonHeight))
+        header.addView(button("М7"){map.focusPlayer()},LinearLayout.LayoutParams(t.dp(36),buttonHeight))
+        header.addView(button("Обзор"){map.reset()},LinearLayout.LayoutParams(t.dp(52),buttonHeight))
+        header.addView(button("−"){map.magnify(1/1.5)},LinearLayout.LayoutParams(t.dp(30),buttonHeight))
+        header.addView(button("+"){map.magnify(1.5)},LinearLayout.LayoutParams(t.dp(30),buttonHeight))
+        header.addView(button("×"){popup.dismiss()},LinearLayout.LayoutParams(t.dp(30),buttonHeight))
+        frame.addView(header)
+        val filters=t.row()
+        for(layer in MapLayer.values()){
+            val b=button(layer.label){}
+            b.background=t.buttonSurface(t.orange,true)
+            b.setOnClickListener{
+                if(!map.layers.remove(layer))map.layers.add(layer)
+                b.background=t.buttonSurface(t.orange,layer in map.layers);map.invalidate()
+            }
+            rowButton(filters,b)
+        }
+        frame.addView(filters)
+        val split=t.row().apply{gravity=Gravity.TOP}
+        val mapBox=t.column()
+        mapBox.addView(map,LinearLayout.LayoutParams(-1,0,1f))
+        val legend=t.row()
+        for((label,color) in listOf("▲ Свои" to green,"▲ Нейтр." to neutral,"▲ Враг" to red,"? Неопозн." to unknown,"◆ Руда" to resource)){
+            legend.addView(t.text(label,if(small)8f else 9f,if(color==unknown)0xffa0a5ab.toInt() else color,true),LinearLayout.LayoutParams(0,-2,1f))
+        }
+        mapBox.addView(legend)
+        split.addView(mapBox,LinearLayout.LayoutParams(0,-1,3.1f).apply{rightMargin=t.dp(5)})
+        val card=t.column().apply{background=t.panel(0xff0b141c.toInt(),0xff3a535d.toInt());setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
+        val title=t.text("ОБЪЕКТ",if(small)11f else 13f,t.orange,true)
+        val factionLine=t.text("",if(small)9f else 10f,t.white,true)
+        val details=t.text("",if(small)9.5f else 11f,t.white)
+        val status=t.text("",9f,t.gold,true)
+        val scroll=ScrollView(t.c).apply{addView(details);isFillViewport=true}
+        card.addView(title)
+        card.addView(factionLine)
+        card.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        card.addView(status)
+        fun entry()=map.entries.firstOrNull{it.key==chosen}
+        fun finish(){changed();popup.dismiss();resume()}
+        val route=button("АВТОПИЛОТ"){
+            val e=entry()
+            val started=when{
+                e?.body!=null->s.startPlanetRoute(e.body)
+                e?.deposit!=null&&!e.deposit.depleted&&!s.docking.locked&&!s.battle&&s.hp>0&&!s.mining.active&&!s.scout.active&&!s.fighters.active&&!s.repairDrone.active->{
+                    s.cancelAutopilot()
+                    s.survey.select(s.sector,e.deposit.id)&&s.startAutopilot()
+                }
+                else->false
+            }
+            if(started)finish()else status.text="Маршрут недоступен"
+        }
+        val action=button("ВЫБРАТЬ ЦЕЛЬ"){
+            val e=entry()
+            when{
+                s.docking.docked&&e?.station==s.dockedStation->{popup.dismiss();StationServices.show(t,anchor,s,changed)}
+                s.docking.locked&&e?.station==s.docking.port?.station->{if(!s.toggleAutopilot())status.text="Стыковка недоступна" else finish()}
+                e?.station!=null->{val error=s.requestDock(e.station);if(error==null)finish()else status.text=error}
+                e?.combat!=null->{if(s.targeting.select(e.combat.id)){inspect(e.combat.id);finish()}}
+                e?.targetId!=null->{inspect(e.targetId);finish()}
+                e?.deposit!=null&&!s.docking.locked->{if(s.survey.select(s.sector,e.deposit.id)){s.cancelAutopilot();finish()}}
+            }
+        }
+        card.addView(route,LinearLayout.LayoutParams(-1,buttonHeight))
+        card.addView(action,LinearLayout.LayoutParams(-1,buttonHeight))
+        split.addView(card,LinearLayout.LayoutParams(0,-1,1.5f))
+        frame.addView(split,LinearLayout.LayoutParams(-1,0,1f))
+
+        val footer=t.row()
+        val summary=t.text("",if(small)8.5f else 10f,t.muted)
+        footer.addView(summary,LinearLayout.LayoutParams(0,-2,2.2f))
+        rowButton(footer,button("Отмена АП"){if(!s.abortDock())s.cancelAutopilot();finish()},1.05f)
+        if(s.sector=="Альтаир-7"){
+            rowButton(footer,button("Верфь"){ShipyardView.show(t,frame,s)},.8f)
+            rowButton(footer,button("Сервис NPC"){NpcMaintenanceView.show(t,frame,s,entry()?.station)},1f)
+        }
+        rowButton(footer,button("Секторы"){popup.dismiss();sectors()},.9f)
+        frame.addView(footer)
+        var lastChosen:String?=null
+        fun refresh(){
+            map.entries=snapshot(s);map.selected=chosen
+            if(lastChosen!=chosen){lastChosen=chosen;status.text="";scroll.scrollTo(0,0)}
+            val e=entry()
+            title.text=e?.name?:if(chosen==null)"КАРТА СЕКТОРА" else "КОНТАКТ ПОТЕРЯН"
+            title.setTextColor(if(e!=null&&e.kind!=MapKind.UNKNOWN)e.colour else t.orange)
+            val faction=when{e?.traffic!=null||e?.station!=null->Catalog.factions[SectorTraffic.OWNER_FACTION];e?.combat!=null->Catalog.factions.getOrNull(e.combat.faction);else->null}
+            factionLine.visibility=if(faction!=null)View.VISIBLE else View.GONE
+            if(faction!=null){factionLine.text=faction.symbol+" "+faction.name;factionLine.setTextColor(faction.color)}
+            val text=buildString{
+                if(e==null){
+                    append("Коснитесь объекта для просмотра. Щипок — масштаб. В 2D перетаскивание, в 3D вращение одним пальцем, сдвиг двумя.")
+                    append("\n\n▲ Военные   ▬ Транспорт\n◆ Добытчики   ◇ Дроны\n□ Станции   ● Планеты")
+                    if(s.sector!="Альтаир-7")append("\n\nСтационарные объекты сектора пока не разведаны.")
+                    append("\n\nРаспознавание: "+km(TacticalSectorMap.identificationRange(s.scanner.resolution)))
+                }else{
+                    append(kindLabel(e.kind));e.size?.let{append(" · "+it.name)};e.relation?.let{append(" · "+it.label)}
+                    append("\nДистанция: "+km(e.point.distance(player(s))))
+                    append("\nX "+km(e.point.x)+"\nY "+km(e.point.y)+"\nZ "+km(e.point.z))
+                    e.hull?.let{append("\nКорпус: "+(it*100).roundToInt()+"%")}
+                    e.body?.let{append("\nРадиус: "+km(it.radius))}
+                    e.traffic?.let{c->
+                        append("\n"+c.status+"\n"+c.operation+"\n"+(AltairSystem.stations.getOrNull(c.station)?.name?:"")+" · "+c.portLabel)
+                        append("\nГруз: "+CargoHold.massText(c.freightKg))
+                        c.loadout?.let{append("\nТурели: "+it.weapons.size+"\nЩит: "+c.shieldPoints)}
+                    }
+                    e.combat?.let{c->append("\nЩит: "+c.shield)}
+                    e.deposit?.let{dep->
+                        if(dep.depleted)append("\nИСТОЩЕНО")else{
+                            append("\nЗапасы по данным сканера:")
+                            dep.remaining.forEachIndexed{i,n->if(n>0)append("\n"+CargoItem.values()[i].label+": "+s.survey.quantityText(s.sector,n)+" т")}
+                        }
+                    }
+                    e.station?.let{i->
+                        val ports=StationPortLayout.ports(i)
+                        append("\nСвободные места:")
+                        for(size in ShipSizeClass.values()){
+                            val total=ports.count{it.size==size}
+                            val free=ports.count{it.size==size&&it.key!=s.docking.port?.key&&s.altairWorld.canReserve(it)}
+                            if(total>0)append("\n"+size.name+": "+free+"/"+total)
+                        }
+                        if(MapLayer.ECONOMY in map.layers){
+                            if(i==0){val yard=s.altairWorld.shipyard;append("\n\nВерфь: "+yard.building+" строится, "+yard.waiting+" ожидает, "+yard.ready.size+" готово")}
+                            val demand=s.altairWorld.serviceRequirements(i)
+                            if(demand.isNotEmpty()){append("\nНужно для сервиса:");demand.entries.take(5).forEach{(item,n)->append("\n"+item.label+": "+n+" "+item.unit)}}
+                            append("\n\nСклад · куп./прод. КП")
+                            CargoItem.values().filter{it.tradeable&&s.altairWorld.market.quantity(i,it)>0}.forEach{item->
+                                val market=s.altairWorld.market
+                                append("\n"+item.label+" "+market.quantity(i,item)+" "+item.unit+" · "+market.buyPrice(item)+"/"+market.sellPrice(item))
+                            }
+                        }
+                    }
+                    if(e.kind==MapKind.UNKNOWN)append("\n\nТип, класс и фракция не определены. Дальность распознавания: "+km(TacticalSectorMap.identificationRange(s.scanner.resolution)))
+                }
+            }
+            if(details.text.toString()!=text){val y=scroll.scrollY;details.text=text;scroll.post{scroll.scrollTo(0,y)}}
+            route.isEnabled=e!=null&&e.kind!=MapKind.STAR&&(e.body!=null||e.deposit?.depleted==false)&&!s.docking.locked&&!s.battle&&s.hp>0&&!s.mining.active&&!s.scout.active&&!s.fighters.active&&!s.repairDrone.active
+            action.text=when{
+                e?.station!=null&&s.dockedStation==e.station->"СТАНЦИЯ"
+                e?.station!=null&&s.docking.locked&&s.docking.port?.station==e.station->"ПРОДОЛЖИТЬ / ПАУЗА"
+                e?.station!=null->"АВТОСТЫКОВКА"
+                e?.deposit!=null->"ОТМЕТИТЬ ЦЕЛЬ"
+                else->"ВЫБРАТЬ ЦЕЛЬ"
+            }
+            action.isEnabled=e!=null&&(e.targetId!=null||e.deposit!=null&&!s.docking.locked||e.station!=null&&(!s.docking.locked||s.docking.port?.station==e.station))
+            val traffic=map.entries.count{it.targetId!=null||it.kind==MapKind.UNKNOWN}
+            summary.text="Контакты: "+traffic+" · ? "+map.entries.count{it.kind==MapKind.UNKNOWN}+"   "+if(s.docking.locked)s.docking.phase.label else if(s.planetRoute.active)s.planetRoute.status else if(s.autopilot.active)s.autopilot.status else ""
+            mode.text=if(map.spatial)"3D • 2D" else "2D • 3D"
+            map.invalidate()
+        }
+        map.reset();refresh()
+        val tick=object:Runnable{override fun run(){if(popup.isShowing){refresh();frame.postDelayed(this,300L)}}}
+        popup.contentView=frame;popup.width=(viewport.width()-t.dp(12)).coerceAtLeast(t.dp(200));popup.height=(viewport.height()-t.dp(12)).coerceAtLeast(t.dp(180))
         popup.isFocusable=true;popup.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT));popup.elevation=t.dp(10).toFloat()
-        popup.showAtLocation(anchor,Gravity.CENTER,0,0)
+        popup.setOnDismissListener{frame.removeCallbacks(tick)}
+        popup.showAtLocation(anchor,Gravity.CENTER,0,0);frame.post(tick)
     }
 }

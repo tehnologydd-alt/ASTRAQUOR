@@ -1,0 +1,41 @@
+package com.astraquor.game.model
+
+import kotlin.math.*
+
+/** All coordinates use the same world metres as flight, not decorative map positions. */
+enum class MapLayer(val label:String){
+    NAVIGATION("Навигация"),FLEET("Флот"),RESOURCES("Ресурсы"),ECONOMY("Экономика"),TACTICS("Тактика")
+}
+enum class MapKind {
+    PLAYER,STAR,PLANET,MOON,SHIPYARD,REFINERY,TRADE,BASE,DEPOSIT,MILITARY,TRANSPORT,MINER,DRONE,UNKNOWN;
+    val station get()=this in listOf(SHIPYARD,REFINERY,TRADE,BASE)
+}
+enum class MapRelation(val label:String){
+    ALLIED("Свой"),NEUTRAL("Нейтральный"),HOSTILE("Враждебный"),UNKNOWN("Неопознанный")
+}
+object TacticalSectorMap {
+    data class ScreenPoint(val x:Double,val y:Double)
+    /** A rotatable orthographic world plane; at tilt=0 altitude disappears. */
+    fun project(point:TrafficPoint,centre:TrafficPoint,azimuth:Double,tilt:Double):ScreenPoint{
+        val d=point-centre
+        val yaw=azimuth*PI/180
+        val pitch=tilt*PI/180
+        val x=d.x*cos(yaw)-d.z*sin(yaw)
+        val z=d.x*sin(yaw)+d.z*cos(yaw)
+        return ScreenPoint(x,-(z*cos(pitch)+d.y*sin(pitch)))
+    }
+    fun visible(kind:MapKind,relation:MapRelation?,layers:Set<MapLayer>):Boolean=when(kind){
+        MapKind.PLAYER->true
+        MapKind.STAR,MapKind.PLANET,MapKind.MOON->MapLayer.NAVIGATION in layers
+        MapKind.SHIPYARD,MapKind.REFINERY,MapKind.TRADE,MapKind.BASE->MapLayer.NAVIGATION in layers||MapLayer.ECONOMY in layers
+        MapKind.DEPOSIT->MapLayer.RESOURCES in layers
+        MapKind.UNKNOWN->MapLayer.TACTICS in layers
+        MapKind.DRONE->MapLayer.FLEET in layers||MapLayer.TACTICS in layers
+        MapKind.MILITARY->if(relation==MapRelation.HOSTILE)MapLayer.TACTICS in layers else MapLayer.FLEET in layers||MapLayer.TACTICS in layers
+        MapKind.TRANSPORT,MapKind.MINER->MapLayer.FLEET in layers
+    }
+    /** Sector telemetry supplies tracks; installed sensors determine identification distance.
+     * No undiscovered asteroids or fabricated contacts are exposed. */
+    fun identificationRange(resolution:Int)=when(resolution){1->20_000.0;2->35_000.0;else->50_000.0}
+    fun identified(distance:Double,resolution:Int)=distance<=identificationRange(resolution)
+}

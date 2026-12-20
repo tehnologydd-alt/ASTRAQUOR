@@ -95,6 +95,15 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             else->null
         }
     }
+    /** Map selection uses the same live inspection card as a tap in flight. */
+    fun inspectMapContact(id:Int){
+        if(!::glass.isInitialized)return
+        val live=inspectionContact(id)?:return
+        val previous=glass.inspectedId
+        glass.inspectedId=id;glass.inspectedMark=live.copy(x=glass.width-t.dp(40).toFloat(),y=t.dp(88).toFloat(),edge=true)
+        if(!live.nonHostile&&s.battle)s.targeting.select(id)
+        else if(previous!=null&&previous<1000&&s.targeting.manualId==previous)s.targeting.auto()
+    }
     private fun clearInspection(){
         val id=glass.inspectedId
         glass.inspectedId=null
@@ -495,8 +504,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val taskScroll=ScrollView(t.c).apply{addView(tabText);isVerticalScrollBarEnabled=false}
         navigationBody.addView(taskScroll,LinearLayout.LayoutParams(-1,t.dp(if(shortScreen)66 else 86)))
         tabAction=hudButton("Открыть",""){
-            if(navigationTab==3&&s.sector=="Альтаир-7"){
-                releaseCameraControls();AltairMap.show(t,tabAction,s,changed){open("Карта")}
+            if(navigationTab==3){
+                releaseCameraControls();AltairMap.show(t,tabAction,s,changed,{open("Карта")},inspect=::inspectMapContact)
             }else open(when(navigationTab){1->"Бортовой ИИ";2->"Сканер";else->"Карта"})
         }.apply{textSize=9f}
         navigationBody.addView(tabAction,LinearLayout.LayoutParams(-1,t.dp(24)))

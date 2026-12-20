@@ -5,7 +5,7 @@ import android.widget.*
 import com.astraquor.game.model.*
 import com.astraquor.game.render.CivilianFleet
 
-class Screens(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,private val changed:()->Unit,private val resumeFlight:()->Unit,private val saveGame:()->Boolean,private val hasSave:()->Boolean,private val hasCheckpoint:()->Boolean,private val loadCheckpoint:()->Unit,private val toggleTest:()->Unit,private val testMode:Boolean){
+class Screens(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,private val changed:()->Unit,private val resumeFlight:()->Unit,private val saveGame:()->Boolean,private val hasSave:()->Boolean,private val hasCheckpoint:()->Boolean,private val loadCheckpoint:()->Unit,private val toggleTest:()->Unit,private val testMode:Boolean,private val inspectMapContact:(Int)->Unit={}){
     private var shopTab=0
     private var marketCategory="Вооружение"
     private var marketSelection=""
@@ -1205,6 +1205,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
 
             "Карта"->{
                 section(body,"НАВИГАЦИОННАЯ СЕТЬ","Карта секторов · тестовая схема")
+                t.addButton(body,"КАРТА ТЕКУЩЕГО СЕКТОРА · 2D / 3D"){
+                    AltairMap.show(t,body,s,changed,{open("Карта")},resume=resumeFlight,inspect=inspectMapContact)
+                }
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
                 val mapPanel=detailPanel()
                 var selected=s.sector
