@@ -21,9 +21,13 @@ object VektarFleet {
     data class Hardpoint(val id:String,val x:Float,val y:Float,val z:Float,val radius:Float,
         val type:com.astraquor.game.model.TurretType?=null,val inverted:Boolean=false)
     data class MissileCell(val x:Float,val y:Float,val z:Float,val radius:Float)
-    /** Open bow-facing industrial hangar in native hull coordinates. */
+    /** Open forward-facing ventral industrial hangar in native hull coordinates.
+     * bowZ records the main hull's nose, so craft leave the entire ship before turning. */
     data class MiningHangar(val berths:List<Vector3>,val rearZ:Float,val mouthZ:Float,
-        val halfWidth:Float,val floor:Float,val ceiling:Float)
+        val halfWidth:Float,val floor:Float,val ceiling:Float,val bowZ:Float=mouthZ){
+        fun departurePoint(index:Int,nativePerMetre:Float):Vector3 =
+            berths[index].cpy().apply{z=maxOf(mouthZ,bowZ)+nativePerMetre*16f}
+    }
     data class Ship(val name:String,val lengthMeters:Int,val faces:List<Face>,val radius:Float,val nozzles:List<Nozzle>,val hardpoints:List<Hardpoint> = emptyList(),
         val missileCells:List<MissileCell> = emptyList(),val miningHeads:List<Vector3> = emptyList(),val miningHangar:MiningHangar?=null){
         // Cache bounds without allocating temporary vertex lists; the models are immutable.

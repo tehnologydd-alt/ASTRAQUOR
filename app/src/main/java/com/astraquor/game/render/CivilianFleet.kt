@@ -22,7 +22,7 @@ object CivilianFleet{
         "Тяжёлый грузовоз для больших партий ресурсов.",
         "Межзвёздный пассажирский лайнер с несколькими палубами.",
         "Средний добывающий корабль с двумя промышленными лазерами и рудным трюмом.",
-        "Тяжёлый добывающий носитель: открытый ангар для четырёх промышленных дронов и усиленные рудные бункеры.")
+        "Тяжёлый добывающий носитель: открытый подкорпусный ангар для четырёх промышленных дронов и усиленные рудные бункеры.")
     private val lengths=listOf(listOf(38,125,340,680),listOf(42,140,380,740),
         listOf(48,155,440,820),listOf(35,110,310,650))
     private val names=listOf("Вектар","Сиран","Таргон","Элиор")
@@ -309,14 +309,16 @@ object CivilianFleet{
         }
         if(!heavy)for(side in listOf(-1,1))head(side*w*.79f,-h*.15f,l*.505f,.19f)
         val hangar=if(heavy){
-            // Four parallel 12 m craft fit in a single recessed, forward-facing
-            // bay. Only the rear, roof, floor and sides are closed. No face
-            // crosses the entrance; the hull nose is above the flight corridor.
-            val mouth=l*.505f+.056f
-            val rear=mouth-1.48f
+            // Four parallel 12 m craft in a ventral bay under the centre
+            // of the actual hull. Keep a straight +Z corridor below the bow.
+            // The whole hangar, ramps, lamps and berths share these coordinates.
+            val lengthNative=1.48f
+            val centreZ=0f
+            val mouth=centreZ+lengthNative*.5f
+            val rear=centreZ-lengthNative*.5f
             val half=.78f
-            val floor=-h*1.56f
-            val roof=-h*.91f
+            val floor=-h*1.77f
+            val roof=-h*1.12f
             val length=mouth-rear
             val z=(mouth+rear)*.5f
             val y=(floor+roof)*.5f
@@ -328,8 +330,14 @@ object CivilianFleet{
             slab(0f,y,rear-.035f,half+.095f,(roof-floor)*.5f,.10f,p.dark)
             for(side in listOf(-1,1)){
                 slab(side*(half+.045f),y,z,.065f,(roof-floor)*.5f+.04f,length,p.body)
-                // Mounting struts join the bay to the ventral bow.
-                slab(side*.42f,roof+.16f,rear+.29f,.17f,.24f,.58f,p.trim)
+                // Two short integrated supports per side bridge the roof
+                // and the central belly without intruding into the flight lane.
+                val supportBottom=roof+.025f
+                val supportTop=-h*.48f
+                for(dz in listOf(-.43f,.43f)){
+                    slab(side*.42f,(supportBottom+supportTop)*.5f,z+dz,.17f,
+                        (supportTop-supportBottom)*.5f,.40f,p.trim)
+                }
                 slab(side*(half+.045f),y,mouth-.055f,.10f,(roof-floor)*.5f+.045f,.12f,p.trim)
                 slab(side*(half+.02f),y,mouth+.001f,.020f,(roof-floor)*.25f,.025f,p.light)
             }
@@ -343,7 +351,7 @@ object CivilianFleet{
                 }
                 Vector3(x,y,mouth-.60f)
             }
-            VektarFleet.MiningHangar(berths,rear,mouth,half,floor,roof)
+            VektarFleet.MiningHangar(berths,rear,mouth,half,floor,roof,shell.last().z)
         }else null
         m.docking(0f,-l*.37f)
         // Identical mirrored banks on separate armored platforms, never on

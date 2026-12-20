@@ -43,6 +43,12 @@ class CivilianFleetTest{
             val scale=ship.lengthMeters/ship.longitudinalSpan
             assertTrue(ship.miningHeads.isEmpty())
             assertEquals(4,bay.berths.size)
+            // All four factions place the entire bay beneath the centre of
+            // the hull, never forward of the ship's centreline section.
+            assertEquals(0f,(bay.rearZ+bay.mouthZ)*.5f,.001f)
+            assertTrue(bay.rearZ<0f&&bay.mouthZ>0f)
+            assertTrue(bay.mouthZ<bay.bowZ*.30f)
+            assertTrue(bay.ceiling<-.8f)
             assertTrue((bay.ceiling-bay.floor)*scale>dimensions.y+1f)
             for((i,berth) in bay.berths.withIndex()){
                 assertTrue((bay.halfWidth-kotlin.math.abs(berth.x))*scale>dimensions.x*.5f+.5f)
@@ -51,18 +57,27 @@ class CivilianFleetTest{
                 assertTrue((berth.z-bay.rearZ)*scale>dimensions.z*.5f)
                 assertTrue((bay.mouthZ-berth.z)*scale>dimensions.z*.5f)
                 if(i>0)assertTrue((berth.x-bay.berths[i-1].x)*scale>dimensions.x+1f)
-                // Ray through the centre of every parking lane and entrance.
-                for(f in CivilianFleet.hull(ship,5).faces){
-                    val bx=f.b.x-f.a.x;val by=f.b.y-f.a.y
-                    val cx=f.c.x-f.a.x;val cy=f.c.y-f.a.y
-                    val d=bx*cy-by*cx
-                    if(kotlin.math.abs(d)<1e-8f)continue
-                    val u=((berth.x-f.a.x)*cy-(berth.y-f.a.y)*cx)/d
-                    val v=(bx*(berth.y-f.a.y)-by*(berth.x-f.a.x))/d
-                    if(u<0f||v<0f||u+v>1f)continue
-                    val z=f.a.z+u*(f.b.z-f.a.z)+v*(f.c.z-f.a.z)
-                    assertFalse("${ship.name}: obstructed bay lane $i at $z",z>berth.z+.001f&&z<=bay.mouthZ+.10f)
-                }
+                // Swept cross-section of each lane through the entrance and
+                // under the nose, all the way to the safe outside turn point.
+                val exit=bay.departurePoint(i,1f/scale)
+                assertEquals(berth.x,exit.x,.001f)
+                assertEquals(berth.y,exit.y,.001f)
+                assertTrue(exit.z>bay.bowZ+dimensions.z*.5f/scale)
+                val hull=CivilianFleet.hull(ship,5).faces
+                for(dx in listOf(-dimensions.x*.5f/scale,0f,dimensions.x*.5f/scale))
+                    for(dy in listOf(-dimensions.y*.5f/scale,0f,dimensions.y*.5f/scale))
+                        for(f in hull){
+                            val bx=f.b.x-f.a.x;val by=f.b.y-f.a.y
+                            val cx=f.c.x-f.a.x;val cy=f.c.y-f.a.y
+                            val d=bx*cy-by*cx
+                            if(kotlin.math.abs(d)<1e-8f)continue
+                            val u=((berth.x+dx-f.a.x)*cy-(berth.y+dy-f.a.y)*cx)/d
+                            val v=(bx*(berth.y+dy-f.a.y)-by*(berth.x+dx-f.a.x))/d
+                            if(u<0f||v<0f||u+v>1f)continue
+                            val z=f.a.z+u*(f.b.z-f.a.z)+v*(f.c.z-f.a.z)
+                            assertFalse("${ship.name}: obstructed bay lane $i at $z",
+                                z>berth.z-dimensions.z*.5f/scale+.001f&&z<=exit.z+dimensions.z*.5f/scale)
+                        }
             }
             assertTrue(CivilianFleet.preview(ship).faces.size>ship.faces.size)
         }

@@ -905,7 +905,9 @@ class SpaceScene:ApplicationAdapter(){
         modelBatch.begin(cam)
         for(flight in wing){
             val berth=bay.berths[flight.id]
-            val mouth=berth.cpy().apply{z=bay.mouthZ+nativePerMetre*16f}
+            // Maintain the original straight lane beyond the hull bow, not
+            // merely beyond the relocated hangar mouth under the belly.
+            val mouth=bay.departurePoint(flight.id,nativePerMetre)
             val mouthWorld=mouth.cpy().mul(parent)
             val impact=if(rock!=null&&centre!=null){
                 val normal=mouthWorld.cpy().sub(centre).nor()
@@ -913,7 +915,7 @@ class SpaceScene:ApplicationAdapter(){
                 if(local)pose.rotation().transform(worldNormal)
                 worldNormal.rotate(Vector3.Y,-rock.id*37f).rotate(Vector3.X,-rock.id*19f)
                 centre.cpy().mulAdd(normal,(rock.radiusMetres*AsteroidModel.radial(worldNormal,rock.id)+2f)/unit)
-            }else berth.cpy().apply{z=bay.mouthZ+carrier.radius*.95f}.mul(parent)
+            }else mouth.cpy().add(0f,0f,carrier.radius*.95f).mul(parent)
             val end=impact.cpy().mul(parentInverse)
             val direction=end.cpy().sub(mouth).nor()
             val work=end.cpy().mulAdd(direction,-nativePerMetre*11f)
