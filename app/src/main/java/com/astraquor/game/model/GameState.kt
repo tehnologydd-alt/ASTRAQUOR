@@ -252,12 +252,12 @@ class GameState {
         if(candidate.market.restore(economy)&&candidate.restoreTraffic(traffic))altairWorld=candidate
     }
     private val routeFlightReady get()=!docking.locked&&!battle&&hp>0&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
-    fun canStartShipRoute(id:Int)=routeFlightReady&&trafficContacts.any{it.id==id&&it.hullFraction>0f&&TacticalSectorMap.identified(it.distance(pose),scanner.resolution)}
+    fun canStartShipRoute(id:Int)=routeFlightReady&&trafficContacts.any{it.id==id&&it.hullFraction>0f}
     fun startShipRoute(id:Int):Boolean{
         if(!canStartShipRoute(id))return false
         val contact=trafficContacts.firstOrNull{it.id==id}?:return false
         cancelAutopilot()
-        shipApproach.start(contact,motion)
+        shipApproach.start(contact,motion,TacticalSectorMap.identificationRange(scanner.resolution))
         return true
     }
     val planetaryDanger get()=if(sector=="Альтаир-7")CelestialApproach.danger(pose) else null

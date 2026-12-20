@@ -22,14 +22,19 @@ class ShipApproachPilot{
     val active get()=phase==Phase.TURN||phase==Phase.APPROACH||phase==Phase.BRAKE
     val status get()=if(phase==Phase.BLOCKED&&obstruction.isNotEmpty())"СТОП · "+obstruction else phase.label
     companion object{
+        const val UNKNOWN_NAME="Неопознанный контакт"
+        // The map detects signatures throughout the sector; scanner range
+        // determines identification only, never whether a signature is a route.
+        fun displayName(contact:TrafficContact,pose:FlightMotion.Pose,scannerRange:Double)=
+            if(contact.distance(pose)<=scannerRange)contact.name else UNKNOWN_NAME
         /** Conservative centre-to-centre separation, including the M7 hull. */
         fun standOff(hull:TrafficHull):Double{
             val targetRadius=sqrt(hull.length.toDouble()*hull.length+hull.width*hull.width+hull.height*hull.height)*.5
             return maxOf(1500.0,ArkonM7.LENGTH*.5+targetRadius+600.0)
         }
     }
-    fun start(contact:TrafficContact,motion:FlightMotion){
-        targetId=contact.id;targetName=contact.name;targetPoint=contact.position
+    fun start(contact:TrafficContact,motion:FlightMotion,scannerRange:Double){
+        targetId=contact.id;targetName=displayName(contact,motion.pose(),scannerRange);targetPoint=contact.position
         phase=Phase.TURN;obstruction="";atStation=false;motion.stop()
     }
     fun cancel(motion:FlightMotion){
@@ -40,10 +45,10 @@ class ShipApproachPilot{
     fun command(contact:TrafficContact?,pose:FlightMotion.Pose,motion:FlightMotion,profile:FlightProfile,scannerRange:Double,rocks:List<Deposit>){
         if(!active)return
         val own=TrafficPoint(pose.x,pose.y,pose.z)
-        if(contact==null||contact.id!=targetId||contact.hullFraction<=0f||contact.position.distance(own)>scannerRange){
+        if(contact==null||contact.id!=targetId||contact.hullFraction<=0f){
             motion.stop();phase=Phase.LOST;targetPoint=null;return
         }
-        targetPoint=contact.position;targetName=contact.name
+        targetPoint=contact.position;targetName=displayName(contact,pose,scannerRange)
         // If NPC enters a port, stop on the exterior instead of following
         // through the station's corridor or stealing its reserved berth.
         val station=AltairSystem.stations.firstOrNull{b->

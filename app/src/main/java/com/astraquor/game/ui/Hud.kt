@@ -311,9 +311,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         }
     }
     private fun shipRouteText():String{
-        val contact=s.shipRouteContact?.takeIf{TacticalSectorMap.identified(it.distance(s.pose),s.scanner.resolution)}
+        val contact=s.shipRouteContact
         val distance=contact?.let{java.lang.String.format(java.util.Locale.ROOT,"%.1f км",it.distance(s.pose)/1000.0)}?:"—"
-        return s.shipApproach.targetName+" · "+distance+"\n"+s.shipApproach.status
+        val name=contact?.let{ShipApproachPilot.displayName(it,s.pose,TacticalSectorMap.identificationRange(s.scanner.resolution))}?:s.shipApproach.targetName
+        return name+" · "+distance+"\n"+s.shipApproach.status
     }
     private fun refreshNavigationTab(){
         if(navigationTab<=0||!::tabText.isInitialized)return

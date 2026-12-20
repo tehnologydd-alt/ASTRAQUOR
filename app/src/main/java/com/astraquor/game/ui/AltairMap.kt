@@ -28,11 +28,15 @@ object AltairMap {
         val colour:Int,val relation:MapRelation?=null,val size:ShipSizeClass?=null,
         val body:AltairSystem.Body?=null,val station:Int?=null,val deposit:Deposit?=null,
         val traffic:TrafficContact?=null,val combat:CombatTarget?=null,val targetId:Int?=null,
-        val heading:Double=0.0,val hull:Float?=null)
+        val heading:Double=0.0,val hull:Float?=null,val signatureId:Int?=null){
+        // Only the private navigation reference is present for unknown ships.
+        // The card does not receive their class, faction, loadout or name.
+        val routeShipId get()=traffic?.id?:signatureId
+    }
     private fun point(b:AltairSystem.Body)=TrafficPoint(b.x,b.y,b.z)
     private fun player(s:GameState)=TrafficPoint(s.pose.x,s.pose.y,s.pose.z)
     private fun km(m:Double)=String.format(java.util.Locale.ROOT,"%.1f км",m/1000)
-    private fun unknown(key:String,p:TrafficPoint)=Entry(key,"Неопознанный контакт",MapKind.UNKNOWN,p,unknown,MapRelation.UNKNOWN)
+    private fun unknown(key:String,p:TrafficPoint,signatureId:Int?=null)=Entry(key,ShipApproachPilot.UNKNOWN_NAME,MapKind.UNKNOWN,p,unknown,MapRelation.UNKNOWN,signatureId=signatureId)
     private fun snapshot(s:GameState):List<Entry>{
         val origin=player(s)
         val entries=mutableListOf(Entry("player","М7 · Ваш корабль",MapKind.PLAYER,origin,green,MapRelation.ALLIED,ShipSizeClass.XL,heading=s.pose.heading.toDouble()))
@@ -52,7 +56,7 @@ object AltairMap {
         for(c in s.trafficContacts){
             val key="traffic:${c.id}"
             if(!TacticalSectorMap.identified(c.position.distance(origin),s.scanner.resolution)){
-                entries.add(unknown(key,c.position));continue
+                entries.add(unknown(key,c.position,c.id));continue
             }
             val kind=when{c.mineId!=null->MapKind.MINER;c.civilian->MapKind.TRANSPORT;else->MapKind.MILITARY}
             entries.add(Entry(key,c.name,kind,c.position,neutral,MapRelation.NEUTRAL,c.hull.size,traffic=c,targetId=c.id,heading=c.yaw.toDouble(),hull=c.hullFraction))
@@ -347,10 +351,11 @@ object AltairMap {
         }
         fun finish(){changed();popup.dismiss();resume()}
         val route=button("АВТОПИЛОТ"){
-            val traffic=entry()?.traffic
-            val started=if(traffic!=null){
-                if(s.shipApproach.active&&s.shipApproach.targetId==traffic.id){s.cancelAutopilot();true}
-                else s.startShipRoute(traffic.id).also{if(it)inspect(traffic.id)}
+            val e=entry()
+            val shipId=e?.routeShipId
+            val started=if(shipId!=null){
+                if(s.shipApproach.active&&s.shipApproach.targetId==shipId){s.cancelAutopilot();true}
+                else s.startShipRoute(shipId).also{if(it&&e?.traffic!=null)inspect(shipId)}
             }else destination()?.let{s.startRoute(it)}==true
             if(started)finish()else status.text="Маршрут недоступен"
         }
@@ -441,15 +446,21 @@ object AltairMap {
                             }
                         }
                     }
-                    if(e.kind==MapKind.UNKNOWN)append("\n\nТип, класс и фракция не определены. Дальность распознавания: "+km(TacticalSectorMap.identificationRange(s.scanner.resolution)))
+                    if(e.kind==MapKind.UNKNOWN){
+                        append("\n\nТип, класс и фракция не определены. Дальность распознавания: "+km(TacticalSectorMap.identificationRange(s.scanner.resolution)))
+                        if(e.routeShipId!=null){
+                            append("\nМожно лететь к сигнатуре до её распознавания.")
+                            if(s.shipApproach.targetId==e.routeShipId)append("\nМаршрут: "+s.shipApproach.status)
+                        }
+                    }
                 }
             }
             if(details.text.toString()!=text){val y=scroll.scrollY;details.text=text;scroll.post{scroll.scrollTo(0,y)}}
             val ref=destination()
-            val ship=e?.traffic
-            val tracking=ship!=null&&s.shipApproach.active&&s.shipApproach.targetId==ship.id
-            route.text=if(tracking)"ОТМЕНА СБЛИЖЕНИЯ" else if(ship!=null)"ЛЕТЕТЬ К КОРАБЛЮ" else "АВТОПИЛОТ"
-            route.isEnabled=tracking||if(ship!=null)s.canStartShipRoute(ship.id) else ref?.let{s.canStartRoute(it)}==true
+            val shipId=e?.routeShipId
+            val tracking=shipId!=null&&s.shipApproach.active&&s.shipApproach.targetId==shipId
+            route.text=when{tracking->"ОТМЕНА СБЛИЖЕНИЯ";shipId!=null&&e?.kind==MapKind.UNKNOWN->"ЛЕТЕТЬ К КОНТАКТУ";shipId!=null->"ЛЕТЕТЬ К КОРАБЛЮ";else->"АВТОПИЛОТ"}
+            route.isEnabled=tracking||if(shipId!=null)s.canStartShipRoute(shipId) else ref?.let{s.canStartRoute(it)}==true
             bookmark.isEnabled=ref!=null
             bookmark.text=if(ref!=null&&ref in s.routeBookmarks)"★ УДАЛИТЬ" else "☆ В ЗАКЛАДКИ"
             action.text=when{
