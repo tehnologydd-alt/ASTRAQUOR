@@ -173,8 +173,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         celestialInfo.text=type+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",AltairSystem.navigationDistance(body,s.pose)/1000.0)+(if(s.planetRoute.target==body)"\n"+s.planetRoute.status else "")
         if(site!=null)celestialInfo.text=java.lang.String.format(java.util.Locale.ROOT,"%.1f км",body.surfaceDistance(s.pose)/1000.0)+" · "+s.researchStatus(site)
         celestialResearch.visibility=if(site!=null)View.VISIBLE else View.GONE
-        celestialResearch.text=if(site!=null&&s.research.complete(site))"ИЗУЧЕНО" else "ИССЛЕДОВАТЬ"
-        celestialResearch.isEnabled=site?.let{s.canStudy(it)}==true
+        val transit=site!=null&&site.kind==ResearchKind.WORMHOLE&&s.research.complete(site)
+        celestialResearch.text=if(transit)"ПРОСТРАНСТВЕННЫЙ ПЕРЕХОД" else if(site!=null&&s.research.complete(site))"ИЗУЧЕНО" else "ИССЛЕДОВАТЬ"
+        celestialResearch.isEnabled=site?.let{if(transit)s.canEnterWormhole(it) else s.canStudy(it)}==true
         celestialFly.text=if(active)"СТОП АП" else "ЛЕТЕТЬ"
         celestialFly.isEnabled=active||s.canStartPlanetRoute(body)
         celestialSave.text=if(ref in s.routeBookmarks)"★" else "☆"
@@ -595,7 +596,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val taskScroll=ScrollView(t.c).apply{addView(tabText);isVerticalScrollBarEnabled=false}
         navigationBody.addView(taskScroll,LinearLayout.LayoutParams(-1,t.dp(if(shortScreen)66 else 86)))
         tabAction=hudButton("Открыть",""){
-            if(navigationTab==3){
+            if(!s.wormhole.active&&navigationTab==3){
                 releaseCameraControls();AltairMap.show(t,tabAction,s,changed,{open("Карта")},inspect=::inspectMapContact)
             }else open(when(navigationTab){1->"Задания";2->"Сканер";else->"Карта"})
         }.apply{textSize=9f}
@@ -678,9 +679,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         hudRoot.addView(root,FrameLayout.LayoutParams(-1,-1))
         readout=FlightReadout(t)
         bigStick=FlightStick(t,{s.manualFlightInput()}){input->
-            if(!s.docking.locked){s.motion.yawInput=input.yaw; s.motion.pitchInput=input.pitch; s.motion.rollInput=input.roll}
+            if(!s.wormhole.active&&!s.docking.locked){s.motion.yawInput=input.yaw; s.motion.pitchInput=input.pitch; s.motion.rollInput=input.roll}
         }
-        thrustSlider=VerticalFlightControl(t,"ТЯГА","up",green,false,{s.manualFlightInput()}){v->if(!s.docking.locked)s.motion.thrust=if(kotlin.math.abs(v)<=3)0 else v}
+        thrustSlider=VerticalFlightControl(t,"ТЯГА","up",green,false,{s.manualFlightInput()}){v->if(!s.wormhole.active&&!s.docking.locked)s.motion.thrust=if(kotlin.math.abs(v)<=3)0 else v}
         // Both flight controls are real, independent touch surfaces anchored to the screen.
         // Keeping their height out of the bottom row preserves the central tactical viewport.
         hudRoot.addView(bigStick,FrameLayout.LayoutParams(t.dp(controlLayout.stickSize),t.dp(controlLayout.stickSize),Gravity.LEFT or Gravity.BOTTOM).apply{
@@ -743,7 +744,11 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         celestialCard.addView(celestialActions)
         celestialResearch=t.goldButton("ИССЛЕДОВАТЬ"){
             val site=currentBody()?.let{s.researchSite(it)}
-            if(site!=null&&s.study(site)){changed();Toast.makeText(t.c,"Получен "+site.kind.artifact+" · кристаллы "+s.homeCampaign.progress+"/"+HomeCampaign.REQUIRED,Toast.LENGTH_SHORT).show()}
+            if(site!=null){
+                if(site.kind==ResearchKind.WORMHOLE&&s.research.complete(site)){
+                    if(s.startWormhole(site)){releaseCameraControls();clearCelestialSelection();changed()}
+                }else if(s.study(site)){changed();Toast.makeText(t.c,"Получен "+site.kind.artifact+" · кристаллы "+s.homeCampaign.progress+"/"+HomeCampaign.REQUIRED,Toast.LENGTH_SHORT).show()}
+            }
             refreshCelestialCard()
         }.apply{visibility=View.GONE;textSize=10f}
         celestialCard.addView(celestialResearch,LinearLayout.LayoutParams(-1,t.dp(30)))
@@ -933,10 +938,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(::dangerLabel.isInitialized){
             val danger=s.planetaryDanger
             val collision=s.approachWarning?.takeIf{it.startsWith("СТОЛКНОВЕНИЕ")||it.startsWith("ТОРМОЖЕНИЕ")}
-            val show=danger!=null||collision!=null
+            val show=s.wormhole.active||danger!=null||collision!=null
             dangerLabel.visibility=if(show)View.VISIBLE else View.GONE
             glass.externalReticle?.visibility=if(!show&&s.battle&&s.external)View.VISIBLE else View.GONE
-            if(collision!=null){
+            if(s.wormhole.active){
+                val msg=s.wormhole.status+"\n"+(s.wormhole.destination?.let{GalaxyCatalog.systems[it.systemId].name}?:"")
+                if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
+            }else if(collision!=null){
                 if(dangerLabel.text.toString()!=collision)dangerLabel.text=collision
             }else if(danger!=null){
                 val msg="ОПАСНОСТЬ · "+danger.body.name+"\nДо поверхности "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",danger.distance/1000.0)
@@ -1014,13 +1022,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             autoTarget.contentDescription="Автоматический выбор боевой цели"
         }else autoButton(autoTarget)
         bigStick.visibility=View.VISIBLE
-        bigStick.isEnabled=!s.docking.locked;thrustSlider.isEnabled=!s.docking.locked
+        bigStick.isEnabled=!s.wormhole.active&&!s.docking.locked;thrustSlider.isEnabled=!s.wormhole.active&&!s.docking.locked
         if(s.navigationContact==null)updateResourceMark(null)
         if(!s.battle)updateTargetMarks(marks.filter{it.nonHostile})
         else glass.selectedId=target?.id
         camera.text=if(s.external)"КАМЕРА ▾" else "МОСТИК ▾"
         camera.isEnabled=true
-        modeLabel.text=if(s.docking.locked)s.docking.status else if(s.battle)"КОНТАКТ" else if(s.manualCruise)"РУЧНОЙ · КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else if(s.shipApproach.active)"АВТО · "+s.shipApproach.status else if(s.planetRoute.active)"АВТО · "+s.planetRoute.status else if(s.mining.active)"ДОБЫЧА · "+s.mining.airborne+"/"+MiningFleet.COUNT else if(s.autopilot.active)if(s.autopilot.phase==ResourceAutopilot.Phase.FAST)"КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else "АВТО · "+s.autopilot.phase.label else if(s.speed>s.flightProfile.forward*1.02f)"ВЫХОД ИЗ КРУИЗА" else if(s.autopilot.phase==ResourceAutopilot.Phase.ARRIVED)"ЗОНА ДОБЫЧИ" else "СВОБОДНЫЙ ПОЛЁТ"
+        modeLabel.text=if(s.wormhole.active)s.wormhole.status else if(s.docking.locked)s.docking.status else if(s.battle)"КОНТАКТ" else if(s.manualCruise)"РУЧНОЙ · КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else if(s.shipApproach.active)"АВТО · "+s.shipApproach.status else if(s.planetRoute.active)"АВТО · "+s.planetRoute.status else if(s.mining.active)"ДОБЫЧА · "+s.mining.airborne+"/"+MiningFleet.COUNT else if(s.autopilot.active)if(s.autopilot.phase==ResourceAutopilot.Phase.FAST)"КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else "АВТО · "+s.autopilot.phase.label else if(s.speed>s.flightProfile.forward*1.02f)"ВЫХОД ИЗ КРУИЗА" else if(s.autopilot.phase==ResourceAutopilot.Phase.ARRIVED)"ЗОНА ДОБЫЧИ" else "СВОБОДНЫЙ ПОЛЁТ"
         modeLabel.setTextColor(if(s.battle)0xfff97b85.toInt() else t.cyan)
         combo.text=if(s.battle) "КОМБО "+s.queue.size+"/3   •   Нажмите слот, чтобы убрать действие" else "НАВИГАЦИЯ  /  "+if(s.external)"Внешняя камера" else "Командный мостик"
         combo.visibility=View.GONE
@@ -1038,6 +1046,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             retreatButton?.isEnabled=s.battle
             val routeActive=s.shipApproach.active||s.planetRoute.active||s.autopilot.active
             val autoActive=routeActive||s.combat.automatic
+            battleToggle?.isEnabled=!s.wormhole.active
             battleToggle?.text=if(s.docking.docked)"СТАНЦИЯ" else if(s.docking.locked)if(s.docking.paused)"ДАЛЕЕ" else "ПАУЗА" else if(autoActive)"АВТО ✓" else "АВТО"
             if(previousAutoState!=autoActive){
                 previousAutoState=autoActive

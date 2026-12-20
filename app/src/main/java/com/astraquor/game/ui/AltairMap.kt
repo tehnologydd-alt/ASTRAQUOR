@@ -401,7 +401,9 @@ object AltairMap {
         val action=button("ВЫБРАТЬ ЦЕЛЬ"){
             val e=entry()
             when{
-                e?.site!=null->{if(s.study(e.site)){changed();status.text="Кристалл получен · "+e.site.kind.artifact+" · "+s.homeCampaign.progress+"/"+HomeCampaign.REQUIRED}else status.text=s.researchStatus(e.site)}
+                e?.site!=null->{if(e.site.kind==ResearchKind.WORMHOLE&&s.research.complete(e.site)){
+                    if(s.startWormhole(e.site))finish() else status.text=s.researchStatus(e.site)
+                }else if(s.study(e.site)){changed();status.text="Кристалл получен · "+e.site.kind.artifact+" · "+s.homeCampaign.progress+"/"+HomeCampaign.REQUIRED}else status.text=s.researchStatus(e.site)}
                 s.docking.docked&&e?.station==s.dockedStation->{popup.dismiss();StationServices.show(t,anchor,s,changed)}
                 s.docking.locked&&e?.station==s.docking.port?.station->{if(!s.toggleAutopilot())status.text="Стыковка недоступна" else finish()}
                 e?.station!=null->{val error=s.requestDock(e.station);if(error==null)finish()else status.text=error}
@@ -514,7 +516,7 @@ object AltairMap {
             bookmark.isEnabled=ref!=null
             bookmark.text=if(ref!=null&&ref in s.routeBookmarks)"★ УДАЛИТЬ" else "☆ В ЗАКЛАДКИ"
             action.text=when{
-                e?.site!=null->if(s.research.complete(e.site))"ИЗУЧЕНО" else "ИССЛЕДОВАТЬ"
+                e?.site!=null->if(s.research.complete(e.site)&&e.site.kind==ResearchKind.WORMHOLE)"ПРОСТРАНСТВЕННЫЙ ПЕРЕХОД" else if(s.research.complete(e.site))"ИЗУЧЕНО" else "ИССЛЕДОВАТЬ"
                 e?.station!=null&&s.dockedStation==e.station->"СТАНЦИЯ"
                 e?.station!=null&&s.docking.locked&&s.docking.port?.station==e.station->"ПРОДОЛЖИТЬ / ПАУЗА"
                 e?.station!=null->"АВТОСТЫКОВКА"
@@ -522,7 +524,7 @@ object AltairMap {
                 e?.deposit!=null->"ОТМЕТИТЬ ЦЕЛЬ"
                 else->"ВЫБРАТЬ ЦЕЛЬ"
             }
-            action.isEnabled=e!=null&&(e.site?.let{s.canStudy(it)}==true||e.targetId!=null||e.deposit!=null&&(s.navigationContact?.id==e.deposit.id||!s.docking.locked&&!s.battle&&!s.mining.active)||e.station!=null&&(!s.docking.locked||s.docking.port?.station==e.station))
+            action.isEnabled=e!=null&&(e.site?.let{s.canStudy(it)||s.canEnterWormhole(it)}==true||e.targetId!=null||e.deposit!=null&&(s.navigationContact?.id==e.deposit.id||!s.docking.locked&&!s.battle&&!s.mining.active)||e.station!=null&&(!s.docking.locked||s.docking.port?.station==e.station))
             val traffic=map.entries.count{it.targetId!=null||it.kind==MapKind.UNKNOWN}
             summary.text="Контакты: "+traffic+" · ? "+map.entries.count{it.kind==MapKind.UNKNOWN}+"   "+if(s.docking.locked)s.docking.phase.label else if(s.shipApproach.active)s.shipApproach.status else if(s.planetRoute.active)s.planetRoute.status else if(s.autopilot.active)s.autopilot.status else ""
             mode.text=if(map.spatial)"3D • 2D" else "2D • 3D"

@@ -208,6 +208,8 @@ class SpaceScene:ApplicationAdapter(){
     private var externalHeading:Float?=null
     private var enginePhase=0f
     @Volatile var cruiseIntensity=0f
+    @Volatile var wormholeIntensity=0f
+    private var wormholeVisual=0f
     private var cruiseVisual=0f
     private var cruiseTime=0f
     private var miningClock=0f
@@ -258,9 +260,10 @@ class SpaceScene:ApplicationAdapter(){
         altairSky.draw(cam,null,pose)
     }
     private fun drawCruiseTunnel(cam:PerspectiveCamera,local:Boolean){
-        if(!effects||cruiseVisual<.015f)return
+        if(!effects||maxOf(cruiseVisual,wormholeVisual)<.015f)return
         val tunnel=cruiseTunnel?:CruiseTunnel().also{cruiseTunnel=it}
-        tunnel.draw(cam,if(local)null else pose.rotation(),ArkonM7.ship.radius,cruiseVisual,cruiseTime)
+        val worm=wormholeVisual>=.015f
+        tunnel.draw(cam,if(local)null else pose.rotation(),ArkonM7.ship.radius,if(worm)wormholeVisual else cruiseVisual,cruiseTime,worm)
     }
     private fun drawNavigationRefs(w:Float,h:Float,cam:PerspectiveCamera,local:Boolean){
         val p=pose;val inverse=p.rotation().conjugate()
@@ -1216,7 +1219,10 @@ class SpaceScene:ApplicationAdapter(){
         val fxGoal=if(trial==null&&effects&&!telemetry.battle)cruiseIntensity.coerceIn(0f,1f) else 0f
         cruiseVisual+=(fxGoal-cruiseVisual)*(1f-kotlin.math.exp(-5f*fxDt))
         if(cruiseVisual<.005f)cruiseVisual=0f
-        cruiseTime=(cruiseTime+fxDt*(.5f+cruiseVisual*3f))%1000f
+        val wormGoal=if(trial==null&&effects&&!telemetry.battle)wormholeIntensity.coerceIn(0f,1f) else 0f
+        wormholeVisual+=(wormGoal-wormholeVisual)*(1f-kotlin.math.exp(-8f*fxDt))
+        if(wormholeVisual<.005f)wormholeVisual=0f
+        cruiseTime=(cruiseTime+fxDt*(.5f+maxOf(cruiseVisual,wormholeVisual)*3f))%1000f
         val isShip=trial!=null||mode==1
         if(trial!=null)resourceMark=null
         if(trial==null){val name=sector;selectSky(GalaxyCatalog.get(name));altairSky.selectSector(name);prepareAsteroids()}

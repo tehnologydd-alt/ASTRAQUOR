@@ -35,6 +35,7 @@ class MainActivity:AndroidApplication(){
             if(activePage==null&&!loadingFlight){
                 val wasBattle=state.battle
                 val wasDocking=state.docking.phase
+                val wasSector=state.sector
                 state.advanceFlight(dt)
                 if(wasBattle)state.combat.advance(state,dt) else {state.advanceRecovery(dt);state.combat.advanceEffects(dt)}
                 val delivered=state.advanceMining(dt)
@@ -47,7 +48,7 @@ class MainActivity:AndroidApplication(){
                 val droneChanged=state.droneRosters().map{it.consumeChange()}.any{it}
                 if((delivered||surveyed||repaired||serviced>0||fighterChanged||droneChanged)&&!suppressSave)store.save(state)
                 state.advanceTraffic(dt)
-                if((now-lastWorldSave>=15_000L||wasDocking!=state.docking.phase)&&!suppressSave){lastWorldSave=now;store.save(state)}
+                if((now-lastWorldSave>=15_000L||wasDocking!=state.docking.phase||wasSector!=state.sector)&&!suppressSave){lastWorldSave=now;store.save(state)}
                 syncScene();hud.refreshFlight()
                 if(now-lastCombatRefresh>=200L||(wasBattle&&!state.battle)){
                     lastCombatRefresh=now;hud.refresh()
@@ -101,6 +102,7 @@ class MainActivity:AndroidApplication(){
         intent.putExtra("astraquor_initial_page",if(enteringTest)"Полигон" else "Титульный экран");recreate()
     }
     private fun openPage(page:String){
+        if(state.wormhole.active)return
         if(activePage==null)fromFlight=true
         if(activePage!=null&&activePage!=page){
             pageHistory.add(activePage!!)
@@ -183,6 +185,7 @@ class MainActivity:AndroidApplication(){
         scene.fighterShots=state.fighters.shots()
         scene.miningTargetId=state.mining.targetId
         scene.cruiseIntensity=state.cruiseIntensity
+        scene.wormholeIntensity=state.wormholeIntensity
         scene.resourceWaypoint=state.navigationContact?.let{ResourceWaypoint(state.sector,it.id,it.name,it.x,it.y,it.z)}
         scene.asteroids=state.survey.all(state.sector).map{it.snapshot()}
         scene.combatTargets=if(state.battle)state.targeting.targets else emptyList()
