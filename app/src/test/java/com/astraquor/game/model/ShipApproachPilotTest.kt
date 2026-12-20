@@ -39,6 +39,8 @@ class ShipApproachPilotTest{
     }
     @Test fun actualGameCanStartRouteToUnidentifiedNpc(){
         val s=GameState()
+        // Populate live contacts through the same tick as the game.
+        s.advanceTraffic(0.1f)
         val c=s.trafficContacts.first{it.hullFraction>0f}
         s.restoreFlight(FlightMotion.Pose(x=c.position.x+33_400.0,y=c.position.y,z=c.position.z))
         assertFalse(TacticalSectorMap.identified(c.distance(s.pose),s.scanner.resolution))

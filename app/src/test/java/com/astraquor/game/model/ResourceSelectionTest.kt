@@ -28,6 +28,8 @@ class ResourceSelectionTest{
     }
     @Test fun clearingOldOreMarkerDoesNotStopLiveShipRoute(){
         val s=GameState()
+        // Populate live contacts through the same tick as the game.
+        s.advanceTraffic(0.1f)
         s.survey.discover(s.sector,1)
         assertTrue(s.markResourceTarget(s.survey.known(s.sector).first().id))
         val ship=s.trafficContacts.first{it.hullFraction>0f}
