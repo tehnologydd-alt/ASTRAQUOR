@@ -21,6 +21,7 @@ object StationServices{
         frame.addView(title)
         val cash=t.text("",11f,t.gold,true);frame.addView(cash)
         val status=t.text("Стык подтверждён. Доступны местные товары и ремонт.",10f,t.cyan);frame.addView(status)
+        if(station==ShipyardProduction.STATION)t.addButton(frame,"ВЕРФЬ · ЗАКАЗЫ NPC"){ShipyardView.show(t,frame,s)}
         val list=t.column()
         val sc=ScrollView(t.c).apply{addView(list)}
         frame.addView(sc,LinearLayout.LayoutParams(-1,0,1f))

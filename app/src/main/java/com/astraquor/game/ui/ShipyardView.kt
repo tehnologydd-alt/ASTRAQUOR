@@ -1,0 +1,85 @@
+package com.astraquor.game.ui
+
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.view.Gravity
+import android.view.View
+import android.widget.*
+import com.astraquor.game.model.*
+
+/** Read-only dispatcher console. NPC orders are autonomous; no funds or
+ * inventory controls here can accidentally purchase a ship for M7. */
+object ShipyardView{
+    fun show(t:Theme,anchor:View,s:GameState,onClose:(()->Unit)?=null){
+        val popup=PopupWindow(t.c)
+        val frame=t.column().apply{
+            background=t.activePanel(0xff091522.toInt(),t.orange)
+            setPadding(t.dp(8),t.dp(5),t.dp(8),t.dp(5))
+        }
+        val header=t.row()
+        header.addView(t.text("ВЕРФЬ ТАРГОНОВ · ЗАКАЗЫ NPC",15f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
+        header.addView(t.button("×"){popup.dismiss()},LinearLayout.LayoutParams(t.dp(36),t.dp(28)))
+        frame.addView(header)
+        val overview=t.text("",12f,t.white,true);frame.addView(overview)
+        val list=t.column()
+        val sc=ScrollView(t.c).apply{addView(list)}
+        frame.addView(sc,LinearLayout.LayoutParams(-1,0,1f))
+        val status=t.text("",11f,t.muted)
+        frame.addView(status)
+        var fingerprint=""
+        fun refresh(){
+            val yard=s.altairWorld.shipyard
+            val market=s.altairWorld.market
+            val jobs=yard.orders
+            overview.text="Ожидают: ${yard.waiting}   ·   В работе: ${yard.building}   ·   Готовы: ${yard.ready.size}   ·   Введено: ${yard.deployed}/${ShipyardProduction.wave.size}"
+            status.text=if(s.sector!="Альтаир-7")"Симуляция верфи активна в Альтаире-7." else
+                "Заказы фракции · оборудование из материалов верфи · выпуск через свободный порт"
+            val current=jobs.joinToString(";"){j->
+                "${j.serial}:${j.phase}:${(j.progress*100).toInt()}:${yard.missing(j,market)}:${s.trafficContacts.firstOrNull{it.id==j.serial}?.let{it.status+it.station}}"
+            }
+            if(current==fingerprint&&list.childCount>0)return
+            fingerprint=current
+            val oldScroll=sc.scrollY
+            list.removeAllViews()
+            if(jobs.isEmpty()){
+                list.addView(t.text("Диспетчер ожидает первый заказ. Продолжите полёт в Альтаире-7.",12f,t.muted))
+            }
+            for(j in jobs){
+                val fit=j.loadout
+                val missing=yard.missing(j,market)
+                val card=t.column().apply{
+                    background=t.panel();setPadding(t.dp(6),t.dp(4),t.dp(6),t.dp(4))
+                }
+                val row=t.row()
+                row.addView(t.text("№${j.serial} · ${j.name} · ${fit.size.name}",12f,t.white,true),LinearLayout.LayoutParams(0,-2,1f))
+                row.addView(t.text(j.phase.label,11f,if(j.phase==YardPhase.DEPLOYED)0xff38e99e.toInt() else t.gold,true))
+                card.addView(row)
+                val progress=HudMeter(t,t.orange,100).apply{value=(j.progress*100).toInt()}
+                card.addView(progress,LinearLayout.LayoutParams(-1,t.dp(5)))
+                card.addView(t.text(fit.summary()+" · ракетные шахты "+fit.missiles.size,11f,t.white))
+                card.addView(t.text(fit.systemsSummary(),10.5f,t.muted))
+                val mats=j.recipe.total.entries.joinToString(" · "){"${it.key.label} ${it.value} ${it.key.unit}"}
+                val details=when(j.phase){
+                    YardPhase.WAITING->if(missing.isEmpty())"Материалы доступны · очередь" else
+                        "Не хватает: "+missing.entries.joinToString(" · "){"${it.key.label} ${it.value} ${it.key.unit}"}
+                    YardPhase.HULL,YardPhase.SYSTEMS->"Зарезервировано: "+mats
+                    YardPhase.READY->"Комплект установлен · ожидает свободного "+if(fit.size.internal)"ангара" else "дока"
+                    YardPhase.DEPLOYED->s.trafficContacts.firstOrNull{it.id==j.serial}?.let{"Маршрут: "+it.status+" · "+AltairSystem.stations[it.station].name}?: "Передан в секторный флот"
+                }
+                card.addView(t.text(details,10.5f,if(missing.isNotEmpty())t.gold else t.muted))
+                list.addView(card,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(4)})
+            }
+            sc.post{sc.scrollTo(0,oldScroll)}
+        }
+        refresh()
+        val viewport=android.graphics.Rect();anchor.getWindowVisibleDisplayFrame(viewport)
+        popup.contentView=frame
+        popup.width=(viewport.width()-t.dp(24)).coerceAtLeast(t.dp(200))
+        popup.height=(viewport.height()-t.dp(24)).coerceAtLeast(t.dp(180))
+        popup.isFocusable=true;popup.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT));popup.elevation=t.dp(10).toFloat()
+        popup.showAtLocation(anchor,Gravity.CENTER,0,0)
+        val updater=object:Runnable{override fun run(){if(popup.isShowing){refresh();frame.postDelayed(this,1000)}}}
+        frame.postDelayed(updater,1000)
+        popup.setOnDismissListener{frame.removeCallbacks(updater);onClose?.invoke()}
+    }
+}

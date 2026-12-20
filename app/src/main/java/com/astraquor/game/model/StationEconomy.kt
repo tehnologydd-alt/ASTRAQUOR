@@ -26,6 +26,16 @@ class StationEconomy {
         if(station !in stock.indices||count<=0||quantity(station,item)<count)return false
         stock[station][item.ordinal]-=count;return true
     }
+    /** Atomic reservation: a missing component cannot debit another item. */
+    fun takeBatch(station:Int,items:Map<CargoItem,Int>):Boolean{
+        if(station !in stock.indices||items.isEmpty()||items.any{(item,n)->n<=0||quantity(station,item)<n})return false
+        items.forEach{(item,n)->stock[station][item.ordinal]-=n}
+        return true
+    }
+    fun fabricate(station:Int,output:CargoItem,inputs:Map<CargoItem,Int>):Boolean{
+        if(room(station,output)<1||output in inputs||!takeBatch(station,inputs))return false
+        return put(station,output,1)
+    }
     fun put(station:Int,item:CargoItem,count:Int):Boolean{
         if(station !in stock.indices||count<=0||room(station,item)<count)return false
         stock[station][item.ordinal]+=count;return true
@@ -50,7 +60,7 @@ class StationEconomy {
         deliveredKg=(deliveredKg+total).coerceAtLeast(deliveredKg)
         return total
     }
-    fun load(station:Int,destination:Int,manifest:IntArray,capacityKg:Long,capacityLitres:Long=Long.MAX_VALUE){
+    fun load(station:Int,destination:Int,manifest:IntArray,capacityKg:Long,capacityLitres:Long=Long.MAX_VALUE,priority:Map<CargoItem,Int> = emptyMap(),reserved:Map<CargoItem,Int> = emptyMap()){
         if(station==destination)return
         var free=capacityKg-CargoItem.values().sumOf{it.kg.toLong()*manifest[it.ordinal]}
         var volume=capacityLitres-CargoItem.values().sumOf{it.litres.toLong()*manifest[it.ordinal]}
@@ -62,12 +72,12 @@ class StationEconomy {
             else->listOf(CargoItem.ARMOR_PANEL,CargoItem.CHIP)
         }
         // Prioritize commodities that the receiving station actually needs.
-        val ordered=items.filter{room(destination,it)>0}.sortedBy{quantity(destination,it)}
+        val ordered=items.filter{room(destination,it)>0}.sortedWith(compareByDescending<CargoItem>{priority[it]?:0}.thenBy{quantity(destination,it)})
         for((i,item) in ordered.withIndex()){
             if(free<item.kg||volume<item.litres)continue
             // Preserve demand ordering and receiving stock limits; also enforce volume.
             val n=minOf(free/(ordered.size-i)/item.kg,volume/item.litres,
-                (quantity(station,item)-20).coerceAtLeast(0).toLong(),
+                (quantity(station,item)-maxOf(20,reserved[item]?:0)).coerceAtLeast(0).toLong(),
                 (room(destination,item)-manifest[item.ordinal]).coerceAtLeast(0).toLong()).toInt()
             if(n>0&&take(station,item,n)){
                 manifest[item.ordinal]+=n;free-=n.toLong()*item.kg;volume-=n.toLong()*item.litres

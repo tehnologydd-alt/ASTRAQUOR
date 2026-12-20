@@ -53,7 +53,7 @@ data class TrafficCraft(val id:Int,val name:String,val civilian:Boolean,val mode
 /** Continuous, deterministic round trips. Every vessel reserves two exclusive
  * berths, so no two NPCs can enter/occupy the same slot. Service is a dwell
  * phase, not a debit of player inventory or a simulated station economy. */
-class SectorTraffic(val craft:List<TrafficCraft>){
+class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Boolean=true,private val laneBase:Int=0){
     private data class Attitude(val yaw:Double,val pitch:Double){
         fun lerp(b:Attitude,t:Double):Attitude{
             val delta=((b.yaw-yaw+540.0)%360.0)-180.0
@@ -112,7 +112,7 @@ class SectorTraffic(val craft:List<TrafficCraft>){
         val start=v.source.berth(v.hull)
         val builder=Builder(start,orientation(v.source.inward))
         // Distinct high-altitude cruise lanes over station structures.
-        val altitude=11_500.0+i*850.0
+        val altitude=11_500.0+(laneBase+i)*850.0
         fun journey(from:TrafficPort,to:TrafficPort){
             builder.hold(if(v.civilian)30.0+i%4*7 else 22.0+i%3*6,TrafficPhase.SERVICE,from)
             // In an external dock the ship backs away without turning into
@@ -139,7 +139,7 @@ class SectorTraffic(val craft:List<TrafficCraft>){
         // approaches, and others already in transit.
         val duration=legs.sumOf{it.seconds}
         val firstDeparture=legs.takeWhile{it.phase==TrafficPhase.SERVICE}.sumOf{it.seconds}
-        val offset=when(i%5){0->0.0;1->firstDeparture+5.0;2->duration*.22;3->duration*.46;else->duration*.73}
+        val offset=if(!initialOffsets)0.0 else when(i%5){0->0.0;1->firstDeparture+5.0;2->duration*.22;3->duration*.46;else->duration*.73}
         Trip(v,legs,offset)
     }
     fun snapshot(seconds:Double):List<TrafficContact>{
