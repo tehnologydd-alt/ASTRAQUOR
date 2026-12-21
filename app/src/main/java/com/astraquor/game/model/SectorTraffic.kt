@@ -169,6 +169,10 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
     }
     fun sample(id:Int,seconds:Double):TrafficContact=trips.first{it.vessel.id==id}.sample(seconds)
     fun cycleSeconds(id:Int)=trips.first{it.vessel.id==id}.duration
+    internal fun homeServiceClock(id:Int):Double{
+        val trip=trips.first{it.vessel.id==id}
+        return ((trip.duration-trip.offset)%trip.duration+1e-6)%trip.duration
+    }
     /** Split a single-port corridor into departure and arrival at its jump waypoint. */
     internal fun waypointSeconds(id:Int)=requireNotNull(trips.first{it.vessel.id==id}.waypointSeconds)
     companion object{

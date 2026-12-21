@@ -289,3 +289,5 @@
 - 0.1.248: fix API 23 lint compatibility in background resource recovery; preserve the original first-absence watermark without Java 8 Map.putIfAbsent. No economy balance or gameplay changes. CI pending.
 
 - 0.1.249: persistent intra-faction charter fleet with finite T2 manifests, up to three adjacent same-faction jumps, actual local port paths and shared berth reservations, shortages/surplus-based dispatch, return trips and loss-aware cargo, atomic saved mission registry. Provisional travel balance; idle charter fleet abstracted into reserve, intermediate jump systems and offscreen physics not rendered, production replacements and diplomacy pending. CI/device verification pending.
+
+- 0.1.250: demand-driven replacement orders for destroyed local, mining, military and charter assignments at real own-faction yards, one assembly lane including legacy Altair, atomic material reservation and component/input demand, saved build/transfer stages, release into free home ports; yard queue available across all four factions. Reuses route assignment IDs, abstract intersystem transfer, no fleet cap growth or diplomacy yet. CI/device verification pending.

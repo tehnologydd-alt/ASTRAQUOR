@@ -275,9 +275,12 @@ object AltairMap {
                         label(c,name,lx,ly,if(e.key==selected)orange else e.colour,9f);labels.add(rect)
                     }
                 }
-                if(e.station==0&&s.sector=="Альтаир-7"&&MapLayer.ECONOMY in layers){
-                    val yard=s.altairWorld.shipyard
-                    label(c,"Строится ${yard.building} / ожидает ${yard.waiting}",q.x+r+d(4f),q.y+d(13f),ochre,8f)
+                if(e.station!=null&&s.currentSystem.stationKind(e.station)==StationKind.SHIPYARD&&MapLayer.ECONOMY in layers){
+                    val orders=s.replacementOrders(s.sector,e.station)
+                    val legacy=s.sector=="Альтаир-7"
+                    val building=orders.count{it.phase==ReplacementPhase.HULL||it.phase==ReplacementPhase.SYSTEMS}+(if(legacy)s.altairWorld.shipyard.building else 0)
+                    val waiting=orders.count{it.phase==ReplacementPhase.WAITING}+(if(legacy)s.altairWorld.shipyard.waiting else 0)
+                    label(c,"Строится $building / ожидает $waiting",q.x+r+d(4f),q.y+d(13f),ochre,8f)
                 }
             }
         }
@@ -432,10 +435,9 @@ object AltairMap {
         val summary=t.text("",if(small)8.5f else 10f,t.muted)
         footer.addView(summary,LinearLayout.LayoutParams(0,-2,2.2f))
         rowButton(footer,button("Отмена АП"){if(!s.abortDock())s.cancelAutopilot();finish()},1.05f)
-        if(s.sector=="Альтаир-7"){
+        if(s.currentSystem.stations.indices.any{s.currentSystem.stationKind(it)==StationKind.SHIPYARD})
             rowButton(footer,button("Верфь"){ShipyardView.show(t,frame,s)},.8f)
-            rowButton(footer,button("Сервис NPC"){NpcMaintenanceView.show(t,frame,s,entry()?.station)},1f)
-        }
+        if(s.sector=="Альтаир-7")rowButton(footer,button("Сервис NPC"){NpcMaintenanceView.show(t,frame,s,entry()?.station)},1f)
         rowButton(footer,button("Архив"){ResearchArchiveView.show(t,s,changed)},.85f)
         rowButton(footer,button("Скан"){if(s.scan()){changed();status.text="Сканирование завершено · сигнатур "+s.research.known(s.currentSystem).size}else status.text="Сканирование недоступно"},.75f)
         rowButton(footer,button("Закладки"){RouteBookmarksView.show(t,frame,s,changed){popup.dismiss();resume()}},1.0f)
@@ -505,7 +507,13 @@ object AltairMap {
                         append("\nM7 · доступно доков XL: "+available+"/"+compatible.size)
                         if(MapLayer.ECONOMY in map.layers){
                             val market=s.localStationMarket
-                            if(!otherFactionSector&&i==0){val yard=s.altairWorld.shipyard;append("\n\nВерфь: "+yard.building+" строится, "+yard.waiting+" ожидает, "+yard.ready.size+" готово")}
+                            if(s.currentSystem.stationKind(i)==StationKind.SHIPYARD){
+                                val orders=s.replacementOrders(s.sector,i)
+                                val legacy=!otherFactionSector
+                                val building=orders.count{it.phase==ReplacementPhase.HULL||it.phase==ReplacementPhase.SYSTEMS}+(if(legacy)s.altairWorld.shipyard.building else 0)
+                                val waiting=orders.count{it.phase==ReplacementPhase.WAITING}+(if(legacy)s.altairWorld.shipyard.waiting else 0)
+                                append("\n\nВерфь: $building строится, $waiting ожидает")
+                            }
                             val demand=if(!otherFactionSector)s.altairWorld.serviceRequirements(i) else market?.demand(i).orEmpty()
                             if(demand.isNotEmpty()){append(if(otherFactionSector)"\nПотребность склада:" else "\nНужно для сервиса:");demand.entries.take(5).forEach{(item,n)->append("\n"+item.label+": "+n+" "+item.unit)}}
                             market?.let{m->

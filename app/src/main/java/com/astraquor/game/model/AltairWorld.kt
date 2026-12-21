@@ -33,6 +33,27 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
         else contacts=contacts.map{if(it.id==id)it.copy(hullFraction=health.hullFraction,armorPoints=health.armor,shieldPoints=health.shield,platesNeeded=health.platesNeeded) else it}
         return destroyed
     }
+    internal fun lostSlots():List<FleetLoss> = vessels().mapNotNull{c->
+        val h=condition(c)?:return@mapNotNull null
+        if(h.alive)null else FleetLoss(0,c.id,requireNotNull(c.loadout).key)
+    }
+    internal fun deployReplacement(loss:FleetLoss,blocked:Set<Triple<Int,Boolean,Int>> = emptySet()):Boolean{
+        if(loss.home!=0)return false
+        val c=vessels().firstOrNull{it.id==loss.slot&&it.loadout?.key==loss.key}?:return false
+        if(condition(c)?.alive!=false||c.source.key in blocked||!canReserve(c.source))return false
+        val fit=requireNotNull(c.loadout)
+        maintenance[c.id]=NpcMaintenance(fit)
+        val r=reinforcements.firstOrNull{it.craft.id==c.id}
+        val path=r?.route?:route
+        val clock=path.homeServiceClock(c.id)
+        val manifest=if(r==null){clocks[index(c.id)]=clock;manifests[index(c.id)]}
+            else{r.clock=clock;r.miningCarry=0.0;r.droneStopElapsed=null;r.manifest}
+        manifest.fill(0)
+        if(started)load(c,c.source.station,manifest)
+        val p=path.sample(c.id,clock).copy(freightKg=CargoItem.values().sumOf{it.kg.toLong()*manifest[it.ordinal]})
+        contacts=contacts.filter{it.id!=c.id}+p
+        return true
+    }
     // Isolated test menu can request deliberate maintenance damage.
     fun testMaintenance():Int{
         val selected=vessels().filter{condition(it)?.alive==true}.groupBy{it.civilian}
@@ -61,7 +82,10 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
     private fun requests(station:Int):Map<CargoItem,Int>{
         val repair=serviceRequirements(station)
         val yard=if(station==ShipyardProduction.STATION)shipyard.requirements(market) else emptyMap()
-        val demand=(repair.keys+yard.keys).associateWith{(repair[it]?:0)+(yard[it]?:0)}.toMutableMap()
+        val replacement=market.constructionDemand(station)
+        val demand=(repair.keys+yard.keys+replacement.keys).associateWith{
+            (repair[it]?:0)+(yard[it]?:0)+(replacement[it]?:0)
+        }.toMutableMap()
         for((item,inputs) in ShipyardProduction.componentInputs.entries.toList().asReversed()){
             val need=((repair[item]?:0)-market.quantity(station,item)).coerceAtLeast(0)
             if(need>0)for((input,n) in inputs)demand[input]=(demand[input]?:0)+n*need
@@ -131,22 +155,23 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
     }
     fun advance(seconds:Float,playerPort:TrafficPort?=null,deposits:List<Deposit> = referenceDeposits,
         externalHulls:List<ShipCollision.Body> = emptyList(),onImpact:((ShipCollision.Hit)->Unit)?=null,
-        blockedPorts:Set<Triple<Int,Boolean,Int>> = emptySet()){
+        blockedPorts:Set<Triple<Int,Boolean,Int>> = emptySet(),blockLegacyYard:Boolean=false){
         val dt=if(seconds.isFinite())seconds.coerceIn(0f,.1f).toDouble() else 0.0
-        step(dt,playerPort,deposits,externalHulls,onImpact,blockedPorts)
+        step(dt,playerPort,deposits,externalHulls,onImpact,blockedPorts,blockLegacyYard)
     }
     /** Retain Altair's shipyard, port reservations and maintenance. Its
      * smaller one-second internal step keeps construction/repair timers exact. */
-    internal fun advanceUnobserved(seconds:Double,deposits:List<Deposit>,blockedPorts:Set<Triple<Int,Boolean,Int>> = emptySet()){
+    internal fun advanceUnobserved(seconds:Double,deposits:List<Deposit>,blockedPorts:Set<Triple<Int,Boolean,Int>> = emptySet(),
+        blockLegacyYard:Boolean=false){
         var left=seconds
         while(left>1e-8){
             val slice=minOf(1.0,left)
-            step(slice,null,deposits,emptyList(),null,blockedPorts)
+            step(slice,null,deposits,emptyList(),null,blockedPorts,blockLegacyYard)
             left-=slice
         }
     }
     private fun step(dt:Double,playerPort:TrafficPort?,deposits:List<Deposit>,
-        externalHulls:List<ShipCollision.Body>,onImpact:((ShipCollision.Hit)->Unit)?,blockedPorts:Set<Triple<Int,Boolean,Int>>){
+        externalHulls:List<ShipCollision.Body>,onImpact:((ShipCollision.Hit)->Unit)?,blockedPorts:Set<Triple<Int,Boolean,Int>>,blockLegacyYard:Boolean){
         if(!started){
             for(c in route.craft){
                 val p=route.sample(c.id,clocks[index(c.id)])
@@ -159,7 +184,7 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
             started=true
         }
         market.advance(dt,::serviceRequirements)
-        shipyard.advance(dt,market)
+        shipyard.advance(dt,market,!blockLegacyYard)
         val occupied=occupancy()
         for(key in blockedPorts)if(key !in occupied)occupied[key]=-1
         val bodies=mutableMapOf<Int,ShipCollision.Body>()

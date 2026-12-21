@@ -56,7 +56,7 @@ class ShipyardProduction{
     fun demand(market:StationEconomy)=requirements(market).mapValues{(item,n)->
         (n-market.quantity(STATION,item)).coerceAtLeast(0)
     }.filterValues{it>0}
-    fun advance(dt:Double,market:StationEconomy){
+    fun advance(dt:Double,market:StationEconomy,allowStart:Boolean=true){
         if(!dt.isFinite()||dt<=0.0)return
         val step=dt.coerceAtMost(1.0)
         clock+=step
@@ -87,7 +87,7 @@ class ShipyardProduction{
                 if(j.phase==YardPhase.HULL)j.copy(phase=YardPhase.SYSTEMS,elapsed=0.0)
                 else j.copy(phase=YardPhase.READY,elapsed=0.0)
             }else j.copy(elapsed=elapsed)
-        }else{
+        }else if(allowStart){
             // Oldest materially ready order; a shortage cannot deadlock the yard.
             val i=jobs.indexOfFirst{it.phase==YardPhase.WAITING&&missing(it,market).isEmpty()}
             if(i>=0&&market.takeBatch(STATION,jobs[i].recipe.total))

@@ -23,12 +23,9 @@ object StationServices{
         frame.addView(title)
         val cash=t.text("",11f,t.gold,true);frame.addView(cash)
         val status=t.text("Стык подтверждён. Доступны местные товары и ремонт.",10f,t.cyan);frame.addView(status)
-        // Ship construction and NPC maintenance are currently simulated in
-        // Altair. Do not show the Altair workshop as another station's service.
-        if(sector=="Альтаир-7"){
-            if(station==ShipyardProduction.STATION)t.addButton(frame,"ВЕРФЬ · ЗАКАЗЫ NPC"){if(current())ShipyardView.show(t,frame,s)}
-            t.addButton(frame,"ОБСЛУЖИВАНИЕ NPC"){if(current())NpcMaintenanceView.show(t,frame,s,station)}
-        }
+        if(market.role(station)==StationKind.SHIPYARD)
+            t.addButton(frame,"ВЕРФЬ · ЗАКАЗЫ NPC"){if(current())ShipyardView.show(t,frame,s,sectorName=sector,station=station)}
+        if(sector=="Альтаир-7")t.addButton(frame,"ОБСЛУЖИВАНИЕ NPC"){if(current())NpcMaintenanceView.show(t,frame,s,station)}
         val list=t.column()
         val sc=ScrollView(t.c).apply{addView(list)}
         frame.addView(sc,LinearLayout.LayoutParams(-1,0,1f))

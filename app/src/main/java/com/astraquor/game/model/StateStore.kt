@@ -116,6 +116,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         }
         restoreGalaxyEconomyClock(p.getString("galaxy_economy_clock_v1",null))
         restoreInterstellarLogistics(p.getString("interstellar_logistics_v1",null))
+        restoreFleetProduction(p.getString("fleet_production_v1",null))
         restoreDocking(p.getString("player_docking_v1","")?:"")
     }
     fun save(s: GameState, immediate:Boolean=false):Boolean {
@@ -172,6 +173,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
             .putString("altair_traffic_v1",s.altairWorld.encodeTraffic())
             .putString("player_docking_v1",s.encodeDocking())
             .putString("interstellar_logistics_v1",s.encodeInterstellarLogistics())
+            .putString("fleet_production_v1",s.encodeFleetProduction())
         com.astraquor.game.render.FactionTraffic.sectors.forEach{name->
             val data=s.encodeFactionTraffic(name)
             if(data==null)e.remove("faction_traffic_v1_"+name) else e.putString("faction_traffic_v1_"+name,data)

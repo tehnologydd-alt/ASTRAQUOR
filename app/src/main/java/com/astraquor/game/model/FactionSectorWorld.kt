@@ -89,6 +89,22 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
         contacts=contacts.mapNotNull{c->if(c.id!=id)c else if(destroyed)null else decorate(c,c.waiting,c.velocity)}
         return destroyed
     }
+    internal fun lostSlots():List<FleetLoss> = craft.mapNotNull{c->
+        if(conditions.getValue(c.id).alive)null else FleetLoss(system.id,c.id,requireNotNull(c.loadout).key)
+    }
+    /** A fully built replacement takes the dead assignment only at its
+     * actual free home berth. The old manifest and upgrades never return. */
+    internal fun deployReplacement(loss:FleetLoss,blocked:Set<Triple<Int,Boolean,Int>> = emptySet()):Boolean{
+        val c=craft.firstOrNull{it.id==loss.slot&&it.loadout?.key==loss.key}?:return false
+        val h=conditions.getValue(c.id)
+        if(loss.home!=system.id||h.alive||c.source.key in blocked||!canReserve(c.source))return false
+        h.restore(NpcMaintenance(requireNotNull(c.loadout)).encode())
+        clocks[c.id]=path(c).homeServiceClock(c.id)
+        manifests.getValue(c.id).fill(0);carry[c.id]?.let{carry[c.id]=0.0};droneStop.remove(c.id)
+        if(started)load(c,c.source.station)
+        contacts=contacts.filter{it.id!=c.id}+decorate(path(c).sample(c.id,clocks.getValue(c.id)))
+        return true
+    }
     /** A miner returns to its actual home station and waits if the ore
      * buffer is sufficient. Selection is repeated after a delivery/depletion,
      * with exclusive claims on asteroid targets among live outbound miners. */

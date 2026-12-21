@@ -679,7 +679,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                                 val ports=when{ elior->EliorStations.ports(stationChoice);siran->SiranStations.ports(stationChoice);vektar->VektarStations.ports(stationChoice);else->StationPortLayout.ports(stationChoice) }
                                 ShipSizeClass.values().forEach{size->info.addView(t.text(size.name+" · "+ports.count{it.size==size}+" мест",12f,t.white))}
                                 if((vektar||siran||elior)&&testMode)info.addView(flat("Осмотреть в космосе"){if(s.prepareStationTest(stationChoice,testMode,stationSector)){inspectTestStation(stationChoice);changed();resumeFlight()}else notice("Сначала завершите активные операции")})
-                                if(!vektar&&!siran&&!elior&&stationChoice==ShipyardProduction.STATION)info.addView(flat("Очередь строительства"){ShipyardView.show(t,info,s)})
+                                if(stationChoice==ShipyardProduction.STATION)info.addView(flat("Очередь строительства"){
+                                    ShipyardView.show(t,info,s,sectorName=if(vektar||siran||elior)stationSector else "Альтаир-7",station=0)})
                                 row.addView(info,LinearLayout.LayoutParams(0,-1,1f));content.addView(row,LinearLayout.LayoutParams(-1,0,1f))
                             }
                         }
@@ -810,7 +811,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         detail.addView(t.text("Доки L: "+ports.count{it.size==ShipSizeClass.L}+" · XL: "+ports.count{it.size==ShipSizeClass.XL},12f,t.white))
                         detail.addView(t.text(if(vektar||siran||elior)"Сквозные ангары · внешние доки" else "Стыковка XL · местные склады и ремонт",11f,t.muted))
                         if((vektar||siran||elior)&&testMode)t.addButton(detail,"Осмотреть в космосе"){if(s.prepareStationTest(stationChoice,testMode,stationSector)){inspectTestStation(stationChoice);changed();resumeFlight()}else notice("Сначала завершите активные операции")}
-                        if(!vektar&&!siran&&!elior&&stationChoice==ShipyardProduction.STATION)t.addButton(detail,"Очередь строительства NPC"){ShipyardView.show(t,detail,s)}
+                        if(stationChoice==ShipyardProduction.STATION)t.addButton(detail,"Очередь строительства NPC"){
+                            ShipyardView.show(t,detail,s,sectorName=if(vektar||siran||elior)stationSector else "Альтаир-7",station=0)}
                         split.addView(detail,LinearLayout.LayoutParams(0,-2,2f))
                         body.addView(split)
                     }

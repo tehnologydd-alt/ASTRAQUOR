@@ -203,6 +203,16 @@ internal class InterstellarLogistics(
         s.manifest.fill(0);s.clearMission()
         return true
     }
+    internal fun lostSlots(home:Int):List<FleetLoss>{
+        val s=ships[home]?:return emptyList()
+        return if(s.phase==Phase.LOST&&!s.health.alive)listOf(FleetLoss(home,s.id,s.health.fit.key)) else emptyList()
+    }
+    internal fun deployReplacement(loss:FleetLoss):Boolean{
+        if(loss !in lostSlots(loss.home))return false
+        val previous=ships.getValue(loss.home)
+        ships[loss.home]=newShip(previous.home)
+        return true
+    }
     private fun waitForPort(s:Ship,home:Boolean){
         val system=if(home)s.home else s.destination
         val requested=requireNotNull(if(home)s.source else s.target)

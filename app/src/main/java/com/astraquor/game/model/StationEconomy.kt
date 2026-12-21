@@ -10,6 +10,20 @@ class StationEconomy(kinds:List<StationKind> = StationKind.values().toList(),pri
     private val stock=Array(roles.size){IntArray(itemCount)}
     private val funds=IntArray(roles.size){2_000_000}
     private var productionTime=0.0
+    private var replacementRequests:Map<Int,Map<CargoItem,Int>> = emptyMap()
+    internal fun setReplacementRequests(value:Map<Int,Map<CargoItem,Int>>){replacementRequests=value}
+    /** Waiting hull bills are derived from the persistent yard orders.
+     * Workshop inputs are requested only for the actually missing parts. */
+    internal fun constructionDemand(station:Int):Map<CargoItem,Int>{
+        val request=replacementRequests[station]?:return emptyMap()
+        val result=request.toMutableMap()
+        for((item,inputs) in ShipyardProduction.componentInputs.entries.toList().asReversed()){
+            val missing=((result[item]?:0)-quantity(station,item)).coerceAtLeast(0)
+            if(missing>0)for((material,n) in inputs)
+                result[material]=((result[material]?:0)+n*missing).coerceAtMost(LIMIT)
+        }
+        return result
+    }
     var deliveredKg=0L
         private set
     init{
@@ -102,13 +116,17 @@ class StationEconomy(kinds:List<StationKind> = StationKind.values().toList(),pri
         val raw=CargoItem.values().take(6)
         val refined=CargoItem.values().drop(6).take(6)
         val parts=ShipyardProduction.componentInputs.keys
-        return when(role(station)){
+        val regular=when(role(station)){
             StationKind.REFINERY->raw.associateWith{1200}
             StationKind.SHIPYARD->refined.associateWith{350}+parts.associateWith{160}
             StationKind.TRADE->raw.associateWith{700}+refined.associateWith{180}+parts.associateWith{100}
             StationKind.BASE->mapOf(CargoItem.ARMOR_PANEL to 300,CargoItem.CHIP to 300,
                 CargoItem.STEEL to 220,CargoItem.NICKEL_ALLOY to 220,CargoItem.MOTOR to 80,CargoItem.CELL to 80)
             null->emptyMap()
+        }
+        val construction=constructionDemand(station)
+        return if(construction.isEmpty())regular else (regular.keys+construction.keys).associateWith{
+            maxOf(regular[it]?:0,construction[it]?:0)
         }
     }
     fun demand(station:Int)=targetStock(station).mapValues{(item,n)->(n-quantity(station,item)).coerceAtLeast(0)}.filterValues{it>0}
@@ -158,7 +176,9 @@ class StationEconomy(kinds:List<StationKind> = StationKind.values().toList(),pri
             // Local maintenance workshops fabricate requested parts only
             // when the necessary refined stock is physically available.
             for(station in stock.indices){
-                val demand=serviceDemand(station)
+                val service=serviceDemand(station)
+                val construction=constructionDemand(station)
+                val demand=(service.keys+construction.keys).associateWith{maxOf(service[it]?:0,construction[it]?:0)}
                 for((item,n) in demand){
                     val inputs=ShipyardProduction.componentInputs[item]?:continue
                     repeat((n-quantity(station,item)).coerceIn(0,4)){fabricate(station,item,inputs)}
