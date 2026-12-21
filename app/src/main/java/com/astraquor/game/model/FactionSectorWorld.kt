@@ -69,7 +69,7 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
         val mining=c!=null&&p.phase==TrafficPhase.MINING&&if(c.modelIndex==5)
             NpcMiningDroneOps.flights(p.miningElapsed,stop).any{it.phase!=MiningFleet.Phase.DOCKED}
             else ore!=null&&NpcMining.canExtract(ore,manifests.getValue(p.id),capacity(c))
-        return p.copy(hullFraction=h.hullFraction,armorPoints=h.armor,shieldPoints=h.shield,
+        return p.copy(loadout=h.fit,missileMask=h.missileMask,hullFraction=h.hullFraction,armorPoints=h.armor,shieldPoints=h.shield,
             waiting=waiting,platesNeeded=h.platesNeeded,velocity=velocity,freightKg=freightMass(p.id),
             miningActive=mining,droneStopElapsed=stop)
     }
@@ -88,6 +88,13 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
         if(destroyed){manifests.getValue(id).fill(0);carry[id]?.let{carry[id]=0.0};droneStop.remove(id)}
         contacts=contacts.mapNotNull{c->if(c.id!=id)c else if(destroyed)null else decorate(c,c.waiting,c.velocity)}
         return destroyed
+    }
+    internal fun launchMissile(id:Int,cell:Int):MissileType?{
+        if(contacts.none{it.id==id&&!it.civilian&&it.phase==TrafficPhase.TRANSIT})return null
+        val health=conditions[id]?:return null
+        val type=health.launchMissile(cell)?:return null
+        contacts=contacts.map{if(it.id==id)it.copy(missileMask=health.missileMask) else it}
+        return type
     }
     internal fun collectFleet(counts:Array<FleetCensus>){
         system.stationFaction?.let{counts[it].recordMarket(market)}
@@ -188,6 +195,7 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
             val path=path(c)
             val clock=clocks.getValue(c.id)
             val previous=path.sample(c.id,clock)
+            if(previous.phase==TrafficPhase.SERVICE)h.rearm(previous.station,market)
             val proposed=if(ready)path.sample(c.id,clock+dt) else previous
             // The player holds a real dock from braking until the end of
             // departure/abort. NPCs wait in their outer transit lane instead

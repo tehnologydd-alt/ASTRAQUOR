@@ -73,6 +73,29 @@ object NpcRefits{
 class NpcMaintenance(private val original:NpcLoadout){
     var fit=original
         private set
+    private fun fullMagazine(f:NpcLoadout)=(1 shl f.missiles.size.coerceAtMost(4))-1
+    var missileMask=fullMagazine(original)
+        private set
+    val missilesRemaining get()=Integer.bitCount(missileMask)
+    fun launchMissile(cell:Int):MissileType?{
+        if(!alive||cell !in 0 until minOf(4,fit.missiles.size)||(missileMask and (1 shl cell))==0)return null
+        missileMask=missileMask and (1 shl cell).inv()
+        return fit.missiles[cell]
+    }
+    private fun missileBill(type:MissileType):Map<CargoItem,Int> = when(type){
+        MissileType.LIGHT->mapOf(CargoItem.STEEL to 1,CargoItem.CHIP to 1)
+        MissileType.STANDARD->mapOf(CargoItem.STEEL to 2,CargoItem.CHIP to 1)
+        MissileType.HEAVY->mapOf(CargoItem.STEEL to 3,CargoItem.CHIP to 2)
+        else->mapOf(CargoItem.STEEL to 1,CargoItem.CHIP to 1,CargoItem.CELL to 1)
+    }
+    /** Workshop reload only at a real occupied berth. No spare free rounds. */
+    fun rearm(station:Int,market:StationEconomy){
+        if(!alive||missileMask==fullMagazine(fit))return
+        for(i in 0 until minOf(4,fit.missiles.size)){
+            val bit=1 shl i
+            if((missileMask and bit)==0&&market.takeBatch(station,missileBill(fit.missiles[i])))missileMask=missileMask or bit
+        }
+    }
     var hull=fit.maxHull
         private set
     var armor=fit.maxArmor
@@ -123,6 +146,7 @@ class NpcMaintenance(private val original:NpcLoadout){
      * can deliver materials. The remaining damage is not erased. */
     fun service(station:Int,dt:Double,market:StationEconomy):Boolean{
         if(!alive)return false
+        rearm(station,market)
         if(damaged){
             if(market.quantity(station,CargoItem.ARMOR_PANEL)<=0){
                 state="Нет бронепластин";shortage=(shortage+dt).coerceAtMost(15.0)
@@ -166,12 +190,14 @@ class NpcMaintenance(private val original:NpcLoadout){
         if(!alive)return emptyMap()
         val result=mutableMapOf<CargoItem,Int>()
         if(platesNeeded>0)result[CargoItem.ARMOR_PANEL]=platesNeeded
+        for(i in 0 until minOf(4,fit.missiles.size))if((missileMask and (1 shl i))==0)
+            missileBill(fit.missiles[i]).forEach{(item,n)->result[item]=(result[item]?:0)+n}
         if(station==0||station==3)if(!refitted)next?.materials?.forEach{(item,n)->result[item]=(result[item]?:0)+n}
         return result
     }
-    fun encode()=listOf(upgrades,hull,armor,shield,shieldDelay,shieldCarry,repairClock,shortage,refitClock,if(refitted)1 else 0,repairedPoints).joinToString(",")
+    fun encode()=listOf(upgrades,hull,armor,shield,shieldDelay,shieldCarry,repairClock,shortage,refitClock,if(refitted)1 else 0,repairedPoints,missileMask).joinToString(",")
     fun restore(value:String):Boolean{
-        val p=value.split(',');if(p.size!=11)return false
+        val p=value.split(',');if(p.size !in 11..12)return false
         val count=p[0].toIntOrNull()?.takeIf{it in 0..64}?:return false
         var candidate=original
         repeat(count){candidate=NpcRefits.next(candidate)?.fit?:return false}
@@ -186,7 +212,8 @@ class NpcMaintenance(private val original:NpcLoadout){
         val upgrade=number(8,17.0)?:return false
         if(p[9] !in listOf("0","1"))return false
         val points=p[10].toLongOrNull()?.takeIf{it>=0}?:return false
-        fit=candidate;hull=h;armor=a;shield=s;upgrades=count;repairedPoints=points
+        val mask=if(p.size==12)p[11].toIntOrNull()?.takeIf{it in 0..fullMagazine(candidate)}?:return false else fullMagazine(candidate)
+        fit=candidate;hull=h;armor=a;shield=s;upgrades=count;repairedPoints=points;missileMask=mask
         shieldDelay=delay;shieldCarry=carry;repairClock=repair;shortage=wait;refitClock=upgrade;refitted=p[9]=="1"
         next=NpcRefits.next(fit);state=if(damaged)"Требуется ремонт" else ""
         return true

@@ -205,6 +205,12 @@ class GameState {
     },interstellar::peaceActive)
     private val factionWar=FactionWarCombat(diplomacy)
     val factionWarPulses get()=factionWar.pulses(sector)
+    val factionWarAims get()=factionWar.aims(sector)
+    val factionWarMissiles get()=factionWar.projectiles(sector)
+    private fun launchWarMissile(name:String,id:Int,cell:Int):MissileType?=
+        if(militaryPatrols.owns(id))militaryPatrols.launchMissile(name,id,cell)
+        else if(name=="Альтаир-7")altairWorld.launchMissile(id,cell)
+        else factionWorlds[name]?.launchMissile(id,cell)
     private fun knownWarContacts(name:String):List<TrafficContact>{
         val local=if(name=="Альтаир-7")altairWorld.contacts else factionWorlds[name]?.contacts.orEmpty()
         return local+militaryPatrols.contacts(name)+alliedMining.contacts(name)
@@ -345,7 +351,7 @@ class GameState {
             synchronizedMarket(name)
             knownWarContacts(name)
         },::damageTrafficAt,{victim,attacker->diplomaticDirector.loss(victim,attacker)},
-            {victim,attacker,value->diplomaticDirector.loss(victim,attacker,value)})
+            {victim,attacker,value->diplomaticDirector.loss(victim,attacker,value)},::launchWarMissile)
         production.advance(time)
         val operations=StationLandingSignals.operations(trafficContacts,docking.port,docking.phase,docking.paused)
         stationLandingSignals.update(dt,reservedTrafficPorts(sector).associateWith{PortOperation.BLOCKED}+operations)

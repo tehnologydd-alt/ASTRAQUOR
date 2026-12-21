@@ -30,8 +30,16 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
             if(id in SectorTraffic.FIRST_ID until SectorTraffic.FIRST_ID+manifests.size)manifests[index(id)].fill(0)
             else reinforcements.firstOrNull{it.craft.id==id}?.manifest?.fill(0)
         }
-        else contacts=contacts.map{if(it.id==id)it.copy(hullFraction=health.hullFraction,armorPoints=health.armor,shieldPoints=health.shield,platesNeeded=health.platesNeeded) else it}
+        else contacts=contacts.map{if(it.id==id)it.copy(hullFraction=health.hullFraction,armorPoints=health.armor,shieldPoints=health.shield,platesNeeded=health.platesNeeded,missileMask=health.missileMask) else it}
         return destroyed
+    }
+    internal fun launchMissile(id:Int,cell:Int):MissileType?{
+        if(contacts.none{it.id==id&&!it.civilian&&it.phase==TrafficPhase.TRANSIT})return null
+        val craft=vessels().firstOrNull{it.id==id}?:return null
+        val health=condition(craft)?:return null
+        val type=health.launchMissile(cell)?:return null
+        contacts=contacts.map{if(it.id==id)it.copy(missileMask=health.missileMask) else it}
+        return type
     }
     internal fun collectFleet(counts:Array<FleetCensus>){
         counts[SectorTraffic.OWNER_FACTION].recordMarket(market)
@@ -297,7 +305,7 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
         val healthById=vessels().associateBy{it.id}
         contacts=live.mapNotNull{p->
             val h=healthById[p.id]?.let{condition(it)}
-            if(h?.alive==false)null else if(h==null)p else p.copy(hullFraction=h.hullFraction,armorPoints=h.armor,shieldPoints=h.shield,platesNeeded=h.platesNeeded)
+            if(h?.alive==false)null else if(h==null)p else p.copy(hullFraction=h.hullFraction,armorPoints=h.armor,shieldPoints=h.shield,platesNeeded=h.platesNeeded,missileMask=h.missileMask)
         }
     }
     /** Original comma-separated traffic state remains readable. New state

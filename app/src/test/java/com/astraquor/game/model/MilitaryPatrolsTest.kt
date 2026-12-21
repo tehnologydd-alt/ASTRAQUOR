@@ -255,4 +255,39 @@ class MilitaryPatrolsTest{
             assertEquals(selected.steps[index]+1,r[7].toInt())
         }
     }
+    @Test fun reachableReserveProtectsInvadedOwnSystemInsteadOfUnrelatedRaid(){
+        val f=Fixture();val e=f.engine()
+        val homes=GalaxyCatalog.systems.filter{s->s.stationFaction!=null&&s.stations.isNotEmpty()&&
+            (s.id<=3||GalaxyCatalog.neighbours(s.name).any{it.initialOwner!=s.initialOwner})}
+        val paths=homes.associateWith{e.routes(it)}
+        var selected:Pair<List<GalaxySystem>,GalaxySystem>?=null
+        search@ for(attacker in homes){
+            for(path in paths.getValue(attacker)){
+                val target=path.last()
+                val owner=target.stationFaction?:continue
+                if(owner==attacker.stationFaction)continue
+                val defenders=homes.filter{it!=target&&it.stationFaction==owner&&paths.getValue(it).any{r->r.last()==target}}
+                if(defenders.isEmpty())continue
+                f.diplomacy.set(attacker.stationFaction!!,owner,FactionRelation.WAR)
+                if(e.dispatch(attacker)){
+                    selected=path to defenders.first()
+                    break@search
+                }
+                f.diplomacy.reset()
+            }
+        }
+        val (outbound,reserve)=selected?:error("No reachable defensive base")
+        val target=outbound.last()
+        val full=outbound+outbound.asReversed().drop(1)
+        val row=e.encode().substringAfterLast('|').split(':').toMutableList()
+        row[2]="PATROL";row[3]="0.0";row[6]=full.joinToString(","){it.id.toString()}
+        row[7]=(outbound.size-1).toString();row[10]="0.0,30000.0,0.0";row[11]="0.0,0.0,0.0"
+        assertTrue(e.restore(e.encode().substringBeforeLast('|')+"|"+row.joinToString(":")))
+        assertTrue(e.dispatch(reserve))
+        val defense=e.encode().substringAfterLast('|').split(';').map{it.split(':')}.single{it[0].toInt()==reserve.id}
+        val route=defense[6].split(',').map{it.toInt()}
+        assertEquals(target.id,route[route.lastIndex/2])
+        assertEquals(reserve.id,route.first())
+        assertEquals(reserve.id,route.last())
+    }
 }

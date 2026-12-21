@@ -200,12 +200,12 @@ class MainActivity:AndroidApplication(){
         scene.combatPulses=(if(state.battle)state.combat.pulses else emptyList())+state.factionWarPulses
         scene.combatImpacts=state.combat.impacts
         scene.militaryAims=if(state.battle)state.combat.militaryAims else emptyMap()
-        scene.trafficAims=if(state.battle)state.combat.trafficAims else emptyMap()
+        scene.trafficAims=(if(state.battle)state.combat.trafficAims else emptyMap())+state.factionWarAims
         scene.turretAim=if(state.battle)state.combat.turrets.snapshot else emptyList()
         scene.turretLoadout=state.turretSlots.toList()
         scene.launchLids=if(state.battle)state.combat.missiles.lids else emptyList()
         scene.missileLaunchFx=if(state.battle)state.combat.missiles.launchFx else emptyList()
-        scene.missileFlights=if(state.battle)state.combat.missiles.projectiles+state.combat.npcMissiles.projectiles else emptyList()
+        scene.missileFlights=(if(state.battle)state.combat.missiles.projectiles+state.combat.npcMissiles.projectiles else emptyList())+state.factionWarMissiles
         scene.mode=if(state.external)1 else 0
     }
     private fun changed(){

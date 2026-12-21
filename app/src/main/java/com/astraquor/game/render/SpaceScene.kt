@@ -490,7 +490,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         if(trial==null){
             modelBatch.begin(camera);renderEnemies(camera,w,h,false);modelBatch.end()
-            if(telemetry.battle)renderMissiles(camera,false)
+            if(telemetry.battle||missileFlights.isNotEmpty())renderMissiles(camera,false)
         }
         if(trial==null&&(telemetry.battle||combatImpacts.isNotEmpty()||combatPulses.isNotEmpty()))drawCombatPulses(camera,false)
         if(trial==null)drawMiningEffects(camera,false)
@@ -1174,7 +1174,7 @@ class SpaceScene:ApplicationAdapter(){
         renderEnemies(cam,w,h,true)
         modelBatch.render(cockpit.instance,bridgeEnvironment)
         modelBatch.end()
-        if(data.battle)renderMissiles(cam,true)
+        if(data.battle||missileFlights.isNotEmpty())renderMissiles(cam,true)
         if(data.battle||combatImpacts.isNotEmpty()||combatPulses.isNotEmpty())drawCombatPulses(cam,true)
         drawMiningEffects(cam,true)
         drawCruiseTunnel(cam,true)

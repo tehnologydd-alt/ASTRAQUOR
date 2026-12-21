@@ -48,6 +48,7 @@ internal class MilitaryPatrols(
     private val ships=linkedMapOf<Int,Ship>()
     private val hulls=mutableMapOf<Pair<Int,Int>,TrafficHull>()
     private val ports=mutableMapOf<Int,List<TrafficPort>>()
+    private val routeCache=mutableMapOf<Int,List<List<GalaxySystem>>>()
     private val homes by lazy{
         GalaxyCatalog.systems.filter{s->s.stationFaction!=null&&s.stations.isNotEmpty()&&
             (s.id<=3||GalaxyCatalog.neighbours(s.name).any{it.initialOwner!=s.initialOwner})}
@@ -74,9 +75,11 @@ internal class MilitaryPatrols(
     }
     internal fun routes(home:GalaxySystem):List<List<GalaxySystem>>{
         val faction=home.stationFaction?:return emptyList()
-        return navigation.paths(home,faction,false,MAX_HOPS)
-            .sortedWith(compareBy<List<GalaxySystem>>{if(it.last().stationFaction!=faction)0 else 1}
-                .thenBy{it.size}.thenBy{it.last().id})
+        return routeCache.getOrPut(home.id){
+            navigation.paths(home,faction,false,MAX_HOPS)
+                .sortedWith(compareBy<List<GalaxySystem>>{if(it.last().stationFaction!=faction)0 else 1}
+                    .thenBy{it.size}.thenBy{it.last().id})
+        }
     }
     private fun makePath(s:Ship,port:TrafficPort):SectorTraffic{
         val station=s.home.stations[port.station]
@@ -108,7 +111,36 @@ internal class MilitaryPatrols(
         }
         return FleetBalance.patrolLimit(homes.count{it.stationFaction==faction},relation)
     }
-    internal fun dispatch(home:GalaxySystem):Boolean{
+    /** Defend inhabited faction systems only when a real hostile patrol
+     * is currently present. Existing local hulls and en-route reinforcements
+     * reduce demand, preventing an endless pile-up at one frontier. */
+    private fun defenceNeeds():Map<Int,Double>{
+        val threatened=ships.values.filter{it.phase==Phase.PATROL&&it.health.alive&&!it.withdrawing}
+            .mapNotNull{s->s.route[s.step].takeIf{system->
+                system.stationFaction?.let{owner->owner!=s.faction&&
+                    navigation.diplomacy.relation(owner,s.faction)==FactionRelation.WAR}==true
+            }}.distinctBy{it.id}
+        val needs=mutableMapOf<Int,Double>()
+        for(system in threatened){
+            val owner=system.stationFaction?:continue
+            val committed=ships.values.filter{it.faction==owner&&it.health.alive&&!it.withdrawing&&
+                it.route.isNotEmpty()&&it.step<it.route.lastIndex/2&&
+                it.route[it.route.lastIndex/2]==system&&it.phase in listOf(Phase.DEPART,Phase.JUMP,Phase.PATROL)}
+                .sumOf{(1+it.health.fit.size.ordinal*1.25)*it.health.hullFraction}
+            val known=warContacts(system.name)
+            val snapshot=(known+contacts(system.name)).distinctBy{it.id}
+            val score=StrategicDefense.need(owner,snapshot,navigation.diplomacy,committed)
+            if(score>0.0)needs[system.id]=score
+        }
+        return needs
+    }
+    private fun defensiveRoute(home:GalaxySystem,needs:Map<Int,Double>):List<GalaxySystem>?=
+        routes(home).filter{it.last().stationFaction==home.stationFaction&&it.last().id in needs}
+            .maxWithOrNull(compareBy<List<GalaxySystem>>{StrategicDefense.priority(needs[it.last().id]?:0.0,it.size-1)}
+                .thenByDescending{it.size}.thenByDescending{it.last().id})
+
+    internal fun dispatch(home:GalaxySystem):Boolean=dispatch(home,defenceNeeds())
+    private fun dispatch(home:GalaxySystem,needs:Map<Int,Double>):Boolean{
         val faction=home.stationFaction?:return false
         if(home !in homes||!navigation.ownStation(faction,home))return false
         val s=ships[home.id]?:newShip(home)?:return false
@@ -125,6 +157,10 @@ internal class MilitaryPatrols(
         }
         if(ships.values.count{it.faction==faction&&it.health.alive&&it.phase !in listOf(Phase.IDLE,Phase.BASE_SERVICE)}>=mobilisationLimit(faction))return false
         val choices=routes(home)
+        val defence=if(needs.isNotEmpty())defensiveRoute(home,needs) else null
+        // Do not send a reserve away from its own threatened base merely
+        // to start an unrelated offensive operation.
+        if(home.id in needs)return false
         val foreign=choices.filter{it.last().stationFaction!=s.faction}
         val hostile=foreign.filter{r->r.last().stationFaction?.let{navigation.diplomacy.relation(s.faction,it)==FactionRelation.WAR}==true}
         val tense=foreign.filter{r->r.last().stationFaction?.let{navigation.diplomacy.relation(s.faction,it)==FactionRelation.TENSION}==true}
@@ -137,10 +173,11 @@ internal class MilitaryPatrols(
         val shared=hostile.filter{(objectiveCounts[it.last().id]?:0) in 1 until SquadTactics.MAX_MEMBERS}
             .sortedWith(compareByDescending<List<GalaxySystem>>{it.last().id in fighting}.thenByDescending{objectiveCounts[it.last().id]?:0}.thenBy{it.size}.thenBy{it.last().id})
         val fresh=hostile.filter{(objectiveCounts[it.last().id]?:0)==0}
-        val available=(shared.ifEmpty{fresh.ifEmpty{hostile.ifEmpty{tense.ifEmpty{foreign.ifEmpty{choices}}}}}).take(8)
+        val available=if(defence!=null)listOf(defence) else
+            (shared.ifEmpty{fresh.ifEmpty{hostile.ifEmpty{tense.ifEmpty{foreign.ifEmpty{choices}}}}}).take(8)
         if(available.isEmpty()||syncMarket(home.name)==null)return false
         val p=findPort(s)?:return false
-        val outbound=if(shared.isNotEmpty())available.first() else available[s.sorties%available.size]
+        val outbound=if(defence!=null||shared.isNotEmpty())available.first() else available[s.sorties%available.size]
         s.route=outbound+outbound.asReversed().drop(1)
         s.step=0;s.port=p;s.path=makePath(s,p);s.clock=0.0;s.phase=Phase.DEPART
         ships[home.id]=s
@@ -291,19 +328,26 @@ internal class MilitaryPatrols(
         }
         val tactical=order(s)
         val joint=s.jointJump?.takeIf{s.phase==Phase.PATROL}
+        val defending=s.route.isNotEmpty()&&s.step<=s.route.lastIndex/2&&
+            s.route[s.route.lastIndex/2].stationFaction==s.faction&&atWar(s.faction)
         val operation=if(joint!=null)"Сбор к прыжку · "+s.route[s.step+1].name else if(s.phase==Phase.BASE_SERVICE)"Резерв · ремонт" else if(s.withdrawing)"Отступление · "+s.home.name else if(tactical!=null&&tactical.size>1)
             "Эскадра "+(tactical.squadId-FIRST_ID+1)+" · "+(if(tactical.leaderId==s.id)"Командир" else tactical.role.label)
-            else base.operation
+            else if(defending)"Своя территория · "+s.route[s.route.lastIndex/2].name else base.operation
         return base.copy(loadout=h.fit,hullFraction=h.hullFraction,armorPoints=h.armor,shieldPoints=h.shield,
             repairState=h.state,upgrades=h.upgrades,platesNeeded=h.platesNeeded,repairedPoints=h.repairedPoints,
             operation=operation,squadId=joint?.leaderId?:tactical?.squadId,squadSize=if(joint!=null)
                 ships.values.count{it.phase==Phase.PATROL&&it.jointJump!=null&&jumpKey(it)==jumpKey(s)}
                 else tactical?.size?:0,squadRole=if(joint!=null)SquadRole.of(s.model).label else tactical?.role?.label?:"",
             tacticalTarget=tactical?.target,squadLeader=(joint?.leaderId?:tactical?.leaderId)==s.id,withdrawing=s.withdrawing,
-            jumpDestination=if(joint!=null)s.route[s.step+1].name else "")
+            jumpDestination=if(joint!=null)s.route[s.step+1].name else "",missileMask=h.missileMask)
     }
     fun contacts(name:String)=ships.values.mapNotNull{s->if(s.health.alive&&system(s)?.name==name)contact(s) else null}
     fun owns(id:Int)=id-FIRST_ID in ships
+    fun launchMissile(name:String,id:Int,cell:Int):MissileType?{
+        val s=ships[id-FIRST_ID]?:return null
+        if(s.phase!=Phase.PATROL||system(s)?.name!=name)return null
+        return s.health.launchMissile(cell)
+    }
     fun damage(id:Int,amount:Int):Boolean{
         val s=ships[id-FIRST_ID]?:return false
         if(!s.health.damage(amount))return false
@@ -440,6 +484,7 @@ internal class MilitaryPatrols(
             Phase.HOME_SERVICE,Phase.BASE_SERVICE->{
                 val market=syncMarket(s.home.name)
                 s.clock+=dt
+                if(market!=null)s.health.rearm(s.port!!.station,market)
                 val holding=market!=null&&s.health.damaged&&s.health.service(s.port!!.station,dt,market)
                 if(!holding||s.clock>=SERVICE_LIMIT){
                     s.health.leave()
@@ -477,7 +522,13 @@ internal class MilitaryPatrols(
         dispatchIn-=dt
         if(dispatchIn<=0.0&&homes.isNotEmpty()){
             val home=homes[cursor];cursor=(cursor+1)%homes.size;dispatchIn=3.0
-            dispatch(home)
+            val needs=defenceNeeds()
+            val priority=if(needs.isEmpty())emptyList() else homes.asSequence().filter{base->
+                base.id !in needs&&(ships[base.id]?.let{it.phase==Phase.IDLE&&CombatManeuvers.ready(it.health)}?:true)
+            }.mapNotNull{base->defensiveRoute(base,needs)?.let{base to StrategicDefense.priority(needs[it.last().id]?:0.0,it.size-1)}}
+                .sortedWith(compareByDescending<Pair<GalaxySystem,Double>>{it.second}
+                    .thenBy{(homes.indexOf(it.first)-cursor+homes.size)%homes.size}).take(3).toList()
+            if(priority.none{dispatch(it.first,needs)})dispatch(home,needs)
         }
     }
     internal fun advanceMissions(dt:Double,active:String,obstacles:()->List<ShipCollision.Body> = {emptyList()},impact:((ShipCollision.Hit)->Unit)?=null){
