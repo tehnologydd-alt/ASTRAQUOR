@@ -118,4 +118,69 @@ class MilitaryPatrolsTest{
         assertTrue(loaded.blockedPorts(home.name).isEmpty())
         assertTrue(loaded.dispatch(home))
     }
+    @Test fun woundedPatrolReversesRouteAndRepairsOnlyWithRealStock(){
+        val f=Fixture();val e=f.engine();val home=f.deployed(e)
+        val id=MilitaryPatrols.FIRST_ID+home.id
+        fun record(engine:MilitaryPatrols)=engine.encode().substringAfterLast('|').split(':')
+        // Stop at the first actual intermediate sector, even when the planned
+        // objective is several jumps away.
+        repeat(3000){if(record(e)[2]!="PATROL")e.advanceMissions(1.0,"")}
+        val before=record(e)
+        assertEquals("PATROL",before[2])
+        val sector=GalaxyCatalog.systems[before[6].split(',')[before[7].toInt()].toInt()]
+        val c=e.contacts(sector.name).single()
+        val fit=c.loadout!!
+        // Restore a precise nonlethal wounded ledger, without guessing armour resistance.
+        val damaged=before.toMutableList()
+        val ledger=damaged[5].split(',').toMutableList()
+        ledger[1]=(fit.maxHull/4).toString();ledger[2]="0";ledger[3]="0"
+        damaged[5]=ledger.joinToString(",")
+        val wounded=e.encode().substringBeforeLast('|')+"|"+damaged.joinToString(":")
+        assertTrue(e.restore(wounded))
+        e.advanceMissions(1.0,"")
+        val retreat=e.contacts(sector.name).single()
+        assertTrue(retreat.withdrawing)
+        assertNull(retreat.squadId)
+        assertTrue(retreat.position.distance(c.position)<=fit.cruiseSpeed+1e-6)
+        assertEquals(listOf(home.id,sector.id,home.id),record(e)[6].split(',').map{it.toInt()})
+        val saved=e.encode()
+        val loaded=f.engine()
+        assertTrue(loaded.restore(saved));assertEquals(saved,loaded.encode())
+        assertTrue(loaded.contacts(sector.name).single().withdrawing)
+        // Remove all station plates before arrival; no spontaneous hull repair.
+        val market=f.markets.getValue(home.name)
+        for(station in 0 until market.stationCount){
+            val n=market.quantity(station,CargoItem.ARMOR_PANEL)
+            if(n>0)assertTrue(market.take(station,CargoItem.ARMOR_PANEL,n))
+        }
+        repeat(6000){if(record(loaded)[2]!="IDLE")loaded.advanceMissions(1.0,"")}
+        assertEquals("IDLE",record(loaded)[2])
+        assertEquals(ledger[1],record(loaded)[5].split(',')[1])
+        assertFalse(loaded.dispatch(home))
+        assertEquals("IDLE",record(loaded)[2])
+        assertTrue(loaded.blockedPorts(home.name).isEmpty())
+        // Provide plates to compatible home berths; the next service visit
+        // reserves one berth and consumes actual stock before launch.
+        for(station in 0 until market.stationCount)assertTrue(market.put(station,CargoItem.ARMOR_PANEL,150))
+        val stock=(0 until market.stationCount).sumOf{market.quantity(it,CargoItem.ARMOR_PANEL)}
+        assertFalse(loaded.dispatch(home))
+        assertEquals("BASE_SERVICE",record(loaded)[2])
+        assertEquals(1,loaded.blockedPorts(home.name).size)
+        val service=f.engine()
+        assertTrue(service.restore(loaded.encode()))
+        repeat(120){service.advanceMissions(1.0,"")}
+        assertTrue((0 until market.stationCount).sumOf{market.quantity(it,CargoItem.ARMOR_PANEL)}<stock)
+        assertTrue(record(service)[5].split(',')[1].toInt()>ledger[1].toInt())
+        assertTrue(service.blockedPorts(home.name).isEmpty())
+    }
+
+    @Test fun legacyPatrolSaveMigratesWithoutChangingAssignedHull(){
+        val f=Fixture();val e=f.engine();val home=f.deployed(e)
+        val current=e.encode().split('|',limit=4)
+        val old="2|"+current[1]+"|"+current[2]+"|"+current[3].split(';').joinToString(";"){it.split(':').take(12).joinToString(":")}
+        val loaded=f.engine()
+        assertTrue(loaded.restore(old))
+        assertEquals(e.encode(),loaded.encode())
+        assertEquals(e.contacts(home.name),loaded.contacts(home.name))
+    }
 }

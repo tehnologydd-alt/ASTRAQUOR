@@ -23,7 +23,7 @@ internal class MilitaryPatrols(
         private const val RAID_LIMIT=300.0
         private const val MUSTER_LIMIT=180.0
     }
-    private enum class Phase{IDLE,DEPART,JUMP,PATROL,WAIT_HOME,ARRIVE,HOME_SERVICE,LOST}
+    private enum class Phase{IDLE,DEPART,JUMP,PATROL,WAIT_HOME,ARRIVE,HOME_SERVICE,BASE_SERVICE,LOST}
     private class Ship(val home:GalaxySystem,val model:Int,val hull:TrafficHull,val health:NpcMaintenance){
         val id get()=FIRST_ID+home.id
         val faction get()=health.fit.key.faction
@@ -35,11 +35,13 @@ internal class MilitaryPatrols(
         var step=0
         var port:TrafficPort?=null
         var path:SectorTraffic?=null
+        var withdrawing=false
+        var escapePoint:TrafficPoint?=null
         var raidPosition:TrafficPoint?=null
         var raidVelocity=TrafficPoint(0.0,0.0,0.0)
         fun clear(){
             phase=if(health.alive)Phase.IDLE else Phase.LOST
-            route=emptyList();step=0;port=null;path=null;clock=0.0;raidPosition=null;raidVelocity=TrafficPoint(0.0,0.0,0.0)
+            route=emptyList();step=0;port=null;path=null;clock=0.0;withdrawing=false;escapePoint=null;raidPosition=null;raidVelocity=TrafficPoint(0.0,0.0,0.0)
         }
     }
     private val ships=linkedMapOf<Int,Ship>()
@@ -86,12 +88,12 @@ internal class MilitaryPatrols(
             cruiseAltitude=s.home.stations.maxOf{it.y+it.radius}+4500.0)
     }
     private fun system(s:Ship):GalaxySystem?=when(s.phase){
-        Phase.DEPART,Phase.WAIT_HOME,Phase.ARRIVE,Phase.HOME_SERVICE->s.home
+        Phase.DEPART,Phase.WAIT_HOME,Phase.ARRIVE,Phase.HOME_SERVICE,Phase.BASE_SERVICE->s.home
         Phase.PATROL->s.route[s.step]
         else->null
     }
     fun blockedPorts(name:String):Set<Triple<Int,Boolean,Int>> = ships.values.mapNotNull{s->
-        if(s.home.name==name&&s.phase in listOf(Phase.DEPART,Phase.ARRIVE,Phase.HOME_SERVICE))s.port?.key else null
+        if(s.home.name==name&&s.phase in listOf(Phase.DEPART,Phase.ARRIVE,Phase.HOME_SERVICE,Phase.BASE_SERVICE))s.port?.key else null
     }.toSet()
     private fun free(s:Ship,p:TrafficPort)=p.key !in blockedPorts(s.home.name)&&portFree(s.home.name,p)
     private fun findPort(s:Ship)=ports(s.home).filter{it.accepts(s.hull)}
@@ -108,18 +110,31 @@ internal class MilitaryPatrols(
     internal fun dispatch(home:GalaxySystem):Boolean{
         val faction=home.stationFaction?:return false
         if(home !in homes||!navigation.ownStation(faction,home))return false
-        if(ships.values.count{it.faction==faction&&it.health.alive&&it.phase!=Phase.IDLE}>=mobilisationLimit(faction))return false
         val s=ships[home.id]?:newShip(home)?:return false
         if(s.phase!=Phase.IDLE||!s.health.alive)return false
+        // A damaged reserve must repair at a real berth before another sortie.
+        // This is independent of the fleet mobilisation quota.
+        if(!CombatManeuvers.ready(s.health)){
+            val market=syncMarket(home.name)?:return false
+            val berth=ports(home).filter{it.accepts(s.hull)&&free(s,it)&&market.quantity(it.station,CargoItem.ARMOR_PANEL)>0}
+                .maxByOrNull{market.quantity(it.station,CargoItem.ARMOR_PANEL)}?:return false
+            s.port=berth;s.path=makePath(s,berth);s.phase=Phase.BASE_SERVICE;s.clock=0.0
+            ships[home.id]=s
+            return false
+        }
+        if(ships.values.count{it.faction==faction&&it.health.alive&&it.phase !in listOf(Phase.IDLE,Phase.BASE_SERVICE)}>=mobilisationLimit(faction))return false
         val choices=routes(home)
         val foreign=choices.filter{it.last().stationFaction!=s.faction}
         val hostile=foreign.filter{r->r.last().stationFaction?.let{navigation.diplomacy.relation(s.faction,it)==FactionRelation.WAR}==true}
         val tense=foreign.filter{r->r.last().stationFaction?.let{navigation.diplomacy.relation(s.faction,it)==FactionRelation.TENSION}==true}
-        val objectiveCounts=ships.values.filter{it.faction==faction&&it.health.alive&&it.route.isNotEmpty()&&
+        val objectiveCounts=ships.values.filter{it.faction==faction&&it.health.alive&&!it.withdrawing&&it.route.isNotEmpty()&&
             it.phase in listOf(Phase.DEPART,Phase.JUMP,Phase.PATROL)&&it.step<=it.route.lastIndex/2}
             .groupingBy{it.route[it.route.lastIndex/2].id}.eachCount()
+        val fighting=ships.values.filter{it.faction==faction&&it.health.alive&&!it.withdrawing&&
+            it.phase==Phase.PATROL&&it.step<=it.route.lastIndex/2&&order(it)?.target!=null}
+            .map{it.route[it.route.lastIndex/2].id}.toSet()
         val shared=hostile.filter{(objectiveCounts[it.last().id]?:0) in 1 until SquadTactics.MAX_MEMBERS}
-            .sortedWith(compareByDescending<List<GalaxySystem>>{objectiveCounts[it.last().id]?:0}.thenBy{it.size}.thenBy{it.last().id})
+            .sortedWith(compareByDescending<List<GalaxySystem>>{it.last().id in fighting}.thenByDescending{objectiveCounts[it.last().id]?:0}.thenBy{it.size}.thenBy{it.last().id})
         val fresh=hostile.filter{(objectiveCounts[it.last().id]?:0)==0}
         val available=(shared.ifEmpty{fresh.ifEmpty{hostile.ifEmpty{tense.ifEmpty{foreign.ifEmpty{choices}}}}}).take(8)
         if(available.isEmpty()||syncMarket(home.name)==null)return false
@@ -151,7 +166,7 @@ internal class MilitaryPatrols(
     }
     private fun atWar(faction:Int)=(0..3).any{it!=faction&&navigation.diplomacy.relation(faction,it)==FactionRelation.WAR}
     private fun order(s:Ship):SquadOrder?{
-        if(s.phase!=Phase.PATROL||!atWar(s.faction))return null
+        if(s.phase!=Phase.PATROL||s.withdrawing||!atWar(s.faction))return null
         return tacticalOrders[s.id]?.takeIf{it.sector==s.route[s.step].name&&
             (it.targetFaction==null||navigation.diplomacy.relation(s.faction,it.targetFaction)==FactionRelation.WAR)}
     }
@@ -159,21 +174,23 @@ internal class MilitaryPatrols(
         val result=linkedMapOf<Int,SquadOrder>()
         // Only existing mobile patrols with the same campaign destination
         // and current system can form a squad. No switching home ports.
-        val sectors=ships.values.filter{it.phase==Phase.PATROL&&it.health.alive&&atWar(it.faction)}
+        val sectors=ships.values.filter{it.phase==Phase.PATROL&&it.health.alive&&!it.withdrawing&&atWar(it.faction)}
             .groupBy{it.route[it.step].name}
         for((name,inSector) in sectors){
             val visible=warContacts(name)
             val groups=inSector.groupBy{it.faction to (if(it.step<=it.route.lastIndex/2)it.route[it.route.lastIndex/2].id else -it.id)}
             for((key,group) in groups){
                 val enemies=visible.filter{it.faction!=key.first&&navigation.diplomacy.relation(key.first,it.faction)==FactionRelation.WAR}
-                val assigned=SquadTactics.plan(name,group.mapNotNull{contact(it)},enemies)
+                val assigned=SquadTactics.plan(name,group.mapNotNull{contact(it)}.filterNot(CombatManeuvers::mustWithdraw),enemies)
                 for(ship in group){
                     val plan=assigned[ship.id]?:continue
+                    val foe=enemies.firstOrNull{it.id==plan.target}
+                    val maneuver=if(foe!=null)CombatManeuvers.maneuver(contact(ship)!!,foe,plan) else plan
                     // Wait at a deterministic rendezvous point when no
                     // contact has been reported at the objective. Followers
                     // approach the real leader, not a generated formation.
                     result[ship.id]=if(plan.targetFaction==null&&plan.leaderId==ship.id&&ship.step==ship.route.lastIndex/2)
-                        plan.copy(waypoint=campaignEntry(ship)) else plan
+                        plan.copy(waypoint=campaignEntry(ship)) else maneuver
                 }
             }
         }
@@ -185,7 +202,7 @@ internal class MilitaryPatrols(
             c.phase==TrafficPhase.TRANSIT&&c.faction!=s.faction&&navigation.diplomacy.relation(s.faction,c.faction)==FactionRelation.WAR}
     }
     internal fun patrolSectors()=ships.values.filter{it.phase==Phase.PATROL}.map{it.route[it.step].name}.toSet()
-    private fun clearRaid(s:Ship){s.raidPosition=null;s.raidVelocity=TrafficPoint(0.0,0.0,0.0)}
+    private fun clearRaid(s:Ship){s.escapePoint=null;s.raidPosition=null;s.raidVelocity=TrafficPoint(0.0,0.0,0.0)}
     private fun contact(s:Ship,time:Double=s.clock):TrafficContact?{
         val h=s.health
         val base=if(s.phase==Phase.PATROL){
@@ -203,23 +220,23 @@ internal class MilitaryPatrols(
             val waiting=s.phase==Phase.WAIT_HOME
             val t=when(s.phase){
                 Phase.WAIT_HOME->p.waypointSeconds(s.id)
-                Phase.HOME_SERVICE->0.0
+                Phase.HOME_SERVICE,Phase.BASE_SERVICE->0.0
                 else->time.coerceIn(0.0,p.cycleSeconds(s.id))
             }
             val c=p.sample(s.id,t)
             val prev=p.sample(s.id,(t-.1).coerceAtLeast(0.0))
             c.copy(phase=if(waiting)TrafficPhase.TRANSIT else c.phase,waiting=waiting,
                 operation=if(s.phase==Phase.DEPART)"Патруль · "+s.route[1].name else "Возврат · "+s.home.name,
-                velocity=if(waiting||s.phase==Phase.HOME_SERVICE)TrafficPoint(0.0,0.0,0.0) else (c.position-prev.position)*10.0)
+                velocity=if(waiting||s.phase in listOf(Phase.HOME_SERVICE,Phase.BASE_SERVICE))TrafficPoint(0.0,0.0,0.0) else (c.position-prev.position)*10.0)
         }
         val tactical=order(s)
-        val operation=if(tactical!=null&&tactical.size>1)
+        val operation=if(s.phase==Phase.BASE_SERVICE)"Резерв · ремонт" else if(s.withdrawing)"Отступление · "+s.home.name else if(tactical!=null&&tactical.size>1)
             "Эскадра "+(tactical.squadId-FIRST_ID+1)+" · "+(if(tactical.leaderId==s.id)"Командир" else tactical.role.label)
             else base.operation
         return base.copy(loadout=h.fit,hullFraction=h.hullFraction,armorPoints=h.armor,shieldPoints=h.shield,
             repairState=h.state,upgrades=h.upgrades,platesNeeded=h.platesNeeded,repairedPoints=h.repairedPoints,
             operation=operation,squadId=tactical?.squadId,squadSize=tactical?.size?:0,squadRole=tactical?.role?.label?:"",
-            tacticalTarget=tactical?.target,squadLeader=tactical?.leaderId==s.id)
+            tacticalTarget=tactical?.target,squadLeader=tactical?.leaderId==s.id,withdrawing=s.withdrawing)
     }
     fun contacts(name:String)=ships.values.mapNotNull{s->if(s.health.alive&&system(s)?.name==name)contact(s) else null}
     fun owns(id:Int)=id-FIRST_ID in ships
@@ -229,7 +246,10 @@ internal class MilitaryPatrols(
         s.clear();return true
     }
     internal fun collectFleet(counts:Array<FleetCensus>){
-        for(s in ships.values)counts[s.faction].record(s.health,patrol=true,active=s.phase!=Phase.IDLE&&s.phase!=Phase.LOST)
+        for(s in ships.values)counts[s.faction].record(s.health,patrol=true,
+            active=s.phase !in listOf(Phase.IDLE,Phase.BASE_SERVICE,Phase.LOST),
+            available=!s.withdrawing&&s.phase!=Phase.BASE_SERVICE&&
+                (s.phase!=Phase.IDLE||CombatManeuvers.ready(s.health)))
     }
     fun lostSlots(home:Int):List<FleetLoss>{
         val s=ships[home]?:return emptyList()
@@ -258,7 +278,10 @@ internal class MilitaryPatrols(
                         // Arrival from a real jump can begin outside the
                         // hostile patrol's sensor envelope, not at its hull.
                         val target=enemyTargets(s).minByOrNull{it.position.length()}
-                        if(target!=null||atWar(s.faction)&&s.step==s.route.lastIndex/2)s.raidPosition=campaignEntry(s,target)
+                        if(s.withdrawing){
+                            s.raidPosition=patrolEnds(s).first
+                            s.escapePoint=CombatManeuvers.escape(contact(s)!!,target)
+                        }else if(target!=null||atWar(s.faction)&&s.step==s.route.lastIndex/2)s.raidPosition=campaignEntry(s,target)
                     }
                 }
             }
@@ -268,12 +291,39 @@ internal class MilitaryPatrols(
                     s.clock=0.0
                     if(syncMarket(s.home.name)==null)return
                     val previous=s.port?:return
-                    val p=ports(s.home).firstOrNull{it.station==previous.station&&it.accepts(s.hull)&&free(s,it)}?:return
+                    val p=ports(s.home).firstOrNull{it.station==previous.station&&it.accepts(s.hull)&&free(s,it)}
+                        ?:findPort(s)?:return
                     s.port=p;s.path=makePath(s,p);s.phase=Phase.ARRIVE;s.clock=s.path!!.waypointSeconds(s.id)
                 }
             }
             Phase.PATROL->{
                 val before=contact(s)!!
+                if(!s.withdrawing&&CombatManeuvers.mustWithdraw(before)){
+                    // Reverse only already traversed hops, never grant a
+                    // shortcut to home or a new foreign destination.
+                    if(s.step<s.route.lastIndex/2){
+                        val travelled=s.route.take(s.step+1)
+                        s.route=travelled+travelled.asReversed().drop(1)
+                    }
+                    s.withdrawing=true;s.clock=0.0;s.raidPosition=before.position
+                    s.escapePoint=CombatManeuvers.escape(before,enemyTargets(s).minByOrNull{it.position.distance(before.position)})
+                }
+                if(s.withdrawing){
+                    val goal=s.escapePoint?:CombatManeuvers.escape(before,null).also{s.escapePoint=it}
+                    val delta=goal-before.position
+                    val move=delta.unit()*minOf(delta.length(),s.health.fit.cruiseSpeed*dt)
+                    val next=before.copy(position=before.position+move,velocity=move*(1.0/dt))
+                    val hit=if(system(s)?.name==active&&impact!=null&&move.length()>.001)
+                        ShipCollision.firstHit(ShipCollision.traffic(before),ShipCollision.traffic(next),obstacles(),dt.toFloat()) else null
+                    if(hit!=null){impact?.invoke(hit);if(!s.health.alive)return;s.raidPosition=before.position;s.raidVelocity=TrafficPoint(0.0,0.0,0.0)}
+                    else{s.raidPosition=next.position;s.raidVelocity=next.velocity}
+                    s.clock+=dt
+                    if(s.clock>=CombatManeuvers.ESCAPE_LIMIT||
+                        (s.clock>=CombatManeuvers.ESCAPE_SECONDS&&s.raidPosition!!.distance(goal)<15.0)){
+                        clearRaid(s);s.phase=Phase.JUMP;s.clock=0.0
+                    }
+                    return
+                }
                 val tactical=order(s)
                 if(tactical!=null){
                     val position=SquadTactics.step(before.position,tactical,dt)
@@ -316,12 +366,14 @@ internal class MilitaryPatrols(
                     if(next>=patrolDuration(s)){s.phase=Phase.JUMP;s.clock=0.0}
                 }
             }
-            Phase.HOME_SERVICE->{
+            Phase.HOME_SERVICE,Phase.BASE_SERVICE->{
                 val market=syncMarket(s.home.name)
                 s.clock+=dt
                 val holding=market!=null&&s.health.damaged&&s.health.service(s.port!!.station,dt,market)
                 if(!holding||s.clock>=SERVICE_LIMIT){
-                    s.health.leave();s.sorties=(s.sorties+1)%1_000_000;s.clear()
+                    s.health.leave()
+                    if(s.phase==Phase.HOME_SERVICE)s.sorties=(s.sorties+1)%1_000_000
+                    s.clear()
                 }
             }
             else->{
@@ -364,22 +416,24 @@ internal class MilitaryPatrols(
         for(s in ships.values)advanceShip(s,dt,active,obstacles,impact)
     }
     fun reset(){ships.clear();cursor=0;dispatchIn=INITIAL_DELAY;tacticalIn=0.0;tacticalOrders=emptyMap()}
-    fun encode()="2|"+cursor+"|"+dispatchIn+"|"+ships.values.sortedBy{it.home.id}.joinToString(";"){s->
+    fun encode()="3|"+cursor+"|"+dispatchIn+"|"+ships.values.sortedBy{it.home.id}.joinToString(";"){s->
         listOf(s.home.id,s.model,s.phase.name,s.clock,s.sorties,s.health.encode(),s.route.joinToString(","){it.id.toString()},
             s.step,s.port?.station?:-1,s.port?.number?:-1,s.raidPosition?.let{listOf(it.x,it.y,it.z).joinToString(",")}?: "",
-            listOf(s.raidVelocity.x,s.raidVelocity.y,s.raidVelocity.z).joinToString(",")).joinToString(":")
+            listOf(s.raidVelocity.x,s.raidVelocity.y,s.raidVelocity.z).joinToString(","),
+            if(s.withdrawing)1 else 0,s.escapePoint?.let{listOf(it.x,it.y,it.z).joinToString(",")}?: "").joinToString(":")
     }
     fun restore(value:String?):Boolean{
         if(value==null){reset();return true}
         val f=value.split('|',limit=4)
-        if(f.size!=4||f[0] !in listOf("1","2"))return false
+        if(f.size!=4||f[0] !in listOf("1","2","3"))return false
         val legacy=f[0]=="1"
+        val latest=f[0]=="3"
         val c=f[1].toIntOrNull()?.takeIf{it in homes.indices}?:return false
         val timer=f[2].toDoubleOrNull()?.takeIf{it.isFinite()&&it in 0.0..INITIAL_DELAY}?:return false
         val result=linkedMapOf<Int,Ship>()
         val reserved=mutableSetOf<Pair<Int,Triple<Int,Boolean,Int>>>()
         for(line in f[3].split(';').filter{it.isNotEmpty()}){
-            val r=line.split(':');if(r.size!=(if(legacy)10 else 12))return false
+            val r=line.split(':');if(r.size!=(if(legacy)10 else if(latest)14 else 12))return false
             val home=r[0].toIntOrNull()?.let{GalaxyCatalog.systems.getOrNull(it)}?.takeIf{it in homes}?:return false
             if(home.id in result)return false
             val model=r[1].toIntOrNull()?:return false
@@ -399,20 +453,34 @@ internal class MilitaryPatrols(
                 s.raidVelocity=point(r[11])?:return false
                 if(s.raidPosition!=null&&s.phase!=Phase.PATROL)return false
             }
+            if(latest){
+                if(r[12] !in listOf("0","1"))return false
+                s.withdrawing=r[12]=="1"
+                if(r[13].isNotEmpty())s.escapePoint=point(r[13])?:return false
+                if(s.escapePoint!=null&&(!s.withdrawing||s.phase!=Phase.PATROL||s.raidPosition==null))return false
+                if(s.withdrawing&&(s.phase in listOf(Phase.IDLE,Phase.LOST,Phase.DEPART,Phase.BASE_SERVICE)||
+                    (s.phase==Phase.PATROL&&s.escapePoint==null)))return false
+            }else if(s.phase==Phase.BASE_SERVICE)return false
             if(s.phase in listOf(Phase.IDLE,Phase.LOST)){
                 if(s.clock!=0.0||r[6].isNotEmpty()||s.step!=0||r[8]!="-1"||r[9]!="-1")return false
+            }else if(s.phase==Phase.BASE_SERVICE){
+                if(s.clock>SERVICE_LIMIT||r[6].isNotEmpty()||s.step!=0)return false
+                s.port=ports(home).firstOrNull{it.station==r[8].toIntOrNull()&&it.number==r[9].toIntOrNull()&&it.accepts(s.hull)}?:return false
+                s.path=makePath(s,s.port!!)
+                if(!reserved.add(home.id to s.port!!.key))return false
             }else{
                 val route=r[6].split(',').map{n->n.toIntOrNull()?.let{GalaxyCatalog.systems.getOrNull(it)}?:return false}
                 if(route.size !in 3..(MAX_HOPS*2+1)||route.size%2==0||route.first()!=home||
                     route!=route.asReversed()||route.take(route.size/2+1).distinct().size!=route.size/2+1||
                     !route.zipWithNext().all{(a,b)->GalaxyCatalog.canJump(a.name,b.name)})return false
+                if(s.withdrawing&&s.step<route.lastIndex/2)return false
                 s.route=route
                 s.port=ports(home).firstOrNull{it.station==r[8].toIntOrNull()&&it.number==r[9].toIntOrNull()&&it.accepts(s.hull)}?:return false
                 s.path=makePath(s,s.port!!)
                 val valid=when(s.phase){
                     Phase.DEPART->s.step==0&&s.clock<=s.path!!.waypointSeconds(s.id)
                     Phase.JUMP->s.step in 0 until route.lastIndex&&s.clock<=InterstellarLogistics.JUMP_SECONDS
-                    Phase.PATROL->s.step in 1 until route.lastIndex&&s.clock<=(if(s.raidPosition!=null)maxOf(RAID_LIMIT,patrolDuration(s)) else patrolDuration(s))
+                    Phase.PATROL->s.step in 1 until route.lastIndex&&s.clock<=(if(s.withdrawing)CombatManeuvers.ESCAPE_LIMIT else if(s.raidPosition!=null)maxOf(RAID_LIMIT,patrolDuration(s)) else patrolDuration(s))
                     Phase.WAIT_HOME->s.step==route.lastIndex&&s.clock<=RETRY
                     Phase.ARRIVE->s.step==route.lastIndex&&s.clock in s.path!!.waypointSeconds(s.id)..s.path!!.cycleSeconds(s.id)
                     Phase.HOME_SERVICE->s.step==route.lastIndex&&s.clock<=SERVICE_LIMIT

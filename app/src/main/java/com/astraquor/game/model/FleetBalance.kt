@@ -55,11 +55,12 @@ internal class FleetCensus {
     fun pool(role:FleetRole)=FleetPool(alive[role.ordinal],lost[role.ordinal])
     val logisticsPercent get()=minOf(pool(FleetRole.FREIGHT).percent,pool(FleetRole.MINING).percent)
 
-    fun record(h:NpcMaintenance,patrol:Boolean=false,active:Boolean=false){
+    fun record(h:NpcMaintenance,patrol:Boolean=false,active:Boolean=false,available:Boolean=true){
         val role=FleetRole.of(h.fit.key)
         if(h.alive)alive[role.ordinal]++ else lost[role.ordinal]++
         if(!h.alive||role!=FleetRole.MILITARY)return
         if(patrol&&active)activePatrols++
+        if(!available)return
         // Defences refer to the actual commissioned equipment, not its
         // nominal blueprint or just a rendered contact.
         val defence=h.fit.maxShield.toLong()+h.fit.maxArmor
