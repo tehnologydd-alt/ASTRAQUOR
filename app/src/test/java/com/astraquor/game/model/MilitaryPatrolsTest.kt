@@ -177,10 +177,82 @@ class MilitaryPatrolsTest{
     @Test fun legacyPatrolSaveMigratesWithoutChangingAssignedHull(){
         val f=Fixture();val e=f.engine();val home=f.deployed(e)
         val current=e.encode().split('|',limit=4)
-        val old="2|"+current[1]+"|"+current[2]+"|"+current[3].split(';').joinToString(";"){it.split(':').take(12).joinToString(":")}
+        for((version,fields) in listOf("2" to 12,"3" to 14)){
+            val old=version+"|"+current[1]+"|"+current[2]+"|"+current[3].split(';').joinToString(";"){it.split(':').take(fields).joinToString(":")}
+            val loaded=f.engine()
+            assertTrue(loaded.restore(old))
+            assertEquals(e.encode(),loaded.encode())
+            assertEquals(e.contacts(home.name),loaded.contacts(home.name))
+        }
+    }
+    @Test fun sameHopPatrolsGatherJumpAndArriveTogetherAfterSave(){
+        val f=Fixture();val e=f.engine()
+        val homes=GalaxyCatalog.systems.filter{s->s.stationFaction!=null&&s.stations.isNotEmpty()&&
+            (s.id<=3||GalaxyCatalog.neighbours(s.name).any{it.initialOwner!=s.initialOwner})}
+        data class Match(val routes:List<List<GalaxySystem>>,val steps:List<Int>)
+        val paths=homes.associateWith{home->e.routes(home).map{it+it.asReversed().drop(1)}}
+        var match:Match?=null
+        search@ for(first in homes)for(second in homes.filter{it!=first&&it.stationFaction==first.stationFaction}){
+            for(a in paths.getValue(first))for(b in paths.getValue(second).filter{it[it.lastIndex/2]==a[a.lastIndex/2]}){
+                for(i in 1 until a.lastIndex)for(j in 1 until b.lastIndex){
+                    if((i>a.lastIndex/2)!=(j>b.lastIndex/2))continue
+                    if(a[i]!=b[j]||a[i+1]!=b[j+1]||a[i+1]==first||a[i+1]==second)continue
+                    val faction=first.stationFaction!!
+                    f.diplomacy.set(faction,(faction+1)%4,FactionRelation.WAR)
+                    e.reset()
+                    if(e.dispatch(first)&&e.dispatch(second)){
+                        match=Match(listOf(a,b),listOf(i,j))
+                        break@search
+                    }
+                    f.diplomacy.reset()
+                }
+            }
+        }
+        val selected=match?:error("No compatible patrol routes sharing an adjacent hop")
+        val route=selected.routes[0];val step=selected.steps[0]
+        val source=route[step];val destination=route[step+1]
+        val prefix=e.encode().substringBeforeLast('|')
+        // Stage two real commissioned patrols at neighbouring slots without
+        // waiting through unrelated launches in this focused integration test.
+        val rows=e.encode().substringAfterLast('|').split(';').map{row->
+            val r=row.split(':').toMutableList()
+            val index=selected.routes.indexOfFirst{it.first().id==r[0].toInt()}
+            r[2]="PATROL";r[3]=if(index==0)"300.0" else "0.0"
+            r[6]=selected.routes[index].joinToString(","){it.id.toString()}
+            r[7]=selected.steps[index].toString()
+            r[10]="${index*1000.0},30000.0,0.0"
+            r[11]="0.0,0.0,0.0"
+            r.joinToString(":")
+        }
+        assertTrue(e.restore(prefix+"|"+rows.joinToString(";")))
+        e.advanceMissions(1.0,"")
+        val preparing=e.contacts(source.name)
+        assertEquals(2,preparing.size)
+        assertTrue(preparing.all{it.jumpDestination==destination.name})
+        assertEquals(1,preparing.map{it.squadId}.distinct().size)
         val loaded=f.engine()
-        assertTrue(loaded.restore(old))
-        assertEquals(e.encode(),loaded.encode())
-        assertEquals(e.contacts(home.name),loaded.contacts(home.name))
+        assertTrue(loaded.restore(e.encode()));assertEquals(e.encode(),loaded.encode())
+        fun records(engine:MilitaryPatrols)=engine.encode().substringAfterLast('|').split(';').map{it.split(':')}
+        repeat(100){
+            if(records(loaded).any{it[2]=="PATROL"})loaded.advanceMissions(1.0,"")
+        }
+        val jumping=records(loaded)
+        assertTrue(jumping.all{it[2]=="JUMP"&&it[3]=="0.0"&&it[14]!="-1"})
+        assertEquals(1,jumping.map{it[14]}.distinct().size)
+        val inTransit=f.engine()
+        assertTrue(inTransit.restore(loaded.encode()))
+        repeat(44){inTransit.advanceMissions(1.0,"")}
+        assertTrue(inTransit.contacts(destination.name).isEmpty())
+        inTransit.advanceMissions(1.0,"")
+        val arrived=inTransit.contacts(destination.name)
+        assertEquals(preparing.map{it.id}.toSet(),arrived.map{it.id}.toSet())
+        assertTrue(arrived[0].position.distance(arrived[1].position)>500.0)
+        assertTrue(arrived.all{it.jumpDestination.isEmpty()})
+        assertTrue(records(inTransit).all{it[14]=="-1"&&it[2]=="PATROL"})
+        for(r in records(inTransit)){
+            val index=selected.routes.indexOfFirst{it.first().id==r[0].toInt()}
+            assertEquals(selected.routes[index].map{it.id},r[6].split(',').map{it.toInt()})
+            assertEquals(selected.steps[index]+1,r[7].toInt())
+        }
     }
 }

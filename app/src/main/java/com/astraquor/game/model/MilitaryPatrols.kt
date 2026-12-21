@@ -35,13 +35,14 @@ internal class MilitaryPatrols(
         var step=0
         var port:TrafficPort?=null
         var path:SectorTraffic?=null
+        var jointJump:JointJump?=null
         var withdrawing=false
         var escapePoint:TrafficPoint?=null
         var raidPosition:TrafficPoint?=null
         var raidVelocity=TrafficPoint(0.0,0.0,0.0)
         fun clear(){
             phase=if(health.alive)Phase.IDLE else Phase.LOST
-            route=emptyList();step=0;port=null;path=null;clock=0.0;withdrawing=false;escapePoint=null;raidPosition=null;raidVelocity=TrafficPoint(0.0,0.0,0.0)
+            route=emptyList();step=0;port=null;path=null;clock=0.0;jointJump=null;withdrawing=false;escapePoint=null;raidPosition=null;raidVelocity=TrafficPoint(0.0,0.0,0.0)
         }
     }
     private val ships=linkedMapOf<Int,Ship>()
@@ -166,7 +167,7 @@ internal class MilitaryPatrols(
     }
     private fun atWar(faction:Int)=(0..3).any{it!=faction&&navigation.diplomacy.relation(faction,it)==FactionRelation.WAR}
     private fun order(s:Ship):SquadOrder?{
-        if(s.phase!=Phase.PATROL||s.withdrawing||!atWar(s.faction))return null
+        if(s.phase!=Phase.PATROL||s.withdrawing||s.jointJump!=null||!atWar(s.faction))return null
         return tacticalOrders[s.id]?.takeIf{it.sector==s.route[s.step].name&&
             (it.targetFaction==null||navigation.diplomacy.relation(s.faction,it.targetFaction)==FactionRelation.WAR)}
     }
@@ -174,13 +175,14 @@ internal class MilitaryPatrols(
         val result=linkedMapOf<Int,SquadOrder>()
         // Only existing mobile patrols with the same campaign destination
         // and current system can form a squad. No switching home ports.
-        val sectors=ships.values.filter{it.phase==Phase.PATROL&&it.health.alive&&!it.withdrawing&&atWar(it.faction)}
+        val sectors=ships.values.filter{it.phase==Phase.PATROL&&it.health.alive&&!it.withdrawing&&it.jointJump==null&&atWar(it.faction)}
             .groupBy{it.route[it.step].name}
         for((name,inSector) in sectors){
             val visible=warContacts(name)
-            val groups=inSector.groupBy{it.faction to (if(it.step<=it.route.lastIndex/2)it.route[it.route.lastIndex/2].id else -it.id)}
+            val groups=inSector.groupBy{Triple(it.faction,it.route[it.route.lastIndex/2].id,
+                if(it.step>it.route.lastIndex/2)it.route[it.step+1].id else -1)}
             for((key,group) in groups){
-                val enemies=visible.filter{it.faction!=key.first&&navigation.diplomacy.relation(key.first,it.faction)==FactionRelation.WAR}
+                val enemies=if(key.third>=0)emptyList() else visible.filter{it.faction!=key.first&&navigation.diplomacy.relation(key.first,it.faction)==FactionRelation.WAR}
                 val assigned=SquadTactics.plan(name,group.mapNotNull{contact(it)}.filterNot(CombatManeuvers::mustWithdraw),enemies)
                 for(ship in group){
                     val plan=assigned[ship.id]?:continue
@@ -196,10 +198,68 @@ internal class MilitaryPatrols(
         }
         tacticalOrders=result
     }
+    private fun tacticalLimit(s:Ship,order:SquadOrder)=if(order.target!=null)RAID_LIMIT else
+        if(order.targetFaction!=null||s.step==s.route.lastIndex/2)MUSTER_LIMIT else patrolDuration(s)
+
+    private fun jumpKey(s:Ship):SquadJumps.Key{
+        val jump=s.jointJump!!
+        return SquadJumps.Key(s.faction,s.route[s.step].name,s.route[s.step+1].name,jump.leaderId)
+    }
+
+    private fun prepareJointJumps(dt:Double){
+        // Checking clocks first avoids allocating contact snapshots or
+        // testing adjacent links on every rendering frame.
+        if(tacticalOrders.isEmpty()||ships.values.none{s->val plan=order(s)
+                plan!=null&&plan.size>1&&s.health.alive&&s.clock+dt>=tacticalLimit(s,plan)})return
+        val candidates=ships.values.mapNotNull{s->
+            val tactical=order(s)?:return@mapNotNull null
+            if(tactical.size<2||!s.health.alive)return@mapNotNull null
+            val c=contact(s)?:return@mapNotNull null
+            SquadJumps.Candidate(c,s.route[s.step].name,s.route[s.step+1].name,
+                tactical.squadId,tactical.leaderId,s.clock+dt>=tacticalLimit(s,tactical))
+        }
+        for((id,jump) in SquadJumps.prepare(candidates)){
+            val s=ships.getValue(id-FIRST_ID)
+            val c=contact(s)!!
+            s.raidPosition=c.position;s.raidVelocity=c.velocity
+            s.jointJump=jump;s.clock=0.0
+        }
+    }
+
+    private fun releaseJointJumps(){
+        val assembling=ships.values.filter{it.phase==Phase.PATROL&&it.health.alive&&it.jointJump!=null}
+        // A critically wounded member may have been hit by a collision this
+        // frame. Its next tick starts withdrawal rather than a group jump.
+        for(s in assembling){
+            val c=contact(s)!!
+            if(CombatManeuvers.mustWithdraw(c))beginWithdrawal(s,c)
+        }
+        val groups=assembling.filter{it.jointJump!=null}.groupBy(::jumpKey)
+        for(group in groups.values){
+            val release=SquadJumps.release(group.map{
+                SquadJumps.Waiting(it.id,it.raidPosition!!,it.jointJump!!,it.clock)
+            })?:continue
+            // Commit every member after all ship movement for this frame.
+            // No ship can accrue jump time before the rest of the same cohort.
+            for(s in group){
+                if(s.id !in release.together)s.jointJump=null
+                clearRaid(s);s.phase=Phase.JUMP;s.clock=0.0
+            }
+        }
+    }
     private fun enemyTargets(s:Ship):List<TrafficContact>{
         if(s.phase!=Phase.PATROL||!atWar(s.faction))return emptyList()
         return warContacts(s.route[s.step].name).filter{c->c.id!=s.id&&!c.civilian&&c.hullFraction>0f&&
             c.phase==TrafficPhase.TRANSIT&&c.faction!=s.faction&&navigation.diplomacy.relation(s.faction,c.faction)==FactionRelation.WAR}
+    }
+    private fun beginWithdrawal(s:Ship,before:TrafficContact){
+        // Reverse only already traversed hops, never grant a shortcut.
+        if(s.step<s.route.lastIndex/2){
+            val travelled=s.route.take(s.step+1)
+            s.route=travelled+travelled.asReversed().drop(1)
+        }
+        s.withdrawing=true;s.jointJump=null;s.clock=0.0;s.raidPosition=before.position
+        s.escapePoint=CombatManeuvers.escape(before,enemyTargets(s).minByOrNull{it.position.distance(before.position)})
     }
     internal fun patrolSectors()=ships.values.filter{it.phase==Phase.PATROL}.map{it.route[it.step].name}.toSet()
     private fun clearRaid(s:Ship){s.escapePoint=null;s.raidPosition=null;s.raidVelocity=TrafficPoint(0.0,0.0,0.0)}
@@ -230,13 +290,17 @@ internal class MilitaryPatrols(
                 velocity=if(waiting||s.phase in listOf(Phase.HOME_SERVICE,Phase.BASE_SERVICE))TrafficPoint(0.0,0.0,0.0) else (c.position-prev.position)*10.0)
         }
         val tactical=order(s)
-        val operation=if(s.phase==Phase.BASE_SERVICE)"Резерв · ремонт" else if(s.withdrawing)"Отступление · "+s.home.name else if(tactical!=null&&tactical.size>1)
+        val joint=s.jointJump?.takeIf{s.phase==Phase.PATROL}
+        val operation=if(joint!=null)"Сбор к прыжку · "+s.route[s.step+1].name else if(s.phase==Phase.BASE_SERVICE)"Резерв · ремонт" else if(s.withdrawing)"Отступление · "+s.home.name else if(tactical!=null&&tactical.size>1)
             "Эскадра "+(tactical.squadId-FIRST_ID+1)+" · "+(if(tactical.leaderId==s.id)"Командир" else tactical.role.label)
             else base.operation
         return base.copy(loadout=h.fit,hullFraction=h.hullFraction,armorPoints=h.armor,shieldPoints=h.shield,
             repairState=h.state,upgrades=h.upgrades,platesNeeded=h.platesNeeded,repairedPoints=h.repairedPoints,
-            operation=operation,squadId=tactical?.squadId,squadSize=tactical?.size?:0,squadRole=tactical?.role?.label?:"",
-            tacticalTarget=tactical?.target,squadLeader=tactical?.leaderId==s.id,withdrawing=s.withdrawing)
+            operation=operation,squadId=joint?.leaderId?:tactical?.squadId,squadSize=if(joint!=null)
+                ships.values.count{it.phase==Phase.PATROL&&it.jointJump!=null&&jumpKey(it)==jumpKey(s)}
+                else tactical?.size?:0,squadRole=if(joint!=null)SquadRole.of(s.model).label else tactical?.role?.label?:"",
+            tacticalTarget=tactical?.target,squadLeader=(joint?.leaderId?:tactical?.leaderId)==s.id,withdrawing=s.withdrawing,
+            jumpDestination=if(joint!=null)s.route[s.step+1].name else "")
     }
     fun contacts(name:String)=ships.values.mapNotNull{s->if(s.health.alive&&system(s)?.name==name)contact(s) else null}
     fun owns(id:Int)=id-FIRST_ID in ships
@@ -271,17 +335,21 @@ internal class MilitaryPatrols(
             Phase.JUMP->{
                 s.clock+=dt
                 if(s.clock+1e-8>=InterstellarLogistics.JUMP_SECONDS){
+                    val joint=s.jointJump;s.jointJump=null
+                    val source=s.route[s.step]
                     s.step++;s.phase=if(s.step==s.route.lastIndex)Phase.WAIT_HOME else Phase.PATROL
                     s.clock=if(s.phase==Phase.WAIT_HOME)RETRY else 0.0
                     clearRaid(s)
                     if(s.phase==Phase.PATROL){
                         // Arrival from a real jump can begin outside the
                         // hostile patrol's sensor envelope, not at its hull.
-                        val target=enemyTargets(s).minByOrNull{it.position.length()}
-                        if(s.withdrawing){
+                        val target=if(joint==null)enemyTargets(s).minByOrNull{it.position.length()} else null
+                        if(joint!=null){
+                            s.raidPosition=SquadJumps.arrival(joint,source,s.route[s.step])
+                        }else if(s.withdrawing){
                             s.raidPosition=patrolEnds(s).first
                             s.escapePoint=CombatManeuvers.escape(contact(s)!!,target)
-                        }else if(target!=null||atWar(s.faction)&&s.step==s.route.lastIndex/2)s.raidPosition=campaignEntry(s,target)
+                        }else if(target!=null||atWar(s.faction)&&s.step<=s.route.lastIndex/2)s.raidPosition=campaignEntry(s,target)
                     }
                 }
             }
@@ -298,16 +366,7 @@ internal class MilitaryPatrols(
             }
             Phase.PATROL->{
                 val before=contact(s)!!
-                if(!s.withdrawing&&CombatManeuvers.mustWithdraw(before)){
-                    // Reverse only already traversed hops, never grant a
-                    // shortcut to home or a new foreign destination.
-                    if(s.step<s.route.lastIndex/2){
-                        val travelled=s.route.take(s.step+1)
-                        s.route=travelled+travelled.asReversed().drop(1)
-                    }
-                    s.withdrawing=true;s.clock=0.0;s.raidPosition=before.position
-                    s.escapePoint=CombatManeuvers.escape(before,enemyTargets(s).minByOrNull{it.position.distance(before.position)})
-                }
+                if(!s.withdrawing&&CombatManeuvers.mustWithdraw(before))beginWithdrawal(s,before)
                 if(s.withdrawing){
                     val goal=s.escapePoint?:CombatManeuvers.escape(before,null).also{s.escapePoint=it}
                     val delta=goal-before.position
@@ -324,6 +383,18 @@ internal class MilitaryPatrols(
                     }
                     return
                 }
+                val jump=s.jointJump
+                if(jump!=null){
+                    val delta=jump.rally-before.position
+                    val move=delta.unit()*minOf(delta.length(),s.health.fit.cruiseSpeed*dt)
+                    val after=before.copy(position=before.position+move,velocity=move*(1.0/dt))
+                    val hit=if(system(s)?.name==active&&impact!=null&&move.length()>.001)
+                        ShipCollision.firstHit(ShipCollision.traffic(before),ShipCollision.traffic(after),obstacles(),dt.toFloat()) else null
+                    if(hit!=null){impact?.invoke(hit);if(!s.health.alive)return;s.raidPosition=before.position;s.raidVelocity=TrafficPoint(0.0,0.0,0.0)}
+                    else{s.raidPosition=after.position;s.raidVelocity=after.velocity}
+                    s.clock=(s.clock+dt).coerceAtMost(SquadJumps.GATHER_LIMIT)
+                    return // release is evaluated only once all ships have moved
+                }
                 val tactical=order(s)
                 if(tactical!=null){
                     val position=SquadTactics.step(before.position,tactical,dt)
@@ -334,7 +405,7 @@ internal class MilitaryPatrols(
                     if(hit!=null){impact?.invoke(hit);if(!s.health.alive)return;s.raidPosition=before.position;s.raidVelocity=TrafficPoint(0.0,0.0,0.0)}
                     else{s.raidPosition=position;s.raidVelocity=after.velocity}
                     s.clock+=dt
-                    val limit=if(tactical.target!=null)RAID_LIMIT else if(tactical.targetFaction!=null||s.step==s.route.lastIndex/2)MUSTER_LIMIT else patrolDuration(s)
+                    val limit=tacticalLimit(s,tactical)
                     if(s.clock>=limit){clearRaid(s);s.phase=Phase.JUMP;s.clock=0.0}
                     return
                 }
@@ -413,27 +484,36 @@ internal class MilitaryPatrols(
         if(!dt.isFinite()||dt<=0)return
         tacticalIn-=dt
         if(tacticalIn<=0.0){rebuildSquads();tacticalIn=1.0}
+        prepareJointJumps(dt)
         for(s in ships.values)advanceShip(s,dt,active,obstacles,impact)
+        releaseJointJumps()
     }
     fun reset(){ships.clear();cursor=0;dispatchIn=INITIAL_DELAY;tacticalIn=0.0;tacticalOrders=emptyMap()}
-    fun encode()="3|"+cursor+"|"+dispatchIn+"|"+ships.values.sortedBy{it.home.id}.joinToString(";"){s->
+    fun encode()="4|"+cursor+"|"+dispatchIn+"|"+ships.values.sortedBy{it.home.id}.joinToString(";"){s->
         listOf(s.home.id,s.model,s.phase.name,s.clock,s.sorties,s.health.encode(),s.route.joinToString(","){it.id.toString()},
             s.step,s.port?.station?:-1,s.port?.number?:-1,s.raidPosition?.let{listOf(it.x,it.y,it.z).joinToString(",")}?: "",
             listOf(s.raidVelocity.x,s.raidVelocity.y,s.raidVelocity.z).joinToString(","),
-            if(s.withdrawing)1 else 0,s.escapePoint?.let{listOf(it.x,it.y,it.z).joinToString(",")}?: "").joinToString(":")
+            if(s.withdrawing)1 else 0,s.escapePoint?.let{listOf(it.x,it.y,it.z).joinToString(",")}?: "",
+            s.jointJump?.leaderId?:-1,s.jointJump?.slot?:-1,
+            s.jointJump?.rally?.let{listOf(it.x,it.y,it.z).joinToString(",")}?: "",
+            s.jointJump?.offset?.let{listOf(it.x,it.y,it.z).joinToString(",")}?: "").joinToString(":")
     }
     fun restore(value:String?):Boolean{
         if(value==null){reset();return true}
         val f=value.split('|',limit=4)
-        if(f.size!=4||f[0] !in listOf("1","2","3"))return false
+        if(f.size!=4||f[0] !in listOf("1","2","3","4"))return false
         val legacy=f[0]=="1"
-        val latest=f[0]=="3"
+        val jointFormat=f[0]=="4"
+        val latest=f[0] in listOf("3","4")
         val c=f[1].toIntOrNull()?.takeIf{it in homes.indices}?:return false
         val timer=f[2].toDoubleOrNull()?.takeIf{it.isFinite()&&it in 0.0..INITIAL_DELAY}?:return false
         val result=linkedMapOf<Int,Ship>()
         val reserved=mutableSetOf<Pair<Int,Triple<Int,Boolean,Int>>>()
+        val jumpSlots=mutableSetOf<Pair<SquadJumps.Key,Int>>()
+        val jumpClocks=mutableMapOf<SquadJumps.Key,Pair<Phase,Double>>()
+        val jumpCentres=mutableMapOf<SquadJumps.Key,TrafficPoint>()
         for(line in f[3].split(';').filter{it.isNotEmpty()}){
-            val r=line.split(':');if(r.size!=(if(legacy)10 else if(latest)14 else 12))return false
+            val r=line.split(':');if(r.size!=(if(legacy)10 else if(jointFormat)18 else if(latest)14 else 12))return false
             val home=r[0].toIntOrNull()?.let{GalaxyCatalog.systems.getOrNull(it)}?.takeIf{it in homes}?:return false
             if(home.id in result)return false
             val model=r[1].toIntOrNull()?:return false
@@ -461,6 +541,21 @@ internal class MilitaryPatrols(
                 if(s.withdrawing&&(s.phase in listOf(Phase.IDLE,Phase.LOST,Phase.DEPART,Phase.BASE_SERVICE)||
                     (s.phase==Phase.PATROL&&s.escapePoint==null)))return false
             }else if(s.phase==Phase.BASE_SERVICE)return false
+            if(jointFormat){
+                val leader=r[14].toIntOrNull()?:return false
+                val slot=r[15].toIntOrNull()?:return false
+                if(leader==-1){
+                    if(slot!=-1||r[16].isNotEmpty()||r[17].isNotEmpty())return false
+                }else{
+                    if(s.withdrawing||s.phase !in listOf(Phase.PATROL,Phase.JUMP)||
+                        slot !in 0 until SquadTactics.MAX_MEMBERS)return false
+                    if(homes.none{FIRST_ID+it.id==leader&&it.stationFaction==s.faction})return false
+                    val rally=point(r[16])?:return false
+                    val offset=point(r[17])?:return false
+                    if(offset.length()>20000.0||s.phase==Phase.PATROL&&s.raidPosition==null)return false
+                    s.jointJump=JointJump(leader,slot,rally,offset)
+                }
+            }
             if(s.phase in listOf(Phase.IDLE,Phase.LOST)){
                 if(s.clock!=0.0||r[6].isNotEmpty()||s.step!=0||r[8]!="-1"||r[9]!="-1")return false
             }else if(s.phase==Phase.BASE_SERVICE){
@@ -480,13 +575,25 @@ internal class MilitaryPatrols(
                 val valid=when(s.phase){
                     Phase.DEPART->s.step==0&&s.clock<=s.path!!.waypointSeconds(s.id)
                     Phase.JUMP->s.step in 0 until route.lastIndex&&s.clock<=InterstellarLogistics.JUMP_SECONDS
-                    Phase.PATROL->s.step in 1 until route.lastIndex&&s.clock<=(if(s.withdrawing)CombatManeuvers.ESCAPE_LIMIT else if(s.raidPosition!=null)maxOf(RAID_LIMIT,patrolDuration(s)) else patrolDuration(s))
+                    Phase.PATROL->s.step in 1 until route.lastIndex&&s.clock<=(if(s.jointJump!=null)SquadJumps.GATHER_LIMIT else if(s.withdrawing)CombatManeuvers.ESCAPE_LIMIT else if(s.raidPosition!=null)maxOf(RAID_LIMIT,patrolDuration(s)) else patrolDuration(s))
                     Phase.WAIT_HOME->s.step==route.lastIndex&&s.clock<=RETRY
                     Phase.ARRIVE->s.step==route.lastIndex&&s.clock in s.path!!.waypointSeconds(s.id)..s.path!!.cycleSeconds(s.id)
                     Phase.HOME_SERVICE->s.step==route.lastIndex&&s.clock<=SERVICE_LIMIT
                     else->false
                 }
                 if(!valid)return false
+                s.jointJump?.let{jump->
+                    if(s.step==0)return false
+                    val key=jumpKey(s)
+                    if(!jumpSlots.add(key to jump.slot))return false
+                    val centre=jump.rally-jump.offset
+                    val previousCentre=jumpCentres[key]
+                    if(previousCentre!=null&&previousCentre.distance(centre)>1e-5)return false
+                    jumpCentres[key]=centre
+                    val previousClock=jumpClocks[key]
+                    if(previousClock!=null&&(previousClock.first!=s.phase||abs(previousClock.second-s.clock)>1e-5))return false
+                    jumpClocks[key]=s.phase to s.clock
+                }
                 if(s.phase in listOf(Phase.DEPART,Phase.ARRIVE,Phase.HOME_SERVICE)&&!reserved.add(home.id to s.port!!.key))return false
             }
             result[home.id]=s

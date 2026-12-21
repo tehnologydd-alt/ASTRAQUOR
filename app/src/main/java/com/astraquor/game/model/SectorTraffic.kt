@@ -44,13 +44,14 @@ data class TrafficContact(
     val repairState:String="",val upgrades:Int=0,val platesNeeded:Int=0,val repairedPoints:Long=0L,val mineId:Int?=null,val miningActive:Boolean=false,val miningElapsed:Double=0.0,val droneStopElapsed:Double?=null,
     val velocity:TrafficPoint=TrafficPoint(0.0,0.0,0.0),
     val faction:Int=loadout?.key?.faction?:SectorTraffic.OWNER_FACTION,
-    val squadId:Int?=null,val squadSize:Int=0,val squadRole:String="",val tacticalTarget:Int?=null,val squadLeader:Boolean=false,val withdrawing:Boolean=false
+    val squadId:Int?=null,val squadSize:Int=0,val squadRole:String="",val tacticalTarget:Int?=null,val squadLeader:Boolean=false,val withdrawing:Boolean=false,val jumpDestination:String=""
 ){
     fun distance(pose:FlightMotion.Pose)=position.distance(TrafficPoint(pose.x,pose.y,pose.z))
     val status get()=when{
         waiting->"Ожидание дока"
         phase==TrafficPhase.SERVICE->repairState.ifEmpty{operation}
         withdrawing->"Отступление · на базу"
+        jumpDestination.isNotEmpty()->"Сбор · "+jumpDestination
         phase==TrafficPhase.TRANSIT&&squadSize>1->"Э-"+((squadId?:MilitaryPatrols.FIRST_ID)-MilitaryPatrols.FIRST_ID+1)+" · "+(if(squadLeader)"Ведущий" else squadRole)
         platesNeeded>0->"К станции · ремонт"
         phase==TrafficPhase.MINING&&!miningActive->"Добыча завершена"
