@@ -25,8 +25,17 @@ class ResearchSurveyTest{
                 assertTrue(d>site.body.radius*2+b.radius*2.6+30_000)
             }
             val index=system.bodies.indexOf(site.body)
-            assertEquals(system.planets.size+system.stations.size,index)
-            assertTrue(RouteBookmark.body(index,system.name).valid)
+            // Existing anomaly IDs precede newly attached stations in non-Altair systems.
+            // Preserve the index used by older saved routes, including Vega's anomaly.
+            assertEquals(system.planets.size,index)
+            assertEquals(system.stations,system.bodies.drop(index+1))
+            val bookmark=RouteBookmark.body(index,system.name)
+            assertTrue(bookmark.valid)
+            assertEquals(site.body,bookmark.body)
+            val restored=RouteBookmarks()
+            restored.restore("${system.name}|BODY|${system.planets.size}")
+            assertEquals(listOf(bookmark),restored.all)
+            assertEquals(site.body,restored.all.single().body)
         }
     }
     @Test fun scanApproachResearchAndSaveOnlyOneArtifact(){
