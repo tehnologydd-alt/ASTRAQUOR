@@ -60,6 +60,13 @@ internal class FactionMarket{
         }
         return total
     }
+    /** Peace payments are separate from market turnover and conserve the
+     * same available + escrow money supply. */
+    fun transferReparations(from:Int,to:Int,value:Long):Boolean{
+        if(from==to||to !in available.indices||!hold(from,value))return false
+        refund(to,value)
+        return true
+    }
     fun reset(){available.fill(INITIAL);paidCredits=0;exchangedKg=0}
     fun encode()=(available.toList()+listOf(paidCredits,exchangedKg)).joinToString(",")
     fun restore(value:String?,held:Long):Boolean{

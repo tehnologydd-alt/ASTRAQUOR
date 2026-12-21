@@ -196,7 +196,13 @@ class GameState {
     private val alliedMining:AlliedMining=AlliedMining(territoryNavigation,::knownMarket,::synchronizedMarket,
         {survey.all(it)},::localMineIds,::miningPortFree,::factionTreasury,interstellar::purchaseMinedOre)
     private fun localMineIds(name:String)=localTraffic(name).mapNotNull{it.mineId}.toSet()
-    private val diplomaticDirector=DiplomacyDirector(diplomacy)
+    private val diplomaticDirector=DiplomacyDirector(diplomacy,{outcome->
+        val treaty=interstellar.negotiatePeace(outcome)
+        val pair=Catalog.factions[treaty.a].name+" / "+Catalog.factions[treaty.b].name
+        val result=if(treaty.winner<0)"Ничья, без выплат" else
+            "Победитель: "+Catalog.factions[treaty.winner].name+" · Компенсация: "+treaty.promisedCash+" cr + ресурсы на "+treaty.goodsValue+" cr"
+        log("Мирный договор: "+pair+" — "+result)
+    },interstellar::peaceActive)
     private val factionWar=FactionWarCombat(diplomacy)
     val factionWarPulses get()=factionWar.pulses(sector)
     private fun knownWarContacts(name:String):List<TrafficContact>{
@@ -278,6 +284,7 @@ class GameState {
         if(name!=sector)galaxyEconomy.catchUp(name,survey.activeSeconds,::advanceUnobservedEconomy)
         return marketFor(name)
     }
+    internal fun peaceTreaty(a:Int,b:Int)=interstellar.peaceTreaty(a,b)
     fun factionTreasury(faction:Int)=interstellar.treasury(faction)
     fun factionTradeReserve(faction:Int)=interstellar.escrow(faction)
     val factionTradeKg get()=interstellar.foreignKg
@@ -337,7 +344,8 @@ class GameState {
         factionWar.advance(time,sector,::warSectors,{name->
             synchronizedMarket(name)
             knownWarContacts(name)
-        },::damageTrafficAt,diplomaticDirector::loss)
+        },::damageTrafficAt,{victim,attacker->diplomaticDirector.loss(victim,attacker)},
+            {victim,attacker,value->diplomaticDirector.loss(victim,attacker,value)})
         production.advance(time)
         val operations=StationLandingSignals.operations(trafficContacts,docking.port,docking.phase,docking.paused)
         stationLandingSignals.update(dt,reservedTrafficPorts(sector).associateWith{PortOperation.BLOCKED}+operations)

@@ -60,6 +60,64 @@ class FactionTradeTest{
         assertTrue(f.modules(f.b)>originalModules)
         assertTrue(loaded.contacts(f.home.name).isEmpty())
     }
+    @Test fun materialReparationsRequireAllianceAndPhysicalBerthWithoutBuyerPayment(){
+        val f=Fixture();val e=f.engine()
+        val a=minOf(f.seller,f.buyer);val b=maxOf(f.seller,f.buyer)
+        val outcome=WarOutcome(a,b,if(a==f.seller)5 else 0,if(b==f.seller)5 else 0,
+            if(a==f.seller)200_000L else 0L,if(b==f.seller)200_000L else 0L)
+        f.diplomacy.set(f.seller,f.buyer,FactionRelation.TRUCE)
+        val treaty=e.negotiatePeace(outcome)
+        assertEquals(f.buyer,treaty.winner)
+        assertTrue(treaty.goodsValue>0L)
+        val sellerBalance=e.treasury(f.seller);val buyerBalance=e.treasury(f.buyer)
+        assertFalse(e.dispatch(f.home))
+        f.diplomacy.set(f.seller,f.buyer,FactionRelation.ALLIANCE)
+        val totalStock=f.stock(f.a)+f.stock(f.b)
+        val destStock=f.stock(f.b)
+        assertTrue(e.dispatch(f.home))
+        val cargo=e.contacts(f.home.name).single()
+        assertTrue(cargo.operation.contains("Репарации"))
+        assertTrue(cargo.freightKg>0L)
+        assertEquals(0L,e.escrow(f.buyer))
+        assertEquals(totalStock-cargo.freightKg,f.stock(f.a)+f.stock(f.b))
+        repeat(2000){e.advanceMissions(1.0,"")}
+        assertEquals(0L,e.peaceTreaty(a,b)!!.receivedValue)
+        assertEquals(destStock,f.stock(f.b))
+        val saved=e.encode();val loaded=f.engine()
+        assertTrue(loaded.restore(saved));assertEquals(saved,loaded.encode())
+        f.destFree=true
+        repeat(4000){loaded.advanceMissions(1.0,"")}
+        val received=loaded.peaceTreaty(a,b)!!
+        assertTrue(received.receivedValue>0L)
+        assertEquals(cargo.freightKg,received.kg)
+        assertEquals(totalStock,f.stock(f.a)+f.stock(f.b))
+        assertEquals(sellerBalance,loaded.treasury(f.seller))
+        assertEquals(buyerBalance,loaded.treasury(f.buyer))
+        assertEquals(0L,loaded.foreignKg)
+        assertEquals(FactionMarket.MONEY_SUPPLY,f.totalMoney(loaded))
+        assertEquals(treaty.remaining-received.receivedValue,received.remaining)
+    }
+
+    @Test fun cancelledReparationCargoReturnsAndDoesNotSettleDebt(){
+        val f=Fixture();val e=f.engine()
+        val a=minOf(f.seller,f.buyer);val b=maxOf(f.seller,f.buyer)
+        val t=e.negotiatePeace(WarOutcome(a,b,if(a==f.seller)5 else 0,if(b==f.seller)5 else 0,
+            if(a==f.seller)400_000L else 0L,if(b==f.seller)400_000L else 0L))
+        assertTrue(t.goodsValue>0L)
+        val stock=f.stock(f.a)+f.stock(f.b);val destStock=f.stock(f.b)
+        assertTrue(e.dispatch(f.home))
+        assertTrue(e.contacts(f.home.name).single().operation.contains("Репарации"))
+        f.diplomacy.set(f.seller,f.buyer,FactionRelation.TRUCE)
+        val loaded=f.engine();assertTrue(loaded.restore(e.encode()))
+        repeat(4000){loaded.advanceMissions(1.0,"")}
+        assertEquals(stock,f.stock(f.a)+f.stock(f.b))
+        assertEquals(destStock,f.stock(f.b))
+        assertEquals(0L,loaded.peaceTreaty(a,b)!!.receivedValue)
+        assertEquals(t.remaining,loaded.peaceTreaty(a,b)!!.remaining)
+        assertEquals(0L,loaded.escrow(f.buyer))
+        assertEquals(FactionMarket.MONEY_SUPPLY,f.totalMoney(loaded))
+    }
+
     @Test fun brokenTreatyRefundsBuyerAndReturnsUnsoldCargo(){
         val f=Fixture();val e=f.engine()
         val stock=f.stock(f.a)+f.stock(f.b)

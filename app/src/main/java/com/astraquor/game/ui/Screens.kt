@@ -719,6 +719,18 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                                 else->t.muted
                             }
                             detail.addView(t.text(Catalog.factions[other].name+" · "+relation.label,12f,colour,true))
+                            s.peaceTreaty(racePreview,other)?.let{treaty->
+                                val result=if(treaty.winner<0)"Ничья" else if(treaty.winner==racePreview)"Победа" else "Поражение"
+                                detail.addView(t.text("Последний мир: "+result+" · "+treaty.status,11f,t.muted))
+                                if(treaty.total>0L){
+                                    detail.addView(t.text("Выплачено: "+treaty.paid+" cr · Остаток: "+treaty.remaining+" cr экв.",11f,t.white))
+                                    val lots=CargoItem.values().filter{treaty.goods[it.ordinal]>0}.joinToString(" · "){item->
+                                        item.label+" "+treaty.received[item.ordinal]+"/"+treaty.goods[item.ordinal]+" "+item.unit
+                                    }
+                                    if(lots.isNotEmpty())detail.addView(t.text(lots,11f,t.muted))
+                                    if(treaty.waived>0L)detail.addView(t.text("Списано по сроку: "+treaty.waived+" cr экв.",11f,t.muted))
+                                }
+                            }
                         }
                         detail.addView(t.text("КАЗНА И ТОРГОВЛЯ",12f,f.color,true))
                         detail.addView(t.text("Кредиты: "+s.factionTreasury(racePreview)+" cr · Резерв: "+s.factionTradeReserve(racePreview)+" cr",12f,t.white))

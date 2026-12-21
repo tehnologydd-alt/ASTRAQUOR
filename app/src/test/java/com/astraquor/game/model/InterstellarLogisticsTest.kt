@@ -149,8 +149,8 @@ class InterstellarLogisticsTest{
     @Test fun legacyFreightRecordStillLoads(){
         val f=Fixture();val e=f.newEngine()
         assertTrue(e.dispatch(f.home))
-        val saved=e.encode().split('|',limit=6)
-        val record=saved[5].split(':').toMutableList()
+        val saved=e.encode().split('|',limit=7)
+        val record=saved[6].split(':').toMutableList()
         record[4]=record[4].split(',').take(CargoItem.LEGACY_COUNT).joinToString(",")
         val old=(listOf("1")+saved.subList(1,4)+record.take(10).joinToString(":")).joinToString("|")
         val loaded=f.newEngine()
@@ -158,6 +158,9 @@ class InterstellarLogisticsTest{
         assertEquals(e.encode(),loaded.encode())
         val v2=(listOf("2")+saved.subList(1,4)+record.take(12).joinToString(":")).joinToString("|")
         assertTrue(loaded.restore(v2))
+        assertEquals(e.encode(),loaded.encode())
+        val v3=(listOf("3")+saved.subList(1,5)+saved[6].split(':').take(13).joinToString(":")).joinToString("|")
+        assertTrue(loaded.restore(v3))
         assertEquals(e.encode(),loaded.encode())
     }
 }

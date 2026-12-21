@@ -31,7 +31,8 @@ internal class InterstellarLogistics(
         val id get()=FIRST_ID+home.id
         val manifest=IntArray(CargoItem.values().size)
         val prices=IntArray(CargoItem.values().size)
-        val held get()=manifest.indices.sumOf{manifest[it].toLong()*prices[it]}
+        var reparationId=0L
+        val held get()=if(reparationId!=0L)0L else manifest.indices.sumOf{manifest[it].toLong()*prices[it]}
         val foreign get()=route.isNotEmpty()&&destination.stationFaction!=home.stationFaction
         val capacity=FleetBlueprints.cargo(health.fit.key,hull.size)
         var phase=Phase.IDLE
@@ -48,16 +49,17 @@ internal class InterstellarLogistics(
         val volume get()=CargoItem.values().sumOf{it.litres.toLong()*manifest[it.ordinal]}
         fun clearMission(){
             phase=if(health.alive)Phase.IDLE else Phase.LOST
-            clock=0.0;route=emptyList();source=null;target=null;homePath=null;destPath=null;travelAt=-1;jumpTarget=-1;prices.fill(0)
+            clock=0.0;route=emptyList();source=null;target=null;homePath=null;destPath=null;travelAt=-1;jumpTarget=-1;prices.fill(0);reparationId=0L
         }
     }
     private data class Offer(val route:List<GalaxySystem>,val source:TrafficPort,val target:TrafficPort,
-        val mass:Long)
+        val mass:Long,val reparationId:Long=0L)
     private val homes by lazy{GalaxyCatalog.systems.filter{it.stationFaction!=null&&it.stations.isNotEmpty()}}
     private val ships=mutableMapOf<Int,Ship>()
     private val hulls=mutableMapOf<Int,TrafficHull>()
     private val portCache=mutableMapOf<Int,List<TrafficPort>>()
     private val factionMarket=FactionMarket()
+    private var peace=PeaceTreaties(factionMarket)
     fun treasury(faction:Int)=factionMarket.balance(faction)
     fun escrow(faction:Int)=ships.values.filter{it.foreign&&it.destination.stationFaction==faction}.sumOf{it.held}
     val foreignKg get()=factionMarket.exchangedKg
@@ -66,6 +68,38 @@ internal class InterstellarLogistics(
         if(!navigation.marketAllowed(seller,system)||system.stationFaction==seller)return 0L
         return factionMarket.purchaseOre(seller,requireNotNull(system.stationFaction),market,station,manifest)
     }
+    fun peaceTreaty(a:Int,b:Int)=peace.treaty(a,b)
+    fun peaceActive(a:Int,b:Int)=peace.active(a,b)
+    /** Use only actual already-known warehouses to estimate affordable
+     * agreed lots. A future route may still be blocked, so delivery is
+     * conditional and an undeliverable balance has a fixed deadline. */
+    fun negotiatePeace(outcome:WarOutcome):PeaceTreaty{
+        val surplus=LongArray(CargoItem.values().size)
+        val need=LongArray(surplus.size)
+        if(outcome.winner>=0)for(system in homes){
+            val faction=system.stationFaction
+            if(faction!=outcome.loser&&faction!=outcome.winner)continue
+            val m=peekMarket(system.name)?:continue
+            for(station in 0 until m.stationCount){
+                val target=m.targetStock(station)
+                for(item in CargoItem.values().filter{it.tradeable&&it.price>0}){
+                    val q=m.quantity(station,item)
+                    if(faction==outcome.loser)surplus[item.ordinal]+=(q-maxOf(20,target[item]?:0)).coerceAtLeast(0).toLong()
+                    else need[item.ordinal]+=((target[item]?:0)-q).coerceAtLeast(0).toLong()
+                }
+            }
+        }
+        return peace.sign(outcome,LongArray(surplus.size){minOf(surplus[it],need[it])})
+    }
+    private fun pendingReparations(id:Long):IntArray{
+        val pending=IntArray(CargoItem.values().size)
+        for(s in ships.values)if(s.reparationId==id&&s.phase in listOf(Phase.DEPART_HOME,Phase.JUMP_OUT,Phase.WAIT_DEST,Phase.ARRIVE_DEST))
+            for(i in pending.indices)pending[i]+=s.manifest[i]
+        return pending
+    }
+    private fun reparationsAllowed(s:Ship)=s.reparationId==0L||
+        peace.permits(s.reparationId,s.health.fit.key.faction,requireNotNull(s.destination.stationFaction))
+    private fun treatyFor(from:Int,to:Int?):PeaceTreaty?=to?.let{peace.treaty(from,it)?.takeIf{t->t.active&&t.loser==from&&t.winner==to}}
     private var cursor=0
     private var dispatchIn=55.0
     var deliveredKg=0L
@@ -127,7 +161,7 @@ internal class InterstellarLogistics(
     private data class Contract(val lots:Map<CargoItem,Int>,val prices:Map<CargoItem,Int>){
         val bill get()=lots.entries.sumOf{(item,n)->n.toLong()*(prices[item]?:0)}
     }
-    private fun plan(source:StationEconomy,a:Int,dest:StationEconomy,b:Int,capacity:FleetCargo,inbound:IntArray,buyer:Int?):Contract{
+    private fun plan(source:StationEconomy,a:Int,dest:StationEconomy,b:Int,capacity:FleetCargo,inbound:IntArray,buyer:Int?,reparationLots:IntArray?=null):Contract{
         var mass=capacity.massKg;var volume=capacity.volumeLitres
         var funds=buyer?.let{factionMarket.balance(it)}?:Long.MAX_VALUE
         val reserve=source.targetStock(a)
@@ -135,15 +169,15 @@ internal class InterstellarLogistics(
         val prices=linkedMapOf<CargoItem,Int>()
         for((item,shortage) in dest.demand(b).entries.sortedWith(compareByDescending<Map.Entry<CargoItem,Int>>{it.value}.thenBy{it.key.ordinal})){
             if(!item.tradeable)continue
-            val price=if(buyer!=null)factionMarket.quote(item,source,a,dest,b) else 0
+            val price=if(reparationLots!=null)item.price else if(buyer!=null)factionMarket.quote(item,source,a,dest,b) else 0
             val surplus=(source.quantity(a,item)-maxOf(20,reserve[item]?:0)).coerceAtLeast(0)
-            val wanted=(shortage-inbound[item.ordinal]).coerceAtLeast(0)
-            val affordable=if(price>0)funds/price else Long.MAX_VALUE
+            val wanted=minOf((shortage-inbound[item.ordinal]).coerceAtLeast(0),reparationLots?.get(item.ordinal)?:Int.MAX_VALUE)
+            val affordable=if(price>0&&reparationLots==null)funds/price else Long.MAX_VALUE
             val n=minOf(surplus.toLong(),wanted.toLong(),mass/item.kg,volume/item.litres,
                 dest.room(b,item).toLong(),affordable).toInt()
             if(n<=0)continue
             result[item]=n
-            if(price>0){prices[item]=price;funds-=n.toLong()*price}
+            if(price>0){prices[item]=price;if(reparationLots==null)funds-=n.toLong()*price}
             mass-=n.toLong()*item.kg;volume-=n.toLong()*item.litres
         }
         return Contract(result,prices)
@@ -161,31 +195,44 @@ internal class InterstellarLogistics(
             val destination=route.last()
             val destMarket=peekMarket(destination.name)?:continue
             val targetPorts=ports(destination).filter{it.accepts(s.hull)}.groupBy{it.station}
+            val buyer=destination.stationFaction?.takeIf{it!=home.stationFaction}
+            val treaty=treatyFor(requireNotNull(home.stationFaction),buyer)
+            val treatyLots=treaty?.let{peace.remainingGoods(it.id,pendingReparations(it.id))}?.takeIf{lots->lots.any{it>0}}
             for((a,choices) in sourcePorts)for((b,targets) in targetPorts){
-                val buyer=destination.stationFaction?.takeIf{it!=home.stationFaction}
-                val manifest=plan(sourceMarket,a,destMarket,b,s.capacity,inbound(destination,b),buyer)
-                val kg=mass(manifest.lots)
-                if(kg>=MIN_LOAD_KG)offers.add(Offer(route,choices.first(),targets.first(),kg))
+                val pending=inbound(destination,b)
+                val compensation=treatyLots?.let{plan(sourceMarket,a,destMarket,b,s.capacity,pending,null,it)}
+                if(compensation!=null&&compensation.lots.isNotEmpty()){
+                    offers.add(Offer(route,choices.first(),targets.first(),mass(compensation.lots),requireNotNull(treaty).id))
+                }else{
+                    val manifest=plan(sourceMarket,a,destMarket,b,s.capacity,pending,buyer)
+                    val kg=mass(manifest.lots)
+                    if(kg>=MIN_LOAD_KG)offers.add(Offer(route,choices.first(),targets.first(),kg))
+                }
             }
         }
         if(offers.isEmpty())return false
         // Bring stocks to the present only for promising endpoints; unseen
         // systems are initialized by the staggered local economy scheduler.
         val sourceNow=syncMarket(home.name)?:return false
-        val candidates=offers.sortedWith(compareByDescending<Offer>{it.mass.toDouble()/it.route.size*(if(it.route.last().stationFaction==home.stationFaction)1.15 else 1.0)}.thenBy{it.route.last().id})
+        val candidates=offers.sortedWith(compareByDescending<Offer>{it.reparationId!=0L}.thenByDescending{it.mass.toDouble()/it.route.size*(if(it.route.last().stationFaction==home.stationFaction)1.15 else 1.0)}.thenBy{it.route.last().id})
         for(offer in candidates.take(12)){
             val source=sourcePorts.getValue(offer.source.station).firstOrNull{free(home,it)}?:continue
             val dest=offer.route.last()
             val destNow=syncMarket(dest.name)?:continue
             if(!navigation.marketAllowed(requireNotNull(home.stationFaction),dest))continue
             val buyer=dest.stationFaction?.takeIf{it!=home.stationFaction}
-            val contract=plan(sourceNow,source.station,destNow,offer.target.station,s.capacity,inbound(dest,offer.target.station),buyer)
-            if(mass(contract.lots)<MIN_LOAD_KG)continue
-            if(buyer!=null&&!factionMarket.hold(buyer,contract.bill))continue
+            val reparation=offer.reparationId!=0L
+            if(reparation&&!peace.permits(offer.reparationId,requireNotNull(home.stationFaction),requireNotNull(buyer)))continue
+            val lots=if(reparation)peace.remainingGoods(offer.reparationId,pendingReparations(offer.reparationId)) else null
+            val contract=plan(sourceNow,source.station,destNow,offer.target.station,s.capacity,inbound(dest,offer.target.station),
+                if(reparation)null else buyer,lots)
+            if(contract.lots.isEmpty()||!reparation&&mass(contract.lots)<MIN_LOAD_KG)continue
+            if(!reparation&&buyer!=null&&!factionMarket.hold(buyer,contract.bill))continue
             if(!sourceNow.takeBatch(source.station,contract.lots)){
-                if(buyer!=null)factionMarket.refund(buyer,contract.bill)
+                if(!reparation&&buyer!=null)factionMarket.refund(buyer,contract.bill)
                 continue
             }
+            s.reparationId=offer.reparationId
             for((item,n) in contract.lots)s.manifest[item.ordinal]=n
             for((item,price) in contract.prices)s.prices[item.ordinal]=price
             s.source=source;s.target=offer.target;s.route=offer.route
@@ -209,7 +256,8 @@ internal class InterstellarLogistics(
         val h=s.health
         val previous=path.sample(s.id,(sampleTime-.1).coerceAtLeast(0.0))
         return p.copy(phase=if(waiting)TrafficPhase.TRANSIT else p.phase,waiting=waiting,
-            operation=if(currentSystem(s)==s.home&&s.phase==Phase.DEPART_HOME)(if(s.foreign)"Торговый рейс · " else "Доставка · ")+s.destination.name
+            operation=if(s.reparationId!=0L)"Репарации · "+s.destination.name
+                else if(currentSystem(s)==s.home&&s.phase==Phase.DEPART_HOME)(if(s.foreign)"Торговый рейс · " else "Доставка · ")+s.destination.name
                 else if(s.phase in listOf(Phase.WAIT_DEST,Phase.ARRIVE_DEST,Phase.DEPART_DEST))"Доставка из "+s.home.name else "Возврат · "+s.home.name,
             freightKg=s.mass,loadout=h.fit,hullFraction=h.hullFraction,armorPoints=h.armor,shieldPoints=h.shield,
             platesNeeded=h.platesNeeded,velocity=if(waiting||s.phase==Phase.HOME_SERVICE)TrafficPoint(0.0,0.0,0.0)
@@ -241,7 +289,7 @@ internal class InterstellarLogistics(
     }
     private fun cancelTrade(s:Ship){
         if(s.foreign&&s.held>0)factionMarket.refund(requireNotNull(s.destination.stationFaction),s.held)
-        s.prices.fill(0)
+        s.prices.fill(0);s.reparationId=0L
     }
     private fun beginJump(s:Ship,from:GalaxySystem,returning:Boolean){
         if(returning)cancelTrade(s)
@@ -256,7 +304,7 @@ internal class InterstellarLogistics(
         val at=GalaxyCatalog.systems[s.travelAt]
         val returning=s.phase==Phase.JUMP_HOME
         val goal=if(returning)s.home else s.destination
-        if(!returning&&!navigation.marketAllowed(faction,goal)){
+        if(!returning&&(!navigation.marketAllowed(faction,goal)||!reparationsAllowed(s))){
             beginJump(s,at,true);return
         }
         if(s.jumpTarget>=0&&!navigation.canEnter(faction,true,GalaxyCatalog.systems[s.jumpTarget])){
@@ -283,7 +331,7 @@ internal class InterstellarLogistics(
     }
     private fun waitForPort(s:Ship,home:Boolean){
         val system=if(home)s.home else s.destination
-        if(!home&&!navigation.marketAllowed(s.health.fit.key.faction,system)){
+        if(!home&&(!navigation.marketAllowed(s.health.fit.key.faction,system)||!reparationsAllowed(s))){
             beginJump(s,system,true);return
         }
         val requested=requireNotNull(if(home)s.source else s.target)
@@ -298,18 +346,30 @@ internal class InterstellarLogistics(
         val system=if(home)s.home else s.destination
         val port=requireNotNull(if(home)s.source else s.target)
         val market=syncMarket(system.name)?:return
-        if(!(if(home)navigation.ownStation(s.health.fit.key.faction,system) else navigation.marketAllowed(s.health.fit.key.faction,system))){
+        if(!(if(home)navigation.ownStation(s.health.fit.key.faction,system) else navigation.marketAllowed(s.health.fit.key.faction,system)&&reparationsAllowed(s))){
             // Complete the safe departure lane if a permit was withdrawn
             // during approach; never transfer the manifest to a foreign market.
             if(!home){cancelTrade(s);s.phase=Phase.DEPART_DEST;s.clock=0.0}
             return
         }
         val before=s.held
-        val kg=market.unload(port.station,s.manifest)
+        val compensation=!home&&s.reparationId!=0L
+        val kg=if(compensation){
+            val due=peace.remainingGoods(s.reparationId)
+            val wanted=market.demand(port.station)
+            val accepted=IntArray(s.manifest.size){i->
+                minOf(s.manifest[i],due[i],wanted[CargoItem.values()[i]]?:0)
+            }
+            val rest=accepted.copyOf()
+            val delivered=market.unload(port.station,rest)
+            for(i in accepted.indices){accepted[i]-=rest[i];s.manifest[i]-=accepted[i]}
+            check(peace.deliver(s.reparationId,s.health.fit.key.faction,requireNotNull(system.stationFaction),accepted))
+            delivered
+        }else market.unload(port.station,s.manifest)
         if(!home){
             deliveredKg+=kg
             if(s.foreign){
-                factionMarket.settle(requireNotNull(s.home.stationFaction),before-s.held,kg)
+                if(!compensation)factionMarket.settle(requireNotNull(s.home.stationFaction),before-s.held,kg)
                 // Unsold goods return to their original owner. Release any
                 // unused buyer credits immediately, not on a later jump.
                 cancelTrade(s)
@@ -373,21 +433,24 @@ internal class InterstellarLogistics(
         if(!dt.isFinite()||dt<=0.0)return
         for(s in ships.values)advanceShip(s,dt,active,obstacles,onImpact)
     }
-    fun reset(){ships.clear();cursor=0;dispatchIn=55.0;deliveredKg=0L;factionMarket.reset()}
-    fun encode():String="3|"+cursor+"|"+dispatchIn+"|"+deliveredKg+"|"+factionMarket.encode()+"|"+ships.values.sortedBy{it.home.id}.joinToString(";"){s->
+    fun reset(){ships.clear();cursor=0;dispatchIn=55.0;deliveredKg=0L;factionMarket.reset();peace.reset()}
+    fun encode():String="4|"+cursor+"|"+dispatchIn+"|"+deliveredKg+"|"+factionMarket.encode()+"|"+peace.encode()+"|"+ships.values.sortedBy{it.home.id}.joinToString(";"){s->
         listOf(s.home.id,s.phase.name,s.clock,s.health.encode(),s.manifest.joinToString(","),
             s.route.joinToString(","){it.id.toString()},s.source?.station?:-1,s.source?.number?:-1,
-            s.target?.station?:-1,s.target?.number?:-1,s.travelAt,s.jumpTarget,s.prices.joinToString(",")).joinToString(":")
+            s.target?.station?:-1,s.target?.number?:-1,s.travelAt,s.jumpTarget,s.prices.joinToString(","),s.reparationId).joinToString(":")
     }
     /** Atomic restore: validate all manifests, routes, reservations and fits
      * before installing any saved freight. No stock is debited/reloaded. */
     fun restore(value:String?):Boolean{
         if(value==null){reset();return true}
         val fields=value.split('|')
-        if(fields[0] !in listOf("1","2","3"))return false
+        if(fields[0] !in listOf("1","2","3","4"))return false
         val legacy=fields[0]=="1"
-        val trade=fields[0]=="3"
-        if(fields.size!=(if(trade)6 else 5))return false
+        val treatyVersion=fields[0]=="4"
+        val trade=fields[0]=="3"||treatyVersion
+        if(fields.size!=(if(treatyVersion)7 else if(trade)6 else 5))return false
+        val candidatePeace=PeaceTreaties(factionMarket)
+        if(!candidatePeace.restore(if(treatyVersion)fields[5] else null))return false
         val c=fields[1].toIntOrNull()?.takeIf{it in homes.indices}?:return false
         val timer=fields[2].toDoubleOrNull()?.takeIf{it.isFinite()&&it in 0.0..55.0}?:return false
         val delivered=fields[3].toLongOrNull()?.takeIf{it>=0}?:return false
@@ -395,7 +458,7 @@ internal class InterstellarLogistics(
         val reservations=mutableSetOf<Pair<Int,Triple<Int,Boolean,Int>>>()
         for(record in fields.last().split(';').filter{it.isNotEmpty()}){
             val r=record.split(':')
-            if(r.size!=(if(legacy)10 else if(trade)13 else 12))return false
+            if(r.size!=(if(legacy)10 else if(treatyVersion)14 else if(trade)13 else 12))return false
             val home=r[0].toIntOrNull()?.let{GalaxyCatalog.systems.getOrNull(it)}?.takeIf{it in homes}?:return false
             if(home.id in restored)return false
             val phase=Phase.values().firstOrNull{it.name==r[1]}?:return false
@@ -413,10 +476,13 @@ internal class InterstellarLogistics(
                     s.prices[i]=prices[i].toIntOrNull()?.takeIf{it in 0..(item.price*2)&& (it==0||item.tradeable)}?:return false
                 }
             }
+            if(treatyVersion){
+                s.reparationId=r[13].toLongOrNull()?.takeIf{it==0L||candidatePeace.isHistorical(it)}?:return false
+            }
             if(s.mass>s.capacity.massKg||s.volume>s.capacity.volumeLitres)return false
             s.phase=phase;s.clock=clock
             if(phase==Phase.IDLE||phase==Phase.LOST){
-                if(s.mass!=0L||clock!=0.0||r[5].isNotEmpty()||r.subList(6,if(trade)12 else r.size).any{it!="-1"}||s.prices.any{it!=0})return false
+                if(s.mass!=0L||clock!=0.0||r[5].isNotEmpty()||r.subList(6,if(trade)12 else r.size).any{it!="-1"}||s.prices.any{it!=0}||s.reparationId!=0L)return false
             }else{
                 val route=r[5].split(',').map{n->n.toIntOrNull()?.let{GalaxyCatalog.systems.getOrNull(it)}?:return false}
                 if(route.size !in 2..(MAX_HOPS+1)||route.first()!=home||
@@ -426,7 +492,12 @@ internal class InterstellarLogistics(
                 val outward=phase in listOf(Phase.DEPART_HOME,Phase.JUMP_OUT,Phase.WAIT_DEST,Phase.ARRIVE_DEST)
                 if(s.foreign&&outward){
                     if(s.manifest.indices.any{s.manifest[it]>0&&s.prices[it]<=0})return false
-                }else if(s.prices.any{it!=0})return false
+                    if(s.reparationId!=0L){
+                        val t=candidatePeace.find(s.reparationId)
+                        if(t!=null&&(t.loser!=home.stationFaction||t.winner!=s.destination.stationFaction))return false
+                        if(s.manifest.indices.any{i->s.manifest[i]>0&&s.prices[i]!=CargoItem.values()[i].price})return false
+                    }
+                }else if(s.prices.any{it!=0}||s.reparationId!=0L)return false
                 fun port(system:GalaxySystem,a:Int,b:Int)=ports(system).firstOrNull{it.station==a&&it.number==b&&it.accepts(s.hull)}
                 s.source=port(home,r[6].toIntOrNull()?:return false,r[7].toIntOrNull()?:return false)?:return false
                 s.target=port(s.destination,r[8].toIntOrNull()?:return false,r[9].toIntOrNull()?:return false)?:return false
@@ -463,7 +534,12 @@ internal class InterstellarLogistics(
             }
             restored[home.id]=s
         }
+        for((id,fleet) in restored.values.filter{it.reparationId!=0L}.groupBy{it.reparationId}){
+            val t=candidatePeace.find(id)?:continue
+            if(t.active&&t.goods.indices.any{i->fleet.sumOf{it.manifest[i]}>t.goods[i]-t.received[i]})return false
+        }
         if(!factionMarket.restore(if(trade)fields[4] else null,restored.values.sumOf{it.held}))return false
+        peace=candidatePeace
         ships.clear();ships.putAll(restored);cursor=c;dispatchIn=timer;deliveredKg=delivered
         return true
     }

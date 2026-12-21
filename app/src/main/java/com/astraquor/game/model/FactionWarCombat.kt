@@ -36,7 +36,7 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy){
     }
     fun advance(dt:Double,active:String,sectors:()->Set<String>,
         contacts:(String)->List<TrafficContact>,damage:(String,Int,Int)->Boolean,
-        lost:(Int,Int)->Unit){
+        lost:(Int,Int)->Unit,valuedLoss:((Int,Int,Long)->Unit)?=null){
         if(!dt.isFinite()||dt<=0)return
         carry+=dt
         if(visibleSector!=active){visibleSector=active;visible=emptyList()}
@@ -54,7 +54,8 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy){
                 val amount=hits.sumOf{it.damage}
                 if(damage(sector,id,amount)){
                     val winner=hits.maxByOrNull{it.damage}!!
-                    lost(winner.target.faction,winner.attacker.faction)
+                    if(valuedLoss!=null)valuedLoss(winner.target.faction,winner.attacker.faction,WarOutcome.value(winner.target.loadout!!))
+                    else lost(winner.target.faction,winner.attacker.faction)
                 }
             }
         }
