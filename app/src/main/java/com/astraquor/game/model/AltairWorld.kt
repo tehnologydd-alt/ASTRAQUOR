@@ -132,6 +132,20 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
     fun advance(seconds:Float,playerPort:TrafficPort?=null,deposits:List<Deposit> = referenceDeposits,
         externalHulls:List<ShipCollision.Body> = emptyList(),onImpact:((ShipCollision.Hit)->Unit)?=null){
         val dt=if(seconds.isFinite())seconds.coerceIn(0f,.1f).toDouble() else 0.0
+        step(dt,playerPort,deposits,externalHulls,onImpact)
+    }
+    /** Retain Altair's shipyard, port reservations and maintenance. Its
+     * smaller one-second internal step keeps construction/repair timers exact. */
+    internal fun advanceUnobserved(seconds:Double,deposits:List<Deposit>){
+        var left=seconds
+        while(left>1e-8){
+            val slice=minOf(1.0,left)
+            step(slice,null,deposits,emptyList(),null)
+            left-=slice
+        }
+    }
+    private fun step(dt:Double,playerPort:TrafficPort?,deposits:List<Deposit>,
+        externalHulls:List<ShipCollision.Body>,onImpact:((ShipCollision.Hit)->Unit)?){
         if(!started){
             for(c in route.craft){
                 val p=route.sample(c.id,clocks[index(c.id)])

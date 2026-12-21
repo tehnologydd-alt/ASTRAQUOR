@@ -7,6 +7,11 @@ import com.astraquor.game.model.*
 object FactionTraffic {
     val capitalSectors=listOf(VegaStations.SECTOR,SiriusStations.SECTOR,OrionStations.SECTOR)
     val sectors:List<String> by lazy{GalaxyCatalog.systems.filter{it.id!=0&&it.stationFaction!=null&&it.stations.isNotEmpty()}.map{it.name}}
+    // Catalog meshes are immutable; reuse bounds rather than walking every
+    // triangle each time the scheduler initializes another populated sector.
+    private val hulls=mutableMapOf<Triple<Int,Boolean,Int>,TrafficHull>()
+    @Synchronized private fun hull(faction:Int,civilian:Boolean,index:Int)=
+        hulls.getOrPut(Triple(faction,civilian,index)){AltairTraffic.hull(AltairTraffic.ship(civilian,index,faction))}
     fun faction(sector:String):Int?=GalaxyCatalog.find(sector)?.takeIf{it.id!=0&&it.stations.isNotEmpty()}?.stationFaction
     fun ports(sector:String):List<TrafficPort> = GalaxyCatalog.find(sector)?.let{system->
         system.stations.indices.flatMap{ports(sector,it)}
@@ -39,7 +44,7 @@ object FactionTraffic {
             val craft=mutableListOf<TrafficCraft>()
             for(i in listOf(0,2,3,4)){
                 val ship=AltairTraffic.ship(false,i,faction)
-                val h=AltairTraffic.hull(ship)
+                val h=hull(faction,false,i)
                 val port=ports.firstOrNull{it.accepts(h)&&it.key !in used}?:continue
                 val id=baseId+50+i
                 val fit=NpcShipyard.commission(id,FleetHullKey(faction,false,i))
@@ -84,7 +89,7 @@ object FactionTraffic {
             else listOf(2,1,0,3,4,5,6,7,8,9,10,11,12).map{IndexedValue(it,assignments[it])}
         val craft=ordered.mapNotNull{(i,a)->
             val ship=AltairTraffic.ship(a.civilian,a.index,faction)
-            val h=AltairTraffic.hull(ship)
+            val h=hull(faction,a.civilian,a.index)
             fun free(station:Int)=ports.firstOrNull{it.station==station&&it.accepts(h)&&it.key !in used}
             val candidates=if(capital)a.pairs else a.pairs.sortedBy{(a,b)->visits[a]+visits[b]}
             val pair=candidates.firstNotNullOfOrNull{(a,b)->
@@ -118,8 +123,7 @@ object FactionTraffic {
         for(station in homes){
             val models=if(system.stations.size>=3)listOf(5,4) else listOf(4,5)
             for(model in models){
-                val ship=AltairTraffic.ship(true,model,faction)
-                val hull=AltairTraffic.hull(ship)
+                val hull=hull(faction,true,model)
                 val port=free.firstOrNull{it.station==station&&it.key !in used&&it.accepts(hull)}?:continue
                 val d=deposits.firstOrNull{rock->result.none{it.mine?.id==rock.id}}?:break
                 val id=FIRST_MINER_ID+system.id*10+station*2+(model-4)

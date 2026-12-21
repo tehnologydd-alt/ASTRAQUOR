@@ -114,6 +114,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         com.astraquor.game.render.FactionTraffic.sectors.forEach{name->
             p.getString("faction_traffic_v1_"+name,null)?.let{restoreFactionTraffic(name,it)}
         }
+        restoreGalaxyEconomyClock(p.getString("galaxy_economy_clock_v1",null))
         restoreDocking(p.getString("player_docking_v1","")?:"")
     }
     fun save(s: GameState, immediate:Boolean=false):Boolean {
@@ -139,6 +140,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         e.putInt("scanner_type",s.scanner.ordinal)
         s.scannerStock.indices.forEach{i->e.putInt("scanner_stock_"+i,s.scannerStock[i])}
         e.putLong("survey_active_time_v1",s.survey.activeSeconds.toBits())
+        e.putString("galaxy_economy_clock_v1",s.encodeGalaxyEconomyClock())
         // A fresh campaign must not resurrect any previous sector's ore or timer.
         val knownSectors=s.survey.generatedSectors.toSet()
         Catalog.sectors.filter{it !in knownSectors&&p.contains("survey_resolution_"+it)}.forEach{name->

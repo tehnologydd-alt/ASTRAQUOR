@@ -129,7 +129,13 @@ class StationEconomy(kinds:List<StationKind> = StationKind.values().toList(),pri
         }
     }
     fun advance(dt:Double,serviceDemand:(Int)->Map<CargoItem,Int> = {emptyMap()}){
-        productionTime+=dt.coerceIn(0.0,1.0)
+        advanceProduction(dt.coerceIn(0.0,1.0),serviceDemand)
+    }
+    internal fun advanceCoarse(dt:Double,serviceDemand:(Int)->Map<CargoItem,Int>){
+        advanceProduction(dt.coerceIn(0.0,5.0),serviceDemand)
+    }
+    private fun advanceProduction(dt:Double,serviceDemand:(Int)->Map<CargoItem,Int>){
+        productionTime+=dt
         while(productionTime>=15.0){
             productionTime-=15.0
             val refined=CargoItem.values().drop(6).take(6)

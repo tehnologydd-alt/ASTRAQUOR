@@ -138,12 +138,26 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
     }
     fun advance(seconds:Float,externalHulls:List<ShipCollision.Body> = emptyList(),onImpact:((ShipCollision.Hit)->Unit)?=null,playerPort:TrafficPort?=null){
         val dt=if(seconds.isFinite())seconds.coerceIn(0f,.1f) else 0f
+        step(dt,externalHulls,onImpact,playerPort,false)
+    }
+    /** Off-screen: same clocks, manifests and finite deposits; no physics or rendering. */
+    internal fun advanceUnobserved(seconds:Double){
+        var remaining=seconds
+        while(remaining>1e-8){
+            val dt=minOf(5.0,remaining)
+            step(dt.toFloat(),emptyList(),null,null,true)
+            remaining-=dt
+        }
+        contacts=sampleAll()
+    }
+    private fun step(dt:Float,externalHulls:List<ShipCollision.Body>,onImpact:((ShipCollision.Hit)->Unit)?,playerPort:TrafficPort?,coarse:Boolean){
         initializeFreight()
-        market.advance(dt.toDouble()){station->
+        val demand:(Int)->Map<CargoItem,Int> = {station->
             if(market.role(station)==StationKind.SHIPYARD)market.targetStock(station).filterKeys{it in ShipyardProduction.componentInputs}
             else emptyMap()
         }
-        val bodies=contacts.associate{it.id to ShipCollision.traffic(it)}.toMutableMap()
+        if(coarse)market.advanceCoarse(dt.toDouble(),demand) else market.advance(dt.toDouble(),demand)
+        val bodies=if(coarse)mutableMapOf<Int,ShipCollision.Body>() else contacts.associate{it.id to ShipCollision.traffic(it)}.toMutableMap()
         val result=mutableListOf<TrafficContact>()
         for(original in craft){
             val h=conditions.getValue(original.id)
@@ -170,12 +184,13 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
                 if(previous.phase!=TrafficPhase.SERVICE&&proposed.phase==TrafficPhase.SERVICE)service(c,proposed.station)
                 proposed
             }else previous
+            if(coarse)continue
             val velocity=if(dt>0f)(p.position-previous.position)*(1.0/dt) else TrafficPoint(0.0,0.0,0.0)
             val contact=decorate(p,portWaiting||impact!=null,velocity)
             bodies[c.id]=ShipCollision.traffic(contact)
             result.add(contact)
         }
-        contacts=result.filter{conditions.getValue(it.id).alive}.map{decorate(it,it.waiting,it.velocity)}
+        if(!coarse)contacts=result.filter{conditions.getValue(it.id).alive}.map{decorate(it,it.waiting,it.velocity)}
     }
     fun encode():String="3|${market.encode()}|${if(started)1 else 0}|"+craft.joinToString(";"){c->
         "${c.id}:${clocks.getValue(c.id)}:${conditions.getValue(c.id).encode()}:${manifests.getValue(c.id).joinToString(",")}:${c.mine?.id?:-1}:${carry[c.id]?:0.0}:${droneStop[c.id]?:-1.0}"

@@ -57,10 +57,13 @@ class ResourceRecoveryTest {
         val a=state.sector
         val d=state.survey.all(a).first{it.capacity(0)>0}
         d.remaining[0]=0
+        val before=state.altairWorld.encodeTraffic()
         state.sector=b
-        state.survey.advanceTime(state.survey.recoveryDelay(a,d.id,0))
+        state.survey.advanceTime(45.0)
         state.sector=a
-        assertTrue(d.remaining[0]>0)
+        // The hidden fleet progresses, but a short absence cannot refill ore.
+        assertNotEquals(before,state.altairWorld.encodeTraffic())
+        assertEquals(0,d.remaining[0])
         state.newGame()
         assertEquals(0.0,state.survey.activeSeconds,0.0)
         assertEquals(d.capacity(0),state.survey.all(a).first{it.id==d.id}.remaining[0])

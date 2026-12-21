@@ -65,13 +65,17 @@ class SectorSurvey{
         awaySince.remove(sector)
         observed=sector
     }
-    /** Lazy recovery before returning to a sector. This is also the entry
-     * point for a future coarse off-screen simulation. */
-    fun recoverUnobserved(sector:String){
+    internal fun registerUnobserved(sector:String,since:Double){
+        if(sector!=observed)awaySince.putIfAbsent(sector,since.coerceIn(0.0,activeSeconds))
+    }
+    /** Recover only up to the simulated instant, never from future time. */
+    fun recoverUnobserved(sector:String,through:Double=activeSeconds){
         if(sector==observed)return
         val since=awaySince[sector]?:return
-        awaySince[sector]=activeSeconds
-        val elapsed=(activeSeconds-since).coerceAtLeast(0.0)
+        val end=through.coerceAtMost(activeSeconds)
+        if(end<=since)return
+        awaySince[sector]=end
+        val elapsed=end-since
         for(d in all(sector))for(i in d.remaining.indices){
             val cap=d.capacity(i)
             if(cap<=0||d.remaining[i]>=cap){d.recovery[i]=0.0;continue}

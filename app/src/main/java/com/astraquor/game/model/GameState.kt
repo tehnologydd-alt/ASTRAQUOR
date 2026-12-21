@@ -126,6 +126,8 @@ class GameState {
             if(field==value)return
             // Apply hidden replenishment before the new system is rendered.
             survey.enterSector(field)
+            galaxyEconomy.observed(field,survey.activeSeconds)
+            galaxyEconomy.catchUp(value,survey.activeSeconds,::advanceUnobservedEconomy)
             survey.enterSector(value)
             docking.reset();declinedDockOffers.clear()
             field=value
@@ -158,6 +160,19 @@ class GameState {
         else factionWorld()?.damage(id,amount)==true
     fun canReserveTrafficPort(port:TrafficPort)=if(sector=="Альтаир-7")altairWorld.canReserve(port)
         else factionWorld()?.canReserve(port)==true
+    private val galaxyEconomy=GalaxyEconomyClock()
+    fun encodeGalaxyEconomyClock()=galaxyEconomy.encode()
+    fun restoreGalaxyEconomyClock(value:String?){
+        galaxyEconomy.restore(value,survey.activeSeconds)
+        galaxyEconomy.observed(sector,survey.activeSeconds)
+    }
+    private fun advanceUnobservedEconomy(name:String,start:Double,end:Double){
+        survey.registerUnobserved(name,start)
+        // Age only the already existing depletion before extracting new ore.
+        survey.recoverUnobserved(name,end)
+        if(name=="Альтаир-7")altairWorld.advanceUnobserved(end-start,survey.all(name))
+        else factionWorld(name)?.advanceUnobserved(end-start)
+    }
     private val stationLandingSignals=StationLandingSignals()
     private var signalSector=""
     val stationSignals get()=if(signalSector==sector)stationLandingSignals.snapshot else emptyMap()
@@ -169,6 +184,8 @@ class GameState {
             altairWorld.advance(dt,docking.port,survey.all(sector),
                 shipCollisionObstacles(includePlayer=true,includeTraffic=false),::onShipCollision)
         }else factionWorld()?.advance(dt,shipCollisionObstacles(includePlayer=true,includeTraffic=false),::onShipCollision,docking.port)
+        galaxyEconomy.observed(sector,survey.activeSeconds)
+        galaxyEconomy.tick(survey.activeSeconds,sector,::advanceUnobservedEconomy)
         stationLandingSignals.update(dt,StationLandingSignals.operations(trafficContacts,
             docking.port,docking.phase,docking.paused))
     }
@@ -931,6 +948,7 @@ class GameState {
     fun newGame(){
         relicDecoder.reset();relicDefense.clear()
         val fresh=GameState()
+        survey.reset();galaxyEconomy.reset()
         altairWorld=AltairWorld();factionWorlds.clear();pendingFactionTraffic.clear();docking.reset();stationLandingSignals.reset();signalSector=""
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external

@@ -60,7 +60,7 @@ class FactionSectorWorldTest {
         assertEquals(saved,restored.encode())
     }
 
-    @Test fun switchingSectorsResumesOnlyThatFleetAndDoesNotReplaceAltair(){
+    @Test fun switchingSectorsCatchesUpOnlyElapsedTimeAndDoesNotReplaceAltair(){
         val state=GameState()
         val altair=state.altairWorld
         state.sector=VegaStations.SECTOR
@@ -75,7 +75,11 @@ class FactionSectorWorldTest {
         assertTrue(state.trafficContacts.all{it.faction==1})
         assertEquals(vega,state.encodeFactionTraffic(VegaStations.SECTOR))
         state.sector=VegaStations.SECTOR
-        assertEquals(vega,state.encodeFactionTraffic(VegaStations.SECTOR))
+        val returned=state.encodeFactionTraffic(VegaStations.SECTOR)
+        assertNotEquals(vega,returned)
+        state.sector=SiriusStations.SECTOR
+        state.sector=VegaStations.SECTOR
+        assertEquals(returned,state.encodeFactionTraffic(VegaStations.SECTOR))
         assertSame(altair,state.altairWorld)
         state.sector=GalaxyCatalog.systems.first{it.stations.isEmpty()}.name
         assertTrue(state.trafficContacts.isEmpty())
