@@ -119,6 +119,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         restoreGalaxyEconomyClock(p.getString("galaxy_economy_clock_v1",null))
         restoreInterstellarLogistics(p.getString("interstellar_logistics_v1",null))
         restoreMilitaryPatrols(p.getString("military_patrols_v1",null))
+        restoreAlliedMining(p.getString("allied_mining_v1",null))
         restoreFleetProduction(p.getString("fleet_production_v1",null))
         restoreDocking(p.getString("player_docking_v1","")?:"")
     }
@@ -180,6 +181,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
             .putString("faction_diplomacy_v1",s.diplomacy.encode())
             .putString("diplomacy_director_v1",s.encodeDiplomaticDirector())
             .putString("military_patrols_v1",s.encodeMilitaryPatrols())
+            .putString("allied_mining_v1",s.encodeAlliedMining())
         com.astraquor.game.render.FactionTraffic.sectors.forEach{name->
             val data=s.encodeFactionTraffic(name)
             if(data==null)e.remove("faction_traffic_v1_"+name) else e.putString("faction_traffic_v1_"+name,data)

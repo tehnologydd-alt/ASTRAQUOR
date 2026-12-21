@@ -108,7 +108,7 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
     /** A miner returns to its actual home station and waits if the ore
      * buffer is sufficient. Selection is repeated after a delivery/depletion,
      * with exclusive claims on asteroid targets among live outbound miners. */
-    private fun prepareMiner(c:TrafficCraft):Boolean{
+    private fun prepareMiner(c:TrafficCraft,blockedMines:Set<Int>):Boolean{
         val id=c.id
         if(path(c).sample(id,clocks.getValue(id)).phase!=TrafficPhase.SERVICE)return true
         if(freightMass(id)>0)market.unload(c.source.station,manifests.getValue(id))
@@ -117,7 +117,7 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
             other.id!=id&&conditions.getValue(other.id).alive&&
                 (path(other).sample(other.id,clocks.getValue(other.id)).phase!=TrafficPhase.SERVICE||
                     deposits.any{it.id==other.mine?.id&&NpcMining.needs(it,market,other.source.station)})
-        }.mapNotNull{it.mine?.id}.toSet()
+        }.mapNotNull{it.mine?.id}.toSet()+blockedMines
         val previous=deposits.firstOrNull{it.id==c.mine?.id}
         if(previous!=null&&previous.id !in reserved&&NpcMining.needs(previous,market,c.source.station))return true
         val site=NpcMining.chooseForStation(deposits,market,c.source.station,reserved)?:return false
@@ -152,21 +152,21 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
         }
         if(after.phase!=TrafficPhase.MINING){carry[id]=0.0;droneStop.remove(id)}
     }
-    fun advance(seconds:Float,externalHulls:List<ShipCollision.Body> = emptyList(),onImpact:((ShipCollision.Hit)->Unit)?=null,playerPort:TrafficPort?=null,blockedPorts:Set<Triple<Int,Boolean,Int>> = emptySet()){
+    fun advance(seconds:Float,externalHulls:List<ShipCollision.Body> = emptyList(),onImpact:((ShipCollision.Hit)->Unit)?=null,playerPort:TrafficPort?=null,blockedPorts:Set<Triple<Int,Boolean,Int>> = emptySet(),blockedMines:Set<Int> = emptySet()){
         val dt=if(seconds.isFinite())seconds.coerceIn(0f,.1f) else 0f
-        step(dt,externalHulls,onImpact,playerPort,false,blockedPorts)
+        step(dt,externalHulls,onImpact,playerPort,false,blockedPorts,blockedMines)
     }
     /** Off-screen: same clocks, manifests and finite deposits; no physics or rendering. */
-    internal fun advanceUnobserved(seconds:Double,blockedPorts:Set<Triple<Int,Boolean,Int>> = emptySet()){
+    internal fun advanceUnobserved(seconds:Double,blockedPorts:Set<Triple<Int,Boolean,Int>> = emptySet(),blockedMines:Set<Int> = emptySet()){
         var remaining=seconds
         while(remaining>1e-8){
             val dt=minOf(5.0,remaining)
-            step(dt.toFloat(),emptyList(),null,null,true,blockedPorts)
+            step(dt.toFloat(),emptyList(),null,null,true,blockedPorts,blockedMines)
             remaining-=dt
         }
         contacts=sampleAll()
     }
-    private fun step(dt:Float,externalHulls:List<ShipCollision.Body>,onImpact:((ShipCollision.Hit)->Unit)?,playerPort:TrafficPort?,coarse:Boolean,blockedPorts:Set<Triple<Int,Boolean,Int>>){
+    private fun step(dt:Float,externalHulls:List<ShipCollision.Body>,onImpact:((ShipCollision.Hit)->Unit)?,playerPort:TrafficPort?,coarse:Boolean,blockedPorts:Set<Triple<Int,Boolean,Int>>,blockedMines:Set<Int>){
         initializeFreight()
         val demand:(Int)->Map<CargoItem,Int> = {station->
             if(market.role(station)==StationKind.SHIPYARD)market.targetStock(station).filterKeys{it in ShipyardProduction.componentInputs}
@@ -179,7 +179,7 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
             val h=conditions.getValue(original.id)
             if(!h.alive)continue
             h.recover(dt.toDouble())
-            val ready=original.mine==null||prepareMiner(original)
+            val ready=original.mine==null||prepareMiner(minerCraft[original.id]?:original,blockedMines)
             val c=minerCraft[original.id]?:original
             val path=path(c)
             val clock=clocks.getValue(c.id)

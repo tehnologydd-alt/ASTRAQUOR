@@ -32,7 +32,7 @@ object NpcMining{
      * The trade terminal holds stock for onward deliveries, not unlimited ore. */
     fun needs(d:Deposit,market:StationEconomy,station:Int):Boolean =
         (0..5).any{i->d.remaining[i]>0&&shortage(market,station,i)>0}
-    private fun shortage(market:StationEconomy,station:Int,index:Int):Int{
+    internal fun shortage(market:StationEconomy,station:Int,index:Int):Int{
         val target=when(market.role(station)){
             StationKind.REFINERY->1200
             StationKind.TRADE->2200
@@ -40,6 +40,26 @@ object NpcMining{
         }
         val scaled=if(index==5)target/5 else target
         return (scaled-market.quantity(station,CargoItem.values()[index])).coerceAtLeast(0)
+    }
+
+    /** A visiting miner extracts only ore for the host's actual shortages,
+     * from the original finite deposit. Existing cargo reserves that demand. */
+    fun canExtractForMarket(d:Deposit,m:IntArray,c:FleetCargo,market:StationEconomy,station:Int):Boolean=
+        canExtract(d,m,c)&&(0..5).any{i->
+            val item=CargoItem.values()[i]
+            d.remaining[i]>0&&shortage(market,station,i)>m[i]&&freeMass(m,c)>=item.kg&&freeVolume(m,c)>=item.litres
+        }
+    fun takeForMarket(d:Deposit,m:IntArray,c:FleetCargo,units:Int,market:StationEconomy,station:Int):Int{
+        var mass=freeMass(m,c);var volume=freeVolume(m,c);var left=units.coerceAtLeast(0)
+        for(i in (listOf(d.mineralType)+(0..5)).distinct()){
+            val item=CargoItem.values()[i]
+            val n=minOf(left.toLong(),d.remaining[i].coerceAtLeast(0).toLong(),(shortage(market,station,i)-m[i]).coerceAtLeast(0).toLong(),
+                (mass/item.kg).coerceAtLeast(0),(volume/item.litres).coerceAtLeast(0)).toInt()
+            if(n<=0)continue
+            d.remaining[i]-=n;m[i]+=n;left-=n;mass-=n.toLong()*item.kg;volume-=n.toLong()*item.litres
+            if(left==0)break
+        }
+        return units.coerceAtLeast(0)-left
     }
     fun chooseForStation(deposits:List<Deposit>,market:StationEconomy,station:Int,reserved:Set<Int>):MiningSite? =
         deposits.filter{it.id !in reserved&&needs(it,market,station)}

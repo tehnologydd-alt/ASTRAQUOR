@@ -38,6 +38,28 @@ internal class FactionMarket{
         val surplus=((source.quantity(a,item)-reserve).toDouble()/reserve).coerceIn(0.0,2.0)
         return (item.price*(1.0+.55*shortage-.18*surplus)).toInt().coerceAtLeast(1)
     }
+    /** Buy mined ore already present in a physically berthed foreign cargo
+     * hold. Only actual shortages and affordable units are accepted. */
+    fun purchaseOre(seller:Int,buyer:Int,market:StationEconomy,station:Int,manifest:IntArray):Long{
+        if(seller==buyer||seller !in 0..3||buyer !in 0..3)return 0
+        var total=0L
+        for(i in 0..5){
+            val item=CargoItem.values()[i]
+            val want=NpcMining.shortage(market,station,i)
+            if(want<=0||manifest[i]<=0)continue
+            val target=(market.quantity(station,item)+want).coerceAtLeast(1)
+            val price=(item.price*(.90+.55*want.toDouble()/target)).toInt().coerceAtLeast(1)
+            val n=minOf(manifest[i].toLong(),want.toLong(),market.room(station,item).toLong(),balance(buyer)/price).toInt()
+            if(n<=0)continue
+            val bill=n.toLong()*price
+            if(!hold(buyer,bill))continue
+            if(!market.put(station,item,n)){refund(buyer,bill);continue}
+            manifest[i]-=n
+            val kg=n.toLong()*item.kg
+            settle(seller,bill,kg);total+=kg
+        }
+        return total
+    }
     fun reset(){available.fill(INITIAL);paidCredits=0;exchangedKg=0}
     fun encode()=(available.toList()+listOf(paidCredits,exchangedKg)).joinToString(",")
     fun restore(value:String?,held:Long):Boolean{

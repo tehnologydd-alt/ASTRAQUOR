@@ -57,7 +57,7 @@ data class TrafficCraft(val id:Int,val name:String,val civilian:Boolean,val mode
 /** Continuous, deterministic round trips. Every vessel reserves one or two exclusive
  * berths, so no two NPCs can enter/occupy the same slot. Service is a dwell
  * phase, not a debit of player inventory or a simulated station economy. */
-class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Boolean=true,private val laneBase:Int=0,private val cruiseAltitude:Double=11_500.0){
+class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Boolean=true,private val laneBase:Int=0,private val cruiseAltitude:Double=11_500.0,private val miningJumpLane:Boolean=false){
     private data class Attitude(val yaw:Double,val pitch:Double){
         fun lerp(b:Attitude,t:Double):Attitude{
             val delta=((b.yaw-yaw+540.0)%360.0)-180.0
@@ -66,7 +66,7 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
     }
     private data class Leg(val from:TrafficPoint,val to:TrafficPoint,val start:Attitude,val end:Attitude,
         val seconds:Double,val phase:TrafficPhase,val port:TrafficPort)
-    private class Trip(val vessel:TrafficCraft,val legs:List<Leg>,val offset:Double,val waypointSeconds:Double?){
+    private class Trip(val vessel:TrafficCraft,val legs:List<Leg>,val offset:Double,val waypointSeconds:Double?,val miningExit:Double?,val workEnd:Double?){
         val duration=legs.sumOf{it.seconds}
         fun sample(time:Double):TrafficContact{
             var t=((time+offset)%duration+duration)%duration
@@ -118,6 +118,8 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
         // Distinct high-altitude cruise lanes over station structures.
         val altitude=cruiseAltitude+(laneBase+i)*850.0
         var waypointSeconds:Double?=null
+        var miningExit:Double?=null
+        var workEnd:Double?=null
         fun journey(from:TrafficPort,to:TrafficPort){
             builder.hold(if(v.civilian)30.0+i%4*7 else 22.0+i%3*6,TrafficPhase.SERVICE,from)
             // In an external dock the ship backs away without turning into
@@ -131,12 +133,23 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
             builder.move(from.departure.altitude(altitude),v.cruiseSpeed,TrafficPhase.TRANSIT,to)
             if(from==v.source&&v.mine!=null){
                 val site=v.mine
+                val out=TrafficPoint(from.centre.x,0.0,from.centre.z).unit()
+                val jumpPoint=(from.centre+out*22_000.0+TrafficPoint(-out.z,0.0,out.x)*(v.id%7*700.0)).altitude(altitude)
+                if(miningJumpLane){
+                    builder.move(jumpPoint,v.cruiseSpeed,TrafficPhase.TRANSIT,to)
+                    waypointSeconds=builder.legs.sumOf{it.seconds}
+                }
                 val work=site.centre+TrafficPoint(0.0,site.radius+v.hull.length*.5+450.0,0.0)
                 builder.move(work.altitude(altitude),v.cruiseSpeed,TrafficPhase.TRANSIT,to)
                 builder.move(work,v.cruiseSpeed*.65,TrafficPhase.TRANSIT,to)
                 builder.turn(site.centre-work,TrafficPhase.TRANSIT,to)
                 builder.hold(if(v.modelIndex==4)90.0 else NpcMiningDroneOps.WINDOW,TrafficPhase.MINING,to)
+                workEnd=builder.legs.sumOf{it.seconds}
                 builder.move(work.altitude(altitude),v.cruiseSpeed,TrafficPhase.TRANSIT,to)
+                if(miningJumpLane){
+                    builder.move(jumpPoint,v.cruiseSpeed,TrafficPhase.TRANSIT,to)
+                    miningExit=builder.legs.sumOf{it.seconds}
+                }
             }
             // A peripheral outpost can support a real patrol without
             // inventing a second station: leave, inspect a distant waypoint,
@@ -161,7 +174,7 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
         val duration=legs.sumOf{it.seconds}
         val firstDeparture=legs.takeWhile{it.phase==TrafficPhase.SERVICE}.sumOf{it.seconds}
         val offset=if(!initialOffsets)0.0 else when(i%5){0->0.0;1->firstDeparture+5.0;2->duration*.22;3->duration*.46;else->duration*.73}
-        Trip(v,legs,offset,waypointSeconds)
+        Trip(v,legs,offset,waypointSeconds,miningExit,workEnd)
     }
     fun snapshot(seconds:Double):List<TrafficContact>{
         val time=if(seconds.isFinite())seconds.coerceAtLeast(0.0) else 0.0
@@ -175,6 +188,8 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
     }
     /** Split a single-port corridor into departure and arrival at its jump waypoint. */
     internal fun waypointSeconds(id:Int)=requireNotNull(trips.first{it.vessel.id==id}.waypointSeconds)
+    internal fun miningExitSeconds(id:Int)=requireNotNull(trips.first{it.vessel.id==id}.miningExit)
+    internal fun miningWorkEnd(id:Int)=requireNotNull(trips.first{it.vessel.id==id}.workEnd)
     companion object{
         const val FIRST_ID=3000
         const val OWNER_FACTION=2

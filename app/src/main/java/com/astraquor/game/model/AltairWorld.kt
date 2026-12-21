@@ -135,7 +135,7 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
         return Reinforcement(c,SectorTraffic(listOf(c),initialOffsets=false,
             laneBase=14+order.serial-ShipyardProduction.FIRST_SERIAL))
     }
-    private fun dispatch(occupied:MutableMap<Triple<Int,Boolean,Int>,Int>,playerPort:TrafficPort?,deposits:List<Deposit>){
+    private fun dispatch(occupied:MutableMap<Triple<Int,Boolean,Int>,Int>,playerPort:TrafficPort?,deposits:List<Deposit>,blockedMines:Set<Int>){
         for(order in shipyard.ready){
             val key=order.key
             val h=AltairTraffic.hull(AltairTraffic.ship(key.civilian,key.index))
@@ -145,7 +145,7 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
             val destinations=if(key.mining)listOf(1) else if(key.civilian)listOf(1,2,3) else listOf(3,2,1)
             val dest=destinations.asSequence().flatMap{station->StationPortLayout.ports(station).asSequence()}
                 .firstOrNull{it.accepts(h)&&it.key!=playerPort?.key}?:continue
-            val mine=if(key.mining)NpcMining.choose(deposits,market,reinforcements.filter{condition(it.craft)?.alive!=false}.mapNotNull{it.craft.mine?.id}.toSet())?:continue else null
+            val mine=if(key.mining)NpcMining.choose(deposits,market,reinforcements.filter{condition(it.craft)?.alive!=false}.mapNotNull{it.craft.mine?.id}.toSet()+blockedMines)?:continue else null
             val r=craftFor(order,source,dest,mine)
             if(!shipyard.markDeployed(order.serial))continue
             reinforcements.add(r)
@@ -155,23 +155,23 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
     }
     fun advance(seconds:Float,playerPort:TrafficPort?=null,deposits:List<Deposit> = referenceDeposits,
         externalHulls:List<ShipCollision.Body> = emptyList(),onImpact:((ShipCollision.Hit)->Unit)?=null,
-        blockedPorts:Set<Triple<Int,Boolean,Int>> = emptySet(),blockLegacyYard:Boolean=false){
+        blockedPorts:Set<Triple<Int,Boolean,Int>> = emptySet(),blockLegacyYard:Boolean=false,blockedMines:Set<Int> = emptySet()){
         val dt=if(seconds.isFinite())seconds.coerceIn(0f,.1f).toDouble() else 0.0
-        step(dt,playerPort,deposits,externalHulls,onImpact,blockedPorts,blockLegacyYard)
+        step(dt,playerPort,deposits,externalHulls,onImpact,blockedPorts,blockLegacyYard,blockedMines)
     }
     /** Retain Altair's shipyard, port reservations and maintenance. Its
      * smaller one-second internal step keeps construction/repair timers exact. */
     internal fun advanceUnobserved(seconds:Double,deposits:List<Deposit>,blockedPorts:Set<Triple<Int,Boolean,Int>> = emptySet(),
-        blockLegacyYard:Boolean=false){
+        blockLegacyYard:Boolean=false,blockedMines:Set<Int> = emptySet()){
         var left=seconds
         while(left>1e-8){
             val slice=minOf(1.0,left)
-            step(slice,null,deposits,emptyList(),null,blockedPorts,blockLegacyYard)
+            step(slice,null,deposits,emptyList(),null,blockedPorts,blockLegacyYard,blockedMines)
             left-=slice
         }
     }
     private fun step(dt:Double,playerPort:TrafficPort?,deposits:List<Deposit>,
-        externalHulls:List<ShipCollision.Body>,onImpact:((ShipCollision.Hit)->Unit)?,blockedPorts:Set<Triple<Int,Boolean,Int>>,blockLegacyYard:Boolean){
+        externalHulls:List<ShipCollision.Body>,onImpact:((ShipCollision.Hit)->Unit)?,blockedPorts:Set<Triple<Int,Boolean,Int>>,blockLegacyYard:Boolean,blockedMines:Set<Int>){
         if(!started){
             for(c in route.craft){
                 val p=route.sample(c.id,clocks[index(c.id)])
@@ -268,17 +268,21 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
             val i=index(c.id)
             advanceCraft(c,route,clocks[i],manifests[i]){clocks[i]=it}
         }.toMutableList()
-        dispatch(occupied,playerPort,deposits)
+        dispatch(occupied,playerPort,deposits,blockedMines)
         for(r in reinforcements.filter{condition(it.craft)?.alive!=false}){
             val c=r.craft
             val p=r.route.sample(c.id,r.clock)
             if(c.mine!=null&&p.phase==TrafficPhase.SERVICE&&p.station==c.source.station&&
-                deposits.none{it.id==c.mine.id&&!it.depleted}){
-                val mine=NpcMining.choose(deposits,market,reinforcements.filter{it!==r&&condition(it.craft)?.alive!=false}.mapNotNull{it.craft.mine?.id}.toSet())
+                (c.mine.id in blockedMines||deposits.none{it.id==c.mine.id&&!it.depleted})){
+                val mine=NpcMining.choose(deposits,market,reinforcements.filter{it!==r&&condition(it.craft)?.alive!=false}.mapNotNull{it.craft.mine?.id}.toSet()+blockedMines)
                 if(mine!=null){
                     r.craft=c.copy(mine=mine)
                     r.route=SectorTraffic(listOf(r.craft),initialOffsets=false,laneBase=14+c.id-ShipyardProduction.FIRST_SERIAL)
                     r.clock=0.0;r.miningCarry=0.0;r.droneStopElapsed=null
+                }else if(c.mine.id in blockedMines){
+                    condition(c)?.recover(dt)
+                    live.add(p.copy(loadout=condition(c)?.fit?:p.loadout,waiting=true))
+                    continue
                 }
             }
             live.add(advanceCraft(r.craft,r.route,r.clock,r.manifest,r){r.clock=it})

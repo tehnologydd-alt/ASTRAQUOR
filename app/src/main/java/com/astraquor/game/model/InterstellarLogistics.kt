@@ -62,6 +62,10 @@ internal class InterstellarLogistics(
     fun escrow(faction:Int)=ships.values.filter{it.foreign&&it.destination.stationFaction==faction}.sumOf{it.held}
     val foreignKg get()=factionMarket.exchangedKg
     val foreignCredits get()=factionMarket.paidCredits
+    internal fun purchaseMinedOre(seller:Int,system:GalaxySystem,market:StationEconomy,station:Int,manifest:IntArray):Long{
+        if(!navigation.marketAllowed(seller,system)||system.stationFaction==seller)return 0L
+        return factionMarket.purchaseOre(seller,requireNotNull(system.stationFaction),market,station,manifest)
+    }
     private var cursor=0
     private var dispatchIn=55.0
     var deliveredKg=0L
