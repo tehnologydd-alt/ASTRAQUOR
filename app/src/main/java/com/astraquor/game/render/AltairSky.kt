@@ -13,6 +13,9 @@ import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder
 import com.badlogic.gdx.math.Vector3
 import com.badlogic.gdx.math.Quaternion
 import kotlin.math.*
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.ArrayDeque
 import com.astraquor.game.model.AltairSystem
 import com.astraquor.game.model.GalaxyCatalog
 import com.astraquor.game.model.GalaxySystem
@@ -34,7 +37,19 @@ internal class AltairSky {
     private val reliefBatch=reliefShader?.let{ModelBatch(PlanetSurfaceShader.Provider(it))}
     private val coronaShader=SolarCoronaShader.create()
     private val coronaBatch=coronaShader?.let{ModelBatch(SolarCoronaShader.Provider(it))}
+    private val atmosphereShader=PlanetAtmosphereShader.create()
+    private val atmosphereBatch=atmosphereShader?.let{ModelBatch(PlanetAtmosphereShader.Provider(it))}
+    // Small permanent placeholder maps; one detailed generation job at a time.
+    // All Pixmap/GL creation and disposal stays on the render thread.
     private val planetTextures=mutableMapOf<Int,Texture>()
+    private val sectorTextures=mutableListOf<Texture>()
+    private data class TileRequest(val body:Body,val detail:Boolean)
+    private val pendingPlanets=ArrayDeque<TileRequest>()
+    private val planetWorker=Executors.newSingleThreadExecutor{task->
+        Thread(task,"Planet texture generator").apply{isDaemon=true;priority=Thread.MIN_PRIORITY}
+    }
+    private var generation:Pair<TileRequest,Future<PlanetMaps.Maps>>?=null
+    private var cloudShell:Model?=null
     private val models=mutableListOf<Model>()
     private val textures=mutableListOf<Texture>()
     private val camera=PerspectiveCamera()
@@ -43,7 +58,9 @@ internal class AltairSky {
         set(ColorAttribute(ColorAttribute.AmbientLight,.12f,.13f,.17f,1f))
         add(sunLight)
     }
-    private data class Body(val instance:ModelInstance,val celestial:AltairSystem.Body,val radius:Float,val spin:Float,val kind:Int=-1,val phase:Float=0f)
+    private data class Body(val instance:ModelInstance,val celestial:AltairSystem.Body,val radius:Float,val spin:Float,val kind:Int=-1,val phase:Float=0f,
+        var appearance:PlanetAppearance.Profile?=null,var weather:ModelInstance?=null,
+        var surfaceTile:Texture?=null,var cloudTile:Texture?=null)
     private fun skyRadius(body:AltairSystem.Body)=(body.radius/AltairSystem.METRES_PER_SKY_UNIT).toFloat()
     private val bodies=mutableListOf<Body>()
     private val rings=mutableListOf<Body>()
@@ -63,114 +80,87 @@ internal class AltairSky {
         return (sin(x*7.1f+sin(z*4.3f))*cos(y*8.2f+z*3.1f)*.5f+
             sin(x*19f+y*13f+z*11f)*.22f+cos(x*41f-z*31f+y*17f)*.10f)
     }
-    // Continuous 3D value noise avoids longitude seams and polar stretching.
-    private fun hash(x:Int,y:Int,z:Int):Float{
-        var h=x*73856093 xor y*19349663 xor z*83492791
-        h=(h xor (h ushr 13))*1274126177
-        return ((h xor (h ushr 16)) and 65535)/32767.5f-1f
+    private fun upload(tile:PlanetMaps.Tile):Texture{
+        val p=Pixmap(tile.width,tile.height,Pixmap.Format.RGBA8888)
+        try{
+            val buffer=p.pixels
+            buffer.put(tile.rgba)
+            buffer.position(0)
+            val t=Texture(p,true)
+            t.setFilter(Texture.TextureFilter.MipMapLinearLinear,Texture.TextureFilter.Linear)
+            t.setWrap(Texture.TextureWrap.Repeat,Texture.TextureWrap.ClampToEdge)
+            return t
+        }finally{p.dispose()}
     }
-    private fun terrain(x:Float,y:Float,z:Float):Float{
-        val ix=floor(x).toInt();val iy=floor(y).toInt();val iz=floor(z).toInt()
-        fun smooth(v:Float)=v*v*(3f-2f*v)
-        val a=smooth(x-ix);val b=smooth(y-iy);val c=smooth(z-iz)
-        fun mix(u:Float,v:Float,t:Float)=u+(v-u)*t
-        fun layer(k:Int)=mix(mix(hash(ix,iy,k),hash(ix+1,iy,k),a),mix(hash(ix,iy+1,k),hash(ix+1,iy+1,k),a),b)
-        return mix(layer(iz),layer(iz+1),c)
+    private fun fallback(kind:Int):Texture=planetTextures.getOrPut(kind){
+        val type=CelestialKind.values().first{it.texture==kind}
+        upload(PlanetMaps.generate(PlanetAppearance.profile(0,kind,type),256,0).surface).also{textures.add(it)}
     }
-    private fun fbm(x:Float,y:Float,z:Float):Float{
-        var f=1f;var a=.55f;var n=0f
-        repeat(5){n+=terrain(x*f,y*f,z*f)*a;f*=2.03f;a*=.48f}
-        return n
+    private fun shell():Model=cloudShell?:run{
+        val p=PlanetAppearance.profile(0,2,CelestialKind.TERRESTRIAL)
+        val t=upload(requireNotNull(PlanetMaps.generate(p,32,256).clouds))
+        textures.add(t)
+        val mat=Material("PLANET_WEATHER",TextureAttribute.createDiffuse(t),ColorAttribute.createDiffuse(Color.WHITE),
+            BlendingAttribute(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA,1f),
+            DepthTestAttribute(GL20.GL_LEQUAL,false),IntAttribute.createCullFace(GL20.GL_BACK))
+        ModelBuilder().createSphere(2f,2f,2f,96,64,mat,attrs).also{models.add(it);cloudShell=it}
     }
-    private fun texture(kind:Int):Texture {
-        // The highest contrast coast/cloud texture benefits from more source
-        // texels. Other materials retain their memory-conscious 2K tiles.
-        val width=if(kind==1)3072 else 2048
-        val p=Pixmap(width,width/2,Pixmap.Format.RGBA8888)
-        p.setBlending(Pixmap.Blending.None)
-        val impacts=if(kind==4||kind==0)PlanetCraters.height(p.width,p.height,12341+kind*711) else null
-        fun blend(a:Float,b:Float,v:Float):Float{
-            val t=((v-a)/(b-a)).coerceIn(0f,1f)
-            return t*t*(3f-2f*t)
+    private fun preparePlanets(){
+        generation?.second?.cancel(true);generation=null
+        pendingPlanets.clear()
+        sectorTextures.forEach{it.dispose()};sectorTextures.clear()
+        // Preserve the original catalog objects and their navigation IDs.
+        val planets=mutableListOf<Body>()
+        system.objects.forEachIndexed{i,obj->
+            if(obj.kind.stellar)return@forEachIndexed
+            val b=bodies[i]
+            val p=PlanetAppearance.profile(system.id,i,obj.kind)
+            b.appearance=p
+            b.surfaceTile=null;b.cloudTile=null
+            b.instance.materials[0].set(TextureAttribute.createDiffuse(fallback(b.kind)))
+            b.weather=if(p.cloudy)ModelInstance(shell()) else null
+            planets.add(b)
         }
-        for(y in 0 until p.height){
-            val b=(y+.5f)/p.height*PI.toFloat();val ny=cos(b);val sb=sin(b)
-            for(x in 0 until p.width){
-                val a=(x+.5f)/p.width*2f*PI.toFloat()
-                val nx=cos(a)*sb;val nz=sin(a)*sb
-                val n=fbm(nx*3.4f+12f,ny*3.4f,nz*3.4f)
-                // Fine variation is pigment only. It must not displace every patch of the surface.
-                val detail=terrain(nx*72f,ny*72f,nz*72f)
-                val grain=terrain(nx*150f+7f,ny*150f,nz*150f)
-                val ridge=abs(terrain(nx*17f+n*2f,ny*17f,nz*17f))
-                val crater=impacts?.get(y*p.width+x)?:0f
-                var elevation=.5f
-                val c=when(kind){
-                    0->{
-                        val core=PlanetRelief.channelCore(ridge)
-                        val channel=PlanetRelief.channelTrough(ridge)
-                        val lava=core*(.5f+n).coerceIn(0f,1f)
-                        val rock=.18f+n*.12f+detail*.025f+grain*.006f+crater*.18f-channel*.045f
-                        elevation=PlanetRelief.volcanic(n,crater,channel,core)
-                        Color(rock+lava*.78f,rock*.78f+lava*.25f,rock*.67f+lava*.025f,1f)
-                    }
-                    1->{
-                        val coastalDetail=terrain(nx*28f+9f,ny*28f,nz*28f)
-                        val coast=n+.035f+coastalDetail*.014f+detail*.004f
-                        val ice=blend(.825f,.89f,abs(ny)-n*.15f+coastalDetail*.012f)
-                        val cloudField=fbm(nx*8f+32f,ny*8f,nz*8f)+
-                            terrain(nx*38f+32f,ny*38f,nz*38f)*.055f+detail*.016f
-                        val cloud=blend(.075f,.34f,cloudField)*.92f
-                        // Blend shelf, shore and biome over continuous fields.
-                        // Do not quantize an entire coastline into 1-texel steps.
-                        val ocean=Color(.018f,.075f,.19f,1f)
-                        ocean.lerp(Color(.055f,.23f,.30f,1f),blend(-.18f,-.008f,coast))
-                        val shore=Color(.43f,.40f,.25f,1f)
-                        val inland=Color(.16f+abs(ny)*.21f+detail*.035f,.30f+coastalDetail*.06f+detail*.035f,.115f+grain*.008f,1f)
-                        inland.lerp(Color(.46f+detail*.035f,.41f,.34f,1f),blend(.19f,.32f,coast)*.80f)
-                        shore.lerp(inland,blend(.003f,.055f,coast))
-                        val land=ocean.lerp(shore,blend(-.006f,.012f,coast))
-                        // Relief still follows altitude; ocean and clouds are not bumps.
-                        val mountain=PlanetRelief.mountain(coast.coerceAtLeast(0f),terrain(nx*15f,ny*15f,nz*15f))*blend(.0f,.05f,coast)
-                        elevation=PlanetRelief.terrestrial(coast,mountain)
-                        land.lerp(Color(.51f,.47f,.40f,1f),mountain*.55f)
-                        land.lerp(Color(.82f,.87f,.9f,1f),ice)
-                        land.lerp(Color(.91f,.93f,.95f,1f),cloud)
-                    }
-                    2->{
-                        val warp=fbm(nx*7f,ny*16f,nz*7f)
-                        val v=(.5f+.32f*sin(ny*42f+warp*5f)+.12f*sin(ny*110f+warp*9f)+detail*.04f).coerceIn(0f,1f)
-                        elevation=PlanetRelief.GAS_HEIGHT
-                        Color(.40f+v*.46f,.25f+v*.47f,.16f+v*.44f,1f)
-                    }
-                    3->{
-                        val core=PlanetRelief.channelCore(ridge)
-                        val trough=PlanetRelief.channelTrough(ridge)
-                        // The broad shallow walls and dark narrow floor share the same
-                        // continuous fault line. The ice plates themselves stay smooth.
-                        elevation=PlanetRelief.ice(n,trough,core)
-                        val frost=n*.11f+detail*.012f+grain*.003f
-                        Color(.62f+frost-trough*.075f-core*.18f,
-                            .73f+frost-trough*.052f-core*.14f,
-                            .83f+frost-trough*.032f-core*.085f,1f)
-                    }
-                    else->{
-                        val strata=terrain(nx*21f,ny*21f,nz*21f)
-                        val v=.46f+n*.14f+strata*.025f+detail*.025f+grain*.007f+crater*.24f
-                        elevation=PlanetRelief.airless(n,crater)
-                        Color(v,v*.96f,v*.89f,1f)
-                    }
-                }
-                c.a=elevation.coerceIn(.03f,.97f)
-                p.drawPixel(x,y,Color.rgba8888(c.clamp()))
+        // Give every body its individual map quickly, then refine to full 2K.
+        val ordered=planets.sortedByDescending{it.appearance?.cloudy==true}
+        ordered.forEach{pendingPlanets.add(TileRequest(it,false))}
+        ordered.forEach{pendingPlanets.add(TileRequest(it,true))}
+        startPlanet()
+    }
+    private fun startPlanet(){
+        val request=pendingPlanets.pollFirst()?:return
+        val p=requireNotNull(request.body.appearance)
+        generation=request to planetWorker.submit<PlanetMaps.Maps>{
+            if(request.detail)PlanetMaps.generate(p)
+            else PlanetMaps.generate(p,256,if(p.cloudy)256 else 0)
+        }
+    }
+    private fun pumpPlanets(){
+        val job=generation?:return
+        if(!job.second.isDone)return
+        generation=null
+        try{
+            val maps=job.second.get()
+            val body=job.first.body
+            val surface=upload(maps.surface)
+            sectorTextures.add(surface)
+            body.instance.materials[0].set(TextureAttribute.createDiffuse(surface))
+            body.surfaceTile?.let{sectorTextures.remove(it);it.dispose()}
+            body.surfaceTile=surface
+            if(maps.clouds!=null&&body.weather!=null){
+                val cloud=upload(maps.clouds);sectorTextures.add(cloud)
+                body.weather!!.materials[0].set(TextureAttribute.createDiffuse(cloud))
+                body.cloudTile?.let{sectorTextures.remove(it);it.dispose()}
+                body.cloudTile=cloud
             }
+        }catch(e:Exception){
+            Gdx.app.error("Altair","Planet detail generation failed; using small fallback",e)
         }
-        val t=Texture(p,true);p.dispose();t.setFilter(Texture.TextureFilter.MipMapLinearLinear,Texture.TextureFilter.Linear)
-        t.setWrap(Texture.TextureWrap.Repeat,Texture.TextureWrap.ClampToEdge);textures.add(t);return t
+        startPlanet()
     }
     private fun add(kind:Int,body:AltairSystem.Body,spin:Float){
         val mat=if(kind==5)Material(ColorAttribute.createDiffuse(1f,.77f,.38f,1f),ColorAttribute.createEmissive(1f,.65f,.22f,1f))
-            else Material("PLANET_"+kind,TextureAttribute.createDiffuse(planetTextures.getOrPut(kind){texture(kind)}))
+            else Material("PLANET_"+kind,TextureAttribute.createDiffuse(fallback(kind)))
         val m=ModelBuilder().createSphere(2f,2f,2f,144,96,mat,attrs);models.add(m)
         bodies.add(Body(ModelInstance(m),body,skyRadius(body),spin,kind))
     }
@@ -331,9 +321,12 @@ internal class AltairSky {
             CelestialKind.RED_STAR to Color(1f,.23f,.12f,1f),CelestialKind.WHITE_STAR to Color(.82f,.89f,1f,1f))){
             halo(p[0],3f,colour,true,true);starHalos[kind]=halos.removeAt(halos.lastIndex)
         }
+        // Terrestrial planets now use an actual sphere, not the old disk halo.
+        halos.remove(originalHalos[1])
+        preparePlanets()
     }
-    /** Only the active system is instantiated. Planet textures, meshes and ring
-     * geometry are shared across all 100 systems, rather than loading a galaxy into GL. */
+    /** Only the active system owns detailed textures. Shared meshes and small
+     * placeholders survive jumps; detailed maps are streamed in and released. */
     fun selectSector(name:String){
         val next=GalaxyCatalog.get(name)
         if(next.id==system.id)return
@@ -343,7 +336,11 @@ internal class AltairSky {
         val panorama=activeNebulaTexture?:originalNebulaTexture
         nebula.materials[0].set(TextureAttribute.createDiffuse(panorama))
         previous?.dispose()
-        if(next.id==0){bodies.addAll(originalBodies);rings.addAll(originalRings);halos.addAll(originalHalos);return}
+        if(next.id==0){
+            bodies.addAll(originalBodies);rings.addAll(originalRings)
+            halos.addAll(originalHalos.filterIndexed{i,_->i!=1})
+            preparePlanets();return
+        }
         for(obj in next.objects){
             val kind=obj.kind;val body=obj.body;val template=originalBodies.first{it.kind==kind.texture}
             val instance=ModelInstance(if(kind.stellar)stellarModel() else template.instance.model)
@@ -360,15 +357,17 @@ internal class AltairSky {
                 val h=starHalos.getValue(kind)
                 halos.add(Body(ModelInstance(h.instance.model),body,skyRadius(body)*3f,0f,5,obj.phase))
             }else{
-                val h=when(kind){CelestialKind.TERRESTRIAL->originalHalos[1];CelestialKind.GAS->originalHalos[2];CelestialKind.ICE->originalHalos[3];else->null}
+                val h=when(kind){CelestialKind.GAS->originalHalos[2];CelestialKind.ICE->originalHalos[3];else->null}
                 if(h!=null)halos.add(Body(ModelInstance(h.instance.model),body,skyRadius(body)*1.28f,0f))
             }
             if(obj.rings)for(ring in originalRings){
                 rings.add(Body(ModelInstance(ring.instance.model),body,skyRadius(body)/skyRadius(ring.celestial),0f))
             }
         }
+        preparePlanets()
     }
     private var time=0f
+    private var planetTime=0.0
     fun drawNebula(source:PerspectiveCamera,inverse:Quaternion?){
         camera.fieldOfView=source.fieldOfView;camera.viewportWidth=source.viewportWidth;camera.viewportHeight=source.viewportHeight
         camera.near=1f;camera.far=500f;camera.position.setZero();camera.direction.set(source.direction);camera.up.set(source.up);camera.update()
@@ -377,7 +376,10 @@ internal class AltairSky {
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthMask(true);batch.begin(camera);batch.render(nebula);batch.end();Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
     }
     fun draw(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,relicState:com.astraquor.game.model.RelicDecoder.Visual?=null){
-        time=(time+Gdx.graphics.deltaTime.coerceIn(0f,.05f))%7200f
+        val dt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
+        time=(time+dt)%7200f
+        planetTime+=dt.toDouble()
+        pumpPlanets()
         camera.fieldOfView=source.fieldOfView;camera.viewportWidth=source.viewportWidth;camera.viewportHeight=source.viewportHeight
         // Include the scaled rings and stellar corona, even at the remote edge of the sector.
         camera.near=1f;camera.far=max(500f,(system.celestialBodies.maxOf{it.distance(pose)+it.radius*3.0}/AltairSystem.METRES_PER_SKY_UNIT).toFloat()+20f);camera.position.setZero()
@@ -388,15 +390,24 @@ internal class AltairSky {
             return Vector3(((b.celestial.x-pose.x)/unit).toFloat(),((b.celestial.y-pose.y)/unit).toFloat(),((b.celestial.z-pose.z)/unit).toFloat())
         }
         val luminous=system.objects.filter{it.kind.stellar}
+        fun nearestStar(b:Body)=luminous.minByOrNull{obj->(obj.body.x-b.celestial.x).pow(2)+(obj.body.y-b.celestial.y).pow(2)+(obj.body.z-b.celestial.z).pow(2)}!!
+        fun lightRay(b:Body,sun:AltairSystem.Body):Vector3{
+            val ray=Vector3((b.celestial.x-sun.x).toFloat(),(b.celestial.y-sun.y).toFloat(),(b.celestial.z-sun.z).toFloat()).nor()
+            inverse?.transform(ray)
+            return ray
+        }
         for(b in bodies){
             val pos=relative(b);inverse?.transform(pos)
             b.instance.transform.idt().translate(pos)
             if(inverse!=null)b.instance.transform.rotate(inverse)
-            b.instance.transform.rotate(Vector3.Y,time*b.spin+(if(system.id==0){if(b.celestial==AltairSystem.planets.last())137f else 0f}else b.phase)).scale(b.radius,b.radius,b.radius)
-            val star=luminous.minByOrNull{obj->(obj.body.x-b.celestial.x).pow(2)+(obj.body.y-b.celestial.y).pow(2)+(obj.body.z-b.celestial.z).pow(2)}!!
-            val sun=star.body
-            val ray=Vector3((b.celestial.x-sun.x).toFloat(),(b.celestial.y-sun.y).toFloat(),(b.celestial.z-sun.z).toFloat()).nor()
-            inverse?.transform(ray);sunLight.direction.set(ray)
+            val phase=if(system.id==0){if(b.celestial==AltairSystem.planets.last())137f else 0f}else b.phase
+            if(b.kind==2&&rings.any{it.celestial==b.celestial}){
+                b.instance.transform.rotate(Vector3.Z,22f).rotate(Vector3.X,18f)
+            }else b.instance.transform.rotate(Vector3.Z,b.appearance?.tilt?:0f)
+            b.instance.transform.rotate(Vector3.Y,(planetTime*b.spin%360.0).toFloat()+phase).scale(b.radius,b.radius,b.radius)
+            val star=nearestStar(b)
+            val ray=lightRay(b,star.body)
+            sunLight.direction.set(ray)
             val tint=GalaxyEnvironment.colour(star.kind)
             if(system.id==0)sunLight.color.set(1f,.91f,.79f,1f) else sunLight.color.set(tint.r,tint.g,tint.b,1f)
             if(b.kind!=5&&reliefBatch!=null&&reliefShader!=null){
@@ -408,6 +419,30 @@ internal class AltairSky {
                 batch.begin(camera)
                 if(b.kind==5&&system.id!=0)batch.render(b.instance) else batch.render(b.instance,light)
                 batch.end()
+            }
+        }
+        // Draw transparent shells after all opaque planets so their silhouettes
+        // are depth-correct, even when one world passes behind another.
+        for(b in bodies.filter{it.weather!=null}.sortedByDescending{it.celestial.distance(pose)}){
+            val weather=b.weather?:continue
+            val p=b.appearance?:continue
+            val pos=relative(b);inverse?.transform(pos)
+            weather.transform.idt().translate(pos)
+            if(inverse!=null)weather.transform.rotate(inverse)
+            val r=b.radius*1.012f
+            weather.transform.rotate(Vector3.Z,p.tilt)
+                .rotate(Vector3.Y,b.phase+PlanetAppearance.cloudRotation(p,b.spin,planetTime)).scale(r,r,r)
+            val star=nearestStar(b)
+            val ray=lightRay(b,star.body)
+            val tint=GalaxyEnvironment.colour(star.kind)
+            if(atmosphereBatch!=null&&atmosphereShader!=null){
+                atmosphereShader.sun.set(ray).scl(-1f)
+                atmosphereShader.starTint.set(.32f+.68f*tint.r,.32f+.68f*tint.g,.32f+.68f*tint.b)
+                atmosphereShader.atmosphere.set(((p.atmosphere ushr 16) and 255)/255f,((p.atmosphere ushr 8) and 255)/255f,(p.atmosphere and 255)/255f)
+                atmosphereBatch.begin(camera);atmosphereBatch.render(weather);atmosphereBatch.end()
+            }else{
+                sunLight.direction.set(ray);sunLight.color.set(tint.r,tint.g,tint.b,1f)
+                batch.begin(camera);batch.render(weather,light);batch.end()
             }
         }
         batch.begin(camera)
@@ -438,7 +473,7 @@ internal class AltairSky {
         }
         batch.end()
         // The animated solar coronas share one shader, with an independent phase
-        // per star. Planetary atmospheres keep their existing appearance.
+        // per star. Terrestrial weather is rendered by its own sphere above.
         if(coronaBatch!=null&&coronaShader!=null){
             for(b in halos)if(b.kind==5){
                 val motion=SolarCoronaMotion.sample(time,b.phase)
@@ -540,5 +575,10 @@ internal class AltairSky {
         }
         batch.end()
     }
-    fun dispose(){batch.dispose();reliefBatch?.dispose();coronaBatch?.dispose();researchVisuals.dispose();models.forEach{it.dispose()};activeNebulaTexture?.dispose();activeNebulaTexture=null;textures.forEach{it.dispose()}}
+    fun dispose(){
+        generation?.second?.cancel(true);generation=null;pendingPlanets.clear();planetWorker.shutdownNow()
+        batch.dispose();reliefBatch?.dispose();coronaBatch?.dispose();atmosphereBatch?.dispose();researchVisuals.dispose()
+        models.forEach{it.dispose()};sectorTextures.forEach{it.dispose()};sectorTextures.clear()
+        activeNebulaTexture?.dispose();activeNebulaTexture=null;textures.forEach{it.dispose()}
+    }
 }
