@@ -2,21 +2,32 @@ package com.astraquor.game.model
 
 /** Local finite stocks and purses, shared by NPC logistics and player trade.
  * All transfers are integer cargo units using the original CargoItem sizes. */
-class StationEconomy {
+class StationEconomy(kinds:List<StationKind> = StationKind.values().toList(),private val plannedProduction:Boolean=false) {
+    private val roles=kinds.toList().also{require(it.isNotEmpty())}
+    val stationCount get()=roles.size
+    fun role(station:Int)=roles.getOrNull(station)
     private val itemCount=CargoItem.values().size
-    private val stock=Array(4){IntArray(itemCount)}
-    private val funds=IntArray(4){2_000_000}
+    private val stock=Array(roles.size){IntArray(itemCount)}
+    private val funds=IntArray(roles.size){2_000_000}
     private var productionTime=0.0
     var deliveredKg=0L
         private set
     init{
-        seed(0,listOf(CargoItem.STEEL,CargoItem.NICKEL_ALLOY,CargoItem.COPPER,CargoItem.SILICON),300)
-        seed(0,listOf(CargoItem.ARMOR_PANEL,CargoItem.CHIP,CargoItem.FRAME,CargoItem.MOTOR),120)
-        seed(1,CargoItem.values().take(6),800)
-        seed(1,CargoItem.values().drop(6).take(6),240)
-        seed(2,CargoItem.values().take(6),1800)
-        seed(2,CargoItem.values().filter{it.tradeable&&it.group.ordinal>=6},100)
-        seed(3,listOf(CargoItem.STEEL,CargoItem.NICKEL_ALLOY,CargoItem.ARMOR_PANEL,CargoItem.CHIP),220)
+        roles.forEachIndexed{i,role->when(role){
+            StationKind.SHIPYARD->{
+                seed(i,listOf(CargoItem.STEEL,CargoItem.NICKEL_ALLOY,CargoItem.COPPER,CargoItem.SILICON),300)
+                seed(i,listOf(CargoItem.ARMOR_PANEL,CargoItem.CHIP,CargoItem.FRAME,CargoItem.MOTOR),120)
+            }
+            StationKind.REFINERY->{
+                seed(i,CargoItem.values().take(6),800)
+                seed(i,CargoItem.values().drop(6).take(6),240)
+            }
+            StationKind.TRADE->{
+                seed(i,CargoItem.values().take(6),1800)
+                seed(i,CargoItem.values().filter{it.tradeable&&it.group.ordinal>=6},100)
+            }
+            StationKind.BASE->seed(i,listOf(CargoItem.STEEL,CargoItem.NICKEL_ALLOY,CargoItem.ARMOR_PANEL,CargoItem.CHIP),220)
+        }}
     }
     private fun seed(station:Int,items:List<CargoItem>,count:Int){items.forEach{stock[station][it.ordinal]=count}}
     fun quantity(station:Int,item:CargoItem)=stock.getOrNull(station)?.get(item.ordinal)?:0
@@ -65,10 +76,10 @@ class StationEconomy {
         var free=capacityKg-CargoItem.values().sumOf{it.kg.toLong()*manifest[it.ordinal]}
         var volume=capacityLitres-CargoItem.values().sumOf{it.litres.toLong()*manifest[it.ordinal]}
         // Freight has destinations tied to the actual station roles.
-        val items=when(station){
-            0->listOf(CargoItem.ARMOR_PANEL,CargoItem.CHIP,CargoItem.FRAME,CargoItem.MOTOR)
-            1->listOf(CargoItem.STEEL,CargoItem.NICKEL_ALLOY,CargoItem.COBALT_ALLOY,CargoItem.COPPER,CargoItem.SILICON,CargoItem.ASTRAQUOR_CRYSTAL)
-            2->CargoItem.values().take(6)
+        val items=when(role(station)){
+            StationKind.SHIPYARD->listOf(CargoItem.ARMOR_PANEL,CargoItem.CHIP,CargoItem.FRAME,CargoItem.MOTOR)
+            StationKind.REFINERY->listOf(CargoItem.STEEL,CargoItem.NICKEL_ALLOY,CargoItem.COBALT_ALLOY,CargoItem.COPPER,CargoItem.SILICON,CargoItem.ASTRAQUOR_CRYSTAL)
+            StationKind.TRADE->CargoItem.values().take(6)
             else->listOf(CargoItem.ARMOR_PANEL,CargoItem.CHIP)
         }
         // Prioritize commodities that the receiving station actually needs.
@@ -84,21 +95,60 @@ class StationEconomy {
             }
         }
     }
+    /** Provisional local target stocks, not currency balances or fake orders.
+     * The actual shortage is used to select manifests in the new sectors.
+     * A source always preserves its own target before exporting. */
+    fun targetStock(station:Int):Map<CargoItem,Int>{
+        val raw=CargoItem.values().take(6)
+        val refined=CargoItem.values().drop(6).take(6)
+        val parts=ShipyardProduction.componentInputs.keys
+        return when(role(station)){
+            StationKind.REFINERY->raw.associateWith{1200}
+            StationKind.SHIPYARD->refined.associateWith{350}+parts.associateWith{160}
+            StationKind.TRADE->raw.associateWith{700}+refined.associateWith{180}+parts.associateWith{100}
+            StationKind.BASE->mapOf(CargoItem.ARMOR_PANEL to 300,CargoItem.CHIP to 300,
+                CargoItem.STEEL to 220,CargoItem.NICKEL_ALLOY to 220,CargoItem.MOTOR to 80,CargoItem.CELL to 80)
+            null->emptyMap()
+        }
+    }
+    fun demand(station:Int)=targetStock(station).mapValues{(item,n)->(n-quantity(station,item)).coerceAtLeast(0)}.filterValues{it>0}
+    fun loadForDemand(station:Int,destination:Int,manifest:IntArray,capacity:FleetCargo,inbound:Map<CargoItem,Int> = emptyMap()){
+        if(station==destination||station !in stock.indices||destination !in stock.indices||!capacity.freight)return
+        var free=capacity.massKg-CargoItem.values().sumOf{it.kg.toLong()*manifest[it.ordinal]}
+        var volume=capacity.volumeLitres-CargoItem.values().sumOf{it.litres.toLong()*manifest[it.ordinal]}
+        val reserve=targetStock(station)
+        for((item,shortage) in demand(destination).entries.sortedWith(compareByDescending<Map.Entry<CargoItem,Int>>{it.value}.thenBy{it.key.ordinal})){
+            if(!item.tradeable||free<item.kg||volume<item.litres)continue
+            val available=(quantity(station,item)-maxOf(20,reserve[item]?:0)).coerceAtLeast(0)
+            val needed=(shortage-(inbound[item]?:0)-manifest[item.ordinal]).coerceAtLeast(0)
+            val n=minOf(available.toLong(),needed.toLong(),free/item.kg,volume/item.litres,
+                (room(destination,item)-manifest[item.ordinal]).coerceAtLeast(0).toLong()).toInt()
+            if(n>0&&take(station,item,n)){
+                manifest[item.ordinal]+=n;free-=n.toLong()*item.kg;volume-=n.toLong()*item.litres
+            }
+        }
+    }
     fun advance(dt:Double,serviceDemand:(Int)->Map<CargoItem,Int> = {emptyMap()}){
         productionTime+=dt.coerceIn(0.0,1.0)
         while(productionTime>=15.0){
             productionTime-=15.0
             val refined=CargoItem.values().drop(6).take(6)
-            CargoItem.values().take(6).forEachIndexed{i,raw->
-                val out=refined[i];val n=minOf(8,quantity(1,raw)/2,room(1,out))
-                if(n>0){take(1,raw,n*2);put(1,out,n)}
+            for(station in stock.indices.filter{roles[it]==StationKind.REFINERY}){
+                CargoItem.values().take(6).forEachIndexed{i,raw->
+                    val out=refined[i];val target=if(plannedProduction)(400-quantity(station,out)).coerceAtLeast(0) else LIMIT
+                    val n=minOf(8,quantity(station,raw)/2,room(station,out),target)
+                    if(n>0){take(station,raw,n*2);put(station,out,n)}
+                }
             }
-            fun recipe(a:CargoItem,b:CargoItem,out:CargoItem){
-                val n=minOf(4,quantity(0,a),quantity(0,b),room(0,out))
-                if(n>0){take(0,a,n);take(0,b,n);put(0,out,n)}
+            for(station in stock.indices.filter{roles[it]==StationKind.SHIPYARD}){
+                fun recipe(a:CargoItem,b:CargoItem,out:CargoItem){
+                    val target=if(plannedProduction)(250-quantity(station,out)).coerceAtLeast(0) else LIMIT
+                    val n=minOf(4,quantity(station,a),quantity(station,b),room(station,out),target)
+                    if(n>0){take(station,a,n);take(station,b,n);put(station,out,n)}
+                }
+                recipe(CargoItem.STEEL,CargoItem.NICKEL_ALLOY,CargoItem.ARMOR_PANEL)
+                recipe(CargoItem.COPPER,CargoItem.SILICON,CargoItem.CHIP)
             }
-            recipe(CargoItem.STEEL,CargoItem.NICKEL_ALLOY,CargoItem.ARMOR_PANEL)
-            recipe(CargoItem.COPPER,CargoItem.SILICON,CargoItem.CHIP)
             // Local maintenance workshops fabricate requested parts only
             // when the necessary refined stock is physically available.
             for(station in stock.indices){
@@ -114,11 +164,11 @@ class StationEconomy {
         stock.flatMap{row->row.map{it.toString()}}).joinToString(",")
     fun restore(value:String):Boolean{
         val parts=value.split(',')
-        if(parts.size!=2+4+4*itemCount)return false
+        if(parts.size!=2+stationCount+stationCount*itemCount)return false
         val timer=parts[0].toDoubleOrNull()?.takeIf{it.isFinite()&&it in 0.0..15.0}?:return false
         val delivered=parts[1].toLongOrNull()?.takeIf{it>=0}?:return false
-        val cash=parts.drop(2).take(4).map{it.toIntOrNull()?.takeIf{n->n>=0}?:return false}
-        val lots=parts.drop(6).map{it.toIntOrNull()?.takeIf{n->n in 0..LIMIT}?:return false}
+        val cash=parts.drop(2).take(stationCount).map{it.toIntOrNull()?.takeIf{n->n>=0}?:return false}
+        val lots=parts.drop(2+stationCount).map{it.toIntOrNull()?.takeIf{n->n in 0..LIMIT}?:return false}
         productionTime=timer;deliveredKg=delivered
         cash.forEachIndexed{i,v->funds[i]=v}
         lots.forEachIndexed{i,v->stock[i/itemCount][i%itemCount]=v}

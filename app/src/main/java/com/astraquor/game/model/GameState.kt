@@ -144,6 +144,7 @@ class GameState {
             pendingFactionTraffic[name]=value
         }
     }
+    val localStationMarket:StationEconomy? get()=if(sector=="Альтаир-7")altairWorld.market else factionWorld()?.market
     val trafficContacts:List<TrafficContact> get()=if(sector=="Альтаир-7")altairWorld.contacts else factionWorld()?.contacts.orEmpty()
     fun damageTraffic(id:Int,amount:Int)=if(sector=="Альтаир-7")altairWorld.damage(id,amount)
         else factionWorld()?.damage(id,amount)==true

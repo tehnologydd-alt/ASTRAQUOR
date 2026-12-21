@@ -501,15 +501,20 @@ object AltairMap {
                             val free=ports.count{it.size==size&&(inspectionOnly||it.key!=s.docking.port?.key)&&s.canReserveTrafficPort(it)}
                             if(total>0)append("\n"+size.name+": "+free+"/"+total)
                         }
-                        if(inspectionOnly)append("\nМестные рейсы NPC активны. Стыковка игрока и торговля готовятся.")
-                        if(!inspectionOnly&&MapLayer.ECONOMY in map.layers){
-                            if(i==0){val yard=s.altairWorld.shipyard;append("\n\nВерфь: "+yard.building+" строится, "+yard.waiting+" ожидает, "+yard.ready.size+" готово")}
-                            val demand=s.altairWorld.serviceRequirements(i)
-                            if(demand.isNotEmpty()){append("\nНужно для сервиса:");demand.entries.take(5).forEach{(item,n)->append("\n"+item.label+": "+n+" "+item.unit)}}
-                            append("\n\nСклад · куп./прод. КП")
-                            CargoItem.values().filter{it.tradeable&&s.altairWorld.market.quantity(i,it)>0}.forEach{item->
-                                val market=s.altairWorld.market
-                                append("\n"+item.label+" "+market.quantity(i,item)+" "+item.unit+" · "+market.buyPrice(item)+"/"+market.sellPrice(item))
+                        if(inspectionOnly)append("\nМестные склады и рейсы NPC активны. Стыковка игрока и торговля готовятся.")
+                        if(MapLayer.ECONOMY in map.layers){
+                            val market=s.localStationMarket
+                            if(!inspectionOnly&&i==0){val yard=s.altairWorld.shipyard;append("\n\nВерфь: "+yard.building+" строится, "+yard.waiting+" ожидает, "+yard.ready.size+" готово")}
+                            val demand=if(!inspectionOnly)s.altairWorld.serviceRequirements(i) else market?.demand(i).orEmpty()
+                            if(demand.isNotEmpty()){append(if(inspectionOnly)"\nПотребность склада:" else "\nНужно для сервиса:");demand.entries.take(5).forEach{(item,n)->append("\n"+item.label+": "+n+" "+item.unit)}}
+                            market?.let{m->
+                                append(if(inspectionOnly)"\n\nСклад станции · доставлено в секторе: "+CargoHold.massText(m.deliveredKg) else "\n\nСклад · куп./прод. КП")
+                                val lots=CargoItem.values().filter{it.tradeable&&m.quantity(i,it)>0}
+                                if(lots.isEmpty())append("\nПусто")
+                                lots.forEach{item->
+                                    append("\n"+item.label+" "+m.quantity(i,item)+" "+item.unit)
+                                    if(!inspectionOnly)append(" · "+m.buyPrice(item)+"/"+m.sellPrice(item))
+                                }
                             }
                         }
                     }
