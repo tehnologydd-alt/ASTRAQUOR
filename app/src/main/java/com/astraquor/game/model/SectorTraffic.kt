@@ -50,11 +50,11 @@ data class TrafficContact(
 }
 
 data class TrafficCraft(val id:Int,val name:String,val civilian:Boolean,val modelIndex:Int,
-    val hull:TrafficHull,val cruiseSpeed:Double,val operation:String,val source:TrafficPort,val destination:TrafficPort,val loadout:NpcLoadout?=null,val mine:MiningSite?=null){
-    init{require(source.station!=destination.station&&source.accepts(hull)&&destination.accepts(hull)&&cruiseSpeed>0)}
+    val hull:TrafficHull,val cruiseSpeed:Double,val operation:String,val source:TrafficPort,val destination:TrafficPort,val loadout:NpcLoadout?=null,val mine:MiningSite?=null,val patrol:TrafficPoint?=null){
+    init{require((source.station!=destination.station&&patrol==null||source.key==destination.key&&patrol!=null&&mine==null)&&source.accepts(hull)&&destination.accepts(hull)&&cruiseSpeed>0)}
 }
 
-/** Continuous, deterministic round trips. Every vessel reserves two exclusive
+/** Continuous, deterministic round trips. Every vessel reserves one or two exclusive
  * berths, so no two NPCs can enter/occupy the same slot. Service is a dwell
  * phase, not a debit of player inventory or a simulated station economy. */
 class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Boolean=true,private val laneBase:Int=0,private val cruiseAltitude:Double=11_500.0){
@@ -109,7 +109,7 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
     }
     init{
         require(craft.map{it.id}.distinct().size==craft.size)
-        val reserved=craft.flatMap{listOf(it.source.key,it.destination.key)}
+        val reserved=craft.flatMap{listOf(it.source.key,it.destination.key).distinct()}
         require(reserved.distinct().size==reserved.size)
     }
     private val trips=craft.mapIndexed{i,v->
@@ -137,6 +137,10 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
                 builder.hold(if(v.modelIndex==4)90.0 else NpcMiningDroneOps.WINDOW,TrafficPhase.MINING,to)
                 builder.move(work.altitude(altitude),v.cruiseSpeed,TrafficPhase.TRANSIT,to)
             }
+            // A peripheral outpost can support a real patrol without
+            // inventing a second station: leave, inspect a distant waypoint,
+            // and return to the same assigned berth.
+            v.patrol?.let{point->builder.move(point.altitude(altitude),v.cruiseSpeed,TrafficPhase.TRANSIT,to)}
             builder.move(to.approach.altitude(altitude),v.cruiseSpeed,TrafficPhase.TRANSIT,to)
             builder.move(to.approach,v.cruiseSpeed*.65,TrafficPhase.APPROACH,to)
             builder.turn(to.inward,TrafficPhase.APPROACH,to)
@@ -146,7 +150,7 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
             builder.move(berth,55.0,TrafficPhase.APPROACH,to,true)
         }
         journey(v.source,v.destination)
-        journey(v.destination,v.source)
+        if(v.patrol==null)journey(v.destination,v.source)
         val legs=builder.legs.toList()
         // At startup some ships are servicing, some moving through port
         // approaches, and others already in transit.

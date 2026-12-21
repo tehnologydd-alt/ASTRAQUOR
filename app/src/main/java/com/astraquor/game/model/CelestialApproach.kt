@@ -88,6 +88,11 @@ object CelestialApproach {
         val a=dx*dx+dy*dy+dz*dz
         if(a<1e-12)return null
         return bodies.mapNotNull{body->
+            body.station?.let{meta->
+                val faction=meta.owner.fleetFaction
+                if(faction!=null)return@mapNotNull stationHit(body,meta.kind.ordinal,before,next,
+                    vektar=faction==0,siran=faction==1,elior=faction==3)
+            }
             val index=AltairSystem.stations.indexOf(body)
             if(index>=0)return@mapNotNull stationHit(body,index,before,next)
             val vektarIndex=VegaStations.bodies.indexOf(body)

@@ -8,7 +8,7 @@ object AltairSystem {
     const val METRES_PER_SKY_UNIT=500.0
     const val PLANET_DISTANCE=950_000.0
     const val STAR_DISTANCE=1_900_000.0
-    data class Body(val name:String,val x:Double,val y:Double,val z:Double,val radius:Double,val approachClearance:Double=20_000.0){
+    data class Body(val name:String,val x:Double,val y:Double,val z:Double,val radius:Double,val approachClearance:Double=20_000.0,val station:StationIdentity?=null){
         fun distance(p:FlightMotion.Pose):Double{
             val dx=x-p.x;val dy=y-p.y;val dz=z-p.z
             return sqrt(dx*dx+dy*dy+dz*dz)
@@ -37,7 +37,7 @@ object AltairSystem {
     )
     val bodies=planets+stations
     val overviewRadius=1.08*bodies.maxOf{it.centreDistance+it.radius}
-    fun isStation(body:Body)=body in stations||body in VegaStations.bodies||body in SiriusStations.bodies||body in OrionStations.bodies
+    fun isStation(body:Body)=body.station!=null||body in stations||body in VegaStations.bodies||body in SiriusStations.bodies||body in OrionStations.bodies
     fun navigationDistance(body:Body,pose:FlightMotion.Pose)=
         if(isStation(body))body.distance(pose) else body.surfaceDistance(pose)
 }

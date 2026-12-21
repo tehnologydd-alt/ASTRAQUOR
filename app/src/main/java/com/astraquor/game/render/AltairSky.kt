@@ -490,23 +490,24 @@ internal class AltairSky {
     // Stations share the flight camera and depth buffer, not the sky camera.
     fun drawStations(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,metresPerUnit:Float,signals:Map<Triple<Int,Boolean,Int>,PortSignal> = emptyMap()){
         if(system.stations.isEmpty())return
-        val vektar=system.name==VegaStations.SECTOR
-        val siran=system.name==SiriusStations.SECTOR
-        val elior=system.name==OrionStations.SECTOR
+        val vektar=system.stationFaction==0
+        val siran=system.stationFaction==1
+        val elior=system.stationFaction==3
         val stations=when{ elior->eliorStationInstances;siran->siranStationInstances;vektar->vektarStationInstances;else->stationInstances }
         val signs=when{ elior->eliorStationHolograms;siran->siranStationHolograms;vektar->vektarStationHolograms;else->stationHolograms }
         val hulls=when{ elior->EliorStations.ships;siran->SiranStations.ships;vektar->VektarStations.ships;else->TargonStations.ships }
         val stationLight=if(vektar||siran||elior)vektarLight else light
         batch.begin(source)
         system.stations.forEachIndexed{i,b->
+            val kind=system.stationKind(i).ordinal
             val unit=metresPerUnit
             val pos=Vector3(((b.x-pose.x)/unit).toFloat(),((b.y-pose.y)/unit).toFloat(),((b.z-pose.z)/unit).toFloat())
             inverse?.transform(pos)
-            val instance=stations[i]
+            val instance=stations[kind]
             instance.transform.idt().translate(pos)
             if(inverse!=null)instance.transform.rotate(inverse)
-            val size=(b.radius/unit).toFloat()/hulls[i].radius
-            instance.transform.rotate(Vector3.Y,i*37f).scale(size,size,size)
+            val size=(b.radius/unit).toFloat()/hulls[kind].radius
+            instance.transform.rotate(Vector3.Y,kind*37f).scale(size,size,size)
             for(mat in instance.materials){
                 val guide=StationGuide.fromMaterialId(mat.id)
                 if(guide!=null){
@@ -525,8 +526,8 @@ internal class AltairSky {
                 }
             }
             batch.render(instance,stationLight)
-            val holo=signs[i]
-            val layout=when{ elior->EliorStations.projectorLayout(i);siran->SiranStations.projectorLayout(i);vektar->VektarStations.projectorLayout(i);else->TargonStations.projectorLayout(i) }
+            val holo=signs[kind]
+            val layout=when{ elior->EliorStations.projectorLayout(kind);siran->SiranStations.projectorLayout(kind);vektar->VektarStations.projectorLayout(kind);else->TargonStations.projectorLayout(kind) }
             holo.transform.set(instance.transform).translate(layout.x,layout.signY,layout.z)
             // Face the viewer; gently oscillate rather than expose mirrored text.
             val hp=Vector3();holo.transform.getTranslation(hp)

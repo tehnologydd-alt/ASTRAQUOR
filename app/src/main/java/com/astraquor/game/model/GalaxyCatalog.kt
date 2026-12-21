@@ -29,6 +29,8 @@ data class GalaxyBody(val body:AltairSystem.Body,val kind:CelestialKind,val ring
 data class GalaxySystem(val id:Int,val name:String,val x:Double,val y:Double,val initialOwner:GalaxyOwner,
     val type:SystemType,val objects:List<GalaxyBody>,val stations:List<AltairSystem.Body> = emptyList(),
     val researchSites:List<ResearchSite> = emptyList()){
+    fun stationKind(index:Int)=stations[index].station?.kind?:StationKind.values()[index]
+    val stationFaction get()=initialOwner.fleetFaction
     val planets=objects.map{it.body}
     // Append discoveries after existing body IDs to preserve old bookmarks.
     val researchBodies=researchSites.map{it.body}
@@ -88,6 +90,7 @@ object GalaxyCatalog{
         val extras=base.filter{it.id!=0&&it.type!=SystemType.ANOMALOUS}.shuffled(Random(0x524553)).take(30-unusual.size)
         val chosen=(unusual+extras).shuffled(Random(0x414e4f4d))
         val kinds=chosen.mapIndexed{i,s->s.id to ResearchKind.values()[i%ResearchKind.values().size]}.toMap()
+        val stationCounts=StationDistribution.counts(base)
         base.map{s->
             val discovered=kinds[s.id]?.let{s.copy(researchSites=listOf(ResearchSite.place(s,it)))}?:s
             // Append real stations without moving existing anomaly IDs or positions.
@@ -95,7 +98,7 @@ object GalaxyCatalog{
                 VegaStations.SECTOR->discovered.copy(stations=VegaStations.bodies)
                 SiriusStations.SECTOR->discovered.copy(stations=SiriusStations.bodies)
                 OrionStations.SECTOR->discovered.copy(stations=OrionStations.bodies)
-                else->discovered
+                else->if(s.id!=0&&s.id in stationCounts)discovered.copy(stations=StationDistribution.place(discovered,stationCounts.getValue(s.id))) else discovered
             }
         }
     }

@@ -25,7 +25,7 @@ object StationPortLayout{
     }
     /** The same scale/rotation employed by AltairSky.drawStations. */
     fun ports(kind:Int):List<TrafficPort> = ports(kind,AltairSystem.stations[kind],TargonStations.ships[kind].radius)
-    internal fun ports(kind:Int,body:AltairSystem.Body,meshRadius:Float):List<TrafficPort>{
+    internal fun ports(kind:Int,body:AltairSystem.Body,meshRadius:Float,stationIndex:Int=kind):List<TrafficPort>{
         val stationScale=body.radius/meshRadius
         val yaw=kind*37.0*PI/180
         fun rotate(x:Double,y:Double,z:Double)=TrafficPoint(x*cos(yaw)+z*sin(yaw),y,-x*sin(yaw)+z*cos(yaw))
@@ -40,7 +40,7 @@ object StationPortLayout{
                 val centre=world(h.x,h.y,h.z)
                 val inward=rotate(0.0,0.0,-1.0)
                 // Class S on the negative side, class M on the positive side.
-                ports.add(TrafficPort(kind,hangarNumber,if(side<0)ShipSizeClass.S else ShipSizeClass.M,
+                ports.add(TrafficPort(stationIndex,hangarNumber,if(side<0)ShipSizeClass.S else ShipSizeClass.M,
                     centre,inward,centre-inward*clearance,centre+inward*clearance,
                     h.width*stationScale*.94,h.height*stationScale*.90,h.depth*stationScale))
             }
@@ -53,7 +53,7 @@ object StationPortLayout{
                 // Open exterior docking envelope. Length along the approach
                 // is free space; neighbouring pier separation limits width.
                 val separation=abs(piers(kind,side)[1].z-piers(kind,side)[0].z)*stationScale
-                ports.add(TrafficPort(kind,dockNumber,size,contact,inward,outer,outer,
+                ports.add(TrafficPort(stationIndex,dockNumber,size,contact,inward,outer,outer,
                     separation*.72,stationScale*.85,if(size==ShipSizeClass.L)450.0 else 1250.0))
             }
         }

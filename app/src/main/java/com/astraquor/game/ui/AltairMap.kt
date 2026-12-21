@@ -9,6 +9,7 @@ import android.view.View
 import android.widget.*
 import com.astraquor.game.model.*
 import com.astraquor.game.render.ShipScale
+import com.astraquor.game.render.FactionTraffic
 import com.astraquor.game.render.StationPortLayout
 import com.astraquor.game.render.VektarStations
 import com.astraquor.game.render.SiranStations
@@ -51,7 +52,10 @@ object AltairMap {
         if(s.currentSystem.stations.isNotEmpty()){
             val kinds=listOf(MapKind.SHIPYARD,MapKind.REFINERY,MapKind.TRADE,MapKind.BASE)
             val stationColours=listOf(orange,ochre,cyan,violet)
-            s.currentSystem.stations.forEachIndexed{i,b->entries.add(Entry("station:$i",b.name,kinds[i],point(b),stationColours[i],body=b,station=i))}
+            s.currentSystem.stations.forEachIndexed{i,b->
+                val kind=s.currentSystem.stationKind(i).ordinal
+                entries.add(Entry("station:$i",b.name,kinds[kind],point(b),stationColours[kind],body=b,station=i))
+            }
         }
         for(site in s.research.known(s.currentSystem)){
             val b=site.body;val identified=s.research.identified(site,s.pose,s.scanner.resolution)
@@ -445,7 +449,12 @@ object AltairMap {
             val e=entry()
             title.text=e?.name?:if(chosen==null)"КАРТА СЕКТОРА" else "КОНТАКТ ПОТЕРЯН"
             title.setTextColor(if(e!=null&&e.kind!=MapKind.UNKNOWN)e.colour else t.orange)
-            val faction=when{e?.station!=null&&s.sector==VegaStations.SECTOR->Catalog.factions[0];e?.station!=null&&s.sector==SiriusStations.SECTOR->Catalog.factions[1];e?.station!=null&&s.sector==OrionStations.SECTOR->Catalog.factions[3];e?.traffic!=null->Catalog.factions.getOrNull(e.traffic.faction);e?.station!=null->Catalog.factions[SectorTraffic.OWNER_FACTION];e?.combat!=null->Catalog.factions.getOrNull(e.combat.faction);else->null}
+            val faction=when{
+                e?.station!=null->s.currentSystem.stationFaction?.let{Catalog.factions.getOrNull(it)}
+                e?.traffic!=null->Catalog.factions.getOrNull(e.traffic.faction)
+                e?.combat!=null->Catalog.factions.getOrNull(e.combat.faction)
+                else->null
+            }
             factionLine.visibility=if(faction!=null)View.VISIBLE else View.GONE
             if(faction!=null){factionLine.text=faction.symbol+" "+faction.name;factionLine.setTextColor(faction.color)}
             val text=buildString{
@@ -483,13 +492,10 @@ object AltairMap {
                         }
                     }
                     e.station?.let{i->
-                        val vektar=s.sector==VegaStations.SECTOR
-                        val siran=s.sector==SiriusStations.SECTOR
-                        val elior=s.sector==OrionStations.SECTOR
-                        val inspectionOnly=vektar||siran||elior
-                        val ports=when{ elior->EliorStations.ports(i);siran->SiranStations.ports(i);vektar->VektarStations.ports(i);else->StationPortLayout.ports(i) }
-                        if(inspectionOnly)append("\n\n"+(when{elior->OrionStations.purposes[i];siran->SiriusStations.purposes[i];else->VegaStations.purposes[i]})+"\nСвободные места:")
-                        else append("\nСвободные места:")
+                        val inspectionOnly=s.sector!="Альтаир-7"
+                        val ports=FactionTraffic.ports(s.sector,i)
+                        if(inspectionOnly)append("\n\n"+s.currentSystem.stationKind(i).purpose)
+                        append("\nСвободные места:")
                         for(size in ShipSizeClass.values()){
                             val total=ports.count{it.size==size}
                             val free=ports.count{it.size==size&&(inspectionOnly||it.key!=s.docking.port?.key)&&s.canReserveTrafficPort(it)}

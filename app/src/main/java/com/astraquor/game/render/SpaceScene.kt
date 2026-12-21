@@ -220,6 +220,7 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var stationSignals:Map<Triple<Int,Boolean,Int>,com.astraquor.game.model.PortSignal> = emptyMap()
     @Volatile var trafficAims:Map<Int,List<com.astraquor.game.model.TurretRig.Aim>> = emptyMap()
     private val trafficInstances=mutableMapOf<Int,ModelInstance>()
+    private var trafficRenderSector=""
     private val npcExhausts=mutableMapOf<Pair<Int,Int>,List<ModelInstance>>()
     private var cruiseTunnel:CruiseTunnel?=null
     private val trialStars=Array(240){Vector3()}.also{points->
@@ -728,12 +729,20 @@ class SpaceScene:ApplicationAdapter(){
     }
     private fun renderTraffic(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean,marks:MutableList<TargetMark>){
         if(!trafficActive)return
-        trafficInstances.keys.retainAll(trafficContacts.map{it.id}.toSet())
+        val contacts=trafficContacts
+        if(trafficRenderSector!=sector){
+            trafficRenderSector=sector
+            // Reuse shared meshes, discard departed sector's per-ship GL instances.
+            trafficInstances.clear()
+            npcExhausts.keys.removeAll{it.first>=SectorTraffic.FIRST_ID}
+            weaponInstances.keys.removeAll{it>=1_000_000+(1000+SectorTraffic.FIRST_ID)*64}
+        }
+        trafficInstances.keys.retainAll(contacts.map{it.id}.toSet())
         val player=pose
         val unit=ShipScale.sceneMetresPerUnit
         val inverse=if(local)player.rotation().conjugate() else null
         val right=cam.direction.cpy().crs(cam.up).nor()
-        for(contact in trafficContacts){
+        for(contact in contacts){
             val distance=contact.distance(player).toFloat()
             if(distance>45_000f)continue
             val position=Vector3(((contact.position.x-player.x)/unit).toFloat(),

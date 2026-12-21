@@ -131,13 +131,18 @@ class GameState {
     var altairWorld=AltairWorld()
         private set
     private val factionWorlds=mutableMapOf<String,FactionSectorWorld>()
+    // Do not instantiate scores of off-screen fleets when opening a save.
+    private val pendingFactionTraffic=mutableMapOf<String,String>()
     private fun factionWorld(name:String=sector):FactionSectorWorld?=
-        if(FactionTraffic.faction(name)!=null)factionWorlds.getOrPut(name){FactionSectorWorld(name)} else null
-    fun encodeFactionTraffic(name:String)=factionWorlds[name]?.encode()
+        if(FactionTraffic.faction(name)!=null)factionWorlds.getOrPut(name){
+            FactionSectorWorld(name).also{world->pendingFactionTraffic.remove(name)?.let{world.restore(it)}}
+        } else null
+    fun encodeFactionTraffic(name:String)=factionWorlds[name]?.encode()?:pendingFactionTraffic[name]
     fun restoreFactionTraffic(name:String,value:String){
-        if(FactionTraffic.faction(name)==null)return
-        val candidate=FactionSectorWorld(name)
-        if(candidate.restore(value))factionWorlds[name]=candidate
+        if(FactionTraffic.faction(name)!=null){
+            factionWorlds.remove(name)
+            pendingFactionTraffic[name]=value
+        }
     }
     val trafficContacts:List<TrafficContact> get()=if(sector=="Альтаир-7")altairWorld.contacts else factionWorld()?.contacts.orEmpty()
     fun damageTraffic(id:Int,amount:Int)=if(sector=="Альтаир-7")altairWorld.damage(id,amount)
@@ -894,7 +899,7 @@ class GameState {
     fun newGame(){
         relicDecoder.reset();relicDefense.clear()
         val fresh=GameState()
-        altairWorld=AltairWorld();factionWorlds.clear();docking.reset();stationLandingSignals.reset();signalSector=""
+        altairWorld=AltairWorld();factionWorlds.clear();pendingFactionTraffic.clear();docking.reset();stationLandingSignals.reset();signalSector=""
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
         mined=0;scanned=false;kills=0;fighters.freshRoster();droneRosters().forEach{it.fresh()}

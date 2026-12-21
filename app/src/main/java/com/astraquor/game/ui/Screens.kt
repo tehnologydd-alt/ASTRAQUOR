@@ -1565,6 +1565,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     val jumps=(route.size-1).coerceAtLeast(0)
                     status.text=s.galaxyOwnership.owner(selected).label+" · "+target.type.label+"\nТуманность: "+sky.style.title+"\nЗвёзд: "+target.objects.count{it.kind.stellar}+
                         " · Планет: "+target.objects.count{!it.kind.stellar&&it.kind!=CelestialKind.MOON}+
+                        " · Станций: "+target.stations.size+
                         "\n"+when{
                             selected==s.sector->"Вы находитесь здесь"
                             s.inJumpRange(selected)->if(jumps==1)"Один прыжок · доступно" else "Дальний прыжок · "+jumps+" переходов · доступно"

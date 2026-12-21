@@ -7,7 +7,7 @@ import org.junit.Test
 class FactionSectorWorldTest {
     @Test fun eachCapitalHasItsOwnCivilianAndMilitaryTrafficUsingRealPorts(){
         val ids=mutableSetOf<Int>()
-        for(sector in FactionTraffic.sectors){
+        for(sector in FactionTraffic.capitalSectors){
             val faction=FactionTraffic.faction(sector)!!
             val route=FactionTraffic.create(sector)
             val ports=FactionTraffic.ports(sector)

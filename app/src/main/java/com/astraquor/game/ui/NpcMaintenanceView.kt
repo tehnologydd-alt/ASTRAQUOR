@@ -43,7 +43,7 @@ object NpcMaintenanceView{
                 val percent=(c.hullFraction*100).toInt()
                 card.addView(t.text("Корпус $percent% · Броня ${c.armorPoints}/${fit.maxArmor} · Щит ${c.shieldPoints}/${fit.maxShield}",11f,t.white))
                 card.addView(HudMeter(t,if(percent<70)t.gold else t.cyan,100).apply{value=percent},LinearLayout.LayoutParams(-1,t.dp(5)))
-                card.addView(t.text(AltairSystem.stations[c.station].name+" · "+c.portLabel+" · "+(if(c.civilian)"Гражданский" else "Военный"),10f,t.muted))
+                card.addView(t.text((s.currentSystem.stations.getOrNull(c.station)?.name?:"Станция")+" · "+c.portLabel+" · "+(if(c.civilian)"Гражданский" else "Военный"),10f,t.muted))
                 card.addView(t.text("Восстановлено: ${c.repairedPoints} ед. · Модернизаций: ${c.upgrades}"+
                     if(c.platesNeeded>0)" · Нужно бронепластин: ${c.platesNeeded}" else "",10f,t.muted))
                 card.addView(t.text(fit.summary()+" · "+fit.systemsSummary(),10f,t.muted))
