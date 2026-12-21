@@ -18,10 +18,14 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy){
         val ships=contacts.filter(::eligible)
         return ships.mapNotNull{a->
             val fit=a.loadout!!
-            val target=ships.asSequence().filter{hostile(a.faction,it.faction)}
+            val reach=fit.weapons.values.maxOfOrNull{it.range}?:return@mapNotNull null
+            val candidates=ships.asSequence().filter{hostile(a.faction,it.faction)}
                 .map{it to a.position.distance(it.position)}
-                .filter{(_,d)->d<=fit.detectionRange}
-                .minByOrNull{it.second}?:return@mapNotNull null
+                .filter{(_,d)->d<=fit.detectionRange&&d<=reach}.toList()
+            // A shared squad target is a preference, not magically extended
+            // weapon/sensor range. Fire on a feasible alternative if needed.
+            val target=candidates.firstOrNull{it.first.id==a.tacticalTarget}
+                ?:candidates.minByOrNull{it.second}?:return@mapNotNull null
             val weapons=fit.weapons.values.filter{it.range>=target.second}
             if(weapons.isEmpty())return@mapNotNull null
             val dps=weapons.sumOf{it.damage.toDouble()/it.interval}

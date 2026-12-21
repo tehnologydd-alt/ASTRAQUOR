@@ -43,10 +43,18 @@ data class TrafficContact(
     val hullFraction:Float=1f,val armorPoints:Int=loadout?.maxArmor?:0,val shieldPoints:Int=loadout?.maxShield?:0,
     val repairState:String="",val upgrades:Int=0,val platesNeeded:Int=0,val repairedPoints:Long=0L,val mineId:Int?=null,val miningActive:Boolean=false,val miningElapsed:Double=0.0,val droneStopElapsed:Double?=null,
     val velocity:TrafficPoint=TrafficPoint(0.0,0.0,0.0),
-    val faction:Int=loadout?.key?.faction?:SectorTraffic.OWNER_FACTION
+    val faction:Int=loadout?.key?.faction?:SectorTraffic.OWNER_FACTION,
+    val squadId:Int?=null,val squadSize:Int=0,val squadRole:String="",val tacticalTarget:Int?=null,val squadLeader:Boolean=false
 ){
     fun distance(pose:FlightMotion.Pose)=position.distance(TrafficPoint(pose.x,pose.y,pose.z))
-    val status get()=if(waiting)"Ожидание дока" else if(phase==TrafficPhase.SERVICE)repairState.ifEmpty{operation} else if(platesNeeded>0)"К станции · ремонт" else if(phase==TrafficPhase.MINING&&!miningActive)"Добыча завершена" else phase.label
+    val status get()=when{
+        waiting->"Ожидание дока"
+        phase==TrafficPhase.SERVICE->repairState.ifEmpty{operation}
+        phase==TrafficPhase.TRANSIT&&squadSize>1->"Э-"+((squadId?:MilitaryPatrols.FIRST_ID)-MilitaryPatrols.FIRST_ID+1)+" · "+(if(squadLeader)"Ведущий" else squadRole)
+        platesNeeded>0->"К станции · ремонт"
+        phase==TrafficPhase.MINING&&!miningActive->"Добыча завершена"
+        else->phase.label
+    }
 }
 
 data class TrafficCraft(val id:Int,val name:String,val civilian:Boolean,val modelIndex:Int,

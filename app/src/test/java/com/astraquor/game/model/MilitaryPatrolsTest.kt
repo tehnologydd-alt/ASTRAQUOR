@@ -53,6 +53,54 @@ class MilitaryPatrolsTest{
         assertTrue(loaded.lostSlots(home.id).isEmpty())
         assertTrue(loaded.dispatch(home))
     }
+    @Test fun mobilizedPatrolsPreferAReachableCommonObjectiveAndPreserveTheirFits(){
+        val f=Fixture();val e=f.engine()
+        val homes=GalaxyCatalog.systems.filter{s->s.stationFaction!=null&&s.stations.isNotEmpty()&&
+            (s.id<=3||GalaxyCatalog.neighbours(s.name).any{it.initialOwner!=s.initialOwner})}
+        // Find two actual frontier bases whose military routes overlap.
+        var matched:Pair<GalaxySystem,GalaxySystem>?=null
+        var objective:GalaxySystem?=null
+        search@ for(home in homes){
+            val faction=home.stationFaction!!
+            val paths=e.routes(home)
+            for(enemy in 0..3){
+                if(enemy==faction)continue
+                val goal=paths.firstOrNull{it.last().stationFaction==enemy}?.last()?:continue
+                val peers=homes.filter{it!=home&&it.stationFaction==faction&&e.routes(it).any{route->route.last()==goal}}
+                if(peers.isEmpty())continue
+                f.diplomacy.set(faction,enemy,FactionRelation.WAR)
+                for(peer in peers){
+                    e.reset()
+                    if(e.dispatch(home)&&e.dispatch(peer)){
+                        matched=home to peer;objective=goal
+                        break@search
+                    }
+                }
+                f.diplomacy.set(faction,enemy,FactionRelation.NEUTRAL)
+            }
+        }
+        val (first,second)=matched?:error("No compatible frontier patrols for a shared objective")
+        val target=objective!!
+        fun outboundDestination(id:Int,save:String):Int{
+            val fields=save.substringAfterLast('|').split(';').map{it.split(':')}
+                .single{it[0].toInt()==id}
+            val route=fields[6].split(',').map{it.toInt()}
+            return route[route.lastIndex/2]
+        }
+        val saved=e.encode()
+        assertEquals(target.id,outboundDestination(first.id,saved))
+        assertEquals(target.id,outboundDestination(second.id,saved))
+        val loaded=f.engine()
+        assertTrue(loaded.restore(saved));assertEquals(saved,loaded.encode())
+        for(home in listOf(first,second)){
+            val c=loaded.contacts(home.name).single()
+            assertEquals(c.modelIndex,e.contacts(home.name).single().modelIndex)
+            assertTrue(loaded.damage(c.id,1_000_000))
+            val loss=loaded.lostSlots(home.id).single()
+            assertEquals(c.modelIndex,loss.key.index)
+            assertTrue(loaded.deployReplacement(loss))
+        }
+    }
     @Test fun patrolWaitsOutsideHomeWhenBerthIsOccupied(){
         val f=Fixture();val e=f.engine()
         val home=f.deployed(e)

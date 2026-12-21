@@ -10,6 +10,25 @@ class FactionWarCombatTest{
             TrafficPoint(at,0.0,0.0),0f,0f,phase,-1,"","Патруль",loadout=fit,
             hullFraction=health.hullFraction,armorPoints=health.armor,shieldPoints=health.shield)
     }
+    @Test fun designatedSquadTargetWinsOverACloserEnemyButCannotExtendRange(){
+        val d=FactionDiplomacy().apply{set(0,1,FactionRelation.WAR)}
+        val war=FactionWarCombat(d)
+        val attacker=NpcMaintenance(NpcShipyard.commission(82001,FleetHullKey(0,false,3)))
+        val near=NpcMaintenance(NpcShipyard.commission(82002,FleetHullKey(1,false,3)))
+        val primary=NpcMaintenance(NpcShipyard.commission(82003,FleetHullKey(1,false,3)))
+        val hit=mutableSetOf<Int>()
+        fun step(distance:Double){
+            hit.clear()
+            war.advance(1.0,"sector",{setOf("sector")},{
+                listOf(contact(1,0,0.0,attacker).copy(tacticalTarget=3),
+                    contact(2,1,700.0,near),contact(3,1,distance,primary))
+            },{_,id,_->hit.add(id);false},{_,_->})
+        }
+        step(1500.0)
+        assertTrue(3 in hit);assertFalse(2 in hit)
+        step(20000.0)
+        assertTrue(2 in hit);assertFalse(3 in hit)
+    }
     @Test fun onlyActualEnemyWarshipsWithinRangeExchangeDamage(){
         val d=FactionDiplomacy()
         val war=FactionWarCombat(d)

@@ -21,6 +21,7 @@ internal class MilitaryPatrols(
         private const val INITIAL_DELAY=75.0
         private const val SERVICE_LIMIT=90.0
         private const val RAID_LIMIT=300.0
+        private const val MUSTER_LIMIT=180.0
     }
     private enum class Phase{IDLE,DEPART,JUMP,PATROL,WAIT_HOME,ARRIVE,HOME_SERVICE,LOST}
     private class Ship(val home:GalaxySystem,val model:Int,val hull:TrafficHull,val health:NpcMaintenance){
@@ -50,11 +51,22 @@ internal class MilitaryPatrols(
     }
     private var cursor=0
     private var dispatchIn=INITIAL_DELAY
+    private var tacticalIn=0.0
+    private var tacticalOrders=emptyMap<Int,SquadOrder>()
     private fun ports(s:GalaxySystem)=ports.getOrPut(s.id){if(s.id==0)StationPortLayout.allPorts else FactionTraffic.ports(s.name)}
     private fun hull(faction:Int,model:Int)=hulls.getOrPut(faction to model){AltairTraffic.hull(AltairTraffic.ship(false,model,faction))}
-    private fun newShip(home:GalaxySystem):Ship?{
+    private fun newShip(home:GalaxySystem,savedModel:Int?=null):Ship?{
         val faction=home.stationFaction?:return null
-        val model=listOf(3,2,1,0).firstOrNull{i->ports(home).any{it.accepts(hull(faction,i))}}?:return null
+        val preferred=when(home.id%6){
+            0->listOf(0,1,2,3,4,5)
+            1->listOf(1,2,0,3,4,5)
+            2->listOf(2,3,1,0,4,5)
+            3->listOf(3,2,1,0,4,5)
+            4->listOf(4,3,2,1,0,5)
+            else->listOf(5,4,3,2,1,0)
+        }
+        val models=if(savedModel==null)preferred else listOf(savedModel).filter{it in 0..5}
+        val model=models.firstOrNull{i->ports(home).any{it.accepts(hull(faction,i))}}?:return null
         return Ship(home,model,hull(faction,model),NpcMaintenance(NpcShipyard.commission(FIRST_ID+home.id,FleetHullKey(faction,false,model))))
     }
     internal fun routes(home:GalaxySystem):List<List<GalaxySystem>>{
@@ -103,10 +115,16 @@ internal class MilitaryPatrols(
         val foreign=choices.filter{it.last().stationFaction!=s.faction}
         val hostile=foreign.filter{r->r.last().stationFaction?.let{navigation.diplomacy.relation(s.faction,it)==FactionRelation.WAR}==true}
         val tense=foreign.filter{r->r.last().stationFaction?.let{navigation.diplomacy.relation(s.faction,it)==FactionRelation.TENSION}==true}
-        val available=(hostile.ifEmpty{tense.ifEmpty{foreign.ifEmpty{choices}}}).take(8)
+        val objectiveCounts=ships.values.filter{it.faction==faction&&it.health.alive&&it.route.isNotEmpty()&&
+            it.phase in listOf(Phase.DEPART,Phase.JUMP,Phase.PATROL)&&it.step<=it.route.lastIndex/2}
+            .groupingBy{it.route[it.route.lastIndex/2].id}.eachCount()
+        val shared=hostile.filter{(objectiveCounts[it.last().id]?:0) in 1 until SquadTactics.MAX_MEMBERS}
+            .sortedWith(compareByDescending<List<GalaxySystem>>{objectiveCounts[it.last().id]?:0}.thenBy{it.size}.thenBy{it.last().id})
+        val fresh=hostile.filter{(objectiveCounts[it.last().id]?:0)==0}
+        val available=(shared.ifEmpty{fresh.ifEmpty{hostile.ifEmpty{tense.ifEmpty{foreign.ifEmpty{choices}}}}}).take(8)
         if(available.isEmpty()||syncMarket(home.name)==null)return false
         val p=findPort(s)?:return false
-        val outbound=available[s.sorties%available.size]
+        val outbound=if(shared.isNotEmpty())available.first() else available[s.sorties%available.size]
         s.route=outbound+outbound.asReversed().drop(1)
         s.step=0;s.port=p;s.path=makePath(s,p);s.clock=0.0;s.phase=Phase.DEPART
         ships[home.id]=s
@@ -125,8 +143,44 @@ internal class MilitaryPatrols(
         return start to end
     }
     private fun patrolDuration(s:Ship)=maxOf(70.0,14_000.0/s.health.fit.cruiseSpeed)
+    private fun campaignEntry(s:Ship,report:TrafficContact?=null):TrafficPoint{
+        val sector=s.route[s.step]
+        val base=report?.position?:TrafficPoint(0.0,maxOf(9000.0,sector.stations.maxOfOrNull{it.y+it.radius+4500.0}?:0.0)+15_000.0,0.0)
+        val slot=s.home.id
+        return base+TrafficPoint((slot%9-4)*1450.0,9000.0+(slot/9)*1100.0,(slot%5-2)*1100.0)
+    }
+    private fun atWar(faction:Int)=(0..3).any{it!=faction&&navigation.diplomacy.relation(faction,it)==FactionRelation.WAR}
+    private fun order(s:Ship):SquadOrder?{
+        if(s.phase!=Phase.PATROL||!atWar(s.faction))return null
+        return tacticalOrders[s.id]?.takeIf{it.sector==s.route[s.step].name&&
+            (it.targetFaction==null||navigation.diplomacy.relation(s.faction,it.targetFaction)==FactionRelation.WAR)}
+    }
+    private fun rebuildSquads(){
+        val result=linkedMapOf<Int,SquadOrder>()
+        // Only existing mobile patrols with the same campaign destination
+        // and current system can form a squad. No switching home ports.
+        val sectors=ships.values.filter{it.phase==Phase.PATROL&&it.health.alive&&atWar(it.faction)}
+            .groupBy{it.route[it.step].name}
+        for((name,inSector) in sectors){
+            val visible=warContacts(name)
+            val groups=inSector.groupBy{it.faction to (if(it.step<=it.route.lastIndex/2)it.route[it.route.lastIndex/2].id else -it.id)}
+            for((key,group) in groups){
+                val enemies=visible.filter{it.faction!=key.first&&navigation.diplomacy.relation(key.first,it.faction)==FactionRelation.WAR}
+                val assigned=SquadTactics.plan(name,group.mapNotNull{contact(it)},enemies)
+                for(ship in group){
+                    val plan=assigned[ship.id]?:continue
+                    // Wait at a deterministic rendezvous point when no
+                    // contact has been reported at the objective. Followers
+                    // approach the real leader, not a generated formation.
+                    result[ship.id]=if(plan.targetFaction==null&&plan.leaderId==ship.id&&ship.step==ship.route.lastIndex/2)
+                        plan.copy(waypoint=campaignEntry(ship)) else plan
+                }
+            }
+        }
+        tacticalOrders=result
+    }
     private fun enemyTargets(s:Ship):List<TrafficContact>{
-        if(s.phase!=Phase.PATROL||(0..3).none{it!=s.faction&&navigation.diplomacy.relation(s.faction,it)==FactionRelation.WAR})return emptyList()
+        if(s.phase!=Phase.PATROL||!atWar(s.faction))return emptyList()
         return warContacts(s.route[s.step].name).filter{c->c.id!=s.id&&!c.civilian&&c.hullFraction>0f&&
             c.phase==TrafficPhase.TRANSIT&&c.faction!=s.faction&&navigation.diplomacy.relation(s.faction,c.faction)==FactionRelation.WAR}
     }
@@ -158,8 +212,14 @@ internal class MilitaryPatrols(
                 operation=if(s.phase==Phase.DEPART)"Патруль · "+s.route[1].name else "Возврат · "+s.home.name,
                 velocity=if(waiting||s.phase==Phase.HOME_SERVICE)TrafficPoint(0.0,0.0,0.0) else (c.position-prev.position)*10.0)
         }
+        val tactical=order(s)
+        val operation=if(tactical!=null&&tactical.size>1)
+            "Эскадра "+(tactical.squadId-FIRST_ID+1)+" · "+(if(tactical.leaderId==s.id)"Командир" else tactical.role.label)
+            else base.operation
         return base.copy(loadout=h.fit,hullFraction=h.hullFraction,armorPoints=h.armor,shieldPoints=h.shield,
-            repairState=h.state,upgrades=h.upgrades,platesNeeded=h.platesNeeded,repairedPoints=h.repairedPoints)
+            repairState=h.state,upgrades=h.upgrades,platesNeeded=h.platesNeeded,repairedPoints=h.repairedPoints,
+            operation=operation,squadId=tactical?.squadId,squadSize=tactical?.size?:0,squadRole=tactical?.role?.label?:"",
+            tacticalTarget=tactical?.target,squadLeader=tactical?.leaderId==s.id)
     }
     fun contacts(name:String)=ships.values.mapNotNull{s->if(s.health.alive&&system(s)?.name==name)contact(s) else null}
     fun owns(id:Int)=id-FIRST_ID in ships
@@ -178,7 +238,7 @@ internal class MilitaryPatrols(
     fun deployReplacement(loss:FleetLoss):Boolean{
         if(loss !in lostSlots(loss.home))return false
         val before=ships.getValue(loss.home)
-        val after=newShip(before.home)?:return false
+        val after=newShip(before.home,before.model)?:return false
         after.sorties=before.sorties
         ships[loss.home]=after
         return true
@@ -198,7 +258,7 @@ internal class MilitaryPatrols(
                         // Arrival from a real jump can begin outside the
                         // hostile patrol's sensor envelope, not at its hull.
                         val target=enemyTargets(s).minByOrNull{it.position.length()}
-                        if(target!=null)s.raidPosition=target.position+TrafficPoint(0.0,8500.0+(s.home.id%5)*500.0,0.0)
+                        if(target!=null||atWar(s.faction)&&s.step==s.route.lastIndex/2)s.raidPosition=campaignEntry(s,target)
                     }
                 }
             }
@@ -214,6 +274,20 @@ internal class MilitaryPatrols(
             }
             Phase.PATROL->{
                 val before=contact(s)!!
+                val tactical=order(s)
+                if(tactical!=null){
+                    val position=SquadTactics.step(before.position,tactical,dt)
+                    val move=position-before.position
+                    val after=before.copy(position=position,velocity=move*(1.0/dt))
+                    val hit=if(system(s)?.name==active&&impact!=null&&move.length()>.001)
+                        ShipCollision.firstHit(ShipCollision.traffic(before),ShipCollision.traffic(after),obstacles(),dt.toFloat()) else null
+                    if(hit!=null){impact?.invoke(hit);if(!s.health.alive)return;s.raidPosition=before.position;s.raidVelocity=TrafficPoint(0.0,0.0,0.0)}
+                    else{s.raidPosition=position;s.raidVelocity=after.velocity}
+                    s.clock+=dt
+                    val limit=if(tactical.target!=null)RAID_LIMIT else if(tactical.targetFaction!=null||s.step==s.route.lastIndex/2)MUSTER_LIMIT else patrolDuration(s)
+                    if(s.clock>=limit){clearRaid(s);s.phase=Phase.JUMP;s.clock=0.0}
+                    return
+                }
                 val target=enemyTargets(s).minByOrNull{it.position.distance(before.position)}
                 if(target!=null||s.raidPosition!=null){
                     val current=before.position
@@ -285,9 +359,11 @@ internal class MilitaryPatrols(
     }
     internal fun advanceMissions(dt:Double,active:String,obstacles:()->List<ShipCollision.Body> = {emptyList()},impact:((ShipCollision.Hit)->Unit)?=null){
         if(!dt.isFinite()||dt<=0)return
+        tacticalIn-=dt
+        if(tacticalIn<=0.0){rebuildSquads();tacticalIn=1.0}
         for(s in ships.values)advanceShip(s,dt,active,obstacles,impact)
     }
-    fun reset(){ships.clear();cursor=0;dispatchIn=INITIAL_DELAY}
+    fun reset(){ships.clear();cursor=0;dispatchIn=INITIAL_DELAY;tacticalIn=0.0;tacticalOrders=emptyMap()}
     fun encode()="2|"+cursor+"|"+dispatchIn+"|"+ships.values.sortedBy{it.home.id}.joinToString(";"){s->
         listOf(s.home.id,s.model,s.phase.name,s.clock,s.sorties,s.health.encode(),s.route.joinToString(","){it.id.toString()},
             s.step,s.port?.station?:-1,s.port?.number?:-1,s.raidPosition?.let{listOf(it.x,it.y,it.z).joinToString(",")}?: "",
@@ -306,8 +382,8 @@ internal class MilitaryPatrols(
             val r=line.split(':');if(r.size!=(if(legacy)10 else 12))return false
             val home=r[0].toIntOrNull()?.let{GalaxyCatalog.systems.getOrNull(it)}?.takeIf{it in homes}?:return false
             if(home.id in result)return false
-            val s=newShip(home)?:return false
-            if(r[1].toIntOrNull()!=s.model)return false
+            val model=r[1].toIntOrNull()?:return false
+            val s=newShip(home,model)?:return false
             s.phase=Phase.values().firstOrNull{it.name==r[2]}?:return false
             s.clock=r[3].toDoubleOrNull()?.takeIf{it.isFinite()&&it>=0}?:return false
             s.sorties=r[4].toIntOrNull()?.takeIf{it in 0 until 1_000_000}?:return false
@@ -347,7 +423,7 @@ internal class MilitaryPatrols(
             }
             result[home.id]=s
         }
-        ships.clear();ships.putAll(result);cursor=c;dispatchIn=timer
+        ships.clear();ships.putAll(result);cursor=c;dispatchIn=timer;tacticalIn=0.0;tacticalOrders=emptyMap()
         return true
     }
 }
