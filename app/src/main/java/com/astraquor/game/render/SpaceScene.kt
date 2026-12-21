@@ -217,6 +217,7 @@ class SpaceScene:ApplicationAdapter(){
     // Immutable contacts provided by the game simulation, independent of FPS.
     @Volatile var trafficActive=false
     @Volatile var trafficContacts:List<TrafficContact> = emptyList()
+    @Volatile var stationSignals:Map<Triple<Int,Boolean,Int>,com.astraquor.game.model.PortSignal> = emptyMap()
     @Volatile var trafficAims:Map<Int,List<com.astraquor.game.model.TurretRig.Aim>> = emptyMap()
     private val trafficInstances=mutableMapOf<Int,ModelInstance>()
     private val npcExhausts=mutableMapOf<Pair<Int,Int>,List<ModelInstance>>()
@@ -442,7 +443,7 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
-        if(trial==null&&visualSystem.stations.isNotEmpty())altairSky.drawStations(camera,null,pose,ShipScale.sceneMetresPerUnit)
+        if(trial==null&&visualSystem.stations.isNotEmpty())altairSky.drawStations(camera,null,pose,ShipScale.sceneMetresPerUnit,stationSignals)
         // The dedicated shader is used only for opaque ship geometry.
         // Keep a working default renderer on devices rejecting the shader.
         if(!surfaceFailed){
@@ -1145,7 +1146,7 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
-        if(visualSystem.stations.isNotEmpty())altairSky.drawStations(cam,inverse,pose,ShipScale.sceneMetresPerUnit)
+        if(visualSystem.stations.isNotEmpty())altairSky.drawStations(cam,inverse,pose,ShipScale.sceneMetresPerUnit,stationSignals)
         // Same bridge in flight and battle. The existing training target
         // is visualized as a real NPC model; battle rules remain untouched.
         modelBatch.begin(cam)

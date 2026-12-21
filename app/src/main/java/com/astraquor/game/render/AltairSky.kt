@@ -23,6 +23,8 @@ import com.astraquor.game.model.FlightMotion
 import com.astraquor.game.model.VegaStations
 import com.astraquor.game.model.SiriusStations
 import com.astraquor.game.model.OrionStations
+import com.astraquor.game.model.StationGuide
+import com.astraquor.game.model.PortSignal
 
 /** Distant celestial layer. Independent of local combat coordinates. */
 internal class AltairSky {
@@ -240,10 +242,13 @@ internal class AltairSky {
             vektar->if(hologram)VektarStations.holograms[kind] else VektarStations.ships[kind]
             else->if(hologram)TargonStations.holograms[kind] else TargonStations.ships[kind]
         }
-        for((surface,faces) in ship.faces.groupBy{it.surface}){
+        for((key,faces) in ship.faces.groupBy{it.surface to it.stationGuide}){
+            val (surface,guide)=key
+            val materialId=guide?.materialId?:surface.name
             val c=Color(((surface.rgb shr 16) and 255)/255f,((surface.rgb shr 8) and 255)/255f,(surface.rgb and 255)/255f,1f)
-            val mat=Material(surface.name,ColorAttribute.createDiffuse(c))
+            val mat=Material(materialId,ColorAttribute.createDiffuse(c))
             if(surface.emissive)mat.set(ColorAttribute.createEmissive(c))
+            if(guide!=null||surface==VektarFleet.Surface.MARK)mat.set(ColorAttribute.createDiffuse(0f,0f,0f,1f))
             if(surface==VektarFleet.Surface.STATION_ENTRY){
                 mat.set(ColorAttribute.createDiffuse(0f,0f,0f,1f))
                 mat.set(ColorAttribute.createEmissive(.06f,.95f,.025f,1f))
@@ -275,7 +280,7 @@ internal class AltairSky {
                 val meshBuilder=com.badlogic.gdx.graphics.g3d.utils.MeshBuilder()
                 val isBeam=surface==VektarFleet.Surface.STATION_BEAM
                 meshBuilder.begin(if(isBeam) attrs or VertexAttributes.Usage.ColorUnpacked.toLong() else attrs,GL20.GL_TRIANGLES)
-                val part=meshBuilder.part(surface.name+"-"+index,GL20.GL_TRIANGLES)
+                val part=meshBuilder.part(materialId+"-"+index,GL20.GL_TRIANGLES)
                 for(f in chunk){
                     val n=f.normal()
                     fun vertex(p:Vector3):com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder.VertexInfo{
@@ -483,7 +488,7 @@ internal class AltairSky {
         }
     }
     // Stations share the flight camera and depth buffer, not the sky camera.
-    fun drawStations(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,metresPerUnit:Float){
+    fun drawStations(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,metresPerUnit:Float,signals:Map<Triple<Int,Boolean,Int>,PortSignal> = emptyMap()){
         if(system.stations.isEmpty())return
         val vektar=system.name==VegaStations.SECTOR
         val siran=system.name==SiriusStations.SECTOR
@@ -503,6 +508,13 @@ internal class AltairSky {
             val size=(b.radius/unit).toFloat()/hulls[i].radius
             instance.transform.rotate(Vector3.Y,i*37f).scale(size,size,size)
             for(mat in instance.materials){
+                val guide=StationGuide.fromMaterialId(mat.id)
+                if(guide!=null){
+                    val signal=signals[guide.key(i)]?:PortSignal.IDLE
+                    val rgb=signal.colour(guide).rgb
+                    (mat.get(ColorAttribute.Emissive) as? ColorAttribute)?.color?.set(
+                        ((rgb shr 16) and 255)/255f,((rgb shr 8) and 255)/255f,(rgb and 255)/255f,1f)
+                }
                 if(mat.id==VektarFleet.Surface.STATION_FIELD.name||mat.id==VektarFleet.Surface.STATION_RIPPLE.name){
                     val ripple=mat.id==VektarFleet.Surface.STATION_RIPPLE.name
                     val wave=sin(time*1.8f+i*.7f)

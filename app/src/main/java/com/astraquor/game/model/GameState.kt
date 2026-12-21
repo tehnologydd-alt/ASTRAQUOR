@@ -130,9 +130,14 @@ class GameState {
     var altairWorld=AltairWorld()
         private set
     val trafficContacts:List<TrafficContact> get()=if(sector=="Альтаир-7")altairWorld.contacts else emptyList()
+    private val stationLandingSignals=StationLandingSignals()
+    val stationSignals get()=if(sector=="Альтаир-7")stationLandingSignals.snapshot else emptyMap()
     fun advanceTraffic(dt:Float){
-        if(sector=="Альтаир-7")altairWorld.advance(dt,docking.port,survey.all(sector),
-            shipCollisionObstacles(includePlayer=true,includeTraffic=false),::onShipCollision)
+        if(sector=="Альтаир-7"){
+            altairWorld.advance(dt,docking.port,survey.all(sector),
+                shipCollisionObstacles(includePlayer=true,includeTraffic=false),::onShipCollision)
+            stationLandingSignals.update(dt,StationLandingSignals.operations(trafficContacts,docking.port,docking.phase,docking.paused))
+        }else stationLandingSignals.reset()
     }
     val survey=SectorSurvey()
     val routeBookmarks=RouteBookmarks()
@@ -872,7 +877,7 @@ class GameState {
     fun newGame(){
         relicDecoder.reset();relicDefense.clear()
         val fresh=GameState()
-        altairWorld=AltairWorld();docking.reset()
+        altairWorld=AltairWorld();docking.reset();stationLandingSignals.reset()
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
         mined=0;scanned=false;kills=0;fighters.freshRoster();droneRosters().forEach{it.fresh()}

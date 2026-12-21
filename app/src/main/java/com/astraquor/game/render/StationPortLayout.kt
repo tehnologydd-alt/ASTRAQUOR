@@ -7,6 +7,9 @@ import kotlin.math.*
  * and the NPC port coordinates, including station yaw and physical scale. */
 object StationPortLayout{
     data class Hangar(val x:Float,val y:Float,val z:Float,val width:Float,val height:Float,val depth:Float)
+    data class Oval(val innerX:Float,val innerY:Float,val outerX:Float,val outerY:Float)
+    // sqrt(2)/2 times width and height fits the entire rectangular class envelope.
+    fun eliorOval(width:Float,height:Float)=Oval(width*.73f,height*.73f,width*.73f+.095f,height*.73f+.075f)
     data class Pier(val side:Float,val z:Float,val length:Float)
     fun hangars(kind:Int,side:Float)=when(kind){
         0->listOf(Hangar(side*.72f,-.90f,0f,.58f,.32f,2.1f))

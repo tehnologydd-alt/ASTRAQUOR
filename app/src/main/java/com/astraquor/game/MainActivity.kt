@@ -183,6 +183,7 @@ class MainActivity:AndroidApplication(){
         scene.pose=state.pose
         scene.sector=state.sector
         scene.trafficContacts=state.trafficContacts
+        scene.stationSignals=state.stationSignals
         scene.miningDrones=state.mining.snapshots()
         scene.scoutDrone=state.scout.snapshot()
         scene.repairFlights=state.repairDrone.snapshots()

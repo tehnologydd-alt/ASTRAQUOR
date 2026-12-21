@@ -3,10 +3,10 @@ import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
 import com.astraquor.game.render.VektarFleet.Surface
 object TargonStations {
-    private class Part(val surface:Surface,val faces:MutableList<VektarFleet.Face>){
+    private class Part(val surface:Surface,val faces:MutableList<VektarFleet.Face>,val guide:com.astraquor.game.model.StationGuide?=null){
         fun rect(a:Vector3,b:Vector3,c:Vector3,d:Vector3,n:Vector3){
             fun tri(a:Vector3,b:Vector3,c:Vector3){
-                if(b.cpy().sub(a).crs(c.cpy().sub(a)).len2()>1e-12f)faces.add(VektarFleet.Face(a,b,c,surface))
+                if(b.cpy().sub(a).crs(c.cpy().sub(a)).len2()>1e-12f)faces.add(VektarFleet.Face(a,b,c,surface,guide))
             }
             tri(a,b,c);tri(a,c,d)
         }
@@ -238,7 +238,7 @@ object TargonStations {
                 val w=size*.085f;val nx=-dy/len*w;val ny=dx/len*w
                 fun v(px:Float,py:Float)=if(axis==0f)Vector3(px,py,z) else Vector3(x,py,z-axis*(px-x))
                 val a=v(ax+nx,ay+ny);val b=v(bx+nx,by+ny);val c=v(bx-nx,by-ny);val d=v(ax-nx,ay-ny)
-                val ink=if(hologram||siran||elior)glass else Part(Surface.TARGON_LIGHT,faces)
+                val ink=if(hologram)glass else Part(Surface.MARK,faces)
                 if(back)ink.rect(a,b,c,d,Vector3.Z) else ink.rect(d,c,b,a,Vector3.Z)
             }
             value.forEachIndexed{i,ch->glyphs[ch]?.split("|")?.forEach{path->
@@ -268,22 +268,73 @@ object TargonStations {
         }
         var hangarNumber=0
         var dockNumber=0
+        // The new longer lights must not rescale the physical station or move saved docks.
+        var legacyGuideRadius=0f
+        fun guideBox(part:Part,x:Float,y:Float,z:Float,w:Float,h:Float,d:Float,oldX:Float=x,oldZ:Float=z){
+            part.box(x,y,z,w,h,d)
+            legacyGuideRadius=maxOf(legacyGuideRadius,Vector3(abs(oldX)+w*.5f,abs(y)+h*.5f,abs(oldZ)+d*.5f).len())
+        }
         // Open hangar volumes: roof, floor and walls only, no solid core.
         fun hangar(x:Float,y:Float,z:Float,w:Float,h:Float,d:Float){
-            module(x,y-h*.5f-.10f,z,w+.24f,.20f,d)
-            module(x,y+h*.5f+.10f,z,w+.24f,.20f,d)
-            for(side in listOf(-1f,1f)){
-                module(x+side*(w*.5f+.10f),y,z,.20f,h,d)
-                for(i in 0..9){
-                    light.box(x+side*w*.46f,y-h*.46f,z+d*(i/10f-.45f),.025f,.018f,.045f)
-                    glass.box(x+side*w*.48f,y+h*.43f,z+d*(i/10f-.45f),.018f,.035f,.06f)
+            val oval=StationPortLayout.eliorOval(w,h)
+            if(elior){
+                // Open elliptical sleeve. The entire original rectangular
+                // certification envelope fits INSIDE the oval, including corners.
+                val n=48
+                val sections=listOf(-.5f,-.42f,-.22f,0f,.22f,.42f,.5f)
+                fun ring(i:Int,k:Int,inner:Boolean):Vector3{
+                    val a=2f*PI.toFloat()*i/n
+                    val rx=if(inner)oval.innerX else oval.outerX+(if(k==0||k==sections.lastIndex)0f else .018f)
+                    val ry=if(inner)oval.innerY else oval.outerY+(if(k==0||k==sections.lastIndex)0f else .012f)
+                    return Vector3(x+rx*cos(a),y+ry*sin(a),z+d*sections[k])
                 }
+                for(i in 0 until n){
+                    for(k in 0 until sections.lastIndex){
+                        val shell=if(k==0||k==sections.lastIndex-1)trim else if(i in 4..19)panel else hull
+                        shell.rect(ring(i,k,false),ring(i+1,k,false),ring(i+1,k+1,false),ring(i,k+1,false),Vector3())
+                        panel.rect(ring(i+1,k,true),ring(i,k,true),ring(i,k+1,true),ring(i+1,k+1,true),Vector3())
+                    }
+                    for(k in listOf(0,sections.lastIndex)){
+                        val a=ring(i,k,false);val b=ring(i+1,k,false)
+                        val c=ring(i+1,k,true);val e=ring(i,k,true)
+                        if(k==0)trim.rect(e,c,b,a,Vector3()) else trim.rect(a,b,c,e,Vector3())
+                    }
+                }
+                // Flat landing deck joins the curved wall below the safe opening.
+                panel.box(x,y-h*.5f-.035f,z,w*1.08f,.045f,d)
+            }else{
+                module(x,y-h*.5f-.10f,z,w+.24f,.20f,d)
+                module(x,y+h*.5f+.10f,z,w+.24f,.20f,d)
+                for(side in listOf(-1f,1f))module(x+side*(w*.5f+.10f),y,z,.20f,h,d)
             }
             hangarNumber++
+            val approachGuide=Part(Surface.MARK,faces,com.astraquor.game.model.StationGuide(true,hangarNumber))
+            val departureGuide=Part(Surface.MARK,faces,com.astraquor.game.model.StationGuide(true,hangarNumber,true))
+            for(side in listOf(-1f,1f))for(i in 0..9){
+                if(i%3==0)approachGuide.box(x+side*w*.46f,y-h*.46f,z+d*(i/10f-.45f),.025f,.018f,.045f)
+                glass.box(x+side*w*.48f,y+h*.43f,z+d*(i/10f-.45f),.018f,.035f,.06f)
+            }
             for(end in listOf(-1f,1f)){
                 val zz=z+end*(d*.5f+.018f)
                 // Translucent portal, subdivided into gently undulating bands.
-                for(ix in 0..15)for(iy in 0..11){
+                if(elior){
+                    // Field and lip follow the actual elliptical aperture.
+                    val n=48
+                    fun p(i:Int,k:Int):Vector3{
+                        val angle=i*2f*PI.toFloat()/n
+                        val r=k/8f*.98f
+                        return Vector3(x+oval.innerX*cos(angle)*r,y+oval.innerY*sin(angle)*r,zz+sin(angle*5f+r*12f)*.005f)
+                    }
+                    for(i in 0 until n)for(k in 0..7){
+                        val part=if((i+k*2)%9==0)ripple else field
+                        part.rect(p(i,k),p(i+1,k),p(i+1,k+1),p(i,k+1),Vector3.Z)
+                    }
+                    fun lip(i:Int,r:Float):Vector3{
+                        val angle=i*2f*PI.toFloat()/n
+                        return Vector3(x+(oval.innerX+r)*cos(angle),y+(oval.innerY+r)*sin(angle),zz+end*.008f)
+                    }
+                    for(i in 0 until n)glass.rect(lip(i,0f),lip(i+1,0f),lip(i+1,.018f),lip(i,.018f),Vector3.Z)
+                }else for(ix in 0..15)for(iy in 0..11){
                     fun v(i:Int,j:Int):Vector3{
                         val u=i/16f;val t=j/12f
                         return Vector3(x+(u-.5f)*w*.97f,y+(t-.5f)*h*.97f,zz+sin(u*19f+t*12f)*.007f)
@@ -291,17 +342,18 @@ object TargonStations {
                     val part=if((ix+iy*2)%9==0)ripple else field
                     part.rect(v(ix,iy),v(ix+1,iy),v(ix+1,iy+1),v(ix,iy+1),Vector3.Z)
                 }
-                label("HANGAR "+hangarNumber,x,y+h*.5f+.10f,zz+end*.045f,minOf(.09f,w*.13f),end<0)
-                label(if(end>0)"ENTRY" else "EXIT",x,y+h*.5f+.19f,zz+end*.065f,minOf(.065f,w*.10f),end<0)
-                trafficSign(x+w*.48f,y+h*.5f+.19f,zz+end*.075f,minOf(.045f,h*.12f),end>0)
+                val signY=if(elior)y+oval.outerY+.055f else y+h*.5f+.10f
+                label("HANGAR "+hangarNumber,x,signY,zz+end*.045f,minOf(.09f,w*.13f),end<0)
+                label(if(end>0)"ENTRY" else "EXIT",x,signY+.09f,zz+end*.065f,minOf(.065f,w*.10f),end<0)
+                trafficSign(x+w*.48f,signY+.09f,zz+end*.075f,minOf(.045f,h*.12f),end>0)
                 for(i in 1..8){
-                    val approach=zz+end*i*.065f
+                    val approach=zz+end*i*.195f
                     for(side in listOf(-1f,1f)){
                         val xx=x+side*w*.43f
-                        (if(end>0)entry else exit).box(xx,y-h*.46f,approach,.018f,.012f,.035f)
+                        guideBox(if(end>0)approachGuide else departureGuide,xx,y-h*.46f,approach,.018f,.012f,.035f,oldZ=zz+end*i*.065f)
                     }
                 }
-                for(side in listOf(-1f,1f)){
+                if(!elior)for(side in listOf(-1f,1f)){
                     glass.box(x+side*w*.51f,y,zz,.018f,h,.018f)
                     glass.box(x+side*w*.26f,y+h*.51f,zz,w*.48f,.018f,.018f)
                 }
@@ -309,23 +361,24 @@ object TargonStations {
             for(side in listOf(-1f,1f))for(i in 0..3){
                 val zz=z+d*(i*.23f-.345f)
                 dark.box(x+side*w*.34f,y-h*.5f+.009f,zz,w*.25f,.018f,d*.19f)
-                light.box(x+side*w*.21f,y-h*.5f+.021f,zz,.012f,.008f,d*.16f)
+                if(i==0||i==3)approachGuide.box(x+side*w*.21f,y-h*.5f+.021f,zz,.012f,.008f,d*.16f)
                 glass.box(x+side*w*.46f,y+h*.25f,zz,.012f,.04f,.09f)
             }
-            for(i in 0..11)glass.box(x,y-h*.5f+.008f,z+d*(i/12f-.46f),.012f,.008f,.035f)
+            for(i in 0..11 step 3)approachGuide.box(x,y-h*.5f+.008f,z+d*(i/12f-.46f),.012f,.008f,.035f)
         }
         fun pier(side:Float,z:Float,length:Float){
             val x=side*(1.1f+length*.5f)
             module(x,-.20f,z,length,.22f,.30f)
             beam(Vector3(side*1.10f,.25f,z),Vector3(side*(1.10f+length),-.08f,z),.09f)
             dockNumber++
+            val approachGuide=Part(Surface.MARK,faces,com.astraquor.game.model.StationGuide(false,dockNumber))
             val end=side*(1.10f+length)
             module(end,-.20f,z,.26f,.35f,.70f)
             for(k in listOf(-1f,1f)){
                 armored(end,.04f,z+k*.34f,.24f,.20f,.18f)
                 light.box(end,.16f,z+k*.34f,.12f,.035f,.09f)
             }
-            for(i in 0..7)light.box(side*(1.15f+length*i/8f),-.075f,z,.045f,.018f,.08f)
+            for(i in 0..7 step 3)approachGuide.box(side*(1.15f+length*i/8f),-.075f,z,.045f,.018f,.08f)
             label("DOCK "+dockNumber,end,.57f,z+.46f,.075f)
             label("DOCK "+dockNumber,end,.57f,z-.46f,.075f,true)
             label("DOCK "+dockNumber,end+side*.19f,.57f,z,.075f,false,side)
@@ -335,11 +388,11 @@ object TargonStations {
             for(k in listOf(-1f,1f)){
                 glass.box(target,-.20f+k*.16f,z,.012f,.018f,.48f)
                 glass.box(target,-.20f,z+k*.24f,.012f,.32f,.018f)
-                for(i in 1..8)entry.box(target+side*i*.075f,-.20f,z+k*.24f,.038f,.014f,.018f)
+                for(i in 1..8)guideBox(approachGuide,target+side*i*.225f,-.20f,z+k*.24f,.038f,.014f,.018f,oldX=target+side*i*.075f)
             }
             for(i in 1..3){
-                val xx=target+side*i*.16f
-                entry.box(xx,-.20f,z,.018f,.055f,.018f)
+                val xx=target+side*i*.48f
+                guideBox(approachGuide,xx,-.20f,z,.018f,.055f,.018f,oldX=target+side*i*.16f)
             }
             for(k in listOf(-1f,1f))glass.box(end,.28f,z+k*.34f,.025f,.24f,.025f)
         }
@@ -724,7 +777,7 @@ object TargonStations {
                 val hs=StationPortLayout.hangars(kind,side)
                 hs.forEach{hangar(it.x,it.y,it.z,it.width,it.height,it.depth)}
                 val top=hs.maxByOrNull{it.y}!!
-                val roof=top.y+top.height*.5f+.195f
+                val roof=top.y+StationPortLayout.eliorOval(top.width,top.height).outerY
                 if(roof<.12f)for(z in listOf(-top.depth*.27f,top.depth*.27f))
                     roundPipe(Vector3(top.x,roof,z),Vector3(top.x,.14f,z),.10f,hull)
                 StationPortLayout.piers(kind,side).forEach{pier(it.side,it.z,it.length)}
@@ -886,7 +939,7 @@ object TargonStations {
                 light.box(from.x,from.y,from.z,.09f,.035f,.09f)
             }
         }
-        val radius=faces.maxOf{maxOf(it.a.len(),it.b.len(),it.c.len())}
+        val radius=maxOf(legacyGuideRadius,faces.asSequence().filter{it.stationGuide==null}.maxOf{maxOf(it.a.len(),it.b.len(),it.c.len())})
         val body=when{ elior->EliorStations.body(kind);siran->SiranStations.body(kind);vektar->VektarStations.body(kind);else->com.astraquor.game.model.AltairSystem.stations[kind] }
         return VektarFleet.Ship(body.name,(body.radius*2).toInt(),faces,radius,emptyList())
     }
