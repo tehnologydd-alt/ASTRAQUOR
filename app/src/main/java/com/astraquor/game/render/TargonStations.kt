@@ -28,15 +28,17 @@ object TargonStations {
         else->ProjectorLayout(0f,-.60f,1.05f,.18f,.58f)
     }
     val holograms by lazy{(0..3).map{build(it,true)}}
-    private fun build(kind:Int,hologram:Boolean=false):VektarFleet.Ship{
+    // Both cultures use the same certified hangar/pier interfaces, but not the same station hull.
+    internal fun buildVektar(kind:Int)=build(kind,false,true)
+    private fun build(kind:Int,hologram:Boolean=false,vektar:Boolean=false):VektarFleet.Ship{
         val faces=mutableListOf<VektarFleet.Face>()
-        val hull=Part(Surface.STATION_SILVER,faces)
-        val panel=Part(Surface.STATION_PANEL,faces)
+        val hull=Part(if(vektar)Surface.CV_HULL else Surface.STATION_SILVER,faces)
+        val panel=Part(if(vektar)Surface.CV_PLATE else Surface.STATION_PANEL,faces)
         val edge=Part(Surface.EDGE,faces)
         val warm=Part(Surface.STATION_LAMP,faces)
         val dark=Part(Surface.DARK,faces)
-        val trim=Part(Surface.STATION_YELLOW,faces)
-        val light=Part(Surface.STATION_AMBER,faces)
+        val trim=Part(if(vektar)Surface.CV_RED else Surface.STATION_YELLOW,faces)
+        val light=Part(if(vektar)Surface.LIGHT else Surface.STATION_AMBER,faces)
         val glass=Part(Surface.SIRAN_LIGHT,faces)
         val field=Part(Surface.STATION_FIELD,faces)
         val ripple=Part(Surface.STATION_RIPPLE,faces)
@@ -336,7 +338,154 @@ object TargonStations {
             }
             for(k in listOf(-1f,1f))glass.box(end,.28f,z+k*.34f,.025f,.24f,.025f)
         }
-        if(!hologram) when(kind){
+        // Vektar habitable and industrial superstructures use tapered angular
+        // decks. All shapes stay above the reserved through-hangar interiors.
+        fun wedge(outline:List<Pair<Float,Float>>,y:Float,h:Float,topScale:Float=0.86f,top:Part=panel,flank:Part=hull){
+            val cx=outline.map{it.first}.average().toFloat()
+            val cz=outline.map{it.second}.average().toFloat()
+            val area=outline.indices.sumOf{i->
+                val a=outline[i];val b=outline[(i+1)%outline.size]
+                (a.first*b.second-a.second*b.first).toDouble()
+            }
+            val points=if(area>0)outline.reversed() else outline
+            val lower=points.map{Vector3(it.first,y-h*.5f,it.second)}
+            val upper=points.map{Vector3(cx+(it.first-cx)*topScale,y+h*.5f,cz+(it.second-cz)*topScale)}
+            for(i in points.indices){
+                val j=(i+1)%points.size
+                flank.rect(lower[i],lower[j],upper[j],upper[i],Vector3())
+            }
+            for(i in 1 until points.lastIndex){
+                faces.add(VektarFleet.Face(upper[0],upper[i],upper[i+1],top.surface))
+                faces.add(VektarFleet.Face(lower[0],lower[i+1],lower[i],flank.surface))
+            }
+        }
+        fun arrow(x:Float,z:Float,w:Float,d:Float,y:Float,h:Float,red:Boolean=false){
+            val o=listOf(x-w*.50f to z-d*.50f,x+w*.50f to z-d*.50f,
+                x+w*.50f to z-d*.12f,x+w*.28f to z+d*.22f,x to z+d*.50f,
+                x-w*.28f to z+d*.22f,x-w*.50f to z-d*.12f)
+            wedge(o,y,h,.84f,if(red)trim else panel,if(red)trim else hull)
+        }
+        fun vektarGantry(a:Vector3,b:Vector3,w:Float){
+            beam(a,b,w)
+            // Red angular structural cover on the outer beam surface.
+            val mid=a.cpy().lerp(b,.5f)
+            val axis=b.cpy().sub(a).nor()
+            val u=axis.cpy().crs(if(abs(axis.y)>.9f)Vector3.X else Vector3.Y).nor().scl(w*.60f)
+            val v=axis.cpy().crs(u).nor().scl(w*.22f)
+            val a0=a.cpy().add(u);val b0=b.cpy().add(u)
+            trim.rect(a0.cpy().add(v),b0.cpy().add(v),b0.cpy().sub(v),a0.cpy().sub(v),Vector3())
+            warm.box(mid.x,mid.y+w*.58f,mid.z,w*.46f,.018f,w*.46f)
+        }
+        if(!hologram&&vektar){
+            when(kind){
+                0->{
+                    // Open central construction corridor, paired angular
+                    // service rails and overhead skeletal fabrication frames.
+                    arrow(0f,-1.27f,2.15f,.94f,1.38f,.47f)
+                    arrow(0f,-1.32f,1.30f,.70f,1.72f,.20f,true)
+                    for(side in listOf(-1f,1f)){
+                        arrow(side*.92f,-.12f,.64f,2.85f,.08f,.58f)
+                        for(z in listOf(-1.06f,-.37f,.34f,1.01f)){
+                            vektarGantry(Vector3(side*1.02f,.32f,z),Vector3(side*.84f,1.10f,z-.12f),.14f)
+                            vektarGantry(Vector3(side*.84f,1.10f,z-.12f),Vector3(side*.42f,1.26f,z-.23f),.11f)
+                            vektarGantry(Vector3(side*1.02f,.32f,z-.28f),Vector3(side*.84f,1.10f,z-.12f),.075f)
+                            trim.box(side*1.00f,.39f,z,.33f,.055f,.19f)
+                            glass.box(side*.84f,.25f,z+.18f,.16f,.025f,.10f)
+                        }
+                        vektarGantry(Vector3(side*.84f,1.10f,-1.18f),Vector3(side*.84f,1.10f,1.10f),.16f)
+                        vektarGantry(Vector3(side*.42f,1.26f,-1.23f),Vector3(side*.42f,1.26f,.89f),.095f)
+                    }
+                    for(z in listOf(-1.17f,-.4f,.37f))vektarGantry(Vector3(-.42f,1.26f,z),Vector3(.42f,1.26f,z),.095f)
+                    for(i in 0..4)glass.box((i-2)*.17f,1.63f,-.92f,.11f,.025f,.032f)
+                }
+                1->{
+                    // Three pairs of faceted reduction chambers, cooling ribs
+                    // and exposed process conduits linked to the central spine.
+                    arrow(0f,-.1f,2.10f,2.65f,-.07f,.57f)
+                    arrow(0f,-.25f,.56f,2.28f,.47f,.56f,true)
+                    for(side in listOf(-1f,1f)){
+                        for(i in 0..2){
+                            val z=-.85f+i*.73f
+                            val x=side*.74f
+                            arrow(x,z,.60f,.68f,.56f,.92f)
+                            arrow(x,z-.04f,.46f,.50f,1.11f,.22f,true)
+                            for(k in 0..3){
+                                val yy=.22f+k*.15f
+                                dark.box(x+side*.29f,yy,z,.025f,.075f,.40f)
+                                warm.box(x+side*.31f,yy,z+.13f,.012f,.022f,.06f)
+                            }
+                            vektarGantry(Vector3(x,1.13f,z),Vector3(side*.19f,.91f,z),.10f)
+                            vektarGantry(Vector3(x,.22f,z),Vector3(side*.19f,.22f,z),.12f)
+                        }
+                        for(i in 0..5)trim.box(side*.37f,.76f,-.99f+i*.33f,.09f,.12f,.065f)
+                    }
+                    arrow(0f,-1.0f,.67f,.80f,1.17f,.38f)
+                    warm.box(0f,1.38f,-.86f,.28f,.027f,.19f)
+                }
+                2->{
+                    // Broad triangular passenger/market concourse, separate
+                    // cargo blocks and tiered glass observation windows.
+                    arrow(0f,-.19f,.93f,2.76f,.37f,.65f)
+                    arrow(0f,-.55f,.70f,1.10f,.85f,.35f,true)
+                    for(side in listOf(-1f,1f)){
+                        val poly=listOf(side*.30f to -1.20f,side*1.40f to -.98f,side*1.50f to -.43f,
+                            side*.91f to .46f,side*.36f to .85f)
+                        wedge(poly,.26f,.40f,.94f,panel,hull)
+                        wedge(poly,.49f,.12f,.73f,trim,trim)
+                        for(i in 0..5){
+                            val x=side*(.53f+i*.13f)
+                            glass.box(x,.50f,-.87f+i*.065f,.10f,.026f,.07f)
+                        }
+                        for(i in 0..2){
+                            val z=-.59f+i*.42f
+                            arrow(side*.77f,z,.46f,.39f,.72f,.22f)
+                            trim.box(side*.77f,.84f,z,.27f,.022f,.15f)
+                            warm.box(side*.77f,.86f,z+.13f,.17f,.018f,.02f)
+                        }
+                    }
+                    arrow(0f,.83f,.51f,.73f,.38f,.22f,true)
+                }
+                else->{
+                    // Armored command citadel, layered triangular bastions
+                    // and four isolated, unobstructed equipment foundations.
+                    arrow(0f,-.31f,2.55f,2.68f,.30f,.73f)
+                    arrow(0f,-.53f,1.74f,1.95f,.85f,.48f)
+                    arrow(0f,-.76f,.81f,1.12f,1.27f,.34f,true)
+                    for(side in listOf(-1f,1f)){
+                        val poly=listOf(side*.48f to -1.23f,side*1.50f to -1.08f,side*1.48f to -.28f,
+                            side*.70f to .44f)
+                        wedge(poly,.75f,.26f,.90f,trim,hull)
+                        for(z in listOf(-.87f,.32f)){
+                            arrow(side*.98f,z,.53f,.62f,.90f,.26f)
+                            tank(side*.98f,1.07f,z,.17f,.055f)
+                            warm.box(side*.98f,1.12f,z+.23f,.16f,.025f,.035f)
+                        }
+                        for(i in 0..4){
+                            val z=-.96f+i*.26f
+                            dark.box(side*.61f,1.08f,z,.045f,.075f,.095f)
+                            glass.box(side*.64f,1.08f,z,.018f,.035f,.055f)
+                        }
+                    }
+                    for(side in listOf(-1f,1f))vektarGantry(Vector3(side*.21f,1.39f,-.81f),Vector3(side*.21f,1.93f,-.81f),.045f)
+                    light.box(0f,1.49f,-.38f,.18f,.026f,.05f)
+                }
+            }
+            // Cross-braces connect exterior berths to the main spine, and
+            // hangar suspensions terminate on the roof, never in the tunnel.
+            for(z in StationPortLayout.piers(kind,1f).map{it.z})
+                vektarGantry(Vector3(-1.12f,.24f,z),Vector3(1.12f,.24f,z),.13f)
+            for(side in listOf(-1f,1f)){
+                val hs=StationPortLayout.hangars(kind,side)
+                hs.forEach{hangar(it.x,it.y,it.z,it.width,it.height,it.depth)}
+                val top=hs.maxByOrNull{it.y}!!
+                for(z in listOf(-top.depth*.27f,top.depth*.27f)){
+                    val roof=top.y+top.height*.5f+.195f
+                    if(roof<.12f)vektarGantry(Vector3(top.x,roof,z),Vector3(top.x,.14f,z),.10f)
+                }
+                StationPortLayout.piers(kind,side).forEach{pier(it.side,it.z,it.length)}
+            }
+        }
+        if(!hologram&&!vektar) when(kind){
             0->{
                 module(0f,1.43f,-1.25f,2.35f,.55f,.65f)
                 for(side in listOf(-1f,1f)){
@@ -463,7 +612,7 @@ object TargonStations {
             }
         }else{
             // Fixed projector beams converge below the rotating sign.
-            val layout=projectorLayout(kind)
+            val layout=if(vektar)VektarStations.projectorLayout(kind) else projectorLayout(kind)
             val base=layout.base
             for(side in listOf(-1f,1f)){
                 val from=Vector3(layout.x+side*layout.spacing,base,layout.z)
@@ -486,7 +635,7 @@ object TargonStations {
             }
         }
         val radius=faces.maxOf{maxOf(it.a.len(),it.b.len(),it.c.len())}
-        val body=com.astraquor.game.model.AltairSystem.stations[kind]
+        val body=if(vektar)VektarStations.body(kind) else com.astraquor.game.model.AltairSystem.stations[kind]
         return VektarFleet.Ship(body.name,(body.radius*2).toInt(),faces,radius,emptyList())
     }
 }

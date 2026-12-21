@@ -13,9 +13,9 @@ import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
 
 /** Opaque, depth-tested software viewport. Shares geometry with flight view. */
-class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null):View(t.c){
+class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null,private val stationPreview:Boolean=false):View(t.c){
     private val arkon=faction==4
-    private val civilian=custom!=null&&faction in 0..3
+    private val civilian=custom!=null&&faction in 0..3&&!stationPreview
     private val ship=custom?:if(arkon)com.astraquor.game.render.ArkonM7.ship else com.astraquor.game.render.RaceFleet.ships(faction)[index.coerceIn(0,5)]
     private val paint=Paint(Paint.FILTER_BITMAP_FLAG)
     private val destination=Rect()
@@ -63,7 +63,7 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null)
         }
         // Clamp the actual rotated extent, so spheres and tall towers never
         // leave the preview area. Preserve the previously approved Vektar scale.
-        val scale=if(siran||targon||elior||arkon){
+        val scale=if(siran||targon||elior||arkon||stationPreview){
             var mx=.001f;var my=.001f
             for(f in prepared)for(v in listOf(f.face.a,f.face.b,f.face.c)){
                 val q=rotate(v);mx=max(mx,abs(q.x));my=max(my,abs(q.y))

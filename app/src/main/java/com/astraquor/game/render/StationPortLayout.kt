@@ -21,9 +21,9 @@ object StationPortLayout{
         else->listOf(Pier(side,-.70f,.95f),Pier(side,.55f,.95f))
     }
     /** The same scale/rotation employed by AltairSky.drawStations. */
-    fun ports(kind:Int):List<TrafficPort>{
-        val body=AltairSystem.stations[kind]
-        val stationScale=body.radius/TargonStations.ships[kind].radius
+    fun ports(kind:Int):List<TrafficPort> = ports(kind,AltairSystem.stations[kind],TargonStations.ships[kind].radius)
+    internal fun ports(kind:Int,body:AltairSystem.Body,meshRadius:Float):List<TrafficPort>{
+        val stationScale=body.radius/meshRadius
         val yaw=kind*37.0*PI/180
         fun rotate(x:Double,y:Double,z:Double)=TrafficPoint(x*cos(yaw)+z*sin(yaw),y,-x*sin(yaw)+z*cos(yaw))
         fun world(x:Float,y:Float,z:Float)=TrafficPoint(body.x,body.y,body.z)+rotate(x.toDouble(),y.toDouble(),z.toDouble())*stationScale
