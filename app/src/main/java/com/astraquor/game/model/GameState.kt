@@ -210,13 +210,32 @@ class GameState {
             factions.any{a->factions.any{b->diplomaticDirector.enemy(a,b)}}
         }.toSet()
     }
+    private var fleetCounts=Array(4){FleetCensus()}
+    private val expectedFleetSystems by lazy{
+        IntArray(4){f->GalaxyCatalog.systems.count{it.stationFaction==f&&it.stations.isNotEmpty()}}
+    }
+    internal fun fleetCensus(faction:Int)=fleetCounts.getOrNull(faction)
     private fun fleetReadiness():List<FleetReadiness>{
-        val local=altairWorld.contacts+factionWorlds.values.flatMap{it.contacts}
-        val patrol=militaryPatrols.readyCounts()
-        return (0..3).map{f->
-            val ships=local.filter{it.faction==f&&!it.civilian&&it.hullFraction>=.65f&&it.loadout?.weapons?.isNotEmpty()==true}
-            FleetReadiness(ships.size+patrol[f].ready,ships.count{it.hull.size>=ShipSizeClass.M}+patrol[f].mediumOrLarger)
-        }
+        // The same ten-second diplomacy tick refreshes the economic census.
+        // Count actual maintenance ledgers, including idle charters and
+        // dead slots. Do not instantiate all systems on one render frame.
+        val counts=Array(4){FleetCensus()}
+        altairWorld.collectFleet(counts)
+        factionWorlds.values.forEach{it.collectFleet(counts)}
+        interstellar.collectFleet(counts)
+        militaryPatrols.collectFleet(counts)
+        alliedMining.collectFleet(counts)
+        val covered=IntArray(4)
+        GalaxyCatalog.systems[0].stationFaction?.let{covered[it]++}
+        for(name in factionWorlds.keys)GalaxyCatalog.find(name)?.stationFaction?.let{covered[it]++}
+        for(f in 0..3)counts[f].complete=covered[f]>=expectedFleetSystems[f]
+        fleetCounts=counts
+        return counts.map{it.readiness()}
+    }
+    private fun replacementPriority(loss:FleetLoss):Int{
+        val f=loss.key.faction
+        val war=(0..3).any{it!=f&&diplomaticDirector.enemy(f,it)}
+        return fleetCounts[f].replacementPriority(loss.key,war)
     }
     fun encodeDiplomaticDirector()=diplomaticDirector.encode()
     fun restoreDiplomaticDirector(value:String?)=diplomaticDirector.restore(value)
@@ -227,7 +246,8 @@ class GameState {
     private val production=FleetProduction(
         {id->GalaxyCatalog.systems.getOrNull(id)?.let{synchronizedMarket(it.name)}},
         ::knownLosses,::deployReplacement,
-        {id,station->id==0&&station==ShipyardProduction.STATION&&altairWorld.shipyard.building>0})
+        {id,station->id==0&&station==ShipyardProduction.STATION&&altairWorld.shipyard.building>0},
+        ::replacementPriority)
     private fun knownLosses(id:Int):List<FleetLoss>{
         val system=GalaxyCatalog.systems.getOrNull(id)?:return emptyList()
         val local=if(id==0)altairWorld.lostSlots() else factionWorlds[system.name]?.lostSlots().orEmpty()
@@ -250,7 +270,10 @@ class GameState {
     }
     fun replacementStock(name:String)=knownMarket(name)
     fun encodeFleetProduction()=production.encode()
-    fun restoreFleetProduction(value:String?)=production.restore(value)
+    fun restoreFleetProduction(value:String?):Boolean{
+        fleetCounts=Array(4){FleetCensus()}
+        return production.restore(value)
+    }
     private fun synchronizedMarket(name:String):StationEconomy?{
         if(name!=sector)galaxyEconomy.catchUp(name,survey.activeSeconds,::advanceUnobservedEconomy)
         return marketFor(name)
@@ -1078,7 +1101,7 @@ class GameState {
     fun newGame(){
         relicDecoder.reset();relicDefense.clear()
         val fresh=GameState()
-        survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();alliedMining.reset();diplomacy.reset();diplomaticDirector.reset();factionWar.reset();production.reset()
+        survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();alliedMining.reset();diplomacy.reset();diplomaticDirector.reset();factionWar.reset();production.reset();fleetCounts=Array(4){FleetCensus()}
         altairWorld=AltairWorld();factionWorlds.clear();pendingFactionTraffic.clear();docking.reset();stationLandingSignals.reset();signalSector=""
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external

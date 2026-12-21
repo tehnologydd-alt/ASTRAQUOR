@@ -723,6 +723,15 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         detail.addView(t.text("КАЗНА И ТОРГОВЛЯ",12f,f.color,true))
                         detail.addView(t.text("Кредиты: "+s.factionTreasury(racePreview)+" cr · Резерв: "+s.factionTradeReserve(racePreview)+" cr",12f,t.white))
                         detail.addView(t.text("Оборот всей галактики: "+CargoHold.massText(s.factionTradeKg)+" · "+s.factionTradeCredits+" cr",11f,t.muted))
+                        s.fleetCensus(racePreview)?.let{fleet->
+                            detail.addView(t.text("ФЛОТ · В СТРОЮ / НАЗНАЧЕНО",12f,f.color,true))
+                            if(!fleet.complete)detail.addView(t.text("Учёт систем ещё не завершён",11f,t.muted))
+                            else{
+                                detail.addView(t.text("Военные: "+fleet.pool(FleetRole.MILITARY).label+" · Боеготовы: "+fleet.ready+" · Патрули: "+fleet.activePatrols,11f,t.white))
+                                detail.addView(t.text("Транспорт: "+fleet.pool(FleetRole.FREIGHT).label+" · Добыча: "+fleet.pool(FleetRole.MINING).label+" · Пассажирские: "+fleet.pool(FleetRole.PASSENGER).label,11f,t.white))
+                                detail.addView(t.text("Логистика: "+fleet.logisticsPercent+"% · Запасы: "+fleet.industrialPercent+"%",11f,t.muted))
+                            }
+                        }
                         detail.addView(t.text("ОСОБЕННОСТИ",12f,f.color,true))
                         f.traits.forEach{detail.addView(t.text("• "+it,12f,t.white))}
                         detail.addView(t.colorButton("Посмотреть флот",f.color){previewFleet(racePreview)},LinearLayout.LayoutParams(-1,t.dp(42)))

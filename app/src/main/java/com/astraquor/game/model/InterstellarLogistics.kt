@@ -226,6 +226,9 @@ internal class InterstellarLogistics(
         cancelTrade(s);s.manifest.fill(0);s.clearMission()
         return true
     }
+    internal fun collectFleet(counts:Array<FleetCensus>){
+        for(s in ships.values)counts[s.health.fit.key.faction].record(s.health)
+    }
     internal fun lostSlots(home:Int):List<FleetLoss>{
         val s=ships[home]?:return emptyList()
         return if(s.phase==Phase.LOST&&!s.health.alive)listOf(FleetLoss(home,s.id,s.health.fit.key)) else emptyList()

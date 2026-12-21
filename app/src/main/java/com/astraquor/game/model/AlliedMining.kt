@@ -181,6 +181,9 @@ internal class AlliedMining(
         if(!s.health.damage(amount))return false
         s.manifest.fill(0);s.clear();return true
     }
+    internal fun collectFleet(counts:Array<FleetCensus>){
+        for(s in ships.values)counts[s.health.fit.key.faction].record(s.health)
+    }
     fun lostSlots(home:Int)=ships.values.filter{it.home.id==home&&it.phase==Phase.LOST}
         .map{FleetLoss(home,it.id,it.health.fit.key)}
     fun deployReplacement(loss:FleetLoss):Boolean{

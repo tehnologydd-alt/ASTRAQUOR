@@ -33,6 +33,13 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
         else contacts=contacts.map{if(it.id==id)it.copy(hullFraction=health.hullFraction,armorPoints=health.armor,shieldPoints=health.shield,platesNeeded=health.platesNeeded) else it}
         return destroyed
     }
+    internal fun collectFleet(counts:Array<FleetCensus>){
+        counts[SectorTraffic.OWNER_FACTION].recordMarket(market)
+        for(c in vessels()){
+            val h=condition(c)?:continue
+            counts[h.fit.key.faction].record(h)
+        }
+    }
     internal fun lostSlots():List<FleetLoss> = vessels().mapNotNull{c->
         val h=condition(c)?:return@mapNotNull null
         if(h.alive)null else FleetLoss(0,c.id,requireNotNull(c.loadout).key)

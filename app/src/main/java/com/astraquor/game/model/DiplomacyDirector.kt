@@ -2,7 +2,10 @@ package com.astraquor.game.model
 
 /** Counts live, actually equipped military hulls, not an invented fleet score.
  * A docked ship is counted only if its hull and shield/armor are combat-ready. */
-internal data class FleetReadiness(val ready:Int=0,val mediumOrLarger:Int=0)
+internal data class FleetReadiness(val ready:Int=0,val mediumOrLarger:Int=0,
+    val militaryTotal:Int=ready,val logisticsPercent:Int=100,val patrolReady:Int=ready,val complete:Boolean=true,val industrialPercent:Int=100){
+    val combatPercent get()=if(militaryTotal==0)0 else ready*100/militaryTotal
+}
 
 internal class DiplomacyDirector(private val diplomacy:FactionDiplomacy){
     private data class PairState(val a:Int,val b:Int,var observed:FactionRelation=FactionRelation.NEUTRAL,
@@ -29,8 +32,10 @@ internal class DiplomacyDirector(private val diplomacy:FactionDiplomacy){
         val p=pairs.firstOrNull{it.a==minOf(victim,attacker)&&it.b==maxOf(victim,attacker)}?:return
         if(victim==p.a)p.lostA=(p.lostA+1).coerceAtMost(9999) else p.lostB=(p.lostB+1).coerceAtMost(9999)
     }
-    private fun ready(s:FleetReadiness)=s.ready>=8&&s.mediumOrLarger>=2
-    private fun exhausted(s:FleetReadiness)=s.ready<5||s.mediumOrLarger==0
+    private fun ready(s:FleetReadiness)=s.complete&&s.ready>=8&&s.mediumOrLarger>=2&&
+        s.combatPercent>=70&&s.logisticsPercent>=70&&s.patrolReady>=1&&s.industrialPercent>=50
+    private fun exhausted(s:FleetReadiness)=s.complete&&
+        (s.ready<5||s.mediumOrLarger==0||s.combatPercent<50||s.logisticsPercent<40||s.patrolReady==0||s.industrialPercent<20)
     private fun elsewhereAtWar(faction:Int,other:Int)=(0..3).any{it!=other&&enemy(faction,it)}
     private fun change(p:PairState,to:FactionRelation,reason:String,event:(Int,Int,FactionRelation,String)->Unit){
         diplomacy.set(p.a,p.b,to);p.observed=to;p.age=0
@@ -46,6 +51,7 @@ internal class DiplomacyDirector(private val diplomacy:FactionDiplomacy){
             if(actual!=p.observed){p.observed=actual;p.age=0;p.lostA=0;p.lostB=0}
             p.age=(p.age+10).coerceAtMost(100_000)
             val a=status[p.a];val b=status[p.b]
+            val censusReady=a.complete&&b.complete
             val prepared=ready(a)&&ready(b)&&(p.a to p.b) in neighbours
             val free=!elsewhereAtWar(p.a,p.b)&&!elsewhereAtWar(p.b,p.a)
             // Deterministic stagger, so all six agreements don't flip together.
@@ -56,17 +62,17 @@ internal class DiplomacyDirector(private val diplomacy:FactionDiplomacy){
                 FactionRelation.FRIENDLY->if(p.age>=160+stagger)
                     change(p,FactionRelation.ALLIANCE,"Заключён союз",event)
                 FactionRelation.ALLIANCE->if(prepared&&free&&p.age>=360+stagger)
-                    change(p,FactionRelation.TENSION,"Рост вооружённых флотов",event)
+                    change(p,FactionRelation.TENSION,"Флоты восстановлены, снабжение устойчиво",event)
                 FactionRelation.TENSION->{
                     if(prepared&&free&&p.age>=100+stagger/2)
                         change(p,FactionRelation.WAR,"Обе стороны боеготовы",event)
-                    else if(p.age>=360&&(!prepared||!free))
+                    else if(censusReady&&p.age>=360&&(!prepared||!free))
                         change(p,FactionRelation.FRIENDLY,"Деэскалация",event)
                 }
                 FactionRelation.WAR->{
-                    if(p.age>=180&&(exhausted(a)||exhausted(b)||p.lostA>=5||p.lostB>=5))
-                        change(p,FactionRelation.TRUCE,"Потери или нехватка боеспособных кораблей",event)
-                    else if(p.age>=1440+stagger)
+                    if(p.age>=180&&(censusReady&&(exhausted(a)||exhausted(b))||p.lostA>=5||p.lostB>=5))
+                        change(p,FactionRelation.TRUCE,"Потери флота или нарушение снабжения",event)
+                    else if(censusReady&&p.age>=1440+stagger)
                         change(p,FactionRelation.TRUCE,"Закончилась военная кампания",event)
                 }
                 FactionRelation.TRUCE->if(p.age>=300+stagger)

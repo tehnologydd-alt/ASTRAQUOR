@@ -89,6 +89,10 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
         contacts=contacts.mapNotNull{c->if(c.id!=id)c else if(destroyed)null else decorate(c,c.waiting,c.velocity)}
         return destroyed
     }
+    internal fun collectFleet(counts:Array<FleetCensus>){
+        system.stationFaction?.let{counts[it].recordMarket(market)}
+        for(h in conditions.values)counts[h.fit.key.faction].record(h)
+    }
     internal fun lostSlots():List<FleetLoss> = craft.mapNotNull{c->
         if(conditions.getValue(c.id).alive)null else FleetLoss(system.id,c.id,requireNotNull(c.loadout).key)
     }

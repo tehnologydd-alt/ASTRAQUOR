@@ -85,14 +85,25 @@ internal class MilitaryPatrols(
     private fun findPort(s:Ship)=ports(s.home).filter{it.accepts(s.hull)}
         .sortedBy{when(s.home.stationKind(it.station)){StationKind.BASE->0;StationKind.SHIPYARD->1;else->2}}
         .firstOrNull{free(s,it)}
+    internal fun mobilisationLimit(faction:Int):Int{
+        val relation=when{
+            (0..3).any{it!=faction&&navigation.diplomacy.relation(faction,it)==FactionRelation.WAR}->FactionRelation.WAR
+            (0..3).any{it!=faction&&navigation.diplomacy.relation(faction,it)==FactionRelation.TENSION}->FactionRelation.TENSION
+            else->FactionRelation.NEUTRAL
+        }
+        return FleetBalance.patrolLimit(homes.count{it.stationFaction==faction},relation)
+    }
     internal fun dispatch(home:GalaxySystem):Boolean{
-        if(home !in homes||!navigation.ownStation(home.stationFaction?:return false,home))return false
+        val faction=home.stationFaction?:return false
+        if(home !in homes||!navigation.ownStation(faction,home))return false
+        if(ships.values.count{it.faction==faction&&it.health.alive&&it.phase!=Phase.IDLE}>=mobilisationLimit(faction))return false
         val s=ships[home.id]?:newShip(home)?:return false
         if(s.phase!=Phase.IDLE||!s.health.alive)return false
         val choices=routes(home)
         val foreign=choices.filter{it.last().stationFaction!=s.faction}
         val hostile=foreign.filter{r->r.last().stationFaction?.let{navigation.diplomacy.relation(s.faction,it)==FactionRelation.WAR}==true}
-        val available=(hostile.ifEmpty{foreign.ifEmpty{choices}}).take(8)
+        val tense=foreign.filter{r->r.last().stationFaction?.let{navigation.diplomacy.relation(s.faction,it)==FactionRelation.TENSION}==true}
+        val available=(hostile.ifEmpty{tense.ifEmpty{foreign.ifEmpty{choices}}}).take(8)
         if(available.isEmpty()||syncMarket(home.name)==null)return false
         val p=findPort(s)?:return false
         val outbound=available[s.sorties%available.size]
@@ -120,10 +131,6 @@ internal class MilitaryPatrols(
             c.phase==TrafficPhase.TRANSIT&&c.faction!=s.faction&&navigation.diplomacy.relation(s.faction,c.faction)==FactionRelation.WAR}
     }
     internal fun patrolSectors()=ships.values.filter{it.phase==Phase.PATROL}.map{it.route[it.step].name}.toSet()
-    internal fun readyCounts():List<FleetReadiness> = (0..3).map{f->
-        val ready=ships.values.filter{it.faction==f&&it.health.alive&&it.health.hullFraction>=.65f&&it.health.fit.weapons.isNotEmpty()}
-        FleetReadiness(ready.size,ready.count{it.hull.size>=ShipSizeClass.M})
-    }
     private fun clearRaid(s:Ship){s.raidPosition=null;s.raidVelocity=TrafficPoint(0.0,0.0,0.0)}
     private fun contact(s:Ship,time:Double=s.clock):TrafficContact?{
         val h=s.health
@@ -160,6 +167,9 @@ internal class MilitaryPatrols(
         val s=ships[id-FIRST_ID]?:return false
         if(!s.health.damage(amount))return false
         s.clear();return true
+    }
+    internal fun collectFleet(counts:Array<FleetCensus>){
+        for(s in ships.values)counts[s.faction].record(s.health,patrol=true,active=s.phase!=Phase.IDLE&&s.phase!=Phase.LOST)
     }
     fun lostSlots(home:Int):List<FleetLoss>{
         val s=ships[home]?:return emptyList()

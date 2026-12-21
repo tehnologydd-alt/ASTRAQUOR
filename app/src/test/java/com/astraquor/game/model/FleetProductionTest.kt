@@ -9,8 +9,8 @@ class FleetProductionTest{
         val markets=mutableMapOf<Int,StationEconomy>()
         var portFree=false
         var legacyBusy=false
-        fun engine()=FleetProduction({id->markets[id]},{id->losses.filter{it.home==id}},
-            {loss->if(portFree)losses.remove(loss) else false},{_,_->legacyBusy})
+        fun engine(priority:(FleetLoss)->Int = {0})=FleetProduction({id->markets[id]},{id->losses.filter{it.home==id}},
+            {loss->if(portFree)losses.remove(loss) else false},{_,_->legacyBusy},priority)
         fun market(id:Int)=markets.getOrPut(id){
             StationEconomy(GalaxyCatalog.systems[id].stations.indices.map{GalaxyCatalog.systems[id].stationKind(it)})
         }
@@ -78,6 +78,24 @@ class FleetProductionTest{
         assertEquals(credits,m.balance(first.station))
         assertFalse(loaded.restore("corrupt"))
         assertEquals(2L,loaded.completed)
+    }
+
+    @Test fun criticalFreightReplacementCanPrecedeAnOlderMilitaryOrder(){
+        val f=Fixture(GalaxyCatalog.get(VegaStations.SECTOR))
+        val e=f.engine{if(it.key.civilian)0 else 2}
+        val military=FleetLoss(f.home.id,80100,FleetHullKey(f.home.stationFaction!!,false,0))
+        val civil=FleetLoss(f.home.id,80101,FleetHullKey(f.home.stationFaction!!,true,1))
+        f.losses.addAll(listOf(military,civil))
+        assertTrue(e.report(military));assertTrue(e.report(civil))
+        val orders=e.orders
+        assertEquals(orders[0].yard,orders[1].yard)
+        assertEquals(orders[0].station,orders[1].station)
+        val m=f.market(orders[0].yard);f.market(f.home.id)
+        f.clear(m,orders[0].station)
+        orders.forEach{f.supply(m,it)}
+        e.advance(5.0)
+        assertEquals(ReplacementPhase.HULL,e.orders.single{it.loss==civil}.phase)
+        assertEquals(ReplacementPhase.WAITING,e.orders.single{it.loss==military}.phase)
     }
 
     @Test fun distantReplacementTransfersBeforeReoccupyingItsOldRoute(){

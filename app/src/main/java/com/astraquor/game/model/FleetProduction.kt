@@ -28,7 +28,8 @@ internal class FleetProduction(
     private val markets:(Int)->StationEconomy?,
     private val losses:(Int)->List<FleetLoss>,
     private val deploy:(FleetLoss)->Boolean,
-    private val legacyBusy:(Int,Int)->Boolean = {_,_->false}
+    private val legacyBusy:(Int,Int)->Boolean = {_,_->false},
+    private val priority:(FleetLoss)->Int = {0}
 ){
     private val jobs=linkedMapOf<Int,ReplacementOrder>()
     val orders get()=jobs.values.toList()
@@ -126,8 +127,8 @@ internal class FleetProduction(
             }
         }
         if(!poll)return
-        // One material check per yard every five seconds. Oldest feasible
-        // order wins; a missing component never blocks unrelated orders.
+        // One material check per yard every five seconds. Logistics/defence
+        // priorities are stable within a tier; infeasible orders never block a feasible one.
         val waiting=jobs.values.filter{it.phase==ReplacementPhase.WAITING}.groupBy{it.yard to it.station}
         for((berth,queue) in waiting){
             val (yard,station)=berth
@@ -135,7 +136,7 @@ internal class FleetProduction(
             val market=markets(yard)?:continue
             applyTargets(yard,market)
             if(market.role(station)!=StationKind.SHIPYARD||legacyBusy(yard,station))continue
-            val order=queue.firstOrNull{j->j.recipe.total.all{(item,n)->market.quantity(station,item)>=n}}?:continue
+            val order=queue.sortedBy{priority(it.loss)}.firstOrNull{j->j.recipe.total.all{(item,n)->market.quantity(station,item)>=n}}?:continue
             // Loaded jobs may reference a lazily restored sector; establish
             // the actual dead assignment before consuming anything.
             if(markets(order.loss.home)==null)continue
