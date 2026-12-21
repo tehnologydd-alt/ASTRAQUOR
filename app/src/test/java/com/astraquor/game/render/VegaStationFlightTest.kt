@@ -36,6 +36,19 @@ class VegaStationFlightTest {
             assertTrue(VektarStations.projectorLayout(i).signY>VektarStations.projectorLayout(i).roof)
         }
     }
+    @Test fun everyStationHologramUsesTheOriginalFactionInsignia(){
+        for((signs,insignia) in listOf(VektarStations.holograms to VektarInsignia.triangles,
+                TargonStations.holograms to TargonInsignia.triangles)){
+            assertEquals(4,signs.size)
+            fun v(p:VektarInsignia.Point)=Vector3(p.x*.50f,.35f-p.y*.50f,.010f)
+            val expected=insignia.map{setOf(v(it.a),v(it.b),v(it.c))}
+            for(sign in signs){
+                val logo=sign.faces.filter{it.a.z==.010f&&it.b.z==.010f&&it.c.z==.010f}
+                assertEquals(expected,logo.map{setOf(it.a,it.b,it.c)})
+                assertTrue(logo.all{it.surface==VektarFleet.Surface.SIRAN_LIGHT&&it.normal().z>.99f})
+            }
+        }
+    }
     @Test fun stationCollisionUsesTheRotatedSolidHull(){
         for((i,body) in VegaStations.bodies.withIndex()){
             val ship=VektarStations.ships[i]

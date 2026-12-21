@@ -547,25 +547,17 @@ object TargonStations {
         if(hologram){
             val title=listOf("SHIPYARD","REFINERY","TRADE","DEFENSE")[kind]
             label(title,0f,0f,0f,if(vektar).22f else .16f)
-            if(vektar){
-                // Faction identification above the station role; stylized Vektar
-                // chevron built from the same emissive strokes as the letters.
-                label("VEKTAR",0f,.66f,0f,.16f)
-                fun chevron(x:Float,y:Float,xx:Float,yy:Float){
-                    val dx=xx-x;val dy=yy-y
-                    val len=sqrt(dx*dx+dy*dy)
-                    val nx=-dy/len*.018f;val ny=dx/len*.018f
-                    glass.rect(Vector3(x+nx,y+ny,0f),Vector3(xx+nx,yy+ny,0f),
-                        Vector3(xx-nx,yy-ny,0f),Vector3(x-nx,y-ny,0f),Vector3.Z)
-                }
-                chevron(-.20f,.46f,0f,.19f);chevron(.20f,.46f,0f,.19f)
-                chevron(-.20f,.46f,0f,.37f);chevron(.20f,.46f,0f,.37f)
-            }else{
-                for(i in 0..11){
-                    val a=i*PI.toFloat()/6f
-                    glass.box(cos(a)*.20f,.35f+sin(a)*.20f,0f,.075f,.075f,.025f)
-                }
-                glass.box(0f,.35f,0f,.12f,.12f,.025f)
+            if(vektar)label("VEKTAR",0f,.66f,0f,.16f)
+            // Use the canonical faction artwork, exactly as on fleet hulls and
+            // the faction catalog. The original vector is Y-down; convert to
+            // world Y-up and orient triangles toward the viewer (+Z).
+            val insignia=if(vektar)VektarInsignia.triangles else TargonInsignia.triangles
+            fun insigniaVertex(p:VektarInsignia.Point)=Vector3(p.x*.50f,.35f-p.y*.50f,.010f)
+            for(t in insignia){
+                val a=insigniaVertex(t.a);val b=insigniaVertex(t.b);val c=insigniaVertex(t.c)
+                val cross=b.cpy().sub(a).crs(c.cpy().sub(a))
+                if(cross.z>=0f)faces.add(VektarFleet.Face(a,b,c,Surface.SIRAN_LIGHT))
+                else faces.add(VektarFleet.Face(a,c,b,Surface.SIRAN_LIGHT))
             }
             // Service pictograms share the camera-facing hologram, below the station title.
             if(kind!=1){
