@@ -33,7 +33,7 @@ data class GalaxySystem(val id:Int,val name:String,val x:Double,val y:Double,val
     // Append discoveries after existing body IDs to preserve old bookmarks.
     val researchBodies=researchSites.map{it.body}
     val celestialBodies=planets+researchBodies
-    val bodies=planets+stations+researchBodies
+    val bodies=if(id==0)planets+stations+researchBodies else planets+researchBodies+stations
     val overviewRadius=if(id==0)AltairSystem.overviewRadius else 1.08*bodies.maxOf{it.centreDistance+it.radius*2.4}
 }
 data class GalaxyLink(val a:Int,val b:Int)
@@ -88,7 +88,11 @@ object GalaxyCatalog{
         val extras=base.filter{it.id!=0&&it.type!=SystemType.ANOMALOUS}.shuffled(Random(0x524553)).take(30-unusual.size)
         val chosen=(unusual+extras).shuffled(Random(0x414e4f4d))
         val kinds=chosen.mapIndexed{i,s->s.id to ResearchKind.values()[i%ResearchKind.values().size]}.toMap()
-        base.map{s->kinds[s.id]?.let{s.copy(researchSites=listOf(ResearchSite.place(s,it)))}?:s}
+        base.map{s->
+            val discovered=kinds[s.id]?.let{s.copy(researchSites=listOf(ResearchSite.place(s,it)))}?:s
+            // Append real stations without moving existing anomaly IDs or positions.
+            if(s.name==VegaStations.SECTOR)discovered.copy(stations=VegaStations.bodies) else discovered
+        }
     }
     private fun generate(id:Int,name:String,type:SystemType):List<GalaxyBody>{
         val r=Random(0x150000+id*7919)

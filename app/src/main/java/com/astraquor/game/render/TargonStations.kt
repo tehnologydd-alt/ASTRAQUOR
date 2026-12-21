@@ -30,6 +30,7 @@ object TargonStations {
     val holograms by lazy{(0..3).map{build(it,true)}}
     // Both cultures use the same certified hangar/pier interfaces, but not the same station hull.
     internal fun buildVektar(kind:Int)=build(kind,false,true)
+    internal fun buildVektarHologram(kind:Int)=build(kind,true,true)
     private fun build(kind:Int,hologram:Boolean=false,vektar:Boolean=false):VektarFleet.Ship{
         val faces=mutableListOf<VektarFleet.Face>()
         val hull=Part(if(vektar)Surface.CV_HULL else Surface.STATION_SILVER,faces)
@@ -223,7 +224,7 @@ object TargonStations {
                 'L' to "00 06 66",'M' to "06 00 33 60 66",'K' to "00 06|60 03 66",'N' to "06 00 66 60",
                 'O' to "20 40 62 64 46 26 04 02 20",'P' to "06 00 40 61 62 43 03",
                 'R' to "06 00 40 61 62 43 03|33 66",'S' to "60 20 01 02 23 43 64 65 46 06",
-                'T' to "00 60|30 36",'U' to "00 04 26 46 64 60",'Y' to "00 33 60|33 36",'X' to "00 66|60 06",
+                'T' to "00 60|30 36",'U' to "00 04 26 46 64 60",'Y' to "00 33 60|33 36",'V' to "00 36 60",'X' to "00 66|60 06",
                 '1' to "12 30 36|16 56",'2' to "01 20 40 61 62 06 66",
                 '3' to "00 60 33 53 65 46 06",'4' to "40 04 64|40 46")
             val step=size/6f
@@ -545,12 +546,27 @@ object TargonStations {
         }
         if(hologram){
             val title=listOf("SHIPYARD","REFINERY","TRADE","DEFENSE")[kind]
-            label(title,0f,0f,0f,.16f)
-            for(i in 0..11){
-                val a=i*PI.toFloat()/6f
-                glass.box(cos(a)*.20f,.35f+sin(a)*.20f,0f,.075f,.075f,.025f)
+            label(title,0f,0f,0f,if(vektar).22f else .16f)
+            if(vektar){
+                // Faction identification above the station role; stylized Vektar
+                // chevron built from the same emissive strokes as the letters.
+                label("VEKTAR",0f,.66f,0f,.16f)
+                fun chevron(x:Float,y:Float,xx:Float,yy:Float){
+                    val dx=xx-x;val dy=yy-y
+                    val len=sqrt(dx*dx+dy*dy)
+                    val nx=-dy/len*.018f;val ny=dx/len*.018f
+                    glass.rect(Vector3(x+nx,y+ny,0f),Vector3(xx+nx,yy+ny,0f),
+                        Vector3(xx-nx,yy-ny,0f),Vector3(x-nx,y-ny,0f),Vector3.Z)
+                }
+                chevron(-.20f,.46f,0f,.19f);chevron(.20f,.46f,0f,.19f)
+                chevron(-.20f,.46f,0f,.37f);chevron(.20f,.46f,0f,.37f)
+            }else{
+                for(i in 0..11){
+                    val a=i*PI.toFloat()/6f
+                    glass.box(cos(a)*.20f,.35f+sin(a)*.20f,0f,.075f,.075f,.025f)
+                }
+                glass.box(0f,.35f,0f,.12f,.12f,.025f)
             }
-            glass.box(0f,.35f,0f,.12f,.12f,.025f)
             // Service pictograms share the camera-facing hologram, below the station title.
             if(kind!=1){
                 fun icon(cx:Float,name:String,paths:List<List<Pair<Float,Float>>>){

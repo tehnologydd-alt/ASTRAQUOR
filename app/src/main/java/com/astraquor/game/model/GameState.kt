@@ -826,6 +826,18 @@ class GameState {
         log("Полигон: "+site.kind.title+" · "+system.name)
         return true
     }
+    /** The same real Vega station is inspected in the isolated flight sandbox. */
+    fun prepareStationTest(index:Int,testMode:Boolean):Boolean{
+        if(!testMode)return false
+        val position=VegaStations.inspectionPose(index)?:return false
+        if(!repairForTest())return false
+        sector=VegaStations.SECTOR
+        survey.clearSelection(sector)
+        restoreFlight(position)
+        approachWarning=null;external=true
+        log("Полигон: "+VegaStations.bodies[index].name+" · "+sector)
+        return true
+    }
     /** Training recovery deliberately preserves credits, equipment and progress. */
     fun repairForTest():Boolean{
         if(wormhole.active||docking.locked)return false

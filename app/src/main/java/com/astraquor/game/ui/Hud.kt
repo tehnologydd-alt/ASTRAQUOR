@@ -106,6 +106,14 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         selectCamera(1)
         refreshCelestialCard()
     }
+    fun inspectTestStation(index:Int){
+        if(!::glass.isInitialized||s.sector!=VegaStations.SECTOR)return
+        if(index !in s.currentSystem.stations.indices)return
+        releaseCameraControls();closeEdgePanels();clearInspection();clearCelestialSelection()
+        celestialSector=s.sector;celestialHits=emptyList()
+        // Do not obscure the model with a card until the pilot taps it.
+        selectCamera(1)
+    }
     /** Map selection uses the same live inspection card as a tap in flight. */
     fun inspectMapContact(id:Int){
         if(!::glass.isInitialized)return
@@ -175,11 +183,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         celestialCard.visibility=if(scannerOpen)View.GONE else View.VISIBLE
         val id=selectedBodyId?:return
         val site=s.researchSite(body)
-        val type=when{site!=null->s.researchTitle(site);body in AltairSystem.stations->"Станция";s.currentSystem.objects.getOrNull(id)?.kind?.stellar==true->"Звезда";body.name.startsWith("Спутник")->"Спутник";else->"Планета"}
+        val type=when{site!=null->s.researchTitle(site);body in s.currentSystem.stations->"Станция";s.currentSystem.objects.getOrNull(id)?.kind?.stellar==true->"Звезда";body.name.startsWith("Спутник")->"Спутник";else->"Планета"}
         val active=s.planetRoute.active&&s.planetRoute.target==body
         val ref=RouteBookmark.body(id,s.sector)
         celestialTitle.text=if(site!=null)s.researchTitle(site) else body.name
         celestialInfo.text=type+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",AltairSystem.navigationDistance(body,s.pose)/1000.0)+(if(s.planetRoute.target==body)"\n"+s.planetRoute.status else "")
+        if(body in VegaStations.bodies)celestialInfo.append("\n"+VegaStations.purposes[VegaStations.bodies.indexOf(body)])
         if(site!=null)celestialInfo.text=java.lang.String.format(java.util.Locale.ROOT,"%.1f км",body.surfaceDistance(s.pose)/1000.0)+" · "+s.researchStatus(site)
         celestialResearch.visibility=if(site!=null)View.VISIBLE else View.GONE
         val transit=site!=null&&site.kind==ResearchKind.WORMHOLE&&s.research.complete(site)

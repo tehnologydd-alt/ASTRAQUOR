@@ -10,6 +10,7 @@ import android.widget.*
 import com.astraquor.game.model.*
 import com.astraquor.game.render.ShipScale
 import com.astraquor.game.render.StationPortLayout
+import com.astraquor.game.render.VektarStations
 import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
 
@@ -45,10 +46,10 @@ object AltairMap {
             val kind=when{obj.kind.stellar->MapKind.STAR;obj.kind==CelestialKind.MOON->MapKind.MOON;else->MapKind.PLANET}
             entries.add(Entry("body:$i",b.name,kind,point(b),obj.kind.colour,body=b))
         }
-        if(s.sector=="Альтаир-7"){
+        if(s.currentSystem.stations.isNotEmpty()){
             val kinds=listOf(MapKind.SHIPYARD,MapKind.REFINERY,MapKind.TRADE,MapKind.BASE)
             val stationColours=listOf(orange,ochre,cyan,violet)
-            AltairSystem.stations.forEachIndexed{i,b->entries.add(Entry("station:$i",b.name,kinds[i],point(b),stationColours[i],body=b,station=i))}
+            s.currentSystem.stations.forEachIndexed{i,b->entries.add(Entry("station:$i",b.name,kinds[i],point(b),stationColours[i],body=b,station=i))}
         }
         for(site in s.research.known(s.currentSystem)){
             val b=site.body;val identified=s.research.identified(site,s.pose,s.scanner.resolution)
@@ -327,7 +328,7 @@ object AltairMap {
         fun button(name:String,action:()->Unit)=t.button(name,action).apply{textSize=if(small)9f else 10.5f;setPadding(t.dp(2),0,t.dp(2),0)}
         fun rowButton(row:LinearLayout,b:Button,weight:Float=1f){row.addView(b,LinearLayout.LayoutParams(0,buttonHeight,weight).apply{setMargins(t.dp(1),t.dp(1),t.dp(1),t.dp(1))})}
         var chosen=s.docking.port?.station?.let{"station:$it"}?:s.planetRoute.target?.let{b->
-            val i=AltairSystem.stations.indexOf(b);if(i>=0)"station:$i" else "body:${s.currentSystem.bodies.indexOf(b)}"
+            val i=s.currentSystem.stations.indexOf(b);if(i>=0)"station:$i" else "body:${s.currentSystem.bodies.indexOf(b)}"
         }?:s.navigationContact?.let{"ore:${it.id}"}
         val header=t.row()
         header.addView(t.text(s.sector.uppercase()+"  /  "+s.galaxyOwnership.owner(s.sector).label.uppercase(),if(small)11f else 13f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
@@ -406,7 +407,7 @@ object AltairMap {
                 }else if(s.study(e.site)){if(s.relicDecoder.active)finish() else {changed();status.text="Кристалл получен · "+e.site.kind.artifact+" · "+s.homeCampaign.progress+"/"+HomeCampaign.REQUIRED}}else status.text=s.researchStatus(e.site)}
                 s.docking.docked&&e?.station==s.dockedStation->{popup.dismiss();StationServices.show(t,anchor,s,changed)}
                 s.docking.locked&&e?.station==s.docking.port?.station->{if(!s.toggleAutopilot())status.text="Стыковка недоступна" else finish()}
-                e?.station!=null->{val error=s.requestDock(e.station);if(error==null)finish()else status.text=error}
+                e?.station!=null&&s.sector=="Альтаир-7"->{val error=s.requestDock(e.station);if(error==null)finish()else status.text=error}
                 e?.combat!=null->{if(s.targeting.select(e.combat.id)){inspect(e.combat.id);finish()}}
                 e?.targetId!=null->{inspect(e.targetId);finish()}
                 e?.deposit!=null->{
@@ -442,7 +443,7 @@ object AltairMap {
             val e=entry()
             title.text=e?.name?:if(chosen==null)"КАРТА СЕКТОРА" else "КОНТАКТ ПОТЕРЯН"
             title.setTextColor(if(e!=null&&e.kind!=MapKind.UNKNOWN)e.colour else t.orange)
-            val faction=when{e?.traffic!=null||e?.station!=null->Catalog.factions[SectorTraffic.OWNER_FACTION];e?.combat!=null->Catalog.factions.getOrNull(e.combat.faction);else->null}
+            val faction=when{e?.station!=null&&s.sector==VegaStations.SECTOR->Catalog.factions[0];e?.traffic!=null||e?.station!=null->Catalog.factions[SectorTraffic.OWNER_FACTION];e?.combat!=null->Catalog.factions.getOrNull(e.combat.faction);else->null}
             factionLine.visibility=if(faction!=null)View.VISIBLE else View.GONE
             if(faction!=null){factionLine.text=faction.symbol+" "+faction.name;factionLine.setTextColor(faction.color)}
             val text=buildString{
@@ -480,14 +481,20 @@ object AltairMap {
                         }
                     }
                     e.station?.let{i->
-                        val ports=StationPortLayout.ports(i)
-                        append("\nСвободные места:")
+                        val vektar=s.sector==VegaStations.SECTOR
+                        val ports=if(vektar)VektarStations.ports(i) else StationPortLayout.ports(i)
+                        if(vektar)append("\n\n"+VegaStations.purposes[i]+"\nМеста стыковки (проект):")
+                        else append("\nСвободные места:")
                         for(size in ShipSizeClass.values()){
                             val total=ports.count{it.size==size}
-                            val free=ports.count{it.size==size&&it.key!=s.docking.port?.key&&s.altairWorld.canReserve(it)}
-                            if(total>0)append("\n"+size.name+": "+free+"/"+total)
+                            if(vektar){if(total>0)append("\n"+size.name+": "+total)}
+                            else{
+                                val free=ports.count{it.size==size&&it.key!=s.docking.port?.key&&s.altairWorld.canReserve(it)}
+                                if(total>0)append("\n"+size.name+": "+free+"/"+total)
+                            }
                         }
-                        if(MapLayer.ECONOMY in map.layers){
+                        if(vektar)append("\nОсмотр и навигация доступны. Службы станции готовятся.")
+                        if(!vektar&&MapLayer.ECONOMY in map.layers){
                             if(i==0){val yard=s.altairWorld.shipyard;append("\n\nВерфь: "+yard.building+" строится, "+yard.waiting+" ожидает, "+yard.ready.size+" готово")}
                             val demand=s.altairWorld.serviceRequirements(i)
                             if(demand.isNotEmpty()){append("\nНужно для сервиса:");demand.entries.take(5).forEach{(item,n)->append("\n"+item.label+": "+n+" "+item.unit)}}
@@ -519,18 +526,19 @@ object AltairMap {
                 e?.site!=null->if(s.research.complete(e.site)&&e.site.kind==ResearchKind.WORMHOLE)"ПРОСТРАНСТВЕННЫЙ ПЕРЕХОД" else if(s.research.complete(e.site))"ИЗУЧЕНО" else if(s.relicDecoder.target==e.site)"РАСШИФРОВКА · "+s.relicDecoder.percent+"%" else "ИССЛЕДОВАТЬ"
                 e?.station!=null&&s.dockedStation==e.station->"СТАНЦИЯ"
                 e?.station!=null&&s.docking.locked&&s.docking.port?.station==e.station->"ПРОДОЛЖИТЬ / ПАУЗА"
+                e?.station!=null&&s.sector==VegaStations.SECTOR->"СЕРВИС НЕДОСТУПЕН"
                 e?.station!=null->"АВТОСТЫКОВКА"
                 e?.deposit!=null&&s.navigationContact?.id==e.deposit.id->"СНЯТЬ ЦЕЛЬ"
                 e?.deposit!=null->"ОТМЕТИТЬ ЦЕЛЬ"
                 else->"ВЫБРАТЬ ЦЕЛЬ"
             }
-            action.isEnabled=e!=null&&(e.site?.let{s.canStudy(it)||s.canEnterWormhole(it)}==true||e.targetId!=null||e.deposit!=null&&(s.navigationContact?.id==e.deposit.id||!s.docking.locked&&!s.battle&&!s.mining.active)||e.station!=null&&(!s.docking.locked||s.docking.port?.station==e.station))
+            action.isEnabled=e!=null&&(e.site?.let{s.canStudy(it)||s.canEnterWormhole(it)}==true||e.targetId!=null||e.deposit!=null&&(s.navigationContact?.id==e.deposit.id||!s.docking.locked&&!s.battle&&!s.mining.active)||e.station!=null&&s.sector=="Альтаир-7"&&(!s.docking.locked||s.docking.port?.station==e.station))
             val traffic=map.entries.count{it.targetId!=null||it.kind==MapKind.UNKNOWN}
             summary.text="Контакты: "+traffic+" · ? "+map.entries.count{it.kind==MapKind.UNKNOWN}+"   "+if(s.docking.locked)s.docking.phase.label else if(s.shipApproach.active)s.shipApproach.status else if(s.planetRoute.active)s.planetRoute.status else if(s.autopilot.active)s.autopilot.status else ""
             mode.text=if(map.spatial)"3D • 2D" else "2D • 3D"
             map.invalidate()
         }
-        map.reset();if(s.sector=="Альтаир-7")map.focusLocal();refresh()
+        map.reset();if(s.currentSystem.stations.isNotEmpty())map.focusLocal();refresh()
         val tick=object:Runnable{override fun run(){if(popup.isShowing){refresh();frame.postDelayed(this,300L)}}}
         popup.contentView=frame;popup.width=(viewport.width()-t.dp(12)).coerceAtLeast(t.dp(200));popup.height=(viewport.height()-t.dp(12)).coerceAtLeast(t.dp(180))
         popup.isFocusable=true;popup.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT));popup.elevation=t.dp(10).toFloat()

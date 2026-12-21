@@ -8,7 +8,7 @@ import com.astraquor.game.render.VektarStations
 import com.astraquor.game.render.TargonStations
 import com.astraquor.game.render.StationPortLayout
 
-class Screens(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,private val changed:()->Unit,private val resumeFlight:()->Unit,private val saveGame:()->Boolean,private val hasSave:()->Boolean,private val hasCheckpoint:()->Boolean,private val loadCheckpoint:()->Unit,private val toggleTest:()->Unit,private val testMode:Boolean,private val inspectMapContact:(Int)->Unit={},private val inspectTestAnomaly:(ResearchSite)->Unit={}){
+class Screens(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,private val changed:()->Unit,private val resumeFlight:()->Unit,private val saveGame:()->Boolean,private val hasSave:()->Boolean,private val hasCheckpoint:()->Boolean,private val loadCheckpoint:()->Unit,private val toggleTest:()->Unit,private val testMode:Boolean,private val inspectMapContact:(Int)->Unit={},private val inspectTestAnomaly:(ResearchSite)->Unit={},private val inspectTestStation:(Int)->Unit={}){
     private var shopTab=0
     private var marketCategory="Вооружение"
     private var marketSelection=""
@@ -469,6 +469,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 if(!testMode){t.addButton(body,"Запустить тестовый режим",toggleTest)}
                 else{
                     t.addButton(body,"ТЕСТ АНОМАЛИЙ · 30 ОБЪЕКТОВ"){open("Тест аномалий")}
+                    t.addButton(body,"ТЕСТ СТАНЦИЙ ВЕКТАРОВ"){open("Тест станций Вектаров")}
                     t.addButton(body,if(s.battle)"Продолжить тест боя" else "Начать тест боя"){if(!s.battle){s.repairForTest();s.beginBattle();changed()};resumeFlight()}
                     t.addButton(body,"Восстановить корабль"){if(s.repairForTest()){changed();notice("Восстановлено")}else notice("Сначала завершите бой")}
                     if(!s.battle)t.addButton(body,"Тест индивидуального оснащения NPC"){s.repairForTest();s.beginBattle(individual=true);changed();resumeFlight()}
@@ -482,6 +483,19 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     t.addButton(body,"Тест флота Таргонов"){open("Тест флота Таргонов")}
                     t.addButton(body,"Тест флота Элиоров"){open("Тест флота Элиоров")}
                     t.addButton(body,"Вернуться в основную игру",toggleTest)
+                }
+            }
+            "Тест станций Вектаров"->{
+                section(body,"СТАНЦИИ ВЕКТАРОВ · ВЕГА","Осмотр в открытом космосе · отдельное тестовое сохранение")
+                if(!testMode)t.addButton(body,"Запустить тестовый режим",toggleTest)
+                else{
+                    for((i,station) in VegaStations.bodies.withIndex()){
+                        line(body,station.name,VegaStations.purposes[i]+" · 6,5 км от границы",listOf("Осмотреть" to {
+                            if(s.prepareStationTest(i,testMode)){inspectTestStation(i);changed();resumeFlight()}
+                            else notice("Завершите бой, расстыкуйтесь и верните аппараты в ангар")
+                        }))
+                    }
+                    t.addButton(body,"Вернуться на полигон"){open("Полигон")}
                 }
             }
             "Тест аномалий"->{
@@ -648,10 +662,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                                 art.addView(choices);row.addView(art,LinearLayout.LayoutParams(0,-1,1.4f))
                                 val info=t.column().apply{background=surface();setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
                                 info.addView(t.text(station.name,15f,f.color,true))
-                                if(vektar)info.addView(t.text("Проект · сектор Вега",11f,t.muted))
+                                if(vektar)info.addView(t.text("Сектор Вега · орбитальная станция",11f,t.muted))
                                 info.addView(t.text(listOf("Строительство и ремонт кораблей","Переработка сырья","Торговля ресурсами и оборудованием","Оборона системы")[stationChoice],12f,t.white))
                                 val ports=if(vektar)VektarStations.ports(stationChoice) else StationPortLayout.ports(stationChoice)
                                 ShipSizeClass.values().forEach{size->info.addView(t.text(size.name+" · "+ports.count{it.size==size}+" мест",12f,t.white))}
+                                if(vektar&&testMode)info.addView(flat("Осмотреть в космосе"){if(s.prepareStationTest(stationChoice,testMode)){inspectTestStation(stationChoice);changed();resumeFlight()}else notice("Сначала завершите активные операции")})
                                 if(!vektar&&stationChoice==ShipyardProduction.STATION)info.addView(flat("Очередь строительства"){ShipyardView.show(t,info,s)})
                                 row.addView(info,LinearLayout.LayoutParams(0,-1,1f));content.addView(row,LinearLayout.LayoutParams(-1,0,1f))
                             }
@@ -773,12 +788,13 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         val detail=detailPanel()
                         detail.addView(factionTitle(race,f.name,16f))
                         detail.addView(t.text(station.name,18f,f.color,true))
-                        detail.addView(t.text(if(vektar)"Вега · проект орбитальной станции" else "Альтаир-7 · орбитальная станция",12f,t.white))
+                        detail.addView(t.text(if(vektar)"Вега · орбитальная станция" else "Альтаир-7 · орбитальная станция",12f,t.white))
                         detail.addView(t.text(listOf("Строительство и ремонт кораблей","Переработка сырья и производство","Торговля ресурсами и оборудованием","Оборона системы и патрули")[stationChoice],12f,t.muted))
                         val ports=if(vektar)VektarStations.ports(stationChoice) else StationPortLayout.ports(stationChoice)
                         detail.addView(t.text("Ангары S: "+ports.count{it.size==ShipSizeClass.S}+" · M: "+ports.count{it.size==ShipSizeClass.M},12f,t.white))
                         detail.addView(t.text("Доки L: "+ports.count{it.size==ShipSizeClass.L}+" · XL: "+ports.count{it.size==ShipSizeClass.XL},12f,t.white))
                         detail.addView(t.text(if(vektar)"Сквозные ангары · внешние доки" else "Стыковка XL · местные склады и ремонт",11f,t.muted))
+                        if(vektar&&testMode)t.addButton(detail,"Осмотреть в космосе"){if(s.prepareStationTest(stationChoice,testMode)){inspectTestStation(stationChoice);changed();resumeFlight()}else notice("Сначала завершите активные операции")}
                         if(!vektar&&stationChoice==ShipyardProduction.STATION)t.addButton(detail,"Очередь строительства NPC"){ShipyardView.show(t,detail,s)}
                         split.addView(detail,LinearLayout.LayoutParams(0,-2,2f))
                         body.addView(split)

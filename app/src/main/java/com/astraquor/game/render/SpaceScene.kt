@@ -442,7 +442,7 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
-        if(trial==null&&sector=="Альтаир-7")altairSky.drawStations(camera,null,pose,ShipScale.sceneMetresPerUnit)
+        if(trial==null&&visualSystem.stations.isNotEmpty())altairSky.drawStations(camera,null,pose,ShipScale.sceneMetresPerUnit)
         // The dedicated shader is used only for opaque ship geometry.
         // Keep a working default renderer on devices rejecting the shader.
         if(!surfaceFailed){
@@ -1145,7 +1145,7 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
-        if(sector=="Альтаир-7")altairSky.drawStations(cam,inverse,pose,ShipScale.sceneMetresPerUnit)
+        if(visualSystem.stations.isNotEmpty())altairSky.drawStations(cam,inverse,pose,ShipScale.sceneMetresPerUnit)
         // Same bridge in flight and battle. The existing training target
         // is visualized as a real NPC model; battle rules remain untouched.
         modelBatch.begin(cam)

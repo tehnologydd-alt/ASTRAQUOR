@@ -2,6 +2,7 @@ package com.astraquor.game.model
 
 import kotlin.math.*
 import com.astraquor.game.render.TargonStations
+import com.astraquor.game.render.VektarStations
 import com.astraquor.game.render.VektarFleet.Surface
 import com.badlogic.gdx.math.Vector3
 
@@ -10,8 +11,8 @@ object CelestialApproach {
     data class Hit(val body:AltairSystem.Body,val fraction:Double)
     const val PLANET_CLEARANCE=20_000.0
     const val WARNING_RANGE=PLANET_CLEARANCE
-    fun clearance(body:AltairSystem.Body)=if(body in AltairSystem.stations)500.0 else body.approachClearance
-    fun isPlanetEnvelope(body:AltairSystem.Body)=body !in AltairSystem.stations&&body.approachClearance>=PLANET_CLEARANCE
+    fun clearance(body:AltairSystem.Body)=if(AltairSystem.isStation(body))500.0 else body.approachClearance
+    fun isPlanetEnvelope(body:AltairSystem.Body)=!AltairSystem.isStation(body)&&body.approachClearance>=PLANET_CLEARANCE
     data class BrakeLimit(val body:AltairSystem.Body,val distance:Double,val speed:Float)
     /** Distance along the actual direction of travel, not just the radial
      * distance. Brake only on a course intersecting the safety sphere. */
@@ -45,8 +46,11 @@ object CelestialApproach {
             Surface.DARK, Surface.STATION_YELLOW
         ) } }
     }
-    private fun stationHit(body:AltairSystem.Body,index:Int,before:FlightMotion.Pose,next:FlightMotion.Pose):Hit? {
-        val ship=TargonStations.ships[index]
+    private val vektarSolids by lazy{
+        VektarStations.ships.map{ship->ship.faces.filter{!it.surface.emissive}}
+    }
+    private fun stationHit(body:AltairSystem.Body,index:Int,before:FlightMotion.Pose,next:FlightMotion.Pose,vektar:Boolean=false):Hit? {
+        val ship=if(vektar)VektarStations.ships[index] else TargonStations.ships[index]
         val scale=body.radius/ship.radius
         fun local(p:FlightMotion.Pose)=Vector3(((p.x-body.x)/scale).toFloat(),
             ((p.y-body.y)/scale).toFloat(),((p.z-body.z)/scale).toFloat()).rotate(Vector3.Y,-index*37f)
@@ -58,7 +62,7 @@ object CelestialApproach {
         if(closest.len2()>ship.radius*ship.radius)return null
         var best=Float.POSITIVE_INFINITY
         val e1=Vector3();val e2=Vector3();val p=Vector3();val t=Vector3();val q=Vector3()
-        for(face in solids[index]){
+        for(face in (if(vektar)vektarSolids[index] else solids[index])){
             e1.set(face.b).sub(face.a);e2.set(face.c).sub(face.a)
             p.set(direction).crs(e2)
             val det=e1.dot(p)
@@ -82,6 +86,8 @@ object CelestialApproach {
         return bodies.mapNotNull{body->
             val index=AltairSystem.stations.indexOf(body)
             if(index>=0)return@mapNotNull stationHit(body,index,before,next)
+            val vektarIndex=VegaStations.bodies.indexOf(body)
+            if(vektarIndex>=0)return@mapNotNull stationHit(body,vektarIndex,before,next,true)
             val x=before.x-body.x;val y=before.y-body.y;val z=before.z-body.z
             val radius=body.radius+clearance(body)
             val c=x*x+y*y+z*z-radius*radius

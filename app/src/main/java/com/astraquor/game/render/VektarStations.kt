@@ -1,16 +1,10 @@
 package com.astraquor.game.render
 
-import com.astraquor.game.model.AltairSystem
+import com.astraquor.game.model.VegaStations
 
-/** Vektar station catalog. Positions here are mesh-local preview origins.
- * Sector placement is supplied separately when the faction is populated. */
+/** Vektar hulls, signage and berths in real Vega sector coordinates. */
 object VektarStations {
-    private val bodies=listOf(
-        AltairSystem.Body("Верфь Вектаров",0.0,0.0,0.0,3600.0),
-        AltairSystem.Body("Переработка Вектаров",0.0,0.0,0.0,3000.0),
-        AltairSystem.Body("Торговый терминал Вектаров",0.0,0.0,0.0,3200.0),
-        AltairSystem.Body("Военная база Вектаров",0.0,0.0,0.0,3800.0)
-    )
+    private val bodies=VegaStations.bodies
     internal fun body(kind:Int)=bodies[kind]
     fun projectorLayout(kind:Int)=when(kind){
         0->TargonStations.ProjectorLayout(0f,-1.32f,1.82f,.16f,.40f)
@@ -19,6 +13,7 @@ object VektarStations {
         else->TargonStations.ProjectorLayout(0f,-.76f,1.44f,.18f,.22f)
     }
     val ships:List<VektarFleet.Ship> by lazy{bodies.indices.map{TargonStations.buildVektar(it)}}
+    val holograms:List<VektarFleet.Ship> by lazy{bodies.indices.map{TargonStations.buildVektarHologram(it)}}
     private val transparent=setOf(VektarFleet.Surface.STATION_FIELD,VektarFleet.Surface.STATION_RIPPLE,VektarFleet.Surface.STATION_BEAM)
     // Software preview does not blend translucent portal and projector effects.
     // Omit them here so the actual hangar openings remain visible.
