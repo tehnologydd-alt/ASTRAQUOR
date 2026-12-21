@@ -28,14 +28,15 @@ class InterstellarLogisticsTest{
         val id=InterstellarLogistics.FIRST_ID+home.id
     }
 
-    @Test fun freightRoutesOnlyCrossAdjacentOwnSystems(){
+    @Test fun freightRoutesCrossOnlyPermittedAdjacentSystems(){
         val e=InterstellarLogistics({null},{null},{_,_->false})
         for(home in GalaxyCatalog.systems.filter{it.stationFaction!=null}){
             for(route in e.routes(home)){
                 assertEquals(home,route.first())
                 assertTrue(route.size in 2..4)
                 assertEquals(route.size,route.distinct().size)
-                assertTrue(route.all{it.stationFaction==home.stationFaction})
+                assertEquals(home.stationFaction,route.last().stationFaction)
+                assertTrue(route.all{it.stationFaction==home.stationFaction||it.initialOwner==GalaxyOwner.NEUTRAL})
                 assertTrue(route.zipWithNext().all{(a,b)->GalaxyCatalog.canJump(a.name,b.name)})
             }
         }
@@ -97,5 +98,61 @@ class InterstellarLogisticsTest{
         assertEquals(0L,loaded.deliveredKg)
         assertFalse(loaded.restore("corrupt"))
         assertEquals(saved,loaded.encode())
+    }
+
+    @Test fun revokedAllianceCancelsJumpAndReturnsManifestWithoutDelivery(){
+        val probe=InterstellarLogistics({null},{null},{_,_->true})
+        fun fits(s:GalaxySystem):Boolean{
+            val faction=s.stationFaction?:return false
+            val h=AltairTraffic.hull(AltairTraffic.ship(true,InterstellarLogistics.MODEL,faction))
+            val ports=if(s.id==0)StationPortLayout.allPorts else FactionTraffic.ports(s.name)
+            return ports.any{it.accepts(h)}
+        }
+        val route=GalaxyCatalog.systems.asSequence().filter{fits(it)}.flatMap{probe.routes(it).asSequence()}
+            .first{it.size==3&&fits(it.last())}
+        val home=route.first();val dest=route.last();val bridge=route[1]
+        val faction=home.stationFaction!!
+        val ally=GalaxyOwner.values().first{it.fleetFaction!=null&&it.fleetFaction!=faction}
+        val d=FactionDiplomacy()
+        d.set(faction,ally.fleetFaction!!,FactionRelation.ALLIANCE)
+        val nav=TerritoryNavigation(d){s->when(s.id){
+            home.id,dest.id->home.initialOwner
+            bridge.id->ally
+            else->GalaxyOwner.PIRATE
+        }}
+        val a=StationEconomy(List(home.stations.size){StationKind.TRADE})
+        val b=StationEconomy(List(dest.stations.size){StationKind.REFINERY})
+        fun market(n:String)=when(n){home.name->a;dest.name->b;else->null}
+        fun engine()=InterstellarLogistics(::market,::market,{_,_->true},nav)
+        fun stock(m:StationEconomy)=(0 until m.stationCount).sumOf{i->CargoItem.values().sumOf{it.kg.toLong()*m.quantity(i,it)}}
+        val original=stock(a)+stock(b);val target=stock(b)
+        val e=engine()
+        assertTrue(e.dispatch(home))
+        repeat(2000){
+            val r=e.encode().substringAfterLast('|').split(':')
+            if(r[1]!="JUMP_OUT"||r[11]!=bridge.id.toString())e.advanceMissions(1.0,"")
+        }
+        val r=e.encode().substringAfterLast('|').split(':')
+        assertEquals("JUMP_OUT",r[1]);assertEquals(bridge.id.toString(),r[11])
+        d.set(faction,ally.fleetFaction!!,FactionRelation.WAR)
+        assertTrue(e.routes(home).isEmpty())
+        val loaded=engine()
+        assertTrue(loaded.restore(e.encode()))
+        repeat(2500){loaded.advanceMissions(1.0,"")}
+        assertEquals(0L,loaded.deliveredKg)
+        assertEquals(target,stock(b))
+        assertEquals(original,stock(a)+stock(b))
+        assertTrue(loaded.contacts(home.name).isEmpty())
+        assertFalse(loaded.dispatch(home))
+    }
+
+    @Test fun legacyFreightRecordStillLoads(){
+        val f=Fixture();val e=f.newEngine()
+        assertTrue(e.dispatch(f.home))
+        val saved=e.encode().split('|',limit=5)
+        val old=(listOf("1")+saved.subList(1,4)+saved[4].split(':').take(10).joinToString(":")).joinToString("|")
+        val loaded=f.newEngine()
+        assertTrue(loaded.restore(old))
+        assertEquals(e.encode(),loaded.encode())
     }
 }

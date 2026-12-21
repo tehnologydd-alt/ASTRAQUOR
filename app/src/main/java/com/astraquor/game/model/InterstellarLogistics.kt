@@ -12,7 +12,8 @@ import com.astraquor.game.render.StationPortLayout
 internal class InterstellarLogistics(
     private val peekMarket:(String)->StationEconomy?,
     private val syncMarket:(String)->StationEconomy?,
-    private val localPortFree:(String,TrafficPort)->Boolean
+    private val localPortFree:(String,TrafficPort)->Boolean,
+    private val navigation:TerritoryNavigation=TerritoryNavigation()
 ){
     companion object{
         const val FIRST_ID=70000
@@ -33,6 +34,8 @@ internal class InterstellarLogistics(
         var phase=Phase.IDLE
         var clock=0.0
         var route:List<GalaxySystem> = emptyList()
+        var travelAt=-1
+        var jumpTarget=-1
         var source:TrafficPort?=null
         var target:TrafficPort?=null
         var homePath:SectorTraffic?=null
@@ -42,7 +45,7 @@ internal class InterstellarLogistics(
         val volume get()=CargoItem.values().sumOf{it.litres.toLong()*manifest[it.ordinal]}
         fun clearMission(){
             phase=if(health.alive)Phase.IDLE else Phase.LOST
-            clock=0.0;route=emptyList();source=null;target=null;homePath=null;destPath=null
+            clock=0.0;route=emptyList();source=null;target=null;homePath=null;destPath=null;travelAt=-1;jumpTarget=-1
         }
     }
     private data class Offer(val route:List<GalaxySystem>,val source:TrafficPort,val target:TrafficPort,
@@ -51,7 +54,6 @@ internal class InterstellarLogistics(
     private val ships=mutableMapOf<Int,Ship>()
     private val hulls=mutableMapOf<Int,TrafficHull>()
     private val portCache=mutableMapOf<Int,List<TrafficPort>>()
-    private val routeCache=mutableMapOf<Int,List<List<GalaxySystem>>>()
     private var cursor=0
     private var dispatchIn=55.0
     var deliveredKg=0L
@@ -64,23 +66,14 @@ internal class InterstellarLogistics(
         val faction=requireNotNull(home.stationFaction)
         return Ship(home,hull(faction),NpcMaintenance(NpcShipyard.commission(FIRST_ID+home.id,FleetHullKey(faction,true,MODEL))))
     }
-    /** Up to three actual adjacent jumps, wholly inside one faction's territory. */
-    internal fun routes(home:GalaxySystem):List<List<GalaxySystem>> = routeCache.getOrPut(home.id){
-        if(home.stationFaction==null)return@getOrPut emptyList()
-        val queue=java.util.ArrayDeque<List<GalaxySystem>>()
-        val seen=mutableSetOf(home.id)
-        val result=mutableListOf<List<GalaxySystem>>()
-        queue.add(listOf(home))
-        while(queue.isNotEmpty()){
-            val path=queue.removeFirst()
-            if(path.size>MAX_HOPS)continue
-            for(next in GalaxyCatalog.neighbours(path.last().name)){
-                if(next.stationFaction!=home.stationFaction||next.stations.isEmpty()||!seen.add(next.id))continue
-                val route=path+next
-                result.add(route);queue.add(route)
-            }
+    /** Transit through independent or allied space is allowed. Freight
+     * endpoints stay inside the owning economy until market treaties exist. */
+    internal fun routes(home:GalaxySystem):List<List<GalaxySystem>>{
+        val faction=home.stationFaction?:return emptyList()
+        if(!navigation.ownStation(faction,home))return emptyList()
+        return navigation.paths(home,faction,true,MAX_HOPS).filter{
+            it.last().stations.isNotEmpty()&&navigation.ownStation(faction,it.last())
         }
-        result
     }
     private fun path(ship:Ship,system:GalaxySystem,port:TrafficPort):SectorTraffic{
         val station=system.stations[port.station]
@@ -213,8 +206,48 @@ internal class InterstellarLogistics(
         ships[loss.home]=newShip(previous.home)
         return true
     }
+    private fun beginJump(s:Ship,from:GalaxySystem,returning:Boolean){
+        s.phase=if(returning)Phase.JUMP_HOME else Phase.JUMP_OUT
+        s.clock=0.0;s.travelAt=from.id;s.jumpTarget=-1
+    }
+    /** Complete individual links. If a permit is revoked before arrival,
+     * turn back from that link and search again; never deliver in closed
+     * space or discard the cargo. With no permitted route, hold and retry. */
+    private fun advanceJump(s:Ship,dt:Double){
+        val faction=s.health.fit.key.faction
+        val at=GalaxyCatalog.systems[s.travelAt]
+        val returning=s.phase==Phase.JUMP_HOME
+        val goal=if(returning)s.home else s.destination
+        if(!returning&&!navigation.ownStation(faction,goal)){
+            beginJump(s,at,true);return
+        }
+        if(s.jumpTarget>=0&&!navigation.canEnter(faction,true,GalaxyCatalog.systems[s.jumpTarget])){
+            s.jumpTarget=-1;s.clock=0.0
+        }
+        if(s.jumpTarget<0){
+            if(at==goal){
+                s.phase=if(returning)Phase.WAIT_HOME else Phase.WAIT_DEST
+                s.travelAt=-1;s.clock=RETRY
+                return
+            }
+            if(s.clock>0.0){s.clock=(s.clock-dt).coerceAtLeast(0.0);return}
+            val safe=navigation.path(at,goal,faction,true)
+            if(safe.size<2){
+                if(!returning)beginJump(s,at,true) else s.clock=RETRY
+                return
+            }
+            s.jumpTarget=safe[1].id;s.clock=0.0
+        }
+        s.clock+=dt
+        if(s.clock+1e-8>=JUMP_SECONDS){
+            s.travelAt=s.jumpTarget;s.jumpTarget=-1;s.clock=0.0
+        }
+    }
     private fun waitForPort(s:Ship,home:Boolean){
         val system=if(home)s.home else s.destination
+        if(!home&&!navigation.ownStation(s.health.fit.key.faction,system)){
+            beginJump(s,system,true);return
+        }
         val requested=requireNotNull(if(home)s.source else s.target)
         syncMarket(system.name)?:return
         val port=ports(system).firstOrNull{it.station==requested.station&&it.accepts(s.hull)&&free(system,it)}?:return
@@ -227,6 +260,12 @@ internal class InterstellarLogistics(
         val system=if(home)s.home else s.destination
         val port=requireNotNull(if(home)s.source else s.target)
         val market=syncMarket(system.name)?:return
+        if(!navigation.ownStation(s.health.fit.key.faction,system)){
+            // Complete the safe departure lane if a permit was withdrawn
+            // during approach; never transfer the manifest to a foreign market.
+            if(!home){s.phase=Phase.DEPART_DEST;s.clock=0.0}
+            return
+        }
         val kg=market.unload(port.station,s.manifest)
         if(!home)deliveredKg+=kg
         if(home){
@@ -238,13 +277,7 @@ internal class InterstellarLogistics(
         s.health.recover(dt)
         when(s.phase){
             Phase.IDLE,Phase.LOST->return
-            Phase.JUMP_OUT,Phase.JUMP_HOME->{
-                s.clock+=dt
-                if(s.clock+1e-8>=JUMP_SECONDS*(s.route.size-1)){
-                    s.phase=if(s.phase==Phase.JUMP_OUT)Phase.WAIT_DEST else Phase.WAIT_HOME
-                    s.clock=RETRY
-                }
-            }
+            Phase.JUMP_OUT,Phase.JUMP_HOME->advanceJump(s,dt)
             Phase.WAIT_DEST,Phase.WAIT_HOME->{
                 s.clock+=dt
                 if(s.clock>=RETRY){s.clock=0.0;waitForPort(s,s.phase==Phase.WAIT_HOME)}
@@ -273,8 +306,7 @@ internal class InterstellarLogistics(
                         // Catch local clocks up with the port still reserved,
                         // then release it exactly once at the jump point.
                         syncMarket(system.name)
-                        s.phase=if(s.phase==Phase.DEPART_HOME)Phase.JUMP_OUT else Phase.JUMP_HOME
-                        s.clock=0.0
+                        beginJump(s,system,s.phase==Phase.DEPART_DEST)
                     }else unload(s,s.phase==Phase.ARRIVE_HOME)
                 }
             }
@@ -295,17 +327,18 @@ internal class InterstellarLogistics(
         for(s in ships.values)advanceShip(s,dt,active,obstacles,onImpact)
     }
     fun reset(){ships.clear();cursor=0;dispatchIn=55.0;deliveredKg=0L}
-    fun encode():String="1|"+cursor+"|"+dispatchIn+"|"+deliveredKg+"|"+ships.values.sortedBy{it.home.id}.joinToString(";"){s->
+    fun encode():String="2|"+cursor+"|"+dispatchIn+"|"+deliveredKg+"|"+ships.values.sortedBy{it.home.id}.joinToString(";"){s->
         listOf(s.home.id,s.phase.name,s.clock,s.health.encode(),s.manifest.joinToString(","),
             s.route.joinToString(","){it.id.toString()},s.source?.station?:-1,s.source?.number?:-1,
-            s.target?.station?:-1,s.target?.number?:-1).joinToString(":")
+            s.target?.station?:-1,s.target?.number?:-1,s.travelAt,s.jumpTarget).joinToString(":")
     }
     /** Atomic restore: validate all manifests, routes, reservations and fits
      * before installing any saved freight. No stock is debited/reloaded. */
     fun restore(value:String?):Boolean{
         if(value==null){reset();return true}
         val fields=value.split('|',limit=5)
-        if(fields.size!=5||fields[0]!="1")return false
+        if(fields.size!=5||fields[0] !in listOf("1","2"))return false
+        val legacy=fields[0]=="1"
         val c=fields[1].toIntOrNull()?.takeIf{it in homes.indices}?:return false
         val timer=fields[2].toDoubleOrNull()?.takeIf{it.isFinite()&&it in 0.0..55.0}?:return false
         val delivered=fields[3].toLongOrNull()?.takeIf{it>=0}?:return false
@@ -313,7 +346,7 @@ internal class InterstellarLogistics(
         val reservations=mutableSetOf<Pair<Int,Triple<Int,Boolean,Int>>>()
         for(record in fields[4].split(';').filter{it.isNotEmpty()}){
             val r=record.split(':')
-            if(r.size!=10)return false
+            if(r.size!=(if(legacy)10 else 12))return false
             val home=r[0].toIntOrNull()?.let{GalaxyCatalog.systems.getOrNull(it)}?.takeIf{it in homes}?:return false
             if(home.id in restored)return false
             val phase=Phase.values().firstOrNull{it.name==r[1]}?:return false
@@ -331,17 +364,38 @@ internal class InterstellarLogistics(
                 if(s.mass!=0L||clock!=0.0||r[5].isNotEmpty()||r.drop(6).any{it!="-1"})return false
             }else{
                 val route=r[5].split(',').map{n->n.toIntOrNull()?.let{GalaxyCatalog.systems.getOrNull(it)}?:return false}
-                if(route !in routes(home))return false
+                if(route.size !in 2..(MAX_HOPS+1)||route.first()!=home||
+                    route.last().stationFaction!=home.stationFaction||route.last().stations.isEmpty()||
+                    route.distinct().size!=route.size||!route.zipWithNext().all{(a,b)->GalaxyCatalog.canJump(a.name,b.name)})return false
                 s.route=route
                 fun port(system:GalaxySystem,a:Int,b:Int)=ports(system).firstOrNull{it.station==a&&it.number==b&&it.accepts(s.hull)}
                 s.source=port(home,r[6].toIntOrNull()?:return false,r[7].toIntOrNull()?:return false)?:return false
                 s.target=port(s.destination,r[8].toIntOrNull()?:return false,r[9].toIntOrNull()?:return false)?:return false
                 s.homePath=path(s,home,s.source!!);s.destPath=path(s,s.destination,s.target!!)
+                val jumping=phase==Phase.JUMP_OUT||phase==Phase.JUMP_HOME
+                if(legacy&&jumping){
+                    if(clock>JUMP_SECONDS*(route.size-1))return false
+                    val ordered=if(phase==Phase.JUMP_OUT)route else route.asReversed()
+                    val index=(clock/JUMP_SECONDS).toInt().coerceAtMost(ordered.lastIndex)
+                    s.travelAt=ordered[index].id
+                    s.jumpTarget=ordered.getOrNull(index+1)?.id?:-1
+                    s.clock=if(s.jumpTarget<0)0.0 else clock-index*JUMP_SECONDS
+                }else if(!legacy){
+                    s.travelAt=r[10].toIntOrNull()?:return false
+                    s.jumpTarget=r[11].toIntOrNull()?:return false
+                }
+                if(jumping){
+                    val at=GalaxyCatalog.systems.getOrNull(s.travelAt)?:return false
+                    if(s.jumpTarget>=0){
+                        val next=GalaxyCatalog.systems.getOrNull(s.jumpTarget)?:return false
+                        if(!GalaxyCatalog.canJump(at.name,next.name))return false
+                    }else if(s.jumpTarget != -1)return false
+                }else if(s.travelAt!=-1||s.jumpTarget!=-1)return false
                 val p=currentPath(s)
                 val valid=when(phase){
                     Phase.DEPART_HOME,Phase.DEPART_DEST->p!=null&&clock<=p.waypointSeconds(s.id)
                     Phase.ARRIVE_HOME,Phase.ARRIVE_DEST->p!=null&&clock in p.waypointSeconds(s.id)..p.cycleSeconds(s.id)
-                    Phase.JUMP_OUT,Phase.JUMP_HOME->clock<=JUMP_SECONDS*(route.size-1)
+                    Phase.JUMP_OUT,Phase.JUMP_HOME->s.clock<=if(s.jumpTarget>=0)JUMP_SECONDS else RETRY
                     Phase.WAIT_HOME,Phase.WAIT_DEST,Phase.HOME_SERVICE->clock<=RETRY
                     else->false
                 }

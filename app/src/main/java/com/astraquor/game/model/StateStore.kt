@@ -22,6 +22,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         credits=p.getInt("credits",credits); faction=p.getInt("faction",0).coerceIn(0,3)
         shipClass=p.getInt("shipClass",3).coerceIn(0,5); sector=p.getString("sector",sector)?.takeIf{GalaxyCatalog.find(it)!=null} ?: sector
         galaxyOwnership.restore(p.getString("galaxy_ownership_v1","")?:"")
+        diplomacy.restore(p.getString("faction_diplomacy_v1",null))
         research.restore(p.getString("research_ledger_v1","")?:"")
         relicDefense.restore(p.getString("relic_defense_v1","")?:"")
         homeCampaign.restore(p.getBoolean("home_route_decoded_v1",false),p.getBoolean("home_jump_drive_installed_v1",false))
@@ -116,6 +117,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         }
         restoreGalaxyEconomyClock(p.getString("galaxy_economy_clock_v1",null))
         restoreInterstellarLogistics(p.getString("interstellar_logistics_v1",null))
+        restoreMilitaryPatrols(p.getString("military_patrols_v1",null))
         restoreFleetProduction(p.getString("fleet_production_v1",null))
         restoreDocking(p.getString("player_docking_v1","")?:"")
     }
@@ -174,6 +176,8 @@ class StateStore(private val context: Context,private val namespace:String="astr
             .putString("player_docking_v1",s.encodeDocking())
             .putString("interstellar_logistics_v1",s.encodeInterstellarLogistics())
             .putString("fleet_production_v1",s.encodeFleetProduction())
+            .putString("faction_diplomacy_v1",s.diplomacy.encode())
+            .putString("military_patrols_v1",s.encodeMilitaryPatrols())
         com.astraquor.game.render.FactionTraffic.sectors.forEach{name->
             val data=s.encodeFactionTraffic(name)
             if(data==null)e.remove("faction_traffic_v1_"+name) else e.putString("faction_traffic_v1_"+name,data)

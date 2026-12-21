@@ -133,6 +133,8 @@ class GameState {
             field=value
         }
     val galaxyOwnership=GalaxyOwnership()
+    val diplomacy=FactionDiplomacy()
+    private val territoryNavigation=TerritoryNavigation(diplomacy){galaxyOwnership.owner(it.name)}
     val currentSystem get()=GalaxyCatalog.get(sector)
     val jumpRange get()=homeCampaign.jumpRange
     fun jumpDistanceTo(destination:String)=GalaxyCatalog.jumpDistance(sector,destination)
@@ -165,14 +167,16 @@ class GameState {
     val localStationMarket:StationEconomy? get()=marketFor(sector)
     private fun localTraffic(name:String=sector):List<TrafficContact> =
         if(name=="Альтаир-7")altairWorld.contacts else factionWorld(name)?.contacts.orEmpty()
-    val trafficContacts:List<TrafficContact> get()=localTraffic()+interstellar.contacts(sector)
+    val trafficContacts:List<TrafficContact> get()=localTraffic()+interstellar.contacts(sector)+militaryPatrols.contacts(sector)
     fun damageTraffic(id:Int,amount:Int):Boolean{
         val charter=interstellar.owns(id)
-        val destroyed=if(charter)interstellar.damage(id,amount)
+        val patrol=militaryPatrols.owns(id)
+        val destroyed=if(patrol)militaryPatrols.damage(id,amount)
+            else if(charter)interstellar.damage(id,amount)
             else if(sector=="Альтаир-7")altairWorld.damage(id,amount)
             else factionWorld()?.damage(id,amount)==true
         if(destroyed){
-            val home=if(charter)id-InterstellarLogistics.FIRST_ID else currentSystem.id
+            val home=if(patrol)id-MilitaryPatrols.FIRST_ID else if(charter)id-InterstellarLogistics.FIRST_ID else currentSystem.id
             knownLosses(home).firstOrNull{it.slot==id}?.let{production.report(it)}
         }
         return destroyed
@@ -181,10 +185,14 @@ class GameState {
         if(name==sector&&docking.port?.key==port.key)return false
         return if(name=="Альтаир-7")altairWorld.canReserve(port) else factionWorld(name)?.canReserve(port)==true
     }
-    fun canReserveTrafficPort(port:TrafficPort)=port.key !in interstellar.blockedPorts(sector)&&
+    fun canReserveTrafficPort(port:TrafficPort)=port.key !in reservedTrafficPorts(sector)&&
         (if(sector=="Альтаир-7")altairWorld.canReserve(port) else factionWorld()?.canReserve(port)==true)
     private val galaxyEconomy=GalaxyEconomyClock()
-    private val interstellar=InterstellarLogistics(::knownMarket,::synchronizedMarket,::localPortFree)
+    private val interstellar:InterstellarLogistics=InterstellarLogistics(::knownMarket,::synchronizedMarket,::charterPortFree,territoryNavigation)
+    private val militaryPatrols:MilitaryPatrols=MilitaryPatrols(::synchronizedMarket,::militaryPortFree,territoryNavigation)
+    private fun charterPortFree(name:String,port:TrafficPort)=port.key !in militaryPatrols.blockedPorts(name)&&localPortFree(name,port)
+    private fun militaryPortFree(name:String,port:TrafficPort)=port.key !in interstellar.blockedPorts(name)&&localPortFree(name,port)
+    private fun reservedTrafficPorts(name:String)=interstellar.blockedPorts(name)+militaryPatrols.blockedPorts(name)
     private val production=FleetProduction(
         {id->GalaxyCatalog.systems.getOrNull(id)?.let{synchronizedMarket(it.name)}},
         ::knownLosses,::deployReplacement,
@@ -192,13 +200,14 @@ class GameState {
     private fun knownLosses(id:Int):List<FleetLoss>{
         val system=GalaxyCatalog.systems.getOrNull(id)?:return emptyList()
         val local=if(id==0)altairWorld.lostSlots() else factionWorlds[system.name]?.lostSlots().orEmpty()
-        return local+interstellar.lostSlots(id)
+        return local+interstellar.lostSlots(id)+militaryPatrols.lostSlots(id)
     }
     private fun deployReplacement(loss:FleetLoss):Boolean{
         val system=GalaxyCatalog.systems.getOrNull(loss.home)?:return false
         synchronizedMarket(system.name)?:return false
+        if(loss.slot>=MilitaryPatrols.FIRST_ID)return militaryPatrols.deployReplacement(loss)
         if(loss.slot>=InterstellarLogistics.FIRST_ID)return interstellar.deployReplacement(loss)
-        val blocked=interstellar.blockedPorts(system.name).toMutableSet()
+        val blocked=reservedTrafficPorts(system.name).toMutableSet()
         if(sector==system.name)docking.port?.key?.let{blocked.add(it)}
         return if(system.id==0)altairWorld.deployReplacement(loss,blocked)
             else factionWorld(system.name)?.deployReplacement(loss,blocked)==true
@@ -216,6 +225,8 @@ class GameState {
     }
     fun encodeInterstellarLogistics()=interstellar.encode()
     fun restoreInterstellarLogistics(value:String?)=interstellar.restore(value)
+    fun encodeMilitaryPatrols()=militaryPatrols.encode()
+    fun restoreMilitaryPatrols(value:String?)=militaryPatrols.restore(value)
     fun encodeGalaxyEconomyClock()=galaxyEconomy.encode()
     fun restoreGalaxyEconomyClock(value:String?){
         galaxyEconomy.restore(value,survey.activeSeconds)
@@ -225,7 +236,7 @@ class GameState {
         survey.registerUnobserved(name,start)
         // Age only the already existing depletion before extracting new ore.
         survey.recoverUnobserved(name,end)
-        val reserved=interstellar.blockedPorts(name)
+        val reserved=reservedTrafficPorts(name)
         if(name=="Альтаир-7"){
             production.applyTargets(0,altairWorld.market)
             altairWorld.advanceUnobserved(end-start,survey.all(name),reserved,production.busyAt(0,ShipyardProduction.STATION))
@@ -241,9 +252,9 @@ class GameState {
         survey.enterSector(sector)
         survey.advanceTime(if(dt.isFinite())dt.coerceIn(0f,.1f).toDouble() else 0.0)
         if(signalSector!=sector){stationLandingSignals.reset();signalSector=sector}
-        val reserved=interstellar.blockedPorts(sector)
+        val reserved=reservedTrafficPorts(sector)
         val obstacles=shipCollisionObstacles(includePlayer=true,includeTraffic=false)+
-            interstellar.contacts(sector).map{ShipCollision.traffic(it)}
+            (interstellar.contacts(sector)+militaryPatrols.contacts(sector)).map{ShipCollision.traffic(it)}
         if(sector=="Альтаир-7"){
             production.applyTargets(0,altairWorld.market)
             altairWorld.advance(dt,docking.port,survey.all(sector),obstacles,::onShipCollision,reserved,production.busyAt(0,ShipyardProduction.STATION))
@@ -255,9 +266,11 @@ class GameState {
         galaxyEconomy.tick(survey.activeSeconds,sector,::advanceUnobservedEconomy)
         interstellar.advance(if(dt.isFinite())dt.coerceIn(0f,.1f).toDouble() else 0.0,sector,
             {shipCollisionObstacles(includePlayer=true)},::onShipCollision)
+        militaryPatrols.advance(if(dt.isFinite())dt.coerceIn(0f,.1f).toDouble() else 0.0,sector,
+            {shipCollisionObstacles(includePlayer=true)},::onShipCollision)
         production.advance(if(dt.isFinite())dt.coerceIn(0f,.1f).toDouble() else 0.0)
         val operations=StationLandingSignals.operations(trafficContacts,docking.port,docking.phase,docking.paused)
-        stationLandingSignals.update(dt,interstellar.blockedPorts(sector).associateWith{PortOperation.BLOCKED}+operations)
+        stationLandingSignals.update(dt,reservedTrafficPorts(sector).associateWith{PortOperation.BLOCKED}+operations)
     }
     val survey=SectorSurvey()
     val routeBookmarks=RouteBookmarks()
@@ -1018,7 +1031,7 @@ class GameState {
     fun newGame(){
         relicDecoder.reset();relicDefense.clear()
         val fresh=GameState()
-        survey.reset();galaxyEconomy.reset();interstellar.reset();production.reset()
+        survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();diplomacy.reset();production.reset()
         altairWorld=AltairWorld();factionWorlds.clear();pendingFactionTraffic.clear();docking.reset();stationLandingSignals.reset();signalSector=""
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
