@@ -66,7 +66,8 @@ class SectorSurvey{
         observed=sector
     }
     internal fun registerUnobserved(sector:String,since:Double){
-        if(sector!=observed)awaySince.putIfAbsent(sector,since.coerceIn(0.0,activeSeconds))
+        // Keep the first absence watermark; compatible with Android API 23.
+        if(sector!=observed&&sector !in awaySince)awaySince[sector]=since.coerceIn(0.0,activeSeconds)
     }
     /** Recover only up to the simulated instant, never from future time. */
     fun recoverUnobserved(sector:String,through:Double=activeSeconds){
