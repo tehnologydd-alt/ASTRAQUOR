@@ -102,5 +102,38 @@ object FactionTraffic {
         // the shared cruise lanes above every station's physical envelope.
         return SectorTraffic(craft,cruiseAltitude=altitude)
     }
+    /** Mining fleets are added independently, keeping legacy traffic IDs,
+     * route clocks and all their reserved ports intact. A refinery or trade
+     * terminal can receive ore from its own locally based miner. */
+    fun miners(sector:String,base:SectorTraffic,deposits:List<Deposit>):List<TrafficCraft>{
+        val faction=requireNotNull(faction(sector))
+        val system=GalaxyCatalog.get(sector)
+        val used=base.craft.flatMap{listOf(it.source.key,it.destination.key)}.toMutableSet()
+        val free=ports(sector)
+        val result=mutableListOf<TrafficCraft>()
+        val homes=system.stations.indices.filter{system.stationKind(it) in listOf(StationKind.REFINERY,StationKind.TRADE)}
+            .sortedBy{system.stationKind(it).ordinal}
+        // Prefer T2 at smaller outposts, T3 in major systems. Both share
+        // actual numbered ports, including the strict S/M/L/XL envelopes.
+        for(station in homes){
+            val models=if(system.stations.size>=3)listOf(5,4) else listOf(4,5)
+            for(model in models){
+                val ship=AltairTraffic.ship(true,model,faction)
+                val hull=AltairTraffic.hull(ship)
+                val port=free.firstOrNull{it.station==station&&it.key !in used&&it.accepts(hull)}?:continue
+                val d=deposits.firstOrNull{rock->result.none{it.mine?.id==rock.id}}?:break
+                val id=FIRST_MINER_ID+system.id*10+station*2+(model-4)
+                val fit=NpcShipyard.commission(id,FleetHullKey(faction,true,model))
+                result.add(TrafficCraft(id,CivilianFleet.label(model)+" · "+(station+1),true,model,hull,
+                    fit.cruiseSpeed.toDouble(),"Добыча / доставка руды",port,port,fit,MiningSite.from(d)))
+                used.add(port.key)
+                // One ship at a small industrial outpost. A large hub can
+                // host both mining classes when the remaining ports fit.
+                if(system.stations.size<3)break
+            }
+        }
+        return result
+    }
+    const val FIRST_MINER_ID=50000
     const val FIRST_ID=10000
 }

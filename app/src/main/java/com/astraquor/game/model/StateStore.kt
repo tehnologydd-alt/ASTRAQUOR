@@ -67,6 +67,11 @@ class StateStore(private val context: Context,private val namespace:String="astr
                 deposit.remaining[i]=p.getInt("survey_stock_"+sectorName+"_"+deposit.id+"_"+i,deposit.remaining[i]).coerceIn(0,deposit.remaining[i])
             }}
         }
+        survey.restoreClock(Double.fromBits(p.getLong("survey_active_time_v1",0L)),sector)
+        survey.generatedSectors.forEach{name->
+            val recovery=p.getString("survey_recovery_v1_"+name,null)
+            if(recovery==null)survey.registerLegacyRecovery(name) else survey.restoreRecovery(name,recovery)
+        }
         routeBookmarks.restore(p.getString("route_bookmarks_v1","")?:"")
         reactorStock.indices.forEach{i->reactorStock[i]=p.getInt("reactor_stock_"+i,0).coerceIn(0,999)}
         val savedReactor=if(p.contains("reactor_type"))ReactorType.fromId(p.getInt("reactor_type",0))
@@ -133,7 +138,15 @@ class StateStore(private val context: Context,private val namespace:String="astr
             .putBoolean("home_jump_drive_installed_v1",s.homeCampaign.driveInstalled)
         e.putInt("scanner_type",s.scanner.ordinal)
         s.scannerStock.indices.forEach{i->e.putInt("scanner_stock_"+i,s.scannerStock[i])}
+        e.putLong("survey_active_time_v1",s.survey.activeSeconds.toBits())
+        // A fresh campaign must not resurrect any previous sector's ore or timer.
+        val knownSectors=s.survey.generatedSectors.toSet()
+        Catalog.sectors.filter{it !in knownSectors&&p.contains("survey_resolution_"+it)}.forEach{name->
+            e.remove("survey_resolution_"+name).remove("survey_selected_"+name).remove("survey_recovery_v1_"+name)
+            for(id in 0 until SectorSurvey.depositCount(name))for(i in 0..5)e.remove("survey_stock_"+name+"_"+id+"_"+i)
+        }
         s.survey.generatedSectors.forEach{sectorName->
+            e.putString("survey_recovery_v1_"+sectorName,s.survey.encodeRecovery(sectorName))
             e.putInt("survey_resolution_"+sectorName,s.survey.resolution(sectorName))
             e.putInt("survey_selected_"+sectorName,s.survey.selected(sectorName)?.id?:-1)
             s.survey.all(sectorName).forEach{deposit->deposit.remaining.indices.forEach{i->e.putInt("survey_stock_"+sectorName+"_"+deposit.id+"_"+i,deposit.remaining[i])}}

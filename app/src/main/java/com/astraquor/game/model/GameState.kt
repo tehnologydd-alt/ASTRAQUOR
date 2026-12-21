@@ -122,6 +122,13 @@ class GameState {
             yaw=p.yaw*f,pitch=p.pitch*f,roll=p.roll*f,angularAcceleration=p.angularAcceleration*f)
     }
     var sector = Catalog.sectors.first()
+        set(value){
+            if(field==value)return
+            // Apply hidden replenishment before the new system is rendered.
+            survey.enterSector(field)
+            survey.enterSector(value)
+            field=value
+        }
     val galaxyOwnership=GalaxyOwnership()
     val currentSystem get()=GalaxyCatalog.get(sector)
     val jumpRange get()=homeCampaign.jumpRange
@@ -135,7 +142,7 @@ class GameState {
     private val pendingFactionTraffic=mutableMapOf<String,String>()
     private fun factionWorld(name:String=sector):FactionSectorWorld?=
         if(FactionTraffic.faction(name)!=null)factionWorlds.getOrPut(name){
-            FactionSectorWorld(name).also{world->pendingFactionTraffic.remove(name)?.let{world.restore(it)}}
+            FactionSectorWorld(name,deposits=survey.all(name)).also{world->pendingFactionTraffic.remove(name)?.let{world.restore(it)}}
         } else null
     fun encodeFactionTraffic(name:String)=factionWorlds[name]?.encode()?:pendingFactionTraffic[name]
     fun restoreFactionTraffic(name:String,value:String){
@@ -154,6 +161,8 @@ class GameState {
     private var signalSector=""
     val stationSignals get()=if(signalSector==sector)stationLandingSignals.snapshot else emptyMap()
     fun advanceTraffic(dt:Float){
+        survey.enterSector(sector)
+        survey.advanceTime(if(dt.isFinite())dt.coerceIn(0f,.1f).toDouble() else 0.0)
         if(signalSector!=sector){stationLandingSignals.reset();signalSector=sector}
         if(sector=="Альтаир-7"){
             altairWorld.advance(dt,docking.port,survey.all(sector),

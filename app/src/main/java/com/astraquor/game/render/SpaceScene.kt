@@ -1040,7 +1040,7 @@ class SpaceScene:ApplicationAdapter(){
         }
     }
     private fun drawMiningEffects(cam:PerspectiveCamera,local:Boolean){
-        if(trafficActive&&sector=="Альтаир-7"){
+        if(trafficActive){
             val unit=ShipScale.sceneMetresPerUnit
             val inverse=if(local)pose.rotation().conjugate() else null
             fun position(x:Double,y:Double,z:Double):Vector3{
@@ -1048,8 +1048,8 @@ class SpaceScene:ApplicationAdapter(){
                 inverse?.transform(p);return p
             }
             for(c in trafficContacts.filter{it.civilian&&CivilianFleet.isMiner(it.modelIndex)&&it.modelIndex==CivilianFleet.MINER_T3&&it.distance(pose)<18_000.0}){
-                val ship=AltairTraffic.ship(true,c.modelIndex)
-                val centre=AltairTraffic.centreByModel.getValue(true to c.modelIndex)
+                val ship=AltairTraffic.ship(true,c.modelIndex,c.faction)
+                val centre=AltairTraffic.centre(true,c.modelIndex,c.faction)
                 val p=position(c.position.x,c.position.y,c.position.z)
                 val transform=Matrix4().translate(p)
                 if(inverse!=null)transform.rotate(inverse)
@@ -1061,8 +1061,8 @@ class SpaceScene:ApplicationAdapter(){
             }
             val beams=if(!effects)emptyList() else trafficContacts.filter{it.miningActive&&it.distance(pose)<45_000.0}.flatMap{c->
                 val rock=asteroids.firstOrNull{it.id==c.mineId&&!it.depleted}?:return@flatMap emptyList<Pair<Vector3,Vector3>>()
-                val ship=AltairTraffic.ship(c.civilian,c.modelIndex)
-                val centre=AltairTraffic.centreByModel.getValue(c.civilian to c.modelIndex)
+                val ship=AltairTraffic.ship(c.civilian,c.modelIndex,c.faction)
+                val centre=AltairTraffic.centre(c.civilian,c.modelIndex,c.faction)
                 val p=position(c.position.x,c.position.y,c.position.z)
                 val transform=Matrix4().translate(p)
                 if(inverse!=null)transform.rotate(inverse)

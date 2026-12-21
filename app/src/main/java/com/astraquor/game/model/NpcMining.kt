@@ -28,6 +28,24 @@ object NpcMining{
         }
         return units.coerceAtLeast(0)-left
     }
+    /** Initial local ore buffer; stop departures when it is filled.
+     * The trade terminal holds stock for onward deliveries, not unlimited ore. */
+    fun needs(d:Deposit,market:StationEconomy,station:Int):Boolean =
+        (0..5).any{i->d.remaining[i]>0&&shortage(market,station,i)>0}
+    private fun shortage(market:StationEconomy,station:Int,index:Int):Int{
+        val target=when(market.role(station)){
+            StationKind.REFINERY->1200
+            StationKind.TRADE->2200
+            else->0
+        }
+        val scaled=if(index==5)target/5 else target
+        return (scaled-market.quantity(station,CargoItem.values()[index])).coerceAtLeast(0)
+    }
+    fun chooseForStation(deposits:List<Deposit>,market:StationEconomy,station:Int,reserved:Set<Int>):MiningSite? =
+        deposits.filter{it.id !in reserved&&needs(it,market,station)}
+            .sortedWith(compareByDescending<Deposit>{d->(0..5).sumOf{i->minOf(d.remaining[i],shortage(market,station,i))}}
+                .thenByDescending{it.remaining.sum()}.thenBy{it.id})
+            .firstOrNull()?.let{MiningSite.from(it)}
     fun choose(deposits:List<Deposit>,market:StationEconomy,reserved:Set<Int>):MiningSite? =
         deposits.filter{!it.depleted&&it.id !in reserved}
             .sortedWith(compareBy<Deposit>{market.quantity(1,CargoItem.values()[it.mineralType])}

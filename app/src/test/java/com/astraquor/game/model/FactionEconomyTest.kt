@@ -48,6 +48,14 @@ class FactionEconomyTest {
         world.advance(.1f)
         val cargo=world.contacts.first{it.freightKg>0}
         val initial=world.encode()
+        val fields=initial.split('|',limit=4)
+        val legacyIds=route.craft.map{it.id}.toSet()
+        val v2="2|"+fields[1]+"|"+fields[2]+"|"+fields[3].split(';')
+            .map{it.split(':')}.filter{it[0].toInt() in legacyIds}.joinToString(";"){it.take(4).joinToString(":")}
+        val migrated=FactionSectorWorld(sector,route)
+        assertTrue(migrated.restore(v2))
+        assertEquals(world.market.encode(),migrated.market.encode())
+        assertEquals(cargo.freightKg,migrated.contacts.first{it.id==cargo.id}.freightKg)
         val restored=FactionSectorWorld(sector,route)
         assertTrue(restored.restore(initial))
         assertEquals(initial,restored.encode())

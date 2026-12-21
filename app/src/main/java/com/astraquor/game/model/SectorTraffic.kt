@@ -51,7 +51,7 @@ data class TrafficContact(
 
 data class TrafficCraft(val id:Int,val name:String,val civilian:Boolean,val modelIndex:Int,
     val hull:TrafficHull,val cruiseSpeed:Double,val operation:String,val source:TrafficPort,val destination:TrafficPort,val loadout:NpcLoadout?=null,val mine:MiningSite?=null,val patrol:TrafficPoint?=null){
-    init{require((source.station!=destination.station&&patrol==null||source.key==destination.key&&patrol!=null&&mine==null)&&source.accepts(hull)&&destination.accepts(hull)&&cruiseSpeed>0)}
+    init{require((source.station!=destination.station&&patrol==null||source.key==destination.key&&((patrol!=null&&mine==null)||(mine!=null&&patrol==null)))&&source.accepts(hull)&&destination.accepts(hull)&&cruiseSpeed>0)}
 }
 
 /** Continuous, deterministic round trips. Every vessel reserves one or two exclusive
@@ -150,7 +150,7 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
             builder.move(berth,55.0,TrafficPhase.APPROACH,to,true)
         }
         journey(v.source,v.destination)
-        if(v.patrol==null)journey(v.destination,v.source)
+        if(v.source.key!=v.destination.key)journey(v.destination,v.source)
         val legs=builder.legs.toList()
         // At startup some ships are servicing, some moving through port
         // approaches, and others already in transit.

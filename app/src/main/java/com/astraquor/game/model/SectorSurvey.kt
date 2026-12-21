@@ -12,6 +12,11 @@ enum class ScannerType(val label:String,val role:String,val resolution:Int,val c
 }
 data class SurveyBearing(val distance:Double,val yaw:Float,val pitch:Float)
 class Deposit(val id:Int,val name:String,val x:Double,val y:Double,val z:Double,val remaining:IntArray){
+    /** Original geological capacity is fixed even in a depleted save. */
+    private val original=remaining.copyOf()
+    fun capacity(index:Int)=original[index]
+    // Elapsed time outside the observed sector, separately for each mineral.
+    internal val recovery=DoubleArray(remaining.size)
     // Physical geometry is stable and independent of depleted ore or scanner upgrades.
     val mineralType get()=id%6
     val radiusMetres get()=180f+((id*73+mineralType*31)%240)
@@ -43,7 +48,70 @@ class SectorSurvey{
     val generatedSectors get()=(sectors.keys+resolutions.keys).toList()
     private val resolutions=mutableMapOf<String,Int>()
     private val destinations=mutableMapOf<String,Int>()
-    fun reset(){sectors.clear();resolutions.clear();destinations.clear()}
+    private val awaySince=mutableMapOf<String,Double>()
+    private var observed:String?=null
+    var activeSeconds=0.0
+        private set
+    fun reset(){sectors.clear();resolutions.clear();destinations.clear();awaySince.clear();observed=null;activeSeconds=0.0}
+    /** The game calls this once per active simulation frame, never on a timer
+     * while paused or closed. No device wall clock is consulted. */
+    fun advanceTime(seconds:Double){
+        if(seconds.isFinite()&&seconds>0)activeSeconds+=seconds
+    }
+    fun enterSector(sector:String){
+        if(observed==sector)return
+        observed?.let{previous->if(previous in sectors)awaySince[previous]=activeSeconds}
+        recoverUnobserved(sector)
+        awaySince.remove(sector)
+        observed=sector
+    }
+    /** Lazy recovery before returning to a sector. This is also the entry
+     * point for a future coarse off-screen simulation. */
+    fun recoverUnobserved(sector:String){
+        if(sector==observed)return
+        val since=awaySince[sector]?:return
+        awaySince[sector]=activeSeconds
+        val elapsed=(activeSeconds-since).coerceAtLeast(0.0)
+        for(d in all(sector))for(i in d.remaining.indices){
+            val cap=d.capacity(i)
+            if(cap<=0||d.remaining[i]>=cap){d.recovery[i]=0.0;continue}
+            val delay=recoveryDelay(sector,d.id,i)
+            val interval=if(i==5)900.0 else 300.0
+            val progress=d.recovery[i]+elapsed
+            if(progress<delay){d.recovery[i]=progress;continue}
+            // A small initial replenishment, then staggered batches. Never
+            // spawn fresh ore in the system the player is looking at.
+            val batch=maxOf(1,(cap+9)/10)
+            val rounds=(1.0+floor((progress-delay)/interval)).coerceAtMost(cap.toDouble()).toInt()
+            d.remaining[i]+=minOf(cap-d.remaining[i],rounds*batch)
+            d.recovery[i]=if(d.remaining[i]>=cap)0.0 else progress-rounds*interval
+        }
+    }
+    fun recoveryDelay(sector:String,deposit:Int,mineral:Int):Double{
+        val hash=(sector.hashCode() xor (deposit*73856093) xor (mineral*19349663)) and Int.MAX_VALUE
+        return if(mineral==5)3600.0+hash%1801 else 1200.0+hash%1201
+    }
+    fun encodeRecovery(sector:String):String=(listOf((awaySince[sector]?:-1.0).toString())+
+        all(sector).flatMap{d->d.recovery.map{it.toString()}}).joinToString(",")
+    fun restoreClock(seconds:Double,sector:String){
+        activeSeconds=seconds.takeIf{it.isFinite()&&it>=0.0}?:0.0
+        observed=sector;awaySince.clear()
+    }
+    fun restoreRecovery(sector:String,value:String){
+        val deposits=all(sector)
+        val fields=value.split(',')
+        val count=1+deposits.sumOf{it.recovery.size}
+        if(fields.size!=count)return
+        val values=fields.map{it.toDoubleOrNull()?.takeIf{n->n.isFinite()}?:return}
+        val since=values[0]
+        if(since< -1.0||since>activeSeconds||values.drop(1).any{it<0.0||it>5400.0})return
+        if(sector!=observed)awaySince[sector]=if(since>=0.0)since else activeSeconds
+        var k=1
+        for(d in deposits)for(i in d.recovery.indices)d.recovery[i]=values[k++]
+    }
+    /** Old saves retain depletion and start their first absence timer now. */
+    fun registerLegacyRecovery(sector:String){if(sector!=observed)awaySince[sector]=activeSeconds}
+
     fun all(sector:String):List<Deposit> = sectors.getOrPut(sector){
         val random=Random(sector.hashCode() xor 0x41535452)
         val deposits=MutableList(12){id->

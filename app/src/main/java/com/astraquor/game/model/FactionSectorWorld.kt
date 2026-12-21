@@ -2,19 +2,28 @@ package com.astraquor.game.model
 
 import com.astraquor.game.render.FactionTraffic
 
-/** Independent local routes, finite station stocks and persistent freight.
- * This is the active-sector economy only: no off-screen or intersystem
- * simulation is introduced here. Altair retains its existing world. */
-class FactionSectorWorld(val sector:String,private val route:SectorTraffic=FactionTraffic.create(sector)){
+/** Active-sector logistics and mining on the same finite geological ledger
+ * as the player. Original traffic routes are never changed by adding miners. */
+class FactionSectorWorld(val sector:String,private val route:SectorTraffic=FactionTraffic.create(sector),
+    private val deposits:List<Deposit> = SectorSurvey().all(sector)){
     private val system=GalaxyCatalog.get(sector)
     private val roles=system.stations.indices.map{system.stationKind(it)}
     var market=StationEconomy(roles,plannedProduction=true)
         private set
-    private val clocks=route.craft.associate{it.id to 0.0}.toMutableMap()
-    private val conditions=route.craft.associate{it.id to NpcMaintenance(requireNotNull(it.loadout))}
-    private val manifests=route.craft.associate{it.id to IntArray(CargoItem.values().size)}
+    private val templates=FactionTraffic.miners(sector,route,deposits)
+    private val minerCraft=templates.associateBy{it.id}.toMutableMap()
+    private fun minerPath(c:TrafficCraft)=SectorTraffic(listOf(c),initialOffsets=false,
+        laneBase=route.craft.size+templates.indexOfFirst{it.id==c.id},
+        cruiseAltitude=system.stations.maxOf{it.y+it.radius}+4500.0)
+    private val minerPaths=templates.associate{it.id to minerPath(it)}.toMutableMap()
+    val craft get()=route.craft+minerCraft.values
+    private fun path(c:TrafficCraft)=minerPaths[c.id]?:route
+    private val clocks=craft.associate{it.id to 0.0}.toMutableMap()
+    private val conditions=craft.associate{it.id to NpcMaintenance(requireNotNull(it.loadout))}
+    private val manifests=craft.associate{it.id to IntArray(CargoItem.values().size)}
+    private val carry=templates.associate{it.id to 0.0}.toMutableMap()
+    private val droneStop=mutableMapOf<Int,Double>()
     private var started=false
-    val craft get()=route.craft
     var contacts=sampleAll()
         private set
     private fun capacity(c:TrafficCraft)=FleetBlueprints.cargo(requireNotNull(c.loadout).key,c.hull.size)
@@ -24,14 +33,13 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
     private fun freightMass(id:Int)=CargoItem.values().sumOf{it.kg.toLong()*manifests.getValue(id)[it.ordinal]}
     private fun load(c:TrafficCraft,station:Int){
         val cap=capacity(c)
-        if(!cap.freight)return
+        if(!cap.freight||c.mine!=null)return
         val dest=other(c,station)
         if(dest==station)return
-        // Also account for shipments already directed to the same destination.
         val inbound=IntArray(CargoItem.values().size)
         for(v in craft){
             if(v.id==c.id||!conditions.getValue(v.id).alive)continue
-            val p=route.sample(v.id,clocks.getValue(v.id))
+            val p=path(v).sample(v.id,clocks.getValue(v.id))
             if(destination(v,p)!=dest)continue
             val cargo=manifests.getValue(v.id)
             for(i in cargo.indices)inbound[i]+=cargo[i]
@@ -41,7 +49,7 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
     }
     private fun initializeFreight(){
         if(started)return
-        for(c in craft.filter{conditions.getValue(it.id).alive}){
+        for(c in route.craft.filter{conditions.getValue(it.id).alive}){
             val p=route.sample(c.id,clocks.getValue(c.id))
             val origin=if(p.phase==TrafficPhase.SERVICE||p.phase==TrafficPhase.DEPARTURE)p.station else other(c,p.station)
             load(c,origin)
@@ -53,13 +61,20 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
         market.unload(station,manifests.getValue(c.id))
         load(c,station)
     }
-    private fun decorate(c:TrafficContact,waiting:Boolean=false,velocity:TrafficPoint=TrafficPoint(0.0,0.0,0.0)):TrafficContact{
-        val h=conditions.getValue(c.id)
-        return c.copy(hullFraction=h.hullFraction,armorPoints=h.armor,shieldPoints=h.shield,
-            waiting=waiting,platesNeeded=h.platesNeeded,velocity=velocity,freightKg=freightMass(c.id))
+    private fun decorate(p:TrafficContact,waiting:Boolean=false,velocity:TrafficPoint=TrafficPoint(0.0,0.0,0.0)):TrafficContact{
+        val h=conditions.getValue(p.id)
+        val c=minerCraft[p.id]
+        val stop=droneStop[p.id]
+        val ore=if(p.phase==TrafficPhase.MINING)deposits.firstOrNull{it.id==p.mineId} else null
+        val mining=c!=null&&p.phase==TrafficPhase.MINING&&if(c.modelIndex==5)
+            NpcMiningDroneOps.flights(p.miningElapsed,stop).any{it.phase!=MiningFleet.Phase.DOCKED}
+            else ore!=null&&NpcMining.canExtract(ore,manifests.getValue(p.id),capacity(c))
+        return p.copy(hullFraction=h.hullFraction,armorPoints=h.armor,shieldPoints=h.shield,
+            waiting=waiting,platesNeeded=h.platesNeeded,velocity=velocity,freightKg=freightMass(p.id),
+            miningActive=mining,droneStopElapsed=stop)
     }
-    private fun sampleAll()=route.craft.filter{conditions.getValue(it.id).alive}.map{
-        decorate(route.sample(it.id,clocks.getValue(it.id)))
+    private fun sampleAll()=craft.filter{conditions.getValue(it.id).alive}.map{
+        decorate(path(it).sample(it.id,clocks.getValue(it.id)))
     }
     private fun berth(c:TrafficContact):Triple<Int,Boolean,Int>?{
         if(c.phase==TrafficPhase.TRANSIT||c.phase==TrafficPhase.MINING)return null
@@ -70,36 +85,84 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
         val h=conditions[id]?:return false
         if(!h.alive)return false
         val destroyed=h.damage(amount)
-        // Wrecked cargo is lost once, not credited to any station.
-        if(destroyed)manifests.getValue(id).fill(0)
+        if(destroyed){manifests.getValue(id).fill(0);carry[id]?.let{carry[id]=0.0};droneStop.remove(id)}
         contacts=contacts.mapNotNull{c->if(c.id!=id)c else if(destroyed)null else decorate(c,c.waiting,c.velocity)}
         return destroyed
+    }
+    /** A miner returns to its actual home station and waits if the ore
+     * buffer is sufficient. Selection is repeated after a delivery/depletion,
+     * with exclusive claims on asteroid targets among live outbound miners. */
+    private fun prepareMiner(c:TrafficCraft):Boolean{
+        val id=c.id
+        if(path(c).sample(id,clocks.getValue(id)).phase!=TrafficPhase.SERVICE)return true
+        if(freightMass(id)>0)market.unload(c.source.station,manifests.getValue(id))
+        if(freightMass(id)>0)return false
+        val reserved=minerCraft.values.filter{other->
+            other.id!=id&&conditions.getValue(other.id).alive&&
+                (path(other).sample(other.id,clocks.getValue(other.id)).phase!=TrafficPhase.SERVICE||
+                    deposits.any{it.id==other.mine?.id&&NpcMining.needs(it,market,other.source.station)})
+        }.mapNotNull{it.mine?.id}.toSet()
+        val previous=deposits.firstOrNull{it.id==c.mine?.id}
+        if(previous!=null&&previous.id !in reserved&&NpcMining.needs(previous,market,c.source.station))return true
+        val site=NpcMining.chooseForStation(deposits,market,c.source.station,reserved)?:return false
+        val updated=c.copy(mine=site)
+        minerCraft[id]=updated
+        minerPaths[id]=minerPath(updated)
+        clocks[id]=0.0;carry[id]=0.0;droneStop.remove(id)
+        return true
+    }
+    private fun extract(c:TrafficCraft,before:TrafficContact,after:TrafficContact){
+        if(c.mine==null)return
+        val id=c.id
+        if(before.phase!=TrafficPhase.MINING&&after.phase!=TrafficPhase.MINING)return
+        val ore=deposits.firstOrNull{it.id==c.mine.id}
+        val manifest=manifests.getValue(id);val cap=capacity(c)
+        val heavy=c.modelIndex==5
+        val start=if(before.phase==TrafficPhase.MINING)before.miningElapsed else 0.0
+        val end=if(after.phase==TrafficPhase.MINING)after.miningElapsed else if(heavy)NpcMiningDroneOps.WINDOW else 90.0
+        if(before.phase!=TrafficPhase.MINING){carry[id]=0.0;droneStop.remove(id)}
+        if(heavy){
+            if(droneStop[id]==null&&(ore==null||!NpcMining.canExtract(ore,manifest,cap)))droneStop[id]=start
+            if(ore!=null){
+                val landed=NpcMiningDroneOps.landings(start,end,droneStop[id])
+                NpcMining.take(ore,manifest,cap,landed*MiningFleet.CAPACITY)
+                if(droneStop[id]==null&&!NpcMining.canExtract(ore,manifest,cap))droneStop[id]=end
+            }
+        }else if(ore!=null){
+            val n=carry.getValue(id)+(end-start).coerceAtLeast(0.0)*NpcMining.rate(c.modelIndex)
+            val units=n.toInt()
+            carry[id]=n-units
+            NpcMining.take(ore,manifest,cap,units)
+        }
+        if(after.phase!=TrafficPhase.MINING){carry[id]=0.0;droneStop.remove(id)}
     }
     fun advance(seconds:Float,externalHulls:List<ShipCollision.Body> = emptyList(),onImpact:((ShipCollision.Hit)->Unit)?=null){
         val dt=if(seconds.isFinite())seconds.coerceIn(0f,.1f) else 0f
         initializeFreight()
         market.advance(dt.toDouble()){station->
-            // The yard manufactures parts in response to its planned stock
-            // level; other stations do not invent a production workshop.
             if(market.role(station)==StationKind.SHIPYARD)market.targetStock(station).filterKeys{it in ShipyardProduction.componentInputs}
             else emptyMap()
         }
         val bodies=contacts.associate{it.id to ShipCollision.traffic(it)}.toMutableMap()
         val result=mutableListOf<TrafficContact>()
-        for(c in craft){
-            val h=conditions.getValue(c.id)
+        for(original in craft){
+            val h=conditions.getValue(original.id)
             if(!h.alive)continue
             h.recover(dt.toDouble())
+            val ready=original.mine==null||prepareMiner(original)
+            val c=minerCraft[original.id]?:original
+            val path=path(c)
             val clock=clocks.getValue(c.id)
-            val previous=route.sample(c.id,clock)
-            val proposed=route.sample(c.id,clock+dt)
+            val previous=path.sample(c.id,clock)
+            val proposed=if(ready)path.sample(c.id,clock+dt) else previous
             val impact=if(onImpact!=null&&dt>0f&&previous.position!=proposed.position)
                 ShipCollision.firstHit(ShipCollision.traffic(previous),ShipCollision.traffic(proposed),
                     externalHulls+bodies.values,dt) else null
             if(impact!=null)onImpact?.invoke(impact)
             if(!h.alive){bodies.remove(c.id);continue}
-            val p=if(impact==null){
-                clocks[c.id]=(clock+dt)%route.cycleSeconds(c.id)
+            val p=if(impact==null&&ready){
+                clocks[c.id]=(clock+dt)%path.cycleSeconds(c.id)
+                extract(c,previous,proposed)
                 if(previous.phase!=TrafficPhase.SERVICE&&proposed.phase==TrafficPhase.SERVICE)service(c,proposed.station)
                 proposed
             }else previous
@@ -110,36 +173,54 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
         }
         contacts=result.filter{conditions.getValue(it.id).alive}.map{decorate(it,it.waiting,it.velocity)}
     }
-    fun encode():String="2|${market.encode()}|${if(started)1 else 0}|"+craft.joinToString(";"){c->
-        "${c.id}:${clocks.getValue(c.id)}:${conditions.getValue(c.id).encode()}:${manifests.getValue(c.id).joinToString(",")}"
+    fun encode():String="3|${market.encode()}|${if(started)1 else 0}|"+craft.joinToString(";"){c->
+        "${c.id}:${clocks.getValue(c.id)}:${conditions.getValue(c.id).encode()}:${manifests.getValue(c.id).joinToString(",")}:${c.mine?.id?:-1}:${carry[c.id]?:0.0}:${droneStop[c.id]?:-1.0}"
     }
     fun restore(value:String):Boolean{
-        // Migrate 0.1.242/243 fleet-only saves without resetting clock,
-        // condition or destroyed IDs. New cargo stocks are seeded once.
-        val v2=value.startsWith("2|")
+        // Versions 1/2 keep all old routes, health and inventories. New miners
+        // get deterministic serials and empty holds without debiting a stock.
+        val v3=value.startsWith("3|");val v2=value.startsWith("2|")
         val candidate=StationEconomy(roles,plannedProduction=true)
         val startedValue:Boolean
         val fleet:String
-        if(v2){
+        if(v2||v3){
             val fields=value.split('|',limit=4)
             if(fields.size!=4||fields[2] !in setOf("0","1")||!candidate.restore(fields[1]))return false
             startedValue=fields[2]=="1";fleet=fields[3]
         }else{startedValue=false;fleet=value}
+        val expected=if(v3)route.craft+templates else route.craft
         val records=fleet.split(';')
-        if(records.size!=craft.size)return false
+        if(records.size!=expected.size)return false
         val updated=mutableMapOf<Int,Double>()
         val health=mutableMapOf<Int,NpcMaintenance>()
         val cargo=mutableMapOf<Int,IntArray>()
+        val newMiners=templates.associateBy{it.id}.toMutableMap()
+        val newPaths=templates.associate{it.id to minerPath(it)}.toMutableMap()
+        val newCarry=templates.associate{it.id to 0.0}.toMutableMap()
+        val newStop=mutableMapOf<Int,Double>()
         for(record in records){
-            val p=record.split(':',limit=4)
-            if(p.size!=(if(v2)4 else 3))return false
+            val p=record.split(':')
+            if(p.size!=(if(v3)7 else if(v2)4 else 3))return false
             val id=p[0].toIntOrNull()?:return false
-            val c=craft.firstOrNull{it.id==id}?:return false
-            val time=p[1].toDoubleOrNull()?.takeIf{it.isFinite()&&it>=0.0&&it<route.cycleSeconds(id)}?:return false
+            val c=expected.firstOrNull{it.id==id}?:return false
             if(id in updated)return false
+            if(v3){
+                val site=p[4].toIntOrNull()?:return false
+                val n=p[5].toDoubleOrNull()?.takeIf{it.isFinite()&&it>=0.0&&it<1.0}?:return false
+                val stop=p[6].toDoubleOrNull()?.takeIf{it.isFinite()&&(it==-1.0||it in 0.0..NpcMiningDroneOps.WINDOW)}?:return false
+                if(c.mine==null){if(site!=-1||n!=0.0||stop!=-1.0)return false}
+                else{
+                    val d=deposits.firstOrNull{it.id==site}?:return false
+                    val miner=c.copy(mine=MiningSite.from(d))
+                    newMiners[id]=miner;newPaths[id]=minerPath(miner);newCarry[id]=n
+                    if(stop>=0.0){if(c.modelIndex!=5)return false;newStop[id]=stop}
+                }
+            }
+            val path=newPaths[id]?:route
+            val time=p[1].toDoubleOrNull()?.takeIf{it.isFinite()&&it>=0.0&&it<path.cycleSeconds(id)}?:return false
             val h=NpcMaintenance(requireNotNull(c.loadout))
             if(!h.restore(p[2]))return false
-            val items=if(v2){
+            val items=if(v2||v3){
                 val lots=p[3].split(',')
                 if(lots.size!=CargoItem.values().size)return false
                 val values=IntArray(lots.size)
@@ -148,14 +229,20 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
             }else IntArray(CargoItem.values().size)
             val cap=capacity(c)
             if((!h.alive||!cap.freight||!startedValue)&&items.any{it>0})return false
-            if(CargoItem.values().any{!it.tradeable&&items[it.ordinal]>0})return false
+            if(CargoItem.values().any{(!it.tradeable||(c.mine!=null&&it.ordinal>=6))&&items[it.ordinal]>0})return false
             if(CargoItem.values().sumOf{it.kg.toLong()*items[it.ordinal]}>cap.massKg||
                 CargoItem.values().sumOf{it.litres.toLong()*items[it.ordinal]}>cap.volumeLitres)return false
             updated[id]=time;health[id]=h;cargo[id]=items
         }
+        for(c in templates)if(c.id !in updated){
+            updated[c.id]=0.0;health[c.id]=NpcMaintenance(requireNotNull(c.loadout));cargo[c.id]=IntArray(CargoItem.values().size)
+        }
         clocks.putAll(updated)
         for((id,h) in health)conditions.getValue(id).restore(h.encode())
         for((id,items) in cargo)items.copyInto(manifests.getValue(id))
+        minerCraft.clear();minerCraft.putAll(newMiners)
+        minerPaths.clear();minerPaths.putAll(newPaths)
+        carry.clear();carry.putAll(newCarry);droneStop.clear();droneStop.putAll(newStop)
         market=candidate;started=startedValue
         contacts=sampleAll()
         return true
