@@ -33,7 +33,30 @@ enum class CargoItem(val label:String,val group:CargoGroup,val kg:Int,val litres
     LIGHT_FIGHTER("Лёгкий истребитель",CargoGroup.PRODUCTS,16000,50000,0,"Будущий авиационный комплекс","шт.",false),
     HEAVY_FIGHTER("Тяжёлый истребитель",CargoGroup.PRODUCTS,28000,85000,0,"Будущий авиационный комплекс","шт.",false),
     ARMOR_PANEL("Бронепластина",CargoGroup.COMPONENTS,1000,450,260,"Конструкционная пластина · производство и ремонт","шт."),
-    CHIP("Микросхема",CargoGroup.COMPONENTS,10,12,45,"Управляющая электроника","шт.");
+    CHIP("Микросхема",CargoGroup.COMPONENTS,10,12,45,"Управляющая электроника","шт."),
+    TURRET_S_MODULE("Турель S",CargoGroup.PRODUCTS,300,400,620,"Готовый оружейный модуль для флота NPC","шт."),
+    TURRET_M_MODULE("Турель M",CargoGroup.PRODUCTS,850,1000,1250,"Готовый оружейный модуль для флота NPC","шт."),
+    TURRET_L_MODULE("Турель L",CargoGroup.PRODUCTS,1800,2200,2450,"Готовый оружейный модуль для флота NPC","шт."),
+    SHIELD_MODULE("Генератор щита",CargoGroup.PRODUCTS,700,850,950,"Комплект генератора для монтажа на верфи NPC","шт."),
+    REACTOR_MODULE("Реакторный модуль",CargoGroup.PRODUCTS,1200,1400,1250,"Комплект реактора для монтажа на верфи NPC","шт."),
+    DRIVE_MODULE("Маршевый двигатель",CargoGroup.PRODUCTS,1500,1800,1400,"Комплект двигателя для монтажа на верфи NPC","шт."),
+    SCANNER_MODULE("Сканер",CargoGroup.PRODUCTS,180,220,550,"Комплект сенсоров для монтажа на верфи NPC","шт.");
+    val equipment get()=ordinal>=TURRET_S_MODULE.ordinal
+    companion object{
+        // Previous save rows contain exactly the original 26 cargo IDs.
+        const val LEGACY_COUNT=26
+        fun validSavedCount(count:Int)=count==LEGACY_COUNT||count==values().size
+        fun turret(mount:MountClass)=when(mount){
+            MountClass.S->TURRET_S_MODULE;MountClass.M->TURRET_M_MODULE;MountClass.L->TURRET_L_MODULE
+        }
+        fun restoreLots(encoded:String):IntArray?{
+            val fields=encoded.split(',')
+            if(!validSavedCount(fields.size))return null
+            val result=IntArray(values().size)
+            for(i in fields.indices)result[i]=fields[i].toIntOrNull()?.takeIf{it in 0..StationEconomy.LIMIT}?:return null
+            return result
+        }
+    }
     val tradeBatch get()=if(unit=="т")10 else 1
 }
 class CargoHold{

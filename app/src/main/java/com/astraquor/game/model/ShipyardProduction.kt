@@ -138,7 +138,14 @@ class ShipyardProduction{
             CargoItem.CONTROL to mapOf(CargoItem.CHIP to 2,CargoItem.SILICON to 1),
             CargoItem.CELL to mapOf(CargoItem.NICKEL_ALLOY to 1,CargoItem.COPPER to 1),
             CargoItem.CONTAINER to mapOf(CargoItem.STEEL to 1),
-            CargoItem.DRILL to mapOf(CargoItem.STEEL to 2,CargoItem.NICKEL_ALLOY to 1,CargoItem.COPPER to 1)
+            CargoItem.DRILL to mapOf(CargoItem.STEEL to 2,CargoItem.NICKEL_ALLOY to 1,CargoItem.COPPER to 1),
+            CargoItem.TURRET_S_MODULE to mapOf(CargoItem.STEEL to 1,CargoItem.NICKEL_ALLOY to 1,CargoItem.CHIP to 1),
+            CargoItem.TURRET_M_MODULE to mapOf(CargoItem.STEEL to 2,CargoItem.NICKEL_ALLOY to 2,CargoItem.CHIP to 2),
+            CargoItem.TURRET_L_MODULE to mapOf(CargoItem.STEEL to 3,CargoItem.NICKEL_ALLOY to 3,CargoItem.CHIP to 3),
+            CargoItem.SHIELD_MODULE to mapOf(CargoItem.CELL to 1,CargoItem.CHIP to 2),
+            CargoItem.REACTOR_MODULE to mapOf(CargoItem.CELL to 2,CargoItem.COPPER to 2),
+            CargoItem.DRIVE_MODULE to mapOf(CargoItem.MOTOR to 2,CargoItem.NICKEL_ALLOY to 1),
+            CargoItem.SCANNER_MODULE to mapOf(CargoItem.CONTROL to 1,CargoItem.CHIP to 1)
         )
         fun recipe(fit:NpcLoadout):YardRecipe{
             val scale=intArrayOf(1,3,7,13)[fit.size.ordinal]
@@ -148,22 +155,20 @@ class ShipyardProduction{
             val systems=linkedMapOf<CargoItem,Int>()
             fun add(item:CargoItem,n:Int){if(n>0)systems[item]=(systems[item]?:0)+n}
             for(d in fit.drives){
-                add(CargoItem.MOTOR,scale+if(d==EngineType.HEAVY)scale else 0)
+                add(CargoItem.DRIVE_MODULE,1)
                 add(CargoItem.NICKEL_ALLOY,scale)
             }
             for(g in fit.shields){
-                add(CargoItem.CELL,scale/3+1);add(CargoItem.CHIP,if(g==ShieldGenerator.RAPID)2 else 1)
+                add(CargoItem.SHIELD_MODULE,1);add(CargoItem.CELL,scale/3)
             }
             for(r in fit.reactors){
-                add(CargoItem.CELL,scale/2+1);add(CargoItem.COPPER,scale/2+1)
+                add(CargoItem.REACTOR_MODULE,1);add(CargoItem.COPPER,scale/2)
                 if(fit.size>=ShipSizeClass.L)add(CargoItem.COBALT_ALLOY,if(r==ReactorType.HEAVY)3 else 1)
             }
             for(a in fit.armor)add(CargoItem.ARMOR_PANEL,scale/3+if(a==ArmorPlate.HEAVY)2 else 1)
-            for(s in fit.scanners){add(CargoItem.CONTROL,1);add(CargoItem.CHIP,s.resolution)}
+            for(s in fit.scanners){add(CargoItem.SCANNER_MODULE,1);add(CargoItem.CHIP,s.resolution)}
             for(t in fit.weapons.values){
-                add(CargoItem.NICKEL_ALLOY,t.mount.ordinal+1);add(CargoItem.CHIP,1)
-                if(t.family==WeaponFamily.KINETIC)add(CargoItem.STEEL,t.mount.ordinal+1)
-                else add(CargoItem.COPPER,t.mount.ordinal+1)
+                add(CargoItem.turret(t.mount),1)
             }
             if(fit.key.mining){
                 val count=if(fit.key.index==4)2 else MiningFleet.COUNT

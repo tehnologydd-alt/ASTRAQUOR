@@ -248,6 +248,10 @@ class GameState {
         if(name!=sector)galaxyEconomy.catchUp(name,survey.activeSeconds,::advanceUnobservedEconomy)
         return marketFor(name)
     }
+    fun factionTreasury(faction:Int)=interstellar.treasury(faction)
+    fun factionTradeReserve(faction:Int)=interstellar.escrow(faction)
+    val factionTradeKg get()=interstellar.foreignKg
+    val factionTradeCredits get()=interstellar.foreignCredits
     fun encodeInterstellarLogistics()=interstellar.encode()
     fun restoreInterstellarLogistics(value:String?)=interstellar.restore(value)
     fun encodeMilitaryPatrols()=militaryPatrols.encode()

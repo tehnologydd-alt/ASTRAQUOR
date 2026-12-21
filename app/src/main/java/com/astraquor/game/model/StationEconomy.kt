@@ -38,7 +38,8 @@ class StationEconomy(kinds:List<StationKind> = StationKind.values().toList(),pri
             }
             StationKind.TRADE->{
                 seed(i,CargoItem.values().take(6),1800)
-                seed(i,CargoItem.values().filter{it.tradeable&&it.group.ordinal>=6},100)
+                seed(i,CargoItem.values().filter{it.tradeable&&it.group.ordinal>=6&&!it.equipment},100)
+                seed(i,CargoItem.values().filter{it.equipment},24)
             }
             StationKind.BASE->seed(i,listOf(CargoItem.STEEL,CargoItem.NICKEL_ALLOY,CargoItem.ARMOR_PANEL,CargoItem.CHIP),220)
         }}
@@ -115,11 +116,12 @@ class StationEconomy(kinds:List<StationKind> = StationKind.values().toList(),pri
     fun targetStock(station:Int):Map<CargoItem,Int>{
         val raw=CargoItem.values().take(6)
         val refined=CargoItem.values().drop(6).take(6)
-        val parts=ShipyardProduction.componentInputs.keys
+        val parts=ShipyardProduction.componentInputs.keys.filterNot{it.equipment}
+        val modules=CargoItem.values().filter{it.equipment}
         val regular=when(role(station)){
             StationKind.REFINERY->raw.associateWith{1200}
-            StationKind.SHIPYARD->refined.associateWith{350}+parts.associateWith{160}
-            StationKind.TRADE->raw.associateWith{700}+refined.associateWith{180}+parts.associateWith{100}
+            StationKind.SHIPYARD->refined.associateWith{350}+parts.associateWith{160}+modules.associateWith{12}
+            StationKind.TRADE->raw.associateWith{700}+refined.associateWith{180}+parts.associateWith{100}+modules.associateWith{8}
             StationKind.BASE->mapOf(CargoItem.ARMOR_PANEL to 300,CargoItem.CHIP to 300,
                 CargoItem.STEEL to 220,CargoItem.NICKEL_ALLOY to 220,CargoItem.MOTOR to 80,CargoItem.CELL to 80)
             null->emptyMap()
@@ -172,6 +174,14 @@ class StationEconomy(kinds:List<StationKind> = StationKind.values().toList(),pri
                 }
                 recipe(CargoItem.STEEL,CargoItem.NICKEL_ALLOY,CargoItem.ARMOR_PANEL)
                 recipe(CargoItem.COPPER,CargoItem.SILICON,CargoItem.CHIP)
+                // Standardized equipment stock: fabricate from actual parts,
+                // with a buffer above local demand available for exports.
+                for(module in CargoItem.values().filter{it.equipment}){
+                    if(quantity(station,module)<30){
+                        val inputs=ShipyardProduction.componentInputs.getValue(module)
+                        if(inputs.all{(item,n)->quantity(station,item)>=n+20})fabricate(station,module,inputs)
+                    }
+                }
             }
             // Local maintenance workshops fabricate requested parts only
             // when the necessary refined stock is physically available.
@@ -190,14 +200,16 @@ class StationEconomy(kinds:List<StationKind> = StationKind.values().toList(),pri
         stock.flatMap{row->row.map{it.toString()}}).joinToString(",")
     fun restore(value:String):Boolean{
         val parts=value.split(',')
-        if(parts.size!=2+stationCount+stationCount*itemCount)return false
+        val count=(parts.size-2-stationCount)/stationCount
+        if(!CargoItem.validSavedCount(count)||parts.size!=2+stationCount+stationCount*count)return false
         val timer=parts[0].toDoubleOrNull()?.takeIf{it.isFinite()&&it in 0.0..15.0}?:return false
         val delivered=parts[1].toLongOrNull()?.takeIf{it>=0}?:return false
         val cash=parts.drop(2).take(stationCount).map{it.toIntOrNull()?.takeIf{n->n>=0}?:return false}
         val lots=parts.drop(2+stationCount).map{it.toIntOrNull()?.takeIf{n->n in 0..LIMIT}?:return false}
         productionTime=timer;deliveredKg=delivered
         cash.forEachIndexed{i,v->funds[i]=v}
-        lots.forEachIndexed{i,v->stock[i/itemCount][i%itemCount]=v}
+        stock.forEach{it.fill(0)}
+        lots.forEachIndexed{i,v->stock[i/count][i%count]=v}
         return true
     }
     companion object{const val LIMIT=100_000}

@@ -47,6 +47,13 @@ internal class TerritoryNavigation(
         return other==faction||diplomacy.relation(faction,other)==FactionRelation.ALLIANCE
     }
     fun ownStation(faction:Int,system:GalaxySystem)=owner(system).fleetFaction==faction&&system.stationFaction==faction
+    /** Friendship alone is not a civilian entry permit. A signed alliance
+     * grants both passage and the market treaty; independent space has no market. */
+    fun marketAllowed(faction:Int,system:GalaxySystem):Boolean{
+        val other=system.stationFaction?:return false
+        if(owner(system).fleetFaction!=other||system.stations.isEmpty())return false
+        return other==faction||diplomacy.relation(faction,other)==FactionRelation.ALLIANCE
+    }
 
     /** A ship already caught in closed space may leave it, but may not enter
      * another closed system. Paths contain real adjacent jumps, never shortcuts. */

@@ -308,8 +308,8 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
         if(sections.size !in listOf(1,3,4))return false
         val p=sections[0].split(',')
         val n=clocks.size
-        val items=CargoItem.values().size
-        if(p.size!=1+n+n*items||p[0] !in listOf("0","1"))return false
+        val items=(p.size-1-n)/n
+        if(!CargoItem.validSavedCount(items)||p.size!=1+n+n*items||p[0] !in listOf("0","1"))return false
         val times=p.drop(1).take(n).map{it.toDoubleOrNull()?.takeIf{v->v.isFinite()&&v in 0.0..100_000.0}?:return false}
         val goods=p.drop(1+n).map{it.toIntOrNull()?.takeIf{v->v in 0..StationEconomy.LIMIT}?:return false}
         val yard=ShipyardProduction()
@@ -341,8 +341,8 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
                     r.droneStopElapsed=cutoff.takeIf{it>=0}
                 }
                 r.clock=v[4].toDoubleOrNull()?.takeIf{it.isFinite()&&it>=0&&it<=r.route.cycleSeconds(serial)}?:return false
-                val manifest=v[5].split(',').map{it.toIntOrNull()?.takeIf{n->n in 0..StationEconomy.LIMIT}?:return false}
-                if(manifest.size!=items||site!=null&&manifest.drop(6).any{it>0})return false
+                val manifest=CargoItem.restoreLots(v[5])?:return false
+                if(site!=null&&manifest.drop(6).any{it>0})return false
                 val cargo=capacity(r.craft)
                 if(CargoItem.values().sumOf{it.kg.toLong()*manifest[it.ordinal]}>cargo.massKg||
                     CargoItem.values().sumOf{it.litres.toLong()*manifest[it.ordinal]}>cargo.volumeLitres||
@@ -366,7 +366,7 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
             }
         }
         // Restore only after all sections have been validated.
-        started=p[0]=="1";times.forEachIndexed{i,v->clocks[i]=v};goods.forEachIndexed{i,v->manifests[i/items][i%items]=v}
+        started=p[0]=="1";times.forEachIndexed{i,v->clocks[i]=v};manifests.forEach{it.fill(0)};goods.forEachIndexed{i,v->manifests[i/items][i%items]=v}
         shipyard=yard;reinforcements.clear();reinforcements.addAll(extra)
         maintenance.clear();maintenance.putAll(restoredMaintenance)
         contacts=emptyList()

@@ -258,11 +258,7 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
             val h=NpcMaintenance(requireNotNull(c.loadout))
             if(!h.restore(p[2]))return false
             val items=if(v2||v3){
-                val lots=p[3].split(',')
-                if(lots.size!=CargoItem.values().size)return false
-                val values=IntArray(lots.size)
-                for(i in lots.indices)values[i]=lots[i].toIntOrNull()?.takeIf{it in 0..StationEconomy.LIMIT}?:return false
-                values
+                CargoItem.restoreLots(p[3])?:return false
             }else IntArray(CargoItem.values().size)
             val cap=capacity(c)
             if((!h.alive||!cap.freight||!startedValue)&&items.any{it>0})return false
