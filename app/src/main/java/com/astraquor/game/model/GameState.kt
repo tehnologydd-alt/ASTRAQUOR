@@ -168,15 +168,16 @@ class GameState {
     private fun localTraffic(name:String=sector):List<TrafficContact> =
         if(name=="Альтаир-7")altairWorld.contacts else factionWorld(name)?.contacts.orEmpty()
     val trafficContacts:List<TrafficContact> get()=localTraffic()+interstellar.contacts(sector)+militaryPatrols.contacts(sector)
-    fun damageTraffic(id:Int,amount:Int):Boolean{
+    fun damageTraffic(id:Int,amount:Int):Boolean=damageTrafficAt(sector,id,amount)
+    private fun damageTrafficAt(name:String,id:Int,amount:Int):Boolean{
         val charter=interstellar.owns(id)
         val patrol=militaryPatrols.owns(id)
         val destroyed=if(patrol)militaryPatrols.damage(id,amount)
             else if(charter)interstellar.damage(id,amount)
-            else if(sector=="Альтаир-7")altairWorld.damage(id,amount)
-            else factionWorld()?.damage(id,amount)==true
+            else if(name=="Альтаир-7")altairWorld.damage(id,amount)
+            else factionWorld(name)?.damage(id,amount)==true
         if(destroyed){
-            val home=if(patrol)id-MilitaryPatrols.FIRST_ID else if(charter)id-InterstellarLogistics.FIRST_ID else currentSystem.id
+            val home=if(patrol)id-MilitaryPatrols.FIRST_ID else if(charter)id-InterstellarLogistics.FIRST_ID else GalaxyCatalog.get(name).id
             knownLosses(home).firstOrNull{it.slot==id}?.let{production.report(it)}
         }
         return destroyed
@@ -189,7 +190,31 @@ class GameState {
         (if(sector=="Альтаир-7")altairWorld.canReserve(port) else factionWorld()?.canReserve(port)==true)
     private val galaxyEconomy=GalaxyEconomyClock()
     private val interstellar:InterstellarLogistics=InterstellarLogistics(::knownMarket,::synchronizedMarket,::charterPortFree,territoryNavigation)
-    private val militaryPatrols:MilitaryPatrols=MilitaryPatrols(::synchronizedMarket,::militaryPortFree,territoryNavigation)
+    private val militaryPatrols:MilitaryPatrols=MilitaryPatrols(::synchronizedMarket,::militaryPortFree,territoryNavigation,::knownWarContacts)
+    private val diplomaticDirector=DiplomacyDirector(diplomacy)
+    private val factionWar=FactionWarCombat(diplomacy)
+    val factionWarPulses get()=factionWar.pulses(sector)
+    private fun knownWarContacts(name:String):List<TrafficContact>{
+        val local=if(name=="Альтаир-7")altairWorld.contacts else factionWorlds[name]?.contacts.orEmpty()
+        return local+militaryPatrols.contacts(name)
+    }
+    private fun warSectors():Set<String>{
+        if((0..3).none{a->(a+1..3).any{b->diplomaticDirector.enemy(a,b)}})return emptySet()
+        return militaryPatrols.patrolSectors().filter{name->
+            val factions=militaryPatrols.contacts(name).map{it.faction}.toSet()+listOfNotNull(GalaxyCatalog.find(name)?.stationFaction)
+            factions.any{a->factions.any{b->diplomaticDirector.enemy(a,b)}}
+        }.toSet()
+    }
+    private fun fleetReadiness():List<FleetReadiness>{
+        val local=altairWorld.contacts+factionWorlds.values.flatMap{it.contacts}
+        val patrol=militaryPatrols.readyCounts()
+        return (0..3).map{f->
+            val ships=local.filter{it.faction==f&&!it.civilian&&it.hullFraction>=.65f&&it.loadout?.weapons?.isNotEmpty()==true}
+            FleetReadiness(ships.size+patrol[f].ready,ships.count{it.hull.size>=ShipSizeClass.M}+patrol[f].mediumOrLarger)
+        }
+    }
+    fun encodeDiplomaticDirector()=diplomaticDirector.encode()
+    fun restoreDiplomaticDirector(value:String?)=diplomaticDirector.restore(value)
     private fun charterPortFree(name:String,port:TrafficPort)=port.key !in militaryPatrols.blockedPorts(name)&&localPortFree(name,port)
     private fun militaryPortFree(name:String,port:TrafficPort)=port.key !in interstellar.blockedPorts(name)&&localPortFree(name,port)
     private fun reservedTrafficPorts(name:String)=interstellar.blockedPorts(name)+militaryPatrols.blockedPorts(name)
@@ -264,11 +289,19 @@ class GameState {
         }
         galaxyEconomy.observed(sector,survey.activeSeconds)
         galaxyEconomy.tick(survey.activeSeconds,sector,::advanceUnobservedEconomy)
-        interstellar.advance(if(dt.isFinite())dt.coerceIn(0f,.1f).toDouble() else 0.0,sector,
+        val time=if(dt.isFinite())dt.coerceIn(0f,.1f).toDouble() else 0.0
+        diplomaticDirector.advance(time,::fleetReadiness){a,b,relation,reason->
+            log("Дипломатия: "+Catalog.factions[a].name+" / "+Catalog.factions[b].name+" — "+relation.label+". "+reason)
+        }
+        interstellar.advance(time,sector,
             {shipCollisionObstacles(includePlayer=true)},::onShipCollision)
-        militaryPatrols.advance(if(dt.isFinite())dt.coerceIn(0f,.1f).toDouble() else 0.0,sector,
+        militaryPatrols.advance(time,sector,
             {shipCollisionObstacles(includePlayer=true)},::onShipCollision)
-        production.advance(if(dt.isFinite())dt.coerceIn(0f,.1f).toDouble() else 0.0)
+        factionWar.advance(time,sector,::warSectors,{name->
+            synchronizedMarket(name)
+            knownWarContacts(name)
+        },::damageTrafficAt,diplomaticDirector::loss)
+        production.advance(time)
         val operations=StationLandingSignals.operations(trafficContacts,docking.port,docking.phase,docking.paused)
         stationLandingSignals.update(dt,reservedTrafficPorts(sector).associateWith{PortOperation.BLOCKED}+operations)
     }
@@ -1031,7 +1064,7 @@ class GameState {
     fun newGame(){
         relicDecoder.reset();relicDefense.clear()
         val fresh=GameState()
-        survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();diplomacy.reset();production.reset()
+        survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();diplomacy.reset();diplomaticDirector.reset();factionWar.reset();production.reset()
         altairWorld=AltairWorld();factionWorlds.clear();pendingFactionTraffic.clear();docking.reset();stationLandingSignals.reset();signalSector=""
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external

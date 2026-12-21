@@ -11,7 +11,8 @@ import kotlin.math.*
 internal class MilitaryPatrols(
     private val syncMarket:(String)->StationEconomy?,
     private val portFree:(String,TrafficPort)->Boolean,
-    private val navigation:TerritoryNavigation=TerritoryNavigation()
+    private val navigation:TerritoryNavigation=TerritoryNavigation(),
+    private val warContacts:(String)->List<TrafficContact> = {emptyList()}
 ){
     companion object{
         const val FIRST_ID=80000
@@ -19,6 +20,7 @@ internal class MilitaryPatrols(
         private const val RETRY=3.0
         private const val INITIAL_DELAY=75.0
         private const val SERVICE_LIMIT=90.0
+        private const val RAID_LIMIT=300.0
     }
     private enum class Phase{IDLE,DEPART,JUMP,PATROL,WAIT_HOME,ARRIVE,HOME_SERVICE,LOST}
     private class Ship(val home:GalaxySystem,val model:Int,val hull:TrafficHull,val health:NpcMaintenance){
@@ -32,9 +34,11 @@ internal class MilitaryPatrols(
         var step=0
         var port:TrafficPort?=null
         var path:SectorTraffic?=null
+        var raidPosition:TrafficPoint?=null
+        var raidVelocity=TrafficPoint(0.0,0.0,0.0)
         fun clear(){
             phase=if(health.alive)Phase.IDLE else Phase.LOST
-            route=emptyList();step=0;port=null;path=null;clock=0.0
+            route=emptyList();step=0;port=null;path=null;clock=0.0;raidPosition=null;raidVelocity=TrafficPoint(0.0,0.0,0.0)
         }
     }
     private val ships=linkedMapOf<Int,Ship>()
@@ -87,7 +91,8 @@ internal class MilitaryPatrols(
         if(s.phase!=Phase.IDLE||!s.health.alive)return false
         val choices=routes(home)
         val foreign=choices.filter{it.last().stationFaction!=s.faction}
-        val available=(foreign.ifEmpty{choices}).take(8)
+        val hostile=foreign.filter{r->r.last().stationFaction?.let{navigation.diplomacy.relation(s.faction,it)==FactionRelation.WAR}==true}
+        val available=(hostile.ifEmpty{foreign.ifEmpty{choices}}).take(8)
         if(available.isEmpty()||syncMarket(home.name)==null)return false
         val p=findPort(s)?:return false
         val outbound=available[s.sorties%available.size]
@@ -109,15 +114,29 @@ internal class MilitaryPatrols(
         return start to end
     }
     private fun patrolDuration(s:Ship)=maxOf(70.0,14_000.0/s.health.fit.cruiseSpeed)
+    private fun enemyTargets(s:Ship):List<TrafficContact>{
+        if(s.phase!=Phase.PATROL||(0..3).none{it!=s.faction&&navigation.diplomacy.relation(s.faction,it)==FactionRelation.WAR})return emptyList()
+        return warContacts(s.route[s.step].name).filter{c->c.id!=s.id&&!c.civilian&&c.hullFraction>0f&&
+            c.phase==TrafficPhase.TRANSIT&&c.faction!=s.faction&&navigation.diplomacy.relation(s.faction,c.faction)==FactionRelation.WAR}
+    }
+    internal fun patrolSectors()=ships.values.filter{it.phase==Phase.PATROL}.map{it.route[it.step].name}.toSet()
+    internal fun readyCounts():List<FleetReadiness> = (0..3).map{f->
+        val ready=ships.values.filter{it.faction==f&&it.health.alive&&it.health.hullFraction>=.65f&&it.health.fit.weapons.isNotEmpty()}
+        FleetReadiness(ready.size,ready.count{it.hull.size>=ShipSizeClass.M})
+    }
+    private fun clearRaid(s:Ship){s.raidPosition=null;s.raidVelocity=TrafficPoint(0.0,0.0,0.0)}
     private fun contact(s:Ship,time:Double=s.clock):TrafficContact?{
         val h=s.health
         val base=if(s.phase==Phase.PATROL){
             val (a,b)=patrolEnds(s)
             val duration=patrolDuration(s)
             val delta=b-a
-            TrafficContact(s.id,s.name,false,s.model,s.hull,a.lerp(b,(time/duration).coerceIn(0.0,1.0)),
-                (atan2(delta.x,delta.z)*180.0/PI).toFloat(),0f,TrafficPhase.TRANSIT,-1,"",
-                "Межсистемный патруль · "+s.home.name,loadout=h.fit,velocity=delta*(1.0/duration))
+            val raid=s.raidPosition
+            val velocity=if(raid!=null)s.raidVelocity else delta*(1.0/duration)
+            val heading=if(velocity.length()>.001)velocity else delta
+            TrafficContact(s.id,s.name,false,s.model,s.hull,raid?:a.lerp(b,(time/duration).coerceIn(0.0,1.0)),
+                (atan2(heading.x,heading.z)*180.0/PI).toFloat(),(atan2(heading.y,hypot(heading.x,heading.z))*180.0/PI).toFloat(),TrafficPhase.TRANSIT,-1,"",
+                (if(raid==null)"Межсистемный патруль · " else "Боевой рейд · ")+s.home.name,loadout=h.fit,velocity=velocity)
         }else{
             val p=s.path?:return null
             val waiting=s.phase==Phase.WAIT_HOME
@@ -164,6 +183,13 @@ internal class MilitaryPatrols(
                 if(s.clock+1e-8>=InterstellarLogistics.JUMP_SECONDS){
                     s.step++;s.phase=if(s.step==s.route.lastIndex)Phase.WAIT_HOME else Phase.PATROL
                     s.clock=if(s.phase==Phase.WAIT_HOME)RETRY else 0.0
+                    clearRaid(s)
+                    if(s.phase==Phase.PATROL){
+                        // Arrival from a real jump can begin outside the
+                        // hostile patrol's sensor envelope, not at its hull.
+                        val target=enemyTargets(s).minByOrNull{it.position.length()}
+                        if(target!=null)s.raidPosition=target.position+TrafficPoint(0.0,8500.0+(s.home.id%5)*500.0,0.0)
+                    }
                 }
             }
             Phase.WAIT_HOME->{
@@ -176,6 +202,36 @@ internal class MilitaryPatrols(
                     s.port=p;s.path=makePath(s,p);s.phase=Phase.ARRIVE;s.clock=s.path!!.waypointSeconds(s.id)
                 }
             }
+            Phase.PATROL->{
+                val before=contact(s)!!
+                val target=enemyTargets(s).minByOrNull{it.position.distance(before.position)}
+                if(target!=null||s.raidPosition!=null){
+                    val current=before.position
+                    val delta=target?.position?.minus(current)
+                    val distance=delta?.length()?:0.0
+                    val move=if(delta!=null&&distance>1700.0)delta.unit()*minOf(distance-1700.0,s.health.fit.cruiseSpeed*dt)
+                        else TrafficPoint(0.0,0.0,0.0)
+                    val after=before.copy(position=current+move,velocity=move*(1.0/dt))
+                    if(system(s)?.name==active&&impact!=null&&move.length()>.001){
+                        val hit=ShipCollision.firstHit(ShipCollision.traffic(before),ShipCollision.traffic(after),obstacles(),dt.toFloat())
+                        if(hit!=null){impact(hit);if(!s.health.alive)return}
+                        else{s.raidPosition=after.position;s.raidVelocity=after.velocity}
+                    }else{s.raidPosition=after.position;s.raidVelocity=after.velocity}
+                    s.clock+=dt
+                    if(s.clock>=RAID_LIMIT||(target==null&&s.clock>=patrolDuration(s))){
+                        clearRaid(s);s.phase=Phase.JUMP;s.clock=0.0
+                    }
+                }else{
+                    val next=minOf(patrolDuration(s),s.clock+dt)
+                    val after=contact(s,next)!!
+                    if(system(s)?.name==active&&impact!=null&&before.position!=after.position){
+                        val hit=ShipCollision.firstHit(ShipCollision.traffic(before),ShipCollision.traffic(after),obstacles(),dt.toFloat())
+                        if(hit!=null){impact(hit);return}
+                    }
+                    s.clock=next
+                    if(next>=patrolDuration(s)){s.phase=Phase.JUMP;s.clock=0.0}
+                }
+            }
             Phase.HOME_SERVICE->{
                 val market=syncMarket(s.home.name)
                 s.clock+=dt
@@ -186,7 +242,6 @@ internal class MilitaryPatrols(
             }
             else->{
                 val limit=when(s.phase){
-                    Phase.PATROL->patrolDuration(s)
                     Phase.DEPART->s.path!!.waypointSeconds(s.id)
                     else->s.path!!.cycleSeconds(s.id)
                 }
@@ -202,7 +257,6 @@ internal class MilitaryPatrols(
                 if(next>=limit){
                     when(s.phase){
                         Phase.DEPART->{syncMarket(s.home.name);s.phase=Phase.JUMP;s.clock=0.0}
-                        Phase.PATROL->{s.phase=Phase.JUMP;s.clock=0.0}
                         Phase.ARRIVE->{s.phase=Phase.HOME_SERVICE;s.clock=0.0}
                         else->Unit
                     }
@@ -224,20 +278,22 @@ internal class MilitaryPatrols(
         for(s in ships.values)advanceShip(s,dt,active,obstacles,impact)
     }
     fun reset(){ships.clear();cursor=0;dispatchIn=INITIAL_DELAY}
-    fun encode()="1|"+cursor+"|"+dispatchIn+"|"+ships.values.sortedBy{it.home.id}.joinToString(";"){s->
+    fun encode()="2|"+cursor+"|"+dispatchIn+"|"+ships.values.sortedBy{it.home.id}.joinToString(";"){s->
         listOf(s.home.id,s.model,s.phase.name,s.clock,s.sorties,s.health.encode(),s.route.joinToString(","){it.id.toString()},
-            s.step,s.port?.station?:-1,s.port?.number?:-1).joinToString(":")
+            s.step,s.port?.station?:-1,s.port?.number?:-1,s.raidPosition?.let{listOf(it.x,it.y,it.z).joinToString(",")}?: "",
+            listOf(s.raidVelocity.x,s.raidVelocity.y,s.raidVelocity.z).joinToString(",")).joinToString(":")
     }
     fun restore(value:String?):Boolean{
         if(value==null){reset();return true}
         val f=value.split('|',limit=4)
-        if(f.size!=4||f[0]!="1")return false
+        if(f.size!=4||f[0] !in listOf("1","2"))return false
+        val legacy=f[0]=="1"
         val c=f[1].toIntOrNull()?.takeIf{it in homes.indices}?:return false
         val timer=f[2].toDoubleOrNull()?.takeIf{it.isFinite()&&it in 0.0..INITIAL_DELAY}?:return false
         val result=linkedMapOf<Int,Ship>()
         val reserved=mutableSetOf<Pair<Int,Triple<Int,Boolean,Int>>>()
         for(line in f[3].split(';').filter{it.isNotEmpty()}){
-            val r=line.split(':');if(r.size!=10)return false
+            val r=line.split(':');if(r.size!=(if(legacy)10 else 12))return false
             val home=r[0].toIntOrNull()?.let{GalaxyCatalog.systems.getOrNull(it)}?.takeIf{it in homes}?:return false
             if(home.id in result)return false
             val s=newShip(home)?:return false
@@ -247,6 +303,16 @@ internal class MilitaryPatrols(
             s.sorties=r[4].toIntOrNull()?.takeIf{it in 0 until 1_000_000}?:return false
             if(!s.health.restore(r[5])||(s.phase==Phase.LOST)==s.health.alive)return false
             s.step=r[7].toIntOrNull()?:return false
+            fun point(encoded:String):TrafficPoint?{
+                val xyz=encoded.split(',').map{it.toDoubleOrNull()?.takeIf{n->n.isFinite()&&kotlin.math.abs(n)<=20_000_000.0}?:return null}
+                if(xyz.size!=3)return null
+                return TrafficPoint(xyz[0],xyz[1],xyz[2])
+            }
+            if(!legacy){
+                if(r[10].isNotEmpty())s.raidPosition=point(r[10])?:return false
+                s.raidVelocity=point(r[11])?:return false
+                if(s.raidPosition!=null&&s.phase!=Phase.PATROL)return false
+            }
             if(s.phase in listOf(Phase.IDLE,Phase.LOST)){
                 if(s.clock!=0.0||r[6].isNotEmpty()||s.step!=0||r[8]!="-1"||r[9]!="-1")return false
             }else{
@@ -260,7 +326,7 @@ internal class MilitaryPatrols(
                 val valid=when(s.phase){
                     Phase.DEPART->s.step==0&&s.clock<=s.path!!.waypointSeconds(s.id)
                     Phase.JUMP->s.step in 0 until route.lastIndex&&s.clock<=InterstellarLogistics.JUMP_SECONDS
-                    Phase.PATROL->s.step in 1 until route.lastIndex&&s.clock<=patrolDuration(s)
+                    Phase.PATROL->s.step in 1 until route.lastIndex&&s.clock<=(if(s.raidPosition!=null)maxOf(RAID_LIMIT,patrolDuration(s)) else patrolDuration(s))
                     Phase.WAIT_HOME->s.step==route.lastIndex&&s.clock<=RETRY
                     Phase.ARRIVE->s.step==route.lastIndex&&s.clock in s.path!!.waypointSeconds(s.id)..s.path!!.cycleSeconds(s.id)
                     Phase.HOME_SERVICE->s.step==route.lastIndex&&s.clock<=SERVICE_LIMIT

@@ -197,7 +197,7 @@ class MainActivity:AndroidApplication(){
         scene.asteroids=state.survey.all(state.sector).map{it.snapshot()}
         scene.combatTargets=if(state.battle)state.targeting.targets else emptyList()
         scene.telemetry=ArkonBridge.Telemetry(state.speed,state.heading,state.hp,state.armor,state.shield,state.energy,state.enemyHp,state.battle,state.pose.pitch,state.pose.roll,state.maxShield,state.maxArmor,state.maxEnergy)
-        scene.combatPulses=if(state.battle)state.combat.pulses else emptyList()
+        scene.combatPulses=(if(state.battle)state.combat.pulses else emptyList())+state.factionWarPulses
         scene.combatImpacts=state.combat.impacts
         scene.militaryAims=if(state.battle)state.combat.militaryAims else emptyMap()
         scene.trafficAims=if(state.battle)state.combat.trafficAims else emptyMap()

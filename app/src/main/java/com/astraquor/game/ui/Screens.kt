@@ -709,6 +709,17 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
 
                         detail.addView(title)
                         detail.addView(t.text(f.history,13f,t.white))
+                        detail.addView(t.text("ДИПЛОМАТИЧЕСКИЕ ОТНОШЕНИЯ",12f,f.color,true))
+                        if(racePreview in 0..3)for(other in 0..3)if(other!=racePreview){
+                            val relation=s.diplomacy.relation(racePreview,other)
+                            val colour=when(relation){
+                                FactionRelation.WAR->0xffff656c.toInt()
+                                FactionRelation.ALLIANCE,FactionRelation.FRIENDLY->0xff56e0a1.toInt()
+                                FactionRelation.TENSION->t.gold
+                                else->t.muted
+                            }
+                            detail.addView(t.text(Catalog.factions[other].name+" · "+relation.label,12f,colour,true))
+                        }
                         detail.addView(t.text("ОСОБЕННОСТИ",12f,f.color,true))
                         f.traits.forEach{detail.addView(t.text("• "+it,12f,t.white))}
                         detail.addView(t.colorButton("Посмотреть флот",f.color){previewFleet(racePreview)},LinearLayout.LayoutParams(-1,t.dp(42)))
