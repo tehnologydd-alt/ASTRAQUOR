@@ -12,6 +12,7 @@ import com.astraquor.game.render.ShipScale
 import com.astraquor.game.render.StationPortLayout
 import com.astraquor.game.render.VektarStations
 import com.astraquor.game.render.SiranStations
+import com.astraquor.game.render.EliorStations
 import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
 
@@ -444,7 +445,7 @@ object AltairMap {
             val e=entry()
             title.text=e?.name?:if(chosen==null)"КАРТА СЕКТОРА" else "КОНТАКТ ПОТЕРЯН"
             title.setTextColor(if(e!=null&&e.kind!=MapKind.UNKNOWN)e.colour else t.orange)
-            val faction=when{e?.station!=null&&s.sector==VegaStations.SECTOR->Catalog.factions[0];e?.station!=null&&s.sector==SiriusStations.SECTOR->Catalog.factions[1];e?.traffic!=null||e?.station!=null->Catalog.factions[SectorTraffic.OWNER_FACTION];e?.combat!=null->Catalog.factions.getOrNull(e.combat.faction);else->null}
+            val faction=when{e?.station!=null&&s.sector==VegaStations.SECTOR->Catalog.factions[0];e?.station!=null&&s.sector==SiriusStations.SECTOR->Catalog.factions[1];e?.station!=null&&s.sector==OrionStations.SECTOR->Catalog.factions[3];e?.traffic!=null||e?.station!=null->Catalog.factions[SectorTraffic.OWNER_FACTION];e?.combat!=null->Catalog.factions.getOrNull(e.combat.faction);else->null}
             factionLine.visibility=if(faction!=null)View.VISIBLE else View.GONE
             if(faction!=null){factionLine.text=faction.symbol+" "+faction.name;factionLine.setTextColor(faction.color)}
             val text=buildString{
@@ -484,9 +485,10 @@ object AltairMap {
                     e.station?.let{i->
                         val vektar=s.sector==VegaStations.SECTOR
                         val siran=s.sector==SiriusStations.SECTOR
-                        val inspectionOnly=vektar||siran
-                        val ports=when{ siran->SiranStations.ports(i);vektar->VektarStations.ports(i);else->StationPortLayout.ports(i) }
-                        if(inspectionOnly)append("\n\n"+(if(siran)SiriusStations.purposes[i] else VegaStations.purposes[i])+"\nМеста стыковки (проект):")
+                        val elior=s.sector==OrionStations.SECTOR
+                        val inspectionOnly=vektar||siran||elior
+                        val ports=when{ elior->EliorStations.ports(i);siran->SiranStations.ports(i);vektar->VektarStations.ports(i);else->StationPortLayout.ports(i) }
+                        if(inspectionOnly)append("\n\n"+(when{elior->OrionStations.purposes[i];siran->SiriusStations.purposes[i];else->VegaStations.purposes[i]})+"\nМеста стыковки (проект):")
                         else append("\nСвободные места:")
                         for(size in ShipSizeClass.values()){
                             val total=ports.count{it.size==size}

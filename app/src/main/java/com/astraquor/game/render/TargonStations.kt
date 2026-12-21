@@ -33,15 +33,17 @@ object TargonStations {
     internal fun buildVektarHologram(kind:Int)=build(kind,true,true)
     internal fun buildSiran(kind:Int)=build(kind,siran=true)
     internal fun buildSiranHologram(kind:Int)=build(kind,hologram=true,siran=true)
-    private fun build(kind:Int,hologram:Boolean=false,vektar:Boolean=false,siran:Boolean=false):VektarFleet.Ship{
+    internal fun buildElior(kind:Int)=build(kind,elior=true)
+    internal fun buildEliorHologram(kind:Int)=build(kind,hologram=true,elior=true)
+    private fun build(kind:Int,hologram:Boolean=false,vektar:Boolean=false,siran:Boolean=false,elior:Boolean=false):VektarFleet.Ship{
         val faces=mutableListOf<VektarFleet.Face>()
-        val hull=Part(when{ siran->Surface.CS_HULL;vektar->Surface.CV_HULL;else->Surface.STATION_SILVER },faces)
-        val panel=Part(when{ siran->Surface.CS_PLATE;vektar->Surface.CV_PLATE;else->Surface.STATION_PANEL },faces)
+        val hull=Part(when{ elior->Surface.CE_HULL;siran->Surface.CS_HULL;vektar->Surface.CV_HULL;else->Surface.STATION_SILVER },faces)
+        val panel=Part(when{ elior->Surface.CE_PLATE;siran->Surface.CS_PLATE;vektar->Surface.CV_PLATE;else->Surface.STATION_PANEL },faces)
         val edge=Part(Surface.EDGE,faces)
         val warm=Part(Surface.STATION_LAMP,faces)
         val dark=Part(Surface.DARK,faces)
-        val trim=Part(when{ siran->Surface.CS_TRIM;vektar->Surface.CV_RED;else->Surface.STATION_YELLOW },faces)
-        val light=Part(when{ siran->Surface.SIRAN_LIGHT;vektar->Surface.LIGHT;else->Surface.STATION_AMBER },faces)
+        val trim=Part(when{ elior->Surface.CE_TRIM;siran->Surface.CS_TRIM;vektar->Surface.CV_RED;else->Surface.STATION_YELLOW },faces)
+        val light=Part(when{ elior->Surface.ELIOR_LIGHT;siran->Surface.SIRAN_LIGHT;vektar->Surface.LIGHT;else->Surface.STATION_AMBER },faces)
         val glass=Part(Surface.SIRAN_LIGHT,faces)
         val field=Part(Surface.STATION_FIELD,faces)
         val ripple=Part(Surface.STATION_RIPPLE,faces)
@@ -236,7 +238,7 @@ object TargonStations {
                 val w=size*.085f;val nx=-dy/len*w;val ny=dx/len*w
                 fun v(px:Float,py:Float)=if(axis==0f)Vector3(px,py,z) else Vector3(x,py,z-axis*(px-x))
                 val a=v(ax+nx,ay+ny);val b=v(bx+nx,by+ny);val c=v(bx-nx,by-ny);val d=v(ax-nx,ay-ny)
-                val ink=if(hologram||siran)glass else Part(Surface.TARGON_LIGHT,faces)
+                val ink=if(hologram||siran||elior)glass else Part(Surface.TARGON_LIGHT,faces)
                 if(back)ink.rect(a,b,c,d,Vector3.Z) else ink.rect(d,c,b,a,Vector3.Z)
             }
             value.forEachIndexed{i,ch->glyphs[ch]?.split("|")?.forEach{path->
@@ -614,7 +616,121 @@ object TargonStations {
                 StationPortLayout.piers(kind,side).forEach{pier(it.side,it.z,it.length)}
             }
         }
-        if(!hologram&&!vektar&&!siran) when(kind){
+        // Elior hulls use longitudinal swept pressure shells, not radial discs.
+        fun streamPod(x:Float,y:Float,z:Float,rx:Float,ry:Float,half:Float,sweep:Float=0f,windows:Boolean=true){
+            val profile=listOf(-1f to .18f,-.92f to .48f,-.78f to .75f,-.58f to .94f,
+                -.35f to 1f,-.12f to 1.02f,.10f to 1f,.35f to .91f,.58f to .75f,
+                .76f to .54f,.91f to .29f,1f to .09f)
+            val n=40
+            fun p(i:Float,k:Int,offset:Float=0f):Vector3{
+                val (t,r)=profile[k]
+                val a=i*2f*PI.toFloat()/n
+                val center=x+sweep*t*t
+                return Vector3(center+cos(a)*rx*(r+offset),y+sin(a)*ry*(r+offset),z+t*half)
+            }
+            for(i in 0 until n){
+                for(k in 0 until profile.lastIndex){
+                    val material=when{ k==1||k==8->trim;k==4&&i in 4..15->panel;else->hull }
+                    material.rect(p(i.toFloat(),k),p(i+1f,k),p(i+1f,k+1),p(i.toFloat(),k+1),Vector3())
+                    if(windows&&k in 2..7&& (i in 2..4||i in 15..17)){
+                        val a=p(i+.17f,k,.018f);val b=p(i+.79f,k,.018f)
+                        val c=p(i+.79f,k+1,.018f);val d=p(i+.17f,k+1,.018f)
+                        val t=a.cpy().lerp(d,.34f);val u=b.cpy().lerp(c,.34f)
+                        dark.rect(t,u,u.cpy().lerp(c,.39f),t.cpy().lerp(d,.39f),Vector3())
+                        light.rect(t.cpy().lerp(d,.05f),u.cpy().lerp(c,.05f),
+                            u.cpy().lerp(c,.24f),t.cpy().lerp(d,.24f),Vector3())
+                    }
+                }
+                for(k in listOf(0,profile.lastIndex)){
+                    val center=Vector3(x+sweep,y,z+profile[k].first*half)
+                    val a=p(i.toFloat(),k);val b=p(i+1f,k)
+                    if(k==0)faces.add(VektarFleet.Face(center,b,a,panel.surface))
+                    else faces.add(VektarFleet.Face(center,a,b,panel.surface))
+                }
+            }
+        }
+        if(!hologram&&elior){
+            when(kind){
+                0->{
+                    // Twin fabrication rails and a rear control platform.
+                    for(side in listOf(-1f,1f)){
+                        streamPod(side*.98f,.25f,-.02f,.36f,.30f,1.47f,side*.12f)
+                        streamPod(side*.78f,.88f,-.09f,.19f,.16f,1.23f,side*.12f)
+                        for(z in listOf(-1.11f,-.46f,.31f,1.02f)){
+                            val a=Vector3(side*1.02f,.28f,z)
+                            val b=Vector3(side*.95f,.70f,z)
+                            val c=Vector3(side*.77f,1.04f,z-.10f)
+                            roundPipe(a,b,.075f,hull);roundPipe(b,c,.075f,hull)
+                            roundDeck(side*.77f,1.04f,z-.10f,.14f,.16f,.10f,false)
+                            light.box(side*.77f,1.10f,z-.10f,.075f,.022f,.06f)
+                        }
+                        roundPipe(Vector3(side*.77f,.88f,-1.15f),Vector3(side*.26f,1.24f,-1.20f),.10f,hull)
+                    }
+                    streamPod(0f,1.24f,-1.20f,.90f,.23f,.62f)
+                    roundDeck(0f,1.44f,-1.20f,.72f,.49f,.40f)
+                }
+                1->{
+                    // Parallel refineries with exposed violet coolant manifolds.
+                    streamPod(0f,.39f,-.12f,.52f,.40f,1.31f)
+                    for(side in listOf(-1f,1f)){
+                        streamPod(side*.77f,.53f,-.13f,.30f,.45f,1.24f,side*.09f,false)
+                        streamPod(side*1.10f,.21f,-.12f,.20f,.23f,1.20f,side*.10f,false)
+                        for(z in listOf(-.79f,-.24f,.31f,.77f)){
+                            val a=Vector3(side*.76f,.82f,z)
+                            val b=Vector3(side*.51f,.97f,z)
+                            val c=Vector3(0f,.91f,z)
+                            roundPipe(a,b,.055f,trim);roundPipe(b,c,.055f,hull)
+                            roundDeck(side*.76f,.95f,z,.15f,.19f,.12f,false)
+                            light.box(side*.76f,1.02f,z,.09f,.025f,.07f)
+                        }
+                    }
+                    streamPod(0f,.90f,-.65f,.39f,.24f,.70f)
+                    roundDeck(0f,1.26f,-.65f,.49f,.42f,.38f)
+                }
+                2->{
+                    // Passenger spine and swept concourse wings.
+                    streamPod(0f,.37f,-.10f,.90f,.34f,1.47f)
+                    for(side in listOf(-1f,1f)){
+                        streamPod(side*.78f,.33f,-.19f,.59f,.26f,1.10f,side*.25f)
+                        streamPod(side*1.11f,.58f,-.53f,.28f,.19f,.72f,side*.16f)
+                        for(z in listOf(-.88f,-.44f,.02f)){
+                            roundDeck(side*1.15f,.75f,z,.18f,.22f,.11f,false)
+                            glass.box(side*1.15f,.82f,z,.08f,.022f,.08f)
+                        }
+                    }
+                    streamPod(0f,.80f,-.38f,.57f,.21f,1.04f)
+                    roundDeck(0f,1.06f,-.55f,.55f,.46f,.32f)
+                }
+                else->{
+                    // Armored spearhead with independently supported sensor towers.
+                    streamPod(0f,.42f,-.12f,1.05f,.36f,1.49f)
+                    streamPod(0f,.87f,-.33f,.76f,.32f,1.24f)
+                    for(side in listOf(-1f,1f)){
+                        streamPod(side*1.01f,.53f,-.10f,.36f,.33f,1.22f,side*.18f)
+                        for(z in listOf(-.83f,.41f)){
+                            roundDeck(side*.93f,.83f,z,.23f,.26f,.24f,false)
+                            roundDeck(side*.93f,1.00f,z,.16f,.16f,.10f,false)
+                            roundPipe(Vector3(side*.93f,1.05f,z),Vector3(side*.93f,1.35f,z),.039f,trim)
+                            light.box(side*.93f,1.36f,z,.075f,.05f,.075f)
+                        }
+                    }
+                    streamPod(0f,1.17f,-.55f,.52f,.21f,.72f)
+                    roundDeck(0f,1.38f,-.55f,.53f,.45f,.38f)
+                }
+            }
+            for(z in StationPortLayout.piers(kind,1f).map{it.z})
+                roundPipe(Vector3(-1.12f,.14f,z),Vector3(1.12f,.14f,z),.085f,hull)
+            for(side in listOf(-1f,1f)){
+                val hs=StationPortLayout.hangars(kind,side)
+                hs.forEach{hangar(it.x,it.y,it.z,it.width,it.height,it.depth)}
+                val top=hs.maxByOrNull{it.y}!!
+                val roof=top.y+top.height*.5f+.195f
+                if(roof<.12f)for(z in listOf(-top.depth*.27f,top.depth*.27f))
+                    roundPipe(Vector3(top.x,roof,z),Vector3(top.x,.14f,z),.10f,hull)
+                StationPortLayout.piers(kind,side).forEach{pier(it.side,it.z,it.length)}
+            }
+        }
+        if(!hologram&&!vektar&&!siran&&!elior) when(kind){
             0->{
                 module(0f,1.43f,-1.25f,2.35f,.55f,.65f)
                 for(side in listOf(-1f,1f)){
@@ -674,12 +790,12 @@ object TargonStations {
         }
         if(hologram){
             val title=listOf("SHIPYARD","REFINERY","TRADE","DEFENSE")[kind]
-            label(title,0f,0f,0f,if(vektar||siran).22f else .16f)
-            if(vektar||siran)label(if(siran)"SIRAN" else "VEKTAR",0f,.66f,0f,.16f)
+            label(title,0f,0f,0f,if(vektar||siran||elior).22f else .16f)
+            if(vektar||siran||elior)label(when{elior->"ELIOR";siran->"SIRAN";else->"VEKTAR"},0f,.66f,0f,.16f)
             // Use the canonical faction artwork, exactly as on fleet hulls and
             // the faction catalog. The original vector is Y-down; convert to
             // world Y-up and orient triangles toward the viewer (+Z).
-            val insignia=when{ siran->SiranInsignia.triangles;vektar->VektarInsignia.triangles;else->TargonInsignia.triangles }
+            val insignia=when{ elior->EliorInsignia.triangles;siran->SiranInsignia.triangles;vektar->VektarInsignia.triangles;else->TargonInsignia.triangles }
             fun insigniaVertex(p:VektarInsignia.Point)=Vector3(p.x*.50f,.35f-p.y*.50f,.010f)
             for(t in insignia){
                 val a=insigniaVertex(t.a);val b=insigniaVertex(t.b);val c=insigniaVertex(t.c)
@@ -748,7 +864,7 @@ object TargonStations {
             }
         }else{
             // Fixed projector beams converge below the rotating sign.
-            val layout=when{ siran->SiranStations.projectorLayout(kind);vektar->VektarStations.projectorLayout(kind);else->projectorLayout(kind) }
+            val layout=when{ elior->EliorStations.projectorLayout(kind);siran->SiranStations.projectorLayout(kind);vektar->VektarStations.projectorLayout(kind);else->projectorLayout(kind) }
             val base=layout.base
             for(side in listOf(-1f,1f)){
                 val from=Vector3(layout.x+side*layout.spacing,base,layout.z)
@@ -771,7 +887,7 @@ object TargonStations {
             }
         }
         val radius=faces.maxOf{maxOf(it.a.len(),it.b.len(),it.c.len())}
-        val body=when{ siran->SiranStations.body(kind);vektar->VektarStations.body(kind);else->com.astraquor.game.model.AltairSystem.stations[kind] }
+        val body=when{ elior->EliorStations.body(kind);siran->SiranStations.body(kind);vektar->VektarStations.body(kind);else->com.astraquor.game.model.AltairSystem.stations[kind] }
         return VektarFleet.Ship(body.name,(body.radius*2).toInt(),faces,radius,emptyList())
     }
 }

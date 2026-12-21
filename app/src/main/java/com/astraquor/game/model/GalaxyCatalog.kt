@@ -94,6 +94,7 @@ object GalaxyCatalog{
             when(s.name){
                 VegaStations.SECTOR->discovered.copy(stations=VegaStations.bodies)
                 SiriusStations.SECTOR->discovered.copy(stations=SiriusStations.bodies)
+                OrionStations.SECTOR->discovered.copy(stations=OrionStations.bodies)
                 else->discovered
             }
         }

@@ -37,7 +37,7 @@ object AltairSystem {
     )
     val bodies=planets+stations
     val overviewRadius=1.08*bodies.maxOf{it.centreDistance+it.radius}
-    fun isStation(body:Body)=body in stations||body in VegaStations.bodies||body in SiriusStations.bodies
+    fun isStation(body:Body)=body in stations||body in VegaStations.bodies||body in SiriusStations.bodies||body in OrionStations.bodies
     fun navigationDistance(body:Body,pose:FlightMotion.Pose)=
         if(isStation(body))body.distance(pose) else body.surfaceDistance(pose)
 }

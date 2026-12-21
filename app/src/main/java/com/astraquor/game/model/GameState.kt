@@ -832,6 +832,7 @@ class GameState {
         val position=when(stationSector){
             VegaStations.SECTOR->VegaStations.inspectionPose(index)
             SiriusStations.SECTOR->SiriusStations.inspectionPose(index)
+            OrionStations.SECTOR->OrionStations.inspectionPose(index)
             else->null
         }?:return false
         if(!repairForTest())return false

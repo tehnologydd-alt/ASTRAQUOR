@@ -4,6 +4,7 @@ import kotlin.math.*
 import com.astraquor.game.render.TargonStations
 import com.astraquor.game.render.VektarStations
 import com.astraquor.game.render.SiranStations
+import com.astraquor.game.render.EliorStations
 import com.astraquor.game.render.VektarFleet.Surface
 import com.badlogic.gdx.math.Vector3
 
@@ -51,8 +52,9 @@ object CelestialApproach {
         VektarStations.ships.map{ship->ship.faces.filter{!it.surface.emissive}}
     }
     private val siranSolids by lazy{SiranStations.ships.map{ship->ship.faces.filter{!it.surface.emissive}}}
-    private fun stationHit(body:AltairSystem.Body,index:Int,before:FlightMotion.Pose,next:FlightMotion.Pose,vektar:Boolean=false,siran:Boolean=false):Hit? {
-        val ship=when{ siran->SiranStations.ships[index];vektar->VektarStations.ships[index];else->TargonStations.ships[index] }
+    private val eliorSolids by lazy{EliorStations.ships.map{ship->ship.faces.filter{!it.surface.emissive}}}
+    private fun stationHit(body:AltairSystem.Body,index:Int,before:FlightMotion.Pose,next:FlightMotion.Pose,vektar:Boolean=false,siran:Boolean=false,elior:Boolean=false):Hit? {
+        val ship=when{ elior->EliorStations.ships[index];siran->SiranStations.ships[index];vektar->VektarStations.ships[index];else->TargonStations.ships[index] }
         val scale=body.radius/ship.radius
         fun local(p:FlightMotion.Pose)=Vector3(((p.x-body.x)/scale).toFloat(),
             ((p.y-body.y)/scale).toFloat(),((p.z-body.z)/scale).toFloat()).rotate(Vector3.Y,-index*37f)
@@ -64,7 +66,7 @@ object CelestialApproach {
         if(closest.len2()>ship.radius*ship.radius)return null
         var best=Float.POSITIVE_INFINITY
         val e1=Vector3();val e2=Vector3();val p=Vector3();val t=Vector3();val q=Vector3()
-        for(face in (when{ siran->siranSolids[index];vektar->vektarSolids[index];else->solids[index] })){
+        for(face in (when{ elior->eliorSolids[index];siran->siranSolids[index];vektar->vektarSolids[index];else->solids[index] })){
             e1.set(face.b).sub(face.a);e2.set(face.c).sub(face.a)
             p.set(direction).crs(e2)
             val det=e1.dot(p)
@@ -92,6 +94,8 @@ object CelestialApproach {
             if(vektarIndex>=0)return@mapNotNull stationHit(body,vektarIndex,before,next,true)
             val siranIndex=SiriusStations.bodies.indexOf(body)
             if(siranIndex>=0)return@mapNotNull stationHit(body,siranIndex,before,next,siran=true)
+            val eliorIndex=OrionStations.bodies.indexOf(body)
+            if(eliorIndex>=0)return@mapNotNull stationHit(body,eliorIndex,before,next,elior=true)
             val x=before.x-body.x;val y=before.y-body.y;val z=before.z-body.z
             val radius=body.radius+clearance(body)
             val c=x*x+y*y+z*z-radius*radius
