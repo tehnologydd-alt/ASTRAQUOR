@@ -136,21 +136,21 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
         }
         if(after.phase!=TrafficPhase.MINING){carry[id]=0.0;droneStop.remove(id)}
     }
-    fun advance(seconds:Float,externalHulls:List<ShipCollision.Body> = emptyList(),onImpact:((ShipCollision.Hit)->Unit)?=null,playerPort:TrafficPort?=null){
+    fun advance(seconds:Float,externalHulls:List<ShipCollision.Body> = emptyList(),onImpact:((ShipCollision.Hit)->Unit)?=null,playerPort:TrafficPort?=null,blockedPorts:Set<Triple<Int,Boolean,Int>> = emptySet()){
         val dt=if(seconds.isFinite())seconds.coerceIn(0f,.1f) else 0f
-        step(dt,externalHulls,onImpact,playerPort,false)
+        step(dt,externalHulls,onImpact,playerPort,false,blockedPorts)
     }
     /** Off-screen: same clocks, manifests and finite deposits; no physics or rendering. */
-    internal fun advanceUnobserved(seconds:Double){
+    internal fun advanceUnobserved(seconds:Double,blockedPorts:Set<Triple<Int,Boolean,Int>> = emptySet()){
         var remaining=seconds
         while(remaining>1e-8){
             val dt=minOf(5.0,remaining)
-            step(dt.toFloat(),emptyList(),null,null,true)
+            step(dt.toFloat(),emptyList(),null,null,true,blockedPorts)
             remaining-=dt
         }
         contacts=sampleAll()
     }
-    private fun step(dt:Float,externalHulls:List<ShipCollision.Body>,onImpact:((ShipCollision.Hit)->Unit)?,playerPort:TrafficPort?,coarse:Boolean){
+    private fun step(dt:Float,externalHulls:List<ShipCollision.Body>,onImpact:((ShipCollision.Hit)->Unit)?,playerPort:TrafficPort?,coarse:Boolean,blockedPorts:Set<Triple<Int,Boolean,Int>>){
         initializeFreight()
         val demand:(Int)->Map<CargoItem,Int> = {station->
             if(market.role(station)==StationKind.SHIPYARD)market.targetStock(station).filterKeys{it in ShipyardProduction.componentInputs}
@@ -172,7 +172,9 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
             // The player holds a real dock from braking until the end of
             // departure/abort. NPCs wait in their outer transit lane instead
             // of advancing clocks and slipping into the reserved approach.
-            val portWaiting=playerPort!=null&&berth(proposed)==playerPort.key&&berth(previous)!=playerPort.key
+            val nextPort=berth(proposed)
+            val portWaiting=nextPort!=null&&nextPort!=berth(previous)&&
+                (nextPort==playerPort?.key||nextPort in blockedPorts)
             val impact=if(!portWaiting&&onImpact!=null&&dt>0f&&previous.position!=proposed.position)
                 ShipCollision.firstHit(ShipCollision.traffic(previous),ShipCollision.traffic(proposed),
                     externalHulls+bodies.values,dt) else null

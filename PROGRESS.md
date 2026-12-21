@@ -287,3 +287,5 @@
 - 0.1.247: staggered 30-game-second background logistics for all 82 inhabited systems, shared live-sector routes/finite manifests/ore/production, one-second Altair and five-second other-sector substeps; persisted sector watermarks and round-robin cursor, migration begins at saved active time, catch-up before entry, no offline wall-clock progress; no off-screen combat/physics or intersystem delivery yet. CI and device verification pending.
 
 - 0.1.248: fix API 23 lint compatibility in background resource recovery; preserve the original first-absence watermark without Java 8 Map.putIfAbsent. No economy balance or gameplay changes. CI pending.
+
+- 0.1.249: persistent intra-faction charter fleet with finite T2 manifests, up to three adjacent same-faction jumps, actual local port paths and shared berth reservations, shortages/surplus-based dispatch, return trips and loss-aware cargo, atomic saved mission registry. Provisional travel balance; idle charter fleet abstracted into reserve, intermediate jump systems and offscreen physics not rendered, production replacements and diplomacy pending. CI/device verification pending.

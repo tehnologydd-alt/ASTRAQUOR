@@ -130,22 +130,23 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
         }
     }
     fun advance(seconds:Float,playerPort:TrafficPort?=null,deposits:List<Deposit> = referenceDeposits,
-        externalHulls:List<ShipCollision.Body> = emptyList(),onImpact:((ShipCollision.Hit)->Unit)?=null){
+        externalHulls:List<ShipCollision.Body> = emptyList(),onImpact:((ShipCollision.Hit)->Unit)?=null,
+        blockedPorts:Set<Triple<Int,Boolean,Int>> = emptySet()){
         val dt=if(seconds.isFinite())seconds.coerceIn(0f,.1f).toDouble() else 0.0
-        step(dt,playerPort,deposits,externalHulls,onImpact)
+        step(dt,playerPort,deposits,externalHulls,onImpact,blockedPorts)
     }
     /** Retain Altair's shipyard, port reservations and maintenance. Its
      * smaller one-second internal step keeps construction/repair timers exact. */
-    internal fun advanceUnobserved(seconds:Double,deposits:List<Deposit>){
+    internal fun advanceUnobserved(seconds:Double,deposits:List<Deposit>,blockedPorts:Set<Triple<Int,Boolean,Int>> = emptySet()){
         var left=seconds
         while(left>1e-8){
             val slice=minOf(1.0,left)
-            step(slice,null,deposits,emptyList(),null)
+            step(slice,null,deposits,emptyList(),null,blockedPorts)
             left-=slice
         }
     }
     private fun step(dt:Double,playerPort:TrafficPort?,deposits:List<Deposit>,
-        externalHulls:List<ShipCollision.Body>,onImpact:((ShipCollision.Hit)->Unit)?){
+        externalHulls:List<ShipCollision.Body>,onImpact:((ShipCollision.Hit)->Unit)?,blockedPorts:Set<Triple<Int,Boolean,Int>>){
         if(!started){
             for(c in route.craft){
                 val p=route.sample(c.id,clocks[index(c.id)])
@@ -160,6 +161,7 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
         market.advance(dt,::serviceRequirements)
         shipyard.advance(dt,market)
         val occupied=occupancy()
+        for(key in blockedPorts)if(key !in occupied)occupied[key]=-1
         val bodies=mutableMapOf<Int,ShipCollision.Body>()
         if(onImpact!=null){
             for(c in route.craft.filter{condition(it)?.alive!=false})bodies[c.id]=ShipCollision.traffic(route.sample(c.id,clocks[index(c.id)]))

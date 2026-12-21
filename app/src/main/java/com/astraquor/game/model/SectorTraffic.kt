@@ -66,7 +66,7 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
     }
     private data class Leg(val from:TrafficPoint,val to:TrafficPoint,val start:Attitude,val end:Attitude,
         val seconds:Double,val phase:TrafficPhase,val port:TrafficPort)
-    private class Trip(val vessel:TrafficCraft,val legs:List<Leg>,val offset:Double){
+    private class Trip(val vessel:TrafficCraft,val legs:List<Leg>,val offset:Double,val waypointSeconds:Double?){
         val duration=legs.sumOf{it.seconds}
         fun sample(time:Double):TrafficContact{
             var t=((time+offset)%duration+duration)%duration
@@ -117,6 +117,7 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
         val builder=Builder(start,orientation(v.source.inward))
         // Distinct high-altitude cruise lanes over station structures.
         val altitude=cruiseAltitude+(laneBase+i)*850.0
+        var waypointSeconds:Double?=null
         fun journey(from:TrafficPort,to:TrafficPort){
             builder.hold(if(v.civilian)30.0+i%4*7 else 22.0+i%3*6,TrafficPhase.SERVICE,from)
             // In an external dock the ship backs away without turning into
@@ -140,7 +141,10 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
             // A peripheral outpost can support a real patrol without
             // inventing a second station: leave, inspect a distant waypoint,
             // and return to the same assigned berth.
-            v.patrol?.let{point->builder.move(point.altitude(altitude),v.cruiseSpeed,TrafficPhase.TRANSIT,to)}
+            v.patrol?.let{point->
+                builder.move(point.altitude(altitude),v.cruiseSpeed,TrafficPhase.TRANSIT,to)
+                waypointSeconds=builder.legs.sumOf{it.seconds}
+            }
             builder.move(to.approach.altitude(altitude),v.cruiseSpeed,TrafficPhase.TRANSIT,to)
             builder.move(to.approach,v.cruiseSpeed*.65,TrafficPhase.APPROACH,to)
             builder.turn(to.inward,TrafficPhase.APPROACH,to)
@@ -157,7 +161,7 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
         val duration=legs.sumOf{it.seconds}
         val firstDeparture=legs.takeWhile{it.phase==TrafficPhase.SERVICE}.sumOf{it.seconds}
         val offset=if(!initialOffsets)0.0 else when(i%5){0->0.0;1->firstDeparture+5.0;2->duration*.22;3->duration*.46;else->duration*.73}
-        Trip(v,legs,offset)
+        Trip(v,legs,offset,waypointSeconds)
     }
     fun snapshot(seconds:Double):List<TrafficContact>{
         val time=if(seconds.isFinite())seconds.coerceAtLeast(0.0) else 0.0
@@ -165,6 +169,8 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
     }
     fun sample(id:Int,seconds:Double):TrafficContact=trips.first{it.vessel.id==id}.sample(seconds)
     fun cycleSeconds(id:Int)=trips.first{it.vessel.id==id}.duration
+    /** Split a single-port corridor into departure and arrival at its jump waypoint. */
+    internal fun waypointSeconds(id:Int)=requireNotNull(trips.first{it.vessel.id==id}.waypointSeconds)
     companion object{
         const val FIRST_ID=3000
         const val OWNER_FACTION=2
