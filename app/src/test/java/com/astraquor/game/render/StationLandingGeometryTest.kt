@@ -55,7 +55,8 @@ class StationLandingGeometryTest {
                 for(x in listOf(-.40f,0f,.40f))for(y in listOf(-.37f,0f,.37f)){
                     val from=world(h.x+h.width*x,h.y+h.height*y,h.z+h.depth*.5f+.025f)
                     val to=world(h.x+h.width*x,h.y+h.height*y,h.z-h.depth*.5f-.025f)
-                    assertNull("Station "+kind+" passage obstructed",CelestialApproach.firstIntersection(from,to,listOf(body)))
+                    val hit=CelestialApproach.firstIntersection(from,to,listOf(body))
+                    assertNull("Station $kind passage at (${h.x+h.width*x}, ${h.y+h.height*y}) obstructed at fraction ${hit?.fraction}",hit)
                 }
             }
         }

@@ -368,7 +368,10 @@ object TargonStations {
         }
         fun pier(side:Float,z:Float,length:Float){
             val x=side*(1.1f+length*.5f)
-            module(x,-.20f,z,length,.22f,.30f)
+            // Keep the Elior trade station's raised walkway clear of its upper oval hangar.
+            // The external berth and its certified approach coordinates stay unchanged.
+            val walkwayY=if(elior&&kind==2).04f else -.20f
+            module(x,walkwayY,z,length,.22f,.30f)
             beam(Vector3(side*1.10f,.25f,z),Vector3(side*(1.10f+length),-.08f,z),.09f)
             dockNumber++
             val approachGuide=Part(Surface.MARK,faces,com.astraquor.game.model.StationGuide(false,dockNumber))
@@ -378,7 +381,7 @@ object TargonStations {
                 armored(end,.04f,z+k*.34f,.24f,.20f,.18f)
                 light.box(end,.16f,z+k*.34f,.12f,.035f,.09f)
             }
-            for(i in 0..7 step 3)approachGuide.box(side*(1.15f+length*i/8f),-.075f,z,.045f,.018f,.08f)
+            for(i in 0..7 step 3)approachGuide.box(side*(1.15f+length*i/8f),walkwayY+.125f,z,.045f,.018f,.08f)
             label("DOCK "+dockNumber,end,.57f,z+.46f,.075f)
             label("DOCK "+dockNumber,end,.57f,z-.46f,.075f,true)
             label("DOCK "+dockNumber,end+side*.19f,.57f,z,.075f,false,side)
