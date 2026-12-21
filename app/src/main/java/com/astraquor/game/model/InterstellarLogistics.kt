@@ -163,13 +163,14 @@ internal class InterstellarLogistics(
     }
     private fun plan(source:StationEconomy,a:Int,dest:StationEconomy,b:Int,capacity:FleetCargo,inbound:IntArray,buyer:Int?,reparationLots:IntArray?=null):Contract{
         var mass=capacity.massKg;var volume=capacity.volumeLitres
-        var funds=buyer?.let{factionMarket.balance(it)}?:Long.MAX_VALUE
+        var funds=buyer?.let{factionMarket.spendable(it)}?:Long.MAX_VALUE
         val reserve=source.targetStock(a)
         val result=linkedMapOf<CargoItem,Int>()
         val prices=linkedMapOf<CargoItem,Int>()
-        for((item,shortage) in dest.demand(b).entries.sortedWith(compareByDescending<Map.Entry<CargoItem,Int>>{it.value}.thenBy{it.key.ordinal})){
+        val targets=dest.targetStock(b)
+        for((item,shortage) in targets.mapValues{(item,n)->(n-dest.quantity(b,item)).coerceAtLeast(0)}.filterValues{it>0}.entries.sortedWith(compareByDescending<Map.Entry<CargoItem,Int>>{it.value}.thenBy{it.key.ordinal})){
             if(!item.tradeable)continue
-            val price=if(reparationLots!=null)item.price else if(buyer!=null)factionMarket.quote(item,source,a,dest,b) else 0
+            val price=if(reparationLots!=null)item.price else if(buyer!=null)factionMarket.quoteFromStock(item,source.quantity(a,item),reserve[item]?:1,dest.quantity(b,item),targets.getValue(item)) else 0
             val surplus=(source.quantity(a,item)-maxOf(20,reserve[item]?:0)).coerceAtLeast(0)
             val wanted=minOf((shortage-inbound[item.ordinal]).coerceAtLeast(0),reparationLots?.get(item.ordinal)?:Int.MAX_VALUE)
             val affordable=if(price>0&&reparationLots==null)funds/price else Long.MAX_VALUE
@@ -227,7 +228,7 @@ internal class InterstellarLogistics(
             val contract=plan(sourceNow,source.station,destNow,offer.target.station,s.capacity,inbound(dest,offer.target.station),
                 if(reparation)null else buyer,lots)
             if(contract.lots.isEmpty()||!reparation&&mass(contract.lots)<MIN_LOAD_KG)continue
-            if(!reparation&&buyer!=null&&!factionMarket.hold(buyer,contract.bill))continue
+            if(!reparation&&buyer!=null&&!factionMarket.holdTrade(buyer,contract.bill))continue
             if(!sourceNow.takeBatch(source.station,contract.lots)){
                 if(!reparation&&buyer!=null)factionMarket.refund(buyer,contract.bill)
                 continue

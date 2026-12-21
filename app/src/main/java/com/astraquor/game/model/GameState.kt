@@ -348,7 +348,10 @@ class GameState {
             {shipCollisionObstacles(includePlayer=true)},::onShipCollision)
         alliedMining.advance(time,sector,{shipCollisionObstacles(includePlayer=true)},::onShipCollision)
         factionWar.advance(time,sector,::warSectors,{name->
-            synchronizedMarket(name)
+            // Keep background combat responsive without running every local
+            // route at half-second resolution. Entry/transactions still catch up.
+            if(name!=sector&&(survey.activeSeconds-galaxyEconomy.time(name)>=2.0||
+                    (name!="Альтаир-7"&&name !in factionWorlds)))synchronizedMarket(name)
             knownWarContacts(name)
         },::damageTrafficAt,{victim,attacker->diplomaticDirector.loss(victim,attacker)},
             {victim,attacker,value->diplomaticDirector.loss(victim,attacker,value)},::launchWarMissile)

@@ -98,13 +98,17 @@ class StationEconomy(kinds:List<StationKind> = StationKind.values().toList(),pri
             else->listOf(CargoItem.ARMOR_PANEL,CargoItem.CHIP)
         }
         // Prioritize commodities that the receiving station actually needs.
-        val ordered=(items+priority.filterValues{it>0}.keys.filter{it.tradeable}).distinct().filter{room(destination,it)>0}.sortedWith(compareByDescending<CargoItem>{priority[it]?:0}.thenBy{quantity(destination,it)})
+        val targets=if(plannedProduction)targetStock(destination) else emptyMap()
+        val own=if(plannedProduction)targetStock(station) else emptyMap()
+        fun needed(item:CargoItem)=if(plannedProduction)maxOf((targets[item]?:0)-quantity(destination,item),priority[item]?:0,0) else room(destination,item)
+        val ordered=(items+targets.keys+priority.filterValues{it>0}.keys).distinct().filter{it.tradeable&&needed(it)>0}
+            .sortedWith(compareByDescending<CargoItem>{priority[it]?:0}.thenBy{quantity(destination,it)})
         for((i,item) in ordered.withIndex()){
             if(free<item.kg||volume<item.litres)continue
             // Preserve demand ordering and receiving stock limits; also enforce volume.
             val n=minOf(free/(ordered.size-i)/item.kg,volume/item.litres,
-                (quantity(station,item)-maxOf(20,reserved[item]?:0)).coerceAtLeast(0).toLong(),
-                (room(destination,item)-manifest[item.ordinal]).coerceAtLeast(0).toLong()).toInt()
+                (quantity(station,item)-maxOf(20,reserved[item]?:0,own[item]?:0)).coerceAtLeast(0).toLong(),
+                (minOf(room(destination,item),needed(item))-manifest[item.ordinal]).coerceAtLeast(0).toLong()).toInt()
             if(n>0&&take(station,item,n)){
                 manifest[item.ordinal]+=n;free-=n.toLong()*item.kg;volume-=n.toLong()*item.litres
             }
@@ -113,19 +117,21 @@ class StationEconomy(kinds:List<StationKind> = StationKind.values().toList(),pri
     /** Provisional local target stocks, not currency balances or fake orders.
      * The actual shortage is used to select manifests in the new sectors.
      * A source always preserves its own target before exporting. */
-    fun targetStock(station:Int):Map<CargoItem,Int>{
+    private val regularTargets:List<Map<CargoItem,Int>> by lazy{
         val raw=CargoItem.values().take(6)
         val refined=CargoItem.values().drop(6).take(6)
         val parts=ShipyardProduction.componentInputs.keys.filterNot{it.equipment}
         val modules=CargoItem.values().filter{it.equipment}
-        val regular=when(role(station)){
-            StationKind.REFINERY->raw.associateWith{1200}
+        roles.map{role->when(role){
+            StationKind.REFINERY->raw.associateWith{if(it==CargoItem.ASTRAQUOR_ORE)240 else 1200}
             StationKind.SHIPYARD->refined.associateWith{350}+parts.associateWith{160}+modules.associateWith{12}
-            StationKind.TRADE->raw.associateWith{700}+refined.associateWith{180}+parts.associateWith{100}+modules.associateWith{8}
+            StationKind.TRADE->raw.associateWith{if(it==CargoItem.ASTRAQUOR_ORE)140 else 700}+refined.associateWith{180}+parts.associateWith{100}+modules.associateWith{8}
             StationKind.BASE->mapOf(CargoItem.ARMOR_PANEL to 300,CargoItem.CHIP to 300,
                 CargoItem.STEEL to 220,CargoItem.NICKEL_ALLOY to 220,CargoItem.MOTOR to 80,CargoItem.CELL to 80)
-            null->emptyMap()
-        }
+        }}
+    }
+    fun targetStock(station:Int):Map<CargoItem,Int>{
+        val regular=regularTargets.getOrNull(station)?:return emptyMap()
         val construction=constructionDemand(station)
         return if(construction.isEmpty())regular else (regular.keys+construction.keys).associateWith{
             maxOf(regular[it]?:0,construction[it]?:0)
@@ -169,7 +175,9 @@ class StationEconomy(kinds:List<StationKind> = StationKind.values().toList(),pri
             for(station in stock.indices.filter{roles[it]==StationKind.SHIPYARD}){
                 fun recipe(a:CargoItem,b:CargoItem,out:CargoItem){
                     val target=if(plannedProduction)(250-quantity(station,out)).coerceAtLeast(0) else LIMIT
-                    val n=minOf(4,quantity(station,a),quantity(station,b),room(station,out),target)
+                    val safety=if(plannedProduction)30 else 0
+                    val n=minOf(4,(quantity(station,a)-safety).coerceAtLeast(0),
+                        (quantity(station,b)-safety).coerceAtLeast(0),room(station,out),target)
                     if(n>0){take(station,a,n);take(station,b,n);put(station,out,n)}
                 }
                 recipe(CargoItem.STEEL,CargoItem.NICKEL_ALLOY,CargoItem.ARMOR_PANEL)
@@ -179,7 +187,7 @@ class StationEconomy(kinds:List<StationKind> = StationKind.values().toList(),pri
                 for(module in CargoItem.values().filter{it.equipment}){
                     if(quantity(station,module)<30){
                         val inputs=ShipyardProduction.componentInputs.getValue(module)
-                        if(inputs.all{(item,n)->quantity(station,item)>=n+20})fabricate(station,module,inputs)
+                        if(inputs.all{(item,n)->quantity(station,item)>=n+(if(plannedProduction)40 else 20)})fabricate(station,module,inputs)
                     }
                 }
             }
@@ -192,6 +200,14 @@ class StationEconomy(kinds:List<StationKind> = StationKind.values().toList(),pri
                 for((item,n) in demand){
                     val inputs=ShipyardProduction.componentInputs[item]?:continue
                     repeat((n-quantity(station,item)).coerceIn(0,4)){fabricate(station,item,inputs)}
+                }
+            }
+            if(plannedProduction)for(station in stock.indices.filter{roles[it]==StationKind.SHIPYARD}){
+                for((part,inputs) in ShipyardProduction.componentInputs){
+                    if(part.equipment||part==CargoItem.ARMOR_PANEL||part==CargoItem.CHIP)continue
+                    repeat((220-quantity(station,part)).coerceIn(0,3)){
+                        if(inputs.all{(item,n)->quantity(station,item)>=n+40})fabricate(station,part,inputs)
+                    }
                 }
             }
         }

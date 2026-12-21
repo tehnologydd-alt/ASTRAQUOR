@@ -6,6 +6,7 @@ internal class FactionMarket{
     companion object{
         const val INITIAL=5_000_000L
         const val MONEY_SUPPLY=INITIAL*4
+        const val WORKING_RESERVE=100_000L
     }
     private val available=LongArray(4){INITIAL}
     var paidCredits=0L
@@ -13,6 +14,8 @@ internal class FactionMarket{
     var exchangedKg=0L
         private set
     fun balance(faction:Int)=available.getOrElse(faction){0L}
+    fun spendable(faction:Int)=(balance(faction)-WORKING_RESERVE).coerceAtLeast(0L)
+    fun holdTrade(buyer:Int,value:Long)=value<=spendable(buyer)&&hold(buyer,value)
     fun hold(buyer:Int,value:Long):Boolean{
         if(buyer !in available.indices||value<=0||value>available[buyer])return false
         available[buyer]-=value
@@ -31,11 +34,15 @@ internal class FactionMarket{
     /** Quote once, in whole credits. Destination shortage and export surplus
      * affect price; a locked in-flight contract is never repriced. */
     fun quote(item:CargoItem,source:StationEconomy,a:Int,dest:StationEconomy,b:Int):Int{
+        return quoteFromStock(item,source.quantity(a,item),source.targetStock(a)[item]?:1,
+            dest.quantity(b,item),dest.targetStock(b)[item]?:1)
+    }
+    internal fun quoteFromStock(item:CargoItem,sourceQuantity:Int,sourceTarget:Int,destQuantity:Int,destTarget:Int):Int{
         if(!item.tradeable)return 0
-        val target=(dest.targetStock(b)[item]?:1).coerceAtLeast(1)
-        val shortage=((target-dest.quantity(b,item)).toDouble()/target).coerceIn(0.0,1.0)
-        val reserve=(source.targetStock(a)[item]?:1).coerceAtLeast(1)
-        val surplus=((source.quantity(a,item)-reserve).toDouble()/reserve).coerceIn(0.0,2.0)
+        val target=destTarget.coerceAtLeast(1)
+        val shortage=((target-destQuantity).toDouble()/target).coerceIn(0.0,1.0)
+        val reserve=sourceTarget.coerceAtLeast(1)
+        val surplus=((sourceQuantity-reserve).toDouble()/reserve).coerceIn(0.0,2.0)
         return (item.price*(1.0+.55*shortage-.18*surplus)).toInt().coerceAtLeast(1)
     }
     /** Buy mined ore already present in a physically berthed foreign cargo
@@ -49,10 +56,10 @@ internal class FactionMarket{
             if(want<=0||manifest[i]<=0)continue
             val target=(market.quantity(station,item)+want).coerceAtLeast(1)
             val price=(item.price*(.90+.55*want.toDouble()/target)).toInt().coerceAtLeast(1)
-            val n=minOf(manifest[i].toLong(),want.toLong(),market.room(station,item).toLong(),balance(buyer)/price).toInt()
+            val n=minOf(manifest[i].toLong(),want.toLong(),market.room(station,item).toLong(),spendable(buyer)/price).toInt()
             if(n<=0)continue
             val bill=n.toLong()*price
-            if(!hold(buyer,bill))continue
+            if(!holdTrade(buyer,bill))continue
             if(!market.put(station,item,n)){refund(buyer,bill);continue}
             manifest[i]-=n
             val kg=n.toLong()*item.kg

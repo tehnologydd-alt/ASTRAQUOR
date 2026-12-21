@@ -30,8 +30,8 @@ object NpcMining{
     }
     /** Initial local ore buffer; stop departures when it is filled.
      * The trade terminal holds stock for onward deliveries, not unlimited ore. */
-    fun needs(d:Deposit,market:StationEconomy,station:Int):Boolean =
-        (0..5).any{i->d.remaining[i]>0&&shortage(market,station,i)>0}
+    fun needs(d:Deposit,market:StationEconomy,station:Int,inbound:IntArray?=null):Boolean =
+        (0..5).any{i->d.remaining[i]>0&&shortage(market,station,i)>(inbound?.get(i)?:0)}
     internal fun shortage(market:StationEconomy,station:Int,index:Int):Int{
         val target=when(market.role(station)){
             StationKind.REFINERY->1200
@@ -44,16 +44,18 @@ object NpcMining{
 
     /** A visiting miner extracts only ore for the host's actual shortages,
      * from the original finite deposit. Existing cargo reserves that demand. */
-    fun canExtractForMarket(d:Deposit,m:IntArray,c:FleetCargo,market:StationEconomy,station:Int):Boolean=
-        canExtract(d,m,c)&&(0..5).any{i->
+    fun canExtractForMarket(d:Deposit,m:IntArray,c:FleetCargo,market:StationEconomy,station:Int,inbound:IntArray?=null):Boolean{
+        val mass=freeMass(m,c);val volume=freeVolume(m,c)
+        return (0..5).any{i->
             val item=CargoItem.values()[i]
-            d.remaining[i]>0&&shortage(market,station,i)>m[i]&&freeMass(m,c)>=item.kg&&freeVolume(m,c)>=item.litres
+            d.remaining[i]>0&&shortage(market,station,i)>m[i]+(inbound?.get(i)?:0)&&mass>=item.kg&&volume>=item.litres
         }
-    fun takeForMarket(d:Deposit,m:IntArray,c:FleetCargo,units:Int,market:StationEconomy,station:Int):Int{
+    }
+    fun takeForMarket(d:Deposit,m:IntArray,c:FleetCargo,units:Int,market:StationEconomy,station:Int,inbound:IntArray?=null):Int{
         var mass=freeMass(m,c);var volume=freeVolume(m,c);var left=units.coerceAtLeast(0)
         for(i in (listOf(d.mineralType)+(0..5)).distinct()){
             val item=CargoItem.values()[i]
-            val n=minOf(left.toLong(),d.remaining[i].coerceAtLeast(0).toLong(),(shortage(market,station,i)-m[i]).coerceAtLeast(0).toLong(),
+            val n=minOf(left.toLong(),d.remaining[i].coerceAtLeast(0).toLong(),(shortage(market,station,i)-m[i]-(inbound?.get(i)?:0)).coerceAtLeast(0).toLong(),
                 (mass/item.kg).coerceAtLeast(0),(volume/item.litres).coerceAtLeast(0)).toInt()
             if(n<=0)continue
             d.remaining[i]-=n;m[i]+=n;left-=n;mass-=n.toLong()*item.kg;volume-=n.toLong()*item.litres
@@ -61,9 +63,9 @@ object NpcMining{
         }
         return units.coerceAtLeast(0)-left
     }
-    fun chooseForStation(deposits:List<Deposit>,market:StationEconomy,station:Int,reserved:Set<Int>):MiningSite? =
-        deposits.filter{it.id !in reserved&&needs(it,market,station)}
-            .sortedWith(compareByDescending<Deposit>{d->(0..5).sumOf{i->minOf(d.remaining[i],shortage(market,station,i))}}
+    fun chooseForStation(deposits:List<Deposit>,market:StationEconomy,station:Int,reserved:Set<Int>,inbound:IntArray?=null):MiningSite? =
+        deposits.filter{it.id !in reserved&&needs(it,market,station,inbound)}
+            .sortedWith(compareByDescending<Deposit>{d->(0..5).sumOf{i->minOf(d.remaining[i],(shortage(market,station,i)-(inbound?.get(i)?:0)).coerceAtLeast(0))}}
                 .thenByDescending{it.remaining.sum()}.thenBy{it.id})
             .firstOrNull()?.let{MiningSite.from(it)}
     fun choose(deposits:List<Deposit>,market:StationEconomy,reserved:Set<Int>):MiningSite? =

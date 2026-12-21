@@ -68,7 +68,7 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
         val ore=if(p.phase==TrafficPhase.MINING)deposits.firstOrNull{it.id==p.mineId} else null
         val mining=c!=null&&p.phase==TrafficPhase.MINING&&if(c.modelIndex==5)
             NpcMiningDroneOps.flights(p.miningElapsed,stop).any{it.phase!=MiningFleet.Phase.DOCKED}
-            else ore!=null&&NpcMining.canExtract(ore,manifests.getValue(p.id),capacity(c))
+            else ore!=null&&NpcMining.canExtractForMarket(ore,manifests.getValue(p.id),capacity(c),market,c.source.station)
         return p.copy(loadout=h.fit,missileMask=h.missileMask,hullFraction=h.hullFraction,armorPoints=h.armor,shieldPoints=h.shield,
             waiting=waiting,platesNeeded=h.platesNeeded,velocity=velocity,freightKg=freightMass(p.id),
             miningActive=mining,droneStopElapsed=stop)
@@ -119,6 +119,15 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
     /** A miner returns to its actual home station and waits if the ore
      * buffer is sufficient. Selection is repeated after a delivery/depletion,
      * with exclusive claims on asteroid targets among live outbound miners. */
+    private fun miningInbound(c:TrafficCraft):IntArray{
+        val inbound=IntArray(6)
+        for(other in minerCraft.values){
+            if(other.id==c.id||other.source.station!=c.source.station||!conditions.getValue(other.id).alive)continue
+            val cargo=manifests.getValue(other.id)
+            for(i in inbound.indices)inbound[i]+=cargo[i]
+        }
+        return inbound
+    }
     private fun prepareMiner(c:TrafficCraft,blockedMines:Set<Int>):Boolean{
         val id=c.id
         if(path(c).sample(id,clocks.getValue(id)).phase!=TrafficPhase.SERVICE)return true
@@ -129,9 +138,10 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
                 (path(other).sample(other.id,clocks.getValue(other.id)).phase!=TrafficPhase.SERVICE||
                     deposits.any{it.id==other.mine?.id&&NpcMining.needs(it,market,other.source.station)})
         }.mapNotNull{it.mine?.id}.toSet()+blockedMines
+        val inbound=miningInbound(c)
         val previous=deposits.firstOrNull{it.id==c.mine?.id}
-        if(previous!=null&&previous.id !in reserved&&NpcMining.needs(previous,market,c.source.station))return true
-        val site=NpcMining.chooseForStation(deposits,market,c.source.station,reserved)?:return false
+        if(previous!=null&&previous.id !in reserved&&NpcMining.needs(previous,market,c.source.station,inbound))return true
+        val site=NpcMining.chooseForStation(deposits,market,c.source.station,reserved,inbound)?:return false
         val updated=c.copy(mine=site)
         minerCraft[id]=updated
         minerPaths[id]=minerPath(updated)
@@ -144,22 +154,23 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
         if(before.phase!=TrafficPhase.MINING&&after.phase!=TrafficPhase.MINING)return
         val ore=deposits.firstOrNull{it.id==c.mine.id}
         val manifest=manifests.getValue(id);val cap=capacity(c)
+        val inbound=miningInbound(c)
         val heavy=c.modelIndex==5
         val start=if(before.phase==TrafficPhase.MINING)before.miningElapsed else 0.0
         val end=if(after.phase==TrafficPhase.MINING)after.miningElapsed else if(heavy)NpcMiningDroneOps.WINDOW else 90.0
         if(before.phase!=TrafficPhase.MINING){carry[id]=0.0;droneStop.remove(id)}
         if(heavy){
-            if(droneStop[id]==null&&(ore==null||!NpcMining.canExtract(ore,manifest,cap)))droneStop[id]=start
+            if(droneStop[id]==null&&(ore==null||!NpcMining.canExtractForMarket(ore,manifest,cap,market,c.source.station,inbound)))droneStop[id]=start
             if(ore!=null){
                 val landed=NpcMiningDroneOps.landings(start,end,droneStop[id])
-                NpcMining.take(ore,manifest,cap,landed*MiningFleet.CAPACITY)
-                if(droneStop[id]==null&&!NpcMining.canExtract(ore,manifest,cap))droneStop[id]=end
+                NpcMining.takeForMarket(ore,manifest,cap,landed*MiningFleet.CAPACITY,market,c.source.station,inbound)
+                if(droneStop[id]==null&&!NpcMining.canExtractForMarket(ore,manifest,cap,market,c.source.station,inbound))droneStop[id]=end
             }
         }else if(ore!=null){
             val n=carry.getValue(id)+(end-start).coerceAtLeast(0.0)*NpcMining.rate(c.modelIndex)
             val units=n.toInt()
             carry[id]=n-units
-            NpcMining.take(ore,manifest,cap,units)
+            NpcMining.takeForMarket(ore,manifest,cap,units,market,c.source.station,inbound)
         }
         if(after.phase!=TrafficPhase.MINING){carry[id]=0.0;droneStop.remove(id)}
     }

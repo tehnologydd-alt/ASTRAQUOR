@@ -8,7 +8,7 @@ import com.astraquor.game.render.StationPortLayout
  * manifests. Reinforcements join through compatible, temporarily reserved
  * ports and retain their own serial/fit, route and cargo in the save. */
 class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}){
-    val market=StationEconomy()
+    val market=StationEconomy(plannedProduction=true)
     var shipyard=ShipyardProduction()
         private set
     private val route by lazy{factory()}
@@ -150,6 +150,14 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
         return Reinforcement(c,SectorTraffic(listOf(c),initialOffsets=false,
             laneBase=14+order.serial-ShipyardProduction.FIRST_SERIAL))
     }
+    private fun miningInbound(c:TrafficCraft):IntArray{
+        val inbound=IntArray(6)
+        for(r in reinforcements){
+            if(r.craft.id==c.id||r.craft.mine==null||r.craft.destination.station!=c.destination.station||condition(r.craft)?.alive==false)continue
+            for(i in inbound.indices)inbound[i]+=r.manifest[i]
+        }
+        return inbound
+    }
     private fun dispatch(occupied:MutableMap<Triple<Int,Boolean,Int>,Int>,playerPort:TrafficPort?,deposits:List<Deposit>,blockedMines:Set<Int>){
         for(order in shipyard.ready){
             val key=order.key
@@ -160,7 +168,7 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
             val destinations=if(key.mining)listOf(1) else if(key.civilian)listOf(1,2,3) else listOf(3,2,1)
             val dest=destinations.asSequence().flatMap{station->StationPortLayout.ports(station).asSequence()}
                 .firstOrNull{it.accepts(h)&&it.key!=playerPort?.key}?:continue
-            val mine=if(key.mining)NpcMining.choose(deposits,market,reinforcements.filter{condition(it.craft)?.alive!=false}.mapNotNull{it.craft.mine?.id}.toSet()+blockedMines)?:continue else null
+            val mine=if(key.mining)NpcMining.chooseForStation(deposits,market,dest.station,reinforcements.filter{condition(it.craft)?.alive!=false}.mapNotNull{it.craft.mine?.id}.toSet()+blockedMines)?:continue else null
             val r=craftFor(order,source,dest,mine)
             if(!shipyard.markDeployed(order.serial))continue
             reinforcements.add(r)
@@ -243,26 +251,27 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
             val ore=if(p.phase==TrafficPhase.MINING||previous.phase==TrafficPhase.MINING)
                 deposits.firstOrNull{it.id==c.mine?.id} else null
             val cargo=capacity(c)
+            val inbound=if(c.mine!=null&&ore!=null)miningInbound(c) else null
             val heavy=miner!=null&&c.modelIndex==5&&c.mine!=null
             if(heavy&&miner!=null){
                 if(previous.phase!=TrafficPhase.MINING)miner.droneStopElapsed=null
                 if(ore!=null&&previous.phase==TrafficPhase.MINING){
                     val elapsed=if(p.phase==TrafficPhase.MINING)p.miningElapsed else NpcMiningDroneOps.WINDOW
-                    if(miner.droneStopElapsed==null&&!NpcMining.canExtract(ore,manifest,cargo))
+                    if(miner.droneStopElapsed==null&&!NpcMining.canExtractForMarket(ore,manifest,cargo,market,c.destination.station,inbound))
                         miner.droneStopElapsed=previous.miningElapsed
                     val landings=NpcMiningDroneOps.landings(previous.miningElapsed,elapsed,miner.droneStopElapsed)
-                    NpcMining.take(ore,manifest,cargo,landings*MiningFleet.CAPACITY)
-                    if(miner.droneStopElapsed==null&&!NpcMining.canExtract(ore,manifest,cargo))
+                    NpcMining.takeForMarket(ore,manifest,cargo,landings*MiningFleet.CAPACITY,market,c.destination.station,inbound)
+                    if(miner.droneStopElapsed==null&&!NpcMining.canExtractForMarket(ore,manifest,cargo,market,c.destination.station,inbound))
                         miner.droneStopElapsed=elapsed
                 }
                 if(p.phase==TrafficPhase.MINING&&miner.droneStopElapsed==null&&
-                    (ore==null||!NpcMining.canExtract(ore,manifest,cargo)))miner.droneStopElapsed=p.miningElapsed
+                    (ore==null||!NpcMining.canExtractForMarket(ore,manifest,cargo,market,c.destination.station,inbound)))miner.droneStopElapsed=p.miningElapsed
                 if(p.phase!=TrafficPhase.MINING)miner.droneStopElapsed=null
             }else if(previous.phase==TrafficPhase.MINING&&p.phase==TrafficPhase.MINING&&ore!=null&&miner!=null){
                 miner.miningCarry+=dt*NpcMining.rate(c.modelIndex)
                 val units=miner.miningCarry.toInt()
                 miner.miningCarry-=units
-                NpcMining.take(ore,manifest,cargo,units)
+                NpcMining.takeForMarket(ore,manifest,cargo,units,market,c.destination.station,inbound)
             }
             val dronesActive=heavy&&p.phase==TrafficPhase.MINING&&
                 NpcMiningDroneOps.flights(p.miningElapsed,miner?.droneStopElapsed).any{it.phase!=MiningFleet.Phase.DOCKED}
@@ -272,7 +281,7 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
                 else bodies[c.id]=ShipCollision.traffic(p.copy(velocity=velocity))
                 if(impact!=null&&vessels().firstOrNull{it.id==impact.other.id}?.let{condition(it)?.alive==false}==true)bodies.remove(impact.other.id)
             }
-            return p.copy(velocity=velocity,miningActive=if(heavy)dronesActive else p.phase==TrafficPhase.MINING&&ore!=null&&NpcMining.canExtract(ore,manifest,cargo),
+            return p.copy(velocity=velocity,miningActive=if(heavy)dronesActive else p.phase==TrafficPhase.MINING&&ore!=null&&NpcMining.canExtractForMarket(ore,manifest,cargo,market,c.destination.station,inbound),
                 droneStopElapsed=miner?.droneStopElapsed,waiting=waiting,freightKg=CargoItem.values().sumOf{it.kg.toLong()*manifest[it.ordinal]},
                 loadout=health?.fit?:p.loadout,hullFraction=health?.hullFraction?:1f,
                 armorPoints=health?.armor?:p.loadout?.maxArmor?:0,shieldPoints=health?.shield?:p.loadout?.maxShield?:0,
@@ -288,13 +297,13 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
             val c=r.craft
             val p=r.route.sample(c.id,r.clock)
             if(c.mine!=null&&p.phase==TrafficPhase.SERVICE&&p.station==c.source.station&&
-                (c.mine.id in blockedMines||deposits.none{it.id==c.mine.id&&!it.depleted})){
-                val mine=NpcMining.choose(deposits,market,reinforcements.filter{it!==r&&condition(it.craft)?.alive!=false}.mapNotNull{it.craft.mine?.id}.toSet()+blockedMines)
+                (c.mine.id in blockedMines||deposits.none{it.id==c.mine.id&&NpcMining.needs(it,market,c.destination.station,miningInbound(c))})){
+                val mine=NpcMining.chooseForStation(deposits,market,c.destination.station,reinforcements.filter{it!==r&&condition(it.craft)?.alive!=false}.mapNotNull{it.craft.mine?.id}.toSet()+blockedMines,miningInbound(c))
                 if(mine!=null){
                     r.craft=c.copy(mine=mine)
                     r.route=SectorTraffic(listOf(r.craft),initialOffsets=false,laneBase=14+c.id-ShipyardProduction.FIRST_SERIAL)
                     r.clock=0.0;r.miningCarry=0.0;r.droneStopElapsed=null
-                }else if(c.mine.id in blockedMines){
+                }else{
                     condition(c)?.recover(dt)
                     live.add(p.copy(loadout=condition(c)?.fit?:p.loadout,waiting=true))
                     continue

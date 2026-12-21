@@ -47,6 +47,7 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy){
     private fun eligible(c:TrafficContact)=!c.civilian&&c.hullFraction>0f&&c.phase==TrafficPhase.TRANSIT&&c.loadout!=null
     private fun hostile(a:Int,b:Int)=a!=b&&diplomacy.relation(a,b)==FactionRelation.WAR
     private fun point(p:TrafficPoint)=Vector3(ShipScale.fromMetres(p.x),ShipScale.fromMetres(p.y),ShipScale.fromMetres(p.z))
+    private fun metres(v:Vector3)=TrafficPoint(v.x.toDouble()*ShipScale.WORLD_METRES,v.y.toDouble()*ShipScale.WORLD_METRES,v.z.toDouble()*ShipScale.WORLD_METRES)
     private fun duration(type:TurretType,distance:Double)=when(type.family){
         WeaponFamily.LASER->.32
         WeaponFamily.IMPULSE->(.20+distance/18000.0).coerceAtMost(.65)
@@ -54,12 +55,12 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy){
         WeaponFamily.KINETIC->(.12+distance/23000.0).coerceAtMost(.45)
     }
     private fun stepBatteries(sector:String,ships:List<TrafficContact>,liveKeys:MutableSet<Key>,
-        launch:(String,Int,Int)->MissileType?){
+        launch:(String,Int,Int)->MissileType?,blockers:List<WarOcclusion.Sphere>){
         val dt=STEP.toFloat()
         for(c in ships){
             val fit=c.loadout!!
             val enemies=ships.filter{hostile(c.faction,it.faction)}
-                .map{it to c.position.distance(it.position)}.filter{it.second<=fit.detectionRange}
+                .map{it to c.position.distance(it.position)}.filter{it.second<=fit.detectionRange&&WarOcclusion.clear(c.position,it.first.position,blockers)}
                 .sortedWith(compareBy<Pair<TrafficContact,Double>>{it.first.id!=c.tacticalTarget}.thenBy{it.second}.thenBy{it.first.id})
             val key=Key(sector,c.id)
             if(enemies.isEmpty()&&key !in rigs)continue
@@ -133,7 +134,7 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy){
             }
         }
     }
-    private fun stepFlights(sector:String,byId:Map<Int,TrafficContact>):List<Hit>{
+    private fun stepFlights(sector:String,byId:Map<Int,TrafficContact>,blockers:List<WarOcclusion.Sphere>):List<Hit>{
         val hits=mutableListOf<Hit>()
         val shots=volleys.iterator()
         while(shots.hasNext()){
@@ -143,7 +144,9 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy){
             if(target==null||!hostile(v.faction,target.faction)){shots.remove();continue}
             v.age+=STEP
             if(v.age>=v.duration){
-                hits.add(Hit(target,v.faction,v.damage));shots.remove()
+                if(v.pulse.muzzles.any{m->WarOcclusion.clear(metres(Vector3(m.x,m.y,m.z)),target.position,blockers)})
+                    hits.add(Hit(target,v.faction,v.damage))
+                shots.remove()
             }
         }
         val flights=missiles.iterator()
@@ -158,13 +161,16 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy){
             val step=(if(guided)18f else 5f)*STEP.toFloat()
             val radius=maxOf(1.0,target.hull.length/2.0)/ShipScale.WORLD_METRES
             if(guided&&delta.len()<=step+radius){
-                hits.add(Hit(target,f.faction,(f.type.damage*MISSILE_DAMAGE).toInt().coerceAtLeast(1)))
+                if(WarOcclusion.clear(metres(f.position),target.position,blockers))
+                    hits.add(Hit(target,f.faction,(f.type.damage*MISSILE_DAMAGE).toInt().coerceAtLeast(1)))
                 flights.remove();continue
             }
             if(guided)f.direction.lerp(delta.nor(),.88f).nor()
             f.trail.add(MissileBay.TrailPoint(f.position.x,f.position.y,f.position.z,f.age.toFloat()))
             while(f.trail.size>8)f.trail.removeAt(0)
-            f.position.mulAdd(f.direction,step)
+            val next=f.position.cpy().mulAdd(f.direction,step)
+            if(!WarOcclusion.clear(metres(f.position),metres(next),blockers)){flights.remove();continue}
+            f.position.set(next)
         }
         return hits
     }
@@ -181,8 +187,9 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy){
             val liveKeys=mutableSetOf<Key>()
             for(sector in relevant){
                 val ships=contacts(sector).filter(::eligible)
-                val hits=stepFlights(sector,ships.associateBy{it.id})
-                if(sector in fighting)stepBatteries(sector,ships,liveKeys,launch)
+                val blockers=WarOcclusion.blockers(sector)
+                val hits=stepFlights(sector,ships.associateBy{it.id},blockers)
+                if(sector in fighting)stepBatteries(sector,ships,liveKeys,launch,blockers)
                 // Resolve all simultaneous hits once. A destroyed target
                 // generates exactly one real fleet loss and replacement order.
                 for((id,group) in hits.groupBy{it.victim.id}){
