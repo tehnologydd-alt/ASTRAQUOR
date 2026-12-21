@@ -127,6 +127,7 @@ class GameState {
             // Apply hidden replenishment before the new system is rendered.
             survey.enterSector(field)
             survey.enterSector(value)
+            docking.reset();declinedDockOffers.clear()
             field=value
         }
     val galaxyOwnership=GalaxyOwnership()
@@ -167,9 +168,9 @@ class GameState {
         if(sector=="Альтаир-7"){
             altairWorld.advance(dt,docking.port,survey.all(sector),
                 shipCollisionObstacles(includePlayer=true,includeTraffic=false),::onShipCollision)
-        }else factionWorld()?.advance(dt,shipCollisionObstacles(includePlayer=true,includeTraffic=false),::onShipCollision)
+        }else factionWorld()?.advance(dt,shipCollisionObstacles(includePlayer=true,includeTraffic=false),::onShipCollision,docking.port)
         stationLandingSignals.update(dt,StationLandingSignals.operations(trafficContacts,
-            docking.port.takeIf{sector=="Альтаир-7"},docking.phase,docking.paused))
+            docking.port,docking.phase,docking.paused))
     }
     val survey=SectorSurvey()
     val routeBookmarks=RouteBookmarks()
@@ -365,25 +366,34 @@ class GameState {
     val planetRoute=PlanetRoute()
     val shipApproach=ShipApproachPilot()
     val shipRouteContact get()=shipApproach.targetId?.let{id->trafficContacts.firstOrNull{it.id==id}}
-    val docking=DockingPilot()
-    val dockedStation get()=docking.port?.station?.takeIf{docking.docked&&sector=="Альтаир-7"}
+    val docking=DockingPilot{index->currentSystem.stations.getOrNull(index)?.name.orEmpty()}
+    val dockedStation get()=docking.port?.station?.takeIf{docking.docked&&it in currentSystem.stations.indices}
+    private var portSector=""
+    private var localPorts:List<TrafficPort> = emptyList()
+    fun stationPorts(station:Int):List<TrafficPort>{
+        if(portSector!=sector){
+            localPorts=if(sector=="Альтаир-7")StationPortLayout.allPorts else FactionTraffic.ports(sector)
+            portSector=sector
+        }
+        return localPorts.filter{it.station==station}
+    }
     data class DockOffer(val station:Int,val port:TrafficPort,val distance:Double)
     // A refusal lasts for the entire visit, including subsequent closer
     // approaches. Only an exit beyond the range re-arms the invitation.
     private val declinedDockOffers=mutableSetOf<Int>()
     private fun updateDockInvitations(){
-        declinedDockOffers.removeAll{i->sector!="Альтаир-7"||DockingPilot.surfaceDistance(AltairSystem.stations[i],pose)>DockingPilot.OFFER_RANGE}
+        declinedDockOffers.removeAll{i->currentSystem.stations.getOrNull(i)?.let{DockingPilot.surfaceDistance(it,pose)>DockingPilot.OFFER_RANGE}?:true}
     }
     fun declineDockOffer(station:Int):Boolean{
-        val body=AltairSystem.stations.getOrNull(station)?:return false
+        val body=currentSystem.stations.getOrNull(station)?:return false
         if(!canOfferDock||!DockingPilot.inOfferRange(body,pose))return false
         declinedDockOffers.add(station);return true
     }
-    private val canOfferDock get()=!wormhole.active&&sector=="Альтаир-7"&&!battle&&hp>0&&!docking.locked&&
+    private val canOfferDock get()=!wormhole.active&&currentSystem.stations.isNotEmpty()&&!battle&&hp>0&&!docking.locked&&
         !mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
     private fun availableDock(station:Int):TrafficPort?{
         val player=TrafficPoint(pose.x,pose.y,pose.z)
-        return StationPortLayout.allPorts.asSequence().filter{it.station==station&&PlayerDockGeometry.accepts(it)&&altairWorld.canReserve(it)}
+        return stationPorts(station).asSequence().filter{PlayerDockGeometry.accepts(it)&&canReserveTrafficPort(it)}
             .minByOrNull{it.approach.distance(player)}
     }
     /** Proximity invitation only: a berth is not booked and no flight
@@ -391,7 +401,7 @@ class GameState {
     fun dockingOffer():DockOffer?{
         updateDockInvitations()
         if(!canOfferDock)return null
-        return AltairSystem.stations.mapIndexedNotNull{i,body->
+        return currentSystem.stations.mapIndexedNotNull{i,body->
             if(i in declinedDockOffers||!DockingPilot.inOfferRange(body,pose))null
             else availableDock(i)?.let{DockOffer(i,it,body.distance(pose))}
         }.minByOrNull{it.distance}
@@ -399,7 +409,7 @@ class GameState {
     /** null means accepted; otherwise show the reason. Recheck ownership,
      * proximity and the live berth reservation at the moment of the tap. */
     fun requestDock(station:Int):String?{
-        val body=AltairSystem.stations.getOrNull(station)?:return "Выберите станцию"
+        val body=currentSystem.stations.getOrNull(station)?:return "Выберите станцию"
         if(!canOfferDock)return if(mining.active||scout.active||fighters.active||repairDrone.active)
             "Верните палубные аппараты" else "Стыковка недоступна"
         if(DockingPilot.surfaceDistance(body,pose)>DockingPilot.OFFER_RANGE)return "Подлетите к станции (до 3 км от корпуса)"
@@ -423,11 +433,23 @@ class GameState {
         if(result){station?.let{declinedDockOffers.add(it)};motion.stop();log("Диспетчер: отмена стыковки")}
         return result
     }
+    /** Bind saved dock indices to their sector. Legacy untagged saves were
+     * exclusively from Altair; accept them there without changing format. */
+    fun encodeDocking()=if(docking.locked)currentSystem.id.toString()+"#"+docking.encode() else ""
     fun restoreDocking(value:String){
-        if(sector!="Альтаир-7")return
-        docking.restore(value,pose,{station,number->if(station in AltairSystem.stations.indices)
-            StationPortLayout.ports(station).firstOrNull{it.number==number&&PlayerDockGeometry.accepts(it)} else null},
-            {PlayerDockGeometry.berth(it)})
+        if(value.isBlank())return
+        val prefix=value.substringBefore('#',"")
+        val data=if(prefix.isNotEmpty()){
+            if(prefix.toIntOrNull()!=currentSystem.id)return
+            value.substringAfter('#')
+        }else{
+            if(sector!="Альтаир-7")return
+            value
+        }
+        docking.restore(data,pose,{station,number->
+            stationPorts(station).firstOrNull{it.number==number&&PlayerDockGeometry.accepts(it)&&
+                (sector=="Альтаир-7"||canReserveTrafficPort(it))}
+        },{PlayerDockGeometry.berth(it)})
     }
     fun restoreWorld(economy:String?,traffic:String?){
         if(economy==null||traffic==null)return
@@ -650,7 +672,7 @@ class GameState {
             var shipImpact:ShipCollision.Hit?=null
             val next=docking.advance(dt,before){candidate->
                 val asteroid=AsteroidApproach.firstIntersection(before,candidate,survey.all(sector))
-                val celestial=CelestialApproach.firstIntersection(before,candidate)
+                val celestial=CelestialApproach.firstIntersection(before,candidate,currentSystem.bodies)
                 val h=ShipCollision.firstHit(ShipCollision.player(before),ShipCollision.player(candidate),shipCollisionObstacles(),dt)
                 if(h!=null&&(asteroid==null||h.fraction<=asteroid.fraction)&&(celestial==null||h.fraction<=celestial.fraction)){
                     shipImpact=h;h.other.name
@@ -736,7 +758,7 @@ class GameState {
             if(pose.speed==0&&!docking.paused){
                 pose=motion.restoreStopped(pose)
                 val port=docking.port
-                if(port==null||!docking.start(port,pose,AltairSystem.stations[port.station],
+                if(port==null||!docking.start(port,pose,currentSystem.stations[port.station],
                         PlayerDockGeometry.berth(port),PlayerDockGeometry.approach(port),normal)){
                     docking.block("Небезопасная точка подхода · отмените стыковку")
                 }
@@ -953,8 +975,8 @@ class GameState {
         refreshProductionPlan()
         return true
     }
-    fun cargoBuyUnit(item:CargoItem)=if(dockedStation!=null)altairWorld.market.buyPrice(item) else item.price
-    fun cargoSellUnit(item:CargoItem)=if(dockedStation!=null)altairWorld.market.sellPrice(item) else item.price
+    fun cargoBuyUnit(item:CargoItem)=if(dockedStation!=null)localStationMarket?.buyPrice(item)?:0 else item.price
+    fun cargoSellUnit(item:CargoItem)=if(dockedStation!=null)localStationMarket?.sellPrice(item)?:0 else item.price
     /** Live upper bounds used by the amount dialog and the transaction
      * itself. All counts are whole native units (tonnes or pieces). */
     fun maxCargoBuy(item:CargoItem):Int{
@@ -963,7 +985,7 @@ class GameState {
         if(price<=0L)return 0
         var limit=minOf(credits.toLong()/price,cargoHold.freeUnits(item).toLong())
         dockedStation?.let{station->
-            val market=altairWorld.market
+            val market=localStationMarket?:return 0
             limit=minOf(limit,market.quantity(station,item).toLong(),
                 (Int.MAX_VALUE.toLong()-market.balance(station))/price)
         }
@@ -975,7 +997,7 @@ class GameState {
         if(price<=0L)return 0
         var limit=minOf(cargo[item.ordinal].toLong(),(Int.MAX_VALUE.toLong()-credits)/price)
         dockedStation?.let{station->
-            val market=altairWorld.market
+            val market=localStationMarket?:return 0
             limit=minOf(limit,market.room(station,item).toLong(),market.balance(station).toLong()/price)
         }
         return limit.coerceIn(0L,Int.MAX_VALUE.toLong()).toInt()
@@ -986,7 +1008,7 @@ class GameState {
         val cost=cargoBuyUnit(item).toLong()*count
         val station=dockedStation
         if(station!=null){
-            val market=altairWorld.market
+            val market=localStationMarket?:return false
             if(!market.take(station,item,count))return false
             if(!market.receiveCredits(station,cost)){market.put(station,item,count);return false}
         }
@@ -999,19 +1021,19 @@ class GameState {
         val value=cargoSellUnit(item).toLong()*count
         val station=dockedStation
         if(station!=null){
-            val market=altairWorld.market
+            val market=localStationMarket?:return false
             if(!market.payCredits(station,value))return false
             if(!market.put(station,item,count)){market.receiveCredits(station,value);return false}
         }
         check(cargoHold.remove(item,count))
         credits+=value.toInt();refreshProductionPlan();log("Торговля: продано "+item.label+" × "+count);return true
     }
-    val stationRepairPrice get()=altairWorld.market.buyPrice(CargoItem.ARMOR_PANEL)+50
+    val stationRepairPrice get()=(localStationMarket?.buyPrice(CargoItem.ARMOR_PANEL)?:altairWorld.market.buyPrice(CargoItem.ARMOR_PANEL))+50
     fun stationRepair():Int{
         val station=dockedStation?:return 0
         if(battle||hp<=0)return 0
         val missing=(24800-hp).coerceAtLeast(0)+(maxArmor-armor).coerceAtLeast(0)
-        val market=altairWorld.market
+        val market=localStationMarket?:return 0
         val n=minOf((missing+HangarService.HULL_PER_PLATE-1)/HangarService.HULL_PER_PLATE,
             market.quantity(station,CargoItem.ARMOR_PANEL),credits/stationRepairPrice,
             (Int.MAX_VALUE-market.balance(station))/stationRepairPrice)

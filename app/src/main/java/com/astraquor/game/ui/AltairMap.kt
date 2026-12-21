@@ -9,7 +9,6 @@ import android.view.View
 import android.widget.*
 import com.astraquor.game.model.*
 import com.astraquor.game.render.ShipScale
-import com.astraquor.game.render.FactionTraffic
 import com.astraquor.game.render.StationPortLayout
 import com.astraquor.game.render.VektarStations
 import com.astraquor.game.render.SiranStations
@@ -413,7 +412,7 @@ object AltairMap {
                 }else if(s.study(e.site)){if(s.relicDecoder.active)finish() else {changed();status.text="Кристалл получен · "+e.site.kind.artifact+" · "+s.homeCampaign.progress+"/"+HomeCampaign.REQUIRED}}else status.text=s.researchStatus(e.site)}
                 s.docking.docked&&e?.station==s.dockedStation->{popup.dismiss();StationServices.show(t,anchor,s,changed)}
                 s.docking.locked&&e?.station==s.docking.port?.station->{if(!s.toggleAutopilot())status.text="Стыковка недоступна" else finish()}
-                e?.station!=null&&s.sector=="Альтаир-7"->{val error=s.requestDock(e.station);if(error==null)finish()else status.text=error}
+                e?.station!=null->{val error=s.requestDock(e.station);if(error==null)finish()else status.text=error}
                 e?.combat!=null->{if(s.targeting.select(e.combat.id)){inspect(e.combat.id);finish()}}
                 e?.targetId!=null->{inspect(e.targetId);finish()}
                 e?.deposit!=null->{
@@ -492,28 +491,30 @@ object AltairMap {
                         }
                     }
                     e.station?.let{i->
-                        val inspectionOnly=s.sector!="Альтаир-7"
-                        val ports=FactionTraffic.ports(s.sector,i)
-                        if(inspectionOnly)append("\n\n"+s.currentSystem.stationKind(i).purpose)
+                        val otherFactionSector=s.sector!="Альтаир-7"
+                        val ports=s.stationPorts(i)
+                        append("\n\n"+s.currentSystem.stationKind(i).purpose)
                         append("\nСвободные места:")
                         for(size in ShipSizeClass.values()){
                             val total=ports.count{it.size==size}
-                            val free=ports.count{it.size==size&&(inspectionOnly||it.key!=s.docking.port?.key)&&s.canReserveTrafficPort(it)}
+                            val free=ports.count{it.size==size&&it.key!=s.docking.port?.key&&s.canReserveTrafficPort(it)}
                             if(total>0)append("\n"+size.name+": "+free+"/"+total)
                         }
-                        if(inspectionOnly)append("\nМестные склады и рейсы NPC активны. Стыковка игрока и торговля готовятся.")
+                        val compatible=ports.filter{com.astraquor.game.render.PlayerDockGeometry.accepts(it)}
+                        val available=compatible.count{it.key!=s.docking.port?.key&&s.canReserveTrafficPort(it)}
+                        append("\nM7 · доступно доков XL: "+available+"/"+compatible.size)
                         if(MapLayer.ECONOMY in map.layers){
                             val market=s.localStationMarket
-                            if(!inspectionOnly&&i==0){val yard=s.altairWorld.shipyard;append("\n\nВерфь: "+yard.building+" строится, "+yard.waiting+" ожидает, "+yard.ready.size+" готово")}
-                            val demand=if(!inspectionOnly)s.altairWorld.serviceRequirements(i) else market?.demand(i).orEmpty()
-                            if(demand.isNotEmpty()){append(if(inspectionOnly)"\nПотребность склада:" else "\nНужно для сервиса:");demand.entries.take(5).forEach{(item,n)->append("\n"+item.label+": "+n+" "+item.unit)}}
+                            if(!otherFactionSector&&i==0){val yard=s.altairWorld.shipyard;append("\n\nВерфь: "+yard.building+" строится, "+yard.waiting+" ожидает, "+yard.ready.size+" готово")}
+                            val demand=if(!otherFactionSector)s.altairWorld.serviceRequirements(i) else market?.demand(i).orEmpty()
+                            if(demand.isNotEmpty()){append(if(otherFactionSector)"\nПотребность склада:" else "\nНужно для сервиса:");demand.entries.take(5).forEach{(item,n)->append("\n"+item.label+": "+n+" "+item.unit)}}
                             market?.let{m->
-                                append(if(inspectionOnly)"\n\nСклад станции · доставлено в секторе: "+CargoHold.massText(m.deliveredKg) else "\n\nСклад · куп./прод. КП")
+                                append("\n\nСклад · куп./прод. КР\nДоставлено NPC в секторе: "+CargoHold.massText(m.deliveredKg))
                                 val lots=CargoItem.values().filter{it.tradeable&&m.quantity(i,it)>0}
                                 if(lots.isEmpty())append("\nПусто")
                                 lots.forEach{item->
                                     append("\n"+item.label+" "+m.quantity(i,item)+" "+item.unit)
-                                    if(!inspectionOnly)append(" · "+m.buyPrice(item)+"/"+m.sellPrice(item))
+                                    append(" · "+m.buyPrice(item)+"/"+m.sellPrice(item))
                                 }
                             }
                         }
@@ -539,13 +540,12 @@ object AltairMap {
                 e?.site!=null->if(s.research.complete(e.site)&&e.site.kind==ResearchKind.WORMHOLE)"ПРОСТРАНСТВЕННЫЙ ПЕРЕХОД" else if(s.research.complete(e.site))"ИЗУЧЕНО" else if(s.relicDecoder.target==e.site)"РАСШИФРОВКА · "+s.relicDecoder.percent+"%" else "ИССЛЕДОВАТЬ"
                 e?.station!=null&&s.dockedStation==e.station->"СТАНЦИЯ"
                 e?.station!=null&&s.docking.locked&&s.docking.port?.station==e.station->"ПРОДОЛЖИТЬ / ПАУЗА"
-                e?.station!=null&&s.sector!="Альтаир-7"->"СЕРВИС НЕДОСТУПЕН"
                 e?.station!=null->"АВТОСТЫКОВКА"
                 e?.deposit!=null&&s.navigationContact?.id==e.deposit.id->"СНЯТЬ ЦЕЛЬ"
                 e?.deposit!=null->"ОТМЕТИТЬ ЦЕЛЬ"
                 else->"ВЫБРАТЬ ЦЕЛЬ"
             }
-            action.isEnabled=e!=null&&(e.site?.let{s.canStudy(it)||s.canEnterWormhole(it)}==true||e.targetId!=null||e.deposit!=null&&(s.navigationContact?.id==e.deposit.id||!s.docking.locked&&!s.battle&&!s.mining.active)||e.station!=null&&s.sector=="Альтаир-7"&&(!s.docking.locked||s.docking.port?.station==e.station))
+            action.isEnabled=e!=null&&(e.site?.let{s.canStudy(it)||s.canEnterWormhole(it)}==true||e.targetId!=null||e.deposit!=null&&(s.navigationContact?.id==e.deposit.id||!s.docking.locked&&!s.battle&&!s.mining.active)||e.station!=null&&(!s.docking.locked||s.docking.port?.station==e.station))
             val traffic=map.entries.count{it.targetId!=null||it.kind==MapKind.UNKNOWN}
             summary.text="Контакты: "+traffic+" · ? "+map.entries.count{it.kind==MapKind.UNKNOWN}+"   "+if(s.docking.locked)s.docking.phase.label else if(s.shipApproach.active)s.shipApproach.status else if(s.planetRoute.active)s.planetRoute.status else if(s.autopilot.active)s.autopilot.status else ""
             mode.text=if(map.spatial)"3D • 2D" else "2D • 3D"

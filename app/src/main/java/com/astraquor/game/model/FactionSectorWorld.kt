@@ -136,7 +136,7 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
         }
         if(after.phase!=TrafficPhase.MINING){carry[id]=0.0;droneStop.remove(id)}
     }
-    fun advance(seconds:Float,externalHulls:List<ShipCollision.Body> = emptyList(),onImpact:((ShipCollision.Hit)->Unit)?=null){
+    fun advance(seconds:Float,externalHulls:List<ShipCollision.Body> = emptyList(),onImpact:((ShipCollision.Hit)->Unit)?=null,playerPort:TrafficPort?=null){
         val dt=if(seconds.isFinite())seconds.coerceIn(0f,.1f) else 0f
         initializeFreight()
         market.advance(dt.toDouble()){station->
@@ -155,19 +155,23 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
             val clock=clocks.getValue(c.id)
             val previous=path.sample(c.id,clock)
             val proposed=if(ready)path.sample(c.id,clock+dt) else previous
-            val impact=if(onImpact!=null&&dt>0f&&previous.position!=proposed.position)
+            // The player holds a real dock from braking until the end of
+            // departure/abort. NPCs wait in their outer transit lane instead
+            // of advancing clocks and slipping into the reserved approach.
+            val portWaiting=playerPort!=null&&berth(proposed)==playerPort.key&&berth(previous)!=playerPort.key
+            val impact=if(!portWaiting&&onImpact!=null&&dt>0f&&previous.position!=proposed.position)
                 ShipCollision.firstHit(ShipCollision.traffic(previous),ShipCollision.traffic(proposed),
                     externalHulls+bodies.values,dt) else null
             if(impact!=null)onImpact?.invoke(impact)
             if(!h.alive){bodies.remove(c.id);continue}
-            val p=if(impact==null&&ready){
+            val p=if(!portWaiting&&impact==null&&ready){
                 clocks[c.id]=(clock+dt)%path.cycleSeconds(c.id)
                 extract(c,previous,proposed)
                 if(previous.phase!=TrafficPhase.SERVICE&&proposed.phase==TrafficPhase.SERVICE)service(c,proposed.station)
                 proposed
             }else previous
             val velocity=if(dt>0f)(p.position-previous.position)*(1.0/dt) else TrafficPoint(0.0,0.0,0.0)
-            val contact=decorate(p,impact!=null,velocity)
+            val contact=decorate(p,portWaiting||impact!=null,velocity)
             bodies[c.id]=ShipCollision.traffic(contact)
             result.add(contact)
         }

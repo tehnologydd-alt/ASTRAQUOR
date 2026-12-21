@@ -21,7 +21,8 @@ import com.astraquor.game.model.GameState
 object CargoTradeDialog{
     fun show(t:Theme,anchor:View,s:GameState,item:CargoItem,buy:Boolean,completed:(Int)->Unit){
         val station=s.dockedStation
-        fun limit()=if(s.dockedStation!=station)0 else if(buy)s.maxCargoBuy(item) else s.maxCargoSell(item)
+        val sector=s.sector
+        fun limit()=if(s.sector!=sector||s.dockedStation!=station)0 else if(buy)s.maxCargoBuy(item) else s.maxCargoSell(item)
         fun price()=if(buy)s.cargoBuyUnit(item) else s.cargoSellUnit(item)
         if(limit()<=0)return
         val dialog=Dialog(t.c)

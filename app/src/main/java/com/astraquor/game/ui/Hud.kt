@@ -1002,7 +1002,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val offer=s.dockingOffer()
         offeredStation=offer?.station
         if(offer==null){dockingPrompt.visibility=View.GONE;return}
-        val label=AltairSystem.stations[offer.station].name+" · "+offer.port.label+" XL"
+        val label=s.currentSystem.stations[offer.station].name+" · "+offer.port.label+" XL"
         if(dockingPromptTitle.text.toString()!=label)dockingPromptTitle.text=label
         dockingPrompt.visibility=View.VISIBLE
     }

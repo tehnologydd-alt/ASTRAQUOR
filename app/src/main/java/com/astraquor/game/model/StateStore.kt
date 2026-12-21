@@ -167,7 +167,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         s.claimed.indices.forEach { e.putBoolean("claimed"+it,s.claimed[it]) }
         e.putString("altair_economy_v1",s.altairWorld.market.encode())
             .putString("altair_traffic_v1",s.altairWorld.encodeTraffic())
-            .putString("player_docking_v1",s.docking.encode())
+            .putString("player_docking_v1",s.encodeDocking())
         com.astraquor.game.render.FactionTraffic.sectors.forEach{name->
             val data=s.encodeFactionTraffic(name)
             if(data==null)e.remove("faction_traffic_v1_"+name) else e.putString("faction_traffic_v1_"+name,data)

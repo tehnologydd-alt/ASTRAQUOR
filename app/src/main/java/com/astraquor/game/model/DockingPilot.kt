@@ -4,7 +4,7 @@ import kotlin.math.*
 
 /** Low-speed station-controlled flight. The route approaches the station
  * on an exterior arc, aligns on the pier axis and never teleports the hull. */
-class DockingPilot{
+class DockingPilot(private val stationTitle:(Int)->String={AltairSystem.stations.getOrNull(it)?.name.orEmpty()}){
     enum class Phase(val label:String){OFF(""),BRAKING("АВТОСТЫКОВКА · ТОРМОЖЕНИЕ"),APPROACH("АВТОСТЫКОВКА"),DOCKED("В ДОКЕ"),DEPARTURE("ОТСТЫКОВКА")}
     data class Nav(val point:TrafficPoint,val heading:Float,val pitch:Float,val roll:Float){
         fun toPose(speed:Int=0):FlightMotion.Pose{
@@ -86,7 +86,7 @@ class DockingPilot{
     val locked get()=phase!=Phase.OFF
     val docked get()=phase==Phase.DOCKED
     val status get()=if(paused)"ПАУЗА"+(if(obstruction.isNotEmpty())" · "+obstruction else "") else phase.label
-    val stationName get()=port?.let{AltairSystem.stations[it.station].name}?:""
+    val stationName get()=port?.let{stationTitle(it.station)}?:""
     private fun activate(p:TrafficPort,mode:Phase,path:List<Leg>){
         port=p;phase=mode;legs=path;index=0;elapsed=0.0;paused=false;obstruction=""
     }

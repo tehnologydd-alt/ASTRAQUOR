@@ -12,7 +12,9 @@ import com.astraquor.game.model.*
 object StationServices{
     fun show(t:Theme,anchor:View,s:GameState,changed:()->Unit){
         val station=s.dockedStation?:return
-        val market=s.altairWorld.market
+        val market=s.localStationMarket?:return
+        val sector=s.sector
+        fun current()=s.sector==sector&&s.dockedStation==station
         val popup=PopupWindow(t.c)
         val frame=t.column().apply{background=t.activePanel(0xff091522.toInt(),t.orange);setPadding(t.dp(9),t.dp(6),t.dp(9),t.dp(6))}
         val title=t.row()
@@ -21,16 +23,20 @@ object StationServices{
         frame.addView(title)
         val cash=t.text("",11f,t.gold,true);frame.addView(cash)
         val status=t.text("Стык подтверждён. Доступны местные товары и ремонт.",10f,t.cyan);frame.addView(status)
-        if(station==ShipyardProduction.STATION)t.addButton(frame,"ВЕРФЬ · ЗАКАЗЫ NPC"){ShipyardView.show(t,frame,s)}
-        t.addButton(frame,"ОБСЛУЖИВАНИЕ NPC"){NpcMaintenanceView.show(t,frame,s,station)}
+        // Ship construction and NPC maintenance are currently simulated in
+        // Altair. Do not show the Altair workshop as another station's service.
+        if(sector=="Альтаир-7"){
+            if(station==ShipyardProduction.STATION)t.addButton(frame,"ВЕРФЬ · ЗАКАЗЫ NPC"){if(current())ShipyardView.show(t,frame,s)}
+            t.addButton(frame,"ОБСЛУЖИВАНИЕ NPC"){if(current())NpcMaintenanceView.show(t,frame,s,station)}
+        }
         val list=t.column()
         val sc=ScrollView(t.c).apply{addView(list)}
         frame.addView(sc,LinearLayout.LayoutParams(-1,0,1f))
         val footer=t.row()
         lateinit var refresh:()->Unit
-        val repair=t.goldButton("РЕМОНТ"){val n=s.stationRepair();status.text=if(n>0)"Восстановлено "+n+" ед." else "Ремонт не требуется или нет ресурсов";changed();refresh()}
+        val repair=t.goldButton("РЕМОНТ"){val n=if(current())s.stationRepair() else 0;status.text=if(n>0)"Восстановлено "+n+" ед." else "Ремонт не требуется или нет ресурсов";changed();refresh()}
         footer.addView(repair,LinearLayout.LayoutParams(0,t.dp(33),1f))
-        footer.addView(t.button("ОТСТЫКОВАТЬСЯ"){if(s.departDock()){changed();popup.dismiss()}},LinearLayout.LayoutParams(0,t.dp(33),1f))
+        footer.addView(t.button("ОТСТЫКОВАТЬСЯ"){if(current()&&s.departDock()){changed();popup.dismiss()}},LinearLayout.LayoutParams(0,t.dp(33),1f))
         frame.addView(footer)
         data class Row(val item:CargoItem,val stock:TextView,val stockBar:ProgressBar,val hold:TextView,val holdBar:ProgressBar,val buy:Button,val sell:Button)
         fun gauge(color:Int)=ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{
@@ -53,10 +59,10 @@ object StationServices{
                 addView(hold);addView(holdBar,LinearLayout.LayoutParams(-1,t.dp(4)))
             }
             row.addView(gauges,LinearLayout.LayoutParams(0,-2,2.2f))
-            val buy=t.button("КУПИТЬ"){if(s.dockedStation==station)CargoTradeDialog.show(t,frame,s,item,true){n->
+            val buy=t.button("КУПИТЬ"){if(current())CargoTradeDialog.show(t,frame,s,item,true){n->
                 status.text="Куплено "+n+" "+item.unit+" · "+item.label;changed();refresh()
             }}
-            val sell=t.button("ПРОДАТЬ"){if(s.dockedStation==station)CargoTradeDialog.show(t,frame,s,item,false){n->
+            val sell=t.button("ПРОДАТЬ"){if(current())CargoTradeDialog.show(t,frame,s,item,false){n->
                 status.text="Продано "+n+" "+item.unit+" · "+item.label;changed();refresh()
             }}
             buy.textSize=10f;sell.textSize=10f
@@ -66,6 +72,7 @@ object StationServices{
             rows.add(Row(item,count,stockBar,hold,holdBar,buy,sell))
         }
         refresh={
+            if(!current())popup.dismiss()
             cash.text="М7: "+s.credits+" КР   ·   Станция: "+market.balance(station)+" КР   ·   Доставлено NPC: "+CargoHold.massText(market.deliveredKg)
             for(row in rows){
                 val item=row.item
@@ -78,11 +85,11 @@ object StationServices{
                 fill(row.holdBar,held,capacity)
                 row.buy.text="КУПИТЬ · "+s.cargoBuyUnit(item)+" КР"
                 row.sell.text="ПРОДАТЬ · "+s.cargoSellUnit(item)+" КР"
-                row.buy.isEnabled=s.dockedStation==station&&s.maxCargoBuy(item)>0
-                row.sell.isEnabled=s.dockedStation==station&&s.maxCargoSell(item)>0
+                row.buy.isEnabled=current()&&s.maxCargoBuy(item)>0
+                row.sell.isEnabled=current()&&s.maxCargoSell(item)>0
             }
             repair.text="РЕМОНТ · "+s.stationRepairPrice+" КР / 400"
-            repair.isEnabled=(s.hp<24800||s.armor<s.maxArmor)&&market.quantity(station,CargoItem.ARMOR_PANEL)>0&&s.credits>=s.stationRepairPrice
+            repair.isEnabled=current()&&(s.hp<24800||s.armor<s.maxArmor)&&market.quantity(station,CargoItem.ARMOR_PANEL)>0&&s.credits>=s.stationRepairPrice
         }
         refresh()
         val viewport=android.graphics.Rect();anchor.getWindowVisibleDisplayFrame(viewport)
