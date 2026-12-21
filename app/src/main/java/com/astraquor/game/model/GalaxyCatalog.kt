@@ -91,7 +91,11 @@ object GalaxyCatalog{
         base.map{s->
             val discovered=kinds[s.id]?.let{s.copy(researchSites=listOf(ResearchSite.place(s,it)))}?:s
             // Append real stations without moving existing anomaly IDs or positions.
-            if(s.name==VegaStations.SECTOR)discovered.copy(stations=VegaStations.bodies) else discovered
+            when(s.name){
+                VegaStations.SECTOR->discovered.copy(stations=VegaStations.bodies)
+                SiriusStations.SECTOR->discovered.copy(stations=SiriusStations.bodies)
+                else->discovered
+            }
         }
     }
     private fun generate(id:Int,name:String,type:SystemType):List<GalaxyBody>{

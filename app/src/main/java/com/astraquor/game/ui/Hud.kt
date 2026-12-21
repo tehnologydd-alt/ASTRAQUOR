@@ -107,7 +107,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         refreshCelestialCard()
     }
     fun inspectTestStation(index:Int){
-        if(!::glass.isInitialized||s.sector!=VegaStations.SECTOR)return
+        if(!::glass.isInitialized||s.sector !in listOf(VegaStations.SECTOR,SiriusStations.SECTOR))return
         if(index !in s.currentSystem.stations.indices)return
         releaseCameraControls();closeEdgePanels();clearInspection();clearCelestialSelection()
         celestialSector=s.sector;celestialHits=emptyList()
@@ -189,6 +189,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         celestialTitle.text=if(site!=null)s.researchTitle(site) else body.name
         celestialInfo.text=type+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",AltairSystem.navigationDistance(body,s.pose)/1000.0)+(if(s.planetRoute.target==body)"\n"+s.planetRoute.status else "")
         if(body in VegaStations.bodies)celestialInfo.append("\n"+VegaStations.purposes[VegaStations.bodies.indexOf(body)])
+        if(body in SiriusStations.bodies)celestialInfo.append("\n"+SiriusStations.purposes[SiriusStations.bodies.indexOf(body)])
         if(site!=null)celestialInfo.text=java.lang.String.format(java.util.Locale.ROOT,"%.1f км",body.surfaceDistance(s.pose)/1000.0)+" · "+s.researchStatus(site)
         celestialResearch.visibility=if(site!=null)View.VISIBLE else View.GONE
         val transit=site!=null&&site.kind==ResearchKind.WORMHOLE&&s.research.complete(site)

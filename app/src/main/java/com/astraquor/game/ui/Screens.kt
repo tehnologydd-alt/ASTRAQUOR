@@ -5,6 +5,7 @@ import android.widget.*
 import com.astraquor.game.model.*
 import com.astraquor.game.render.CivilianFleet
 import com.astraquor.game.render.VektarStations
+import com.astraquor.game.render.SiranStations
 import com.astraquor.game.render.TargonStations
 import com.astraquor.game.render.StationPortLayout
 
@@ -470,6 +471,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 else{
                     t.addButton(body,"ТЕСТ АНОМАЛИЙ · 30 ОБЪЕКТОВ"){open("Тест аномалий")}
                     t.addButton(body,"ТЕСТ СТАНЦИЙ ВЕКТАРОВ"){open("Тест станций Вектаров")}
+                    t.addButton(body,"ТЕСТ СТАНЦИЙ СИРАНОВ"){open("Тест станций Сиранов")}
                     t.addButton(body,if(s.battle)"Продолжить тест боя" else "Начать тест боя"){if(!s.battle){s.repairForTest();s.beginBattle();changed()};resumeFlight()}
                     t.addButton(body,"Восстановить корабль"){if(s.repairForTest()){changed();notice("Восстановлено")}else notice("Сначала завершите бой")}
                     if(!s.battle)t.addButton(body,"Тест индивидуального оснащения NPC"){s.repairForTest();s.beginBattle(individual=true);changed();resumeFlight()}
@@ -485,13 +487,17 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     t.addButton(body,"Вернуться в основную игру",toggleTest)
                 }
             }
-            "Тест станций Вектаров"->{
-                section(body,"СТАНЦИИ ВЕКТАРОВ · ВЕГА","Осмотр в открытом космосе · отдельное тестовое сохранение")
+            "Тест станций Вектаров","Тест станций Сиранов"->{
+                val siran=page=="Тест станций Сиранов"
+                val stationSector=if(siran)SiriusStations.SECTOR else VegaStations.SECTOR
+                val stations=if(siran)SiriusStations.bodies else VegaStations.bodies
+                val purposes=if(siran)SiriusStations.purposes else VegaStations.purposes
+                section(body,if(siran)"СТАНЦИИ СИРАНОВ · СИРИУС" else "СТАНЦИИ ВЕКТАРОВ · ВЕГА","Осмотр в открытом космосе · отдельное тестовое сохранение")
                 if(!testMode)t.addButton(body,"Запустить тестовый режим",toggleTest)
                 else{
-                    for((i,station) in VegaStations.bodies.withIndex()){
-                        line(body,station.name,VegaStations.purposes[i]+" · 6,5 км от границы",listOf("Осмотреть" to {
-                            if(s.prepareStationTest(i,testMode)){inspectTestStation(i);changed();resumeFlight()}
+                    for((i,station) in stations.withIndex()){
+                        line(body,station.name,purposes[i]+" · 6,5 км от границы",listOf("Осмотреть" to {
+                            if(s.prepareStationTest(i,testMode,stationSector)){inspectTestStation(i);changed();resumeFlight()}
                             else notice("Завершите бой, расстыкуйтесь и верните аппараты в ангар")
                         }))
                     }
@@ -649,11 +655,13 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                                 content.addView(row,LinearLayout.LayoutParams(-1,0,1f))
                             }
                         }else{
-                            if(racePreview!=0&&racePreview!=2){
+                            if(racePreview !in 0..2){
                                 content.addView(t.text("Каталог станций этой фракции пока не готов.",13f,t.muted))
                             }else{
                                 val vektar=racePreview==0
-                                val station=if(vektar)VektarStations.preview(stationChoice) else TargonStations.ships[stationChoice]
+                                val siran=racePreview==1
+                                val stationSector=if(siran)SiriusStations.SECTOR else VegaStations.SECTOR
+                                val station=when{ siran->SiranStations.preview(stationChoice);vektar->VektarStations.preview(stationChoice);else->TargonStations.ships[stationChoice] }
                                 val row=t.row()
                                 val art=t.column()
                                 art.addView(ShipPreview(t,stationChoice,racePreview,station,stationPreview=true),LinearLayout.LayoutParams(-1,0,1f))
@@ -662,12 +670,12 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                                 art.addView(choices);row.addView(art,LinearLayout.LayoutParams(0,-1,1.4f))
                                 val info=t.column().apply{background=surface();setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
                                 info.addView(t.text(station.name,15f,f.color,true))
-                                if(vektar)info.addView(t.text("Сектор Вега · орбитальная станция",11f,t.muted))
+                                if(vektar||siran)info.addView(t.text("Сектор "+stationSector+" · орбитальная станция",11f,t.muted))
                                 info.addView(t.text(listOf("Строительство и ремонт кораблей","Переработка сырья","Торговля ресурсами и оборудованием","Оборона системы")[stationChoice],12f,t.white))
-                                val ports=if(vektar)VektarStations.ports(stationChoice) else StationPortLayout.ports(stationChoice)
+                                val ports=when{ siran->SiranStations.ports(stationChoice);vektar->VektarStations.ports(stationChoice);else->StationPortLayout.ports(stationChoice) }
                                 ShipSizeClass.values().forEach{size->info.addView(t.text(size.name+" · "+ports.count{it.size==size}+" мест",12f,t.white))}
-                                if(vektar&&testMode)info.addView(flat("Осмотреть в космосе"){if(s.prepareStationTest(stationChoice,testMode)){inspectTestStation(stationChoice);changed();resumeFlight()}else notice("Сначала завершите активные операции")})
-                                if(!vektar&&stationChoice==ShipyardProduction.STATION)info.addView(flat("Очередь строительства"){ShipyardView.show(t,info,s)})
+                                if((vektar||siran)&&testMode)info.addView(flat("Осмотреть в космосе"){if(s.prepareStationTest(stationChoice,testMode,stationSector)){inspectTestStation(stationChoice);changed();resumeFlight()}else notice("Сначала завершите активные операции")})
+                                if(!vektar&&!siran&&stationChoice==ShipyardProduction.STATION)info.addView(flat("Очередь строительства"){ShipyardView.show(t,info,s)})
                                 row.addView(info,LinearLayout.LayoutParams(0,-1,1f));content.addView(row,LinearLayout.LayoutParams(-1,0,1f))
                             }
                         }
@@ -772,10 +780,12 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     4->{
                         val race=stationRace
                         val vektar=race==0
+                        val siran=race==1
+                        val stationSector=if(siran)SiriusStations.SECTOR else VegaStations.SECTOR
                         val f=Catalog.factions[race]
-                        val station=if(vektar)VektarStations.preview(stationChoice) else TargonStations.ships[stationChoice]
+                        val station=when{ siran->SiranStations.preview(stationChoice);vektar->VektarStations.preview(stationChoice);else->TargonStations.ships[stationChoice] }
                         val factions=t.row()
-                        listOf(0,2).forEach{i->factions.addView(selectedButton(Catalog.factions[i].name,i==race,Catalog.factions[i].color){stationRace=i;open(page)},LinearLayout.LayoutParams(0,t.dp(40),1f))}
+                        listOf(0,1,2).forEach{i->factions.addView(selectedButton(Catalog.factions[i].name,i==race,Catalog.factions[i].color){stationRace=i;open(page)},LinearLayout.LayoutParams(0,t.dp(40),1f))}
                         body.addView(factions)
                         val split=t.row().apply{gravity=android.view.Gravity.TOP}
                         val left=detailPanel()
@@ -788,14 +798,14 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         val detail=detailPanel()
                         detail.addView(factionTitle(race,f.name,16f))
                         detail.addView(t.text(station.name,18f,f.color,true))
-                        detail.addView(t.text(if(vektar)"Вега · орбитальная станция" else "Альтаир-7 · орбитальная станция",12f,t.white))
+                        detail.addView(t.text((if(vektar||siran)stationSector else "Альтаир-7")+" · орбитальная станция",12f,t.white))
                         detail.addView(t.text(listOf("Строительство и ремонт кораблей","Переработка сырья и производство","Торговля ресурсами и оборудованием","Оборона системы и патрули")[stationChoice],12f,t.muted))
-                        val ports=if(vektar)VektarStations.ports(stationChoice) else StationPortLayout.ports(stationChoice)
+                        val ports=when{ siran->SiranStations.ports(stationChoice);vektar->VektarStations.ports(stationChoice);else->StationPortLayout.ports(stationChoice) }
                         detail.addView(t.text("Ангары S: "+ports.count{it.size==ShipSizeClass.S}+" · M: "+ports.count{it.size==ShipSizeClass.M},12f,t.white))
                         detail.addView(t.text("Доки L: "+ports.count{it.size==ShipSizeClass.L}+" · XL: "+ports.count{it.size==ShipSizeClass.XL},12f,t.white))
-                        detail.addView(t.text(if(vektar)"Сквозные ангары · внешние доки" else "Стыковка XL · местные склады и ремонт",11f,t.muted))
-                        if(vektar&&testMode)t.addButton(detail,"Осмотреть в космосе"){if(s.prepareStationTest(stationChoice,testMode)){inspectTestStation(stationChoice);changed();resumeFlight()}else notice("Сначала завершите активные операции")}
-                        if(!vektar&&stationChoice==ShipyardProduction.STATION)t.addButton(detail,"Очередь строительства NPC"){ShipyardView.show(t,detail,s)}
+                        detail.addView(t.text(if(vektar||siran)"Сквозные ангары · внешние доки" else "Стыковка XL · местные склады и ремонт",11f,t.muted))
+                        if((vektar||siran)&&testMode)t.addButton(detail,"Осмотреть в космосе"){if(s.prepareStationTest(stationChoice,testMode,stationSector)){inspectTestStation(stationChoice);changed();resumeFlight()}else notice("Сначала завершите активные операции")}
+                        if(!vektar&&!siran&&stationChoice==ShipyardProduction.STATION)t.addButton(detail,"Очередь строительства NPC"){ShipyardView.show(t,detail,s)}
                         split.addView(detail,LinearLayout.LayoutParams(0,-2,2f))
                         body.addView(split)
                     }

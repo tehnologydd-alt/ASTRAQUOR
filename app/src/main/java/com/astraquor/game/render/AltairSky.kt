@@ -21,6 +21,7 @@ import com.astraquor.game.model.SkyProfile
 import com.astraquor.game.model.CelestialKind
 import com.astraquor.game.model.FlightMotion
 import com.astraquor.game.model.VegaStations
+import com.astraquor.game.model.SiriusStations
 
 /** Distant celestial layer. Independent of local combat coordinates. */
 internal class AltairSky {
@@ -220,17 +221,21 @@ internal class AltairSky {
     // Instantiate the Vektar models only on first entry; reuse across visits.
     private val vektarStationInstances by lazy{List(4){station(it,vektar=true)}}
     private val vektarStationHolograms by lazy{List(4){station(it,hologram=true,vektar=true)}}
+    private val siranStationInstances by lazy{List(4){station(it,siran=true)}}
+    private val siranStationHolograms by lazy{List(4){station(it,hologram=true,siran=true)}}
     private val vektarLight=Environment().apply{
         set(ColorAttribute(ColorAttribute.AmbientLight,.26f,.28f,.32f,1f))
         add(sunLight)
         add(DirectionalLight().set(.32f,.38f,.48f,.8f,-.3f,.7f))
     }
-    private fun station(kind:Int,hologram:Boolean=false,vektar:Boolean=false):ModelInstance{
+    private fun station(kind:Int,hologram:Boolean=false,vektar:Boolean=false,siran:Boolean=false):ModelInstance{
         val builder=ModelBuilder();builder.begin()
         val attrs=(VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal).toLong()
-        val ship=if(vektar){
-            if(hologram)VektarStations.holograms[kind] else VektarStations.ships[kind]
-        }else if(hologram)TargonStations.holograms[kind] else TargonStations.ships[kind]
+        val ship=when{
+            siran->if(hologram)SiranStations.holograms[kind] else SiranStations.ships[kind]
+            vektar->if(hologram)VektarStations.holograms[kind] else VektarStations.ships[kind]
+            else->if(hologram)TargonStations.holograms[kind] else TargonStations.ships[kind]
+        }
         for((surface,faces) in ship.faces.groupBy{it.surface}){
             val c=Color(((surface.rgb shr 16) and 255)/255f,((surface.rgb shr 8) and 255)/255f,(surface.rgb and 255)/255f,1f)
             val mat=Material(surface.name,ColorAttribute.createDiffuse(c))
@@ -252,13 +257,13 @@ internal class AltairSky {
                 mat.set(BlendingAttribute(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA,alpha))
                 mat.set(DepthTestAttribute(GL20.GL_LEQUAL, false))
                 mat.set(IntAttribute.createCullFace(GL20.GL_NONE))
-            }else if(vektar&&hologram){
+            }else if((vektar||siran)&&hologram){
                 mat.set(BlendingAttribute(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA,.94f))
                 mat.set(DepthTestAttribute(GL20.GL_LEQUAL,false))
                 mat.set(IntAttribute.createCullFace(GL20.GL_NONE))
             }else{
                 mat.set(DepthTestAttribute(GL20.GL_LEQUAL,true))
-                if(vektar)mat.set(IntAttribute.createCullFace(GL20.GL_NONE))
+                if(vektar||siran)mat.set(IntAttribute.createCullFace(GL20.GL_NONE))
             }
             // LibGDX mesh indices are 16-bit. Start a new builder before
             // accumulated vertices can exceed the supported index range.
@@ -272,7 +277,7 @@ internal class AltairSky {
                     fun vertex(p:Vector3):com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder.VertexInfo{
                         val v=com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder.VertexInfo().setPos(p).setNor(n)
                         if(isBeam){
-                            val layout=if(vektar)VektarStations.projectorLayout(kind) else TargonStations.projectorLayout(kind)
+                            val layout=when{ siran->SiranStations.projectorLayout(kind);vektar->VektarStations.projectorLayout(kind);else->TargonStations.projectorLayout(kind) }
                             val fade=((layout.beamEnd-p.y)/(layout.beamEnd-layout.base)).coerceIn(0f,1f)
                             v.setCol(1f,1f,1f,fade)
                         }
@@ -477,10 +482,11 @@ internal class AltairSky {
     fun drawStations(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,metresPerUnit:Float){
         if(system.stations.isEmpty())return
         val vektar=system.name==VegaStations.SECTOR
-        val stations=if(vektar)vektarStationInstances else stationInstances
-        val signs=if(vektar)vektarStationHolograms else stationHolograms
-        val hulls=if(vektar)VektarStations.ships else TargonStations.ships
-        val stationLight=if(vektar)vektarLight else light
+        val siran=system.name==SiriusStations.SECTOR
+        val stations=when{ siran->siranStationInstances;vektar->vektarStationInstances;else->stationInstances }
+        val signs=when{ siran->siranStationHolograms;vektar->vektarStationHolograms;else->stationHolograms }
+        val hulls=when{ siran->SiranStations.ships;vektar->VektarStations.ships;else->TargonStations.ships }
+        val stationLight=if(vektar||siran)vektarLight else light
         batch.begin(source)
         system.stations.forEachIndexed{i,b->
             val unit=metresPerUnit
@@ -503,13 +509,13 @@ internal class AltairSky {
             }
             batch.render(instance,stationLight)
             val holo=signs[i]
-            val layout=if(vektar)VektarStations.projectorLayout(i) else TargonStations.projectorLayout(i)
+            val layout=when{ siran->SiranStations.projectorLayout(i);vektar->VektarStations.projectorLayout(i);else->TargonStations.projectorLayout(i) }
             holo.transform.set(instance.transform).translate(layout.x,layout.signY,layout.z)
             // Face the viewer; gently oscillate rather than expose mirrored text.
             val hp=Vector3();holo.transform.getTranslation(hp)
-            val signScale=size*(if(vektar)1.30f else 1f)
+            val signScale=size*(if(vektar||siran)1.30f else 1f)
             holo.transform.idt().translate(hp).rotate(Vector3.Y,atan2(source.position.x-hp.x,source.position.z-hp.z)*180f/PI.toFloat()+sin(time*.7f)*18f).scale(signScale,signScale,signScale)
-            if(vektar)for(mat in holo.materials){
+            if(vektar||siran)for(mat in holo.materials){
                 (mat.get(BlendingAttribute.Type) as? BlendingAttribute)?.opacity=.91f+.07f*sin(time*1.4f+i*.6f)
             }
             batch.render(holo,stationLight)

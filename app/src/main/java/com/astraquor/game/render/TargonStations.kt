@@ -31,15 +31,17 @@ object TargonStations {
     // Both cultures use the same certified hangar/pier interfaces, but not the same station hull.
     internal fun buildVektar(kind:Int)=build(kind,false,true)
     internal fun buildVektarHologram(kind:Int)=build(kind,true,true)
-    private fun build(kind:Int,hologram:Boolean=false,vektar:Boolean=false):VektarFleet.Ship{
+    internal fun buildSiran(kind:Int)=build(kind,siran=true)
+    internal fun buildSiranHologram(kind:Int)=build(kind,hologram=true,siran=true)
+    private fun build(kind:Int,hologram:Boolean=false,vektar:Boolean=false,siran:Boolean=false):VektarFleet.Ship{
         val faces=mutableListOf<VektarFleet.Face>()
-        val hull=Part(if(vektar)Surface.CV_HULL else Surface.STATION_SILVER,faces)
-        val panel=Part(if(vektar)Surface.CV_PLATE else Surface.STATION_PANEL,faces)
+        val hull=Part(when{ siran->Surface.CS_HULL;vektar->Surface.CV_HULL;else->Surface.STATION_SILVER },faces)
+        val panel=Part(when{ siran->Surface.CS_PLATE;vektar->Surface.CV_PLATE;else->Surface.STATION_PANEL },faces)
         val edge=Part(Surface.EDGE,faces)
         val warm=Part(Surface.STATION_LAMP,faces)
         val dark=Part(Surface.DARK,faces)
-        val trim=Part(if(vektar)Surface.CV_RED else Surface.STATION_YELLOW,faces)
-        val light=Part(if(vektar)Surface.LIGHT else Surface.STATION_AMBER,faces)
+        val trim=Part(when{ siran->Surface.CS_TRIM;vektar->Surface.CV_RED;else->Surface.STATION_YELLOW },faces)
+        val light=Part(when{ siran->Surface.SIRAN_LIGHT;vektar->Surface.LIGHT;else->Surface.STATION_AMBER },faces)
         val glass=Part(Surface.SIRAN_LIGHT,faces)
         val field=Part(Surface.STATION_FIELD,faces)
         val ripple=Part(Surface.STATION_RIPPLE,faces)
@@ -234,7 +236,7 @@ object TargonStations {
                 val w=size*.085f;val nx=-dy/len*w;val ny=dx/len*w
                 fun v(px:Float,py:Float)=if(axis==0f)Vector3(px,py,z) else Vector3(x,py,z-axis*(px-x))
                 val a=v(ax+nx,ay+ny);val b=v(bx+nx,by+ny);val c=v(bx-nx,by-ny);val d=v(ax-nx,ay-ny)
-                val ink=if(hologram)glass else Part(Surface.TARGON_LIGHT,faces)
+                val ink=if(hologram||siran)glass else Part(Surface.TARGON_LIGHT,faces)
                 if(back)ink.rect(a,b,c,d,Vector3.Z) else ink.rect(d,c,b,a,Vector3.Z)
             }
             value.forEachIndexed{i,ch->glyphs[ch]?.split("|")?.forEach{path->
@@ -486,7 +488,133 @@ object TargonStations {
                 StationPortLayout.piers(kind,side).forEach{pier(it.side,it.z,it.length)}
             }
         }
-        if(!hologram&&!vektar) when(kind){
+        // Siran pressure hulls are revolved elliptical sections rather than
+        // the rectangular and wedge decks of the other two cultures.
+        fun roundDeck(x:Float,y:Float,z:Float,rx:Float,rz:Float,h:Float,windows:Boolean=true){
+            val profile=listOf(-.50f to .72f,-.38f to .91f,-.18f to 1f,
+                .02f to 1.015f,.16f to 1f,.37f to .91f,.50f to .72f)
+            val n=48
+            fun p(i:Int,k:Int):Vector3 {
+                val a=i*2f*PI.toFloat()/n;val q=profile[k]
+                return Vector3(x+cos(a)*rx*q.second,y+h*q.first,z+sin(a)*rz*q.second)
+            }
+            for(i in 0 until n){
+                for(k in 0 until profile.lastIndex){
+                    val mat=when(k){0,5->panel;2->trim;else->hull}
+                    mat.rect(p(i,k),p(i,k+1),p(i+1,k+1),p(i+1,k),Vector3())
+                }
+                faces.add(VektarFleet.Face(Vector3(x,y+h*.5f,z),p(i+1,profile.lastIndex),p(i,profile.lastIndex),panel.surface))
+                faces.add(VektarFleet.Face(Vector3(x,y-h*.5f,z),p(i,0),p(i+1,0),hull.surface))
+                if(windows&&i%3!=2){
+                    val a=(i+.14f)*2f*PI.toFloat()/n
+                    val b=(i+.82f)*2f*PI.toFloat()/n
+                    fun w(t:Float,dy:Float,r:Float)=Vector3(x+cos(t)*rx*r,y+h*dy,z+sin(t)*rz*r)
+                    dark.rect(w(a,-.21f,1.013f),w(a,-.045f,1.022f),w(b,-.045f,1.022f),w(b,-.21f,1.013f),Vector3())
+                    glass.rect(w(a,-.175f,1.021f),w(a,-.085f,1.03f),w(b,-.085f,1.03f),w(b,-.175f,1.021f),Vector3())
+                }
+            }
+        }
+        // Rounded pressure pipe: circular cross-section, independent of the
+        // squared docking supports. Used for yard hoops and reactor conduits.
+        fun roundPipe(a:Vector3,b:Vector3,r:Float,mat:Part=panel){
+            val axis=b.cpy().sub(a).nor()
+            val u=axis.cpy().crs(if(abs(axis.y)>.9f)Vector3.X else Vector3.Y).nor()
+            val v=axis.cpy().crs(u).nor()
+            fun ring(p:Vector3,i:Int):Vector3{
+                val t=i*2f*PI.toFloat()/12f
+                return p.cpy().mulAdd(u,cos(t)*r).mulAdd(v,sin(t)*r)
+            }
+            for(i in 0..11)mat.rect(ring(a,i),ring(a,i+1),ring(b,i+1),ring(b,i),Vector3())
+        }
+        if(!hologram&&siran){
+            when(kind){
+                0->{
+                    // Open assembly cradle: curved hoops with a clear passage
+                    // between two capsule-shaped fabrication decks.
+                    roundDeck(0f,1.46f,-1.22f,1.02f,.58f,.44f)
+                    roundDeck(0f,1.15f,-1.22f,.78f,.45f,.23f)
+                    for(side in listOf(-1f,1f)){
+                        roundDeck(side*.97f,.12f,-.05f,.43f,1.37f,.43f)
+                        roundDeck(side*.97f,.41f,-.35f,.33f,.87f,.18f)
+                        for(z in listOf(-1.04f,-.32f,.40f,1.04f)){
+                            roundDeck(side*1.04f,.40f,z,.21f,.21f,.22f,false)
+                            glass.box(side*.91f,.51f,z,.12f,.022f,.08f)
+                        }
+                    }
+                    for(z in listOf(-.94f,-.31f,.32f,.95f)){
+                        fun p(i:Int):Vector3{
+                            val a=i*PI.toFloat()/16f
+                            return Vector3(cos(a)*1.04f,.34f+sin(a)*.97f,z)
+                        }
+                        for(i in 0..15)roundPipe(p(i),p(i+1),.075f,if(i in 7..8)trim else panel)
+                        for(i in listOf(3,7,11))roundPipe(p(i),p(i+1),.082f,glass)
+                    }
+                    // Fore-aft crown braces join the separate assembly hoops.
+                    for(x in listOf(-.43f,.43f))roundPipe(Vector3(x,1.22f,-1.04f),Vector3(x,1.22f,1.04f),.063f)
+                }
+                1->{
+                    // Paired processing spheres, cooling capsules and a
+                    // central energy exchange tower.
+                    roundDeck(0f,.13f,-.12f,1.13f,1.33f,.34f)
+                    roundDeck(0f,.49f,-.12f,.40f,1.15f,.43f)
+                    for(side in listOf(-1f,1f))for(i in 0..2){
+                        val x=side*.74f;val z=-.82f+i*.77f
+                        roundDeck(x,.63f,z,.34f,.34f,.72f,false)
+                        roundDeck(x,.65f,z,.36f,.36f,.090f,false)
+                        roundDeck(x,1.04f,z,.20f,.20f,.13f,false)
+                        for(k in 0..7){
+                            val a=k*PI.toFloat()/4
+                            glass.box(x+cos(a)*.358f,.65f,z+sin(a)*.358f,.045f,.065f,.045f)
+                        }
+                        roundPipe(Vector3(x,.98f,z),Vector3(0f,.96f,z),.064f)
+                    }
+                    roundDeck(0f,1.26f,-.65f,.46f,.46f,.54f)
+                    roundDeck(0f,1.05f,-.65f,.52f,.52f,.08f,false)
+                }
+                2->{
+                    // Wide circular concourse with layered observation decks
+                    // and radial cargo capsules under the passenger ring.
+                    roundDeck(0f,.22f,-.10f,1.52f,1.27f,.39f)
+                    roundDeck(0f,.55f,-.12f,1.34f,1.12f,.27f)
+                    roundDeck(0f,.81f,-.40f,.81f,.78f,.30f)
+                    roundDeck(0f,1.055f,-.55f,.54f,.49f,.31f)
+                    for(i in 0..7){
+                        val a=i*PI.toFloat()/4
+                        val x=cos(a)*1.10f;val z=-.10f+sin(a)*.88f
+                        roundDeck(x,.47f,z,.22f,.22f,.18f,false)
+                        glass.box(x,.575f,z,.09f,.025f,.09f)
+                    }
+                }
+                else->{
+                    // Armored layered citadel: broad defense disk, central
+                    // command cupola and four physically supported sensor pedestals.
+                    roundDeck(0f,.25f,-.18f,1.45f,1.28f,.48f)
+                    roundDeck(0f,.68f,-.32f,1.16f,1.0f,.45f)
+                    roundDeck(0f,1.04f,-.56f,.72f,.65f,.38f)
+                    roundDeck(0f,1.365f,-.56f,.46f,.46f,.39f)
+                    for(side in listOf(-1f,1f))for(z in listOf(-.84f,.42f)){
+                        roundDeck(side*.96f,.79f,z,.29f,.29f,.36f,false)
+                        roundDeck(side*.96f,1.03f,z,.18f,.18f,.17f,false)
+                        roundPipe(Vector3(side*.96f,1.11f,z),Vector3(side*.96f,1.39f,z),.045f,trim)
+                        roundDeck(side*.96f,1.39f,z,.11f,.11f,.07f,false)
+                    }
+                }
+            }
+            // Certified shared dock geometry stays independent of the
+            // curved superstructure; supports stop at the upper hangar roof.
+            for(z in StationPortLayout.piers(kind,1f).map{it.z})
+                roundPipe(Vector3(-1.12f,.14f,z),Vector3(1.12f,.14f,z),.085f,hull)
+            for(side in listOf(-1f,1f)){
+                val hs=StationPortLayout.hangars(kind,side)
+                hs.forEach{hangar(it.x,it.y,it.z,it.width,it.height,it.depth)}
+                val top=hs.maxByOrNull{it.y}!!
+                val roof=top.y+top.height*.5f+.195f
+                if(roof<.12f)for(z in listOf(-top.depth*.27f,top.depth*.27f))
+                    roundPipe(Vector3(top.x,roof,z),Vector3(top.x,.14f,z),.10f,hull)
+                StationPortLayout.piers(kind,side).forEach{pier(it.side,it.z,it.length)}
+            }
+        }
+        if(!hologram&&!vektar&&!siran) when(kind){
             0->{
                 module(0f,1.43f,-1.25f,2.35f,.55f,.65f)
                 for(side in listOf(-1f,1f)){
@@ -546,12 +674,12 @@ object TargonStations {
         }
         if(hologram){
             val title=listOf("SHIPYARD","REFINERY","TRADE","DEFENSE")[kind]
-            label(title,0f,0f,0f,if(vektar).22f else .16f)
-            if(vektar)label("VEKTAR",0f,.66f,0f,.16f)
+            label(title,0f,0f,0f,if(vektar||siran).22f else .16f)
+            if(vektar||siran)label(if(siran)"SIRAN" else "VEKTAR",0f,.66f,0f,.16f)
             // Use the canonical faction artwork, exactly as on fleet hulls and
             // the faction catalog. The original vector is Y-down; convert to
             // world Y-up and orient triangles toward the viewer (+Z).
-            val insignia=if(vektar)VektarInsignia.triangles else TargonInsignia.triangles
+            val insignia=when{ siran->SiranInsignia.triangles;vektar->VektarInsignia.triangles;else->TargonInsignia.triangles }
             fun insigniaVertex(p:VektarInsignia.Point)=Vector3(p.x*.50f,.35f-p.y*.50f,.010f)
             for(t in insignia){
                 val a=insigniaVertex(t.a);val b=insigniaVertex(t.b);val c=insigniaVertex(t.c)
@@ -620,7 +748,7 @@ object TargonStations {
             }
         }else{
             // Fixed projector beams converge below the rotating sign.
-            val layout=if(vektar)VektarStations.projectorLayout(kind) else projectorLayout(kind)
+            val layout=when{ siran->SiranStations.projectorLayout(kind);vektar->VektarStations.projectorLayout(kind);else->projectorLayout(kind) }
             val base=layout.base
             for(side in listOf(-1f,1f)){
                 val from=Vector3(layout.x+side*layout.spacing,base,layout.z)
@@ -643,7 +771,7 @@ object TargonStations {
             }
         }
         val radius=faces.maxOf{maxOf(it.a.len(),it.b.len(),it.c.len())}
-        val body=if(vektar)VektarStations.body(kind) else com.astraquor.game.model.AltairSystem.stations[kind]
+        val body=when{ siran->SiranStations.body(kind);vektar->VektarStations.body(kind);else->com.astraquor.game.model.AltairSystem.stations[kind] }
         return VektarFleet.Ship(body.name,(body.radius*2).toInt(),faces,radius,emptyList())
     }
 }
