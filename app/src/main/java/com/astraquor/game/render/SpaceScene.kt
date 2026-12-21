@@ -727,7 +727,8 @@ class SpaceScene:ApplicationAdapter(){
         }
     }
     private fun renderTraffic(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean,marks:MutableList<TargetMark>){
-        if(sector!="Альтаир-7"||!trafficActive)return
+        if(!trafficActive)return
+        trafficInstances.keys.retainAll(trafficContacts.map{it.id}.toSet())
         val player=pose
         val unit=ShipScale.sceneMetresPerUnit
         val inverse=if(local)player.rotation().conjugate() else null
@@ -741,23 +742,32 @@ class SpaceScene:ApplicationAdapter(){
             val delta=position.cpy().sub(cam.position)
             val forward=delta.dot(cam.direction)
             if(forward<=0f)continue
-            val ship=AltairTraffic.ship(contact.civilian,contact.modelIndex)
+            val ship=AltairTraffic.ship(contact.civilian,contact.modelIndex,contact.faction)
             val scale=ShipScale.visualScale(ship)
             val boundsRadius=ship.radius*scale
             if(!cam.frustum.sphereInFrustum(position,boundsRadius))continue
             // Keep the physical scale even at ports; distant targets are
             // discoverable with neutral HUD contacts, not enlarged hulls.
-            val key=if(contact.civilian)100+SectorTraffic.OWNER_FACTION*CivilianFleet.COUNT+contact.modelIndex else SectorTraffic.OWNER_FACTION*6+contact.modelIndex
+            val key=if(contact.civilian)100+contact.faction*CivilianFleet.COUNT+contact.modelIndex else contact.faction*6+contact.modelIndex
             if(distance<18_000f||contact.hull.length/distance.coerceAtLeast(1f)*h>2f){
                 val model=models.getOrPut(key){
                     val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
-                    val art=targonArtTexture?:VektarModel.createTargonTexture().also{targonArtTexture=it}
-                    val civilianArt=if(contact.civilian)civilianTargonTexture?:VektarModel.createCivilianTexture(3).also{civilianTargonTexture=it} else null
+                    val race=contact.faction
+                    val siranArt=if(race==1)siranArtTexture?:VektarModel.createSiranTexture().also{siranArtTexture=it} else null
+                    val targonArt=if(race==2)targonArtTexture?:VektarModel.createTargonTexture().also{targonArtTexture=it} else null
+                    val eliorArt=if(race==3)eliorArtTexture?:VektarModel.createEliorTexture().also{eliorArtTexture=it} else null
+                    val civilianArt=if(contact.civilian)when(race){
+                        0->civilianVektarTexture?:VektarModel.createCivilianTexture(1).also{civilianVektarTexture=it}
+                        1->civilianSiranTexture?:VektarModel.createCivilianTexture(2).also{civilianSiranTexture=it}
+                        2->civilianTargonTexture?:VektarModel.createCivilianTexture(3).also{civilianTargonTexture=it}
+                        3->civilianEliorTexture?:VektarModel.createCivilianTexture(4).also{civilianEliorTexture=it}
+                        else->null
+                    }else null
                     val liveHull=if(contact.civilian)CivilianFleet.hull(ship,contact.modelIndex) else MilitaryArmament.hull(ship)
-                    VektarModel.create(liveHull,metal,null,art,null,null,civilianArt)
+                    VektarModel.create(liveHull,metal,siranArt,targonArt,eliorArt,null,civilianArt)
                 }
                 val instance=trafficInstances[contact.id]?.takeIf{it.model===model}?:ModelInstance(model).also{trafficInstances[contact.id]=it}
-                val centre=AltairTraffic.centreByModel.getValue(contact.civilian to contact.modelIndex)
+                val centre=AltairTraffic.centre(contact.civilian,contact.modelIndex,contact.faction)
                 instance.transform.idt().translate(position)
                 if(inverse!=null)instance.transform.rotate(inverse)
                 instance.transform.rotate(Vector3.Y,contact.yaw).rotate(Vector3.X,-contact.pitch)
@@ -775,7 +785,7 @@ class SpaceScene:ApplicationAdapter(){
                     TrafficPhase.TRANSIT->900
                     TrafficPhase.APPROACH->420
                 }
-                renderNpcExhaust(contact.id,SectorTraffic.OWNER_FACTION,instance.transform,ship,jetSpeed)
+                renderNpcExhaust(contact.id,contact.faction,instance.transform,ship,jetSpeed)
             }
             if(contact.phase==TrafficPhase.SERVICE&&contact.hull.size.internal)continue
             if(local){
@@ -788,7 +798,7 @@ class SpaceScene:ApplicationAdapter(){
             val edge=cam.project(position.cpy().mulAdd(right,boundsRadius*.8f),0f,0f,w,h)
             val radius=kotlin.math.abs(edge.x-projected.x).coerceIn(h*.009f,h*.028f)
             marks.add(TargetMark(contact.id,projected.x/w,1f-projected.y/h,radius/w,radius/h,delta.len2(),
-                name=contact.name,metres=distance.toInt(),faction=SectorTraffic.OWNER_FACTION,
+                name=contact.name,metres=distance.toInt(),faction=contact.faction,
                 unitName=contact.hull.size.name+" · "+contact.status,neutral=true,hullFraction=contact.hullFraction))
         }
     }

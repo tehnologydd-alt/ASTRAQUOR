@@ -150,7 +150,7 @@ class BattleDirector {
                     val type=v.pulse.type
                     if(type!=null)impact(type.family,type.mount.ordinal,if(contact.shieldPoints>0)HitLayer.SHIELD else HitLayer.HULL,false,
                         Vector3(ShipScale.fromMetres(contact.position.x),ShipScale.fromMetres(contact.position.y),ShipScale.fromMetres(contact.position.z)))
-                    if(s.altairWorld.damage(contact.id,v.damage))s.log("Флот NPC: потерян "+contact.name)
+                    if(s.damageTraffic(contact.id,v.damage))s.log("Флот NPC: потерян "+contact.name)
                     iterator.remove()
                 }
                 continue

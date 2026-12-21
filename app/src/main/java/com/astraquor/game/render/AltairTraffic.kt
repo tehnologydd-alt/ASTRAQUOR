@@ -5,8 +5,8 @@ import com.astraquor.game.model.*
 /** One initial population for the Targon-owned sector. Use the existing
  * catalogue hulls, never placeholder meshes or combat practice targets. */
 object AltairTraffic{
-    fun ship(civilian:Boolean,index:Int)=if(civilian)CivilianFleet.ships(SectorTraffic.OWNER_FACTION)[index]
-        else RaceFleet.ships(SectorTraffic.OWNER_FACTION)[index]
+    fun ship(civilian:Boolean,index:Int,faction:Int=SectorTraffic.OWNER_FACTION)=if(civilian)CivilianFleet.ships(faction)[index]
+        else RaceFleet.ships(faction)[index]
     fun hull(ship:VektarFleet.Ship):TrafficHull{
         val size=CarrierHangar.physicalSize(ship)
         return TrafficHull(ship.lengthMeters,size.x.toDouble(),size.y.toDouble())
@@ -14,6 +14,9 @@ object AltairTraffic{
     val centreByModel:Map<Pair<Boolean,Int>,com.badlogic.gdx.math.Vector3> by lazy{
         ((0 until CivilianFleet.COUNT).map{true to it}+(0..5).map{false to it}).associateWith{(civilian,index)->CarrierHangar.bounds(ship(civilian,index)).center}
     }
+    private val otherCentres=mutableMapOf<Triple<Int,Boolean,Int>,com.badlogic.gdx.math.Vector3>()
+    @Synchronized fun centre(civilian:Boolean,index:Int,faction:Int)=if(faction==SectorTraffic.OWNER_FACTION)centreByModel.getValue(civilian to index)
+        else otherCentres.getOrPut(Triple(faction,civilian,index)){CarrierHangar.bounds(ship(civilian,index,faction)).center}
     private data class Assignment(val civilian:Boolean,val index:Int,val a:Int,val b:Int,val operation:String)
     private val assignments=listOf(
         Assignment(true,0,2,0,"Посадка пассажиров"),

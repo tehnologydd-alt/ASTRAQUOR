@@ -42,7 +42,7 @@ class ShipApproachPilot{
         targetId=null;targetName="";targetPoint=null;phase=Phase.OFF;obstruction="";atStation=false
     }
     fun block(motion:FlightMotion,name:String){if(active){motion.stop();phase=Phase.BLOCKED;obstruction=name}}
-    fun command(contact:TrafficContact?,pose:FlightMotion.Pose,motion:FlightMotion,profile:FlightProfile,scannerRange:Double,rocks:List<Deposit>){
+    fun command(contact:TrafficContact?,pose:FlightMotion.Pose,motion:FlightMotion,profile:FlightProfile,scannerRange:Double,rocks:List<Deposit>,stations:List<AltairSystem.Body> = AltairSystem.stations){
         if(!active)return
         val own=TrafficPoint(pose.x,pose.y,pose.z)
         if(contact==null||contact.id!=targetId||contact.hullFraction<=0f){
@@ -51,7 +51,7 @@ class ShipApproachPilot{
         targetPoint=contact.position;targetName=displayName(contact,pose,scannerRange)
         // If NPC enters a port, stop on the exterior instead of following
         // through the station's corridor or stealing its reserved berth.
-        val station=AltairSystem.stations.firstOrNull{b->
+        val station=stations.firstOrNull{b->
             contact.position.distance(TrafficPoint(b.x,b.y,b.z))<=b.radius+900.0
         }
         val byStation=station!=null

@@ -106,6 +106,9 @@ class StateStore(private val context: Context,private val namespace:String="astr
         claimed.indices.forEach { claimed[it]=p.getBoolean("claimed"+it,false) }
         p.getString("journal",null)?.let { journal.clear(); journal.addAll(it.split("\n").take(100)) }
         restoreWorld(p.getString("altair_economy_v1",null),p.getString("altair_traffic_v1",null))
+        com.astraquor.game.render.FactionTraffic.sectors.forEach{name->
+            p.getString("faction_traffic_v1_"+name,null)?.let{restoreFactionTraffic(name,it)}
+        }
         restoreDocking(p.getString("player_docking_v1","")?:"")
     }
     fun save(s: GameState, immediate:Boolean=false):Boolean {
@@ -152,6 +155,10 @@ class StateStore(private val context: Context,private val namespace:String="astr
         e.putString("altair_economy_v1",s.altairWorld.market.encode())
             .putString("altair_traffic_v1",s.altairWorld.encodeTraffic())
             .putString("player_docking_v1",s.docking.encode())
+        com.astraquor.game.render.FactionTraffic.sectors.forEach{name->
+            val data=s.encodeFactionTraffic(name)
+            if(data==null)e.remove("faction_traffic_v1_"+name) else e.putString("faction_traffic_v1_"+name,data)
+        }
         return if(immediate)e.commit() else {e.apply();true}
     }
 }

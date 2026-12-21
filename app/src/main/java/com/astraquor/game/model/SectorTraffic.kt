@@ -42,7 +42,8 @@ data class TrafficContact(
     val station:Int,val portLabel:String,val operation:String,val waiting:Boolean=false,val freightKg:Long=0L,val loadout:NpcLoadout?=null,
     val hullFraction:Float=1f,val armorPoints:Int=loadout?.maxArmor?:0,val shieldPoints:Int=loadout?.maxShield?:0,
     val repairState:String="",val upgrades:Int=0,val platesNeeded:Int=0,val repairedPoints:Long=0L,val mineId:Int?=null,val miningActive:Boolean=false,val miningElapsed:Double=0.0,val droneStopElapsed:Double?=null,
-    val velocity:TrafficPoint=TrafficPoint(0.0,0.0,0.0)
+    val velocity:TrafficPoint=TrafficPoint(0.0,0.0,0.0),
+    val faction:Int=loadout?.key?.faction?:SectorTraffic.OWNER_FACTION
 ){
     fun distance(pose:FlightMotion.Pose)=position.distance(TrafficPoint(pose.x,pose.y,pose.z))
     val status get()=if(waiting)"Ожидание дока" else if(phase==TrafficPhase.SERVICE)repairState.ifEmpty{operation} else if(platesNeeded>0)"К станции · ремонт" else if(phase==TrafficPhase.MINING&&!miningActive)"Добыча завершена" else phase.label
@@ -56,7 +57,7 @@ data class TrafficCraft(val id:Int,val name:String,val civilian:Boolean,val mode
 /** Continuous, deterministic round trips. Every vessel reserves two exclusive
  * berths, so no two NPCs can enter/occupy the same slot. Service is a dwell
  * phase, not a debit of player inventory or a simulated station economy. */
-class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Boolean=true,private val laneBase:Int=0){
+class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Boolean=true,private val laneBase:Int=0,private val cruiseAltitude:Double=11_500.0){
     private data class Attitude(val yaw:Double,val pitch:Double){
         fun lerp(b:Attitude,t:Double):Attitude{
             val delta=((b.yaw-yaw+540.0)%360.0)-180.0
@@ -115,7 +116,7 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
         val start=v.source.berth(v.hull)
         val builder=Builder(start,orientation(v.source.inward))
         // Distinct high-altitude cruise lanes over station structures.
-        val altitude=11_500.0+(laneBase+i)*850.0
+        val altitude=cruiseAltitude+(laneBase+i)*850.0
         fun journey(from:TrafficPort,to:TrafficPort){
             builder.hold(if(v.civilian)30.0+i%4*7 else 22.0+i%3*6,TrafficPhase.SERVICE,from)
             // In an external dock the ship backs away without turning into

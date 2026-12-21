@@ -445,7 +445,7 @@ object AltairMap {
             val e=entry()
             title.text=e?.name?:if(chosen==null)"КАРТА СЕКТОРА" else "КОНТАКТ ПОТЕРЯН"
             title.setTextColor(if(e!=null&&e.kind!=MapKind.UNKNOWN)e.colour else t.orange)
-            val faction=when{e?.station!=null&&s.sector==VegaStations.SECTOR->Catalog.factions[0];e?.station!=null&&s.sector==SiriusStations.SECTOR->Catalog.factions[1];e?.station!=null&&s.sector==OrionStations.SECTOR->Catalog.factions[3];e?.traffic!=null||e?.station!=null->Catalog.factions[SectorTraffic.OWNER_FACTION];e?.combat!=null->Catalog.factions.getOrNull(e.combat.faction);else->null}
+            val faction=when{e?.station!=null&&s.sector==VegaStations.SECTOR->Catalog.factions[0];e?.station!=null&&s.sector==SiriusStations.SECTOR->Catalog.factions[1];e?.station!=null&&s.sector==OrionStations.SECTOR->Catalog.factions[3];e?.traffic!=null->Catalog.factions.getOrNull(e.traffic.faction);e?.station!=null->Catalog.factions[SectorTraffic.OWNER_FACTION];e?.combat!=null->Catalog.factions.getOrNull(e.combat.faction);else->null}
             factionLine.visibility=if(faction!=null)View.VISIBLE else View.GONE
             if(faction!=null){factionLine.text=faction.symbol+" "+faction.name;factionLine.setTextColor(faction.color)}
             val text=buildString{
@@ -470,7 +470,7 @@ object AltairMap {
                         if(!s.research.complete(site))append("\nБезопасная зона исследования: 5–12 км от границы объекта.")
                     }
                     e.traffic?.let{c->
-                        append("\n"+c.status+"\n"+c.operation+"\n"+(AltairSystem.stations.getOrNull(c.station)?.name?:"")+" · "+c.portLabel)
+                        append("\n"+c.status+"\n"+c.operation+"\n"+(s.currentSystem.stations.getOrNull(c.station)?.name?:"")+" · "+c.portLabel)
                         append("\nГруз: "+CargoHold.massText(c.freightKg))
                         if(s.shipApproach.targetId==c.id)append("\nМаршрут: "+s.shipApproach.status)
                         c.loadout?.let{append("\nТурели: "+it.weapons.size+"\nЩит: "+c.shieldPoints)}
@@ -488,17 +488,14 @@ object AltairMap {
                         val elior=s.sector==OrionStations.SECTOR
                         val inspectionOnly=vektar||siran||elior
                         val ports=when{ elior->EliorStations.ports(i);siran->SiranStations.ports(i);vektar->VektarStations.ports(i);else->StationPortLayout.ports(i) }
-                        if(inspectionOnly)append("\n\n"+(when{elior->OrionStations.purposes[i];siran->SiriusStations.purposes[i];else->VegaStations.purposes[i]})+"\nМеста стыковки (проект):")
+                        if(inspectionOnly)append("\n\n"+(when{elior->OrionStations.purposes[i];siran->SiriusStations.purposes[i];else->VegaStations.purposes[i]})+"\nСвободные места:")
                         else append("\nСвободные места:")
                         for(size in ShipSizeClass.values()){
                             val total=ports.count{it.size==size}
-                            if(inspectionOnly){if(total>0)append("\n"+size.name+": "+total)}
-                            else{
-                                val free=ports.count{it.size==size&&it.key!=s.docking.port?.key&&s.altairWorld.canReserve(it)}
-                                if(total>0)append("\n"+size.name+": "+free+"/"+total)
-                            }
+                            val free=ports.count{it.size==size&&(inspectionOnly||it.key!=s.docking.port?.key)&&s.canReserveTrafficPort(it)}
+                            if(total>0)append("\n"+size.name+": "+free+"/"+total)
                         }
-                        if(inspectionOnly)append("\nОсмотр и навигация доступны. Службы станции готовятся.")
+                        if(inspectionOnly)append("\nМестные рейсы NPC активны. Стыковка игрока и торговля готовятся.")
                         if(!inspectionOnly&&MapLayer.ECONOMY in map.layers){
                             if(i==0){val yard=s.altairWorld.shipyard;append("\n\nВерфь: "+yard.building+" строится, "+yard.waiting+" ожидает, "+yard.ready.size+" готово")}
                             val demand=s.altairWorld.serviceRequirements(i)

@@ -1,5 +1,6 @@
 package com.astraquor.game.model
 
+import com.astraquor.game.render.FactionTraffic
 import com.astraquor.game.render.PlayerDockGeometry
 import com.astraquor.game.render.StationPortLayout
 import kotlin.math.abs
@@ -129,15 +130,31 @@ class GameState {
     fun canJumpTo(destination:String)=!wormhole.active&&!battle&&hp>0&&!docking.locked&&inJumpRange(destination)
     var altairWorld=AltairWorld()
         private set
-    val trafficContacts:List<TrafficContact> get()=if(sector=="Альтаир-7")altairWorld.contacts else emptyList()
+    private val factionWorlds=mutableMapOf<String,FactionSectorWorld>()
+    private fun factionWorld(name:String=sector):FactionSectorWorld?=
+        if(FactionTraffic.faction(name)!=null)factionWorlds.getOrPut(name){FactionSectorWorld(name)} else null
+    fun encodeFactionTraffic(name:String)=factionWorlds[name]?.encode()
+    fun restoreFactionTraffic(name:String,value:String){
+        if(FactionTraffic.faction(name)==null)return
+        val candidate=FactionSectorWorld(name)
+        if(candidate.restore(value))factionWorlds[name]=candidate
+    }
+    val trafficContacts:List<TrafficContact> get()=if(sector=="Альтаир-7")altairWorld.contacts else factionWorld()?.contacts.orEmpty()
+    fun damageTraffic(id:Int,amount:Int)=if(sector=="Альтаир-7")altairWorld.damage(id,amount)
+        else factionWorld()?.damage(id,amount)==true
+    fun canReserveTrafficPort(port:TrafficPort)=if(sector=="Альтаир-7")altairWorld.canReserve(port)
+        else factionWorld()?.canReserve(port)==true
     private val stationLandingSignals=StationLandingSignals()
-    val stationSignals get()=if(sector=="Альтаир-7")stationLandingSignals.snapshot else emptyMap()
+    private var signalSector=""
+    val stationSignals get()=if(signalSector==sector)stationLandingSignals.snapshot else emptyMap()
     fun advanceTraffic(dt:Float){
+        if(signalSector!=sector){stationLandingSignals.reset();signalSector=sector}
         if(sector=="Альтаир-7"){
             altairWorld.advance(dt,docking.port,survey.all(sector),
                 shipCollisionObstacles(includePlayer=true,includeTraffic=false),::onShipCollision)
-            stationLandingSignals.update(dt,StationLandingSignals.operations(trafficContacts,docking.port,docking.phase,docking.paused))
-        }else stationLandingSignals.reset()
+        }else factionWorld()?.advance(dt,shipCollisionObstacles(includePlayer=true,includeTraffic=false),::onShipCollision)
+        stationLandingSignals.update(dt,StationLandingSignals.operations(trafficContacts,
+            docking.port.takeIf{sector=="Альтаир-7"},docking.phase,docking.paused))
     }
     val survey=SectorSurvey()
     val routeBookmarks=RouteBookmarks()
@@ -238,7 +255,7 @@ class GameState {
             hp=(hp-absorbArmor(RelicDefense.DAMAGE-absorbed)).coerceAtLeast(0)
             if(hp==0){combat.missiles.cancelPending(this);combat.npcMissiles.reset();battle=false;stopFlight();log("Реликвия: корабль потерял боеспособность")}
         }
-        trafficContacts.filter{it.hullFraction>0f}.forEach{c->hit(c.position){altairWorld.damage(c.id,RelicDefense.DAMAGE)}}
+        trafficContacts.filter{it.hullFraction>0f}.forEach{c->hit(c.position){damageTraffic(c.id,RelicDefense.DAMAGE)}}
         val unit=com.astraquor.game.render.ShipScale.WORLD_METRES.toDouble()
         encounter.forEach{c->
             hit(TrafficPoint(c.x*unit,c.y*unit,c.z*unit)){targeting.damage(c.id,RelicDefense.DAMAGE)}
@@ -589,7 +606,7 @@ class GameState {
                     hp=(hp-absorbArmor(damage-absorbed)).coerceAtLeast(0)
                     if(hp==0){combat.missiles.cancelPending(this);combat.npcMissiles.reset();battle=false;stopFlight();log("Столкновение: корабль потерял боеспособность")}
                 }
-                victim.id>=SectorTraffic.FIRST_ID->altairWorld.damage(victim.id,damage)
+                victim.id>=SectorTraffic.FIRST_ID->damageTraffic(victim.id,damage)
                 victim.id>0->targeting.damage(victim.id,damage)
             }
         }
@@ -655,7 +672,7 @@ class GameState {
             if(planetRoute.active)planetRoute.command(sector,before,motion,survey.all(sector),battle,hp>0,normal,cruiseEnabled&&cruisePower)
             if(shipApproach.active){
                 if(!routeFlightReady)shipApproach.cancel(motion)
-                else shipApproach.command(shipRouteContact,before,motion,normal,TacticalSectorMap.identificationRange(scanner.resolution),survey.all(sector))
+                else shipApproach.command(shipRouteContact,before,motion,normal,TacticalSectorMap.identificationRange(scanner.resolution),survey.all(sector),currentSystem.stations)
             }
         }
         val reverse=before.speed<0||(before.speed==0&&motion.thrust<0)
@@ -877,7 +894,7 @@ class GameState {
     fun newGame(){
         relicDecoder.reset();relicDefense.clear()
         val fresh=GameState()
-        altairWorld=AltairWorld();docking.reset();stationLandingSignals.reset()
+        altairWorld=AltairWorld();factionWorlds.clear();docking.reset();stationLandingSignals.reset();signalSector=""
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
         mined=0;scanned=false;kills=0;fighters.freshRoster();droneRosters().forEach{it.fresh()}
