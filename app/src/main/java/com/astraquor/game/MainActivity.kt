@@ -30,6 +30,7 @@ class MainActivity:AndroidApplication(){
     private var audioTarget:Int?=null
     private var audioLowHull=false
     private var audioLowShield=false
+    private var audioPreviousShield:Int?=null
     private var audioThrust=0
     private var audioCruise=false
     private var audioWormhole=false
@@ -53,6 +54,7 @@ class MainActivity:AndroidApplication(){
                 state.advanceFlight(dt)
                 val thrust=state.pose.thrust
                 audio.updateEngine(thrust,state.pose.speed,!state.external)
+                audio.updateEnergy((state.engineDemand/state.energyRecoveryRate.coerceAtLeast(1)+(1f-state.energy.toFloat()/state.maxEnergy.coerceAtLeast(1))).coerceIn(0f,1f),state.shield.toFloat()/state.maxShield.coerceAtLeast(1),!state.external,state.hp>0)
                 if(kotlin.math.abs(thrust)-kotlin.math.abs(audioThrust)>=20)audio.play("audio/engines/acceleration.ogg","engines")
                 if(kotlin.math.abs(audioThrust)-kotlin.math.abs(thrust)>=20)audio.play("audio/engines/braking.ogg","engines")
                 audioThrust=thrust
@@ -110,6 +112,8 @@ class MainActivity:AndroidApplication(){
                 if(selected!=audioTarget&&selected!=null)audio.play("audio/interface/target_acquired.ogg","interface")
                 audioTarget=selected
                 val lowHull=state.hp<6200
+                if((audioPreviousShield ?: 0)>0 && state.shield<=0)audio.play("audio/combat/shield_break.ogg","weapons")
+                audioPreviousShield=state.shield
                 val lowShield=state.shield<state.maxShield/5
                 if(lowHull&&!audioLowHull)audio.play("audio/interface/hull_critical.ogg","alerts")
                 if(lowShield&&!audioLowShield)audio.play("audio/interface/shield_low.ogg","alerts")
@@ -185,6 +189,8 @@ class MainActivity:AndroidApplication(){
         showPage(page)
     }
     private fun showPage(page:String){
+        audio.stopEnergy()
+        audioPreviousShield=null
         audio.stopEngine()
         hud.releaseCameraControls();state.motion.releaseSteering()
         screens.rememberScrolls()
