@@ -85,6 +85,8 @@ class MainActivity:AndroidApplication(){
         state.combat.audioEvent={path,remote->
             audio.play("audio/"+path,"weapons",distance=if(remote)1200f else 0f,cockpit=!state.external&&remote)
         }
+        state.combat.missiles.launchAudio={type->audio.play("audio/combat/missile_"+type.name.lowercase()+".ogg","weapons")}
+        state.combat.npcMissiles.launchAudio={type->audio.play("audio/combat/missile_"+type.name.lowercase()+".ogg","weapons",distance=1200f,cockpit=!state.external)}
         val config=AndroidApplicationConfiguration().apply{useGL30=true;useImmersiveMode=true;disableAudio=true;numSamples=4;depth=24}
         val gl=initializeForView(scene,config)
         val theme=Theme(this)
