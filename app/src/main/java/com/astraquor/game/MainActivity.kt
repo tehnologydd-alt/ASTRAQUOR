@@ -54,16 +54,16 @@ class MainActivity:AndroidApplication(){
                 val thrust=state.pose.thrust
                 audio.updateEngine(thrust,state.pose.speed,!state.external)
                 if(kotlin.math.abs(thrust)-kotlin.math.abs(audioThrust)>=20)audio.play("audio/engines/acceleration.ogg","engines")
-                if(kotlin.math.abs(audioThrust)-kotlin.math.abs(thrust)>=20)audio.play("audio/engines/brake.ogg","engines")
+                if(kotlin.math.abs(audioThrust)-kotlin.math.abs(thrust)>=20)audio.play("audio/engines/braking.ogg","engines")
                 audioThrust=thrust
                 val cruise=state.cruiseIntensity>0.1f
                 val wormhole=state.wormholeIntensity>0.1f
-                if(cruise&&!audioCruise)audio.play("audio/engines/cruise.ogg","engines")
-                if(wormhole&&!audioWormhole)audio.play("audio/engines/wormhole.ogg","engines")
-                if(wasSector!=state.sector&&!wormhole)audio.play("audio/engines/jump.ogg","engines")
+                if(cruise&&!audioCruise)audio.play("audio/engines/cruise_enter.ogg","engines")
+                if(wormhole&&!audioWormhole)audio.play("audio/engines/wormhole_transit.ogg","engines")
+                if(wasSector!=state.sector&&!wormhole)audio.play("audio/engines/sector_jump.ogg","engines")
                 audioCruise=cruise;audioWormhole=wormhole
                 if(decoding!=null&&state.research.complete(decoding)){
-                    audio.play("audio/anomalies/crystal_acquired.ogg","anomalies")
+                    audio.play("audio/anomalies/crystal_recovered.ogg","anomalies")
                     if(!suppressSave)store.save(state)
                     android.widget.Toast.makeText(this@MainActivity,"Получен "+decoding.kind.artifact+" · кристаллы "+state.homeCampaign.progress+"/"+HomeCampaign.REQUIRED,android.widget.Toast.LENGTH_LONG).show()
                 }
@@ -78,8 +78,8 @@ class MainActivity:AndroidApplication(){
                 if(wasDocking!=state.docking.phase){
                     when(state.docking.phase){
                         DockingPilot.Phase.APPROACH->operation("docking_approach")
-                        DockingPilot.Phase.DOCKED->operation("docking_complete")
-                        DockingPilot.Phase.DEPARTURE->operation("undocking")
+                        DockingPilot.Phase.DOCKED->operation("dock_clamp")
+                        DockingPilot.Phase.DEPARTURE->operation("dock_release")
                         else->Unit
                     }
                 }
@@ -87,16 +87,16 @@ class MainActivity:AndroidApplication(){
                 val miningIds=mining.map{it.id}.toSet()
                 val repairIds=state.repairDrone.snapshots().map{it.flight.id}.toSet()
                 val fighterIds=state.fighters.snapshots().map{it.flight.id}.toSet()
-                if((miningIds-audioMiningIds).isNotEmpty())operation("mining_drone_launch")
+                if((miningIds-audioMiningIds).isNotEmpty())operation("drone_launch")
                 if((audioMiningIds-miningIds).isNotEmpty()&&delivered)operation("drone_return")
-                if((repairIds-audioRepairIds).isNotEmpty())operation("repair_drone_launch")
+                if((repairIds-audioRepairIds).isNotEmpty())operation("drone_launch")
                 if((fighterIds-audioFighterIds).isNotEmpty())operation("fighter_launch")
-                if((audioFighterIds-fighterIds).isNotEmpty()&&serviced>0)operation("fighter_return")
+                if((audioFighterIds-fighterIds).isNotEmpty()&&serviced>0)operation("fighter_landing")
                 val scoutActive=state.scout.snapshot()!=null
-                if(scoutActive&&!audioScoutActive)operation("scout_drone_launch")
+                if(scoutActive&&!audioScoutActive)operation("drone_launch")
                 if(!scoutActive&&audioScoutActive&&surveyed)operation("drone_return")
                 val drilling=mining.any{it.drilling}
-                if(drilling&&!audioDrilling)operation("mining_drill")
+                if(drilling&&!audioDrilling)operation("rock_fracture")
                 if(delivered)operation("cargo_transfer")
                 if(repaired)operation("repair_complete")
                 audioMiningIds=miningIds;audioRepairIds=repairIds;audioFighterIds=fighterIds
@@ -107,14 +107,14 @@ class MainActivity:AndroidApplication(){
                 state.advanceTraffic(dt)
                 if((now-lastWorldSave>=15_000L||wasDocking!=state.docking.phase||wasSector!=state.sector)&&!suppressSave){lastWorldSave=now;store.save(state)}
                 val selected=state.targeting.selected?.id
-                if(selected!=audioTarget&&selected!=null)audio.play("audio/interface/target_lock.ogg","interface")
+                if(selected!=audioTarget&&selected!=null)audio.play("audio/interface/target_acquired.ogg","interface")
                 audioTarget=selected
-                val lowHull=state.hp<state.maxArmor/4
+                val lowHull=state.hp<6200
                 val lowShield=state.shield<state.maxShield/5
-                if(lowHull&&!audioLowHull)audio.play("audio/interface/hull_warning.ogg","alerts")
-                if(lowShield&&!audioLowShield)audio.play("audio/interface/shield_warning.ogg","alerts")
+                if(lowHull&&!audioLowHull)audio.play("audio/interface/hull_critical.ogg","alerts")
+                if(lowShield&&!audioLowShield)audio.play("audio/interface/shield_low.ogg","alerts")
                 audioLowHull=lowHull;audioLowShield=lowShield
-                if(surveyed)audio.play("audio/interface/scan_complete.ogg","interface")
+                if(surveyed)audio.play("audio/interface/scanner_complete.ogg","interface")
                 syncScene();hud.refreshFlight()
                 if(now-lastCombatRefresh>=200L||(wasBattle&&!state.battle)){
                     lastCombatRefresh=now;hud.refresh()
@@ -145,8 +145,8 @@ class MainActivity:AndroidApplication(){
         state.combat.audioEvent={path,remote->
             audio.play("audio/"+path,"weapons",distance=if(remote)1200f else 0f,cockpit=!state.external&&remote)
         }
-        state.combat.missiles.launchAudio={type->audio.play("audio/combat/missile_"+type.name.lowercase()+".ogg","weapons")}
-        state.combat.npcMissiles.launchAudio={type->audio.play("audio/combat/missile_"+type.name.lowercase()+".ogg","weapons",distance=1200f,cockpit=!state.external)}
+        state.combat.missiles.launchAudio={type->audio.play("audio/combat/missile_"+(if(type==MissileType.HEAVY)"heavy" else "light")+".ogg","weapons")}
+        state.combat.npcMissiles.launchAudio={type->audio.play("audio/combat/missile_"+(if(type==MissileType.HEAVY)"heavy" else "light")+".ogg","weapons",distance=1200f,cockpit=!state.external)}
         val config=AndroidApplicationConfiguration().apply{useGL30=true;useImmersiveMode=true;disableAudio=true;numSamples=4;depth=24}
         val gl=initializeForView(scene,config)
         val theme=Theme(this)
