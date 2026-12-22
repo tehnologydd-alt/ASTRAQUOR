@@ -1645,12 +1645,15 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 section(body,"Аудио и эффекты","Параметры сохраняются локально")
                 toggle("Звук",s.sound){s.sound=it};toggle("Эффекты",s.effects){s.effects=it};toggle("Компактный HUD",s.compact){s.compact=it}
                 audio?.let { mixer ->
-                    val labels=listOf("Музыка","Вооружение","Двигатели","Станции и дроны","Аномалии","Интерфейс","Предупреждения")
                     val bars=mutableMapOf<String,SeekBar>()
                     val values=mutableMapOf<String,TextView>()
                     val checks=mutableMapOf<String,CheckBox>()
+                    val mutes=mutableMapOf<String,CheckBox>()
                     fun refreshMixer(){
-                        bars.forEach{(key,bar)->val v=(mixer.categoryVolume(key)*100).toInt();bar.progress=v;values[key]?.text="${v}%"}
+                        bars.forEach{(key,bar)->
+                            val v=((if(key.startsWith("cat:"))mixer.categoryVolume(key.removePrefix("cat:")) else mixer.effectVolume(key))*100).toInt()
+                            bar.progress=v;values[key]?.text="${v}%"
+                        }
                     }
                     fun slider(bar:SeekBar, action:(Int)->Unit){
                         bar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
@@ -1664,20 +1667,69 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     val master=SeekBar(t.c).apply{max=100;progress=(mixer.masterVolume()*100).toInt()}
                     body.addView(master)
                     slider(master){v->mixer.setMasterVolume(v/100f);masterLabel.text="Общая громкость · ${v}%"}
-                    mixer.categories.forEachIndexed{index,key->
-                        body.addView(t.text(labels[index],13f,t.white,true))
-                        val row=LinearLayout(t.c).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL}
-                        val bar=SeekBar(t.c).apply{max=100;progress=(mixer.categoryVolume(key)*100).toInt()}
-                        val value=t.text("${bar.progress}%",12f,t.cyan)
-                        val check=CheckBox(t.c).apply{text="Связать";setTextColor(t.white);isChecked=mixer.isLinked(key)}
-                        bars[key]=bar;values[key]=value;checks[key]=check
-                        row.addView(bar,LinearLayout.LayoutParams(0,-2,1f));row.addView(value);row.addView(check);body.addView(row)
-                        slider(bar){v->mixer.setVolume(key,v/100f);refreshMixer()}
-                        check.setOnCheckedChangeListener{_,enabled->mixer.setLinked(key,enabled)}
+                    val panels=mutableListOf<LinearLayout>()
+                    mixer.categories.forEach{key->
+                        val panel=t.column().apply{visibility=View.GONE;setPadding(t.dp(8),t.dp(4),t.dp(8),t.dp(6))}
+                        panels.add(panel)
+                        val effects=mixer.effects.filter{it.category==key}
+                        body.addView(t.button((mixer.categoryLabels[key]?:key)+" · "+effects.size+" ▾"){
+                            val show=panel.visibility!=View.VISIBLE
+                            mixer.stopPreview()
+                            panels.forEach{it.visibility=View.GONE}
+                            if(show)panel.visibility=View.VISIBLE
+                        })
+                        body.addView(panel)
+                        val catKey="cat:"+key
+                        val catBar=SeekBar(t.c).apply{max=100;progress=(mixer.categoryVolume(key)*100).toInt()}
+                        val catValue=t.text("${catBar.progress}%",12f,t.cyan)
+                        val catRow=t.row()
+                        catRow.addView(t.text("Категория",12f,t.white))
+                        catRow.addView(catBar,LinearLayout.LayoutParams(0,-2,1f));catRow.addView(catValue)
+                        val catCheck=CheckBox(t.c).apply{setTextColor(t.white);text="Связать";isChecked=mixer.isLinked(key)}
+                        catRow.addView(catCheck);checks[catKey]=catCheck
+                        catCheck.setOnCheckedChangeListener{_,v->mixer.setLinked(key,v)}
+                        panel.addView(catRow);bars[catKey]=catBar;values[catKey]=catValue
+                        slider(catBar){v->mixer.setVolume(key,v/100f);refreshMixer();effects.firstOrNull()?.paths?.firstOrNull()?.let{mixer.preview(it)}}
+                        effects.forEach{effect->
+                            val header=t.row()
+                            header.addView(t.text(effect.title,13f,t.white,true),LinearLayout.LayoutParams(0,-2,1f))
+                            val value=t.text("${(mixer.effectVolume(effect.id)*100).toInt()}%",12f,t.cyan)
+                            header.addView(value);panel.addView(header)
+                            var selected=0
+                            val row=t.row()
+                            val play=t.button("▶"){mixer.preview(effect.paths[selected])}
+                            row.addView(play,LinearLayout.LayoutParams(t.dp(44),t.dp(36)))
+                            val bar=SeekBar(t.c).apply{max=100;progress=(mixer.effectVolume(effect.id)*100).toInt()}
+                            row.addView(bar,LinearLayout.LayoutParams(0,-2,1f))
+                            val mute=CheckBox(t.c).apply{text="Тихо";setTextColor(t.white);isChecked=mixer.effectMuted(effect.id)}
+                            val link=CheckBox(t.c).apply{text="Связать";setTextColor(t.white);isChecked=mixer.effectLinked(effect.id)}
+                            row.addView(mute);row.addView(link);panel.addView(row)
+                            bars[effect.id]=bar;values[effect.id]=value;checks[effect.id]=link;mutes[effect.id]=mute
+                            mute.setOnCheckedChangeListener{_,v->mixer.setEffectMuted(effect.id,v);mixer.preview(effect.paths[selected])}
+                            link.setOnCheckedChangeListener{_,v->mixer.setEffectLinked(effect.id,v)}
+                            slider(bar){v->mixer.setEffectVolume(effect.id,v/100f);refreshMixer();mixer.preview(effect.paths[selected])}
+                            if(effect.paths.size>1){
+                                val variants=android.widget.Spinner(t.c)
+                                variants.adapter=android.widget.ArrayAdapter(t.c,android.R.layout.simple_spinner_dropdown_item,effect.paths.map{it.substringAfterLast('/').removeSuffix(".ogg")})
+                                variants.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
+                                    override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){selected=position}
+                                    override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
+                                }
+                                panel.addView(variants)
+                            }
+                        }
                     }
+                    body.addView(t.button("Остановить прослушивание"){mixer.stopPreview()})
+                    body.addView(t.button("Экспорт звукового профиля"){
+                        val clipboard=t.c.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ASTRAQUOR audio",mixer.exportProfile()))
+                        notice("Звуковой профиль скопирован")
+                    })
                     body.addView(t.button("Сбросить настройки звука"){
-                        mixer.categories.forEach{key->mixer.setLinked(key,false);checks[key]?.isChecked=false}
+                        mixer.stopPreview()
+                        mixer.categories.forEach{key->mixer.setLinked(key,false);checks["cat:"+key]?.isChecked=false}
                         mixer.categories.forEach{key->mixer.setVolume(key,if(key=="music") .45f else .75f)}
+                        mixer.effects.forEach{e->mixer.setEffectLinked(e.id,false);mixer.setEffectMuted(e.id,false);mixer.setEffectVolume(e.id,1f);checks[e.id]?.isChecked=false;mutes[e.id]?.isChecked=false}
                         mixer.setMasterVolume(1f);master.progress=100;masterLabel.text="Общая громкость · 100%";refreshMixer()
                     })
                 }
