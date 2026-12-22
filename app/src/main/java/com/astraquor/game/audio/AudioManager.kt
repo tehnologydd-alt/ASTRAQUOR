@@ -31,7 +31,7 @@ class AudioManager(private val context: Context) {
     fun updateEngine(thrust: Int, speed: Int, cockpit: Boolean) {
         if (!active || released || !enabled) return
         val power = (kotlin.math.abs(thrust) / 100f).coerceIn(0f, 1f)
-        val path = "audio/engines/m7_idle.ogg"
+        val path = "audio/engines/m7_idle_loop.ogg"
         if (enginePath != path) { stopEngine(); enginePath = path }
         val id = sounds[path] ?: try {
             context.assets.openFd(path).use { pool.load(it, 1) }.also { sounds[path] = it }
