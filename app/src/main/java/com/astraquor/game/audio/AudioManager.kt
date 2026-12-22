@@ -29,7 +29,7 @@ class AudioManager(private val context: Context) {
         enginePath = ""
     }
     fun updateEngine(thrust: Int, speed: Int, cockpit: Boolean) {
-        if (!active || released) return
+        if (!active || released || !enabled) return
         val power = (kotlin.math.abs(thrust) / 100f).coerceIn(0f, 1f)
         val path = "audio/engines/m7_idle.ogg"
         if (enginePath != path) { stopEngine(); enginePath = path }
@@ -49,7 +49,13 @@ class AudioManager(private val context: Context) {
     fun masterVolume(): Float = prefs.getFloat("master", 1f).coerceIn(0f, 1f)
     fun categoryVolume(category: String): Float =
         prefs.getFloat(category, if (category == "music") 0.45f else 0.75f).coerceIn(0f, 1f)
-    fun volume(category: String): Float = masterVolume() * categoryVolume(category)
+    private var enabled = true
+    fun setEnabled(value: Boolean) {
+        enabled = value
+        music?.setVolume(volume("music"), volume("music"))
+        if (!value) { stopEngine(); pool.autoPause() } else if (active) pool.autoResume()
+    }
+    fun volume(category: String): Float = if (enabled) masterVolume() * categoryVolume(category) else 0f
     fun isLinked(category: String): Boolean = prefs.getBoolean("linked." + category, false)
     fun setLinked(category: String, linked: Boolean) {
         if (category in categories) prefs.edit().putBoolean("linked." + category, linked).apply()
@@ -67,7 +73,7 @@ class AudioManager(private val context: Context) {
         music?.setVolume(volume("music"), volume("music"))
     }
     fun play(path: String, category: String, distance: Float = 0f, pan: Float = 0f, cockpit: Boolean = false) {
-        if (!active || released) return
+        if (!active || released || !enabled) return
         val now = SystemClock.elapsedRealtime()
         if (now - (lastPlayed[path] ?: -1000L) < 70L) return
         val id = sounds[path] ?: run {
