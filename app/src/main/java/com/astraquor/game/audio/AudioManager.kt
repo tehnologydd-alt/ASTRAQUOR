@@ -37,6 +37,10 @@ class AudioManager(private val context: Context) {
             energyLoops[path] = player
         } catch (_: Exception) { player.release() }
     }
+    fun updateDroneAudio(mining:Boolean,repair:Boolean,scout:Boolean){
+        val paths=listOf("audio/operations/mining_drone_loop.ogg" to mining,"audio/operations/repair_drone_loop.ogg" to repair,"audio/operations/scout_drone_loop.ogg" to scout)
+        paths.forEach{(path,on)->energyLoop(path,if(on&&active&&enabled&&!released)pathVolume(path,"environment")*0.35f else 0f)}
+    }
     fun stopEnergy() {
         energyLoops.values.forEach { it.release() }
         energyLoops.clear()
@@ -88,7 +92,7 @@ class AudioManager(private val context: Context) {
         Effect("collision", "combat", "Столкновение", listOf("audio/combat/collision.ogg")),
         Effect("explosion_s", "combat", "Малый взрыв", listOf("audio/combat/explosion_small.ogg")),
         Effect("explosion_m", "combat", "Средний взрыв", listOf("audio/combat/explosion_medium.ogg")),
-        Effect("explosion_l", "combat", "Взрыв крупного корабля", listOf("audio/combat/explosion_large.ogg")),
+        Effect("explosion_l", "combat", "Взрыв крупного корабля", listOf("audio/combat/explosion_large.ogg", "audio/combat/explosion_xl.ogg")),
         Effect("m7", "engines", "Главный корабль M7", listOf("audio/engines/m7_idle_loop.ogg", "audio/engines/m7_thrust_loop.ogg")),
         Effect("npc", "engines", "Двигатели NPC", listOf("audio/engines/elior_idle_loop.ogg", "audio/engines/elior_thrust_loop.ogg", "audio/engines/siran_idle_loop.ogg", "audio/engines/siran_thrust_loop.ogg", "audio/engines/targon_idle_loop.ogg", "audio/engines/targon_thrust_loop.ogg", "audio/engines/vektar_idle_loop.ogg", "audio/engines/vektar_thrust_loop.ogg")),
         Effect("acceleration", "engines", "Ускорение", listOf("audio/engines/acceleration.ogg", "audio/engines/engine_start.ogg")),
