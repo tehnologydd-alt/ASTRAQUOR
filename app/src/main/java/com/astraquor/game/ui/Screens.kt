@@ -10,7 +10,7 @@ import com.astraquor.game.render.EliorStations
 import com.astraquor.game.render.TargonStations
 import com.astraquor.game.render.StationPortLayout
 
-class Screens(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,private val changed:()->Unit,private val resumeFlight:()->Unit,private val saveGame:()->Boolean,private val hasSave:()->Boolean,private val hasCheckpoint:()->Boolean,private val loadCheckpoint:()->Unit,private val toggleTest:()->Unit,private val testMode:Boolean,private val inspectMapContact:(Int)->Unit={},private val inspectTestAnomaly:(ResearchSite)->Unit={},private val inspectTestStation:(Int)->Unit={}){
+class Screens(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,private val changed:()->Unit,private val resumeFlight:()->Unit,private val saveGame:()->Boolean,private val hasSave:()->Boolean,private val hasCheckpoint:()->Boolean,private val loadCheckpoint:()->Unit,private val toggleTest:()->Unit,private val testMode:Boolean,private val inspectMapContact:(Int)->Unit={},private val inspectTestAnomaly:(ResearchSite)->Unit={},private val inspectTestStation:(Int)->Unit={},private val audio:com.astraquor.game.audio.AudioManager?=null){
     private var shopTab=0
     private var marketCategory="Вооружение"
     private var marketSelection=""
@@ -1644,12 +1644,47 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 fun toggle(name:String,value:Boolean,action:(Boolean)->Unit){body.addView(Switch(t.c).apply{text=name;setTextColor(t.white);isChecked=value;setOnCheckedChangeListener{_,b->action(b);changed()}})}
                 section(body,"Аудио и эффекты","Параметры сохраняются локально")
                 toggle("Звук",s.sound){s.sound=it};toggle("Эффекты",s.effects){s.effects=it};toggle("Компактный HUD",s.compact){s.compact=it}
-                body.addView(t.text("Громкость",14f,t.cyan))
-                body.addView(SeekBar(t.c).apply{max=100;progress=s.volume;setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{override fun onProgressChanged(bar:SeekBar?,v:Int,fromUser:Boolean){s.volume=v};override fun onStartTrackingTouch(bar:SeekBar?){};override fun onStopTrackingTouch(bar:SeekBar?){changed()}})})
+                audio?.let { mixer ->
+                    val labels=listOf("Музыка","Вооружение","Двигатели","Станции и дроны","Аномалии","Интерфейс","Предупреждения")
+                    val bars=mutableMapOf<String,SeekBar>()
+                    val values=mutableMapOf<String,TextView>()
+                    val checks=mutableMapOf<String,CheckBox>()
+                    fun refreshMixer(){
+                        bars.forEach{(key,bar)->val v=(mixer.categoryVolume(key)*100).toInt();bar.progress=v;values[key]?.text="${v}%"}
+                    }
+                    fun slider(bar:SeekBar, action:(Int)->Unit){
+                        bar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                            override fun onProgressChanged(b:SeekBar?,v:Int,fromUser:Boolean){if(fromUser)action(v)}
+                            override fun onStartTrackingTouch(b:SeekBar?){}
+                            override fun onStopTrackingTouch(b:SeekBar?){}
+                        })
+                    }
+                    val masterLabel=t.text("Общая громкость · ${(mixer.masterVolume()*100).toInt()}%",14f,t.cyan)
+                    body.addView(masterLabel)
+                    val master=SeekBar(t.c).apply{max=100;progress=(mixer.masterVolume()*100).toInt()}
+                    body.addView(master)
+                    slider(master){v->mixer.setMasterVolume(v/100f);masterLabel.text="Общая громкость · ${v}%"}
+                    mixer.categories.forEachIndexed{index,key->
+                        body.addView(t.text(labels[index],13f,t.white,true))
+                        val row=LinearLayout(t.c).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL}
+                        val bar=SeekBar(t.c).apply{max=100;progress=(mixer.categoryVolume(key)*100).toInt()}
+                        val value=t.text("${bar.progress}%",12f,t.cyan)
+                        val check=CheckBox(t.c).apply{text="Связать";setTextColor(t.white);isChecked=mixer.isLinked(key)}
+                        bars[key]=bar;values[key]=value;checks[key]=check
+                        row.addView(bar,LinearLayout.LayoutParams(0,-2,1f));row.addView(value);row.addView(check);body.addView(row)
+                        slider(bar){v->mixer.setVolume(key,v/100f);refreshMixer()}
+                        check.setOnCheckedChangeListener{_,enabled->mixer.setLinked(key,enabled)}
+                    }
+                    body.addView(t.button("Сбросить настройки звука"){
+                        mixer.categories.forEach{key->mixer.setLinked(key,false);checks[key]?.isChecked=false}
+                        mixer.categories.forEach{key->mixer.setVolume(key,if(key=="music") .45f else .75f)}
+                        mixer.setMasterVolume(1f);master.progress=100;masterLabel.text="Общая громкость · 100%";refreshMixer()
+                    })
+                }
                 section(body,"Графика","Профиль качества")
                 val qualities=listOf("Низкая","Средняя","Высокая")
                 tabs(body,qualities,qualities.indexOf(s.quality).coerceAtLeast(0)){s.quality=qualities[it];update(page)}
-                body.addView(t.text("Настройки сохранены. Звуковой движок и уровни качества будут подключены после UI.",12f,t.muted))
+                body.addView(t.text("Настройки сохраняются автоматически.",12f,t.muted))
             }
         }
         return frame
