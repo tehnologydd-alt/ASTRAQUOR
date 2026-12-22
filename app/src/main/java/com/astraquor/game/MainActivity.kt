@@ -60,6 +60,7 @@ class MainActivity:AndroidApplication(){
                 if(wasSector!=state.sector&&!wormhole)audio.play("audio/engines/jump.ogg","engines")
                 audioCruise=cruise;audioWormhole=wormhole
                 if(decoding!=null&&state.research.complete(decoding)){
+                    audio.play("audio/anomalies/crystal_acquired.ogg","anomalies")
                     if(!suppressSave)store.save(state)
                     android.widget.Toast.makeText(this@MainActivity,"Получен "+decoding.kind.artifact+" · кристаллы "+state.homeCampaign.progress+"/"+HomeCampaign.REQUIRED,android.widget.Toast.LENGTH_LONG).show()
                 }
@@ -143,7 +144,7 @@ class MainActivity:AndroidApplication(){
         hud=Hud(theme,state,::openPage,::changed){yaw,elevation,close,zoom->scene.lookYaw=yaw;scene.lookElevation=elevation;scene.closeCombatView=close;scene.lookZoom=zoom}
         overlay.addView(hud.build(),FrameLayout.LayoutParams(-1,-1))
         screens=Screens(theme,state,::openPage,::backPage,::changed,::closePage,
-            {store.saveCheckpoint(state)},{store.hasSave()},{store.hasCheckpoint()},::loadCheckpoint,::toggleTest,testMode,hud::inspectMapContact,hud::inspectTestAnomaly,hud::inspectTestStation)
+            {store.saveCheckpoint(state)},{store.hasSave()},{store.hasCheckpoint()},::loadCheckpoint,::toggleTest,testMode,hud::inspectMapContact,hud::inspectTestAnomaly,hud::inspectTestStation,audio)
         setContentView(root)
         syncScene();hud.refresh()
         val initial=intent.getStringExtra("astraquor_initial_page")?:"Титульный экран"
@@ -161,6 +162,7 @@ class MainActivity:AndroidApplication(){
         intent.putExtra("astraquor_initial_page",if(enteringTest)"Полигон" else "Титульный экран");recreate()
     }
     private fun openPage(page:String){
+        audio.play("audio/interface/menu_open.ogg","interface")
         if(state.wormhole.active)return
         if(activePage==null)fromFlight=true
         if(activePage!=null&&activePage!=page){
