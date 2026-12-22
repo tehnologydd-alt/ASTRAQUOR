@@ -95,6 +95,7 @@ class MainActivity:AndroidApplication(){
                 if((fighterIds-audioFighterIds).isNotEmpty())operation("fighter_launch")
                 if((audioFighterIds-fighterIds).isNotEmpty()&&serviced>0)operation("fighter_landing")
                 val scoutActive=state.scout.snapshot()!=null
+                audio.updateDroneAudio(miningIds.isNotEmpty(),repairIds.isNotEmpty(),scoutActive)
                 if(scoutActive&&!audioScoutActive)operation("drone_launch")
                 if(!scoutActive&&audioScoutActive&&surveyed)operation("drone_return")
                 val drilling=mining.any{it.drilling}
