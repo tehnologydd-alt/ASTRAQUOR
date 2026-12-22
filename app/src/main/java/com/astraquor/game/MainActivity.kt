@@ -82,6 +82,9 @@ class MainActivity:AndroidApplication(){
         // Keep the display awake only while this game's window is visible.
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         store=StateStore(this,if(testMode)"astraquor.test" else "astraquor.v1");state=store.load()
+        state.combat.audioEvent={path,remote->
+            audio.play("audio/"+path,"weapons",distance=if(remote)1200f else 0f,cockpit=!state.external&&remote)
+        }
         val config=AndroidApplicationConfiguration().apply{useGL30=true;useImmersiveMode=true;disableAudio=true;numSamples=4;depth=24}
         val gl=initializeForView(scene,config)
         val theme=Theme(this)
