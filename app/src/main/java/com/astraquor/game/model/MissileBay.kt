@@ -6,6 +6,7 @@ import com.badlogic.gdx.math.Vector3
 
 /** Game-only launch animation and inventory-backed projectile events. */
 class MissileBay {
+    var launchAudio: ((MissileType) -> Unit)? = null
     data class Projectile(val id:Int,val targetId:Int,val x:Float,val y:Float,val z:Float,
         val dx:Float,val dy:Float,val dz:Float,val type:MissileType=MissileType.STANDARD,
         val age:Float=0f,val trail:List<TrailPoint> = emptyList())
@@ -92,6 +93,7 @@ class MissileBay {
                     val q=s.pose.rotation();q.transform(pos);q.transform(up)
                     pos.add(ShipScale.fromMetres(s.pose.x),ShipScale.fromMetres(s.pose.y),ShipScale.fromMetres(s.pose.z))
                     flights.add(Flight(nextId++,p.targetId,p.type,pos,up))
+                    launchAudio?.invoke(p.type)
                 }else s.missileStock[p.type.ordinal]++
             }
             if(p.age>=1.4f)queue.remove()
