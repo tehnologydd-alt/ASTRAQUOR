@@ -6,6 +6,8 @@ import com.astraquor.game.render.ShipScale
 /** First dynamic training encounter. Timers are simulation seconds, not frames.
  * Basic training laser is available without purchased equipment. */
 class BattleDirector {
+    var audioEvent: ((String, Boolean) -> Unit)? = null
+    private fun shotAudio(type:TurretType, external:Boolean){ audioEvent?.invoke("weapons/"+type.name.lowercase()+".ogg",external) }
     data class Pulse(val targetId:Int,val incoming:Boolean,val missile:Boolean=false,
         val muzzles:List<TurretRig.Muzzle> = emptyList(),val type:TurretType?=null,val progress:Float=0f)
     // Abstract game volleys: fixed world launch origins, normalized travel time and locked NPC ID.
@@ -31,6 +33,7 @@ class BattleDirector {
             WeaponFamily.KINETIC->.48f;WeaponFamily.IMPULSE->.44f
             WeaponFamily.PLASMA->.80f;WeaponFamily.LASER->.52f
         }
+        audioEvent?.invoke(if(layer==HitLayer.SHIELD) "combat/shield_hit.ogg" else "combat/hull_hit.ogg", !player)
         hitEffects.add(Impact(nextHit++,family,tier,layer,player,v.x,v.y,v.z,duration))
     }
     fun collisionEffect(s:GameState,h:ShipCollision.Hit,playerShield:Boolean){
@@ -95,6 +98,7 @@ class BattleDirector {
             WeaponFamily.PLASMA->(.35f+distance/8500f).coerceAtMost(1.1f)
             WeaponFamily.KINETIC->(.12f+distance/23000f).coerceAtMost(.45f)
         }
+        shotAudio(type,false)
         s.energy-=type.energy
         volleys.add(Volley(Pulse(shot.targetId,false,false,tips,type),duration,type.damage*(if(s.installed[0])2 else 1)))
         lastAction=type.label+" • слот "+(shot.slot+1)
@@ -161,13 +165,14 @@ class BattleDirector {
             if(v.age>=v.duration){
                 val type=v.pulse.type
                 if(type!=null)impact(type.family,type.mount.ordinal,if(target.shield>0)HitLayer.SHIELD else HitLayer.HULL,false,Vector3(target.x,target.y,target.z))
-                if(s.targeting.damage(target.id,v.damage)){s.kills++;s.log("Бой: уничтожен "+target.name)}
+                if(s.targeting.damage(target.id,v.damage)){audioEvent?.invoke("combat/explosion.ogg",true);s.kills++;s.log("Бой: уничтожен "+target.name)}
                 iterator.remove()
             }
         }
     }
     private fun advanceTrafficDefense(s:GameState,dt:Float){
         for(shot in trafficDefense.advance(s.trafficContacts,s.targeting.targets,dt)){
+            shotAudio(shot.type,true)
             val duration=when(shot.type.family){
                 WeaponFamily.LASER->.32f
                 WeaponFamily.PLASMA->(.35f+shot.distance/8500f).coerceAtMost(1.1f)
@@ -230,6 +235,7 @@ class BattleDirector {
             if(attacker==null||age>pendingMilitary.getValue(id)){pendingMilitary.remove(id);continue}
             val shot=military.fire(attacker){cost->s.targeting.spendEnergy(id,cost)}?:continue
             pendingMilitary.remove(id)
+            shotAudio(shot.type,true)
             if(shot.targetId>=SectorTraffic.FIRST_ID){
                 volleys.add(Volley(Pulse(shot.targetId,false,false,shot.muzzles,shot.type),.4f,shot.type.damage))
                 continue
