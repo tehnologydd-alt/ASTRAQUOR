@@ -21,6 +21,27 @@ class AudioManager(private val context: Context) {
     private var track = 0
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val nextTrack = Runnable { startMusic() }
+    private var engineStream = 0
+    private var enginePath = ""
+    fun stopEngine() {
+        if (engineStream != 0) pool.stop(engineStream)
+        engineStream = 0
+        enginePath = ""
+    }
+    fun updateEngine(thrust: Int, speed: Int, cockpit: Boolean) {
+        if (!active || released) return
+        val power = (kotlin.math.abs(thrust) / 100f).coerceIn(0f, 1f)
+        val path = "audio/engines/m7_idle.ogg"
+        if (enginePath != path) { stopEngine(); enginePath = path }
+        val id = sounds[path] ?: try {
+            context.assets.openFd(path).use { pool.load(it, 1) }.also { sounds[path] = it }
+        } catch (_: Exception) { sounds[path] = 0; 0 }
+        if (id !in ready) return
+        val gain = volume("engines") * (0.18f + 0.62f * power) * if (cockpit) 0.65f else 1f
+        val rate = (0.85f + power * 0.45f + kotlin.math.abs(speed).coerceAtMost(1000) / 10000f).coerceIn(0.5f, 2f)
+        if (engineStream == 0) engineStream = pool.play(id, gain, gain, 10, -1, rate)
+        else { pool.setVolume(engineStream, gain, gain); pool.setRate(engineStream, rate) }
+    }
     private var active = false
     private var released = false
     init { pool.setOnLoadCompleteListener { _, id, status -> if (status == 0) ready.add(id) } }
@@ -73,6 +94,7 @@ class AudioManager(private val context: Context) {
         if (released) return
         active = false
         handler.removeCallbacks(nextTrack)
+        stopEngine()
         pool.autoPause()
         music?.pause()
     }
