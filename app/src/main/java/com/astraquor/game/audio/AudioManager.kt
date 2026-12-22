@@ -19,6 +19,8 @@ class AudioManager(private val context: Context) {
     private val tracks = listOf("audio/music/infinite_space.ogg", "audio/music/distant_worlds.ogg")
     private var music: MediaPlayer? = null
     private var track = 0
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val nextTrack = Runnable { startMusic() }
     private var active = false
     private var released = false
     init { pool.setOnLoadCompleteListener { _, id, status -> if (status == 0) ready.add(id) } }
@@ -53,7 +55,7 @@ class AudioManager(private val context: Context) {
                 player.prepare()
                 player.setVolume(volume("music"), volume("music"))
                 player.setOnCompletionListener { finished ->
-                    if (music === finished) { music = null; finished.release(); startMusic() }
+                    if (music === finished) { music = null; finished.release(); if (active) handler.postDelayed(nextTrack, 2500L) }
                 }
                 music = player
                 player.start()
@@ -70,6 +72,7 @@ class AudioManager(private val context: Context) {
     fun pause() {
         if (released) return
         active = false
+        handler.removeCallbacks(nextTrack)
         pool.autoPause()
         music?.pause()
     }
@@ -77,6 +80,7 @@ class AudioManager(private val context: Context) {
         if (released) return
         active = false
         released = true
+        handler.removeCallbacks(nextTrack)
         music?.release(); music = null
         pool.release()
     }
