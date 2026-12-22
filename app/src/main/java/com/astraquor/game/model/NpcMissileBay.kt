@@ -7,6 +7,7 @@ import com.badlogic.gdx.math.Vector3
 /** NPC-only ammunition and flight. Uses the same projectile renderer as
  * M7, but never accesses its cells, inventory, or launch animations. */
 class NpcMissileBay {
+    var launchAudio: ((MissileType) -> Unit)? = null
     private data class Magazine(val rounds:IntArray,var next:Int=0,var wait:Float=0f)
     private data class Flight(val id:Int,val owner:Int,val type:MissileType,val position:Vector3,
         val direction:Vector3,val clearTime:Float,var age:Float=0f,
@@ -44,6 +45,7 @@ class NpcMissileBay {
             // Start outward; do not turn until above the ship's bounding sphere.
             val clearTime=((ship.radius-cell.y+cell.radius)*scale/5f+.12f).coerceAtLeast(.35f)
             flights.add(Flight(nextId--,enemy.id,type,from,Vector3(0f,1f,0f),clearTime))
+                    launchAudio?.invoke(type)
             mag.rounds[i]--;mag.next=(i+1)%cells.size;mag.wait=9f
             launchWait=5f
         }
