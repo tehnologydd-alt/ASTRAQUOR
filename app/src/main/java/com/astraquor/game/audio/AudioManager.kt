@@ -45,10 +45,26 @@ class AudioManager(private val context: Context) {
     private var active = false
     private var released = false
     init { pool.setOnLoadCompleteListener { _, id, status -> if (status == 0) ready.add(id) } }
-    fun volume(category: String): Float = prefs.getFloat(category, if (category == "music") 0.45f else 0.75f).coerceIn(0f, 1f)
+    val categories = listOf("music", "weapons", "engines", "environment", "anomalies", "interface", "alerts")
+    fun masterVolume(): Float = prefs.getFloat("master", 1f).coerceIn(0f, 1f)
+    fun categoryVolume(category: String): Float =
+        prefs.getFloat(category, if (category == "music") 0.45f else 0.75f).coerceIn(0f, 1f)
+    fun volume(category: String): Float = masterVolume() * categoryVolume(category)
+    fun isLinked(category: String): Boolean = prefs.getBoolean("linked." + category, false)
+    fun setLinked(category: String, linked: Boolean) {
+        if (category in categories) prefs.edit().putBoolean("linked." + category, linked).apply()
+    }
+    fun setMasterVolume(value: Float) {
+        prefs.edit().putFloat("master", value.coerceIn(0f, 1f)).apply()
+        music?.setVolume(volume("music"), volume("music"))
+    }
     fun setVolume(category: String, value: Float) {
-        prefs.edit().putFloat(category, value.coerceIn(0f, 1f)).apply()
-        if (category == "music") music?.setVolume(volume(category), volume(category))
+        if (category !in categories) return
+        val v = value.coerceIn(0f, 1f)
+        val editor = prefs.edit().putFloat(category, v)
+        if (isLinked(category)) categories.filter { isLinked(it) }.forEach { editor.putFloat(it, v) }
+        editor.apply()
+        music?.setVolume(volume("music"), volume("music"))
     }
     fun play(path: String, category: String, distance: Float = 0f, pan: Float = 0f, cockpit: Boolean = false) {
         if (!active || released) return
