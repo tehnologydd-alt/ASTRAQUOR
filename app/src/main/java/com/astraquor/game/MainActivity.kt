@@ -22,6 +22,9 @@ class MainActivity:AndroidApplication(){
     private val scene=SpaceScene()
     private val flightHandler=android.os.Handler(android.os.Looper.getMainLooper())
     private var lastFlightTick=0L
+    private var audioThrust=0
+    private var audioCruise=false
+    private var audioWormhole=false
     private var lastCombatRefresh=0L
     private var lastWorldSave=0L
     private val flightTick=object:Runnable{
@@ -40,6 +43,17 @@ class MainActivity:AndroidApplication(){
                 val wasSector=state.sector
                 val decoding=state.relicDecoder.target
                 state.advanceFlight(dt)
+                val thrust=state.pose.thrust
+                audio.updateEngine(thrust,state.pose.speed,!state.external)
+                if(kotlin.math.abs(thrust)-kotlin.math.abs(audioThrust)>=20)audio.play("audio/engines/acceleration.ogg","engines")
+                if(kotlin.math.abs(audioThrust)-kotlin.math.abs(thrust)>=20)audio.play("audio/engines/brake.ogg","engines")
+                audioThrust=thrust
+                val cruise=state.cruiseIntensity>0.1f
+                val wormhole=state.wormholeIntensity>0.1f
+                if(cruise&&!audioCruise)audio.play("audio/engines/cruise.ogg","engines")
+                if(wormhole&&!audioWormhole)audio.play("audio/engines/wormhole.ogg","engines")
+                if(wasSector!=state.sector&&!wormhole)audio.play("audio/engines/jump.ogg","engines")
+                audioCruise=cruise;audioWormhole=wormhole
                 if(decoding!=null&&state.research.complete(decoding)){
                     if(!suppressSave)store.save(state)
                     android.widget.Toast.makeText(this@MainActivity,"Получен "+decoding.kind.artifact+" · кристаллы "+state.homeCampaign.progress+"/"+HomeCampaign.REQUIRED,android.widget.Toast.LENGTH_LONG).show()
@@ -124,6 +138,7 @@ class MainActivity:AndroidApplication(){
         showPage(page)
     }
     private fun showPage(page:String){
+        audio.stopEngine()
         hud.releaseCameraControls();state.motion.releaseSteering()
         screens.rememberScrolls()
         if(overlay.childCount>1)overlay.removeViewAt(1)
