@@ -1,6 +1,7 @@
 package com.astraquor.game
 
 import android.os.Bundle
+import com.astraquor.game.audio.AudioManager as GameAudioManager
 import android.view.View
 import android.widget.FrameLayout
 import com.badlogic.gdx.backends.android.AndroidApplication
@@ -11,6 +12,7 @@ import com.astraquor.game.render.ArkonBridge
 import com.astraquor.game.ui.*
 
 class MainActivity:AndroidApplication(){
+    private lateinit var audio:GameAudioManager
     private lateinit var root:FrameLayout
     private lateinit var overlay:FrameLayout
     private lateinit var state:GameState
@@ -76,6 +78,7 @@ class MainActivity:AndroidApplication(){
     private val pageHistory=mutableListOf<String>()
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
+        audio=GameAudioManager(this)
         // Keep the display awake only while this game's window is visible.
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         store=StateStore(this,if(testMode)"astraquor.test" else "astraquor.v1");state=store.load()
@@ -213,9 +216,11 @@ class MainActivity:AndroidApplication(){
     }
     override fun onResume(){
         super.onResume()
+        if(::audio.isInitialized)audio.resume()
         lastFlightTick=0L;flightHandler.removeCallbacks(flightTick);flightHandler.post(flightTick)
     }
     @Deprecated("Legacy Android back navigation")
     override fun onBackPressed(){if(loadingFlight)return;if(activePage!=null)backPage() else openPage("Главное меню")}
-    override fun onPause(){flightHandler.removeCallbacks(flightTick);if(::store.isInitialized){if(::hud.isInitialized)hud.releaseCameraControls();state.motion.releaseSteering();if(!suppressSave&&(store.hasSave()||activePage!="Титульный экран"))store.save(state)};super.onPause()}
+    override fun onDestroy(){if(::audio.isInitialized)audio.release();super.onDestroy()}
+    override fun onPause(){if(::audio.isInitialized)audio.pause();flightHandler.removeCallbacks(flightTick);if(::store.isInitialized){if(::hud.isInitialized)hud.releaseCameraControls();state.motion.releaseSteering();if(!suppressSave&&(store.hasSave()||activePage!="Титульный экран"))store.save(state)};super.onPause()}
 }
