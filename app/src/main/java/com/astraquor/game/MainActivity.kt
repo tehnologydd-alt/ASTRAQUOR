@@ -22,6 +22,11 @@ class MainActivity:AndroidApplication(){
     private val scene=SpaceScene()
     private val flightHandler=android.os.Handler(android.os.Looper.getMainLooper())
     private var lastFlightTick=0L
+    private var audioMiningIds=emptySet<Int>()
+    private var audioRepairIds=emptySet<Int>()
+    private var audioFighterIds=emptySet<Int>()
+    private var audioScoutActive=false
+    private var audioDrilling=false
     private var audioThrust=0
     private var audioCruise=false
     private var audioWormhole=false
@@ -65,6 +70,33 @@ class MainActivity:AndroidApplication(){
                 if(wasBattle&&!state.battle)state.fighters.recall()
                 state.fighters.advance(state,dt)
                 val serviced=state.serviceHangar()
+                fun operation(name:String)=audio.play("audio/operations/"+name+".ogg","environment")
+                if(wasDocking!=state.docking.phase){
+                    when(state.docking.phase){
+                        DockingPilot.Phase.APPROACH->operation("docking_approach")
+                        DockingPilot.Phase.DOCKED->operation("docking_complete")
+                        DockingPilot.Phase.DEPARTURE->operation("undocking")
+                        else->Unit
+                    }
+                }
+                val mining=state.mining.snapshots()
+                val miningIds=mining.map{it.id}.toSet()
+                val repairIds=state.repairDrone.snapshots().map{it.flight.id}.toSet()
+                val fighterIds=state.fighters.snapshots().map{it.flight.id}.toSet()
+                if((miningIds-audioMiningIds).isNotEmpty())operation("mining_drone_launch")
+                if((audioMiningIds-miningIds).isNotEmpty()&&delivered)operation("drone_return")
+                if((repairIds-audioRepairIds).isNotEmpty())operation("repair_drone_launch")
+                if((fighterIds-audioFighterIds).isNotEmpty())operation("fighter_launch")
+                if((audioFighterIds-fighterIds).isNotEmpty()&&serviced>0)operation("fighter_return")
+                val scoutActive=state.scout.snapshot()!=null
+                if(scoutActive&&!audioScoutActive)operation("scout_drone_launch")
+                if(!scoutActive&&audioScoutActive&&surveyed)operation("drone_return")
+                val drilling=mining.any{it.drilling}
+                if(drilling&&!audioDrilling)operation("mining_drill")
+                if(delivered)operation("cargo_transfer")
+                if(repaired)operation("repair_complete")
+                audioMiningIds=miningIds;audioRepairIds=repairIds;audioFighterIds=fighterIds
+                audioScoutActive=scoutActive;audioDrilling=drilling
                 val fighterChanged=state.fighters.consumeRosterChange()
                 val droneChanged=state.droneRosters().map{it.consumeChange()}.any{it}
                 if((delivered||surveyed||repaired||serviced>0||fighterChanged||droneChanged)&&!suppressSave)store.save(state)
