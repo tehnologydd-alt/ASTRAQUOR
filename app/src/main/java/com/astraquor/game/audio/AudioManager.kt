@@ -21,6 +21,32 @@ class AudioManager(private val context: Context) {
     private var track = 0
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val nextTrack = Runnable { startMusic() }
+    private val energyLoops = mutableMapOf<String, MediaPlayer>()
+    private fun energyLoop(path: String, gain: Float) {
+        if (gain <= 0f) { energyLoops.remove(path)?.release(); return }
+        val existing = energyLoops[path]
+        if (existing != null) { existing.setVolume(gain, gain); return }
+        val player = MediaPlayer()
+        try {
+            player.setAudioAttributes(attributes)
+            context.assets.openFd(path).use { player.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
+            player.isLooping = true
+            player.prepare()
+            player.setVolume(gain, gain)
+            player.start()
+            energyLoops[path] = player
+        } catch (_: Exception) { player.release() }
+    }
+    fun stopEnergy() {
+        energyLoops.values.forEach { it.release() }
+        energyLoops.clear()
+    }
+    fun updateEnergy(load: Float, shield: Float, cockpit: Boolean, alive: Boolean) {
+        if (!active || released || !enabled || !alive) { stopEnergy(); return }
+        val view = if (cockpit) 1f else 0.35f
+        energyLoop("audio/engines/reactor_loop.ogg", volume("engines") * view * (0.08f + 0.20f * load.coerceIn(0f, 1f)))
+        energyLoop("audio/combat/shield_field_loop.ogg", volume("weapons") * view * 0.12f * shield.coerceIn(0f, 1f))
+    }
     private var engineStream = 0
     private var enginePath = ""
     fun stopEngine() {
@@ -53,7 +79,7 @@ class AudioManager(private val context: Context) {
     fun setEnabled(value: Boolean) {
         enabled = value
         music?.setVolume(volume("music"), volume("music"))
-        if (!value) { stopEngine(); pool.autoPause() } else if (active) pool.autoResume()
+        if (!value) { stopEnergy(); stopEngine(); pool.autoPause() } else if (active) pool.autoResume()
     }
     fun volume(category: String): Float = if (enabled) masterVolume() * categoryVolume(category) else 0f
     fun isLinked(category: String): Boolean = prefs.getBoolean("linked." + category, false)
@@ -116,6 +142,7 @@ class AudioManager(private val context: Context) {
         if (released) return
         active = false
         handler.removeCallbacks(nextTrack)
+        stopEnergy()
         stopEngine()
         pool.autoPause()
         music?.pause()
@@ -126,6 +153,7 @@ class AudioManager(private val context: Context) {
         released = true
         handler.removeCallbacks(nextTrack)
         music?.release(); music = null
+        stopEnergy()
         pool.release()
     }
 }
