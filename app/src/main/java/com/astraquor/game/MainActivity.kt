@@ -27,6 +27,9 @@ class MainActivity:AndroidApplication(){
     private var audioFighterIds=emptySet<Int>()
     private var audioScoutActive=false
     private var audioDrilling=false
+    private var audioTarget:Int?=null
+    private var audioLowHull=false
+    private var audioLowShield=false
     private var audioThrust=0
     private var audioCruise=false
     private var audioWormhole=false
@@ -103,6 +106,15 @@ class MainActivity:AndroidApplication(){
                 if((delivered||surveyed||repaired||serviced>0||fighterChanged||droneChanged)&&!suppressSave)store.save(state)
                 state.advanceTraffic(dt)
                 if((now-lastWorldSave>=15_000L||wasDocking!=state.docking.phase||wasSector!=state.sector)&&!suppressSave){lastWorldSave=now;store.save(state)}
+                val selected=state.targeting.selected?.id
+                if(selected!=audioTarget&&selected!=null)audio.play("audio/interface/target_lock.ogg","interface")
+                audioTarget=selected
+                val lowHull=state.hp<state.maxArmor/4
+                val lowShield=state.shield<state.maxShield/5
+                if(lowHull&&!audioLowHull)audio.play("audio/interface/hull_warning.ogg","alerts")
+                if(lowShield&&!audioLowShield)audio.play("audio/interface/shield_warning.ogg","alerts")
+                audioLowHull=lowHull;audioLowShield=lowShield
+                if(surveyed)audio.play("audio/interface/scan_complete.ogg","interface")
                 syncScene();hud.refreshFlight()
                 if(now-lastCombatRefresh>=200L||(wasBattle&&!state.battle)){
                     lastCombatRefresh=now;hud.refresh()
@@ -129,6 +141,7 @@ class MainActivity:AndroidApplication(){
         // Keep the display awake only while this game's window is visible.
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         store=StateStore(this,if(testMode)"astraquor.test" else "astraquor.v1");state=store.load()
+        audio.setEnabled(state.sound)
         state.combat.audioEvent={path,remote->
             audio.play("audio/"+path,"weapons",distance=if(remote)1200f else 0f,cockpit=!state.external&&remote)
         }
@@ -266,6 +279,7 @@ class MainActivity:AndroidApplication(){
         scene.mode=if(state.external)1 else 0
     }
     private fun changed(){
+        audio.setEnabled(state.sound)
         syncScene();hud.refresh();if(!suppressSave)store.save(state)
     }
     override fun onResume(){
