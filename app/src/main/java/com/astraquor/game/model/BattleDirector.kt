@@ -7,6 +7,7 @@ import com.astraquor.game.render.ShipScale
  * Basic training laser is available without purchased equipment. */
 class BattleDirector {
     var audioEvent: ((String, Boolean) -> Unit)? = null
+    private fun explosionAudio(shipClass:Int){audioEvent?.invoke("combat/"+when(shipClass){0,1->"explosion_small";2->"explosion_medium";3->"explosion_large";else->"explosion_xl"}+".ogg",true)}
     private fun shotAudio(type:TurretType, external:Boolean){ audioEvent?.invoke("weapons/"+type.name.lowercase().replace("impulse", "pulse")+".ogg",external) }
     data class Pulse(val targetId:Int,val incoming:Boolean,val missile:Boolean=false,
         val muzzles:List<TurretRig.Muzzle> = emptyList(),val type:TurretType?=null,val progress:Float=0f)
@@ -165,7 +166,7 @@ class BattleDirector {
             if(v.age>=v.duration){
                 val type=v.pulse.type
                 if(type!=null)impact(type.family,type.mount.ordinal,if(target.shield>0)HitLayer.SHIELD else HitLayer.HULL,false,Vector3(target.x,target.y,target.z))
-                if(s.targeting.damage(target.id,v.damage)){audioEvent?.invoke("combat/explosion_medium.ogg",true);s.kills++;s.log("Бой: уничтожен "+target.name)}
+                if(s.targeting.damage(target.id,v.damage)){explosionAudio(target.shipClass);s.kills++;s.log("Бой: уничтожен "+target.name)}
                 iterator.remove()
             }
         }
@@ -203,7 +204,7 @@ class BattleDirector {
             val layer=if(victim.shield>0)HitLayer.SHIELD else HitLayer.HULL
             impact(type.effect,if(type==MissileType.HEAVY)2 else 1,layer,false,Vector3(victim.x,victim.y,victim.z))
             if(type.jam)s.targeting.jam(id)
-            if(s.targeting.damage(id,type.damage,type.shieldBonus)){s.kills++;s.log("Бой: уничтожен "+victim.name)}
+            if(s.targeting.damage(id,type.damage,type.shieldBonus)){explosionAudio(victim.shipClass);s.kills++;s.log("Бой: уничтожен "+victim.name)}
         }
         if(s.targeting.selected==null){missiles.cancelPending(s);npcMissiles.reset();s.battle=false;s.log("Бой: учебный бой завершён");return}
         for(hit in npcMissiles.advance(s.targeting.targets,s.pose,dt)){
