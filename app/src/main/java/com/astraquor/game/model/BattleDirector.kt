@@ -33,7 +33,7 @@ class BattleDirector {
             WeaponFamily.KINETIC->.48f;WeaponFamily.IMPULSE->.44f
             WeaponFamily.PLASMA->.80f;WeaponFamily.LASER->.52f
         }
-        audioEvent?.invoke(if(layer==HitLayer.SHIELD) "combat/shield_hit_light.ogg" else "combat/hull_hit_light.ogg", !player)
+        audioEvent?.invoke(if(layer==HitLayer.SHIELD) (if(tier>=2) "combat/shield_hit_heavy.ogg" else "combat/shield_hit_light.ogg") else "combat/hull_hit_light.ogg", !player)
         hitEffects.add(Impact(nextHit++,family,tier,layer,player,v.x,v.y,v.z,duration))
     }
     fun collisionEffect(s:GameState,h:ShipCollision.Hit,playerShield:Boolean){
