@@ -1,0 +1,83 @@
+package com.astraquor.game.audio
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.media.SoundPool
+import android.os.SystemClock
+import kotlin.math.abs
+
+/** Main-thread audio controller. Missing assets never interrupt gameplay. */
+class AudioManager(private val context: Context) {
+    private val prefs = context.getSharedPreferences("astraquor.audio", Context.MODE_PRIVATE)
+    private val attributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
+    private val pool = SoundPool.Builder().setMaxStreams(12).setAudioAttributes(attributes).build()
+    private val sounds = mutableMapOf<String, Int>()
+    private val ready = mutableSetOf<Int>()
+    private val lastPlayed = mutableMapOf<String, Long>()
+    private val tracks = listOf("audio/music/infinite_space.ogg", "audio/music/distant_worlds.ogg")
+    private var music: MediaPlayer? = null
+    private var track = 0
+    private var active = false
+    private var released = false
+    init { pool.setOnLoadCompleteListener { _, id, status -> if (status == 0) ready.add(id) } }
+    fun volume(category: String): Float = prefs.getFloat(category, if (category == "music") 0.45f else 0.75f).coerceIn(0f, 1f)
+    fun setVolume(category: String, value: Float) {
+        prefs.edit().putFloat(category, value.coerceIn(0f, 1f)).apply()
+        if (category == "music") music?.setVolume(volume(category), volume(category))
+    }
+    fun play(path: String, category: String, distance: Float = 0f, pan: Float = 0f, cockpit: Boolean = false) {
+        if (!active || released) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - (lastPlayed[path] ?: -1000L) < 70L) return
+        val id = sounds[path] ?: run {
+            try { context.assets.openFd(path).use { pool.load(it, 1) }.also { sounds[path] = it } }
+            catch (_: Exception) { sounds[path] = 0; 0 }
+        }
+        if (id !in ready) return
+        val gain = volume(category) / (1f + (distance.coerceAtLeast(0f) / 1500f).let { it * it }) * if (cockpit) 0.55f else 1f
+        val p = pan.coerceIn(-1f, 1f)
+        pool.play(id, gain * (1f - p.coerceAtLeast(0f)), gain * (1f - (-p).coerceAtLeast(0f)), 1, 0, 1f)
+        lastPlayed[path] = now
+    }
+    private fun startMusic() {
+        if (!active || released || music != null) return
+        repeat(tracks.size) {
+            val path = tracks[track]
+            track = (track + 1) % tracks.size
+            val player = MediaPlayer()
+            try {
+                player.setAudioAttributes(attributes)
+                context.assets.openFd(path).use { player.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
+                player.prepare()
+                player.setVolume(volume("music"), volume("music"))
+                player.setOnCompletionListener { finished ->
+                    if (music === finished) { music = null; finished.release(); startMusic() }
+                }
+                music = player
+                player.start()
+                return
+            } catch (_: Exception) { music = null; player.release() }
+        }
+    }
+    fun resume() {
+        if (released) return
+        active = true
+        pool.autoResume()
+        if (music == null) startMusic() else music?.start()
+    }
+    fun pause() {
+        if (released) return
+        active = false
+        pool.autoPause()
+        music?.pause()
+    }
+    fun release() {
+        if (released) return
+        active = false
+        released = true
+        music?.release(); music = null
+        pool.release()
+    }
+}
