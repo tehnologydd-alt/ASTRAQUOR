@@ -44,8 +44,8 @@ class AudioManager(private val context: Context) {
     fun updateEnergy(load: Float, shield: Float, cockpit: Boolean, alive: Boolean) {
         if (!active || released || !enabled || !alive) { stopEnergy(); return }
         val view = if (cockpit) 1f else 0.35f
-        energyLoop("audio/engines/reactor_loop.ogg", volume("engines") * view * (0.08f + 0.20f * load.coerceIn(0f, 1f)))
-        energyLoop("audio/combat/shield_field_loop.ogg", volume("weapons") * view * 0.12f * shield.coerceIn(0f, 1f))
+        energyLoop("audio/engines/reactor_loop.ogg", pathVolume("audio/engines/reactor_loop.ogg","engines") * view * (0.08f + 0.20f * load.coerceIn(0f, 1f)))
+        energyLoop("audio/combat/shield_field_loop.ogg", pathVolume("audio/combat/shield_field_loop.ogg","weapons") * view * 0.12f * shield.coerceIn(0f, 1f))
     }
     private var engineStream = 0
     private var enginePath = ""
@@ -63,7 +63,7 @@ class AudioManager(private val context: Context) {
             context.assets.openFd(path).use { pool.load(it, 1) }.also { sounds[path] = it }
         } catch (_: Exception) { sounds[path] = 0; 0 }
         if (id !in ready) return
-        val gain = volume("engines") * (0.18f + 0.62f * power) * if (cockpit) 0.65f else 1f
+        val gain = pathVolume(path,"engines") * (0.18f + 0.62f * power) * if (cockpit) 0.65f else 1f
         val rate = (0.85f + power * 0.45f + kotlin.math.abs(speed).coerceAtMost(1000) / 10000f).coerceIn(0.5f, 2f)
         if (engineStream == 0) engineStream = pool.play(id, gain, gain, 10, -1, rate)
         else { pool.setVolume(engineStream, gain, gain); pool.setRate(engineStream, rate) }
@@ -71,15 +71,124 @@ class AudioManager(private val context: Context) {
     private var active = false
     private var released = false
     init { pool.setOnLoadCompleteListener { _, id, status -> if (status == 0) ready.add(id) } }
-    val categories = listOf("music", "weapons", "engines", "environment", "anomalies", "interface", "alerts")
+    data class Effect(val id:String,val category:String,val title:String,val paths:List<String>)
+    val categoryLabels = linkedMapOf("weapons" to "Вооружение", "combat" to "Боевые эффекты", "engines" to "Двигатели", "energy" to "Энергосистемы", "drones" to "Дроны и авиация", "environment" to "Станции и логистика", "anomalies" to "Аномалии", "interface" to "Интерфейс и кабина", "alerts" to "Предупреждения", "music" to "Музыка")
+    val categories = categoryLabels.keys.toList()
+    val effects = listOf(
+        Effect("laser", "weapons", "Лазерные пушки", listOf("audio/weapons/laser_s.ogg", "audio/weapons/laser_m.ogg", "audio/weapons/laser_l.ogg")),
+        Effect("plasma", "weapons", "Плазменные пушки", listOf("audio/weapons/plasma_s.ogg", "audio/weapons/plasma_m.ogg", "audio/weapons/plasma_l.ogg")),
+        Effect("pulse", "weapons", "Импульсные пушки", listOf("audio/weapons/pulse_s.ogg", "audio/weapons/pulse_m.ogg", "audio/weapons/pulse_l.ogg")),
+        Effect("kinetic", "weapons", "Кинетические пушки", listOf("audio/weapons/kinetic_s.ogg", "audio/weapons/kinetic_m.ogg", "audio/weapons/kinetic_l.ogg")),
+        Effect("missile", "weapons", "Запуск ракет", listOf("audio/combat/missile_light.ogg", "audio/combat/missile_heavy.ogg")),
+        Effect("salvo", "weapons", "Ракетный залп", listOf("audio/combat/missile_salvo.ogg")),
+        Effect("shield_light", "combat", "Лёгкое попадание в щит", listOf("audio/combat/shield_hit_light.ogg")),
+        Effect("shield_heavy", "combat", "Тяжёлое попадание в щит", listOf("audio/combat/shield_hit_heavy.ogg")),
+        Effect("shield_break", "combat", "Разрушение щита", listOf("audio/combat/shield_break.ogg")),
+        Effect("hull", "combat", "Попадание в корпус", listOf("audio/combat/hull_hit_light.ogg", "audio/combat/hull_hit_heavy.ogg")),
+        Effect("collision", "combat", "Столкновение", listOf("audio/combat/collision.ogg")),
+        Effect("explosion_s", "combat", "Малый взрыв", listOf("audio/combat/explosion_small.ogg")),
+        Effect("explosion_m", "combat", "Средний взрыв", listOf("audio/combat/explosion_medium.ogg")),
+        Effect("explosion_l", "combat", "Взрыв крупного корабля", listOf("audio/combat/explosion_large.ogg")),
+        Effect("m7", "engines", "Главный корабль M7", listOf("audio/engines/m7_idle_loop.ogg", "audio/engines/m7_thrust_loop.ogg")),
+        Effect("npc", "engines", "Двигатели NPC", listOf("audio/engines/elior_idle_loop.ogg", "audio/engines/elior_thrust_loop.ogg", "audio/engines/siran_idle_loop.ogg", "audio/engines/siran_thrust_loop.ogg", "audio/engines/targon_idle_loop.ogg", "audio/engines/targon_thrust_loop.ogg", "audio/engines/vektar_idle_loop.ogg", "audio/engines/vektar_thrust_loop.ogg")),
+        Effect("acceleration", "engines", "Ускорение", listOf("audio/engines/acceleration.ogg", "audio/engines/engine_start.ogg")),
+        Effect("braking", "engines", "Торможение", listOf("audio/engines/braking.ogg", "audio/engines/engine_stop.ogg")),
+        Effect("cruise", "engines", "Круиз", listOf("audio/engines/cruise_enter.ogg", "audio/engines/cruise_loop.ogg", "audio/engines/cruise_exit.ogg")),
+        Effect("jump", "engines", "Прыжок", listOf("audio/engines/sector_jump.ogg", "audio/engines/wormhole_transit.ogg", "audio/engines/horizon_charge.ogg")),
+        Effect("reactor", "energy", "Реактор", listOf("audio/engines/reactor_loop.ogg")),
+        Effect("field", "energy", "Силовое поле", listOf("audio/combat/shield_field_loop.ogg")),
+        Effect("mining", "drones", "Добывающие дроны", listOf("audio/operations/mining_drone_loop.ogg")),
+        Effect("repair", "drones", "Ремонтные дроны", listOf("audio/operations/repair_drone_loop.ogg")),
+        Effect("scout", "drones", "Разведчики", listOf("audio/operations/scout_drone_loop.ogg")),
+        Effect("fighter", "drones", "Палубные истребители", listOf("audio/operations/fighter_launch.ogg", "audio/operations/fighter_landing.ogg")),
+        Effect("launch", "drones", "Запуск из ангара", listOf("audio/operations/drone_launch.ogg")),
+        Effect("return", "drones", "Возвращение", listOf("audio/operations/drone_return.ogg")),
+        Effect("drill", "drones", "Добывающий лазер", listOf("audio/operations/mining_laser_loop.ogg", "audio/operations/rock_fracture.ogg", "audio/operations/ore_collection.ogg")),
+        Effect("weld", "drones", "Ремонтный лазер", listOf("audio/operations/repair_weld_loop.ogg", "audio/operations/repair_complete.ogg")),
+        Effect("station", "environment", "Фон станции", listOf("audio/operations/station_ambience_loop.ogg")),
+        Effect("beacon", "environment", "Посадочные маяки", listOf("audio/operations/landing_beacon.ogg")),
+        Effect("dock", "environment", "Стыковка", listOf("audio/operations/docking_approach.ogg", "audio/operations/dock_clamp.ogg")),
+        Effect("undock", "environment", "Расстыковка", listOf("audio/operations/dock_release.ogg")),
+        Effect("hangar", "environment", "Ворота ангара", listOf("audio/operations/hangar_open.ogg", "audio/operations/hangar_close.ogg")),
+        Effect("cargo", "environment", "Грузы", listOf("audio/operations/cargo_transfer.ogg")),
+        Effect("blackhole", "anomalies", "Чёрные дыры", listOf("audio/anomalies/black_hole_distant.ogg", "audio/anomalies/black_hole_near.ogg", "audio/anomalies/gravity_distortion.ogg", "audio/anomalies/deep_space_ambience.ogg")),
+        Effect("wormhole", "anomalies", "Червоточины", listOf("audio/anomalies/wormhole_activation.ogg", "audio/anomalies/wormhole_ambient.ogg", "audio/anomalies/wormhole_exit.ogg")),
+        Effect("ion", "anomalies", "Ионные облака", listOf("audio/anomalies/ion_discharge.ogg", "audio/anomalies/ion_shield_interference.ogg", "audio/anomalies/ion_storm_ambient.ogg")),
+        Effect("relic", "anomalies", "Артефакты", listOf("audio/anomalies/relic_defense_charge.ogg", "audio/anomalies/relic_defense_pulse.ogg", "audio/anomalies/relic_idle.ogg", "audio/anomalies/relic_scan.ogg", "audio/anomalies/crystal_recovered.ogg")),
+        Effect("menu", "interface", "Кнопки и меню", listOf("audio/interface/menu_open.ogg", "audio/interface/menu_close.ogg", "audio/interface/ui_click.ogg", "audio/interface/ui_confirm.ogg", "audio/interface/ui_cancel.ogg", "audio/interface/ui_error.ogg")),
+        Effect("radar", "interface", "Радар", listOf("audio/interface/radar_ping.ogg")),
+        Effect("scanner", "interface", "Сканер", listOf("audio/interface/scanner_active.ogg", "audio/interface/scanner_complete.ogg")),
+        Effect("target", "interface", "Выбор цели", listOf("audio/interface/target_acquired.ogg", "audio/interface/target_lost.ogg")),
+        Effect("cockpit", "interface", "Оборудование кабины", listOf("audio/interface/cockpit_electronics.ogg", "audio/interface/cockpit_ventilation.ogg", "audio/interface/autopilot_engaged.ogg")),
+        Effect("hull_alert", "alerts", "Повреждение корпуса", listOf("audio/interface/hull_critical.ogg")),
+        Effect("shield_alert", "alerts", "Низкий заряд щита", listOf("audio/interface/shield_low.ogg")),
+        Effect("energy_alert", "alerts", "Недостаток энергии", listOf("audio/interface/energy_low.ogg")),
+        Effect("attack_alert", "alerts", "Ракетная атака", listOf("audio/interface/missile_warning.ogg", "audio/interface/incoming_attack.ogg")),
+        Effect("notification", "alerts", "Уведомления", listOf("audio/interface/notification.ogg")),
+        Effect("music", "music", "Фоновая музыка", listOf("audio/music/infinite_space.ogg", "audio/music/distant_worlds.ogg"))
+    )
+    private val byPath = effects.flatMap { e -> e.paths.map { it to e } }.toMap()
+    fun effectVolume(id:String)=prefs.getFloat("effect."+id,1f).coerceIn(0f,1f)
+    fun effectLinked(id:String)=prefs.getBoolean("effect.link."+id,false)
+    fun setEffectLinked(id:String,value:Boolean){prefs.edit().putBoolean("effect.link."+id,value).apply()}
+    fun effectMuted(id:String)=prefs.getBoolean("effect.mute."+id,false)
+    fun setEffectMuted(id:String,value:Boolean){prefs.edit().putBoolean("effect.mute."+id,value).apply()}
+    fun setEffectVolume(id:String,value:Float){
+        val effect=effects.firstOrNull{it.id==id}?:return
+        val edit=prefs.edit().putFloat("effect."+id,value.coerceIn(0f,1f))
+        if(effectLinked(id))effects.filter{it.category==effect.category&&effectLinked(it.id)}.forEach{edit.putFloat("effect."+it.id,value.coerceIn(0f,1f))}
+        edit.apply()
+    }
+    private fun pathVolume(path:String,category:String):Float {
+        val e=byPath[path]?:return volume(category)
+        return if(effectMuted(e.id))0f else volume(e.category)*effectVolume(e.id)
+    }
+    fun exportProfile():String {
+        val root=org.json.JSONObject().put("master",masterVolume())
+        val cats=org.json.JSONObject()
+        categories.forEach{cats.put(it,categoryVolume(it))}
+        val fx=org.json.JSONObject()
+        effects.forEach{fx.put(it.id,org.json.JSONObject().put("volume",effectVolume(it.id)).put("muted",effectMuted(it.id)).put("linked",effectLinked(it.id)))}
+        return root.put("categories",cats).put("effects",fx).toString(2)
+    }
+    private var previewPlayer:MediaPlayer?=null
+    private var previewPath=""
+    private val stopPreviewTask=Runnable{stopPreview()}
+    fun stopPreview(){
+        handler.removeCallbacks(stopPreviewTask)
+        previewPlayer?.release();previewPlayer=null;previewPath=""
+        music?.setVolume(pathVolume(tracks[(track+tracks.size-1)%tracks.size],"music"),pathVolume(tracks[(track+tracks.size-1)%tracks.size],"music"))
+    }
+    fun preview(path:String){
+        if(!active||released||!enabled)return
+        val gain=pathVolume(path,byPath[path]?.category?:"interface")
+        if(previewPath==path&&previewPlayer?.isPlaying==true){
+            previewPlayer?.setVolume(gain,gain)
+        }else{
+            stopPreview()
+            val player=MediaPlayer()
+            try{
+                player.setAudioAttributes(attributes)
+                context.assets.openFd(path).use{player.setDataSource(it.fileDescriptor,it.startOffset,it.length)}
+                player.isLooping=path.contains("_loop")||path.contains("ambient")
+                player.prepare()
+                player.setVolume(gain,gain)
+                player.setOnCompletionListener{if(previewPlayer===it)stopPreview()}
+                previewPlayer=player;previewPath=path
+                music?.setVolume(0.08f*volume("music"),0.08f*volume("music"))
+                player.start()
+            }catch(_:Exception){player.release();previewPlayer=null;previewPath=""}
+        }
+        handler.removeCallbacks(stopPreviewTask);handler.postDelayed(stopPreviewTask,5000L)
+    }
     fun masterVolume(): Float = prefs.getFloat("master", 1f).coerceIn(0f, 1f)
     fun categoryVolume(category: String): Float =
         prefs.getFloat(category, if (category == "music") 0.45f else 0.75f).coerceIn(0f, 1f)
     private var enabled = true
     fun setEnabled(value: Boolean) {
         enabled = value
-        music?.setVolume(volume("music"), volume("music"))
-        if (!value) { stopEnergy(); stopEngine(); pool.autoPause() } else if (active) pool.autoResume()
+        music?.setVolume(pathVolume(tracks[(track+tracks.size-1)%tracks.size],"music"), pathVolume(tracks[(track+tracks.size-1)%tracks.size],"music"))
+        if (!value) { stopPreview(); stopEnergy(); stopEngine(); pool.autoPause() } else if (active) pool.autoResume()
     }
     fun volume(category: String): Float = if (enabled) masterVolume() * categoryVolume(category) else 0f
     fun isLinked(category: String): Boolean = prefs.getBoolean("linked." + category, false)
@@ -88,7 +197,7 @@ class AudioManager(private val context: Context) {
     }
     fun setMasterVolume(value: Float) {
         prefs.edit().putFloat("master", value.coerceIn(0f, 1f)).apply()
-        music?.setVolume(volume("music"), volume("music"))
+        music?.setVolume(pathVolume(tracks[(track+tracks.size-1)%tracks.size],"music"), pathVolume(tracks[(track+tracks.size-1)%tracks.size],"music"))
     }
     fun setVolume(category: String, value: Float) {
         if (category !in categories) return
@@ -96,7 +205,7 @@ class AudioManager(private val context: Context) {
         val editor = prefs.edit().putFloat(category, v)
         if (isLinked(category)) categories.filter { isLinked(it) }.forEach { editor.putFloat(it, v) }
         editor.apply()
-        music?.setVolume(volume("music"), volume("music"))
+        music?.setVolume(pathVolume(tracks[(track+tracks.size-1)%tracks.size],"music"), pathVolume(tracks[(track+tracks.size-1)%tracks.size],"music"))
     }
     fun play(path: String, category: String, distance: Float = 0f, pan: Float = 0f, cockpit: Boolean = false) {
         if (!active || released || !enabled) return
@@ -107,7 +216,7 @@ class AudioManager(private val context: Context) {
             catch (_: Exception) { sounds[path] = 0; 0 }
         }
         if (id !in ready) return
-        val gain = volume(category) / (1f + (distance.coerceAtLeast(0f) / 1500f).let { it * it }) * if (cockpit) 0.55f else 1f
+        val gain = pathVolume(path,category) / (1f + (distance.coerceAtLeast(0f) / 1500f).let { it * it }) * if (cockpit) 0.55f else 1f
         val p = pan.coerceIn(-1f, 1f)
         pool.play(id, gain * (1f - p.coerceAtLeast(0f)), gain * (1f - (-p).coerceAtLeast(0f)), 1, 0, 1f)
         lastPlayed[path] = now
@@ -122,7 +231,7 @@ class AudioManager(private val context: Context) {
                 player.setAudioAttributes(attributes)
                 context.assets.openFd(path).use { player.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
                 player.prepare()
-                player.setVolume(volume("music"), volume("music"))
+                player.setVolume(pathVolume(path,"music"), pathVolume(path,"music"))
                 player.setOnCompletionListener { finished ->
                     if (music === finished) { music = null; finished.release(); if (active) handler.postDelayed(nextTrack, 2500L) }
                 }
@@ -142,6 +251,7 @@ class AudioManager(private val context: Context) {
         if (released) return
         active = false
         handler.removeCallbacks(nextTrack)
+        stopPreview()
         stopEnergy()
         stopEngine()
         pool.autoPause()
@@ -152,6 +262,7 @@ class AudioManager(private val context: Context) {
         active = false
         released = true
         handler.removeCallbacks(nextTrack)
+        stopPreview()
         music?.release(); music = null
         stopEnergy()
         pool.release()
