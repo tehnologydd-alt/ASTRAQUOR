@@ -7,7 +7,7 @@ import com.astraquor.game.render.ShipScale
  * Basic training laser is available without purchased equipment. */
 class BattleDirector {
     var audioEvent: ((String, Boolean) -> Unit)? = null
-    private fun shotAudio(type:TurretType, external:Boolean){ audioEvent?.invoke("weapons/"+type.name.lowercase()+".ogg",external) }
+    private fun shotAudio(type:TurretType, external:Boolean){ audioEvent?.invoke("weapons/"+type.name.lowercase().replace("impulse", "pulse")+".ogg",external) }
     data class Pulse(val targetId:Int,val incoming:Boolean,val missile:Boolean=false,
         val muzzles:List<TurretRig.Muzzle> = emptyList(),val type:TurretType?=null,val progress:Float=0f)
     // Abstract game volleys: fixed world launch origins, normalized travel time and locked NPC ID.
@@ -33,7 +33,7 @@ class BattleDirector {
             WeaponFamily.KINETIC->.48f;WeaponFamily.IMPULSE->.44f
             WeaponFamily.PLASMA->.80f;WeaponFamily.LASER->.52f
         }
-        audioEvent?.invoke(if(layer==HitLayer.SHIELD) "combat/shield_hit.ogg" else "combat/hull_hit.ogg", !player)
+        audioEvent?.invoke(if(layer==HitLayer.SHIELD) "combat/shield_hit_light.ogg" else "combat/hull_hit_light.ogg", !player)
         hitEffects.add(Impact(nextHit++,family,tier,layer,player,v.x,v.y,v.z,duration))
     }
     fun collisionEffect(s:GameState,h:ShipCollision.Hit,playerShield:Boolean){
@@ -165,7 +165,7 @@ class BattleDirector {
             if(v.age>=v.duration){
                 val type=v.pulse.type
                 if(type!=null)impact(type.family,type.mount.ordinal,if(target.shield>0)HitLayer.SHIELD else HitLayer.HULL,false,Vector3(target.x,target.y,target.z))
-                if(s.targeting.damage(target.id,v.damage)){audioEvent?.invoke("combat/explosion.ogg",true);s.kills++;s.log("Бой: уничтожен "+target.name)}
+                if(s.targeting.damage(target.id,v.damage)){audioEvent?.invoke("combat/explosion_medium.ogg",true);s.kills++;s.log("Бой: уничтожен "+target.name)}
                 iterator.remove()
             }
         }
