@@ -6,7 +6,7 @@ import kotlin.math.*
 
 data class MiningDroneSnapshot(val id:Int,val x:Float,val y:Float,val z:Float,val dx:Float,val dy:Float,val dz:Float,val drilling:Boolean,val launching:Boolean=false,val hull:Int=1,val maxHull:Int=1)
 class MiningFleet{
-    companion object{const val COUNT=4;const val CAPACITY=10;const val SPEED=90f;const val DRILL_SECONDS=5f}
+    companion object{const val COUNT=4;const val CAPACITY=10;const val SPEED=90f;const val DRILL_SECONDS=15f}
     val integrity=DroneHull(COUNT,900)
     fun damage(id:Int,amount:Int):Boolean{
         if(!integrity.damage(id,amount))return false
