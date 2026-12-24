@@ -169,8 +169,8 @@ class AudioManager(private val context: Context) {
         Effect("return", "drones", "Возвращение", listOf("audio/operations/drone_return.ogg")),
         Effect("drill", "drones", "Добывающий лазер", listOf("audio/operations/mining_drone_loop_layer.ogg", "audio/operations/rock_fracture.ogg", "audio/operations/ore_collection.ogg")),
         Effect("weld", "drones", "Ремонтный лазер", listOf("audio/operations/repair_weld_loop.ogg", "audio/operations/repair_complete.ogg")),
-        Effect("trade_buy", "environment", "Покупка товара", listOf("audio/operations/trade_buy.ogg")),
-        Effect("trade_sell", "environment", "Продажа товара", listOf("audio/operations/trade_sell.ogg")),
+        Effect("trade_buy", "environment", "Покупка товара", listOf("audio/operations/phrase_1.ogg")),
+        Effect("trade_sell", "environment", "Продажа товара", listOf("audio/operations/phrase_2.ogg")),
         Effect("station", "environment", "Фон станции", listOf("audio/operations/station_ambience_loop.ogg")),
         Effect("dock", "environment", "Подлёт к станции / отлёт от станции", listOf("audio/operations/docking_approach.ogg")),
         Effect("undock", "environment", "Расстыковка", listOf("audio/operations/dock_release.ogg")),
@@ -281,7 +281,7 @@ class AudioManager(private val context: Context) {
         if (!active || released || !enabled) return
         val now = SystemClock.elapsedRealtime()
         if (now - (lastPlayed[path] ?: -1000L) < 70L) return
-        if(durationMs>0L || path.startsWith("audio/anomalies/") || path.startsWith("audio/interface/scanner_active") || path.startsWith("audio/interface/notification") || path.startsWith("audio/operations/trade_") || path.startsWith("audio/operations/dock") || path.startsWith("audio/operations/hangar")){
+        if(durationMs>0L || path.startsWith("audio/anomalies/") || path.startsWith("audio/interface/scanner_active") || path.startsWith("audio/interface/notification") || path.startsWith("audio/operations/phrase_") || path.startsWith("audio/operations/dock") || path.startsWith("audio/operations/hangar")){
             val player=MediaPlayer()
             try {
                 player.setAudioAttributes(attributes)
