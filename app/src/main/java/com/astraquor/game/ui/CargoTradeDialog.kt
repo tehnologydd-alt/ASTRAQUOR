@@ -20,6 +20,7 @@ import com.astraquor.game.model.GameState
  * Opening, editing and cancelling this dialog cannot transfer any cargo. */
 object CargoTradeDialog{
     fun show(t:Theme,anchor:View,s:GameState,item:CargoItem,buy:Boolean,completed:(Int)->Unit){
+        fun click(){s.soundEvent?.invoke("interface/ui_click.ogg")}
         val station=s.dockedStation
         val sector=s.sector
         fun limit()=if(s.sector!=sector||s.dockedStation!=station)0 else if(buy)s.maxCargoBuy(item) else s.maxCargoSell(item)
@@ -48,9 +49,9 @@ object CargoTradeDialog{
         }
         fun number()=entry.text.toString().toIntOrNull()
         fun choose(n:Int){entry.setText(n.coerceIn(0,limit()).toString());entry.setSelection(entry.text.length)}
-        val minus=t.button("−"){choose((number()?:1)-1)}
-        val plus=t.button("+"){choose(((number()?:0).toLong()+1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())}
-        val maximum=t.button("МАКС"){choose(limit())}
+        val minus=t.button("−"){click();choose((number()?:1)-1)}
+        val plus=t.button("+"){click();choose(((number()?:0).toLong()+1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())}
+        val maximum=t.button("МАКС"){click();choose(limit())}
         val rowHeight=t.dp(if(t.shortScreen)34 else 40)
         quantity.addView(minus,LinearLayout.LayoutParams(t.dp(36),rowHeight))
         quantity.addView(entry,LinearLayout.LayoutParams(0,rowHeight,1f))
@@ -63,16 +64,18 @@ object CargoTradeDialog{
         val buttons=t.row()
         lateinit var refresh:()->Unit
         val confirm=t.goldButton(operation){
+            click()
             val n=number()
             if(n==null||n !in 1..limit()){
                 refresh()
             }else if(if(buy)s.buyCargo(item,n) else s.sellCargo(item,n)){
+                s.soundEvent?.invoke(if(buy)"operations/trade_buy.ogg" else "operations/trade_sell.ogg")
                 dialog.dismiss();completed(n)
             }else{
                 refresh();message.text="Условия сделки изменились. Проверьте количество."
             }
         }
-        val cancel=t.button("ОТМЕНА"){dialog.dismiss()}
+        val cancel=t.button("ОТМЕНА"){click();dialog.dismiss()}
         buttons.addView(confirm,LinearLayout.LayoutParams(0,rowHeight,1f))
         buttons.addView(cancel,LinearLayout.LayoutParams(0,rowHeight,1f).apply{leftMargin=t.dp(4)})
         frame.addView(buttons)
