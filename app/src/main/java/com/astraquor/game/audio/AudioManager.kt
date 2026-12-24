@@ -37,8 +37,8 @@ class AudioManager(private val context: Context) {
             energyLoops[path] = player
         } catch (_: Exception) { player.release() }
     }
-    fun updateDroneAudio(mining:Boolean,repair:Boolean,scout:Boolean){
-        val paths=listOf("audio/operations/mining_drone_loop.ogg" to mining,"audio/operations/repair_drone_loop.ogg" to repair,"audio/operations/scout_drone_loop.ogg" to scout)
+    fun updateDroneAudio(mining:Boolean,repair:Boolean,scout:Boolean,drilling:Boolean=false){
+        val paths=listOf("audio/operations/mining_drone_loop.ogg" to mining,"audio/operations/mining_drone_loop_layer.ogg" to mining,"audio/operations/mining_laser_loop.ogg" to drilling,"audio/operations/repair_drone_loop.ogg" to repair,"audio/operations/scout_drone_loop.ogg" to scout)
         paths.forEach{(path,on)->energyLoop(path,if(on&&active&&enabled&&!released)pathVolume(path,"environment")*0.35f else 0f)}
     }
     fun stopEnergy() {
@@ -61,7 +61,7 @@ class AudioManager(private val context: Context) {
     fun updateEngine(thrust: Int, speed: Int, cockpit: Boolean) {
         if (!active || released || !enabled) return
         val power = (kotlin.math.abs(thrust) / 100f).coerceIn(0f, 1f)
-        val path = "audio/engines/m7_idle_loop.ogg"
+        val path = if(power>0.05f) "audio/engines/m7_thrust_loop.ogg" else "audio/engines/m7_idle_loop.ogg"
         if (enginePath != path) { stopEngine(); enginePath = path }
         val id = sounds[path] ?: try {
             context.assets.openFd(path).use { pool.load(it, 1) }.also { sounds[path] = it }
@@ -101,10 +101,10 @@ class AudioManager(private val context: Context) {
         Effect("jump", "engines", "Прыжок", listOf("audio/engines/sector_jump.ogg", "audio/engines/wormhole_transit.ogg", "audio/engines/horizon_charge.ogg")),
         Effect("reactor", "energy", "Реактор", listOf("audio/engines/reactor_loop.ogg")),
         Effect("field", "energy", "Силовое поле", listOf("audio/combat/shield_field_loop.ogg")),
-        Effect("mining", "drones", "Добывающие дроны", listOf("audio/operations/mining_drone_loop.ogg")),
+        Effect("mining", "drones", "Добывающие дроны", listOf("audio/operations/mining_drone_loop.ogg", "audio/operations/mining_drone_loop_layer.ogg")),
         Effect("repair", "drones", "Ремонтные дроны", listOf("audio/operations/repair_drone_loop.ogg")),
         Effect("scout", "drones", "Разведчики", listOf("audio/operations/scout_drone_loop.ogg")),
-        Effect("fighter", "drones", "Палубные истребители", listOf("audio/operations/fighter_launch.ogg", "audio/operations/fighter_landing.ogg")),
+        Effect("fighter", "drones", "Палубные истребители", listOf("audio/operations/fighter_launch.ogg", "audio/operations/fighter_launch_alt.ogg", "audio/operations/fighter_landing.ogg")),
         Effect("launch", "drones", "Запуск из ангара", listOf("audio/operations/drone_launch.ogg")),
         Effect("return", "drones", "Возвращение", listOf("audio/operations/drone_return.ogg")),
         Effect("drill", "drones", "Добывающий лазер", listOf("audio/operations/mining_laser_loop.ogg", "audio/operations/rock_fracture.ogg", "audio/operations/ore_collection.ogg")),
