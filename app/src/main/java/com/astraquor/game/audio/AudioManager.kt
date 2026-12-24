@@ -48,6 +48,9 @@ class AudioManager(private val context: Context) {
         val path="audio/operations/station_ambience_loop.ogg"
         energyLoop(path,if(open&&active&&enabled&&!released)pathVolume(path,"environment") else 0f)
     }
+    fun updateAnomalyAmbience(blackHole:Boolean,wormhole:Boolean,relic:Boolean){
+        listOf("audio/anomalies/black_hole_near.ogg" to blackHole,"audio/anomalies/wormhole_ambient.ogg" to wormhole,"audio/anomalies/relic_idle.ogg" to relic).forEach{(path,on)->energyLoop(path,if(on&&active&&enabled&&!released)pathVolume(path,"anomalies") else 0f)}
+    }
     fun updateIonAmbience(inside:Boolean){
         val path="audio/anomalies/ion_storm_ambient.ogg"
         energyLoop(path,if(inside&&active&&enabled&&!released)pathVolume(path,"anomalies") else 0f)
