@@ -115,8 +115,10 @@ class DockingPilot(private val stationTitle:(Int)->String={AltairSystem.stations
         val radius=maxOf(body.radius+1800.0,approach.distance(origin))+400.0
         val a=(from.point-origin).unit();val b=(approach-origin).unit()
         val path=Builder(from,profile)
-        path.move(origin+a*radius,230.0)
         val angle=acos(a.dot(b).coerceIn(-1.0,1.0))
+        // Direct radial approach only when already aligned outside the approach point.
+        val direct=angle<.0001 && distance>=approach.distance(origin)
+        if(!direct)path.move(origin+a*radius,450.0)
         if(angle>.0001){
             var tangent=b-a*a.dot(b)
             if(tangent.length()<.00001){
@@ -127,14 +129,14 @@ class DockingPilot(private val stationTitle:(Int)->String={AltairSystem.stations
             val count=ceil(angle/(PI/7)).toInt().coerceAtLeast(1)
             for(i in 1..count){
                 val n=angle*i/count
-                path.move(origin+(a*cos(n)+tangent*sin(n))*radius,230.0)
+                path.move(origin+(a*cos(n)+tangent*sin(n))*radius,450.0)
             }
         }
-        path.move(approach,100.0)
+        path.move(approach,200.0)
         path.face(port.inward)
         val gate=berth-port.inward*minOf(350.0,berth.distance(approach)*.40)
-        path.move(gate,85.0,true)
-        path.move(berth,25.0,true)
+        path.move(gate,150.0,true)
+        path.move(berth,50.0,true)
         if(path.legs.isEmpty())return false
         activate(port,Phase.APPROACH,path.legs.toList());return true
     }
@@ -143,7 +145,7 @@ class DockingPilot(private val stationTitle:(Int)->String={AltairSystem.stations
         if(!docked)return false
         val b=Builder(Nav.from(pose),profile)
         val gate=b.nav.point-target.inward*minOf(350.0,b.nav.point.distance(approach)*.4)
-        b.move(gate,25.0,true,true);b.move(approach,85.0,true,true)
+        b.move(gate,50.0,true,true);b.move(approach,150.0,true,true)
         if(b.legs.isEmpty())return false
         activate(target,Phase.DEPARTURE,b.legs.toList());return true
     }
