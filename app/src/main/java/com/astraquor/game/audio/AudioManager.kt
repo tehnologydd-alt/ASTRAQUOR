@@ -19,7 +19,7 @@ class AudioManager(private val context: Context) {
     private val transient = mutableSetOf<MediaPlayer>()
     private fun stopTransient(){transient.toList().forEach{it.release()};transient.clear()}
     private val lastPlayed = mutableMapOf<String, Long>()
-    private val tracks = listOf("audio/music/infinite_space.ogg", "audio/music/distant_worlds.ogg")
+    private val tracks = listOf("audio/music/infinite_space.ogg")
     private var music: MediaPlayer? = null
     private var track = 0
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -147,7 +147,7 @@ class AudioManager(private val context: Context) {
         Effect("energy_alert", "alerts", "Недостаток энергии", listOf("audio/interface/energy_low.ogg")),
         Effect("attack_alert", "alerts", "Ракетная атака", listOf("audio/interface/missile_warning.ogg", "audio/interface/incoming_attack.ogg")),
         Effect("notification", "alerts", "Уведомления", listOf("audio/interface/notification.ogg")),
-        Effect("music", "music", "Фоновая музыка", listOf("audio/music/infinite_space.ogg", "audio/music/distant_worlds.ogg"))
+        Effect("music", "music", "Фоновая музыка", listOf("audio/music/infinite_space.ogg"))
     )
     private val byPath = effects.flatMap { e -> e.paths.map { it to e } }.toMap()
     private val defaultEffects=mapOf("laser" to .59f,"plasma" to .59f,"pulse" to .59f,"kinetic" to .59f,"shield_light" to .08f,"shield_heavy" to .08f,"shield_break" to .08f,"hull" to .08f,"collision" to .37f,"explosion_s" to .08f,"explosion_m" to .13f,"explosion_l" to .21f,"reactor" to .42f,"repair" to .11f,"scout" to .76f,"fighter" to .75f,"launch" to .88f,"drill" to .06f,"weld" to .8f)
