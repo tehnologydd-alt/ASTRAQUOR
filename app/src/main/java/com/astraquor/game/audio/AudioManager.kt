@@ -98,7 +98,10 @@ class AudioManager(private val context: Context) {
     }
     fun updateDroneAudio(mining:Boolean,repair:Boolean,scout:Boolean,drilling:Boolean=false){
         val paths=listOf("audio/operations/mining_drone_loop.ogg" to mining,"audio/operations/mining_drone_loop_layer.ogg" to drilling,"audio/operations/repair_drone_loop.ogg" to repair,"audio/operations/scout_drone_loop.ogg" to scout)
-        paths.forEach{(path,on)->energyLoop(path,if(on&&active&&enabled&&!released)pathVolume(path,"environment")*0.35f else 0f)}
+        paths.forEach{(path,on)->
+            val gain=if(path=="audio/operations/mining_drone_loop_layer.ogg")1f else 0.35f
+            energyLoop(path,if(on&&active&&enabled&&!released)(pathVolume(path,"environment")*gain).coerceIn(0f,1f) else 0f)
+        }
     }
     fun stopEnergy() {
         stopStationMotion()
