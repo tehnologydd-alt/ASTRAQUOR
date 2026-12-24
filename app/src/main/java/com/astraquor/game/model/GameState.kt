@@ -425,6 +425,7 @@ class GameState {
         if(!canStudy(site))return false
         if(site.kind==ResearchKind.RELIC){
             if(!relicDecoder.start(site))return false
+            soundEvent?.invoke("anomalies/relic_scan.ogg")
             log("Реликвия: начата расшифровка древнего сигнала");return true
         }
         return finishResearch(site)
@@ -440,6 +441,7 @@ class GameState {
         val site=relicDecoder.target?:return
         relicDecoder.reset()
         relicDefense.trigger(site)
+        soundEvent?.invoke("anomalies/relic_defense_charge.ogg")
         log("Реликвия: расшифровка прервана · активирована лазерная защита")
     }
     private fun advanceRelicDefense(dt:Float){
@@ -471,6 +473,7 @@ class GameState {
         mining.snapshots().forEach{c->hit(local(c)){mining.damage(c.id,RelicDefense.DRONE_DAMAGE)}}
         scout.snapshot()?.let{c->hit(local(c)){scout.damage(RelicDefense.DRONE_DAMAGE)}}
         repairDrone.snapshots().forEach{c->hit(local(c.flight)){repairDrone.damage(c.flight.id,RelicDefense.DRONE_DAMAGE)}}
+        if(points.isNotEmpty())soundEvent?.invoke("anomalies/relic_defense_pulse.ogg")
         relicDefense.recordBeams(site.systemId,points)
     }
     private fun finishResearch(site:ResearchSite):Boolean{
@@ -605,7 +608,6 @@ class GameState {
         cancelAutopilot()
         if(!docking.reserveForBraking(port))return "Не удалось зарезервировать док"
         motion.stop();approachWarning=null
-        soundEvent?.invoke("operations/docking_approach.ogg")
         log("Диспетчер: разрешение на автостыковку · "+body.name+" · "+port.label)
         return null
     }
@@ -960,6 +962,8 @@ class GameState {
         val body=field?.site?.body?:return
         val energyLost=minOf(energy,pulse.energy).coerceAtLeast(0)
         val shieldLost=minOf(shield,pulse.shield).coerceAtLeast(0)
+        soundEvent?.invoke("anomalies/ion_discharge.ogg")
+        if(shieldLost>0)soundEvent?.invoke("anomalies/ion_shield_interference.ogg")
         energy-=energyLost;shield-=shieldLost
         if(shieldLost>0)recovery.onDamage(this)
         if(energyLost>0||shieldLost>0)combat.ionEffect(pose,body,shieldLost>0)
