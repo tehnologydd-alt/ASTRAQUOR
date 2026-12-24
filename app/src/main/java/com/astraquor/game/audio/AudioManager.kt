@@ -40,9 +40,50 @@ class AudioManager(private val context: Context) {
             energyLoops[path] = player
         } catch (_: Exception) { player.release() }
     }
+    private var stationPlayer: MediaPlayer? = null
+    private var stationNext: MediaPlayer? = null
+    private var stationGain = 0f
+    private var stationTick = 0L
+    private fun stationSource(): MediaPlayer? {
+        val p = MediaPlayer()
+        return try {
+            p.setAudioAttributes(attributes)
+            context.assets.openFd("audio/engines/m7_thrust_loop.ogg").use { p.setDataSource(it.fileDescriptor,it.startOffset,it.length) }
+            p.prepare()
+            p.setVolume(0f,0f)
+            p
+        } catch (_: Exception) { p.release(); null }
+    }
+    private fun stopStationMotion() {
+        stationPlayer?.release(); stationNext?.release()
+        stationPlayer=null; stationNext=null; stationGain=0f; stationTick=0L
+    }
     fun updateStationMotion(moving:Boolean,cockpit:Boolean){
-        val path="audio/engines/m7_thrust_loop.ogg"
-        energyLoop(path,if(moving&&active&&enabled&&!released&&!effectMuted("dock")) volume("environment")*effectVolume("dock")*(if(cockpit)0.65f else 1f) else 0f)
+        if(!active||!enabled||released){stopStationMotion();return}
+        val target=if(moving&&!effectMuted("dock")) volume("environment")*effectVolume("dock")*(if(cockpit)0.65f else 1f) else 0f
+        val now=SystemClock.elapsedRealtime()
+        val dt=if(stationTick==0L) 0.016f else ((now-stationTick)/1000f).coerceIn(0f,0.1f)
+        stationTick=now
+        stationGain+=(target-stationGain)*(dt/0.25f).coerceIn(0f,1f)
+        if(target==0f&&stationGain<0.005f){stopStationMotion();return}
+        try {
+            val p=stationPlayer ?: (stationSource()?.also { stationPlayer=it;it.start() } ?: return)
+            val overlap=(p.duration/4).coerceIn(1,350)
+            val remaining=p.duration-p.currentPosition
+            if(remaining<=overlap&&stationNext==null&&target>0f){
+                stationNext=stationSource()?.also{it.start()}
+            }
+            val next=stationNext
+            if(next!=null){
+                val mix=(1f-remaining.toFloat()/overlap).coerceIn(0f,1f)
+                p.setVolume(stationGain*(1f-mix),stationGain*(1f-mix))
+                next.setVolume(stationGain*mix,stationGain*mix)
+                if(!p.isPlaying||remaining<=10){p.release();stationPlayer=next;stationNext=null;next.setVolume(stationGain,stationGain)}
+            }else{
+                p.setVolume(stationGain,stationGain)
+                if(!p.isPlaying){p.seekTo(0);p.start()}
+            }
+        }catch(_:Exception){stopStationMotion()}
     }
     fun updateStationAmbience(open:Boolean){
         val path="audio/operations/station_ambience_loop.ogg"
@@ -60,14 +101,15 @@ class AudioManager(private val context: Context) {
         paths.forEach{(path,on)->energyLoop(path,if(on&&active&&enabled&&!released)pathVolume(path,"environment")*0.35f else 0f)}
     }
     fun stopEnergy() {
+        stopStationMotion()
         energyLoops.values.forEach { it.release() }
         energyLoops.clear()
     }
-    fun updateEnergy(load: Float, shield: Float, cockpit: Boolean, alive: Boolean) {
+    fun updateEnergy(load: Float, shield: Float, cockpit: Boolean, alive: Boolean, stationary: Boolean = false) {
         if (!active || released || !enabled || !alive) { stopEnergy(); return }
         val view = if (cockpit) 1f else 0.35f
         energyLoop("audio/engines/reactor_loop.ogg", pathVolume("audio/engines/reactor_loop.ogg","engines") * view * (0.08f + 0.20f * load.coerceIn(0f, 1f)))
-        energyLoop("audio/combat/shield_field_loop.ogg", pathVolume("audio/combat/shield_field_loop.ogg","weapons") * view * 0.12f * shield.coerceIn(0f, 1f))
+        energyLoop("audio/combat/shield_field_loop.ogg", pathVolume("audio/combat/shield_field_loop.ogg","energy") * (if(stationary) (if(cockpit) 0.85f else 0.75f) else view * 0.12f) * shield.coerceIn(0f, 1f))
     }
     private var engineStream = 0
     private var enginePath = ""
