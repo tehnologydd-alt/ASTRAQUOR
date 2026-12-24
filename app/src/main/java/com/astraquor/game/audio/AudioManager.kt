@@ -135,10 +135,13 @@ class AudioManager(private val context: Context) {
         Effect("music", "music", "Фоновая музыка", listOf("audio/music/infinite_space.ogg", "audio/music/distant_worlds.ogg"))
     )
     private val byPath = effects.flatMap { e -> e.paths.map { it to e } }.toMap()
-    fun effectVolume(id:String)=prefs.getFloat("effect."+id,1f).coerceIn(0f,1f)
-    fun effectLinked(id:String)=prefs.getBoolean("effect.link."+id,false)
+    private val defaultEffects=mapOf("laser" to .59f,"plasma" to .59f,"pulse" to .59f,"kinetic" to .59f,"shield_light" to .08f,"shield_heavy" to .08f,"shield_break" to .08f,"hull" to .08f,"collision" to .37f,"explosion_s" to .08f,"explosion_m" to .13f,"explosion_l" to .21f,"reactor" to .42f,"repair" to .11f,"scout" to .76f,"fighter" to .75f,"launch" to .88f,"drill" to .06f,"weld" to .8f)
+    private val defaultMuted=setOf("launch","station","beacon","menu","target","cockpit","hull_alert","shield_alert","energy_alert","music")
+    private val defaultLinked=setOf("laser","plasma","pulse","kinetic","shield_light","shield_heavy","shield_break","hull")
+    fun effectVolume(id:String)=prefs.getFloat("effect."+id,defaultEffects[id]?:1f).coerceIn(0f,1f)
+    fun effectLinked(id:String)=prefs.getBoolean("effect.link."+id,id in defaultLinked)
     fun setEffectLinked(id:String,value:Boolean){prefs.edit().putBoolean("effect.link."+id,value).apply()}
-    fun effectMuted(id:String)=prefs.getBoolean("effect.mute."+id,false)
+    fun effectMuted(id:String)=prefs.getBoolean("effect.mute."+id,id in defaultMuted)
     fun setEffectMuted(id:String,value:Boolean){prefs.edit().putBoolean("effect.mute."+id,value).apply()}
     fun setEffectVolume(id:String,value:Float){
         val effect=effects.firstOrNull{it.id==id}?:return
@@ -190,7 +193,7 @@ class AudioManager(private val context: Context) {
     }
     fun masterVolume(): Float = prefs.getFloat("master", 1f).coerceIn(0f, 1f)
     fun categoryVolume(category: String): Float =
-        prefs.getFloat(category, if (category == "music") 0.45f else 0.75f).coerceIn(0f, 1f)
+        prefs.getFloat(category, when(category){"music"->.2f;"engines"->.63f;"energy"->1f;else->.75f}).coerceIn(0f, 1f)
     private var enabled = true
     fun setEnabled(value: Boolean) {
         enabled = value
