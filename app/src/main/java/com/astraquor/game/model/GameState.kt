@@ -605,6 +605,7 @@ class GameState {
         cancelAutopilot()
         if(!docking.reserveForBraking(port))return "Не удалось зарезервировать док"
         motion.stop();approachWarning=null
+        soundEvent?.invoke("operations/docking_approach.ogg")
         log("Диспетчер: разрешение на автостыковку · "+body.name+" · "+port.label)
         return null
     }
@@ -612,6 +613,7 @@ class GameState {
         val port=docking.port?:return false
         if(!docking.depart(pose,PlayerDockGeometry.approach(port),poweredFlightProfile()))return false
         declinedDockOffers.add(port.station)
+        soundEvent?.invoke("operations/dock_release.ogg")
         log("Диспетчер: отстыковка · "+port.label);return true
     }
     fun abortDock():Boolean{
@@ -1292,8 +1294,10 @@ class GameState {
     }
     fun throttle(delta: Int) { speed = (speed + delta).coerceIn(0,flightProfile.forward.toInt()) }
     fun mine() { if(!toggleMining())log("Добыча: выберите месторождение и остановитесь в зоне запуска") }
+    var soundEvent: ((String)->Unit)? = null
     fun scan():Boolean{
         if(wormhole.active||battle||hp<=0||energy<scanCost)return false
+        soundEvent?.invoke("interface/scanner_active.ogg")
         energy-=scanCost;survey.discover(sector,scanner.resolution);research.discover(currentSystem);scanned=true
         log("Сканер: "+sector+" · обнаружено "+survey.known(sector).size+" месторождений · "+research.known(currentSystem).size+" аномальных сигнатур")
         return true
