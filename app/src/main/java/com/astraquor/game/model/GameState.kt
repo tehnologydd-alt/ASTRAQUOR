@@ -380,6 +380,7 @@ class GameState {
         if(!canEnterWormhole(site)||!wormhole.start(site,pose,poweredFlightProfile()))return false
         cancelAutopilot();motion.stop();approachWarning=null
         survey.clearSelection(sector)
+        soundEvent?.invoke("anomalies/wormhole_activation.ogg")
         log("Кротовая нора: переход в "+WormholeNetwork.destinationName(site));return true
     }
     val homeCampaign=HomeCampaign(research)
@@ -478,6 +479,7 @@ class GameState {
     }
     private fun finishResearch(site:ResearchSite):Boolean{
         if(!studyConditions(site)||!research.finish(site))return false
+        soundEvent?.invoke("anomalies/crystal_recovered.ogg")
         energy-=ResearchSite.STUDY_ENERGY
         log("Исследование: "+site.kind.title+" · получен "+site.kind.artifact+" · "+sector)
         log("Миссия: "+homeCampaign.fragmentLabel(site)+" · собрано "+homeCampaign.progress+"/"+HomeCampaign.REQUIRED)
@@ -973,6 +975,7 @@ class GameState {
         val frame=wormhole.advance(dt)?:return
         val arrival=frame.arrival
         if(arrival!=null){
+            soundEvent?.invoke("anomalies/wormhole_exit.ogg")
             sector=GalaxyCatalog.systems[arrival.systemId].name
             research.discover(currentSystem)
             survey.clearSelection(sector);declinedDockOffers.clear();collisionLatch.reset()
