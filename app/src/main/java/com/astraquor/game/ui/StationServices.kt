@@ -93,9 +93,10 @@ object StationServices{
         popup.contentView=frame;popup.width=(viewport.width()-t.dp(28)).coerceAtLeast(t.dp(200));popup.height=(viewport.height()-t.dp(24)).coerceAtLeast(t.dp(180))
         popup.isFocusable=true;popup.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT));popup.elevation=t.dp(10).toFloat()
         popup.showAtLocation(anchor,Gravity.CENTER,0,0)
+        s.stationTerminalOpen=true
         // NPC deliveries and service stock continue while the table is open.
         val updater=object:Runnable{override fun run(){if(popup.isShowing){refresh();frame.postDelayed(this,1000)}}}
         frame.postDelayed(updater,1000)
-        popup.setOnDismissListener{frame.removeCallbacks(updater)}
+        popup.setOnDismissListener{s.stationTerminalOpen=false;frame.removeCallbacks(updater)}
     }
 }
