@@ -69,7 +69,7 @@ object CargoTradeDialog{
             if(n==null||n !in 1..limit()){
                 refresh()
             }else if(if(buy)s.buyCargo(item,n) else s.sellCargo(item,n)){
-                s.soundEvent?.invoke(if(buy)"operations/trade_buy.ogg" else "operations/trade_sell.ogg")
+                s.soundEvent?.invoke(if(buy)"operations/phrase_1.ogg" else "operations/phrase_2.ogg")
                 dialog.dismiss();completed(n)
             }else{
                 refresh();message.text="Условия сделки изменились. Проверьте количество."
