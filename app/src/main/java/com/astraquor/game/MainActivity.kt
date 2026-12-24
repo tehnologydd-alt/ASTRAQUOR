@@ -62,7 +62,7 @@ class MainActivity:AndroidApplication(){
                 audio.updateStationMotion(stationMotion,!state.external)
                 audio.updateIonAmbience(state.ionField!=null)
                 audio.updateStationAmbience(state.stationTerminalOpen&&state.docking.docked)
-                audio.updateAnomalyAmbience(state.blackHoleField!=null,state.wormhole.active,state.currentSystem.researchSites.any{it.kind==ResearchKind.RELIC&&it.body.surfaceDistance(state.pose)<=ResearchSite.STUDY_RANGE})
+                audio.updateAnomalyAmbience(state.blackHoleField!=null,(state.wormhole.active||state.currentSystem.researchSites.any{it.kind.name=="WORMHOLE"&&it.body.surfaceDistance(state.pose)<=ResearchSite.STUDY_RANGE}),state.currentSystem.researchSites.any{it.kind==ResearchKind.RELIC&&it.body.surfaceDistance(state.pose)<=ResearchSite.STUDY_RANGE})
                 audio.updateEnergy((state.engineDemand/state.energyRecoveryRate.coerceAtLeast(1)+(1f-state.energy.toFloat()/state.maxEnergy.coerceAtLeast(1))).coerceIn(0f,1f),state.shield.toFloat()/state.maxShield.coerceAtLeast(1),!state.external,state.hp>0)
                 if(kotlin.math.abs(thrust)-kotlin.math.abs(audioThrust)>=20)audio.play("audio/engines/acceleration.ogg","engines")
                 if(kotlin.math.abs(audioThrust)-kotlin.math.abs(thrust)>=20)audio.play("audio/engines/braking.ogg","engines")
@@ -74,7 +74,6 @@ class MainActivity:AndroidApplication(){
                 if(wasSector!=state.sector&&!wormhole)audio.play("audio/engines/sector_jump.ogg","engines")
                 audioCruise=cruise;audioWormhole=wormhole
                 if(decoding!=null&&state.research.complete(decoding)){
-                    audio.play("audio/anomalies/crystal_recovered.ogg","anomalies")
                     if(!suppressSave)store.save(state)
                     android.widget.Toast.makeText(this@MainActivity,"Получен "+decoding.kind.artifact+" · кристаллы "+state.homeCampaign.progress+"/"+HomeCampaign.REQUIRED,android.widget.Toast.LENGTH_LONG).show()
                 }
