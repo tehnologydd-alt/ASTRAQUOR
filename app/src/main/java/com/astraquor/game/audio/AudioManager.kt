@@ -274,7 +274,8 @@ class AudioManager(private val context: Context) {
         editor.apply()
         music?.setVolume(pathVolume(tracks[(track+tracks.size-1)%tracks.size],"music"), pathVolume(tracks[(track+tracks.size-1)%tracks.size],"music"))
     }
-    fun play(path: String, category: String, distance: Float = 0f, pan: Float = 0f, cockpit: Boolean = false, durationMs: Long = 0L) {
+    fun play(requestedPath: String, category: String, distance: Float = 0f, pan: Float = 0f, cockpit: Boolean = false, durationMs: Long = 0L) {
+        val path = if(requestedPath in setOf("audio/interface/menu_open.ogg","audio/interface/menu_close.ogg","audio/interface/ui_confirm.ogg","audio/interface/ui_cancel.ogg")) "audio/interface/ui_click.ogg" else requestedPath
         if (!active || released || !enabled) return
         val now = SystemClock.elapsedRealtime()
         if (now - (lastPlayed[path] ?: -1000L) < 70L) return
