@@ -53,7 +53,7 @@ class MainActivity:AndroidApplication(){
                 val wasSector=state.sector
                 val decoding=state.relicDecoder.target
                 state.advanceFlight(dt)
-                val danger=state.planetaryDanger!=null||state.approachWarning!=null
+                val danger=state.planetaryDanger!=null||state.blackHoleField!=null||state.ionField!=null||state.wormhole.active||state.relicVisual?.defense!=null||state.approachWarning?.let{it.startsWith("СТОЛКНОВЕНИЕ")||it.startsWith("ТОРМОЖЕНИЕ")}==true
                 if(danger&&!audioPlanetDanger)audio.play("audio/interface/notification.ogg","alerts")
                 audioPlanetDanger=danger
                 val thrust=state.pose.thrust
@@ -61,7 +61,8 @@ class MainActivity:AndroidApplication(){
                 if(stationMotion)audio.stopEngine() else audio.updateEngine(thrust,state.pose.speed,!state.external)
                 audio.updateStationMotion(stationMotion,!state.external)
                 audio.updateIonAmbience(state.ionField!=null)
-                audio.updateStationAmbience(false)
+                audio.updateStationAmbience(state.stationTerminalOpen&&state.docking.docked)
+                audio.updateAnomalyAmbience(state.blackHoleField!=null,state.wormhole.active,state.currentSystem.researchSites.any{it.kind==ResearchKind.RELIC&&it.body.surfaceDistance(state.pose)<=ResearchSite.STUDY_RANGE})
                 audio.updateEnergy((state.engineDemand/state.energyRecoveryRate.coerceAtLeast(1)+(1f-state.energy.toFloat()/state.maxEnergy.coerceAtLeast(1))).coerceIn(0f,1f),state.shield.toFloat()/state.maxShield.coerceAtLeast(1),!state.external,state.hp>0)
                 if(kotlin.math.abs(thrust)-kotlin.math.abs(audioThrust)>=20)audio.play("audio/engines/acceleration.ogg","engines")
                 if(kotlin.math.abs(audioThrust)-kotlin.math.abs(thrust)>=20)audio.play("audio/engines/braking.ogg","engines")
@@ -206,7 +207,6 @@ class MainActivity:AndroidApplication(){
         screens.rememberScrolls()
         if(overlay.childCount>1)overlay.removeViewAt(1)
         activePage=page
-        audio.updateStationAmbience(page=="Станция"||page=="Торговый терминал")
         scene.trafficActive=false
         val theme=Theme(this)
         scene.deckGallery.stop()
