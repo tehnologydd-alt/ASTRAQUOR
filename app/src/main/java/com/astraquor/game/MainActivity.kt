@@ -92,10 +92,10 @@ class MainActivity:AndroidApplication(){
                 if((miningIds-audioMiningIds).isNotEmpty())operation("drone_launch")
                 if((audioMiningIds-miningIds).isNotEmpty()&&delivered)operation("drone_return")
                 if((repairIds-audioRepairIds).isNotEmpty())operation("drone_launch")
-                if((fighterIds-audioFighterIds).isNotEmpty())operation("fighter_launch")
+                if((fighterIds-audioFighterIds).isNotEmpty())operation(if(kotlin.random.Random.nextBoolean()) "fighter_launch" else "fighter_launch_alt")
                 if((audioFighterIds-fighterIds).isNotEmpty()&&serviced>0)operation("fighter_landing")
                 val scoutActive=state.scout.snapshot()!=null
-                audio.updateDroneAudio(miningIds.isNotEmpty(),repairIds.isNotEmpty(),scoutActive)
+                audio.updateDroneAudio(miningIds.isNotEmpty(),repairIds.isNotEmpty(),scoutActive,mining.any{it.drilling})
                 if(scoutActive&&!audioScoutActive)operation("drone_launch")
                 if(!scoutActive&&audioScoutActive&&surveyed)operation("drone_return")
                 val drilling=mining.any{it.drilling}
