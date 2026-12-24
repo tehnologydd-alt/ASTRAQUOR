@@ -194,7 +194,8 @@ class AudioManager(private val context: Context) {
         Effect("crystal", "anomalies", "Получение кристалла", listOf("audio/anomalies/crystal_recovered.ogg")),
         Effect("relic", "anomalies", "Артефакты", listOf("audio/anomalies/relic_defense_charge.ogg", "audio/anomalies/relic_defense_pulse.ogg", "audio/anomalies/relic_idle.ogg", "audio/anomalies/relic_scan.ogg")),
         Effect("menu", "interface", "Кнопки и меню", listOf("audio/interface/menu_open.ogg", "audio/interface/menu_close.ogg", "audio/interface/ui_click.ogg", "audio/interface/ui_confirm.ogg", "audio/interface/ui_cancel.ogg", "audio/interface/ui_error.ogg")),
-        Effect("radar", "interface", "Радар", listOf("audio/interface/radar_ping.ogg", "audio/interface/enemy_radar.ogg")),
+        Effect("radar", "interface", "Радар", listOf("audio/interface/radar_ping.ogg")),
+        Effect("enemy_radar", "interface", "Обнаружение противников", listOf("audio/interface/enemy_radar.ogg")),
         Effect("scanner", "interface", "Сканер", listOf("audio/interface/scanner_active.ogg", "audio/interface/scanner_complete.ogg")),
         Effect("target", "interface", "Выбор цели", listOf("audio/interface/target_acquired.ogg")),
         Effect("hull_alert", "alerts", "Повреждение корпуса", listOf("audio/interface/hull_critical.ogg")),
@@ -202,7 +203,8 @@ class AudioManager(private val context: Context) {
         Effect("energy_alert", "alerts", "Недостаток энергии", listOf("audio/interface/energy_low.ogg")),
         Effect("attack_alert", "alerts", "Ракетная атака", listOf("audio/interface/missile_warning.ogg", "audio/interface/incoming_attack.ogg")),
         Effect("notification", "alerts", "Уведомления", listOf("audio/interface/notification.ogg")),
-        Effect("music", "music", "Фоновая музыка", listOf("audio/music/infinite_space.ogg", "audio/music/battle.ogg"))
+        Effect("music", "music", "Музыка космоса", listOf("audio/music/infinite_space.ogg")),
+        Effect("battle_music", "music", "Боевая музыка", listOf("audio/music/battle.ogg"))
     )
     private val byPath = effects.flatMap { e -> e.paths.map { it to e } }.toMap()
     private val defaultEffects=mapOf("laser" to .59f,"plasma" to .59f,"pulse" to .59f,"kinetic" to .59f,"shield_light" to .08f,"shield_heavy" to .08f,"shield_break" to .08f,"hull" to .08f,"collision" to .37f,"explosion_s" to .08f,"explosion_m" to .13f,"explosion_l" to .21f,"reactor" to .42f,"mining" to .27f,"repair" to .11f,"scout" to .76f,"fighter" to .75f,"weld" to .8f,"dock" to .24f,"cargo" to .29f,"blackhole" to .34f,"wormhole" to .31f,"ion" to .25f,"relic" to .14f,"scanner" to .2f,"notification" to .24f)
@@ -212,12 +214,17 @@ class AudioManager(private val context: Context) {
     fun effectLinked(id:String)=prefs.getBoolean("effect.link."+id,id in defaultLinked)
     fun setEffectLinked(id:String,value:Boolean){prefs.edit().putBoolean("effect.link."+id,value).apply()}
     fun effectMuted(id:String)=prefs.getBoolean("effect.mute."+id,id in defaultMuted)
-    fun setEffectMuted(id:String,value:Boolean){prefs.edit().putBoolean("effect.mute."+id,value).apply()}
+    fun setEffectMuted(id:String,value:Boolean){prefs.edit().putBoolean("effect.mute."+id,value).apply();refreshMusicVolume()}
     fun setEffectVolume(id:String,value:Float){
         val effect=effects.firstOrNull{it.id==id}?:return
         val edit=prefs.edit().putFloat("effect."+id,value.coerceIn(0f,1f))
         if(effectLinked(id))effects.filter{it.category==effect.category&&effectLinked(it.id)}.forEach{edit.putFloat("effect."+it.id,value.coerceIn(0f,1f))}
         edit.apply()
+        refreshMusicVolume()
+    }
+    private fun refreshMusicVolume(){
+        val gain=pathVolume(musicPath,"music")
+        music?.setVolume(gain,gain)
     }
     private fun pathVolume(path:String,category:String):Float {
         val e=byPath[path]?:return volume(category)
