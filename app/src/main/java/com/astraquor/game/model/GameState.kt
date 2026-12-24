@@ -1298,6 +1298,7 @@ class GameState {
     }
     fun throttle(delta: Int) { speed = (speed + delta).coerceIn(0,flightProfile.forward.toInt()) }
     fun mine() { if(!toggleMining())log("Добыча: выберите месторождение и остановитесь в зоне запуска") }
+    var stationTerminalOpen=false
     var soundEvent: ((String)->Unit)? = null
     fun scan():Boolean{
         if(wormhole.active||battle||hp<=0||energy<scanCost)return false
