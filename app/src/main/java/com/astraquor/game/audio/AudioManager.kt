@@ -40,6 +40,18 @@ class AudioManager(private val context: Context) {
             energyLoops[path] = player
         } catch (_: Exception) { player.release() }
     }
+    fun updateStationMotion(moving:Boolean,cockpit:Boolean){
+        val path="audio/engines/m7_thrust_loop.ogg"
+        energyLoop(path,if(moving&&active&&enabled&&!released&&!effectMuted("dock")) volume("environment")*effectVolume("dock")*(if(cockpit)0.65f else 1f) else 0f)
+    }
+    fun updateStationAmbience(open:Boolean){
+        val path="audio/operations/station_ambience_loop.ogg"
+        energyLoop(path,if(open&&active&&enabled&&!released)pathVolume(path,"environment") else 0f)
+    }
+    fun updateIonAmbience(inside:Boolean){
+        val path="audio/anomalies/ion_storm_ambient.ogg"
+        energyLoop(path,if(inside&&active&&enabled&&!released)pathVolume(path,"anomalies") else 0f)
+    }
     fun updateDroneAudio(mining:Boolean,repair:Boolean,scout:Boolean,drilling:Boolean=false){
         val paths=listOf("audio/operations/mining_drone_loop.ogg" to mining,"audio/operations/mining_drone_loop_layer.ogg" to drilling,"audio/operations/repair_drone_loop.ogg" to repair,"audio/operations/scout_drone_loop.ogg" to scout)
         paths.forEach{(path,on)->energyLoop(path,if(on&&active&&enabled&&!released)pathVolume(path,"environment")*0.35f else 0f)}
