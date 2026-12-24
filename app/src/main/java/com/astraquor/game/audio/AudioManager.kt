@@ -49,7 +49,7 @@ class AudioManager(private val context: Context) {
         energyLoop(path,if(open&&active&&enabled&&!released)pathVolume(path,"environment") else 0f)
     }
     fun updateAnomalyAmbience(blackHole:Boolean,wormhole:Boolean,relic:Boolean){
-        listOf("audio/anomalies/black_hole_near.ogg" to blackHole,"audio/anomalies/wormhole_ambient.ogg" to wormhole,"audio/anomalies/relic_idle.ogg" to relic).forEach{(path,on)->energyLoop(path,if(on&&active&&enabled&&!released)pathVolume(path,"anomalies") else 0f)}
+        listOf("audio/anomalies/black_hole_near.ogg" to blackHole,"audio/anomalies/wormhole_ambient.ogg" to wormhole,"audio/anomalies/relic_idle.ogg" to relic).forEach{(path,on)->energyLoop(path,if(on&&active&&enabled&&!released)(pathVolume(path,"anomalies")*(if(path=="audio/anomalies/black_hole_near.ogg") 2f else 1f)).coerceIn(0f,1f) else 0f)}
     }
     fun updateIonAmbience(inside:Boolean){
         val path="audio/anomalies/ion_storm_ambient.ogg"
@@ -135,7 +135,8 @@ class AudioManager(private val context: Context) {
         Effect("blackhole", "anomalies", "Чёрные дыры", listOf("audio/anomalies/black_hole_distant.ogg", "audio/anomalies/black_hole_near.ogg", "audio/anomalies/gravity_distortion.ogg", "audio/anomalies/deep_space_ambience.ogg")),
         Effect("wormhole", "anomalies", "Червоточины", listOf("audio/anomalies/wormhole_activation.ogg", "audio/anomalies/wormhole_ambient.ogg", "audio/anomalies/wormhole_exit.ogg")),
         Effect("ion", "anomalies", "Ионные облака", listOf("audio/anomalies/ion_discharge.ogg", "audio/anomalies/ion_shield_interference.ogg", "audio/anomalies/ion_storm_ambient.ogg")),
-        Effect("relic", "anomalies", "Артефакты", listOf("audio/anomalies/relic_defense_charge.ogg", "audio/anomalies/relic_defense_pulse.ogg", "audio/anomalies/relic_idle.ogg", "audio/anomalies/relic_scan.ogg", "audio/anomalies/crystal_recovered.ogg")),
+        Effect("crystal", "anomalies", "Получение кристалла", listOf("audio/anomalies/crystal_recovered.ogg")),
+        Effect("relic", "anomalies", "Артефакты", listOf("audio/anomalies/relic_defense_charge.ogg", "audio/anomalies/relic_defense_pulse.ogg", "audio/anomalies/relic_idle.ogg", "audio/anomalies/relic_scan.ogg")),
         Effect("menu", "interface", "Кнопки и меню", listOf("audio/interface/menu_open.ogg", "audio/interface/menu_close.ogg", "audio/interface/ui_click.ogg", "audio/interface/ui_confirm.ogg", "audio/interface/ui_cancel.ogg", "audio/interface/ui_error.ogg")),
         Effect("radar", "interface", "Радар", listOf("audio/interface/radar_ping.ogg")),
         Effect("scanner", "interface", "Сканер", listOf("audio/interface/scanner_active.ogg", "audio/interface/scanner_complete.ogg")),
@@ -235,7 +236,7 @@ class AudioManager(private val context: Context) {
         if (!active || released || !enabled) return
         val now = SystemClock.elapsedRealtime()
         if (now - (lastPlayed[path] ?: -1000L) < 70L) return
-        if(durationMs>0L || path.startsWith("audio/interface/scanner_active") || path.startsWith("audio/interface/notification") || path.startsWith("audio/operations/dock") || path.startsWith("audio/operations/hangar")){
+        if(durationMs>0L || path.startsWith("audio/anomalies/") || path.startsWith("audio/interface/scanner_active") || path.startsWith("audio/interface/notification") || path.startsWith("audio/operations/dock") || path.startsWith("audio/operations/hangar")){
             val player=MediaPlayer()
             try {
                 player.setAudioAttributes(attributes)
