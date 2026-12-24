@@ -22,6 +22,15 @@ class AudioManager(private val context: Context) {
     private val tracks = listOf("audio/music/infinite_space.ogg")
     private var music: MediaPlayer? = null
     private var track = 0
+    private var battleMusic = false
+    private val musicPath get()=if(battleMusic) "audio/music/battle.ogg" else tracks[0]
+    fun updateBattleMusic(battle:Boolean){
+        if(battleMusic==battle)return
+        battleMusic=battle
+        handler.removeCallbacks(nextTrack)
+        music?.release();music=null
+        startMusic()
+    }
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val nextTrack = Runnable { startMusic() }
     private val energyLoops = mutableMapOf<String, MediaPlayer>()
@@ -185,7 +194,7 @@ class AudioManager(private val context: Context) {
         Effect("crystal", "anomalies", "Получение кристалла", listOf("audio/anomalies/crystal_recovered.ogg")),
         Effect("relic", "anomalies", "Артефакты", listOf("audio/anomalies/relic_defense_charge.ogg", "audio/anomalies/relic_defense_pulse.ogg", "audio/anomalies/relic_idle.ogg", "audio/anomalies/relic_scan.ogg")),
         Effect("menu", "interface", "Кнопки и меню", listOf("audio/interface/menu_open.ogg", "audio/interface/menu_close.ogg", "audio/interface/ui_click.ogg", "audio/interface/ui_confirm.ogg", "audio/interface/ui_cancel.ogg", "audio/interface/ui_error.ogg")),
-        Effect("radar", "interface", "Радар", listOf("audio/interface/radar_ping.ogg")),
+        Effect("radar", "interface", "Радар", listOf("audio/interface/radar_ping.ogg", "audio/interface/enemy_radar.ogg")),
         Effect("scanner", "interface", "Сканер", listOf("audio/interface/scanner_active.ogg", "audio/interface/scanner_complete.ogg")),
         Effect("target", "interface", "Выбор цели", listOf("audio/interface/target_acquired.ogg")),
         Effect("hull_alert", "alerts", "Повреждение корпуса", listOf("audio/interface/hull_critical.ogg")),
@@ -193,7 +202,7 @@ class AudioManager(private val context: Context) {
         Effect("energy_alert", "alerts", "Недостаток энергии", listOf("audio/interface/energy_low.ogg")),
         Effect("attack_alert", "alerts", "Ракетная атака", listOf("audio/interface/missile_warning.ogg", "audio/interface/incoming_attack.ogg")),
         Effect("notification", "alerts", "Уведомления", listOf("audio/interface/notification.ogg")),
-        Effect("music", "music", "Фоновая музыка", listOf("audio/music/infinite_space.ogg"))
+        Effect("music", "music", "Фоновая музыка", listOf("audio/music/infinite_space.ogg", "audio/music/battle.ogg"))
     )
     private val byPath = effects.flatMap { e -> e.paths.map { it to e } }.toMap()
     private val defaultEffects=mapOf("laser" to .59f,"plasma" to .59f,"pulse" to .59f,"kinetic" to .59f,"shield_light" to .08f,"shield_heavy" to .08f,"shield_break" to .08f,"hull" to .08f,"collision" to .37f,"explosion_s" to .08f,"explosion_m" to .13f,"explosion_l" to .21f,"reactor" to .42f,"mining" to .27f,"repair" to .11f,"scout" to .76f,"fighter" to .75f,"weld" to .8f,"dock" to .24f,"cargo" to .29f,"blackhole" to .34f,"wormhole" to .31f,"ion" to .25f,"relic" to .14f,"scanner" to .2f,"notification" to .24f)
@@ -228,7 +237,7 @@ class AudioManager(private val context: Context) {
     fun stopPreview(){
         handler.removeCallbacks(stopPreviewTask)
         previewPlayer?.release();previewPlayer=null;previewPath=""
-        music?.setVolume(pathVolume(tracks[(track+tracks.size-1)%tracks.size],"music"),pathVolume(tracks[(track+tracks.size-1)%tracks.size],"music"))
+        music?.setVolume(pathVolume(musicPath,"music"),pathVolume(musicPath,"music"))
     }
     fun preview(path:String){
         if(!active||released||!enabled)return
@@ -258,7 +267,7 @@ class AudioManager(private val context: Context) {
     private var enabled = true
     fun setEnabled(value: Boolean) {
         enabled = value
-        music?.setVolume(pathVolume(tracks[(track+tracks.size-1)%tracks.size],"music"), pathVolume(tracks[(track+tracks.size-1)%tracks.size],"music"))
+        music?.setVolume(pathVolume(musicPath,"music"), pathVolume(musicPath,"music"))
         if (!value) { stopTransient();pending.clear();stopPreview(); stopEnergy(); stopEngine(); pool.autoPause() } else if (active) pool.autoResume()
     }
     fun volume(category: String): Float = if (enabled) masterVolume() * categoryVolume(category) else 0f
@@ -268,7 +277,7 @@ class AudioManager(private val context: Context) {
     }
     fun setMasterVolume(value: Float) {
         prefs.edit().putFloat("master", value.coerceIn(0f, 1f)).apply()
-        music?.setVolume(pathVolume(tracks[(track+tracks.size-1)%tracks.size],"music"), pathVolume(tracks[(track+tracks.size-1)%tracks.size],"music"))
+        music?.setVolume(pathVolume(musicPath,"music"), pathVolume(musicPath,"music"))
     }
     fun setVolume(category: String, value: Float) {
         if (category !in categories) return
@@ -276,14 +285,14 @@ class AudioManager(private val context: Context) {
         val editor = prefs.edit().putFloat(category, v)
         if (isLinked(category)) categories.filter { isLinked(it) }.forEach { editor.putFloat(it, v) }
         editor.apply()
-        music?.setVolume(pathVolume(tracks[(track+tracks.size-1)%tracks.size],"music"), pathVolume(tracks[(track+tracks.size-1)%tracks.size],"music"))
+        music?.setVolume(pathVolume(musicPath,"music"), pathVolume(musicPath,"music"))
     }
     fun play(requestedPath: String, category: String, distance: Float = 0f, pan: Float = 0f, cockpit: Boolean = false, durationMs: Long = 0L) {
         val path = if(requestedPath in setOf("audio/interface/menu_open.ogg","audio/interface/menu_close.ogg","audio/interface/ui_confirm.ogg","audio/interface/ui_cancel.ogg")) "audio/interface/ui_click.ogg" else requestedPath
         if (!active || released || !enabled) return
         val now = SystemClock.elapsedRealtime()
         if (now - (lastPlayed[path] ?: -1000L) < 70L) return
-        if(durationMs>0L || path.startsWith("audio/anomalies/") || path.startsWith("audio/interface/scanner_active") || path.startsWith("audio/interface/notification") || path.startsWith("audio/operations/phrase_") || path.startsWith("audio/operations/dock") || path.startsWith("audio/operations/hangar")){
+        if(durationMs>0L || path=="audio/interface/enemy_radar.ogg" || path.startsWith("audio/anomalies/") || path.startsWith("audio/interface/scanner_active") || path.startsWith("audio/interface/notification") || path.startsWith("audio/operations/phrase_") || path.startsWith("audio/operations/dock") || path.startsWith("audio/operations/hangar")){
             val player=MediaPlayer()
             try {
                 player.setAudioAttributes(attributes)
@@ -311,7 +320,7 @@ class AudioManager(private val context: Context) {
     private fun startMusic() {
         if (!active || released || music != null) return
         repeat(tracks.size) {
-            val path = tracks[track]
+            val path = musicPath
             track = (track + 1) % tracks.size
             val player = MediaPlayer()
             try {
@@ -319,6 +328,7 @@ class AudioManager(private val context: Context) {
                 context.assets.openFd(path).use { player.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
                 player.prepare()
                 player.setVolume(pathVolume(path,"music"), pathVolume(path,"music"))
+                player.isLooping = battleMusic
                 player.setOnCompletionListener { finished ->
                     if (music === finished) { music = null; finished.release(); if (active) handler.postDelayed(nextTrack, 2500L) }
                 }
