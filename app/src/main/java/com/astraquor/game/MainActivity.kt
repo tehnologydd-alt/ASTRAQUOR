@@ -34,6 +34,7 @@ class MainActivity:AndroidApplication(){
     private var audioThrust=0
     private var audioCruise=false
     private var audioWormhole=false
+    private var audioPlanetDanger=false
     private var lastCombatRefresh=0L
     private var lastWorldSave=0L
     private val flightTick=object:Runnable{
@@ -52,6 +53,9 @@ class MainActivity:AndroidApplication(){
                 val wasSector=state.sector
                 val decoding=state.relicDecoder.target
                 state.advanceFlight(dt)
+                val danger=state.planetaryDanger!=null
+                if(danger&&!audioPlanetDanger)audio.play("audio/interface/notification.ogg","alerts")
+                audioPlanetDanger=danger
                 val thrust=state.pose.thrust
                 audio.updateEngine(thrust,state.pose.speed,!state.external)
                 audio.updateEnergy((state.engineDemand/state.energyRecoveryRate.coerceAtLeast(1)+(1f-state.energy.toFloat()/state.maxEnergy.coerceAtLeast(1))).coerceIn(0f,1f),state.shield.toFloat()/state.maxShield.coerceAtLeast(1),!state.external,state.hp>0)
@@ -79,9 +83,9 @@ class MainActivity:AndroidApplication(){
                 fun operation(name:String)=audio.play("audio/operations/"+name+".ogg","environment")
                 if(wasDocking!=state.docking.phase){
                     when(state.docking.phase){
-                        DockingPilot.Phase.APPROACH->operation("docking_approach")
+                        DockingPilot.Phase.APPROACH->Unit
                         DockingPilot.Phase.DOCKED->operation("dock_clamp")
-                        DockingPilot.Phase.DEPARTURE->operation("dock_release")
+                        DockingPilot.Phase.DEPARTURE->Unit
                         else->Unit
                     }
                 }
@@ -89,7 +93,7 @@ class MainActivity:AndroidApplication(){
                 val miningIds=mining.map{it.id}.toSet()
                 val repairIds=state.repairDrone.snapshots().map{it.flight.id}.toSet()
                 val fighterIds=state.fighters.snapshots().map{it.flight.id}.toSet()
-                if((miningIds-audioMiningIds).isNotEmpty())operation("drone_launch")
+                if((miningIds-audioMiningIds).isNotEmpty())operation("mining_drone_loop")
                 if((audioMiningIds-miningIds).isNotEmpty()&&delivered)operation("drone_return")
                 if((repairIds-audioRepairIds).isNotEmpty())operation("drone_launch")
                 if((fighterIds-audioFighterIds).isNotEmpty())operation(if(kotlin.random.Random.nextBoolean()) "fighter_launch" else "fighter_launch_alt")
@@ -99,7 +103,7 @@ class MainActivity:AndroidApplication(){
                 if(scoutActive&&!audioScoutActive)operation("drone_launch")
                 if(!scoutActive&&audioScoutActive&&surveyed)operation("drone_return")
                 val drilling=mining.any{it.drilling}
-                if(drilling&&!audioDrilling)operation("rock_fracture")
+                
                 if(delivered)operation("cargo_transfer")
                 if(repaired)operation("repair_complete")
                 audioMiningIds=miningIds;audioRepairIds=repairIds;audioFighterIds=fighterIds
@@ -147,8 +151,9 @@ class MainActivity:AndroidApplication(){
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         store=StateStore(this,if(testMode)"astraquor.test" else "astraquor.v1");state=store.load()
         audio.setEnabled(state.sound)
+        state.soundEvent={path->audio.play("audio/"+path,"interface")}
         state.combat.audioEvent={path,remote->
-            audio.play("audio/"+path,"weapons",distance=if(remote)1200f else 0f,cockpit=!state.external&&remote)
+            audio.play("audio/"+path,"weapons",distance=if(remote)1200f else 0f,cockpit=!state.external&&remote,durationMs=if(path.startsWith("weapons/laser_"))(if(remote)260L else 320L) else 0L)
         }
         state.combat.missiles.launchAudio={type->audio.play("audio/combat/missile_"+(if(type==MissileType.HEAVY)"heavy" else "light")+".ogg","weapons")}
         state.combat.npcMissiles.launchAudio={type->audio.play("audio/combat/missile_"+(if(type==MissileType.HEAVY)"heavy" else "light")+".ogg","weapons",distance=1200f,cockpit=!state.external)}
