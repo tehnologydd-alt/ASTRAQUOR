@@ -35,6 +35,8 @@ class MainActivity:AndroidApplication(){
     private var audioCruise=false
     private var audioWormhole=false
     private var audioPlanetDanger=false
+    private var audioEnemyRadar=false
+    private var audioRadarSector=""
     private var lastCombatRefresh=0L
     private var lastWorldSave=0L
     private val flightTick=object:Runnable{
@@ -116,6 +118,12 @@ class MainActivity:AndroidApplication(){
                 val droneChanged=state.droneRosters().map{it.consumeChange()}.any{it}
                 if((delivered||surveyed||repaired||serviced>0||fighterChanged||droneChanged)&&!suppressSave)store.save(state)
                 state.advanceTraffic(dt)
+                audio.updateBattleMusic(state.battle)
+                val radarRange=TacticalSectorMap.identificationRange(state.scanner.resolution)
+                val enemyNearby=(state.battle&&state.targeting.targets.any{it.hp>0&&state.targeting.distance(it)<=radarRange}) || state.trafficContacts.any{it.hullFraction>0f&&state.diplomacy.relation(state.faction,it.faction)==FactionRelation.WAR&&it.position.distance(TrafficPoint(state.pose.x,state.pose.y,state.pose.z))<=radarRange}
+                if(audioRadarSector!=state.sector){audioRadarSector=state.sector;audioEnemyRadar=false}
+                if(enemyNearby&&!audioEnemyRadar)audio.play("audio/interface/enemy_radar.ogg","interface")
+                audioEnemyRadar=enemyNearby
                 if((now-lastWorldSave>=15_000L||wasDocking!=state.docking.phase||wasSector!=state.sector)&&!suppressSave){lastWorldSave=now;store.save(state)}
                 val selected=state.targeting.selected?.id
                 if(selected!=audioTarget&&selected!=null)audio.play("audio/interface/target_acquired.ogg","interface")
