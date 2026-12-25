@@ -366,7 +366,7 @@ class GameState {
             credits+=storyCampaign.advance(sector,time,player,destination)
             if(storyCampaign.missionResult.isNotEmpty())log("Сюжет: "+storyCampaign.missionResult)
         }
-        if(convoyCampaign.sector==sector&&convoyCampaign.nodeId=="rescue"&&convoyCampaign.result.isEmpty()){
+        if(convoyCampaign.sector==sector&&convoyCampaign.deliveryActive&&convoyCampaign.result.isEmpty()){
             val player=TrafficPoint(pose.x,pose.y,pose.z)
             val station=currentSystem.stations.indices.flatMap{stationPorts(it)}.minByOrNull{it.approach.distance(player)}?.approach
             credits+=convoyCampaign.advance(sector,time,player,station)
