@@ -19,6 +19,25 @@ class ConvoyCampaign {
             "seize" to StoryCampaign.Node("Нора Хейл","Фиксирую решение капитана.",outcome="Захват груза")
         )
     }
+    var sector=""
+        private set
+    private var anchor=TrafficPoint(0.0,0.0,0.0)
+    fun beginSearch(name:String,pose:FlightMotion.Pose){if(nodeId=="search"&&sector.isEmpty()){sector=name;anchor=TrafficPoint(pose.x+12000.0,pose.y,pose.z)}}
+    fun scan(name:String,pose:FlightMotion.Pose,range:Double):Boolean{
+        if(nodeId!="search"||name!=sector||anchor.distance(TrafficPoint(pose.x,pose.y,pose.z))>range)return false
+        return discoverConvoy()
+    }
+    fun contacts(name:String):List<TrafficContact>{
+        if(name!=sector||sector.isEmpty()||nodeId in listOf("start","briefing","deferred","search"))return emptyList()
+        return (0..4).map{i->
+            val civilian=i<3
+            val faction=if(civilian)0 else 1
+            val fit=NpcShipyard.commission(920000+i,FleetHullKey(faction,civilian,0))
+            TrafficContact(920000+i,if(civilian)"Грузовой корабль "+(i+1) else "Охрана конвоя "+(i-2),civilian,0,TrafficHull(60,30.0,18.0),anchor+TrafficPoint((i%3-1)*700.0,0.0,if(civilian)0.0 else 1800.0),0f,0f,TrafficPhase.TRANSIT,-1,"","Остановка",loadout=fit,faction=faction)
+        }
+    }
+    fun encodeLocation()=listOf(sector,anchor.x,anchor.y,anchor.z).joinToString(";")
+    fun restoreLocation(value:String){val p=value.split(";");if(p.size!=4)return;val x=p[1].toDoubleOrNull()?:return;val y=p[2].toDoubleOrNull()?:return;val z=p[3].toDoubleOrNull()?:return;if(!x.isFinite()||!y.isFinite()||!z.isFinite())return;sector=p[0];anchor=TrafficPoint(x,y,z)}
     var nodeId="start"
         private set
     val current get()=nodes.getValue(nodeId)
@@ -34,5 +53,5 @@ class ConvoyCampaign {
         return true
     }
     fun restore(value:String){nodeId=value.takeIf{it in nodes}?:"start"}
-    fun reset(){nodeId="start"}
+    fun reset(){nodeId="start";sector="";anchor=TrafficPoint(0.0,0.0,0.0)}
 }
