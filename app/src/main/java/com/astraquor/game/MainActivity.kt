@@ -126,7 +126,7 @@ class MainActivity:AndroidApplication(){
                 if(!state.battle&&!state.docking.locked&&state.storyCampaign.detect(state.sector,state.pose,state.trafficContacts)){
                     state.log("АСТРА: перехвачен сигнал · откройте Задания")
                     audio.play("audio/interface/notification.ogg","alerts")
-                    android.widget.Toast.makeText(this@MainActivity,"АСТРА: входящая связь · Задания",android.widget.Toast.LENGTH_LONG).show()
+                    showStoryDialogue()
                     if(!suppressSave)store.save(state)
                 }
                 audio.updateBattleMusic(state.battle)
@@ -202,6 +202,22 @@ class MainActivity:AndroidApplication(){
         val enteringTest=!testMode
         suppressSave=true;intent.putExtra("astraquor_test",enteringTest)
         intent.putExtra("astraquor_initial_page",if(enteringTest)"Полигон" else "Титульный экран");recreate()
+    }
+    private fun showStoryDialogue(){
+        if(isFinishing||isDestroyed)return
+        val node=state.storyCampaign.current
+        if(node.choices.isEmpty())return
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Входящая связь · "+node.speaker+"\n\n"+node.text)
+            .setItems(node.choices.map{it.text}.toTypedArray()){_,index->
+                if(state.storyCampaign.choose(index)){
+                    if(!suppressSave)store.save(state)
+                    hud.refresh()
+                    if(state.storyCampaign.current.choices.isNotEmpty())showStoryDialogue()
+                }
+            }
+            .setNegativeButton("Ответить позже",null)
+            .show()
     }
     private fun openPage(page:String){
         audio.play("audio/interface/menu_open.ogg","interface")
