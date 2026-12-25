@@ -167,9 +167,10 @@ class GameState {
     val localStationMarket:StationEconomy? get()=marketFor(sector)
     private fun localTraffic(name:String=sector):List<TrafficContact> =
         if(name=="Альтаир-7")altairWorld.contacts else factionWorld(name)?.contacts.orEmpty()
-    val trafficContacts:List<TrafficContact> get()=localTraffic()+interstellar.contacts(sector)+militaryPatrols.contacts(sector)+alliedMining.contacts(sector)
+    val trafficContacts:List<TrafficContact> get()=localTraffic()+interstellar.contacts(sector)+militaryPatrols.contacts(sector)+alliedMining.contacts(sector)+storyCampaign.contacts(sector)
     fun damageTraffic(id:Int,amount:Int):Boolean=damageTrafficAt(sector,id,amount)
     private fun damageTrafficAt(name:String,id:Int,amount:Int):Boolean{
+        if(storyCampaign.owns(id))return if(name==storyCampaign.encounterSector)storyCampaign.damage(id,amount) else false
         val charter=interstellar.owns(id)
         val patrol=militaryPatrols.owns(id)
         val visitingMiner=alliedMining.owns(id)
