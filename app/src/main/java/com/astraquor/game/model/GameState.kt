@@ -374,6 +374,7 @@ class GameState {
             if(convoyCampaign.result.isNotEmpty()){storyCampaign.unread=true;log("Сюжет: "+convoyCampaign.result)}
         }
         if(!huntCampaign.available&&convoyCampaign.result.startsWith("Конвой доставлен")){huntCampaign.unlock();storyCampaign.unread=true;log("АСТРА: входящий запрос по двигателю M7")}
+        huntCampaign.prepareProtection(sector)
         val huntBefore=huntCampaign.result
         credits+=huntCampaign.advance(sector,pose,time)
         if(huntBefore.isEmpty()&&huntCampaign.result.isNotEmpty()){storyCampaign.unread=true;log("Сюжет: "+huntCampaign.result)}
