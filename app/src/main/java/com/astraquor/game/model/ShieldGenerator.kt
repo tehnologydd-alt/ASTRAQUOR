@@ -2,11 +2,11 @@ package com.astraquor.game.model
 
 /** Provisional game balance; rates are simulation points per second. */
 enum class ShieldGenerator(val label:String,val capacity:Int,val recovery:Int,val delay:Float,val pointsPerEnergy:Int,val price:Int){
-    BASIC("Штатный",6200,35,5f,5,0),
-    BALANCED("Универсальный",8500,65,5f,5,18000),
-    RAPID("Регенерационный",7300,140,3f,4,26000),
-    HEAVY("Тяжёлый",14500,55,7f,5,32000),
-    EFFICIENT("Энергоэффективный",10000,85,5f,10,38000);
+    BASIC("Штатный",18600,105,5f,5,0),
+    BALANCED("Универсальный",25500,195,5f,5,18000),
+    RAPID("Регенерационный",21900,420,3f,4,26000),
+    HEAVY("Тяжёлый",43500,165,7f,5,32000),
+    EFFICIENT("Энергоэффективный",30000,255,5f,10,38000);
     companion object{fun fromId(id:Int)=values().getOrNull(id)?:BASIC}
 }
 
