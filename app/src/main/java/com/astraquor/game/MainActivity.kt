@@ -137,7 +137,7 @@ class MainActivity:AndroidApplication(){
                 if(huntResultBefore.isEmpty()&&state.huntCampaign.result.isNotEmpty()){
                     if(!suppressSave)store.save(state)
                     audio.play("audio/interface/notification.ogg","alerts")
-                    com.astraquor.game.ui.MissionUi.show(com.astraquor.game.ui.Theme(this@MainActivity),"Охота за M7","АСТРА",state.huntCampaign.result+"\nКомандование противника потеряло возможность продолжать охоту.")
+                    com.astraquor.game.ui.MissionUi.show(com.astraquor.game.ui.Theme(this@MainActivity),"Охота за M7","АСТРА",state.huntCampaign.result+"\nНачислено: "+state.huntCampaign.paidReward+" кр.\nТекущий баланс: "+state.credits+" кр.")
                 }
                 if(!convoyWasEscorting&&state.convoyCampaign.escorting){
                     state.storyCampaign.unread=true
