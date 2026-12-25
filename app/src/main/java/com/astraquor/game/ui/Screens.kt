@@ -1405,6 +1405,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             "Задания"->{
                 HomeCampaignView.add(t,body,s){update(page)}
                 section(body,"Сигнал из пустоты","Сюжетная связь · первый диалог")
+                if(s.storyCampaign.discovered||s.storyCampaign.nodeId!="start"){
+                body.addView(t.text("Источник сигнала: "+s.storyCampaign.encounterSector,12f,t.muted))
                 val dialogue=s.storyCampaign.current
                 body.addView(t.text(dialogue.speaker,16f,t.cyan,true))
                 body.addView(t.text(dialogue.text,13f,t.white))
@@ -1413,6 +1415,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
                 if(dialogue.outcome.isNotEmpty())body.addView(t.text(dialogue.outcome+" · решение сохранено; полётная миссия ещё не подключена",12f,t.gold))
 
+                }else body.addView(t.text("Ожидание входящего сигнала в космосе",12f,t.muted))
                 section(body,"Контракты","Завершено: "+s.claimed.count{it}+" / 3")
                 val values=listOf(s.kills,if(s.scanned)1 else 0,s.mined)
                 val targets=listOf(1,1,500)
