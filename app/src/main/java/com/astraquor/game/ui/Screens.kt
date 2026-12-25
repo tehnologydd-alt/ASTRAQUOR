@@ -1428,6 +1428,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 if(convoy.outcome.isNotEmpty())body.addView(t.text(convoy.outcome,12f,t.gold))
                 if(s.huntCampaign.available){
                     section(body,HuntCampaign.TITLE,"Сюжетная кампания")
+                    if(s.huntCampaign.result.isNotEmpty())body.addView(t.text(s.huntCampaign.result,14f,t.gold,true))
                     val hunt=s.huntCampaign.current
                     body.addView(t.text(hunt.speaker,16f,t.cyan,true));body.addView(t.text(hunt.text,13f,t.white))
                     hunt.choices.forEachIndexed{i,choice->body.addView(t.button(choice.text){if(s.huntCampaign.choose(i))update(page)})}
