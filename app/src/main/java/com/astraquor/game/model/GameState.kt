@@ -430,6 +430,7 @@ class GameState {
     fun reconstructHomeRoute():Boolean{
         if(!homeCampaign.reconstruct())return false
         log("Миссия: Путь домой · координаты Солнечной системы и чертёж «"+LongRangeJumpDrive.TITLE+"» восстановлены")
+        anomalyDialogue(HomeCampaign.FINALE)
         return true
     }
     val jumpDriveAssemblySafe get()=!wormhole.active&&hp>0&&!battle&&pose.speed==0&&motion.thrust==0&&
@@ -526,7 +527,8 @@ class GameState {
         energy-=ResearchSite.STUDY_ENERGY
         log("Исследование: "+site.kind.title+" · получен "+site.kind.artifact+" · "+sector)
         log("Миссия: "+homeCampaign.fragmentLabel(site)+" · собрано "+homeCampaign.progress+"/"+HomeCampaign.REQUIRED)
-        homeCampaign.milestone()?.let{log("Миссия: "+it)}
+        anomalyDialogue(homeCampaign.studyDialogue(site))
+        homeCampaign.milestone()?.let{log("Миссия: "+it);anomalyDialogue(it)}
         return true
     }
     var scanner=ScannerType.BASIC
@@ -754,7 +756,8 @@ class GameState {
         if(hp<=0){scout.reset();return false}
         if(battle)scout.recall()
         if(!scout.advance(dt,sector))return false
-        survey.discover(sector,2);research.discover(currentSystem);scanned=true;log("Разведчик: данные сектора · "+survey.known(sector).size+" месторождений · "+research.known(currentSystem).size+" аномальных сигнатур");return true
+        survey.discover(sector,2);val newSites=currentSystem.researchSites.filter{!research.known(it)};research.discover(currentSystem);scanned=true
+        newSites.forEach{anomalyDialogue(homeCampaign.discoveryDialogue(it))};log("Разведчик: данные сектора · "+survey.known(sector).size+" месторождений · "+research.known(currentSystem).size+" аномальных сигнатур");return true
     }
     val canLaunchDrones get()=!wormhole.active&&!manualCruise&&!docking.locked&&mining.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&navigationContact?.readyForDrones(pose)==true&&mining.hasCapacity(navigationContact,cargoHold)
     fun toggleMining():Boolean{
@@ -1352,6 +1355,8 @@ class GameState {
     fun mine() { if(!toggleMining())log("Добыча: выберите месторождение и остановитесь в зоне запуска") }
     var stationTerminalOpen=false
     var soundEvent: ((String)->Unit)? = null
+    var anomalyDialogueEvent: ((String)->Unit)? = null
+    private fun anomalyDialogue(message:String){if(message.isNotBlank())anomalyDialogueEvent?.invoke(message)}
     fun scan():Boolean{
         if(wormhole.active||battle||hp<=0||energy<scanCost)return false
         soundEvent?.invoke("interface/scanner_active.ogg")
