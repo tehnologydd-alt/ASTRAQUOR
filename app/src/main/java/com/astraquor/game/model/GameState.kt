@@ -369,7 +369,7 @@ class GameState {
         if(convoyCampaign.sector==sector&&convoyCampaign.deliveryActive&&convoyCampaign.result.isEmpty()){
             val player=TrafficPoint(pose.x,pose.y,pose.z)
             val station=currentSystem.stations.indices.flatMap{stationPorts(it)}.minByOrNull{it.approach.distance(player)}?.approach
-            credits+=convoyCampaign.advance(sector,time,player,station)
+            credits+=convoyCampaign.advance(sector,time,player,station,cruiseEnabled&&!battle&&ionField==null&&shipApproach.active&&convoyCampaign.owns(shipApproach.targetId?:-1)&&trafficContacts.none{storyHostile(it.id)&&it.distance(pose)<12000.0})
             if(convoyCampaign.result.isNotEmpty()){storyCampaign.unread=true;log("Сюжет: "+convoyCampaign.result)}
         }
         production.advance(time)
@@ -922,7 +922,13 @@ class GameState {
             if(planetRoute.active)planetRoute.command(sector,before,motion,survey.all(sector),battle,hp>0,normal,cruiseEnabled&&cruisePower)
             if(shipApproach.active){
                 if(!routeFlightReady)shipApproach.cancel(motion)
-                else shipApproach.command(shipRouteContact,before,motion,normal,TacticalSectorMap.identificationRange(scanner.resolution),survey.all(sector),currentSystem.stations)
+                else {
+                    val following=convoyCampaign.escorting&&convoyCampaign.owns(shipRouteContact?.id?:-1)
+                    val boost=following&&cruiseEnabled&&cruisePower&&(shipRouteContact?.velocity?.length()?:0.0)>normal.forward
+                    val profile=if(boost)CruiseDrive.boostProfile(normal) else CruiseDrive.exitProfile(normal,before.speed)
+                    motion.profile=profile
+                    shipApproach.command(shipRouteContact,before,motion,profile,TacticalSectorMap.identificationRange(scanner.resolution),survey.all(sector),currentSystem.stations,following)
+                }
             }
         }
         val reverse=before.speed<0||(before.speed==0&&motion.thrust<0)
