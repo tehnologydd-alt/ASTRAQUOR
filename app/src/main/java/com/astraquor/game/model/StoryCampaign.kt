@@ -32,13 +32,15 @@ class StoryCampaign {
         private set
     private val ids=910000..910003
     fun owns(id:Int)=id in ids
+    fun hostile(a:TrafficContact,b:TrafficContact)=nodeId in listOf("protect","contract")&&elapsed>=75.0&&owns(a.id)&&owns(b.id)&&((a.id==ids.first)!=(b.id==ids.first))
     fun contacts(sector:String):List<TrafficContact>{
         if(!discovered||sector!=encounterSector||nodeId=="leave"||missionResult.isNotEmpty())return emptyList()
         return health.indices.filter{health[it]>0}.map{i->
             val scout=i==0
             val faction=if(scout)(sourceFaction+1)%4 else sourceFaction
             val point=anchor+TrafficPoint(if(scout)0.0 else (i-2)*900.0,0.0,if(scout)0.0 else (3000.0-elapsed*35.0).coerceAtLeast(450.0))
-            TrafficContact(ids.first+i,if(scout)"Разведчик · сигнал бедствия" else "Перехватчик "+i,false,0,TrafficHull(60,30.0,18.0),point,0f,0f,TrafficPhase.TRANSIT,-1,"",if(scout)"Двигатель повреждён" else "Перехват",hullFraction=health[i]/1000f,faction=faction)
+            val fit=NpcShipyard.commission(ids.first+i,FleetHullKey(faction,false,0))
+            TrafficContact(ids.first+i,if(scout)"Разведчик · сигнал бедствия" else "Перехватчик "+i,false,0,TrafficHull(60,30.0,18.0),point,0f,0f,TrafficPhase.TRANSIT,-1,"",if(scout)"Двигатель повреждён" else "Перехват",loadout=fit,hullFraction=health[i]/1000f,faction=faction,armorPoints=0,shieldPoints=0,missileMask=0)
         }
     }
     /** Resolve only while the player is present. Reward is emitted once. */
@@ -48,7 +50,6 @@ class StoryCampaign {
         if(health[0]<=0){missionResult=if(nodeId=="deal")"Разведчик уничтожен" else "Задание провалено: разведчик уничтожен";return 0}
         if(nodeId !in listOf("protect","contract","deal"))return 0
         val step=dt.coerceIn(0.0,0.1)
-        val previous=elapsed
         elapsed+=step
         if(nodeId=="deal"){
             if(elapsed>=15.0){missionResult="Разведчик передан перехватчикам"}
@@ -58,9 +59,7 @@ class StoryCampaign {
             val delta=destination-anchor
             if(delta.length()>1500.0)anchor+=delta.unit()*minOf(65.0*step,delta.length()-1500.0)
         }
-        if(elapsed>=75.0&&elapsed.toInt()>previous.toInt()&&health.drop(1).any{it>0}){
-            health[0]=(health[0]-health.drop(1).count{it>0}*3).coerceAtLeast(0)
-        }
+
         if(health[0]<=0){missionResult="Задание провалено: разведчик уничтожен";return 0}
         if(player.distance(anchor)<=5000.0&&(health.drop(1).all{it<=0}||(destination!=null&&anchor.distance(destination)<=1501.0))){
             missionResult=if(nodeId=="contract")"Сопровождение завершено · 30 000 cr" else "Разведчик спасён"
