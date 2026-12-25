@@ -356,6 +356,13 @@ class GameState {
             knownWarContacts(name)
         },::damageTrafficAt,{victim,attacker->diplomaticDirector.loss(victim,attacker)},
             {victim,attacker,value->diplomaticDirector.loss(victim,attacker,value)},::launchWarMissile)
+        val storyBefore=storyCampaign.missionResult
+        if(storyCampaign.discovered&&storyCampaign.encounterSector==sector&&storyBefore.isEmpty()){
+            val player=TrafficPoint(pose.x,pose.y,pose.z)
+            val destination=currentSystem.stations.indices.flatMap{stationPorts(it)}.minByOrNull{it.approach.distance(player)}?.approach
+            credits+=storyCampaign.advance(sector,time,player,destination)
+            if(storyCampaign.missionResult.isNotEmpty())log("Сюжет: "+storyCampaign.missionResult)
+        }
         production.advance(time)
         val operations=StationLandingSignals.operations(trafficContacts,docking.port,docking.phase,docking.paused)
         stationLandingSignals.update(dt,reservedTrafficPorts(sector).associateWith{PortOperation.BLOCKED}+operations)
