@@ -1360,7 +1360,10 @@ class GameState {
     fun scan():Boolean{
         if(wormhole.active||battle||hp<=0||energy<scanCost)return false
         soundEvent?.invoke("interface/scanner_active.ogg")
-        energy-=scanCost;survey.discover(sector,scanner.resolution);research.discover(currentSystem);scanned=true
+        energy-=scanCost;survey.discover(sector,scanner.resolution)
+        val newSites=currentSystem.researchSites.filter{!research.known(it)}
+        research.discover(currentSystem);scanned=true
+        newSites.forEach{anomalyDialogue(homeCampaign.discoveryDialogue(it))}
         if(convoyCampaign.scan(sector,pose,TacticalSectorMap.identificationRange(scanner.resolution).toDouble())){storyCampaign.unread=true;log("АСТРА: обнаружен пропавший конвой · Задания")}
         if(deadCampaign.scan(sector,pose,TacticalSectorMap.identificationRange(scanner.resolution).toDouble())){storyCampaign.unread=true;log("АСТРА: обнаружены данные архива · Задания")}
         if(falseWarCampaign.scan(sector,pose,TacticalSectorMap.identificationRange(scanner.resolution).toDouble())){storyCampaign.unread=true;log("АСТРА: регистратор найден · Задания")}
