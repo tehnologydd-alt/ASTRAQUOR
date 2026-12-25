@@ -27,6 +27,13 @@ class StoryCampaign {
     private var anchor=TrafficPoint(0.0,0.0,0.0)
     private var sourceFaction=0
     private val health=intArrayOf(450,1000,1000,1000)
+    private val systems=mutableMapOf<Int,NpcMaintenance>()
+    private fun system(i:Int):NpcMaintenance=systems.getOrPut(i){
+        val faction=if(i==0)(sourceFaction+1)%4 else sourceFaction
+        val fit=NpcShipyard.commission(ids.first+i,FleetHullKey(faction,false,0))
+        NpcMaintenance(fit).also{m->m.restore(listOf(0,fit.maxHull*health[i]/1000,if(i==0)0 else fit.maxArmor,if(i==0)0 else fit.maxShield,0,0,0,0,0,0,0,m.missileMask).joinToString(","))}
+    }
+    fun launchMissile(id:Int,cell:Int):MissileType?=if(owns(id))system(id-ids.first).launchMissile(cell) else null
     private var elapsed=0.0
     var missionResult=""
         private set
@@ -40,8 +47,9 @@ class StoryCampaign {
             val scout=i==0
             val faction=if(scout)(sourceFaction+1)%4 else sourceFaction
             val point=anchor+TrafficPoint(if(scout)0.0 else (i-2)*900.0,0.0,if(scout)0.0 else (3000.0-elapsed*35.0).coerceAtLeast(450.0))
-            val fit=NpcShipyard.commission(ids.first+i,FleetHullKey(faction,false,0))
-            TrafficContact(ids.first+i,if(scout)"Разведчик · сигнал бедствия" else "Перехватчик "+i,false,0,TrafficHull(60,30.0,18.0),point,0f,0f,TrafficPhase.TRANSIT,-1,"",if(scout)"Двигатель повреждён" else "Перехват",loadout=fit,hullFraction=health[i]/1000f,faction=faction,armorPoints=0,shieldPoints=0,missileMask=0)
+            val m=system(i)
+            val fit=m.fit
+            TrafficContact(ids.first+i,if(scout)"Разведчик · сигнал бедствия" else "Перехватчик "+i,false,0,TrafficHull(60,30.0,18.0),point,0f,0f,TrafficPhase.TRANSIT,-1,"",if(scout)"Двигатель повреждён" else "Перехват",loadout=fit,hullFraction=m.hullFraction,faction=faction,armorPoints=m.armor,shieldPoints=m.shield,missileMask=m.missileMask)
         }
     }
     /** Resolve only while the player is present. Reward is emitted once. */
@@ -51,6 +59,7 @@ class StoryCampaign {
         if(health[0]<=0){missionResult=if(nodeId=="deal")"Разведчик уничтожен" else "Задание провалено: разведчик уничтожен";return 0}
         if(nodeId !in listOf("protect","contract","deal"))return 0
         val step=dt.coerceIn(0.0,0.1)
+        health.indices.filter{health[it]>0}.forEach{system(it).recover(step)}
         elapsed+=step
         if(nodeId=="deal"){
             if(elapsed>=15.0){missionResult="Разведчик передан перехватчикам"}
@@ -72,10 +81,12 @@ class StoryCampaign {
         if(!owns(id)||amount<=0)return false
         val i=id-ids.first
         if(health[i]<=0)return false
-        health[i]=(health[i]-amount).coerceAtLeast(0)
-        return health[i]==0
+        val m=system(i)
+        val destroyed=m.damage(amount)
+        health[i]=if(destroyed)0 else (m.hullFraction*1000).toInt().coerceAtLeast(1)
+        return destroyed
     }
-    fun encodeFleet()=listOf(anchor.x,anchor.y,anchor.z,sourceFaction).joinToString(",")+";"+health.joinToString(",")+";"+elapsed+";"+missionResult
+    fun encodeFleet()=listOf(anchor.x,anchor.y,anchor.z,sourceFaction).joinToString(",")+";"+health.joinToString(",")+";"+elapsed+";"+missionResult+";"+health.indices.joinToString("|"){system(it).encode()}
     fun restoreFleet(value:String){
         val parts=value.split(";")
         val p=parts.getOrNull(0)?.split(",")?:return
@@ -87,6 +98,8 @@ class StoryCampaign {
         elapsed=parts.getOrNull(2)?.toDoubleOrNull()?.takeIf{it.isFinite()&&it>=0.0}?:0.0
         missionResult=parts.getOrNull(3).orEmpty()
         h.forEachIndexed{i,v->health[i]=v.toIntOrNull()?.coerceIn(0,1000)?:health[i]}
+        systems.clear()
+        parts.getOrNull(4)?.split("|")?.forEachIndexed{i,v->if(i in health.indices)system(i).restore(v)}
     }
     val discovered get()=encounterSector.isNotEmpty()
     fun detect(sector:String,pose:FlightMotion.Pose,contacts:List<TrafficContact>):Boolean {
@@ -96,6 +109,7 @@ class StoryCampaign {
         encounterId=contact.id
         anchor=TrafficPoint(pose.x+6000.0,pose.y+1000.0,pose.z)
         sourceFaction=contact.faction.coerceIn(0,3)
+        systems.clear()
         return true
     }
     fun restoreEncounter(sector:String,id:Int){encounterSector=sector;encounterId=id}
@@ -109,5 +123,5 @@ class StoryCampaign {
         return true
     }
     fun restore(value:String){nodeId=value.takeIf{it in nodes}?:"start"}
-    fun reset(){nodeId="start";encounterSector="";encounterId=-1;anchor=TrafficPoint(0.0,0.0,0.0);sourceFaction=0;elapsed=0.0;missionResult="";health[0]=450;for(i in 1..3)health[i]=1000}
+    fun reset(){systems.clear();nodeId="start";encounterSector="";encounterId=-1;anchor=TrafficPoint(0.0,0.0,0.0);sourceFaction=0;elapsed=0.0;missionResult="";health[0]=450;for(i in 1..3)health[i]=1000}
 }
