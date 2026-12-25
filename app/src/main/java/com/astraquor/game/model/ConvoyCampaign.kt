@@ -22,7 +22,15 @@ class ConvoyCampaign {
     var sector=""
         private set
     private var anchor=TrafficPoint(0.0,0.0,0.0)
-    fun beginSearch(name:String,pose:FlightMotion.Pose){if(nodeId=="search"&&sector.isEmpty()){sector=name;anchor=TrafficPoint(pose.x+12000.0,pose.y,pose.z)}}
+    fun beginSearch(name:String,pose:FlightMotion.Pose){
+        if(nodeId!="search"||sector.isNotEmpty())return
+        val candidates=GalaxyCatalog.systems.filter{system->system.researchSites.any{it.kind==ResearchKind.ION_STORM}}
+        val origin=GalaxyCatalog.systems.firstOrNull{it.name==name}
+        val system=candidates.minByOrNull{if(origin==null)0.0 else (it.x-origin.x)*(it.x-origin.x)+(it.y-origin.y)*(it.y-origin.y)}?:return
+        val body=system.researchSites.first{it.kind==ResearchKind.ION_STORM}.body
+        sector=system.name
+        anchor=TrafficPoint(body.x+body.radius+2500.0,body.y,body.z)
+    }
     fun scan(name:String,pose:FlightMotion.Pose,range:Double):Boolean{
         if(nodeId!="search"||name!=sector||anchor.distance(TrafficPoint(pose.x,pose.y,pose.z))>range)return false
         return discoverConvoy()
