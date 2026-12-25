@@ -1429,6 +1429,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 if(s.huntCampaign.available){
                     section(body,HuntCampaign.TITLE,"Сюжетная кампания")
                     if(s.huntCampaign.result.isNotEmpty())body.addView(t.text(s.huntCampaign.result,14f,t.gold,true))
+                    if(s.huntCampaign.nodeId=="ally"&&s.huntCampaign.result.isEmpty()){
+                        s.huntCampaign.prepareProtection(s.sector)
+                        body.addView(t.text("Система защиты: "+s.huntCampaign.protectionSector,13f,t.cyan))
+                        body.addView(t.button("Заключить соглашение о защите"){if(s.huntCampaign.acceptProtection(s.sector,s.dockedStation!=null)){s.log("Сюжет: "+s.huntCampaign.result);update(page)}}.apply{isEnabled=s.sector==s.huntCampaign.protectionSector&&s.dockedStation!=null})
+                    }
                     val hunt=s.huntCampaign.current
                     body.addView(t.text(hunt.speaker,16f,t.cyan,true));body.addView(t.text(hunt.text,13f,t.white))
                     hunt.choices.forEachIndexed{i,choice->body.addView(t.button(choice.text){if(s.huntCampaign.choose(i))update(page)})}
