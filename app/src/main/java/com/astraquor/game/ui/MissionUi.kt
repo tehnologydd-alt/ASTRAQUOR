@@ -18,7 +18,7 @@ object MissionUi {
         if(actions.isNotEmpty())block.addView(row)
         return block
     }
-    fun show(t:Theme,title:String,subtitle:String,message:String,actions:List<Pair<String,()->Unit>> = emptyList(),close:String="Закрыть"){
+    fun show(t:Theme,title:String,subtitle:String,message:String,actions:List<Pair<String,()->Unit>> = emptyList(),close:String="Закрыть",mandatory:Boolean=false,onDismiss:(()->Unit)?=null):Dialog{
         val dialog=Dialog(t.c)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val root=t.column().apply{background=t.panel(0xff090f16.toInt(),t.orange);setPadding(t.dp(12),t.dp(10),t.dp(12),t.dp(10))}
@@ -31,10 +31,14 @@ object MissionUi {
         root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         root.addView(t.button(close){dialog.dismiss()},LinearLayout.LayoutParams(-1,t.dp(32)))
         dialog.setContentView(root)
+        dialog.setCancelable(!mandatory)
+        dialog.setCanceledOnTouchOutside(!mandatory)
+        if(onDismiss!=null)dialog.setOnDismissListener{onDismiss()}
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         dialog.show()
         val dm=t.c.resources.displayMetrics
         dialog.window?.setLayout(minOf(t.dp(440),(dm.widthPixels*.82f).toInt()),minOf(t.dp(310),(dm.heightPixels*.88f).toInt()))
+        return dialog
     }
     fun dialogue(t:Theme,title:String,node:StoryCampaign.Node,choose:(Int)->Unit){
         show(t,title,node.speaker,node.text,node.choices.mapIndexed{i,c->c.text to {choose(i)}},"Позже")
