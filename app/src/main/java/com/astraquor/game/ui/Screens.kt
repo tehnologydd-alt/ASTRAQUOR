@@ -1426,6 +1426,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 convoy.choices.forEachIndexed{i,choice->body.addView(t.button(choice.text){if(s.convoyCampaign.choose(i)){s.convoyCampaign.beginSearch(s.sector,s.pose);update(page)}})}
                 if(s.convoyCampaign.nodeId=="search")body.addView(t.text("Сектор поиска: "+s.convoyCampaign.sector+" · найдите ионную аномалию и активируйте сканер",12f,t.gold))
                 if(convoy.outcome.isNotEmpty())body.addView(t.text(convoy.outcome,12f,t.gold))
+                if(s.falseWarCampaign.available){
+                    val war=s.falseWarCampaign
+                    val title=com.astraquor.game.model.FalseWarCampaign.TITLE
+                    body.addView(MissionUi.card(t,title,war.result.ifEmpty{war.current.outcome.ifEmpty{"Входящая связь"}}+" · "+war.sector,listOf("СВЯЗЬ" to {MissionUi.dialogue(t,title,war.current){i->if(war.choose(i))update(page)}},"МИССИЯ" to {MissionUi.show(t,title,"Условия",war.current.text+"\nСистема: "+war.sector)}),false))
+                }
                 if(s.deadCampaign.available){
                     val dead=s.deadCampaign
                     if(dead.echoUnlocked)body.addView(t.text(com.astraquor.game.model.DeadSystemCampaign.REWARD,14f,t.gold,true))
