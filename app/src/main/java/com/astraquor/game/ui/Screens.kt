@@ -1418,6 +1418,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
 
                 }else body.addView(t.text("Ожидание входящего сигнала в космосе",12f,t.muted))
                 section(body,ConvoyCampaign.TITLE,"Сюжетная кампания")
+                if(s.convoyCampaign.result.isNotEmpty())body.addView(t.text(s.convoyCampaign.result,14f,t.gold,true))
+                else if(s.convoyCampaign.escorting){body.addView(t.text("Сопровождение до станции",13f,t.gold));s.convoyCampaign.leaderId?.let{id->body.addView(t.button("Следовать за конвоем"){if(s.startShipRoute(id))update(page)})}}
                 val convoy=s.convoyCampaign.current
                 body.addView(t.text(convoy.speaker,16f,t.cyan,true))
                 body.addView(t.text(convoy.text,13f,t.white))
