@@ -79,6 +79,11 @@ class MainActivity:AndroidApplication(){
                     if(!suppressSave)store.save(state)
                     android.widget.Toast.makeText(this@MainActivity,"Получен "+decoding.kind.artifact+" · кристаллы "+state.homeCampaign.progress+"/"+HomeCampaign.REQUIRED,android.widget.Toast.LENGTH_LONG).show()
                 }
+                val radarRange=TacticalSectorMap.identificationRange(state.scanner.resolution)
+                val enemyNearby=(state.battle&&state.targeting.targets.any{it.hp>0&&state.targeting.distance(it)<=radarRange}) || state.trafficContacts.any{it.hullFraction>0f&&state.diplomacy.relation(state.faction,it.faction)==FactionRelation.WAR&&it.position.distance(TrafficPoint(state.pose.x,state.pose.y,state.pose.z))<=radarRange}
+                if(audioRadarSector!=state.sector){audioRadarSector=state.sector;audioEnemyRadar=false}
+                if(enemyNearby&&!audioEnemyRadar)audio.play("audio/interface/enemy_radar.ogg","interface")
+                audioEnemyRadar=enemyNearby
                 if(wasBattle)state.combat.advance(state,dt) else {state.advanceRecovery(dt);state.combat.advanceEffects(dt)}
                 val delivered=state.advanceMining(dt)
                 val surveyed=state.advanceScout(dt)
@@ -119,11 +124,7 @@ class MainActivity:AndroidApplication(){
                 if((delivered||surveyed||repaired||serviced>0||fighterChanged||droneChanged)&&!suppressSave)store.save(state)
                 state.advanceTraffic(dt)
                 audio.updateBattleMusic(state.battle)
-                val radarRange=TacticalSectorMap.identificationRange(state.scanner.resolution)
-                val enemyNearby=(state.battle&&state.targeting.targets.any{it.hp>0&&state.targeting.distance(it)<=radarRange}) || state.trafficContacts.any{it.hullFraction>0f&&state.diplomacy.relation(state.faction,it.faction)==FactionRelation.WAR&&it.position.distance(TrafficPoint(state.pose.x,state.pose.y,state.pose.z))<=radarRange}
-                if(audioRadarSector!=state.sector){audioRadarSector=state.sector;audioEnemyRadar=false}
-                if(enemyNearby&&!audioEnemyRadar)audio.play("audio/interface/enemy_radar.ogg","interface")
-                audioEnemyRadar=enemyNearby
+
                 if((now-lastWorldSave>=15_000L||wasDocking!=state.docking.phase||wasSector!=state.sector)&&!suppressSave){lastWorldSave=now;store.save(state)}
                 val selected=state.targeting.selected?.id
                 if(selected!=audioTarget&&selected!=null)audio.play("audio/interface/target_acquired.ogg","interface")
