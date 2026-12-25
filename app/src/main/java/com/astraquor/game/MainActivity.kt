@@ -244,6 +244,7 @@ class MainActivity:AndroidApplication(){
         audio.setEnabled(state.sound)
         state.soundEvent={path->audio.play("audio/"+path,"interface")}
         state.anomalyDialogueEvent={message->runOnUiThread{notifyAnomalyDialogue(message)}}
+        state.earthRewardEvent={message->runOnUiThread{notifyReward(message)}}
         state.combat.audioEvent={path,remote->
             audio.play("audio/"+path,"weapons",distance=if(remote)1200f else 0f,cockpit=!state.external&&remote,durationMs=if(path.startsWith("weapons/laser_"))(if(remote)260L else 320L) else 0L)
         }
