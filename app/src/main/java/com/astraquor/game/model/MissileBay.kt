@@ -61,9 +61,14 @@ class MissileBay {
         pending.filter{!it.launched}.forEach{s.missileStock[it.type.ordinal]++}
         reset()
     }
+    private fun target(s:GameState,id:Int):CombatTarget?{
+        if(s.battle)return s.targeting.targets.firstOrNull{it.id==id&&it.hp>0}
+        val c=s.trafficContacts.firstOrNull{it.id==id&&it.hullFraction>0f&&s.storyCampaign.hostileToPlayer(id)}?:return null
+        return CombatTarget(c.id,c.name,ShipScale.fromMetres(c.position.x),ShipScale.fromMetres(c.position.y),ShipScale.fromMetres(c.position.z),faction=c.faction,shipClass=c.modelIndex)
+    }
     fun request(s:GameState,targetId:Int):Int{
-        if(!s.battle||!s.installed[1])return 0
-        if(s.targeting.targets.none{it.id==targetId&&it.hp>0})return 0
+        if(!s.installed[1])return 0
+        if(target(s,targetId)==null)return 0
         prepare(s,false)
         val count=if(s.missileSalvo)4 else 1
         val slots=(s.missileCells.indices).map{(nextCell+it)%s.missileCells.size}
@@ -86,7 +91,7 @@ class MissileBay {
             val p=queue.next();p.age+=dt
             if(!p.launched&&p.age>=.45f){
                 p.launched=true
-                if(s.targeting.targets.any{it.id==p.targetId&&it.hp>0}){
+                if(target(s,p.targetId)!=null){
                     val cell=ArkonM7.launchCells[p.cell]
                     val pos=Vector3(cell.x,cell.y+.17f,cell.z).scl(ShipScale.sceneToWorld)
                     val up=Vector3(0f,1f,0f)
@@ -102,7 +107,7 @@ class MissileBay {
         val iterator=flights.iterator()
         while(iterator.hasNext()){
             val f=iterator.next()
-            val target=s.targeting.targets.firstOrNull{it.id==f.targetId&&it.hp>0}
+            val target=target(s,f.targetId)
             f.age+=dt
             if(target==null||f.age>12f){iterator.remove();continue}
             val delta=Vector3(target.x,target.y,target.z).sub(f.position)
