@@ -226,7 +226,7 @@ class MainActivity:AndroidApplication(){
     private fun showConvoyDialogue(){
         val node=state.convoyCampaign.current
         if(node.choices.isEmpty()||isFinishing||isDestroyed)return
-        com.astraquor.game.ui.MissionUi.dialogue(theme,"Входящая связь",node){index->
+        com.astraquor.game.ui.MissionUi.dialogue(com.astraquor.game.ui.Theme(this),"Входящая связь",node){index->
             if(state.convoyCampaign.choose(index)){if(!suppressSave)store.save(state);hud.refresh();if(state.convoyCampaign.current.choices.isNotEmpty())showConvoyDialogue()}
         }
     }
@@ -234,12 +234,12 @@ class MainActivity:AndroidApplication(){
         if(isFinishing||isDestroyed)return
         val node=state.storyCampaign.current
         if(node.choices.isEmpty())return
-        com.astraquor.game.ui.MissionUi.dialogue(theme,"Входящая связь",node){index->
+        com.astraquor.game.ui.MissionUi.dialogue(com.astraquor.game.ui.Theme(this),"Входящая связь",node){index->
             if(state.storyCampaign.choose(index)){if(!suppressSave)store.save(state);hud.refresh();if(state.storyCampaign.current.choices.isNotEmpty())showStoryDialogue() else if(state.storyCampaign.nodeId in listOf("protect","contract"))showStoryFollowPrompt()}
         }
     }
     private fun showStoryFollowPrompt(){
-        com.astraquor.game.ui.MissionUi.show(theme,"Сопровождение","АСТРА",state.storyCampaign.current.text+"\n\nСледовать за кораблём?",listOf("Следовать" to {if(state.startShipRoute(910000)){hud.refresh();if(!suppressSave)store.save(state)}else android.widget.Toast.makeText(this,"Автопилот сейчас недоступен",android.widget.Toast.LENGTH_SHORT).show()}),"Позже")
+        com.astraquor.game.ui.MissionUi.show(com.astraquor.game.ui.Theme(this),"Сопровождение","АСТРА",state.storyCampaign.current.text+"\n\nСледовать за кораблём?",listOf("Следовать" to {if(state.startShipRoute(910000)){hud.refresh();if(!suppressSave)store.save(state)}else android.widget.Toast.makeText(this,"Автопилот сейчас недоступен",android.widget.Toast.LENGTH_SHORT).show()}),"Позже")
     }
     private fun openPage(page:String){
         audio.play("audio/interface/menu_open.ogg","interface")
