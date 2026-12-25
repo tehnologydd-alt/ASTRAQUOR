@@ -318,7 +318,7 @@ class MainActivity:AndroidApplication(){
         scene.combatPulses=state.combat.pulses+state.factionWarPulses
         scene.combatImpacts=state.combat.impacts
         scene.militaryAims=if(state.battle)state.combat.militaryAims else emptyMap()
-        scene.trafficAims=(if(state.battle)state.combat.trafficAims else emptyMap())+state.factionWarAims
+        scene.trafficAims=state.factionWarAims+state.combat.trafficAims
         scene.turretAim=state.combat.turrets.snapshot
         scene.turretLoadout=state.turretSlots.toList()
         scene.launchLids=if(state.battle)state.combat.missiles.lids else emptyList()
