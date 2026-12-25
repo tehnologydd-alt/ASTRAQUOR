@@ -81,7 +81,7 @@ class BattleDirector {
     }
     fun ready(i:Int)=i in cooldown.indices&&cooldown[i]<=0f
     var storyFocus:Int?=null
-    private fun storyTarget(s:GameState)=s.trafficContacts.firstOrNull{it.id==storyFocus&&s.storyCampaign.hostileToPlayer(it.id)&&it.hullFraction>0f}
+    private fun storyTarget(s:GameState)=s.trafficContacts.firstOrNull{it.id==storyFocus&&s.storyHostile(it.id)&&it.hullFraction>0f}
     fun canFire(s:GameState):Boolean{
         if(!s.battle){val target=storyTarget(s)?:return false;return ready(0)&&turrets.canFireAt(target.id,target.distance(s.pose).toFloat(),s.weaponEnergy)}
         val target=s.targeting.selected?:return false
@@ -205,7 +205,7 @@ class BattleDirector {
         cooldown[0]=(cooldown[0]-dt).coerceAtLeast(0f)
         advanceVolleys(s,dt)
         val q=s.pose.rotation().conjugate()
-        val contacts=s.trafficContacts.filter{s.storyCampaign.hostileToPlayer(it.id)&&it.hullFraction>0f}
+        val contacts=s.trafficContacts.filter{s.storyHostile(it.id)&&it.hullFraction>0f}
         val candidates=contacts.map{
             val local=Vector3((it.position.x-s.pose.x).toFloat(),(it.position.y-s.pose.y).toFloat(),(it.position.z-s.pose.z).toFloat()).scl(1f/ShipScale.sceneMetresPerUnit)
             q.transform(local)
