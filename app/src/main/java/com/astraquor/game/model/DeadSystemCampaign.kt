@@ -25,6 +25,14 @@ class DeadSystemCampaign {
     val completed get()=nodeId=="keep"||nodeId=="share"
     val result get()=if(completed)current.outcome else ""
     val target get()=if(nodeId=="archive")TrafficPoint(14000.0,1000.0,0.0) else TrafficPoint(0.0,0.0,0.0)
+    fun owns(id:Int)=id==940000||id==940001
+    val targetId get()=if(nodeId=="archive")940001 else 940000
+    fun contacts(name:String):List<TrafficContact>{
+        if(!available||completed||name!=sector||nodeId !in listOf("search","wreck","archive","decision"))return emptyList()
+        val archive=nodeId=="archive"||nodeId=="decision"
+        val point=if(archive)TrafficPoint(14000.0,1000.0,0.0) else TrafficPoint(0.0,0.0,0.0)
+        return listOf(TrafficContact(if(archive)940001 else 940000,if(archive)"Заброшенный исследовательский модуль" else "Аварийный маяк · обломки",true,0,TrafficHull(60,30.0,18.0),point,0f,0f,TrafficPhase.TRANSIT,-1,"","Нет признаков активности",faction=0))
+    }
     fun unlock(origin:String){
         if(available)return
         val from=GalaxyCatalog.get(origin)
@@ -38,7 +46,7 @@ class DeadSystemCampaign {
     }
     fun scan(name:String,pose:FlightMotion.Pose,range:Double):Boolean{
         if(!available||name!=sector||nodeId !in listOf("search","archive"))return false
-        if(target.distance(TrafficPoint(pose.x,pose.y,pose.z))>range)return false
+        if(target.distance(TrafficPoint(pose.x,pose.y,pose.z))>minOf(range,5000.0))return false
         nodeId=if(nodeId=="search")"wreck" else "decision";return true
     }
     fun encode()=listOf(available,nodeId,sector).joinToString(";")
