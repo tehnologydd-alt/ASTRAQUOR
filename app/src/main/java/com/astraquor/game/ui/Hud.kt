@@ -375,12 +375,17 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         MissionUi.show(t,title,"Условия миссии",description)
     }
     private fun refreshTaskCards(signature:String){
-        val key=signature+"|"+s.deadCampaign.nodeId+"|"+s.deadCampaign.available+"|"+s.huntCampaign.nodeId+"|"+s.convoyCampaign.nodeId+"|"+s.storyCampaign.nodeId+"|"+convoyFollowId()+"|"+s.dockedStation
+        val key=signature+"|"+s.falseWarCampaign.nodeId+"|"+s.falseWarCampaign.available+"|"+s.sector+"|"+s.deadCampaign.nodeId+"|"+s.deadCampaign.available+"|"+s.huntCampaign.nodeId+"|"+s.convoyCampaign.nodeId+"|"+s.storyCampaign.nodeId+"|"+convoyFollowId()+"|"+s.dockedStation
         if(key==taskSignature&&taskCards.childCount>0)return
         taskSignature=key;taskCards.removeAllViews()
         fun card(title:String,status:String,actions:List<Pair<String,()->Unit>>){
             val block=MissionUi.card(t,title,status,actions)
             taskCards.addView(block,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(4)})
+        }
+        val war=s.falseWarCampaign
+        if(war.available&&!war.completed){
+            val title=com.astraquor.game.model.FalseWarCampaign.TITLE
+            card(title,war.current.outcome.ifEmpty{"Входящая связь"}+" · "+war.sector,listOf("СВЯЗЬ" to {taskDialog(title,war.current){war.choose(it)}},"МИССИЯ" to {missionDialog(title,war.current.text+"\nСистема: "+war.sector)})+if(s.sector==war.sector&&war.nodeId=="search")listOf("ЛЕТЕТЬ К" to {if(s.startShipRoute(950000))changed()}) else emptyList())
         }
         val dead=s.deadCampaign
         if(dead.available&&!dead.completed){
