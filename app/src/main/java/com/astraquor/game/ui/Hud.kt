@@ -384,7 +384,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         }
         val dead=s.deadCampaign
         if(dead.available&&!dead.completed){
-            card(com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.current.outcome.ifEmpty{"Входящая связь"}+" · "+dead.sector,listOf("СВЯЗЬ" to {taskDialog(com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.current){dead.choose(it)}},"МИССИЯ" to {missionDialog(com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.current.text+"\nСистема: "+dead.sector+"\nКоординаты: "+dead.target.x.toInt()+", "+dead.target.y.toInt()+", "+dead.target.z.toInt()+" м")}))
+            card(com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.current.outcome.ifEmpty{"Входящая связь"}+" · "+dead.sector,listOf("СВЯЗЬ" to {taskDialog(com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.current){dead.choose(it)}},"МИССИЯ" to {missionDialog(com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.current.text+"\nСистема: "+dead.sector+"\nКоординаты: "+dead.target.x.toInt()+", "+dead.target.y.toInt()+", "+dead.target.z.toInt()+" м\nДальность обследования: 5 км")})+if(s.sector==dead.sector&&dead.nodeId in listOf("search","archive"))listOf("ЛЕТЕТЬ К" to {if(s.startShipRoute(dead.targetId))changed()}) else emptyList())
         }
         val hunt=s.huntCampaign
         if(hunt.available&&hunt.result.isEmpty()){
