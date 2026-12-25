@@ -127,7 +127,17 @@ class MainActivity:AndroidApplication(){
                 val storyResultBefore=state.storyCampaign.missionResult
                 val convoyWasEscorting=state.convoyCampaign.escorting
                 val convoyResultBefore=state.convoyCampaign.result
+                val huntResultBefore=state.huntCampaign.result
                 state.advanceTraffic(dt)
+                if(!state.battle&&!state.docking.locked&&state.huntCampaign.available&&state.huntCampaign.result.isEmpty()&&!huntDialogueShown){
+                    huntDialogueShown=true;state.storyCampaign.unread=true;audio.play("audio/interface/notification.ogg","alerts");showHuntDialogue()
+                }
+                if(!state.battle&&!state.docking.locked&&state.huntCampaign.needsBriefing&&!huntBriefingShown){showHuntBriefing()}
+                if(huntResultBefore.isEmpty()&&state.huntCampaign.result.isNotEmpty()){
+                    if(!suppressSave)store.save(state)
+                    audio.play("audio/interface/notification.ogg","alerts")
+                    com.astraquor.game.ui.MissionUi.show(com.astraquor.game.ui.Theme(this@MainActivity),"Охота за M7","АСТРА",state.huntCampaign.result+"\nКомандование противника потеряло возможность продолжать охоту.")
+                }
                 if(!convoyWasEscorting&&state.convoyCampaign.escorting){
                     state.storyCampaign.unread=true
                     if(!suppressSave)store.save(state)
@@ -221,6 +231,23 @@ class MainActivity:AndroidApplication(){
         val enteringTest=!testMode
         suppressSave=true;intent.putExtra("astraquor_test",enteringTest)
         intent.putExtra("astraquor_initial_page",if(enteringTest)"Полигон" else "Титульный экран");recreate()
+    }
+    private var huntDialogueShown=false
+    private var huntBriefingShown=false
+    private fun showHuntDialogue(){
+        if(isFinishing||isDestroyed)return
+        val hunt=state.huntCampaign
+        if(hunt.current.choices.isEmpty())return
+        com.astraquor.game.ui.MissionUi.dialogue(com.astraquor.game.ui.Theme(this),com.astraquor.game.model.HuntCampaign.TITLE,hunt.current){i->
+            if(hunt.choose(i)){if(!suppressSave)store.save(state);hud.refresh();if(hunt.current.choices.isNotEmpty())showHuntDialogue() else if(hunt.needsBriefing)showHuntBriefing()}
+        }
+    }
+    private fun showHuntBriefing(){
+        if(isFinishing||isDestroyed||huntBriefingShown)return
+        huntBriefingShown=true
+        val hunt=state.huntCampaign
+        audio.play("audio/interface/notification.ogg","alerts")
+        com.astraquor.game.ui.MissionUi.show(com.astraquor.game.ui.Theme(this),"Охота за M7",hunt.current.speaker,hunt.current.text+"\nПротивник направляет командный корабль и три перехватчика. После подтверждения ожидайте их прибытия через 25 секунд.",listOf("Подтвердить" to {hunt.acknowledgeBriefing();if(!suppressSave)store.save(state);hud.refresh()}),"Позже")
     }
     private var convoyDialogueShown=false
     private fun showConvoyDialogue(){
