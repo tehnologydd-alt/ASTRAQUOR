@@ -125,7 +125,18 @@ class MainActivity:AndroidApplication(){
                 if(state.convoyCampaign.nodeId!="contact")convoyDialogueShown=false
                 if(state.convoyCampaign.nodeId=="contact"&&!convoyDialogueShown){convoyDialogueShown=true;showConvoyDialogue();if(!suppressSave)store.save(state)}
                 val storyResultBefore=state.storyCampaign.missionResult
+                val convoyWasEscorting=state.convoyCampaign.escorting
+                val convoyResultBefore=state.convoyCampaign.result
                 state.advanceTraffic(dt)
+                if(!convoyWasEscorting&&state.convoyCampaign.escorting){
+                    state.storyCampaign.unread=true
+                    if(!suppressSave)store.save(state)
+                    android.app.AlertDialog.Builder(this@MainActivity).setTitle("АСТРА · Конвой освобождён").setMessage("Следовать за ведущим грузовым кораблём до станции?").setPositiveButton("Следовать"){_,_->state.convoyCampaign.leaderId?.let{state.startShipRoute(it)};changed()}.setNegativeButton("Позже",null).show()
+                }
+                if(convoyResultBefore.isEmpty()&&state.convoyCampaign.result.isNotEmpty()){
+                    if(!suppressSave)store.save(state)
+                    android.widget.Toast.makeText(this@MainActivity,state.convoyCampaign.result,android.widget.Toast.LENGTH_LONG).show()
+                }
                 if(storyResultBefore.isEmpty()&&state.storyCampaign.missionResult.isNotEmpty()){
                     state.storyCampaign.unread=true
                     if(!suppressSave)store.save(state)
