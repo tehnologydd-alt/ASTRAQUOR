@@ -183,6 +183,24 @@ class BattleDirector {
             volleys.add(Volley(Pulse(shot.targetId,false,false,shot.muzzles,shot.type),duration,shot.type.damage))
         }
     }
+    fun advanceStory(s:GameState,dt:Float){
+        advanceVolleys(s,dt)
+        val q=s.pose.rotation().conjugate()
+        val contacts=s.trafficContacts.filter{s.storyCampaign.hostileToPlayer(it.id)&&it.hullFraction>0f}
+        val candidates=contacts.map{
+            val local=Vector3((it.position.x-s.pose.x).toFloat(),(it.position.y-s.pose.y).toFloat(),(it.position.z-s.pose.z).toFloat()).scl(1f/ShipScale.sceneMetresPerUnit)
+            q.transform(local)
+            TurretRig.Candidate(it.id,local,it.distance(s.pose).toFloat())
+        }
+        turrets.advanceAssigned(candidates,null,dt)
+        if(!automatic||s.hp<=0)return
+        for(i in turrets.snapshot.indices){
+            val id=turrets.snapshot[i].targetId?:continue
+            val candidate=candidates.firstOrNull{it.id==id}?:continue
+            val shot=turrets.fireSlot(i,id,candidate.distance,s.weaponEnergy)?:continue
+            launch(s,shot,candidate.distance)
+        }
+    }
     fun advance(s:GameState,seconds:Float){
         if(!s.battle)return
         val dt=seconds.coerceIn(0f,.1f);age+=dt;advanceEffects(dt)
