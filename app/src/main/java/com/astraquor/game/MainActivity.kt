@@ -122,6 +122,8 @@ class MainActivity:AndroidApplication(){
                 val fighterChanged=state.fighters.consumeRosterChange()
                 val droneChanged=state.droneRosters().map{it.consumeChange()}.any{it}
                 if((delivered||surveyed||repaired||serviced>0||fighterChanged||droneChanged)&&!suppressSave)store.save(state)
+                if(state.convoyCampaign.nodeId!="contact")convoyDialogueShown=false
+                if(state.convoyCampaign.nodeId=="contact"&&!convoyDialogueShown){convoyDialogueShown=true;showConvoyDialogue();if(!suppressSave)store.save(state)}
                 val storyResultBefore=state.storyCampaign.missionResult
                 state.advanceTraffic(dt)
                 if(storyResultBefore.isEmpty()&&state.storyCampaign.missionResult.isNotEmpty()){
@@ -208,6 +210,15 @@ class MainActivity:AndroidApplication(){
         val enteringTest=!testMode
         suppressSave=true;intent.putExtra("astraquor_test",enteringTest)
         intent.putExtra("astraquor_initial_page",if(enteringTest)"Полигон" else "Титульный экран");recreate()
+    }
+    private var convoyDialogueShown=false
+    private fun showConvoyDialogue(){
+        val node=state.convoyCampaign.current
+        if(node.choices.isEmpty()||isFinishing||isDestroyed)return
+        android.app.AlertDialog.Builder(this).setTitle("Входящая связь · "+node.speaker+"\n\n"+node.text)
+            .setItems(node.choices.map{it.text}.toTypedArray()){_,index->
+                if(state.convoyCampaign.choose(index)){if(!suppressSave)store.save(state);hud.refresh();if(state.convoyCampaign.current.choices.isNotEmpty())showConvoyDialogue()}
+            }.setNegativeButton("Позже",null).show()
     }
     private fun showStoryDialogue(){
         if(isFinishing||isDestroyed)return
