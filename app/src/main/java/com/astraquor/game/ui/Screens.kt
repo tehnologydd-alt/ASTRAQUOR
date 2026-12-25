@@ -1407,13 +1407,14 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 section(body,"Сигнал из пустоты","Сюжетная связь · первый диалог")
                 if(s.storyCampaign.discovered||s.storyCampaign.nodeId!="start"){
                 body.addView(t.text("Источник сигнала: "+s.storyCampaign.encounterSector,12f,t.muted))
+                if(s.storyCampaign.missionResult.isNotEmpty())body.addView(t.text(s.storyCampaign.missionResult,14f,t.gold,true))
                 val dialogue=s.storyCampaign.current
                 body.addView(t.text(dialogue.speaker,16f,t.cyan,true))
                 body.addView(t.text(dialogue.text,13f,t.white))
                 dialogue.choices.forEachIndexed{i,choice->
                     body.addView(t.button(choice.text){if(s.storyCampaign.choose(i))update(page)})
                 }
-                if(dialogue.outcome.isNotEmpty())body.addView(t.text(dialogue.outcome+" · решение сохранено; полётная миссия ещё не подключена",12f,t.gold))
+                if(dialogue.outcome.isNotEmpty())body.addView(t.text(dialogue.outcome+" · решение сохранено",12f,t.gold))
 
                 }else body.addView(t.text("Ожидание входящего сигнала в космосе",12f,t.muted))
                 section(body,"Контракты","Завершено: "+s.claimed.count{it}+" / 3")
