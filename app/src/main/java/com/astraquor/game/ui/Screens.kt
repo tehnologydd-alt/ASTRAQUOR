@@ -1422,7 +1422,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 body.addView(t.text(convoy.speaker,16f,t.cyan,true))
                 body.addView(t.text(convoy.text,13f,t.white))
                 convoy.choices.forEachIndexed{i,choice->body.addView(t.button(choice.text){if(s.convoyCampaign.choose(i)){s.convoyCampaign.beginSearch(s.sector,s.pose);update(page)}})}
-                if(s.convoyCampaign.nodeId=="search")body.addView(t.text("Сектор поиска: "+s.convoyCampaign.sector+" · активируйте сканер",12f,t.gold))
+                if(s.convoyCampaign.nodeId=="search")body.addView(t.text("Сектор поиска: "+s.convoyCampaign.sector+" · найдите ионную аномалию и активируйте сканер",12f,t.gold))
                 if(convoy.outcome.isNotEmpty())body.addView(t.text(convoy.outcome,12f,t.gold))
                 section(body,"Контракты","Завершено: "+s.claimed.count{it}+" / 3")
                 val values=listOf(s.kills,if(s.scanned)1 else 0,s.mined)
