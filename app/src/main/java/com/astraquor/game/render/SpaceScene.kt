@@ -754,13 +754,15 @@ class SpaceScene:ApplicationAdapter(){
             if(forward<=0f)continue
             val ship=AltairTraffic.ship(contact.civilian,contact.modelIndex,contact.faction)
             val scale=ShipScale.visualScale(ship)
-            val boundsRadius=ship.radius*scale
+            val derelict=contact.id in 940000..940001
+            val boundsRadius=if(derelict)contact.hull.length.toFloat()/unit else ship.radius*scale
             if(!cam.frustum.sphereInFrustum(position,boundsRadius))continue
             // Keep the physical scale even at ports; distant targets are
             // discoverable with neutral HUD contacts, not enlarged hulls.
-            val key=if(contact.civilian)100+contact.faction*CivilianFleet.COUNT+contact.modelIndex else contact.faction*6+contact.modelIndex
+            val key=if(derelict)contact.id else if(contact.civilian)100+contact.faction*CivilianFleet.COUNT+contact.modelIndex else contact.faction*6+contact.modelIndex
             if(distance<18_000f||contact.hull.length/distance.coerceAtLeast(1f)*h>2f){
                 val model=models.getOrPut(key){
+                    if(derelict)DerelictModel.create(contact.id==940001) else {
                     val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
                     val race=contact.faction
                     val siranArt=if(race==1)siranArtTexture?:VektarModel.createSiranTexture().also{siranArtTexture=it} else null
@@ -775,14 +777,16 @@ class SpaceScene:ApplicationAdapter(){
                     }else null
                     val liveHull=if(contact.civilian)CivilianFleet.hull(ship,contact.modelIndex) else MilitaryArmament.hull(ship)
                     VektarModel.create(liveHull,metal,siranArt,targonArt,eliorArt,null,civilianArt)
+                    }
                 }
                 val instance=trafficInstances[contact.id]?.takeIf{it.model===model}?:ModelInstance(model).also{trafficInstances[contact.id]=it}
                 val centre=AltairTraffic.centre(contact.civilian,contact.modelIndex,contact.faction)
                 instance.transform.idt().translate(position)
                 if(inverse!=null)instance.transform.rotate(inverse)
                 instance.transform.rotate(Vector3.Y,contact.yaw).rotate(Vector3.X,-contact.pitch)
-                    .scale(scale,scale,scale).translate(-centre.x,-centre.y,-centre.z)
+                if(derelict)instance.transform.scale(1f/unit,1f/unit,1f/unit) else instance.transform.scale(scale,scale,scale).translate(-centre.x,-centre.y,-centre.z)
                 modelBatch.render(instance,droneLight)
+                if(!derelict){
                 if(contact.civilian){
                     val mounts=ship.copy(hardpoints=ship.hardpoints.mapIndexed{i,m->
                         m.copy(type=contact.loadout?.weapon(m.id)?:CivilianFleet.weapons(contact.modelIndex).getOrNull(i),y=m.y+.04f)
@@ -796,6 +800,7 @@ class SpaceScene:ApplicationAdapter(){
                     TrafficPhase.APPROACH->420
                 }
                 renderNpcExhaust(contact.id,contact.faction,instance.transform,ship,jetSpeed)
+                }
             }
             if(contact.phase==TrafficPhase.SERVICE&&contact.hull.size.internal)continue
             if(local){
