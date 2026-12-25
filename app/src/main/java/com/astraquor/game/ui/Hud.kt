@@ -375,12 +375,16 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         MissionUi.show(t,title,"Условия миссии",description)
     }
     private fun refreshTaskCards(signature:String){
-        val key=signature+"|"+s.huntCampaign.nodeId+"|"+s.convoyCampaign.nodeId+"|"+s.storyCampaign.nodeId+"|"+convoyFollowId()+"|"+s.dockedStation
+        val key=signature+"|"+s.deadCampaign.nodeId+"|"+s.deadCampaign.available+"|"+s.huntCampaign.nodeId+"|"+s.convoyCampaign.nodeId+"|"+s.storyCampaign.nodeId+"|"+convoyFollowId()+"|"+s.dockedStation
         if(key==taskSignature&&taskCards.childCount>0)return
         taskSignature=key;taskCards.removeAllViews()
         fun card(title:String,status:String,actions:List<Pair<String,()->Unit>>){
             val block=MissionUi.card(t,title,status,actions)
             taskCards.addView(block,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(4)})
+        }
+        val dead=s.deadCampaign
+        if(dead.available&&!dead.completed){
+            card(com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.current.outcome.ifEmpty{"Входящая связь"}+" · "+dead.sector,listOf("СВЯЗЬ" to {taskDialog(com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.current){dead.choose(it)}},"МИССИЯ" to {missionDialog(com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.current.text+"\nСистема: "+dead.sector+"\nКоординаты: "+dead.target.x.toInt()+", "+dead.target.y.toInt()+", "+dead.target.z.toInt()+" м")}))
         }
         val hunt=s.huntCampaign
         if(hunt.available&&hunt.result.isEmpty()){
