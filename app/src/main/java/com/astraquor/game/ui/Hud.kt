@@ -212,6 +212,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var navigationBody:LinearLayout
     private lateinit var targetContent:LinearLayout
     private lateinit var tabText:TextView
+    private lateinit var taskCards:LinearLayout
+    private lateinit var taskScroll:ScrollView
+    private var taskSignature=""
     private lateinit var tabAction:Button
     private lateinit var routeAuto:Button
     private lateinit var bookmarkRoutes:Button
@@ -363,6 +366,49 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     }
     private fun convoyFollowId():Int?=s.convoyCampaign.leaderId?.takeIf{s.convoyCampaign.escorting&&s.convoyCampaign.result.isEmpty()&&s.trafficContacts.any{c->c.id==it}}
     private lateinit var storyRouteButton:Button
+    private fun taskDialog(title:String,node:StoryCampaign.Node,choose:(Int)->Boolean){
+        releaseCameraControls()
+        val builder=android.app.AlertDialog.Builder(t.c).setTitle(title+" · "+node.speaker).setMessage(node.text)
+        if(node.choices.isNotEmpty())builder.setItems(node.choices.map{it.text}.toTypedArray()){_,i->if(choose(i)){changed();taskSignature="";refreshNavigationTab()}}
+        builder.setNegativeButton("Закрыть",null).show()
+    }
+    private fun missionDialog(title:String,description:String){
+        releaseCameraControls()
+        android.app.AlertDialog.Builder(t.c).setTitle(title).setMessage(description).setPositiveButton("Закрыть",null).show()
+    }
+    private fun refreshTaskCards(signature:String){
+        val key=signature+"|"+s.huntCampaign.nodeId+"|"+s.convoyCampaign.nodeId+"|"+s.storyCampaign.nodeId+"|"+convoyFollowId()+"|"+s.dockedStation
+        if(key==taskSignature&&taskCards.childCount>0)return
+        taskSignature=key;taskCards.removeAllViews()
+        fun card(title:String,status:String,actions:List<Pair<String,()->Unit>>){
+            val block=t.column().apply{background=controlPanel(orange,false);setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
+            block.addView(t.text(title,10f,orange,true));block.addView(t.text(status,9.5f,t.white))
+            val buttons=t.row()
+            actions.forEach{(label,action)->buttons.addView(hudButton(label,""){action()}.apply{textSize=8f},LinearLayout.LayoutParams(0,t.dp(24),1f))}
+            block.addView(buttons)
+            taskCards.addView(block,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(4)})
+        }
+        val hunt=s.huntCampaign
+        if(hunt.available&&hunt.result.isEmpty()){
+            val status=hunt.current.outcome.ifEmpty{"Входящая связь"}
+            card(HuntCampaign.TITLE,status,listOf("СВЯЗЬ" to {taskDialog(HuntCampaign.TITLE,hunt.current){hunt.choose(it)}},"МИССИЯ" to {missionDialog(HuntCampaign.TITLE,status+"\n"+hunt.current.text+if(hunt.nodeId=="ally")"\nСистема защиты: "+hunt.protectionSector else "")}))
+        }
+        val convoy=s.convoyCampaign
+        if(convoy.result.isEmpty()&&convoy.nodeId!="start"){
+            val actions=mutableListOf<Pair<String,()->Unit>>("СВЯЗЬ" to {taskDialog(ConvoyCampaign.TITLE,convoy.current){i->convoy.choose(i).also{if(it)convoy.beginSearch(s.sector,s.pose)}}},"МИССИЯ" to {missionDialog(ConvoyCampaign.TITLE,convoy.current.text+"\nСистема: "+convoy.sector)})
+            convoyFollowId()?.let{id->actions.add("СЛЕДОВАТЬ" to {if(s.startShipRoute(id)){inspectMapContact(id);changed()}})}
+            card(ConvoyCampaign.TITLE,if(convoy.escorting)"Сопровождение до станции" else convoy.current.outcome.ifEmpty{"Входящая связь"},actions)
+        }
+        val story=s.storyCampaign
+        if(story.discovered&&story.missionResult.isEmpty()){
+            val actions=mutableListOf<Pair<String,()->Unit>>("СВЯЗЬ" to {taskDialog("Сигнал из пустоты",story.current){story.choose(it)}},"МИССИЯ" to {missionDialog("Сигнал из пустоты",story.current.text+"\nСистема: "+story.encounterSector)})
+            if(s.trafficContacts.any{it.id==910000})actions.add("СЛЕДОВАТЬ" to {if(s.startShipRoute(910000)){inspectMapContact(910000);changed()}})
+            card("Сигнал из пустоты",story.current.outcome.ifEmpty{"Входящая связь"},actions)
+        }
+        val home=s.homeCampaign
+        if(home.progress<HomeCampaign.REQUIRED)card(HomeCampaign.TITLE+" · "+home.progress+"/"+HomeCampaign.REQUIRED,home.status,listOf("МИССИЯ" to {missionDialog(HomeCampaign.TITLE,"Исследуйте аномалии и соберите "+HomeCampaign.REQUIRED+" кристаллов для определения координат Земли.\nСобрано: "+home.progress+"/"+HomeCampaign.REQUIRED+"\n"+home.status)}))
+        if(taskCards.childCount==0)taskCards.addView(t.text("Нет активных заданий",10f,t.white))
+    }
     private fun refreshNavigationTab(){
         if(navigationTab<=0||!::tabText.isInitialized)return
         val value=when(navigationTab){
@@ -390,8 +436,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             3->s.sector+" · "+s.galaxyOwnership.owner(s.sector).label+"\n"+(s.planetRoute.target?.let{it.name+" · "+s.planetRoute.status+"\n"}?:"")+s.currentSystem.bodies.filter{!it.name.startsWith("Спутник")&&s.knownBody(it)}.joinToString("\n"){it.name+" · "+(AltairSystem.navigationDistance(it,s.pose)/1000).toLong()+" км"}+"\nСоседние: "+GalaxyCatalog.neighbours(s.sector).size
             else->""
         }
-        if(tabText.text.toString()!=value)tabText.text=value
-        if(::storyRouteButton.isInitialized){val convoy=convoyFollowId();storyRouteButton.text=if(convoy!=null)"Следовать за конвоем" else "Лететь к цели";storyRouteButton.visibility=if(navigationTab==1&&(convoy!=null||s.trafficContacts.any{it.id==910000}))View.VISIBLE else View.GONE}
+        tabText.visibility=if(navigationTab==1)View.GONE else View.VISIBLE
+        taskCards.visibility=if(navigationTab==1)View.VISIBLE else View.GONE
+        val height=t.dp(if(navigationTab==1)128 else 66)
+        if(taskScroll.layoutParams.height!=height){taskScroll.layoutParams.height=height;taskScroll.requestLayout()}
+        if(navigationTab==1)refreshTaskCards(value) else if(tabText.text.toString()!=value)tabText.text=value
+        if(::storyRouteButton.isInitialized){val convoy=convoyFollowId();storyRouteButton.text=if(convoy!=null)"Следовать за конвоем" else "Лететь к цели";storyRouteButton.visibility=View.GONE}
         if(navigationTab==1)tabAction.text=if(s.storyCampaign.discovered)"Сюжетные задания" else "Главная миссия"
         if(navigationTab==2&&::routeAuto.isInitialized){
             autoButton(routeAuto)
@@ -627,7 +677,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         navigationPanel.addView(miningButton,LinearLayout.LayoutParams(-1,t.dp(24)))
         navigationBody=t.column()
         tabText=t.text("",9.5f,t.white).apply{includeFontPadding=false}
-        val taskScroll=ScrollView(t.c).apply{addView(tabText);isVerticalScrollBarEnabled=false}
+        taskCards=t.column()
+        val scrollContent=t.column();scrollContent.addView(tabText);scrollContent.addView(taskCards)
+        taskScroll=ScrollView(t.c).apply{addView(scrollContent);isVerticalScrollBarEnabled=false}
         navigationBody.addView(taskScroll,LinearLayout.LayoutParams(-1,t.dp(if(shortScreen)66 else 86)))
         tabAction=hudButton("Открыть",""){
             if(!s.wormhole.active&&navigationTab==3){
