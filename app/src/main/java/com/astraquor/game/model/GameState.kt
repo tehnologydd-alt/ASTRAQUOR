@@ -72,7 +72,7 @@ class GameState {
         credits-=500;upgrades[3]++;return true
     }
     fun advanceRecovery(dt:Float){recovery.advance(this,dt)}
-    var energy = 1250
+    var energy = ReactorType.BASIC.capacity
     var reactor=ReactorType.BASIC
         private set
     val reactorStock=IntArray(ReactorType.values().size)
