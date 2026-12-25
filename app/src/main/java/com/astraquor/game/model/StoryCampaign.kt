@@ -20,6 +20,19 @@ class StoryCampaign {
             "leave" to Node("АСТРА","Канал закрыт. Координаты сигнала сохранены.",outcome="Выбран нейтралитет")
         )
     }
+    var encounterSector=""
+        private set
+    var encounterId=-1
+        private set
+    val discovered get()=encounterSector.isNotEmpty()
+    fun detect(sector:String,pose:FlightMotion.Pose,contacts:List<TrafficContact>):Boolean {
+        if(discovered||nodeId!="start")return false
+        val contact=contacts.filter{!it.civilian&&it.hullFraction>0f&&it.phase==TrafficPhase.TRANSIT&&it.distance(pose)<=20000.0}.minByOrNull{it.distance(pose)}?:return false
+        encounterSector=sector
+        encounterId=contact.id
+        return true
+    }
+    fun restoreEncounter(sector:String,id:Int){encounterSector=sector;encounterId=id}
     var nodeId="start"
         private set
     val current get()=nodes.getValue(nodeId)
@@ -30,5 +43,5 @@ class StoryCampaign {
         return true
     }
     fun restore(value:String){nodeId=value.takeIf{it in nodes}?:"start"}
-    fun reset(){nodeId="start"}
+    fun reset(){nodeId="start";encounterSector="";encounterId=-1}
 }
