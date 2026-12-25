@@ -13,10 +13,13 @@ class ConvoyCampaign {
             "search" to StoryCampaign.Node("Адриан Кросс","Готов к поиску последнего сигнала.",outcome="Найти пропавший конвой"),
             "contact" to n("Командир конвоя","Нас удерживают вооружённые корабли. Они требуют передать груз.",c("Освободить конвой","rescue"),c("Начать переговоры","negotiate"),c("Выяснить происхождение груза","cargo")),
             "cargo" to n("Лея Сорен","В контейнерах обнаружены следы необычной пространственной технологии.",c("Защитить груз","rescue"),c("Запросить документы","expose"),c("Забрать груз","seize")),
-            "negotiate" to StoryCampaign.Node("Эрик Вальд","Попробуем добиться освобождения без боя.",outcome="Переговоры"),
+            "negotiate" to n("Командир охраны","Мы ищем доказательства незаконной перевозки. Передайте копию манифеста, и мы отпустим конвой.",c("Предложить копию манифеста","agreement"),c("Отказаться и освободить конвой силой","rescue"),c("Проверить документы","expose")),
+            "agreement" to StoryCampaign.Node("Эрик Вальд","Охрана согласилась отступить. Сопроводим грузовые корабли.",outcome="Мирное сопровождение"),
             "rescue" to StoryCampaign.Node("Кира Восс","Подготовлю вооружение.",outcome="Освобождение конвоя"),
-            "expose" to StoryCampaign.Node("Лея Сорен","Нужны доказательства происхождения груза.",outcome="Расследование"),
-            "seize" to StoryCampaign.Node("Нора Хейл","Фиксирую решение капитана.",outcome="Захват груза")
+            "expose" to n("Лея Сорен","Манифест подтверждает перевозку компонентов пространственного эксперимента. Сигнатура напоминает двигатель M7.",c("Сохранить копию и сопроводить конвой","evidence"),c("Передать копию охране","agreement"),c("Защитить груз силой","rescue")),
+            "evidence" to StoryCampaign.Node("Лея Сорен","Копия сохранена в архиве M7. Охрана согласилась пропустить корабли после проверки.",outcome="Доставка доказательств"),
+            "seize" to n("Нора Хейл","Командир конвоя согласен передать экспериментальный контейнер в обмен на безопасное сопровождение.",c("Принять условия","cargoDeal"),c("Отказаться от груза","negotiate")),
+            "cargoDeal" to StoryCampaign.Node("Нора Хейл","Контейнер будет передан после доставки конвоя.",outcome="Сопровождение за груз")
         )
     }
     var sector=""
@@ -41,17 +44,20 @@ class ConvoyCampaign {
         private set
     private var destination:TrafficPoint?=null
     val leaderId get()=(920000..920002).firstOrNull{ship(it).hullFraction>0f}
+    val deliveryActive get()=nodeId in listOf("rescue","agreement","evidence","cargoDeal")
+    val evidenceRecovered get()=nodeId=="evidence"&&result.startsWith("Конвой доставлен")
+    val cargoRecovered get()=nodeId=="cargoDeal"&&result.startsWith("Конвой доставлен")
     fun advance(name:String,dt:Double,player:TrafficPoint,station:TrafficPoint?):Int{
-        if(name!=sector||nodeId!="rescue"||result.isNotEmpty())return 0
+        if(name!=sector||!deliveryActive||result.isNotEmpty())return 0
         val survivors=(920000..920002).count{ship(it).hullFraction>0f}
         if(survivors==0){result="Конвой уничтожен";return 0}
-        if((920003..920004).any{ship(it).hullFraction>0f})return 0
+        if(nodeId=="rescue"&&(920003..920004).any{ship(it).hullFraction>0f})return 0
         escorting=true
         if(destination==null)destination=station
         val target=destination?:return 0
         val delta=target-anchor
         if(delta.length()>1500.0)anchor+=delta.unit()*minOf(85.0*dt.coerceIn(0.0,0.1),delta.length()-1500.0)
-        if(anchor.distance(target)<=1501.0&&player.distance(anchor)<=5000.0){val reward=survivors*20000;result="Конвой доставлен: "+survivors+"/3 · "+reward+" cr";return reward}
+        if(anchor.distance(target)<=1501.0&&player.distance(anchor)<=5000.0){val reward=survivors*(if(nodeId=="cargoDeal")10000 else 20000);result="Конвой доставлен: "+survivors+"/3 · "+reward+" cr"+when(nodeId){"evidence"->" · архив эксперимента";"cargoDeal"->" · экспериментальный контейнер";else->""};return reward}
         return 0
     }
     private val fleet=mutableMapOf<Int,NpcMaintenance>()
@@ -63,7 +69,7 @@ class ConvoyCampaign {
     fun restoreFleet(value:String){fleet.clear();value.split("|").forEachIndexed{i,v->if(i<5&&v.isNotEmpty())ship(920000+i).restore(v)}}
     fun contacts(name:String):List<TrafficContact>{
         if(result.isNotEmpty()||name!=sector||sector.isEmpty()||nodeId in listOf("start","briefing","deferred","search"))return emptyList()
-        return (0..4).filter{ship(920000+it).hullFraction>0f}.map{i->
+        return (0..4).filter{ship(920000+it).hullFraction>0f&&(it<3||!deliveryActive||nodeId=="rescue")}.map{i->
             val civilian=i<3
             val faction=if(civilian)0 else 1
             val m=ship(920000+i);val fit=m.fit
