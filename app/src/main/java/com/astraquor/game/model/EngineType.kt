@@ -31,3 +31,16 @@ data class FleetMobility(val speed:Float,val turn:Float,val orbit:Float){
         }
     }
 }
+
+/** NPC-only faction propulsion modifiers, indexed by fleet faction. */
+data class FactionPropulsion(val speed:Float,val acceleration:Float,val turn:Float,val demand:Float){
+    companion object{
+        fun forFaction(faction:Int)=when(faction){
+            0->FactionPropulsion(.90f,1.25f,.85f,1.10f)
+            1->FactionPropulsion(1.25f,1.10f,1.05f,1.15f)
+            2->FactionPropulsion(1.05f,1.15f,1.30f,1.05f)
+            3->FactionPropulsion(1.10f,.90f,1.10f,.70f)
+            else->FactionPropulsion(1f,1f,1f,1f)
+        }
+    }
+}
