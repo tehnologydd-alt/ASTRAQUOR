@@ -2,6 +2,7 @@ package com.astraquor.game.model
 
 class DeadSystemCampaign {
     companion object {
+        const val REWARD="Технология «Эхо» · расход энергии сканера −15%"
         const val TITLE="Тайна мёртвой системы"
         private fun c(text:String,next:String)=StoryCampaign.Choice(text,next)
         private fun n(speaker:String,text:String,vararg choices:StoryCampaign.Choice)=StoryCampaign.Node(speaker,text,choices.toList())
@@ -23,7 +24,8 @@ class DeadSystemCampaign {
         private set
     val current get()=nodes.getValue(nodeId)
     val completed get()=nodeId=="keep"||nodeId=="share"
-    val result get()=if(completed)current.outcome else ""
+    val echoUnlocked get()=completed
+    val result get()=if(completed)current.outcome+" · "+REWARD else ""
     val target get()=if(nodeId=="archive")TrafficPoint(14000.0,1000.0,0.0) else TrafficPoint(0.0,0.0,0.0)
     fun owns(id:Int)=id==940000||id==940001
     val targetId get()=if(nodeId=="archive")940001 else 940000
