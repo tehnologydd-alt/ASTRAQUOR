@@ -15,7 +15,7 @@ class MissileBay {
     val launchFx get()=pending.filter{it.age>=.20f}.map{LaunchFx(it.cell,it.age,it.type)}
     data class Hit(val targetId:Int,val type:MissileType)
     private data class Pending(val cell:Int,val targetId:Int,val type:MissileType,var age:Float=0f,var launched:Boolean=false)
-    private data class Flight(val id:Int,val targetId:Int,val type:MissileType,val position:Vector3,val direction:Vector3,var age:Float=0f,val trail:MutableList<TrailPoint> = mutableListOf(),var sampleAt:Float=0f)
+    private data class Flight(val id:Int,val targetId:Int,val type:MissileType,val position:Vector3,val direction:Vector3,var age:Float=0f,val trail:MutableList<TrailPoint> = mutableListOf(),var sampleAt:Float=0f,var travelled:Float=0f)
     private val pending=mutableListOf<Pending>()
     private val flights=mutableListOf<Flight>()
     enum class CellState { READY, RELOADING, EMPTY }
@@ -68,7 +68,9 @@ class MissileBay {
     }
     fun request(s:GameState,targetId:Int):Int{
         if(!s.installed[1])return 0
-        if(target(s,targetId)==null)return 0
+        val victim=target(s,targetId)?:return 0
+        val origin=Vector3(ShipScale.fromMetres(s.pose.x),ShipScale.fromMetres(s.pose.y),ShipScale.fromMetres(s.pose.z))
+        if(origin.dst(victim.x,victim.y,victim.z)*ShipScale.WORLD_METRES>s.selectedMissile.rangeMetres)return 0
         prepare(s,false)
         val count=if(s.missileSalvo)4 else 1
         val slots=(s.missileCells.indices).map{(nextCell+it)%s.missileCells.size}
@@ -109,14 +111,14 @@ class MissileBay {
             val f=iterator.next()
             val target=target(s,f.targetId)
             f.age+=dt
-            if(target==null||f.age>12f){iterator.remove();continue}
+            if(target==null||f.travelled>=f.type.rangeMetres){iterator.remove();continue}
             val delta=Vector3(target.x,target.y,target.z).sub(f.position)
-            val step=if(f.age<.35f)5f*dt else 18f*dt
+            val step=minOf((if(f.age<.35f)5f else f.type.speedMetres/ShipScale.WORLD_METRES)*dt,(f.type.rangeMetres-f.travelled)/ShipScale.WORLD_METRES)
             val hitRadius=ShipScale.radiusWorld(ShipScale.ship(target.faction,target.shipClass))
             if(f.age>=.35f&&delta.len()<=step+hitRadius){
                 hits.add(Hit(f.targetId,f.type));iterator.remove();continue
             }
-            if(f.age>=.35f)f.direction.lerp(delta.nor(),(dt*5f).coerceIn(0f,1f)).nor()
+            if(f.age>=.35f)f.direction.lerp(delta.nor(),(dt*f.type.guidance).coerceIn(0f,1f)).nor()
             if(f.age>=f.sampleAt){
                 f.trail.add(TrailPoint(f.position.x,f.position.y,f.position.z,f.age))
                 f.sampleAt=f.age+.045f
@@ -124,6 +126,7 @@ class MissileBay {
             f.trail.removeAll{f.age-it.age>.85f}
             while(f.trail.size>24)f.trail.removeAt(0)
             f.position.mulAdd(f.direction,step)
+            f.travelled+=step*ShipScale.WORLD_METRES
         }
         return hits
     }
