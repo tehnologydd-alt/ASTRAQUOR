@@ -9,7 +9,7 @@ class GameState {
     var credits = 1248000
     var speed = 0
     var hp = 24800
-    var armor = 8400
+    var armor = ArmorPlate.BASIC.capacity
     var armorPlate=ArmorPlate.BASIC
         private set
     val armorStock=IntArray(ArmorPlate.values().size)
@@ -44,7 +44,7 @@ class GameState {
         armor-=(absorbed.toLong()*wear/100+if(absorbed.toLong()*wear%100==0L)0 else 1).toInt()
         return incoming-absorbed
     }
-    var shield = 6200
+    var shield = ShieldGenerator.BASIC.capacity
     var shieldGenerator=ShieldGenerator.BASIC
         private set
     val shieldStock=IntArray(ShieldGenerator.values().size)
