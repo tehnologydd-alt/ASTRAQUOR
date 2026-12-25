@@ -1098,7 +1098,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             }
             val aligned=target?.let{s.combat.turrets.alignedFor(it.id)}==true
             fire?.text=if(!s.battle||aligned)"ОГОНЬ" else "НАВОД."
-            fire?.isEnabled=s.battle&&aligned&&s.combat.canFire(s)
+            s.combat.storyFocus=glass.inspectedId?.takeIf{s.storyCampaign.hostileToPlayer(it)}
+            fire?.isEnabled=(!s.battle||aligned)&&s.combat.canFire(s)
             missileLaunch?.isEnabled=s.battle&&s.combat.missileBlockReason(s)==null
             val ammo=s.missileTotal(s.selectedMissile)
             missileSelect?.text=s.selectedMissile.label.take(5).uppercase()+" ▾"
