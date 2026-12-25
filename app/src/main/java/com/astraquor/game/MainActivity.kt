@@ -84,7 +84,7 @@ class MainActivity:AndroidApplication(){
                 if(audioRadarSector!=state.sector){audioRadarSector=state.sector;audioEnemyRadar=false}
                 if(enemyNearby&&!audioEnemyRadar)audio.play("audio/interface/enemy_radar.ogg","interface")
                 audioEnemyRadar=enemyNearby
-                if(wasBattle)state.combat.advance(state,dt) else {state.advanceRecovery(dt);state.combat.advanceEffects(dt)}
+                if(wasBattle)state.combat.advance(state,dt) else {state.advanceRecovery(dt);state.combat.advanceEffects(dt);state.combat.advanceStory(state,dt)}
                 val delivered=state.advanceMining(dt)
                 val surveyed=state.advanceScout(dt)
                 val repaired=state.repairDrone.advance(state,dt)
@@ -300,6 +300,7 @@ class MainActivity:AndroidApplication(){
         scene.pose=state.pose
         scene.sector=state.sector
         scene.trafficContacts=state.trafficContacts
+        scene.storyHostiles=state.trafficContacts.filter{state.storyCampaign.hostileToPlayer(it.id)}.map{it.id}.toSet()
         scene.stationSignals=state.stationSignals
         scene.miningDrones=state.mining.snapshots()
         scene.scoutDrone=state.scout.snapshot()
@@ -314,11 +315,11 @@ class MainActivity:AndroidApplication(){
         scene.asteroids=state.survey.all(state.sector).map{it.snapshot()}
         scene.combatTargets=if(state.battle)state.targeting.targets else emptyList()
         scene.telemetry=ArkonBridge.Telemetry(state.speed,state.heading,state.hp,state.armor,state.shield,state.energy,state.enemyHp,state.battle,state.pose.pitch,state.pose.roll,state.maxShield,state.maxArmor,state.maxEnergy)
-        scene.combatPulses=(if(state.battle)state.combat.pulses else emptyList())+state.factionWarPulses
+        scene.combatPulses=state.combat.pulses+state.factionWarPulses
         scene.combatImpacts=state.combat.impacts
         scene.militaryAims=if(state.battle)state.combat.militaryAims else emptyMap()
         scene.trafficAims=(if(state.battle)state.combat.trafficAims else emptyMap())+state.factionWarAims
-        scene.turretAim=if(state.battle)state.combat.turrets.snapshot else emptyList()
+        scene.turretAim=state.combat.turrets.snapshot
         scene.turretLoadout=state.turretSlots.toList()
         scene.launchLids=if(state.battle)state.combat.missiles.lids else emptyList()
         scene.missileLaunchFx=if(state.battle)state.combat.missiles.launchFx else emptyList()
