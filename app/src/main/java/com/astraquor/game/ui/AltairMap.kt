@@ -70,7 +70,7 @@ object AltairMap {
                 entries.add(unknown(key,c.position,c.id));continue
             }
             val kind=when{c.mineId!=null->MapKind.MINER;c.civilian->MapKind.TRANSPORT;else->MapKind.MILITARY}
-            entries.add(Entry(key,c.name,kind,c.position,if(s.storyCampaign.hostileToPlayer(c.id))red else if(c.id==910000)green else neutral,if(s.storyCampaign.hostileToPlayer(c.id))MapRelation.HOSTILE else if(c.id==910000)MapRelation.ALLIED else MapRelation.NEUTRAL,c.hull.size,traffic=c,targetId=c.id,heading=c.yaw.toDouble(),hull=c.hullFraction))
+            entries.add(Entry(key,c.name,kind,c.position,if(s.storyHostile(c.id))red else if(c.id==910000)green else neutral,if(s.storyHostile(c.id))MapRelation.HOSTILE else if(c.id==910000)MapRelation.ALLIED else MapRelation.NEUTRAL,c.hull.size,traffic=c,targetId=c.id,heading=c.yaw.toDouble(),hull=c.hullFraction))
         }
         if(s.battle)for(c in s.targeting.targets.filter{it.hp>0}){
             val p=TrafficPoint(c.x.toDouble()*ShipScale.WORLD_METRES,c.y.toDouble()*ShipScale.WORLD_METRES,c.z.toDouble()*ShipScale.WORLD_METRES)
