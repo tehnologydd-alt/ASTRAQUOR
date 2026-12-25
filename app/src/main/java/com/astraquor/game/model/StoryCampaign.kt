@@ -86,7 +86,7 @@ class StoryCampaign {
         health[i]=if(destroyed)0 else (m.hullFraction*1000).toInt().coerceAtLeast(1)
         return destroyed
     }
-    fun encodeFleet()=listOf(anchor.x,anchor.y,anchor.z,sourceFaction).joinToString(",")+";"+health.joinToString(",")+";"+elapsed+";"+missionResult+";"+health.indices.joinToString("|"){system(it).encode()}
+    fun encodeFleet()=listOf(anchor.x,anchor.y,anchor.z,sourceFaction).joinToString(",")+";"+health.joinToString(",")+";"+elapsed+";"+missionResult+";"+health.indices.joinToString("|"){system(it).encode()}+";"+unread
     fun restoreFleet(value:String){
         val parts=value.split(";")
         val p=parts.getOrNull(0)?.split(",")?:return
@@ -97,10 +97,12 @@ class StoryCampaign {
         sourceFaction=p[3].toIntOrNull()?.coerceIn(0,3)?:0
         elapsed=parts.getOrNull(2)?.toDoubleOrNull()?.takeIf{it.isFinite()&&it>=0.0}?:0.0
         missionResult=parts.getOrNull(3).orEmpty()
+        unread=parts.getOrNull(5)=="true"
         h.forEachIndexed{i,v->health[i]=v.toIntOrNull()?.coerceIn(0,1000)?:health[i]}
         systems.clear()
         parts.getOrNull(4)?.split("|")?.forEachIndexed{i,v->if(i in health.indices)system(i).restore(v)}
     }
+    var unread=false
     val discovered get()=encounterSector.isNotEmpty()
     fun detect(sector:String,pose:FlightMotion.Pose,contacts:List<TrafficContact>):Boolean {
         if(discovered||nodeId!="start")return false
@@ -123,5 +125,5 @@ class StoryCampaign {
         return true
     }
     fun restore(value:String){nodeId=value.takeIf{it in nodes}?:"start"}
-    fun reset(){systems.clear();nodeId="start";encounterSector="";encounterId=-1;anchor=TrafficPoint(0.0,0.0,0.0);sourceFaction=0;elapsed=0.0;missionResult="";health[0]=450;for(i in 1..3)health[i]=1000}
+    fun reset(){unread=false;systems.clear();nodeId="start";encounterSector="";encounterId=-1;anchor=TrafficPoint(0.0,0.0,0.0);sourceFaction=0;elapsed=0.0;missionResult="";health[0]=450;for(i in 1..3)health[i]=1000}
 }
