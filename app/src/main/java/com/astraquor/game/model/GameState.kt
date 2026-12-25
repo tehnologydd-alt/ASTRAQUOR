@@ -167,10 +167,10 @@ class GameState {
     val localStationMarket:StationEconomy? get()=marketFor(sector)
     private fun localTraffic(name:String=sector):List<TrafficContact> =
         if(name=="Альтаир-7")altairWorld.contacts else factionWorld(name)?.contacts.orEmpty()
-    val trafficContacts:List<TrafficContact> get()=localTraffic()+interstellar.contacts(sector)+militaryPatrols.contacts(sector)+alliedMining.contacts(sector)+storyCampaign.contacts(sector)+convoyCampaign.contacts(sector)+huntCampaign.contacts(sector)+deadCampaign.contacts(sector)
+    val trafficContacts:List<TrafficContact> get()=localTraffic()+interstellar.contacts(sector)+militaryPatrols.contacts(sector)+alliedMining.contacts(sector)+storyCampaign.contacts(sector)+convoyCampaign.contacts(sector)+huntCampaign.contacts(sector)+deadCampaign.contacts(sector)+falseWarCampaign.contacts(sector)
     fun damageTraffic(id:Int,amount:Int):Boolean=damageTrafficAt(sector,id,amount)
     private fun damageTrafficAt(name:String,id:Int,amount:Int):Boolean{
-        if(deadCampaign.owns(id))return false
+        if(id==950000||deadCampaign.owns(id))return false
         if(huntCampaign.owns(id))return if(name==sector)huntCampaign.damage(id,amount) else false
         if(convoyCampaign.owns(id))return if(name==convoyCampaign.sector)convoyCampaign.damage(id,amount) else false
         if(storyCampaign.owns(id))return if(name==storyCampaign.encounterSector)storyCampaign.damage(id,amount) else false
@@ -380,6 +380,8 @@ class GameState {
         credits+=huntCampaign.advance(sector,pose,time)
         if(huntBefore.isEmpty()&&huntCampaign.result.isNotEmpty()){storyCampaign.unread=true;log("Сюжет: "+huntCampaign.result)}
         if(!deadCampaign.available&&huntCampaign.result.isNotEmpty()){deadCampaign.unlock(sector);if(deadCampaign.available){storyCampaign.unread=true;log("АСТРА: неизвестный сигнал · "+deadCampaign.sector)}}
+        if(deadCampaign.completed&&!falseWarCampaign.available){falseWarCampaign.unlock(sector,diplomacy);storyCampaign.unread=true;log("АСТРА: дипломатический инцидент")}
+        if(falseWarCampaign.completed&&!falseWarCampaign.settled){val reward=falseWarCampaign.settle(diplomacy);credits+=reward;storyCampaign.unread=true;log("Сюжет: "+falseWarCampaign.result+" · Награда: "+reward+" кр.")}
         production.advance(time)
         val operations=StationLandingSignals.operations(trafficContacts,docking.port,docking.phase,docking.paused)
         stationLandingSignals.update(dt,reservedTrafficPorts(sector).associateWith{PortOperation.BLOCKED}+operations)
@@ -413,6 +415,7 @@ class GameState {
     val convoyCampaign=ConvoyCampaign()
     val huntCampaign=HuntCampaign()
     val deadCampaign=DeadSystemCampaign()
+    val falseWarCampaign=FalseWarCampaign()
     fun storyHostile(id:Int)=storyCampaign.hostileToPlayer(id)||convoyCampaign.hostileToPlayer(id)||huntCampaign.hostileToPlayer(id)
     fun reconstructHomeRoute():Boolean{
         if(!homeCampaign.reconstruct())return false
@@ -1170,7 +1173,7 @@ class GameState {
         mined=0;scanned=false;kills=0;fighters.freshRoster();droneRosters().forEach{it.fresh()}
         fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
-        approachWarning=null;survey.reset();research.reset();homeCampaign.reset();storyCampaign.reset();convoyCampaign.reset();huntCampaign.reset();deadCampaign.reset();routeBookmarks.clear();galaxyOwnership.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
+        approachWarning=null;survey.reset();research.reset();homeCampaign.reset();storyCampaign.reset();convoyCampaign.reset();huntCampaign.reset();deadCampaign.reset();falseWarCampaign.reset();routeBookmarks.clear();galaxyOwnership.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
         restoreReactor(fresh.reactor);reactorStock.fill(0);energyPriority=EnergyPriority.BALANCED
         restoreEngine(fresh.engine);engineStock.fill(0)
         restoreArmorPlate(fresh.armorPlate);armorStock.fill(0)
@@ -1345,6 +1348,7 @@ class GameState {
         energy-=scanCost;survey.discover(sector,scanner.resolution);research.discover(currentSystem);scanned=true
         if(convoyCampaign.scan(sector,pose,TacticalSectorMap.identificationRange(scanner.resolution).toDouble())){storyCampaign.unread=true;log("АСТРА: обнаружен пропавший конвой · Задания")}
         if(deadCampaign.scan(sector,pose,TacticalSectorMap.identificationRange(scanner.resolution).toDouble())){storyCampaign.unread=true;log("АСТРА: обнаружены данные архива · Задания")}
+        if(falseWarCampaign.scan(sector,pose,TacticalSectorMap.identificationRange(scanner.resolution).toDouble())){storyCampaign.unread=true;log("АСТРА: регистратор найден · Задания")}
         log("Сканер: "+sector+" · обнаружено "+survey.known(sector).size+" месторождений · "+research.known(currentSystem).size+" аномальных сигнатур")
         return true
     }
