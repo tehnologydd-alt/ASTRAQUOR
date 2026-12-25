@@ -216,7 +216,7 @@ class BattleDirector {
         for(shot in storyDefense.advance(contacts,listOf(player),dt)){
             if(s.hp<=0)break
             shotAudio(shot.type,true)
-            val damage=shot.type.damage
+            val damage=if(contacts.any{s.huntCampaign.owns(it.id)}&&contacts.all{s.huntCampaign.owns(it.id)}) (shot.type.damage*0.8).toInt().coerceAtLeast(1) else shot.type.damage
             s.recovery.onDamage(s)
             val absorbed=minOf(s.shield,damage)
             s.shield-=absorbed
