@@ -865,7 +865,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             bottomRow.addView(View(t.c),LinearLayout.LayoutParams(t.dp(controlLayout.leftReserve),1))
             control("СТОП","",orange,.85f){s.stopFlight();bigStick.cancelInput();thrustSlider.cancelInput();thrustSlider.setCommand(0);changed()}
             run{
-                battleToggle=combatIcon(hudButton("АВТОБОЙ","",green){if(s.docking.locked||s.shipApproach.active||s.planetRoute.active||s.autopilot.active)toggleFlightAuto() else {s.combat.automatic=!s.combat.automatic;changed()}},"play",green)
+                battleToggle=combatIcon(hudButton("АВТОБОЙ","",green){s.combat.automatic=!s.combat.automatic;changed()},"play",green)
                 row.addView(battleToggle,LinearLayout.LayoutParams(0,t.dp(controlHeight),1.05f))
                 fire=combatIcon(hudButton("ОГОНЬ","",0xffff7885.toInt()){s.combat.action(s,0);changed()},"crosshair")
                 row.addView(fire,LinearLayout.LayoutParams(0,t.dp(controlHeight),.82f))
@@ -1087,10 +1087,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         thrustSlider.setCommand(s.motion.thrust)
         run{
             retreatButton?.isEnabled=s.battle
-            val routeActive=s.shipApproach.active||s.planetRoute.active||s.autopilot.active
-            val autoActive=routeActive||s.combat.automatic
+            val autoActive=s.combat.automatic
             battleToggle?.isEnabled=!s.wormhole.active
-            battleToggle?.text=if(s.docking.docked)"СТАНЦИЯ" else if(s.docking.locked)if(s.docking.paused)"ДАЛЕЕ" else "ПАУЗА" else if(autoActive)"АВТО ✓" else "АВТО"
+            battleToggle?.text=if(autoActive)"АВТООГОНЬ ✓" else "АВТООГОНЬ"
+            battleToggle?.contentDescription=if(autoActive)"Отключить автоматический огонь" else "Включить автоматический огонь"
             if(previousAutoState!=autoActive){
                 previousAutoState=autoActive
                 battleToggle?.background=if(autoActive)controlPanel(green,true) else controlPanel(0xff56707d.toInt())
