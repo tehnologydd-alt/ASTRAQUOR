@@ -18,6 +18,15 @@ class HuntCampaign {
     private var sector=""
     private var anchor=TrafficPoint(0.0,0.0,0.0)
     private var delay=0.0
+    var replayCount=0
+        private set
+    private var rewardClaimed=false
+    fun replay():Boolean{
+        if(result.isEmpty())return false
+        val count=replayCount+1
+        reset();replayCount=count;rewardClaimed=true;available=true
+        return true
+    }
     var combatBriefed=false
         private set
     fun acknowledgeBriefing(){combatBriefed=true}
@@ -30,7 +39,7 @@ class HuntCampaign {
     fun damage(id:Int,amount:Int)=combatBriefed&&owns(id)&&amount>0&&ship(id).hullFraction>0f&&ship(id).damage(amount)
     fun advance(name:String,pose:FlightMotion.Pose,dt:Double):Int{
         if(!combatBriefed||!available||nodeId !in listOf("refuse","ally")||result.isNotEmpty())return 0
-        if(ship(930000).hullFraction<=0f){result="Командный корабль уничтожен · преследование прекращено";return 80000}
+        if(ship(930000).hullFraction<=0f){result="Командный корабль уничтожен · преследование прекращено";val reward=if(rewardClaimed)0 else 80000;rewardClaimed=true;return reward}
         if(name!=sector){sector=name;delay=25.0;anchor=TrafficPoint(pose.x+9000.0,pose.y+1500.0,pose.z)}
         if(delay>0.0){delay=(delay-dt).coerceAtLeast(0.0);return 0}
         val delta=TrafficPoint(pose.x,pose.y,pose.z)-anchor
@@ -65,7 +74,7 @@ class HuntCampaign {
         nodeId=next
         return true
     }
-    fun restore(value:String){val p=value.split(";");available=p.firstOrNull()=="true";nodeId=p.getOrNull(1)?.takeIf{it in nodes}?:"start";result=p.getOrNull(2).orEmpty();sector=p.getOrNull(3).orEmpty();val xyz=p.getOrNull(4)?.split(",")?.mapNotNull{it.toDoubleOrNull()};if(xyz?.size==3)anchor=TrafficPoint(xyz[0],xyz[1],xyz[2]);delay=p.getOrNull(5)?.toDoubleOrNull()?:0.0;protectionSector=p.getOrNull(7).orEmpty();combatBriefed=p.getOrNull(8)=="true";fleet.clear();p.getOrNull(6)?.split("|")?.forEachIndexed{i,v->if(i<4&&v.isNotEmpty())ship(930000+i).restore(v)}}
-    fun encode()=listOf(available,nodeId,result,sector,listOf(anchor.x,anchor.y,anchor.z).joinToString(","),delay,(930000..930003).joinToString("|"){ship(it).encode()},protectionSector,combatBriefed).joinToString(";")
-    fun reset(){combatBriefed=false;available=false;nodeId="start";fleet.clear();sector="";result="";delay=0.0;protectionSector=""}
+    fun restore(value:String){val p=value.split(";");available=p.firstOrNull()=="true";nodeId=p.getOrNull(1)?.takeIf{it in nodes}?:"start";result=p.getOrNull(2).orEmpty();sector=p.getOrNull(3).orEmpty();val xyz=p.getOrNull(4)?.split(",")?.mapNotNull{it.toDoubleOrNull()};if(xyz?.size==3)anchor=TrafficPoint(xyz[0],xyz[1],xyz[2]);delay=p.getOrNull(5)?.toDoubleOrNull()?:0.0;protectionSector=p.getOrNull(7).orEmpty();combatBriefed=p.getOrNull(8)=="true";rewardClaimed=p.getOrNull(9)=="true"||result.isNotEmpty();replayCount=p.getOrNull(10)?.toIntOrNull()?:0;fleet.clear();p.getOrNull(6)?.split("|")?.forEachIndexed{i,v->if(i<4&&v.isNotEmpty())ship(930000+i).restore(v)}}
+    fun encode()=listOf(available,nodeId,result,sector,listOf(anchor.x,anchor.y,anchor.z).joinToString(","),delay,(930000..930003).joinToString("|"){ship(it).encode()},protectionSector,combatBriefed,rewardClaimed,replayCount).joinToString(";")
+    fun reset(){replayCount=0;rewardClaimed=false;combatBriefed=false;available=false;nodeId="start";fleet.clear();sector="";result="";delay=0.0;protectionSector=""}
 }
