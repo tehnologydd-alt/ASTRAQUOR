@@ -361,13 +361,22 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val name=contact?.let{ShipApproachPilot.displayName(it,s.pose,TacticalSectorMap.identificationRange(s.scanner.resolution))}?:s.shipApproach.targetName
         return name+" · "+distance+"\n"+s.shipApproach.status
     }
+    private fun convoyFollowId():Int?=s.convoyCampaign.leaderId?.takeIf{s.convoyCampaign.escorting&&s.convoyCampaign.result.isEmpty()&&s.trafficContacts.any{c->c.id==it}}
     private lateinit var storyRouteButton:Button
     private fun refreshNavigationTab(){
         if(navigationTab<=0||!::tabText.isInitialized)return
         val value=when(navigationTab){
             1->{
                 val campaign=s.homeCampaign
-                HomeCampaign.TITLE+" · "+campaign.progress+"/"+HomeCampaign.REQUIRED+"\n"+campaign.status+if(s.storyCampaign.discovered){"\n\nСигнал из пустоты · "+s.storyCampaign.encounterSector+"\n"+s.storyCampaign.missionResult.ifEmpty{s.storyCampaign.current.outcome.ifEmpty{"Входящая связь"}}+(s.trafficContacts.firstOrNull{it.id==910000}?.let{"\nРазведчик · "+(it.distance(s.pose)/1000.0).let{d->java.lang.String.format(java.util.Locale.ROOT,"%.1f км",d)}}?:"")}else ""
+                val convoy=s.convoyCampaign
+                val tasks=mutableListOf<String>()
+                if(convoy.result.isEmpty()&&convoy.nodeId!="start"){
+                    val status=if(convoy.escorting)"Сопровождение до станции" else convoy.current.outcome.ifEmpty{"Входящая связь"}
+                    tasks.add(ConvoyCampaign.TITLE+" · "+convoy.sector+"\n"+status)
+                }
+                if(s.storyCampaign.discovered&&s.storyCampaign.missionResult.isEmpty())tasks.add("Сигнал из пустоты · "+s.storyCampaign.encounterSector+"\n"+s.storyCampaign.current.outcome.ifEmpty{"Входящая связь"})
+                if(campaign.progress<HomeCampaign.REQUIRED)tasks.add(HomeCampaign.TITLE+" · "+campaign.progress+"/"+HomeCampaign.REQUIRED+"\n"+campaign.status)
+                tasks.joinToString("\n\n").ifEmpty{"Нет активных заданий"}
             }
             2->{
                 val body=s.planetRoute.target
@@ -381,7 +390,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             else->""
         }
         if(tabText.text.toString()!=value)tabText.text=value
-        if(::storyRouteButton.isInitialized)storyRouteButton.visibility=if(navigationTab==1&&s.trafficContacts.any{it.id==910000})View.VISIBLE else View.GONE
+        if(::storyRouteButton.isInitialized){val convoy=convoyFollowId();storyRouteButton.text=if(convoy!=null)"Следовать за конвоем" else "Лететь к цели";storyRouteButton.visibility=if(navigationTab==1&&(convoy!=null||s.trafficContacts.any{it.id==910000}))View.VISIBLE else View.GONE}
         if(navigationTab==1)tabAction.text=if(s.storyCampaign.discovered)"Сюжетные задания" else "Главная миссия"
         if(navigationTab==2&&::routeAuto.isInitialized){
             autoButton(routeAuto)
@@ -625,7 +634,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             }else open(when(navigationTab){1->"Задания";2->"Сканер";else->"Карта"})
         }.apply{textSize=9f}
         navigationBody.addView(tabAction,LinearLayout.LayoutParams(-1,t.dp(24)))
-        storyRouteButton=hudButton("Лететь к цели",""){if(s.startShipRoute(910000)){inspectMapContact(910000);changed()}}.apply{textSize=9f;visibility=View.GONE}
+        storyRouteButton=hudButton("Лететь к цели",""){val id=convoyFollowId()?:910000;if(s.startShipRoute(id)){inspectMapContact(id);changed()}}.apply{textSize=9f;visibility=View.GONE}
         navigationBody.addView(storyRouteButton,LinearLayout.LayoutParams(-1,t.dp(24)))
         routeAuto=hudButton("АВТОПИЛОТ",""){toggleFlightAuto()}.apply{textSize=9f;visibility=View.GONE}
         val autoRow=t.row()
