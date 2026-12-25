@@ -35,13 +35,20 @@ class ConvoyCampaign {
         if(nodeId!="search"||name!=sector||anchor.distance(TrafficPoint(pose.x,pose.y,pose.z))>range)return false
         return discoverConvoy()
     }
+    private val fleet=mutableMapOf<Int,NpcMaintenance>()
+    fun owns(id:Int)=id in 920000..920004
+    private fun ship(id:Int)=fleet.getOrPut(id){val civilian=id<920003;NpcMaintenance(NpcShipyard.commission(id,FleetHullKey(if(civilian)0 else 1,civilian,0)))}
+    fun hostileToPlayer(id:Int)=nodeId=="rescue"&&id in 920003..920004&&ship(id).hullFraction>0f
+    fun damage(id:Int,amount:Int):Boolean=owns(id)&&amount>0&&ship(id).hullFraction>0f&&ship(id).damage(amount)
+    fun encodeFleet()=(920000..920004).joinToString("|"){ship(it).encode()}
+    fun restoreFleet(value:String){fleet.clear();value.split("|").forEachIndexed{i,v->if(i<5&&v.isNotEmpty())ship(920000+i).restore(v)}}
     fun contacts(name:String):List<TrafficContact>{
         if(name!=sector||sector.isEmpty()||nodeId in listOf("start","briefing","deferred","search"))return emptyList()
-        return (0..4).map{i->
+        return (0..4).filter{ship(920000+it).hullFraction>0f}.map{i->
             val civilian=i<3
             val faction=if(civilian)0 else 1
-            val fit=NpcShipyard.commission(920000+i,FleetHullKey(faction,civilian,0))
-            TrafficContact(920000+i,if(civilian)"Грузовой корабль "+(i+1) else "Охрана конвоя "+(i-2),civilian,0,TrafficHull(60,30.0,18.0),anchor+TrafficPoint((i%3-1)*700.0,0.0,if(civilian)0.0 else 1800.0),0f,0f,TrafficPhase.TRANSIT,-1,"","Остановка",loadout=fit,faction=faction)
+            val m=ship(920000+i);val fit=m.fit
+            TrafficContact(920000+i,if(civilian)"Грузовой корабль "+(i+1) else "Охрана конвоя "+(i-2),civilian,0,TrafficHull(60,30.0,18.0),anchor+TrafficPoint((i%3-1)*700.0,0.0,if(civilian)0.0 else 1800.0),0f,0f,TrafficPhase.TRANSIT,-1,"","Остановка",loadout=fit,faction=faction,hullFraction=m.hullFraction,armorPoints=m.armor,shieldPoints=m.shield,missileMask=m.missileMask)
         }
     }
     fun encodeLocation()=listOf(sector,anchor.x,anchor.y,anchor.z).joinToString(";")
@@ -61,5 +68,5 @@ class ConvoyCampaign {
         return true
     }
     fun restore(value:String){nodeId=value.takeIf{it in nodes}?:"start"}
-    fun reset(){nodeId="start";sector="";anchor=TrafficPoint(0.0,0.0,0.0)}
+    fun reset(){fleet.clear();nodeId="start";sector="";anchor=TrafficPoint(0.0,0.0,0.0)}
 }
