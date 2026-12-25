@@ -170,6 +170,7 @@ class GameState {
     val trafficContacts:List<TrafficContact> get()=localTraffic()+interstellar.contacts(sector)+militaryPatrols.contacts(sector)+alliedMining.contacts(sector)+storyCampaign.contacts(sector)+convoyCampaign.contacts(sector)
     fun damageTraffic(id:Int,amount:Int):Boolean=damageTrafficAt(sector,id,amount)
     private fun damageTrafficAt(name:String,id:Int,amount:Int):Boolean{
+        if(convoyCampaign.owns(id))return if(name==convoyCampaign.sector)convoyCampaign.damage(id,amount) else false
         if(storyCampaign.owns(id))return if(name==storyCampaign.encounterSector)storyCampaign.damage(id,amount) else false
         val charter=interstellar.owns(id)
         val patrol=militaryPatrols.owns(id)
@@ -396,6 +397,7 @@ class GameState {
     val homeCampaign=HomeCampaign(research)
     val storyCampaign=StoryCampaign()
     val convoyCampaign=ConvoyCampaign()
+    fun storyHostile(id:Int)=storyCampaign.hostileToPlayer(id)||convoyCampaign.hostileToPlayer(id)
     fun reconstructHomeRoute():Boolean{
         if(!homeCampaign.reconstruct())return false
         log("Миссия: Путь домой · координаты Солнечной системы и чертёж «"+LongRangeJumpDrive.TITLE+"» восстановлены")
