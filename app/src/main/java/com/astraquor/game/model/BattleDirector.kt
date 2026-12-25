@@ -109,12 +109,12 @@ class BattleDirector {
         lastAction=type.label+" • слот "+(shot.slot+1)
     }
     fun missileBlockReason(s:GameState):String?=when{
-        !s.battle||s.hp<=0->"Нет активного боя"
+        s.hp<=0||(!s.battle&&storyTarget(s)==null)->"Нет активного боя"
         !s.installed[1]->"Установите ракетную систему"
         s.missileTotal(s.selectedMissile)<=0->"Нет ракет выбранного типа"
         missiles.readyCount(s)==0&&missiles.busy->"Перезарядка шахт"
-        s.targeting.selected==null->"Нет цели"
-        s.targeting.selected?.let{s.targeting.distance(it)>6500f}==true->"Цель вне дальности"
+        s.battle&&s.targeting.selected==null->"Нет цели"
+        (if(s.battle)s.targeting.selected?.let{s.targeting.distance(it)>6500f} else storyTarget(s)?.let{it.distance(s.pose)>6500.0})==true->"Цель вне дальности"
         else->null
     }
     fun action(s:GameState,i:Int):Boolean{
@@ -127,8 +127,8 @@ class BattleDirector {
         }
         if(i==1){
             if(missileBlockReason(s)!=null)return false
-            val target=s.targeting.selected?:return false
-            if(missiles.request(s,target.id)==0)return false
+            val id=(if(s.battle)s.targeting.selected?.id else storyTarget(s)?.id)?:return false
+            if(missiles.request(s,id)==0)return false
             autoMissileWait=5f
             return true
         }
@@ -195,6 +195,13 @@ class BattleDirector {
         }
     }
     fun advanceStory(s:GameState,dt:Float){
+        autoMissileWait=(autoMissileWait-dt).coerceAtLeast(0f)
+        for(hit in missiles.advance(s,dt)){
+            val c=s.trafficContacts.firstOrNull{it.id==hit.targetId}?:continue
+            impact(hit.type.effect,1,if(c.shieldPoints>0)HitLayer.SHIELD else HitLayer.HULL,false,Vector3(ShipScale.fromMetres(c.position.x),ShipScale.fromMetres(c.position.y),ShipScale.fromMetres(c.position.z)))
+            if(s.damageTraffic(c.id,hit.type.damage))s.log("Сюжет: уничтожен "+c.name)
+        }
+        if(automatic&&s.autoMissiles&&autoMissileWait<=0f&&missileBlockReason(s)==null)action(s,1)
         cooldown[0]=(cooldown[0]-dt).coerceAtLeast(0f)
         advanceVolleys(s,dt)
         val q=s.pose.rotation().conjugate()
