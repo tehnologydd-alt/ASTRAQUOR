@@ -159,6 +159,12 @@ class MainActivity:AndroidApplication(){
                     showStoryDialogue()
                     if(!suppressSave)store.save(state)
                 }
+                val war=state.falseWarCampaign
+                if(!state.battle&&!state.docking.locked&&war.available&&!war.completed&&war.current.choices.isNotEmpty()&&warDialogueSeen!=war.nodeId){
+                    warDialogueSeen=war.nodeId
+                    audio.play("audio/interface/notification.ogg","alerts")
+                    com.astraquor.game.ui.MissionUi.dialogue(com.astraquor.game.ui.Theme(this@MainActivity),com.astraquor.game.model.FalseWarCampaign.TITLE,war.current){i->if(war.choose(i)){if(!suppressSave)store.save(state);hud.refresh()}}
+                }
                 val dead=state.deadCampaign
                 if(!state.battle&&!state.docking.locked&&dead.available&&!dead.completed&&dead.current.choices.isNotEmpty()&&deadDialogueSeen!=dead.nodeId){
                     deadDialogueSeen=dead.nodeId
@@ -239,6 +245,7 @@ class MainActivity:AndroidApplication(){
         suppressSave=true;intent.putExtra("astraquor_test",enteringTest)
         intent.putExtra("astraquor_initial_page",if(enteringTest)"Полигон" else "Титульный экран");recreate()
     }
+    private var warDialogueSeen=""
     private var deadDialogueSeen=""
     private var huntReplaySeen=-1
     private var huntDialogueShown=false
