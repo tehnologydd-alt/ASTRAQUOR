@@ -46,7 +46,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     fun updateTargetMarks(value:List<TargetMark>){
         if(!::glass.isInitialized)return
         val liveIds=if(s.battle)s.targeting.targets.filter{it.hp>0}.map{it.id}.toSet() else emptySet()
-        marks=value.filter{it.nonHostile||it.id in liveIds||s.storyCampaign.hostileToPlayer(it.id)}
+        marks=value.filter{it.nonHostile||it.id in liveIds||s.storyHostile(it.id)}
         if(!s.battle)previousEdges=emptySet()
         val origin=IntArray(2);val rootOrigin=IntArray(2)
         glass.getLocationInWindow(origin);hudRoot.getLocationInWindow(rootOrigin)
@@ -81,7 +81,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(id>=SectorTraffic.FIRST_ID){
             return s.trafficContacts.firstOrNull{it.id==id}?.let{contact->
                 TargetMark(id,0f,0f,0f,0f,0f,name=contact.name,metres=contact.distance(s.pose).toInt(),
-                    faction=contact.faction,unitName=contact.hull.size.name+" · "+contact.status+(contact.loadout?.let{" · Турели "+it.weapons.size}?:""),neutral=!s.storyCampaign.hostileToPlayer(contact.id)&&contact.id!=910000,allied=contact.id==910000&&!s.storyCampaign.hostileToPlayer(contact.id),hullFraction=contact.hullFraction)
+                    faction=contact.faction,unitName=contact.hull.size.name+" · "+contact.status+(contact.loadout?.let{" · Турели "+it.weapons.size}?:""),neutral=!s.storyHostile(contact.id)&&contact.id!=910000,allied=contact.id==910000&&!s.storyHostile(contact.id),hullFraction=contact.hullFraction)
             }
         }
         fun drone(d:MiningDroneSnapshot,name:String,hull:Int=d.hull,maxHull:Int=d.maxHull):TargetMark?{
@@ -1069,7 +1069,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         bigStick.visibility=View.VISIBLE
         bigStick.isEnabled=!s.wormhole.active&&!s.docking.locked;thrustSlider.isEnabled=!s.wormhole.active&&!s.docking.locked
         if(s.navigationContact==null)updateResourceMark(null)
-        if(!s.battle)updateTargetMarks(marks.filter{it.nonHostile||s.storyCampaign.hostileToPlayer(it.id)})
+        if(!s.battle)updateTargetMarks(marks.filter{it.nonHostile||s.storyHostile(it.id)})
         else glass.selectedId=target?.id
         camera.text=if(s.external)"КАМЕРА ▾" else "МОСТИК ▾"
         camera.isEnabled=true
@@ -1100,7 +1100,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             }
             val aligned=target?.let{s.combat.turrets.alignedFor(it.id)}==true
             fire?.text=if(!s.battle||aligned)"ОГОНЬ" else "НАВОД."
-            s.combat.storyFocus=glass.inspectedId?.takeIf{s.storyCampaign.hostileToPlayer(it)}
+            s.combat.storyFocus=glass.inspectedId?.takeIf{s.storyHostile(it)}
             fire?.isEnabled=(!s.battle||aligned)&&s.combat.canFire(s)
             missileLaunch?.isEnabled=s.combat.missileBlockReason(s)==null
             val ammo=s.missileTotal(s.selectedMissile)
