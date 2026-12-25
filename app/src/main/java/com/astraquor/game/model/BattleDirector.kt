@@ -68,14 +68,15 @@ class BattleDirector {
         private set
     private val cooldown=FloatArray(6)
     private val trafficDefense=TrafficDefense()
-    val trafficAims get()=trafficDefense.snapshot
+    private val storyDefense=TrafficDefense()
+    val trafficAims get()=trafficDefense.snapshot+storyDefense.snapshot
     private var age=0f
     private var autoMissileWait=0f
     private var evade=0f
     private val flashes=mutableListOf<Pair<Pulse,Float>>()
     val pulses get()=flashes.map{it.first.copy(progress=(1f-it.second/.26f).coerceIn(0f,1f))}+volleys.map{it.pulse.copy(progress=(it.age/it.duration).coerceIn(0f,1f))}
     fun begin(){
-        cooldown.fill(0f);trafficDefense.reset();age=0f;autoMissileWait=0f;evade=0f;flashes.clear();volleys.clear();hitEffects.clear();nextHit=1
+        cooldown.fill(0f);trafficDefense.reset();storyDefense.reset();age=0f;autoMissileWait=0f;evade=0f;flashes.clear();volleys.clear();hitEffects.clear();nextHit=1
         automatic=true;lastAction="Построение";turrets.reset();military.reset();pendingMilitary.clear();missiles.reset();npcMissiles.reset()
     }
     fun ready(i:Int)=i in cooldown.indices&&cooldown[i]<=0f
@@ -204,6 +205,21 @@ class BattleDirector {
             TurretRig.Candidate(it.id,local,it.distance(s.pose).toFloat())
         }
         turrets.advanceAssigned(candidates,storyTarget(s)?.id,dt)
+        val player=CombatTarget(-1,"M7",ShipScale.fromMetres(s.pose.x),ShipScale.fromMetres(s.pose.y),ShipScale.fromMetres(s.pose.z),hp=s.hp,faction=-1)
+        for(shot in storyDefense.advance(contacts,listOf(player),dt)){
+            if(s.hp<=0)break
+            shotAudio(shot.type,true)
+            val damage=shot.type.damage
+            s.recovery.onDamage(s)
+            val absorbed=minOf(s.shield,damage)
+            s.shield-=absorbed
+            val dir=shot.muzzles.firstOrNull()?.let{Vector3(it.x-player.x,it.y-player.y,it.z-player.z)}?:Vector3(0f,0f,1f)
+            q.transform(dir);dir.nor()
+            if(absorbed>0)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.SHIELD,true,dir)
+            if(damage>absorbed)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.HULL,true,dir)
+            s.hp=(s.hp-s.absorbArmor(damage-absorbed)).coerceAtLeast(0)
+            if(s.hp==0){s.stopFlight();s.log("Сюжет: M7 потерял боеспособность")}
+        }
         if(!automatic||s.hp<=0)return
         for(i in turrets.snapshot.indices){
             val id=turrets.snapshot[i].targetId?:continue
