@@ -34,6 +34,7 @@ class StoryCampaign {
         NpcMaintenance(fit).also{m->m.restore(listOf(0,fit.maxHull*health[i]/1000,if(i==0)0 else fit.maxArmor,if(i==0)0 else fit.maxShield,0,0,0,0,0,0,0,m.missileMask).joinToString(","))}
     }
     fun launchMissile(id:Int,cell:Int):MissileType?=if(owns(id))system(id-ids.first).launchMissile(cell) else null
+    private var escortDestination:TrafficPoint?=null
     private var elapsed=0.0
     var missionResult=""
         private set
@@ -65,13 +66,15 @@ class StoryCampaign {
             if(elapsed>=15.0){missionResult="Разведчик передан перехватчикам"}
             return 0
         }
-        if(destination!=null){
-            val delta=destination-anchor
+        if(escortDestination==null)escortDestination=destination
+        val fixedDestination=escortDestination
+        if(fixedDestination!=null){
+            val delta=fixedDestination-anchor
             if(delta.length()>1500.0)anchor+=delta.unit()*minOf(65.0*step,delta.length()-1500.0)
         }
 
         if(health[0]<=0){missionResult="Задание провалено: разведчик уничтожен";return 0}
-        if(player.distance(anchor)<=5000.0&&(health.drop(1).all{it<=0}||(destination!=null&&anchor.distance(destination)<=1501.0))){
+        if(player.distance(anchor)<=5000.0&&(health.drop(1).all{it<=0}||(fixedDestination!=null&&anchor.distance(fixedDestination)<=1501.0))){
             missionResult=if(nodeId=="contract")"Сопровождение завершено · 30 000 cr" else "Разведчик спасён"
             return if(nodeId=="contract")30000 else 0
         }
@@ -86,7 +89,7 @@ class StoryCampaign {
         health[i]=if(destroyed)0 else (m.hullFraction*1000).toInt().coerceAtLeast(1)
         return destroyed
     }
-    fun encodeFleet()=listOf(anchor.x,anchor.y,anchor.z,sourceFaction).joinToString(",")+";"+health.joinToString(",")+";"+elapsed+";"+missionResult+";"+health.indices.joinToString("|"){system(it).encode()}+";"+unread
+    fun encodeFleet()=listOf(anchor.x,anchor.y,anchor.z,sourceFaction).joinToString(",")+";"+health.joinToString(",")+";"+elapsed+";"+missionResult+";"+health.indices.joinToString("|"){system(it).encode()}+";"+unread+";"+(escortDestination?.let{listOf(it.x,it.y,it.z).joinToString(",")}?:"")
     fun restoreFleet(value:String){
         val parts=value.split(";")
         val p=parts.getOrNull(0)?.split(",")?:return
@@ -98,6 +101,7 @@ class StoryCampaign {
         elapsed=parts.getOrNull(2)?.toDoubleOrNull()?.takeIf{it.isFinite()&&it>=0.0}?:0.0
         missionResult=parts.getOrNull(3).orEmpty()
         unread=parts.getOrNull(5)=="true"
+        escortDestination=parts.getOrNull(6)?.split(",")?.mapNotNull{it.toDoubleOrNull()?.takeIf{n->n.isFinite()}}?.takeIf{it.size==3}?.let{TrafficPoint(it[0],it[1],it[2])}
         h.forEachIndexed{i,v->health[i]=v.toIntOrNull()?.coerceIn(0,1000)?:health[i]}
         systems.clear()
         parts.getOrNull(4)?.split("|")?.forEachIndexed{i,v->if(i in health.indices)system(i).restore(v)}
@@ -107,6 +111,7 @@ class StoryCampaign {
     fun detect(sector:String,pose:FlightMotion.Pose,contacts:List<TrafficContact>):Boolean {
         if(discovered||nodeId!="start")return false
         val contact=contacts.filter{!it.civilian&&it.hullFraction>0f&&it.phase==TrafficPhase.TRANSIT&&it.distance(pose)<=20000.0}.minByOrNull{it.distance(pose)}?:return false
+        unread=true
         encounterSector=sector
         encounterId=contact.id
         anchor=TrafficPoint(pose.x+6000.0,pose.y+1000.0,pose.z)
@@ -125,5 +130,5 @@ class StoryCampaign {
         return true
     }
     fun restore(value:String){nodeId=value.takeIf{it in nodes}?:"start"}
-    fun reset(){unread=false;systems.clear();nodeId="start";encounterSector="";encounterId=-1;anchor=TrafficPoint(0.0,0.0,0.0);sourceFaction=0;elapsed=0.0;missionResult="";health[0]=450;for(i in 1..3)health[i]=1000}
+    fun reset(){escortDestination=null;unread=false;systems.clear();nodeId="start";encounterSector="";encounterId=-1;anchor=TrafficPoint(0.0,0.0,0.0);sourceFaction=0;elapsed=0.0;missionResult="";health[0]=450;for(i in 1..3)health[i]=1000}
 }
