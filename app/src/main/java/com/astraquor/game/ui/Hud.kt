@@ -297,6 +297,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val wasOpen=navigationTab>=0
         navigationTab=if(index==navigationTab)-1 else index
         val selected=navigationTab
+        if(selected==1){s.storyCampaign.unread=false;changed()}
         navigationTabs.forEachIndexed{i,b->b.active=i==selected}
         if(selected>=0){
             navHeading.text=listOf("ЦЕЛЬ","ЗАДАНИЯ","МАРШРУТ","ПЕРЕХОД")[selected]
@@ -949,6 +950,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(miningStatus.text.toString()!=info)miningStatus.text=info
     }
     fun refreshFlight(){
+        navigationTabs.getOrNull(1)?.unread=s.storyCampaign.unread
         refreshMissileDots()
         if(::manualCruiseButton.isInitialized){
             val active=s.manualCruise
