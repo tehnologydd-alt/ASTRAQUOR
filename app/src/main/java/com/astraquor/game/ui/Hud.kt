@@ -368,24 +368,18 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var storyRouteButton:Button
     private fun taskDialog(title:String,node:StoryCampaign.Node,choose:(Int)->Boolean){
         releaseCameraControls()
-        val builder=android.app.AlertDialog.Builder(t.c).setTitle(title+" · "+node.speaker).setMessage(node.text)
-        if(node.choices.isNotEmpty())builder.setItems(node.choices.map{it.text}.toTypedArray()){_,i->if(choose(i)){changed();taskSignature="";refreshNavigationTab()}}
-        builder.setNegativeButton("Закрыть",null).show()
+        MissionUi.dialogue(t,title,node){i->if(choose(i)){changed();taskSignature="";refreshNavigationTab()}}
     }
     private fun missionDialog(title:String,description:String){
         releaseCameraControls()
-        android.app.AlertDialog.Builder(t.c).setTitle(title).setMessage(description).setPositiveButton("Закрыть",null).show()
+        MissionUi.show(t,title,"Условия миссии",description)
     }
     private fun refreshTaskCards(signature:String){
         val key=signature+"|"+s.huntCampaign.nodeId+"|"+s.convoyCampaign.nodeId+"|"+s.storyCampaign.nodeId+"|"+convoyFollowId()+"|"+s.dockedStation
         if(key==taskSignature&&taskCards.childCount>0)return
         taskSignature=key;taskCards.removeAllViews()
         fun card(title:String,status:String,actions:List<Pair<String,()->Unit>>){
-            val block=t.column().apply{background=controlPanel(orange,false);setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
-            block.addView(t.text(title,10f,orange,true));block.addView(t.text(status,9.5f,t.white))
-            val buttons=t.row()
-            actions.forEach{(label,action)->buttons.addView(hudButton(label,""){action()}.apply{textSize=8f},LinearLayout.LayoutParams(0,t.dp(24),1f))}
-            block.addView(buttons)
+            val block=MissionUi.card(t,title,status,actions)
             taskCards.addView(block,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(4)})
         }
         val hunt=s.huntCampaign
