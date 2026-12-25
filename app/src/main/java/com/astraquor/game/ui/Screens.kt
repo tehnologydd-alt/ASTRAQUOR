@@ -1428,7 +1428,10 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 if(convoy.outcome.isNotEmpty())body.addView(t.text(convoy.outcome,12f,t.gold))
                 if(s.huntCampaign.available){
                     section(body,HuntCampaign.TITLE,"Сюжетная кампания")
-                    if(s.huntCampaign.result.isNotEmpty())body.addView(t.text(s.huntCampaign.result,14f,t.gold,true))
+                    if(s.huntCampaign.result.isNotEmpty()){
+                        body.addView(t.text(s.huntCampaign.result,14f,t.gold,true))
+                        body.addView(t.button("Повторить миссию"){MissionUi.show(t,HuntCampaign.TITLE,"Повтор миссии","Будет сброшена только эта кампания. Остальной прогресс сохранится. Повторная награда не начисляется.",listOf("Повторить" to {if(s.huntCampaign.replay()){s.storyCampaign.unread=true;update(page)}}),"Отмена")})
+                    }
                     if(s.huntCampaign.nodeId=="ally"&&s.huntCampaign.result.isEmpty()){
                         s.huntCampaign.prepareProtection(s.sector)
                         body.addView(t.text("Система защиты: "+s.huntCampaign.protectionSector,13f,t.cyan))
