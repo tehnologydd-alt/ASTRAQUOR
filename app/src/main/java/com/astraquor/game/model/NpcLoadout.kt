@@ -28,7 +28,7 @@ data class NpcLoadout(
     val turnFactor get()=drives.map{it.profile(0).yaw/EngineType.BASIC.profile(0).yaw}.average().toFloat().coerceIn(.80f,1.35f)
     val cruiseSpeed get()=(FleetBlueprints.cruiseSpeed(size)*speedFactor).roundToInt()
     val detectionRange get()=when(scanners.maxOfOrNull{it.resolution}?:1){1->4200f;2->5300f;else->6500f}
-    val maxHull get()=when(size){ShipSizeClass.S->3000;ShipSizeClass.M->7000;ShipSizeClass.L->14000;ShipSizeClass.XL->24800}
+    val maxHull get()=when(size){ShipSizeClass.S->6000;ShipSizeClass.M->14000;ShipSizeClass.L->28000;ShipSizeClass.XL->49600}
     fun weapon(id:String)=weapons[id]
     fun shotEnergy(type:TurretType)=type.energy*rating
     fun summary():String=weapons.values.groupingBy{it.label}.eachCount().entries.joinToString(" · "){"${it.key} ×${it.value}"}.ifEmpty{"Без турелей"}
