@@ -159,6 +159,12 @@ class MainActivity:AndroidApplication(){
                     showStoryDialogue()
                     if(!suppressSave)store.save(state)
                 }
+                val dead=state.deadCampaign
+                if(!state.battle&&!state.docking.locked&&dead.available&&!dead.completed&&dead.current.choices.isNotEmpty()&&deadDialogueSeen!=dead.nodeId){
+                    deadDialogueSeen=dead.nodeId
+                    audio.play("audio/interface/notification.ogg","alerts")
+                    com.astraquor.game.ui.MissionUi.dialogue(com.astraquor.game.ui.Theme(this@MainActivity),com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.current){i->if(dead.choose(i)){if(!suppressSave)store.save(state);hud.refresh();if(dead.completed)com.astraquor.game.ui.MissionUi.show(com.astraquor.game.ui.Theme(this@MainActivity),com.astraquor.game.model.DeadSystemCampaign.TITLE,"АСТРА",dead.result)}}
+                }
                 audio.updateBattleMusic(state.battle)
 
                 if((now-lastWorldSave>=15_000L||wasDocking!=state.docking.phase||wasSector!=state.sector)&&!suppressSave){lastWorldSave=now;store.save(state)}
@@ -233,6 +239,7 @@ class MainActivity:AndroidApplication(){
         suppressSave=true;intent.putExtra("astraquor_test",enteringTest)
         intent.putExtra("astraquor_initial_page",if(enteringTest)"Полигон" else "Титульный экран");recreate()
     }
+    private var deadDialogueSeen=""
     private var huntReplaySeen=-1
     private var huntDialogueShown=false
     private var huntBriefingShown=false
