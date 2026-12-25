@@ -214,10 +214,21 @@ class MainActivity:AndroidApplication(){
                     if(!suppressSave)store.save(state)
                     hud.refresh()
                     if(state.storyCampaign.current.choices.isNotEmpty())showStoryDialogue()
+                    else if(state.storyCampaign.nodeId in listOf("protect","contract"))showStoryFollowPrompt()
                 }
             }
             .setNegativeButton("Ответить позже",null)
             .show()
+    }
+    private fun showStoryFollowPrompt(){
+        android.app.AlertDialog.Builder(this)
+            .setTitle("АСТРА · Сопровождение")
+            .setMessage(state.storyCampaign.current.text+"\n\nСледовать за кораблём?")
+            .setPositiveButton("Следовать"){_,_->
+                if(state.startShipRoute(910000)){hud.refresh();if(!suppressSave)store.save(state)}
+                else android.widget.Toast.makeText(this,"Автопилот сейчас недоступен",android.widget.Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Позже",null).show()
     }
     private fun openPage(page:String){
         audio.play("audio/interface/menu_open.ogg","interface")
