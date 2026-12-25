@@ -372,6 +372,7 @@ class GameState {
             credits+=convoyCampaign.advance(sector,time,player,station,cruiseEnabled&&!battle&&ionField==null&&shipApproach.active&&convoyCampaign.owns(shipApproach.targetId?:-1)&&trafficContacts.none{storyHostile(it.id)&&it.distance(pose)<12000.0})
             if(convoyCampaign.result.isNotEmpty()){storyCampaign.unread=true;log("Сюжет: "+convoyCampaign.result)}
         }
+        if(!huntCampaign.available&&convoyCampaign.result.startsWith("Конвой доставлен")){huntCampaign.unlock();storyCampaign.unread=true;log("АСТРА: входящий запрос по двигателю M7")}
         production.advance(time)
         val operations=StationLandingSignals.operations(trafficContacts,docking.port,docking.phase,docking.paused)
         stationLandingSignals.update(dt,reservedTrafficPorts(sector).associateWith{PortOperation.BLOCKED}+operations)
@@ -403,6 +404,7 @@ class GameState {
     val homeCampaign=HomeCampaign(research)
     val storyCampaign=StoryCampaign()
     val convoyCampaign=ConvoyCampaign()
+    val huntCampaign=HuntCampaign()
     fun storyHostile(id:Int)=storyCampaign.hostileToPlayer(id)||convoyCampaign.hostileToPlayer(id)
     fun reconstructHomeRoute():Boolean{
         if(!homeCampaign.reconstruct())return false
@@ -1160,7 +1162,7 @@ class GameState {
         mined=0;scanned=false;kills=0;fighters.freshRoster();droneRosters().forEach{it.fresh()}
         fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
-        approachWarning=null;survey.reset();research.reset();homeCampaign.reset();storyCampaign.reset();convoyCampaign.reset();routeBookmarks.clear();galaxyOwnership.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
+        approachWarning=null;survey.reset();research.reset();homeCampaign.reset();storyCampaign.reset();convoyCampaign.reset();huntCampaign.reset();routeBookmarks.clear();galaxyOwnership.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
         restoreReactor(fresh.reactor);reactorStock.fill(0);energyPriority=EnergyPriority.BALANCED
         restoreEngine(fresh.engine);engineStock.fill(0)
         restoreArmorPlate(fresh.armorPlate);armorStock.fill(0)
