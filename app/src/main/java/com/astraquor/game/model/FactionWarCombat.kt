@@ -9,7 +9,7 @@ import kotlin.math.*
 /** Actual military batteries and finite ship-local magazines, simulated in
  * observed and off-screen battle sectors on a bounded half-second clock.
  * Damage is applied once through the existing hull/production/war ledgers. */
-internal class FactionWarCombat(private val diplomacy:FactionDiplomacy){
+internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private val encounterHostile:((TrafficContact,TrafficContact)->Boolean)?=null){
     companion object{
         private const val STEP=.5
         private const val PITCH_MIN=-8f
@@ -59,7 +59,7 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy){
         val dt=STEP.toFloat()
         for(c in ships){
             val fit=c.loadout!!
-            val enemies=ships.filter{hostile(c.faction,it.faction)}
+            val enemies=ships.filter{it.id!=c.id&&(encounterHostile?.invoke(c,it)?:hostile(c.faction,it.faction))}
                 .map{it to c.position.distance(it.position)}.filter{it.second<=fit.detectionRange&&WarOcclusion.clear(c.position,it.first.position,blockers)}
                 .sortedWith(compareBy<Pair<TrafficContact,Double>>{it.first.id!=c.tacticalTarget}.thenBy{it.second}.thenBy{it.first.id})
             val key=Key(sector,c.id)
@@ -141,7 +141,7 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy){
             val v=shots.next()
             if(v.sector!=sector)continue
             val target=byId[v.target]
-            if(target==null||!hostile(v.faction,target.faction)){shots.remove();continue}
+            if(target==null||(encounterHostile==null&&!hostile(v.faction,target.faction))){shots.remove();continue}
             v.age+=STEP
             if(v.age>=v.duration){
                 if(v.pulse.muzzles.any{m->WarOcclusion.clear(metres(Vector3(m.x,m.y,m.z)),target.position,blockers)})
@@ -155,7 +155,7 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy){
             if(f.sector!=sector)continue
             val target=byId[f.target]
             f.age+=STEP
-            if(target==null||!hostile(f.faction,target.faction)||f.age>12.0){flights.remove();continue}
+            if(target==null||(encounterHostile==null&&!hostile(f.faction,target.faction))||f.age>12.0){flights.remove();continue}
             val delta=point(target.position).sub(f.position)
             val guided=f.age>=f.clearTime
             val step=(if(guided)18f else 5f)*STEP.toFloat()
