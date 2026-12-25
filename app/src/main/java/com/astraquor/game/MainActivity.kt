@@ -226,37 +226,20 @@ class MainActivity:AndroidApplication(){
     private fun showConvoyDialogue(){
         val node=state.convoyCampaign.current
         if(node.choices.isEmpty()||isFinishing||isDestroyed)return
-        android.app.AlertDialog.Builder(this).setTitle("Входящая связь · "+node.speaker+"\n\n"+node.text)
-            .setItems(node.choices.map{it.text}.toTypedArray()){_,index->
-                if(state.convoyCampaign.choose(index)){if(!suppressSave)store.save(state);hud.refresh();if(state.convoyCampaign.current.choices.isNotEmpty())showConvoyDialogue()}
-            }.setNegativeButton("Позже",null).show()
+        com.astraquor.game.ui.MissionUi.dialogue(theme,"Входящая связь",node){index->
+            if(state.convoyCampaign.choose(index)){if(!suppressSave)store.save(state);hud.refresh();if(state.convoyCampaign.current.choices.isNotEmpty())showConvoyDialogue()}
+        }
     }
     private fun showStoryDialogue(){
         if(isFinishing||isDestroyed)return
         val node=state.storyCampaign.current
         if(node.choices.isEmpty())return
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Входящая связь · "+node.speaker+"\n\n"+node.text)
-            .setItems(node.choices.map{it.text}.toTypedArray()){_,index->
-                if(state.storyCampaign.choose(index)){
-                    if(!suppressSave)store.save(state)
-                    hud.refresh()
-                    if(state.storyCampaign.current.choices.isNotEmpty())showStoryDialogue()
-                    else if(state.storyCampaign.nodeId in listOf("protect","contract"))showStoryFollowPrompt()
-                }
-            }
-            .setNegativeButton("Ответить позже",null)
-            .show()
+        com.astraquor.game.ui.MissionUi.dialogue(theme,"Входящая связь",node){index->
+            if(state.storyCampaign.choose(index)){if(!suppressSave)store.save(state);hud.refresh();if(state.storyCampaign.current.choices.isNotEmpty())showStoryDialogue() else if(state.storyCampaign.nodeId in listOf("protect","contract"))showStoryFollowPrompt()}
+        }
     }
     private fun showStoryFollowPrompt(){
-        android.app.AlertDialog.Builder(this)
-            .setTitle("АСТРА · Сопровождение")
-            .setMessage(state.storyCampaign.current.text+"\n\nСледовать за кораблём?")
-            .setPositiveButton("Следовать"){_,_->
-                if(state.startShipRoute(910000)){hud.refresh();if(!suppressSave)store.save(state)}
-                else android.widget.Toast.makeText(this,"Автопилот сейчас недоступен",android.widget.Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("Позже",null).show()
+        com.astraquor.game.ui.MissionUi.show(theme,"Сопровождение","АСТРА",state.storyCampaign.current.text+"\n\nСледовать за кораблём?",listOf("Следовать" to {if(state.startShipRoute(910000)){hud.refresh();if(!suppressSave)store.save(state)}else android.widget.Toast.makeText(this,"Автопилот сейчас недоступен",android.widget.Toast.LENGTH_SHORT).show()}),"Позже")
     }
     private fun openPage(page:String){
         audio.play("audio/interface/menu_open.ogg","interface")
