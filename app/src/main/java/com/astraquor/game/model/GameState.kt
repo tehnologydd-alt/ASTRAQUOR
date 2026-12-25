@@ -205,8 +205,9 @@ class GameState {
         log("Мирный договор: "+pair+" — "+result)
     },interstellar::peaceActive)
     private val factionWar=FactionWarCombat(diplomacy)
-    val factionWarPulses get()=factionWar.pulses(sector)
-    val factionWarAims get()=factionWar.aims(sector)
+    private val storyCombat=FactionWarCombat(diplomacy){a,b->storyCampaign.hostile(a,b)}
+    val factionWarPulses get()=factionWar.pulses(sector)+storyCombat.pulses(sector)
+    val factionWarAims get()=factionWar.aims(sector)+storyCombat.aims(sector)
     val factionWarMissiles get()=factionWar.projectiles(sector)
     private fun launchWarMissile(name:String,id:Int,cell:Int):MissileType?=
         if(militaryPatrols.owns(id))militaryPatrols.launchMissile(name,id,cell)
@@ -356,6 +357,7 @@ class GameState {
             knownWarContacts(name)
         },::damageTrafficAt,{victim,attacker->diplomaticDirector.loss(victim,attacker)},
             {victim,attacker,value->diplomaticDirector.loss(victim,attacker,value)},::launchWarMissile)
+        storyCombat.advance(time,sector,{if(storyCampaign.contacts(sector).isNotEmpty())setOf(sector) else emptySet()},storyCampaign::contacts,::damageTrafficAt,{_,_->})
         val storyBefore=storyCampaign.missionResult
         if(storyCampaign.discovered&&storyCampaign.encounterSector==sector&&storyBefore.isEmpty()){
             val player=TrafficPoint(pose.x,pose.y,pose.z)
@@ -1136,7 +1138,7 @@ class GameState {
     fun newGame(){
         relicDecoder.reset();relicDefense.clear()
         val fresh=GameState()
-        survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();alliedMining.reset();diplomacy.reset();diplomaticDirector.reset();factionWar.reset();production.reset();fleetCounts=Array(4){FleetCensus()}
+        survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();alliedMining.reset();diplomacy.reset();diplomaticDirector.reset();factionWar.reset();storyCombat.reset();production.reset();fleetCounts=Array(4){FleetCensus()}
         altairWorld=AltairWorld();factionWorlds.clear();pendingFactionTraffic.clear();docking.reset();stationLandingSignals.reset();signalSector=""
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
