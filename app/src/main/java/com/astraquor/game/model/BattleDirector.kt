@@ -79,7 +79,10 @@ class BattleDirector {
         automatic=true;lastAction="Построение";turrets.reset();military.reset();pendingMilitary.clear();missiles.reset();npcMissiles.reset()
     }
     fun ready(i:Int)=i in cooldown.indices&&cooldown[i]<=0f
+    var storyFocus:Int?=null
+    private fun storyTarget(s:GameState)=s.trafficContacts.firstOrNull{it.id==storyFocus&&s.storyCampaign.hostileToPlayer(it.id)&&it.hullFraction>0f}
     fun canFire(s:GameState):Boolean{
+        if(!s.battle){val target=storyTarget(s)?:return false;return ready(0)&&turrets.canFireAt(target.id,target.distance(s.pose).toFloat(),s.weaponEnergy)}
         val target=s.targeting.selected?:return false
         return s.battle&&ready(0)&&turrets.canFireAt(target.id,s.targeting.distance(target),s.weaponEnergy)
     }
@@ -114,6 +117,13 @@ class BattleDirector {
         else->null
     }
     fun action(s:GameState,i:Int):Boolean{
+        if(!s.battle&&i==0){
+            if(s.hp<=0||!ready(0))return false
+            val target=storyTarget(s)?:return false
+            val distance=target.distance(s.pose).toFloat()
+            val shot=turrets.fireAt(target.id,distance,s.weaponEnergy)?:return false
+            launch(s,shot,distance);cooldown[0]=.15f;return true
+        }
         if(i==1){
             if(missileBlockReason(s)!=null)return false
             val target=s.targeting.selected?:return false
@@ -184,6 +194,7 @@ class BattleDirector {
         }
     }
     fun advanceStory(s:GameState,dt:Float){
+        cooldown[0]=(cooldown[0]-dt).coerceAtLeast(0f)
         advanceVolleys(s,dt)
         val q=s.pose.rotation().conjugate()
         val contacts=s.trafficContacts.filter{s.storyCampaign.hostileToPlayer(it.id)&&it.hullFraction>0f}
@@ -192,7 +203,7 @@ class BattleDirector {
             q.transform(local)
             TurretRig.Candidate(it.id,local,it.distance(s.pose).toFloat())
         }
-        turrets.advanceAssigned(candidates,null,dt)
+        turrets.advanceAssigned(candidates,storyTarget(s)?.id,dt)
         if(!automatic||s.hp<=0)return
         for(i in turrets.snapshot.indices){
             val id=turrets.snapshot[i].targetId?:continue
