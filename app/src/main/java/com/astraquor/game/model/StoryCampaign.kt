@@ -32,6 +32,7 @@ class StoryCampaign {
         private set
     private val ids=910000..910003
     fun owns(id:Int)=id in ids
+    fun hostileToPlayer(id:Int)=missionResult.isEmpty()&&when(nodeId){"protect","contract"->id in (ids.first+1)..ids.last;"deal"->id==ids.first;else->false}
     fun hostile(a:TrafficContact,b:TrafficContact)=nodeId in listOf("protect","contract")&&elapsed>=75.0&&owns(a.id)&&owns(b.id)&&((a.id==ids.first)!=(b.id==ids.first))
     fun contacts(sector:String):List<TrafficContact>{
         if(!discovered||sector!=encounterSector||nodeId=="leave"||missionResult.isNotEmpty())return emptyList()
