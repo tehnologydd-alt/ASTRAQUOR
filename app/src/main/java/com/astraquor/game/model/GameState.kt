@@ -519,7 +519,7 @@ class GameState {
     var scanner=ScannerType.BASIC
         private set
     val scannerStock=IntArray(ScannerType.values().size)
-    val scanCost get()=(scanner.cost*(100-upgrades[6].coerceIn(0,10)*3)/100).coerceAtLeast(1)
+    val scanCost get()=(scanner.cost*(100-upgrades[6].coerceIn(0,10)*3)*(if(deadCampaign.echoUnlocked)85 else 100)/10000).coerceAtLeast(1)
     fun restoreScanner(type:ScannerType){scanner=type;installed[6]=type!=ScannerType.BASIC}
     fun buyScanner(type:ScannerType):Boolean{
         if(type==ScannerType.BASIC||credits<type.price||scannerStock[type.ordinal]>=999)return false
