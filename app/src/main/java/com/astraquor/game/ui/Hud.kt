@@ -365,7 +365,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val value=when(navigationTab){
             1->{
                 val campaign=s.homeCampaign
-                HomeCampaign.TITLE+" · "+campaign.progress+"/"+HomeCampaign.REQUIRED+"\n"+campaign.status
+                HomeCampaign.TITLE+" · "+campaign.progress+"/"+HomeCampaign.REQUIRED+"\n"+campaign.status+if(s.storyCampaign.discovered){"\n\nСигнал из пустоты · "+s.storyCampaign.encounterSector+"\n"+s.storyCampaign.missionResult.ifEmpty{s.storyCampaign.current.outcome.ifEmpty{"Входящая связь"}}+(s.trafficContacts.firstOrNull{it.id==910000}?.let{"\nРазведчик · "+(it.distance(s.pose)/1000.0).let{d->java.lang.String.format(java.util.Locale.ROOT,"%.1f км",d)}}?:"")}else ""
             }
             2->{
                 val body=s.planetRoute.target
@@ -379,6 +379,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             else->""
         }
         if(tabText.text.toString()!=value)tabText.text=value
+        if(navigationTab==1)tabAction.text=if(s.storyCampaign.discovered)"Сюжетные задания" else "Главная миссия"
         if(navigationTab==2&&::routeAuto.isInitialized){
             autoButton(routeAuto)
             bookmarkRoutes.text="★ Закладки (${s.routeBookmarks.all.size})"
