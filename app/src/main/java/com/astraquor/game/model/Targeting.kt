@@ -6,7 +6,7 @@ import kotlin.math.*
 
 /** Encounter positions in world units (110 metres per unit). */
 data class CombatTarget(val id:Int,val name:String,val x:Float,val y:Float,val z:Float,
-    val hp:Int=16500,val maxHp:Int=16500,val yaw:Float=0f,val faction:Int=0,val shipClass:Int=0,val shield:Int=0,
+    val hp:Int=33000,val maxHp:Int=33000,val yaw:Float=0f,val faction:Int=0,val shipClass:Int=0,val shield:Int=0,
     val loadout:NpcLoadout?=null,val armor:Int=0,val energy:Float=0f,
     val shieldDelay:Float=0f,val shieldCarry:Float=0f,val velocity:TrafficPoint=TrafficPoint(0.0,0.0,0.0)){
     val distanceSquared get()=x*x+y*y+z*z
