@@ -45,7 +45,7 @@ class MainActivity:AndroidApplication(){
         showNextReward()
     }
     private val rewardNotices=java.util.ArrayDeque<String>()
-    private var rewardDialog:android.app.AlertDialog?=null
+    private var rewardDialog:android.app.Dialog?=null
     private fun notifyReward(message:String){
         rewardNotices.addLast(message)
         showNextReward()
@@ -53,15 +53,13 @@ class MainActivity:AndroidApplication(){
     private fun showNextReward(){
         if(rewardDialog!=null||(rewardNotices.isEmpty()&&anomalyNotices.isEmpty())||isFinishing||isDestroyed)return
         val isReward=rewardNotices.isNotEmpty()
-        val dialog=android.app.AlertDialog.Builder(this)
-            .setTitle(if(isReward)"Награда получена" else "М7 · Связь с экипажем")
-            .setMessage(if(isReward)rewardNotices.removeFirst() else anomalyNotices.removeFirst())
-            .setCancelable(false)
-            .setPositiveButton("ОК",null).create()
-        rewardDialog=dialog
-        dialog.setOnDismissListener{rewardDialog=null;showNextReward()}
-        dialog.show()
-        dialog.setCanceledOnTouchOutside(false)
+        rewardDialog=com.astraquor.game.ui.MissionUi.show(
+            com.astraquor.game.ui.Theme(this),
+            if(isReward)"Награда получена" else "М7 · Связь с экипажем",
+            if(isReward)"Получено" else "",
+            if(isReward)rewardNotices.removeFirst() else anomalyNotices.removeFirst(),
+            close="ОК",mandatory=true,onDismiss={rewardDialog=null;showNextReward()}
+        )
     }
     private val flightTick=object:Runnable{
         override fun run(){
