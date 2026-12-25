@@ -22,6 +22,7 @@ class Targeting {
     private var elapsed=0f
     private var spawnRotation=com.badlogic.gdx.math.Quaternion()
     private var encounterSerial=0
+    private val flightSpeeds=mutableMapOf<Int,Float>()
     private val attackTimers=mutableMapOf<Int,Float>()
     private val jammed=mutableMapOf<Int,Float>()
     fun jam(id:Int){jammed[id]=4f}
@@ -53,7 +54,7 @@ class Targeting {
             val v=Vector3(t.x,t.y,t.z);spawnRotation.transform(v);v.add(player)
             t.copy(x=v.x,y=v.y,z=v.z)
         }
-        elapsed=0f;manualId=null;attackTimers.clear();jammed.clear()
+        elapsed=0f;manualId=null;attackTimers.clear();jammed.clear();flightSpeeds.clear()
     }
     /** Begin in formation, then use distinct orbital slots around M7.
      * Speed-limited pursuit, vertical offsets and a minimum standoff. */
@@ -68,13 +69,17 @@ class Targeting {
             if(t.hp<=0)return@map t
             val baseMobility=FleetMobility.forLength(ShipScale.ship(t.faction,t.shipClass).lengthMeters)
             val fit=t.loadout
-            val mobility=if(fit==null)baseMobility else baseMobility.copy(speed=baseMobility.speed*fit.speedFactor,turn=baseMobility.turn*fit.turnFactor)
+            val factionDrive=FactionPropulsion.forFaction(t.faction)
+            val mobility=if(fit==null)baseMobility.copy(speed=baseMobility.speed*factionDrive.speed,turn=baseMobility.turn*factionDrive.turn) else baseMobility.copy(speed=baseMobility.speed*fit.speedFactor,turn=baseMobility.turn*fit.turnFactor)
             val angle=(t.id-1)*2f*PI.toFloat()/3f+(elapsed-2f)*(.13f+t.id*.018f)*mobility.orbit
             val desired=Vector3(sin(angle)*28f,3f+sin(angle*1.7f+t.id)*8f,cos(angle)*28f)
             spawnRotation.transform(desired);desired.add(player)
             val pos=Vector3(t.x,t.y,t.z)
             val step=desired.sub(pos);val len=step.len()
-            if(len>.001f)pos.mulAdd(step, min(1f,(mobility.speed/ShipScale.WORLD_METRES)*dt/len))
+            val acceleration=90f*(fit?.accelerationFactor?:factionDrive.acceleration)
+            val speed=((flightSpeeds[t.id]?:0f)+acceleration*dt).coerceAtMost(mobility.speed)
+            flightSpeeds[t.id]=speed
+            if(len>.001f)pos.mulAdd(step, min(1f,(speed/ShipScale.WORLD_METRES)*dt/len))
             val toPlayer=player.cpy().sub(pos)
             val desiredYaw=atan2(toPlayer.x,toPlayer.z)*180f/PI.toFloat()
             val turn=((desiredYaw-t.yaw+540f)%360f)-180f
@@ -88,7 +93,7 @@ class Targeting {
             if(onImpact!=null){
                 val from=bodies.getValue(t.id)
                 val hit=ShipCollision.firstHit(from,ShipCollision.combat(updated),obstacles+bodies.values,dt)
-                if(hit!=null){hits.add(hit);updated=t}
+                if(hit!=null){hits.add(hit);updated=t;flightSpeeds[t.id]=0f}
                 val velocity=if(dt>0f)TrafficPoint((updated.x-t.x).toDouble(),(updated.y-t.y).toDouble(),(updated.z-t.z).toDouble())*(ShipScale.WORLD_METRES.toDouble()/dt) else TrafficPoint(0.0,0.0,0.0)
                 updated=updated.copy(velocity=velocity);bodies[t.id]=ShipCollision.combat(updated)
             }
