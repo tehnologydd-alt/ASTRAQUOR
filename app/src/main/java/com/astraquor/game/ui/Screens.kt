@@ -1430,6 +1430,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     val home=s.homeCampaign
                     val voiceStatus=when{
                         !s.earthSignalDecoded->"Поиск сигнала · "+s.earthSignalSector
+                        !s.earthTransmissionRead->"Сигнал найден · требуется расшифровка"
                         home.driveInstalled->"Горизонт установлен · путь домой открыт"
                         home.completed->"Координаты Земли восстановлены · соберите двигатель"
                         home.ready->"Сигнал расшифрован частично · архив готов к восстановлению"
@@ -1437,12 +1438,19 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     }
                     val voiceMessage=when{
                         !s.earthSignalDecoded->"АСТРА: обнаружена возможная земная сигнатура. Перейдите в систему "+s.earthSignalSector+" и активируйте сканер в пределах 5 км от координат 8000, 0, 0 м."
+                        !s.earthTransmissionRead->"АСТРА: несущая частота совпадает с земным протоколом. Передача повреждена, но я могу восстановить её содержание."
                         home.driveInstalled->"АСТРА: навигационный контур стабилен. Координаты Солнечной системы восстановлены. Мы знаем дорогу домой."
                         home.completed->"АСТРА: в архиве обнаружены координаты Земли и чертёж двигателя «Горизонт». Соберите двигатель из собственных материалов."
                         home.ready->"АСТРА: все тридцать фрагментов получены. Восстановите координаты и чертёж в задании «Путь домой»."
                         else->"АСТРА: в данных пространственного эксперимента обнаружена последовательность, похожая на земной сигнал. Исследуйте аномалии и соберите все 30 информационных кристаллов. "+home.progressLabel
                     }
-                    body.addView(MissionUi.card(t,"Голос Земли",voiceStatus,listOf("СВЯЗЬ" to {MissionUi.show(t,"Голос Земли","АСТРА",voiceMessage,close="ОК")}),false))
+                    val voiceActions=mutableListOf<Pair<String,()->Unit>>("СВЯЗЬ" to {MissionUi.show(t,"Голос Земли","АСТРА",voiceMessage,close="ОК")})
+                    if(s.earthSignalDecoded&&!s.earthTransmissionRead)voiceActions.add("РАСШИФРОВАТЬ" to {
+                        MissionUi.show(t,"Голос Земли","Лея Сорен","Это не случайная помеха. В записи сохранился земной навигационный протокол. Эрик Вальд: сопоставим его с архивом древней сети. АСТРА: подтверждаю, все 30 кристаллов позволят восстановить координаты.",listOf("Подтвердить" to {
+                            if(s.decodeEarthTransmission()){changed();update(page)}
+                        }),"Позже")
+                    })
+                    body.addView(MissionUi.card(t,"Голос Земли",voiceStatus,voiceActions,false))
                 }
                 if(s.falseWarCampaign.available){
                     val war=s.falseWarCampaign
