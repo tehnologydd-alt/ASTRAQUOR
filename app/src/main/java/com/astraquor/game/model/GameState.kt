@@ -208,7 +208,7 @@ class GameState {
     private val storyCombat=FactionWarCombat(diplomacy){a,b->storyCampaign.hostile(a,b)}
     val factionWarPulses get()=factionWar.pulses(sector)+storyCombat.pulses(sector)
     val factionWarAims get()=factionWar.aims(sector)+storyCombat.aims(sector)
-    val factionWarMissiles get()=factionWar.projectiles(sector)
+    val factionWarMissiles get()=factionWar.projectiles(sector)+storyCombat.projectiles(sector)
     private fun launchWarMissile(name:String,id:Int,cell:Int):MissileType?=
         if(militaryPatrols.owns(id))militaryPatrols.launchMissile(name,id,cell)
         else if(name=="Альтаир-7")altairWorld.launchMissile(id,cell)
@@ -357,7 +357,7 @@ class GameState {
             knownWarContacts(name)
         },::damageTrafficAt,{victim,attacker->diplomaticDirector.loss(victim,attacker)},
             {victim,attacker,value->diplomaticDirector.loss(victim,attacker,value)},::launchWarMissile)
-        storyCombat.advance(time,sector,{if(storyCampaign.contacts(sector).isNotEmpty())setOf(sector) else emptySet()},storyCampaign::contacts,::damageTrafficAt,{_,_->})
+        storyCombat.advance(time,sector,{if(storyCampaign.contacts(sector).isNotEmpty())setOf(sector) else emptySet()},storyCampaign::contacts,::damageTrafficAt,{_,_->},launch={name,id,cell->if(name==storyCampaign.encounterSector)storyCampaign.launchMissile(id,cell) else null})
         val storyBefore=storyCampaign.missionResult
         if(storyCampaign.discovered&&storyCampaign.encounterSector==sector&&storyBefore.isEmpty()){
             val player=TrafficPoint(pose.x,pose.y,pose.z)
