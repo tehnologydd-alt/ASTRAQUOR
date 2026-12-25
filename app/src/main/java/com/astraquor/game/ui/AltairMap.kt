@@ -66,7 +66,7 @@ object AltairMap {
         }
         for(c in s.trafficContacts){
             val key="traffic:${c.id}"
-            if(!s.storyCampaign.owns(c.id)&&!TacticalSectorMap.identified(c.position.distance(origin),s.scanner.resolution)){
+            if(!s.storyCampaign.owns(c.id)&&!s.deadCampaign.owns(c.id)&&!TacticalSectorMap.identified(c.position.distance(origin),s.scanner.resolution)){
                 entries.add(unknown(key,c.position,c.id));continue
             }
             val kind=when{c.mineId!=null->MapKind.MINER;c.civilian->MapKind.TRANSPORT;else->MapKind.MILITARY}
