@@ -385,7 +385,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val hunt=s.huntCampaign
         if(hunt.available&&hunt.result.isEmpty()){
             val status=hunt.current.outcome.ifEmpty{"Входящая связь"}
-            card(HuntCampaign.TITLE,status,listOf("СВЯЗЬ" to {taskDialog(HuntCampaign.TITLE,hunt.current){hunt.choose(it)}},"МИССИЯ" to {missionDialog(HuntCampaign.TITLE,status+"\n"+hunt.current.text+if(hunt.nodeId=="ally")"\nСистема защиты: "+hunt.protectionSector else "")}))
+            card(HuntCampaign.TITLE,status,listOf("СВЯЗЬ" to {if(hunt.needsBriefing){MissionUi.show(t,HuntCampaign.TITLE,hunt.current.speaker,hunt.current.text+"\nКомандный корабль и три перехватчика прибудут через 25 секунд после подтверждения.",listOf("Подтвердить" to {hunt.acknowledgeBriefing();changed()}),"Позже")}else taskDialog(HuntCampaign.TITLE,hunt.current){hunt.choose(it)}},"МИССИЯ" to {missionDialog(HuntCampaign.TITLE,status+"\n"+hunt.current.text+if(hunt.nodeId=="ally")"\nСистема защиты: "+hunt.protectionSector else "")}))
         }
         val convoy=s.convoyCampaign
         if(convoy.result.isEmpty()&&convoy.nodeId!="start"){
