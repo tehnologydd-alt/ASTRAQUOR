@@ -1426,6 +1426,10 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 convoy.choices.forEachIndexed{i,choice->body.addView(t.button(choice.text){if(s.convoyCampaign.choose(i)){s.convoyCampaign.beginSearch(s.sector,s.pose);update(page)}})}
                 if(s.convoyCampaign.nodeId=="search")body.addView(t.text("Сектор поиска: "+s.convoyCampaign.sector+" · найдите ионную аномалию и активируйте сканер",12f,t.gold))
                 if(convoy.outcome.isNotEmpty())body.addView(t.text(convoy.outcome,12f,t.gold))
+                if(s.deadCampaign.available){
+                    val dead=s.deadCampaign
+                    body.addView(MissionUi.card(t,com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.result.ifEmpty{dead.current.outcome.ifEmpty{"Входящая связь"}}+" · "+dead.sector,listOf("СВЯЗЬ" to {MissionUi.dialogue(t,com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.current){i->if(dead.choose(i))update(page)}},"МИССИЯ" to {MissionUi.show(t,com.astraquor.game.model.DeadSystemCampaign.TITLE,"Условия",dead.current.text+"\nСистема: "+dead.sector+"\nКоординаты: "+dead.target.x.toInt()+", "+dead.target.y.toInt()+", "+dead.target.z.toInt()+" м")}),false))
+                }
                 if(s.huntCampaign.available){
                     section(body,HuntCampaign.TITLE,"Сюжетная кампания")
                     if(s.huntCampaign.result.isNotEmpty()){
