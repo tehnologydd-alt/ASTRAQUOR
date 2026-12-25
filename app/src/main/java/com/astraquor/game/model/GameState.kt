@@ -384,6 +384,7 @@ class GameState {
         log("Кротовая нора: переход в "+WormholeNetwork.destinationName(site));return true
     }
     val homeCampaign=HomeCampaign(research)
+    val storyCampaign=StoryCampaign()
     fun reconstructHomeRoute():Boolean{
         if(!homeCampaign.reconstruct())return false
         log("Миссия: Путь домой · координаты Солнечной системы и чертёж «"+LongRangeJumpDrive.TITLE+"» восстановлены")
@@ -1134,7 +1135,7 @@ class GameState {
         mined=0;scanned=false;kills=0;fighters.freshRoster();droneRosters().forEach{it.fresh()}
         fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
-        approachWarning=null;survey.reset();research.reset();homeCampaign.reset();routeBookmarks.clear();galaxyOwnership.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
+        approachWarning=null;survey.reset();research.reset();homeCampaign.reset();storyCampaign.reset();routeBookmarks.clear();galaxyOwnership.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
         restoreReactor(fresh.reactor);reactorStock.fill(0);energyPriority=EnergyPriority.BALANCED
         restoreEngine(fresh.engine);engineStock.fill(0)
         restoreArmorPlate(fresh.armorPlate);armorStock.fill(0)
