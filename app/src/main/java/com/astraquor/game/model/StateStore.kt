@@ -26,6 +26,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         restoreDiplomaticDirector(p.getString("diplomacy_director_v1",null))
         research.restore(p.getString("research_ledger_v1","")?:"")
         relicDefense.restore(p.getString("relic_defense_v1","")?:"")
+        storyCampaign.restore(p.getString("story_dialogue_v1","start")?:"start")
         homeCampaign.restore(p.getBoolean("home_route_decoded_v1",false),p.getBoolean("home_jump_drive_installed_v1",false))
         sound=p.getBoolean("sound",true); effects=p.getBoolean("effects",true); compact=p.getBoolean("compact",false)
         external=p.getBoolean("external",external); volume=p.getInt("volume",50); quality=p.getString("quality",quality) ?: quality
@@ -141,6 +142,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         e.putString("route_bookmarks_v1",s.routeBookmarks.encode()).putString("galaxy_ownership_v1",s.galaxyOwnership.encode())
             .putString("research_ledger_v1",s.research.encode())
             .putString("relic_defense_v1",s.relicDefense.encode(s.relicDecoder.target?.systemId))
+            .putString("story_dialogue_v1",s.storyCampaign.nodeId)
             .putBoolean("home_route_decoded_v1",s.homeCampaign.completed)
             .putBoolean("home_jump_drive_installed_v1",s.homeCampaign.driveInstalled)
         e.putInt("scanner_type",s.scanner.ordinal)
