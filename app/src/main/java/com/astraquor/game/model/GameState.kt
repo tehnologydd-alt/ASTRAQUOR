@@ -418,6 +418,16 @@ class GameState {
     val falseWarCampaign=FalseWarCampaign()
     var earthSignalDecoded=false
     var earthTransmissionRead=false
+    val earthCampaignReady get()=falseWarCampaign.settled&&earthTransmissionRead&&homeCampaign.driveInstalled
+    var earthCampaignCompleted=false
+    var earthRewardEvent: ((String)->Unit)? = null
+    fun completeEarthCampaign():Boolean{
+        if(!earthCampaignReady||earthCampaignCompleted)return false
+        earthCampaignCompleted=true
+        log("Голос Земли: кампания завершена · Горизонт установлен")
+        earthRewardEvent?.invoke("Голос Земли завершён.\nКоординаты Земли восстановлены.\nДвигатель «Горизонт» установлен: до 10 переходов за прыжок.")
+        return true
+    }
     fun decodeEarthTransmission():Boolean{
         if(!falseWarCampaign.settled||!earthSignalDecoded||earthTransmissionRead)return false
         earthTransmissionRead=true
@@ -1186,7 +1196,7 @@ class GameState {
         mined=0;scanned=false;kills=0;fighters.freshRoster();droneRosters().forEach{it.fresh()}
         fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
-        approachWarning=null;survey.reset();research.reset();homeCampaign.reset();storyCampaign.reset();convoyCampaign.reset();huntCampaign.reset();deadCampaign.reset();falseWarCampaign.reset();earthSignalDecoded=false;earthTransmissionRead=false;routeBookmarks.clear();galaxyOwnership.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
+        approachWarning=null;survey.reset();research.reset();homeCampaign.reset();storyCampaign.reset();convoyCampaign.reset();huntCampaign.reset();deadCampaign.reset();falseWarCampaign.reset();earthSignalDecoded=false;earthTransmissionRead=false;earthCampaignCompleted=false;routeBookmarks.clear();galaxyOwnership.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
         restoreReactor(fresh.reactor);reactorStock.fill(0);energyPriority=EnergyPriority.BALANCED
         restoreEngine(fresh.engine);engineStock.fill(0)
         restoreArmorPlate(fresh.armorPlate);armorStock.fill(0)
