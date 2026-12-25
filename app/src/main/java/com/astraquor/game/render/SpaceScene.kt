@@ -216,6 +216,7 @@ class SpaceScene:ApplicationAdapter(){
     private var miningClock=0f
     // Immutable contacts provided by the game simulation, independent of FPS.
     @Volatile var trafficActive=false
+    @Volatile var storyHostiles:Set<Int> = emptySet()
     @Volatile var trafficContacts:List<TrafficContact> = emptyList()
     @Volatile var stationSignals:Map<Triple<Int,Boolean,Int>,com.astraquor.game.model.PortSignal> = emptyMap()
     @Volatile var trafficAims:Map<Int,List<com.astraquor.game.model.TurretRig.Aim>> = emptyMap()
@@ -808,7 +809,7 @@ class SpaceScene:ApplicationAdapter(){
             val radius=kotlin.math.abs(edge.x-projected.x).coerceIn(h*.009f,h*.028f)
             marks.add(TargetMark(contact.id,projected.x/w,1f-projected.y/h,radius/w,radius/h,delta.len2(),
                 name=contact.name,metres=distance.toInt(),faction=contact.faction,
-                unitName=contact.hull.size.name+" · "+contact.status,neutral=true,hullFraction=contact.hullFraction))
+                unitName=contact.hull.size.name+" · "+contact.status,neutral=contact.id !in storyHostiles&&contact.id!=910000,allied=contact.id==910000&&contact.id !in storyHostiles,hullFraction=contact.hullFraction))
         }
     }
     private fun renderEnemies(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean){
