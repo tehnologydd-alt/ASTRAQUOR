@@ -123,6 +123,12 @@ class MainActivity:AndroidApplication(){
                 val droneChanged=state.droneRosters().map{it.consumeChange()}.any{it}
                 if((delivered||surveyed||repaired||serviced>0||fighterChanged||droneChanged)&&!suppressSave)store.save(state)
                 state.advanceTraffic(dt)
+                if(!state.battle&&!state.docking.locked&&state.storyCampaign.detect(state.sector,state.pose,state.trafficContacts)){
+                    state.log("АСТРА: перехвачен сигнал · откройте Задания")
+                    audio.play("audio/interface/notification.ogg","alerts")
+                    android.widget.Toast.makeText(this@MainActivity,"АСТРА: входящая связь · Задания",android.widget.Toast.LENGTH_LONG).show()
+                    if(!suppressSave)store.save(state)
+                }
                 audio.updateBattleMusic(state.battle)
 
                 if((now-lastWorldSave>=15_000L||wasDocking!=state.docking.phase||wasSector!=state.sector)&&!suppressSave){lastWorldSave=now;store.save(state)}
