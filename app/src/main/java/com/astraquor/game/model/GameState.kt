@@ -167,7 +167,7 @@ class GameState {
     val localStationMarket:StationEconomy? get()=marketFor(sector)
     private fun localTraffic(name:String=sector):List<TrafficContact> =
         if(name=="Альтаир-7")altairWorld.contacts else factionWorld(name)?.contacts.orEmpty()
-    val trafficContacts:List<TrafficContact> get()=localTraffic()+interstellar.contacts(sector)+militaryPatrols.contacts(sector)+alliedMining.contacts(sector)+storyCampaign.contacts(sector)
+    val trafficContacts:List<TrafficContact> get()=localTraffic()+interstellar.contacts(sector)+militaryPatrols.contacts(sector)+alliedMining.contacts(sector)+storyCampaign.contacts(sector)+convoyCampaign.contacts(sector)
     fun damageTraffic(id:Int,amount:Int):Boolean=damageTrafficAt(sector,id,amount)
     private fun damageTrafficAt(name:String,id:Int,amount:Int):Boolean{
         if(storyCampaign.owns(id))return if(name==storyCampaign.encounterSector)storyCampaign.damage(id,amount) else false
@@ -1319,6 +1319,7 @@ class GameState {
         if(wormhole.active||battle||hp<=0||energy<scanCost)return false
         soundEvent?.invoke("interface/scanner_active.ogg")
         energy-=scanCost;survey.discover(sector,scanner.resolution);research.discover(currentSystem);scanned=true
+        if(convoyCampaign.scan(sector,pose,TacticalSectorMap.identificationRange(scanner.resolution).toDouble())){storyCampaign.unread=true;log("АСТРА: обнаружен пропавший конвой · Задания")}
         log("Сканер: "+sector+" · обнаружено "+survey.known(sector).size+" месторождений · "+research.known(currentSystem).size+" аномальных сигнатур")
         return true
     }
