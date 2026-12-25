@@ -754,7 +754,7 @@ class SpaceScene:ApplicationAdapter(){
             if(forward<=0f)continue
             val ship=AltairTraffic.ship(contact.civilian,contact.modelIndex,contact.faction)
             val scale=ShipScale.visualScale(ship)
-            val derelict=contact.id in 940000..940001
+            val derelict=contact.id in 940000..940001||contact.id==950000
             val boundsRadius=if(derelict)contact.hull.length.toFloat()/unit else ship.radius*scale
             if(!cam.frustum.sphereInFrustum(position,boundsRadius))continue
             // Keep the physical scale even at ports; distant targets are
