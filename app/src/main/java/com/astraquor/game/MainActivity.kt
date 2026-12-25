@@ -127,6 +127,7 @@ class MainActivity:AndroidApplication(){
                 val storyResultBefore=state.storyCampaign.missionResult
                 val convoyWasEscorting=state.convoyCampaign.escorting
                 val convoyResultBefore=state.convoyCampaign.result
+                if(huntReplaySeen!=state.huntCampaign.replayCount){huntReplaySeen=state.huntCampaign.replayCount;huntDialogueShown=false;huntBriefingShown=false}
                 val huntResultBefore=state.huntCampaign.result
                 state.advanceTraffic(dt)
                 if(!state.battle&&!state.docking.locked&&state.huntCampaign.available&&state.huntCampaign.result.isEmpty()&&!huntDialogueShown){
@@ -232,6 +233,7 @@ class MainActivity:AndroidApplication(){
         suppressSave=true;intent.putExtra("astraquor_test",enteringTest)
         intent.putExtra("astraquor_initial_page",if(enteringTest)"Полигон" else "Титульный экран");recreate()
     }
+    private var huntReplaySeen=-1
     private var huntDialogueShown=false
     private var huntBriefingShown=false
     private fun showHuntDialogue(){
