@@ -39,6 +39,11 @@ class MainActivity:AndroidApplication(){
     private var audioRadarSector=""
     private var lastCombatRefresh=0L
     private var lastWorldSave=0L
+    private val anomalyNotices=java.util.ArrayDeque<String>()
+    private fun notifyAnomalyDialogue(message:String){
+        anomalyNotices.addLast(message)
+        showNextReward()
+    }
     private val rewardNotices=java.util.ArrayDeque<String>()
     private var rewardDialog:android.app.AlertDialog?=null
     private fun notifyReward(message:String){
@@ -46,10 +51,11 @@ class MainActivity:AndroidApplication(){
         showNextReward()
     }
     private fun showNextReward(){
-        if(rewardDialog!=null||rewardNotices.isEmpty()||isFinishing||isDestroyed)return
+        if(rewardDialog!=null||(rewardNotices.isEmpty()&&anomalyNotices.isEmpty())||isFinishing||isDestroyed)return
+        val isReward=rewardNotices.isNotEmpty()
         val dialog=android.app.AlertDialog.Builder(this)
-            .setTitle("Награда получена")
-            .setMessage(rewardNotices.removeFirst())
+            .setTitle(if(isReward)"Награда получена" else "М7 · Связь с экипажем")
+            .setMessage(if(isReward)rewardNotices.removeFirst() else anomalyNotices.removeFirst())
             .setCancelable(false)
             .setPositiveButton("ОК",null).create()
         rewardDialog=dialog
@@ -237,6 +243,7 @@ class MainActivity:AndroidApplication(){
         store=StateStore(this,if(testMode)"astraquor.test" else "astraquor.v1");state=store.load()
         audio.setEnabled(state.sound)
         state.soundEvent={path->audio.play("audio/"+path,"interface")}
+        state.anomalyDialogueEvent={message->runOnUiThread{notifyAnomalyDialogue(message)}}
         state.combat.audioEvent={path,remote->
             audio.play("audio/"+path,"weapons",distance=if(remote)1200f else 0f,cockpit=!state.external&&remote,durationMs=if(path.startsWith("weapons/laser_"))(if(remote)260L else 320L) else 0L)
         }
