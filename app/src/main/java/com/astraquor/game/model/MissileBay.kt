@@ -63,7 +63,7 @@ class MissileBay {
     }
     private fun target(s:GameState,id:Int):CombatTarget?{
         if(s.battle)return s.targeting.targets.firstOrNull{it.id==id&&it.hp>0}
-        val c=s.trafficContacts.firstOrNull{it.id==id&&it.hullFraction>0f&&s.storyCampaign.hostileToPlayer(id)}?:return null
+        val c=s.trafficContacts.firstOrNull{it.id==id&&it.hullFraction>0f&&s.storyHostile(id)}?:return null
         return CombatTarget(c.id,c.name,ShipScale.fromMetres(c.position.x),ShipScale.fromMetres(c.position.y),ShipScale.fromMetres(c.position.z),faction=c.faction,shipClass=c.modelIndex)
     }
     fun request(s:GameState,targetId:Int):Int{
