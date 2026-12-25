@@ -35,6 +35,25 @@ class ConvoyCampaign {
         if(nodeId!="search"||name!=sector||anchor.distance(TrafficPoint(pose.x,pose.y,pose.z))>range)return false
         return discoverConvoy()
     }
+    var result=""
+        private set
+    var escorting=false
+        private set
+    private var destination:TrafficPoint?=null
+    val leaderId get()=(920000..920002).firstOrNull{ship(it).hullFraction>0f}
+    fun advance(name:String,dt:Double,player:TrafficPoint,station:TrafficPoint?):Int{
+        if(name!=sector||nodeId!="rescue"||result.isNotEmpty())return 0
+        val survivors=(920000..920002).count{ship(it).hullFraction>0f}
+        if(survivors==0){result="Конвой уничтожен";return 0}
+        if((920003..920004).any{ship(it).hullFraction>0f})return 0
+        escorting=true
+        if(destination==null)destination=station
+        val target=destination?:return 0
+        val delta=target-anchor
+        if(delta.length()>1500.0)anchor+=delta.unit()*minOf(85.0*dt.coerceIn(0.0,0.1),delta.length()-1500.0)
+        if(anchor.distance(target)<=1501.0&&player.distance(anchor)<=5000.0){val reward=survivors*20000;result="Конвой доставлен: "+survivors+"/3 · "+reward+" cr";return reward}
+        return 0
+    }
     private val fleet=mutableMapOf<Int,NpcMaintenance>()
     fun owns(id:Int)=id in 920000..920004
     private fun ship(id:Int)=fleet.getOrPut(id){val civilian=id<920003;NpcMaintenance(NpcShipyard.commission(id,FleetHullKey(if(civilian)0 else 1,civilian,0)))}
@@ -43,16 +62,16 @@ class ConvoyCampaign {
     fun encodeFleet()=(920000..920004).joinToString("|"){ship(it).encode()}
     fun restoreFleet(value:String){fleet.clear();value.split("|").forEachIndexed{i,v->if(i<5&&v.isNotEmpty())ship(920000+i).restore(v)}}
     fun contacts(name:String):List<TrafficContact>{
-        if(name!=sector||sector.isEmpty()||nodeId in listOf("start","briefing","deferred","search"))return emptyList()
+        if(result.isNotEmpty()||name!=sector||sector.isEmpty()||nodeId in listOf("start","briefing","deferred","search"))return emptyList()
         return (0..4).filter{ship(920000+it).hullFraction>0f}.map{i->
             val civilian=i<3
             val faction=if(civilian)0 else 1
             val m=ship(920000+i);val fit=m.fit
-            TrafficContact(920000+i,if(civilian)"Грузовой корабль "+(i+1) else "Охрана конвоя "+(i-2),civilian,0,TrafficHull(60,30.0,18.0),anchor+TrafficPoint((i%3-1)*700.0,0.0,if(civilian)0.0 else 1800.0),0f,0f,TrafficPhase.TRANSIT,-1,"","Остановка",loadout=fit,faction=faction,hullFraction=m.hullFraction,armorPoints=m.armor,shieldPoints=m.shield,missileMask=m.missileMask)
+            TrafficContact(920000+i,if(civilian)"Грузовой корабль "+(i+1) else "Охрана конвоя "+(i-2),civilian,0,TrafficHull(60,30.0,18.0),anchor+TrafficPoint((i%3-1)*700.0,0.0,if(civilian)0.0 else 1800.0),0f,0f,TrafficPhase.TRANSIT,-1,"",if(escorting&&civilian)"Сопровождение" else "Остановка",loadout=fit,faction=faction,hullFraction=m.hullFraction,armorPoints=m.armor,shieldPoints=m.shield,missileMask=m.missileMask)
         }
     }
-    fun encodeLocation()=listOf(sector,anchor.x,anchor.y,anchor.z).joinToString(";")
-    fun restoreLocation(value:String){val p=value.split(";");if(p.size!=4)return;val x=p[1].toDoubleOrNull()?:return;val y=p[2].toDoubleOrNull()?:return;val z=p[3].toDoubleOrNull()?:return;if(!x.isFinite()||!y.isFinite()||!z.isFinite())return;sector=p[0];anchor=TrafficPoint(x,y,z)}
+    fun encodeLocation()=listOf(sector,anchor.x,anchor.y,anchor.z,escorting,result,destination?.let{listOf(it.x,it.y,it.z).joinToString(",")}?:"").joinToString(";")
+    fun restoreLocation(value:String){val p=value.split(";");if(p.size<4)return;val x=p[1].toDoubleOrNull()?:return;val y=p[2].toDoubleOrNull()?:return;val z=p[3].toDoubleOrNull()?:return;if(!x.isFinite()||!y.isFinite()||!z.isFinite())return;sector=p[0];anchor=TrafficPoint(x,y,z);escorting=p.getOrNull(4)=="true";result=p.getOrNull(5).orEmpty();destination=p.getOrNull(6)?.split(",")?.mapNotNull{it.toDoubleOrNull()}?.takeIf{it.size==3&&it.all{n->n.isFinite()}}?.let{TrafficPoint(it[0],it[1],it[2])}}
     var nodeId="start"
         private set
     val current get()=nodes.getValue(nodeId)
@@ -68,5 +87,5 @@ class ConvoyCampaign {
         return true
     }
     fun restore(value:String){nodeId=value.takeIf{it in nodes}?:"start"}
-    fun reset(){fleet.clear();nodeId="start";sector="";anchor=TrafficPoint(0.0,0.0,0.0)}
+    fun reset(){result="";escorting=false;destination=null;fleet.clear();nodeId="start";sector="";anchor=TrafficPoint(0.0,0.0,0.0)}
 }
