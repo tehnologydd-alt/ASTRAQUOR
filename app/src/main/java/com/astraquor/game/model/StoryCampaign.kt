@@ -24,12 +24,46 @@ class StoryCampaign {
         private set
     var encounterId=-1
         private set
+    private var anchor=TrafficPoint(0.0,0.0,0.0)
+    private var sourceFaction=0
+    private val health=intArrayOf(450,1000,1000,1000)
+    private val ids=910000..910003
+    fun owns(id:Int)=id in ids
+    fun contacts(sector:String):List<TrafficContact>{
+        if(!discovered||sector!=encounterSector||nodeId=="leave")return emptyList()
+        return health.indices.filter{health[it]>0}.map{i->
+            val scout=i==0
+            val faction=if(scout)(sourceFaction+1)%4 else sourceFaction
+            val point=anchor+TrafficPoint(if(scout)0.0 else (i-2)*900.0,0.0,if(scout)0.0 else 3000.0)
+            TrafficContact(ids.first+i,if(scout)"Разведчик · сигнал бедствия" else "Перехватчик "+i,false,0,TrafficHull(60,30.0,18.0),point,0f,0f,TrafficPhase.TRANSIT,-1,"",if(scout)"Двигатель повреждён" else "Перехват",hullFraction=health[i]/1000f,faction=faction)
+        }
+    }
+    fun damage(id:Int,amount:Int):Boolean{
+        if(!owns(id)||amount<=0)return false
+        val i=id-ids.first
+        if(health[i]<=0)return false
+        health[i]=(health[i]-amount).coerceAtLeast(0)
+        return health[i]==0
+    }
+    fun encodeFleet()=listOf(anchor.x,anchor.y,anchor.z,sourceFaction).joinToString(",")+";"+health.joinToString(",")
+    fun restoreFleet(value:String){
+        val parts=value.split(";")
+        val p=parts.getOrNull(0)?.split(",")?:return
+        val h=parts.getOrNull(1)?.split(",")?:return
+        if(p.size!=4||h.size!=4)return
+        val xyz=p.take(3).map{it.toDoubleOrNull()?.takeIf{n->n.isFinite()}?:return}
+        anchor=TrafficPoint(xyz[0],xyz[1],xyz[2])
+        sourceFaction=p[3].toIntOrNull()?.coerceIn(0,3)?:0
+        h.forEachIndexed{i,v->health[i]=v.toIntOrNull()?.coerceIn(0,1000)?:health[i]}
+    }
     val discovered get()=encounterSector.isNotEmpty()
     fun detect(sector:String,pose:FlightMotion.Pose,contacts:List<TrafficContact>):Boolean {
         if(discovered||nodeId!="start")return false
         val contact=contacts.filter{!it.civilian&&it.hullFraction>0f&&it.phase==TrafficPhase.TRANSIT&&it.distance(pose)<=20000.0}.minByOrNull{it.distance(pose)}?:return false
         encounterSector=sector
         encounterId=contact.id
+        anchor=TrafficPoint(pose.x+6000.0,pose.y+1000.0,pose.z)
+        sourceFaction=contact.faction.coerceIn(0,3)
         return true
     }
     fun restoreEncounter(sector:String,id:Int){encounterSector=sector;encounterId=id}
@@ -43,5 +77,5 @@ class StoryCampaign {
         return true
     }
     fun restore(value:String){nodeId=value.takeIf{it in nodes}?:"start"}
-    fun reset(){nodeId="start";encounterSector="";encounterId=-1}
+    fun reset(){nodeId="start";encounterSector="";encounterId=-1;anchor=TrafficPoint(0.0,0.0,0.0);sourceFaction=0;health[0]=450;for(i in 1..3)health[i]=1000}
 }
