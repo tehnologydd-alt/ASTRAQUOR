@@ -1223,8 +1223,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 if(revealModule){moduleButtons[selectedModule]?.let{reveal(listScroll,it)};revealModule=false}
             }
             "Экипаж"->{
-                section(body,"Командный состав","5 штатных ролей • управление экипажем будет подключено на этапе механики")
-                val roles=listOf("Капитан" to "Командование","Пилот" to "Маневрирование","Инженер" to "Обслуживание систем","Оператор систем" to "Вооружение и защита","Навигатор" to "Маршрут и сканирование")
+                section(body,"Командный состав","Командный состав M7")
+                val roles=listOf("Капитан" to "Игрок") + StoryCampaign.crew.map{it.name to it.role}
                 roles.chunked(2).forEachIndexed{groupIndex,group->
                     val r=t.row().apply{gravity=android.view.Gravity.TOP}
                     group.forEachIndexed{index,(n,d)->
@@ -1232,7 +1232,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         card.addView(t.text("ПОСТ "+(groupIndex*2+index+1).toString().padStart(2,'0'),11f,t.muted,true))
                         card.addView(t.text(n,18f,t.cyan,true))
                         card.addView(t.text(d,13f,t.white))
-                        card.addView(t.text("Штатная роль · концепт",11f,t.gold))
+                        card.addView(t.text("Экипаж M7",11f,t.gold))
                         r.addView(card,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(t.dp(3),t.dp(3),t.dp(3),t.dp(3))})
                     }
                     if(group.size==1)r.addView(View(t.c),LinearLayout.LayoutParams(0,1,1f))
@@ -1404,6 +1404,15 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             }
             "Задания"->{
                 HomeCampaignView.add(t,body,s){update(page)}
+                section(body,"Сигнал из пустоты","Сюжетная связь · первый диалог")
+                val dialogue=s.storyCampaign.current
+                body.addView(t.text(dialogue.speaker,16f,t.cyan,true))
+                body.addView(t.text(dialogue.text,13f,t.white))
+                dialogue.choices.forEachIndexed{i,choice->
+                    body.addView(t.button(choice.text){if(s.storyCampaign.choose(i))update(page)})
+                }
+                if(dialogue.outcome.isNotEmpty())body.addView(t.text(dialogue.outcome+" · решение сохранено; полётная миссия ещё не подключена",12f,t.gold))
+
                 section(body,"Контракты","Завершено: "+s.claimed.count{it}+" / 3")
                 val values=listOf(s.kills,if(s.scanned)1 else 0,s.mined)
                 val targets=listOf(1,1,500)
