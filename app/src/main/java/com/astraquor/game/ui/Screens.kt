@@ -1429,6 +1429,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 if(s.falseWarCampaign.settled){
                     val home=s.homeCampaign
                     val voiceStatus=when{
+                        s.earthCampaignCompleted->"Кампания завершена"
+                        s.earthCampaignReady->"Горизонт установлен · финальная связь"
                         !s.earthSignalDecoded->"Поиск сигнала · "+s.earthSignalSector
                         !s.earthTransmissionRead->"Сигнал найден · требуется расшифровка"
                         home.driveInstalled->"Горизонт установлен · путь домой открыт"
@@ -1449,6 +1451,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         MissionUi.show(t,"Голос Земли","Лея Сорен","Это не случайная помеха. В записи сохранился земной навигационный протокол. Эрик Вальд: сопоставим его с архивом древней сети. АСТРА: подтверждаю, все 30 кристаллов позволят восстановить координаты.",listOf("Подтвердить" to {
                             if(s.decodeEarthTransmission()){changed();update(page)}
                         }),"Позже")
+                    })
+                    if(s.earthCampaignReady&&!s.earthCampaignCompleted)voiceActions.add("ЗАВЕРШИТЬ" to {
+                        MissionUi.show(t,"Голос Земли","Экипаж М7","АСТРА: двигатель «Горизонт» готов.\nЛея Сорен: Теперь мы знаем, где наш дом.\nЭрик Вальд: Навигационный контур стабилен.\nАдриан Кросс: М7 продолжает путь.",listOf("Завершить кампанию" to {if(s.completeEarthCampaign()){changed();update(page)}}),"Позже")
                     })
                     body.addView(MissionUi.card(t,"Голос Земли",voiceStatus,voiceActions,false))
                 }
