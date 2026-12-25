@@ -1426,6 +1426,22 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 convoy.choices.forEachIndexed{i,choice->body.addView(t.button(choice.text){if(s.convoyCampaign.choose(i)){s.convoyCampaign.beginSearch(s.sector,s.pose);update(page)}})}
                 if(s.convoyCampaign.nodeId=="search")body.addView(t.text("Сектор поиска: "+s.convoyCampaign.sector+" · найдите ионную аномалию и активируйте сканер",12f,t.gold))
                 if(convoy.outcome.isNotEmpty())body.addView(t.text(convoy.outcome,12f,t.gold))
+                if(s.falseWarCampaign.settled){
+                    val home=s.homeCampaign
+                    val voiceStatus=when{
+                        home.driveInstalled->"Горизонт установлен · путь домой открыт"
+                        home.completed->"Координаты Земли восстановлены · соберите двигатель"
+                        home.ready->"Сигнал расшифрован частично · архив готов к восстановлению"
+                        else->"Поиск источников сигнала · "+home.progressLabel
+                    }
+                    val voiceMessage=when{
+                        home.driveInstalled->"АСТРА: навигационный контур стабилен. Координаты Солнечной системы восстановлены. Мы знаем дорогу домой."
+                        home.completed->"АСТРА: в архиве обнаружены координаты Земли и чертёж двигателя «Горизонт». Соберите двигатель из собственных материалов."
+                        home.ready->"АСТРА: все тридцать фрагментов получены. Восстановите координаты и чертёж в задании «Путь домой»."
+                        else->"АСТРА: в данных пространственного эксперимента обнаружена последовательность, похожая на земной сигнал. Исследуйте аномалии и соберите все 30 информационных кристаллов. "+home.progressLabel
+                    }
+                    body.addView(MissionUi.card(t,"Голос Земли",voiceStatus,listOf("СВЯЗЬ" to {MissionUi.show(t,"Голос Земли","АСТРА",voiceMessage,close="ОК")}),false))
+                }
                 if(s.falseWarCampaign.available){
                     val war=s.falseWarCampaign
                     val title=com.astraquor.game.model.FalseWarCampaign.TITLE
