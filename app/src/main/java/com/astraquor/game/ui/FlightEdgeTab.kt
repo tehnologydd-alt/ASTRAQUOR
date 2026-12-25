@@ -7,6 +7,8 @@ import kotlin.math.min
 /** Identical narrow bookmarks on both edges. Rotated words, not stacked letters. */
 class FlightEdgeTab(private val t:Theme,private val label:String,private val left:Boolean,action:()->Unit):View(t.c){
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
+    var unread=false
+        set(value){if(field!=value){field=value;invalidate()}}
     var active=false
         set(value){if(field!=value){field=value;updateSurface();invalidate()}}
     init{
@@ -29,6 +31,7 @@ class FlightEdgeTab(private val t:Theme,private val label:String,private val lef
         c.save();c.translate(w/2,h/2);c.rotate(if(left)90f else -90f) // Left: top to bottom. Right: bottom to top.
         c.drawText(label,0f,-(p.ascent()+p.descent())/2,p)
         c.restore()
+        if(unread){p.color=0xffff3545.toInt();c.drawCircle(w-t.dp(5),t.dp(5).toFloat(),t.dp(3).toFloat(),p)}
     }
 }
 
