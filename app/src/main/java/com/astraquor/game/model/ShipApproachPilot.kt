@@ -42,7 +42,7 @@ class ShipApproachPilot{
         targetId=null;targetName="";targetPoint=null;phase=Phase.OFF;obstruction="";atStation=false
     }
     fun block(motion:FlightMotion,name:String){if(active){motion.stop();phase=Phase.BLOCKED;obstruction=name}}
-    fun command(contact:TrafficContact?,pose:FlightMotion.Pose,motion:FlightMotion,profile:FlightProfile,scannerRange:Double,rocks:List<Deposit>,stations:List<AltairSystem.Body> = AltairSystem.stations){
+    fun command(contact:TrafficContact?,pose:FlightMotion.Pose,motion:FlightMotion,profile:FlightProfile,scannerRange:Double,rocks:List<Deposit>,stations:List<AltairSystem.Body> = AltairSystem.stations,follow:Boolean=false){
         if(!active)return
         val own=TrafficPoint(pose.x,pose.y,pose.z)
         if(contact==null||contact.id!=targetId||contact.hullFraction<=0f){
@@ -64,7 +64,8 @@ class ShipApproachPilot{
         val actualDistance=delta.length()
         val remaining=(actualDistance-safe).coerceAtLeast(0.0)
         val nearStation=station!=null&&station.distance(pose)<=station.radius+1500.0
-        if((phase==Phase.BRAKE&&atStation==byStation)||nearStation||remaining<=35.0){
+        val moving=follow&&!byStation&&contact.velocity.length()>1.0
+        if(!moving&&((phase==Phase.BRAKE&&atStation==byStation)||nearStation||remaining<=35.0)){
             atStation=byStation;motion.stop();phase=Phase.BRAKE
             if(pose.speed==0)phase=if(atStation)Phase.AT_STATION else Phase.ARRIVED
             return
@@ -83,7 +84,8 @@ class ShipApproachPilot{
         val steer=FlightAttitude.routeControls(pose,goal.x,goal.y,goal.z,profile)
         motion.yawInput=steer.yaw;motion.pitchInput=steer.pitch;motion.rollInput=steer.roll
         if(alignment>12.0||pose.speed<0)return
-        val desired=min(profile.forward.toDouble(),sqrt(2.0*profile.acceleration.coerceAtLeast(1f)*max(0.0,remaining-30.0))*.70)
+        val targetSpeed=if(moving)max(0.0,contact.velocity.x*unit.x+contact.velocity.y*unit.y+contact.velocity.z*unit.z) else 0.0
+        val desired=min(profile.forward.toDouble(),targetSpeed+sqrt(2.0*profile.acceleration.coerceAtLeast(1f)*max(0.0,remaining-30.0))*.70)
         motion.thrust=(100.0*desired/profile.forward.coerceAtLeast(1f)).toInt().coerceIn(1,100)
         phase=Phase.APPROACH
     }
