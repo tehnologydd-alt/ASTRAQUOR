@@ -1429,12 +1429,14 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 if(s.falseWarCampaign.settled){
                     val home=s.homeCampaign
                     val voiceStatus=when{
+                        !s.earthSignalDecoded->"Поиск сигнала · "+s.earthSignalSector
                         home.driveInstalled->"Горизонт установлен · путь домой открыт"
                         home.completed->"Координаты Земли восстановлены · соберите двигатель"
                         home.ready->"Сигнал расшифрован частично · архив готов к восстановлению"
                         else->"Поиск источников сигнала · "+home.progressLabel
                     }
                     val voiceMessage=when{
+                        !s.earthSignalDecoded->"АСТРА: обнаружена возможная земная сигнатура. Перейдите в систему "+s.earthSignalSector+" и активируйте сканер в пределах 5 км от координат 8000, 0, 0 м."
                         home.driveInstalled->"АСТРА: навигационный контур стабилен. Координаты Солнечной системы восстановлены. Мы знаем дорогу домой."
                         home.completed->"АСТРА: в архиве обнаружены координаты Земли и чертёж двигателя «Горизонт». Соберите двигатель из собственных материалов."
                         home.ready->"АСТРА: все тридцать фрагментов получены. Восстановите координаты и чертёж в задании «Путь домой»."
