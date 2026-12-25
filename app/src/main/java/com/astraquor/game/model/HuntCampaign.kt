@@ -38,7 +38,7 @@ class HuntCampaign {
     fun owns(id:Int)=id in 930000..930003
     private fun ship(id:Int)=fleet.getOrPut(id){NpcMaintenance(NpcShipyard.commission(id,FleetHullKey(1,false,if(id==930000)2 else 0)))}
     fun hostileToPlayer(id:Int)=combatBriefed&&available&&nodeId in listOf("refuse","ally")&&result.isEmpty()&&owns(id)&&ship(id).hullFraction>0f
-    fun damage(id:Int,amount:Int)=combatBriefed&&owns(id)&&amount>0&&ship(id).hullFraction>0f&&ship(id).damage((amount*1.2).toInt().coerceAtLeast(1))
+    fun damage(id:Int,amount:Int)=combatBriefed&&owns(id)&&amount>0&&ship(id).hullFraction>0f&&ship(id).damage(amount)
     fun advance(name:String,pose:FlightMotion.Pose,dt:Double):Int{
         if(!combatBriefed||!available||nodeId !in listOf("refuse","ally")||result.isNotEmpty())return 0
         if(ship(930000).hullFraction<=0f){result="Командный корабль уничтожен · преследование прекращено";val reward=if(rewardClaimed)0 else 80000;rewardClaimed=true;paidReward=reward;return reward}
