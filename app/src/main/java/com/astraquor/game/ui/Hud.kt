@@ -370,7 +370,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 val campaign=s.homeCampaign
                 val convoy=s.convoyCampaign
                 val tasks=mutableListOf<String>()
-                if(s.huntCampaign.available)tasks.add(HuntCampaign.TITLE+"\n"+s.huntCampaign.current.outcome.ifEmpty{"Входящая связь"})
+                if(s.huntCampaign.available&&s.huntCampaign.result.isEmpty())tasks.add(HuntCampaign.TITLE+"\n"+s.huntCampaign.current.outcome.ifEmpty{"Входящая связь"})
                 if(convoy.result.isEmpty()&&convoy.nodeId!="start"){
                     val status=if(convoy.escorting)"Сопровождение до станции" else convoy.current.outcome.ifEmpty{"Входящая связь"}
                     tasks.add(ConvoyCampaign.TITLE+" · "+convoy.sector+"\n"+status)
