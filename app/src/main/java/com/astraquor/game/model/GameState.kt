@@ -366,6 +366,12 @@ class GameState {
             credits+=storyCampaign.advance(sector,time,player,destination)
             if(storyCampaign.missionResult.isNotEmpty())log("Сюжет: "+storyCampaign.missionResult)
         }
+        if(convoyCampaign.sector==sector&&convoyCampaign.nodeId=="rescue"&&convoyCampaign.result.isEmpty()){
+            val player=TrafficPoint(pose.x,pose.y,pose.z)
+            val station=currentSystem.stations.indices.flatMap{stationPorts(it)}.minByOrNull{it.approach.distance(player)}?.approach
+            credits+=convoyCampaign.advance(sector,time,player,station)
+            if(convoyCampaign.result.isNotEmpty()){storyCampaign.unread=true;log("Сюжет: "+convoyCampaign.result)}
+        }
         production.advance(time)
         val operations=StationLandingSignals.operations(trafficContacts,docking.port,docking.phase,docking.paused)
         stationLandingSignals.update(dt,reservedTrafficPorts(sector).associateWith{PortOperation.BLOCKED}+operations)
