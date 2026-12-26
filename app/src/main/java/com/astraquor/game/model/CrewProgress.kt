@@ -36,7 +36,8 @@ class CrewProgress {
         if(amount<=0)return 0
         val before=level(member)
         val cap=threshold(MAX_LEVEL)
-        experience[member.ordinal]+=amount.coerceAtMost(cap-xp(member))
+        val adjusted=if(member==CrewMember.CAPTAIN)amount else amount.coerceAtMost(Long.MAX_VALUE/105)*(100+bonus(CrewSkill.CREW))/100
+        experience[member.ordinal]+=adjusted.coerceAtMost(cap-xp(member))
         return level(member)-before
     }
     fun reset(){experience.fill(0)}
