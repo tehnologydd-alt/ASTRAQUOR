@@ -19,7 +19,7 @@ class MiningFleet{
         var item:CargoItem?=null;var load=0
         val total get()=lengths.last()
     }
-    data class Status(val id:Int,val phase:Phase,val progress:Int,val cargo:Int)
+    data class Status(val id:Int,val phase:Phase,val progress:Int,val cargo:Int,val item:CargoItem?=null)
     fun statuses():List<Status> = (0 until COUNT).map{i->
         val d=drones.firstOrNull{it.id==i}
         if(d==null||!active)Status(i,Phase.DOCKED,0,0) else{
@@ -29,7 +29,7 @@ class MiningFleet{
                 Phase.DRILL->(100*(1-d.timer/DRILL_SECONDS)).toInt()
                 Phase.RETURN->(100*(1-d.distance/d.total.coerceAtLeast(1f))).toInt()
             }
-            Status(i,d.phase,progress.coerceIn(0,100),d.load)
+            Status(i,d.phase,progress.coerceIn(0,100),d.load,d.item)
         }
     }
     private val drones=mutableListOf<Drone>()
@@ -41,15 +41,17 @@ class MiningFleet{
     private var recalling=false
     var delivered=0
         private set
+    private val deliveredItems=linkedMapOf<CargoItem,Int>()
+    val deliverySummary get()=deliveredItems.entries.joinToString(" · "){(item,count)->"${item.label}: $count ${item.unit}"}.ifEmpty{"0 т"}
     var revision=0L
         private set
     val airborne get()=drones.count{it.phase!=Phase.DOCKED}
     private var finalStatus="Дроны в ангаре"
-    val status get()=if(active)(if(recalling)"Возвращение" else "Вылет "+drones.count{it.phase==Phase.OUTBOUND}+" · бурение "+drones.count{it.phase==Phase.DRILL}+" · обратно "+drones.count{it.phase==Phase.RETURN})+"\nДоставлено "+delivered+" т" else finalStatus
+    val status get()=if(active)(if(recalling)"Возвращение" else "Вылет "+drones.count{it.phase==Phase.OUTBOUND}+" · бурение "+drones.count{it.phase==Phase.DRILL}+" · обратно "+drones.count{it.phase==Phase.RETURN})+"\nДоставлено "+deliverySummary else finalStatus
     fun hasCapacity(target:Deposit?,hold:CargoHold)=target!=null&&CargoItem.values().take(6).any{target.remaining[it.ordinal]>0&&hold.freeUnits(it)>0}
     fun start(sector:String,target:Deposit,pose:FlightMotion.Pose,unit:Float,hold:CargoHold):Boolean{
         if(active||integrity.available==0||pose.speed!=0||!target.readyForDrones(pose)||!hasCapacity(target,hold))return false
-        drones.clear();this.sector=sector;targetId=target.id;delivered=0;recalling=false
+        drones.clear();this.sector=sector;targetId=target.id;delivered=0;deliveredItems.clear();recalling=false
         val center=Vector3((target.x-pose.x).toFloat(),(target.y-pose.y).toFloat(),(target.z-pose.z).toFloat())
         pose.rotation().conjugate().transform(center)
         val side=if(center.x<0)-1 else 1
@@ -76,7 +78,7 @@ class MiningFleet{
         recalling=true
         drones.forEach{if(it.phase==Phase.OUTBOUND||it.phase==Phase.DRILL)it.phase=Phase.RETURN}
     }
-    fun reset(){active=false;recalling=false;drones.clear();targetId=-1;delivered=0;finalStatus="Дроны в ангаре"}
+    fun reset(){active=false;recalling=false;drones.clear();targetId=-1;delivered=0;deliveredItems.clear();finalStatus="Дроны в ангаре"}
     private fun reserved(item:CargoItem)=drones.filter{it.item==item}.sumOf{it.load}
     private fun reserve(d:Drone,target:Deposit,hold:CargoHold,needs:Map<CargoItem,Int>){
         val item=CargoItem.values().take(6).filter{
@@ -114,7 +116,7 @@ class MiningFleet{
                         if(item!=null){
                             val n=minOf(d.load,target.remaining[item.ordinal],hold.freeUnits(item))
                             // Main-thread transaction: no resource debit until cargo accepts it.
-                            if(n>0&&receive(item,n)){target.remaining[item.ordinal]-=n;delivered+=n;revision++}
+                            if(n>0&&receive(item,n)){target.remaining[item.ordinal]-=n;delivered+=n;deliveredItems[item]=(deliveredItems[item]?:0)+n;revision++}
                         }
                         d.item=null;d.load=0;d.phase=Phase.DOCKED;d.timer=1f
                     }
@@ -122,7 +124,7 @@ class MiningFleet{
             }
         }
         if(airborne==0&&(recalling||!hasCapacity(target,hold))){
-            active=false;finalStatus=(if(recalling)"Дроны отозваны" else if(target.depleted)"Месторождение истощено" else "Нет места для сырья")+" · "+delivered+" т"
+            active=false;finalStatus=(if(recalling)"Дроны отозваны" else if(target.depleted)"Месторождение истощено" else "Нет места для сырья")+" · "+deliverySummary
         }
     }
     fun serviceDocked(warehouse:IntArray):Int =
