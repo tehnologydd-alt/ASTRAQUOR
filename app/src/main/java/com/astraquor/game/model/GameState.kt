@@ -460,6 +460,7 @@ class GameState {
     fun decodeEarthTransmission():Boolean{
         if(!falseWarCampaign.settled||!earthSignalDecoded||earthTransmissionRead)return false
         earthTransmissionRead=true
+        crew.award(CrewMember.CAPTAIN,100L)
         storyCampaign.unread=true
         log("АСТРА: передача расшифрована · земной навигационный протокол восстановлен")
         return true
@@ -601,7 +602,7 @@ class GameState {
     var scanner=ScannerType.BASIC
         private set
     val scannerStock=IntArray(ScannerType.values().size)
-    val scanCost get()=(scanner.cost*(100-upgrades[6].coerceIn(0,10)*3)*(if(deadCampaign.echoUnlocked)85 else 100)/10000).coerceAtLeast(1)
+    val scanCost get()=(scanner.cost*(100-upgrades[6].coerceIn(0,10)*3)*(if(deadCampaign.echoUnlocked)85 else 100)/10000*(100-crew.bonus(CrewSkill.SCANNER_EFFICIENCY))/100).coerceAtLeast(1)
     fun restoreScanner(type:ScannerType){scanner=type;installed[6]=type!=ScannerType.BASIC}
     fun buyScanner(type:ScannerType):Boolean{
         if(type==ScannerType.BASIC||credits<type.price||scannerStock[type.ordinal]>=999)return false
@@ -665,7 +666,13 @@ class GameState {
     var engine=EngineType.BASIC
         private set
     val engineStock=IntArray(EngineType.values().size)
-    val flightProfile get()=engine.profile(upgrades[5])
+    val flightProfile get()=engine.profile(upgrades[5]).let{p->
+        val speedFactor=1f+crew.bonus(CrewSkill.SPEED)/100f
+        val turn=1f+crew.bonus(CrewSkill.MANEUVER)/100f
+        p.copy(forward=p.forward*speedFactor,reverse=p.reverse*speedFactor,
+            acceleration=p.acceleration*(1f+crew.bonus(CrewSkill.ACCELERATION)/100f),
+            yaw=p.yaw*turn,pitch=p.pitch*turn,roll=p.roll*turn,angularAcceleration=p.angularAcceleration*turn)
+    }
     val motion=FlightMotion()
     val autopilot=ResourceAutopilot()
     val planetRoute=PlanetRoute()
