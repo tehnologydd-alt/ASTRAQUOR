@@ -1094,9 +1094,12 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val states=s.combat.missiles.states(s)
                 s.missileCells.indices.forEach{i->
                     val color=when(states[i]){MissileBay.CellState.READY->0xff4de7aa.toInt();MissileBay.CellState.RELOADING->t.gold;else->0xffff777b.toInt()}
-                    val cell=t.text((i+1).toString()+" · "+(s.missileCells[i]?.label?:"—"),9f,color,true).apply{background=t.panel();gravity=android.view.Gravity.CENTER;maxLines=2}
+                    val cell=t.text((i+1).toString()+" · "+(when(states[i]){MissileBay.CellState.READY->"Готова";MissileBay.CellState.RELOADING->"Зарядка";else->"Пусто"}),9f,color,true).apply{background=t.panel();gravity=android.view.Gravity.CENTER;maxLines=2}
                     cells.addView(cell,LinearLayout.LayoutParams(0,t.compactHeight(36,30),1f).apply{setMargins(t.dp(1),0,t.dp(1),0)})
                 };body.addView(cells)
+                val ready=states.count{it==MissileBay.CellState.READY}
+                body.addView(t.text("ГОТОВНОСТЬ ШАХТ  $ready / "+s.missileCells.size,10f,t.cyan,true))
+                body.addView(HudMeter(t,0xff4de7aa.toInt(),s.missileCells.size.coerceAtLeast(1)).apply{value=ready},LinearLayout.LayoutParams(-1,t.dp(5)))
                 val types=MissileType.values().toList()
                 val current=s.selectedMissile
                 val choice=equipmentChoice[page]?.coerceIn(0,types.lastIndex)?:current.ordinal
@@ -1110,7 +1113,14 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 split.addView(list,LinearLayout.LayoutParams(0,-1,1f))
                 val detail=detailPanel()
                 detail.addView(t.text(item.label,15f,t.orange,true))
-                detail.addView(t.text("Урон "+item.damage+" · бонус по щиту "+item.shieldBonus+(if(item.jam)" · подавление атак" else ""),12f,t.white))
+                fun metric(label:String,amount:Double,max:Double,color:Int){
+                    val row=t.row();row.addView(t.text(label,10f,t.muted),LinearLayout.LayoutParams(0,-2,1f))
+                    row.addView(t.text(amount.toString().removeSuffix(".0"),10f,t.white,true));detail.addView(row)
+                    detail.addView(HudMeter(t,color,1000).apply{value=(amount/max.coerceAtLeast(1.0)*1000).toInt().coerceIn(0,1000)},LinearLayout.LayoutParams(-1,t.dp(4)))
+                }
+                metric("Урон",item.damage.toDouble(),types.maxOf{it.damage.toDouble()},t.orange)
+                metric("Бонус по щиту",item.shieldBonus.toDouble(),types.maxOf{it.shieldBonus.toDouble()},t.cyan)
+                if(item.jam)detail.addView(t.text("Подавление атак",10f,t.gold,true))
                 detail.addView(t.text("Резерв "+s.missileStock[item.ordinal]+" · всего "+s.missileTotal(item)+" · "+item.price+" кр./шт.",12f,t.gold))
                 val actions=t.row()
                 smallAction(actions,"Купить 1"){if(s.buyMissile(item))update(page)}
@@ -1124,7 +1134,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 detail.addView(supply)
                 val choose=t.goldButton(if(item==current)"Выбрано" else "Выбрать и загрузить"){if(s.selectMissile(item))update(page)}.apply{isEnabled=item!=current&&s.missileTotal(item)>0}
                 detail.addView(choose,LinearLayout.LayoutParams(-1,t.compactHeight(34,28)))
-                split.addView(detail,LinearLayout.LayoutParams(0,-1,1.4f))
+                val detailScroll=ScrollView(t.c).apply{isFillViewport=true;addView(detail)}
+                split.addView(detailScroll,LinearLayout.LayoutParams(0,-1,1.4f))
                 body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
             }
             "Реакторы"->{
