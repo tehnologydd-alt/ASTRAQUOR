@@ -587,7 +587,7 @@ class GameState {
         }
         fighters.snapshots().forEach{c->hit(local(c.flight)){fighters.damageFighter(this,c.flight.id,RelicDefense.DRONE_DAMAGE)}}
         mining.snapshots().forEach{c->hit(local(c)){mining.damage(c.id,RelicDefense.DRONE_DAMAGE)}}
-        scout.snapshot()?.let{c->hit(local(c)){scout.damage(RelicDefense.DRONE_DAMAGE)}}
+        scout.snapshots().forEach{c->hit(local(c)){scout.damage(c.id,RelicDefense.DRONE_DAMAGE)}}
         repairDrone.snapshots().forEach{c->hit(local(c.flight)){repairDrone.damage(c.flight.id,RelicDefense.DRONE_DAMAGE)}}
         if(points.isNotEmpty())soundEvent?.invoke("anomalies/relic_defense_pulse.ogg")
         relicDefense.recordBeams(site.systemId,points)
@@ -843,12 +843,12 @@ class GameState {
         val newSites=currentSystem.researchSites.filter{!research.known(it)}
         survey.discover(sector,2);research.discover(currentSystem);scanned=true
         if(newSites.isNotEmpty())crew.award(CrewMember.ASTRA,newSites.size*25L*(100+crew.bonus(CrewSkill.IDENTIFICATION))/100)
-        val reported=scout.snapshot()?.let{d->
+        val reported=scout.reports.map{d->
             val v=pose.rotation().transform(com.badlogic.gdx.math.Vector3(d.x,d.y,d.z))
             val origin=TrafficPoint(pose.x+v.x,pose.y+v.y,pose.z+v.z)
             research.classifyFromScout(currentSystem,FlightMotion.Pose(x=origin.x,y=origin.y,z=origin.z))
             scoutRecon.record(sector,origin,trafficContacts)
-        }?:0
+        }.maxOrNull()?:0
         newSites.forEach{anomalyDialogue(homeCampaign.discoveryDialogue(it))}
         log("Разведчик: данные сектора · "+reported+" кораблей · "+survey.known(sector).size+" месторождений · "+research.known(currentSystem).size+" аномальных сигнатур")
         return true
