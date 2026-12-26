@@ -17,15 +17,15 @@ class MarketScreen(private val t:Theme,private val s:GameState,private val open:
     private val categories=listOf("Вооружение","Ракеты","Щиты","Реакторы","Двигатели","Броня","Дроны","Истребители","Сканеры","Ресурсы","Оборудование","Фракции")
     private val compact=t.c.resources.configuration.screenHeightDp<420
     private val bh=if(compact)25 else 32
-    private fun panel()=t.column().apply{background=t.panel(0xf008101a.toInt());setPadding(t.dp(4),t.dp(4),t.dp(4),t.dp(4))}
+    private fun panel()=t.column().apply{background=menuSurface(t);setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
     private fun glyph(name:String):View=t.text(name,22f,t.orange,true).apply{gravity=Gravity.CENTER;background=t.panel(0xff101116.toInt())}
     private fun delta(new:Int,old:Int)=(new-old).let{if(it>=0)"+"+it else it.toString()}
     private fun inventory(category:String):List<Item> = when(category){
         "Вооружение"->TurretType.values().map{m->Item("turret_"+m.name,m.label,"Урон "+m.damage+" · "+m.mount.name,
             "Дальность "+m.range.toInt()+" м\nЦикл "+m.interval+" с\nЭнергия "+m.energy+"\nНаведение "+m.slew.toInt()+"°/с",m.price,{s.turretStock[m.ordinal]},{s.turretSlots.any{it==m}},
-            {t.image("card0")},{s.buyTurret(m)},link="Вооружение",comparison=WeaponLayout.classes.indices.firstOrNull{WeaponLayout.compatible(it,m)}?.let{i->s.turretSlots[i]?.let{"Урон "+delta(m.damage,it.damage)+" · энергия "+delta(m.energy,it.energy)}}?:"Свободный совместимый слот")}
+            {ShipPreview(t,0,4,ArkonM7.weaponPreview(m),staticImage=true)},{s.buyTurret(m)},link="Вооружение",comparison=WeaponLayout.classes.indices.firstOrNull{WeaponLayout.compatible(it,m)}?.let{i->s.turretSlots[i]?.let{"Урон "+delta(m.damage,it.damage)+" · энергия "+delta(m.energy,it.energy)}}?:"Свободный совместимый слот")}
         "Ракеты"->listOf(Item("launcher","Ракетная система","8 пусковых шахт","Установка системы запуска",Catalog.price(1),{s.stock[1]},{s.installed[1]},{t.image("card1")},{s.buy(1)},equip={s.install(1)},link="Ракеты"))+
-            MissileType.values().map{m->Item("missile_"+m.name,m.label,"Урон "+m.damage,"Бонус по щиту "+m.shieldBonus+"\n"+if(m.jam)"Подавление атак" else "Боекомплект М7",m.price,{s.missileStock[m.ordinal]},{s.selectedMissile==m},{glyph("▰  "+m.label.take(1))},{s.buyMissile(m)},{s.sellMissile(m)},{s.selectMissile(m)},"Ракеты")}
+            MissileType.values().map{m->Item("missile_"+m.name,m.label,"Урон "+m.damage,"Дальность "+m.rangeMetres.toInt()+" м\nСкорость "+m.speedMetres.toInt()+" м/с\nНаведение "+m.guidance+"\nБонус по щиту "+m.shieldBonus+"\n"+if(m.jam)"Подавление атак" else "Боекомплект М7",m.price,{s.missileStock[m.ordinal]},{s.selectedMissile==m},{MissileCardArt(t,m.ordinal)},{s.buyMissile(m)},{s.sellMissile(m)},{s.selectMissile(m)},"Ракеты")}
         "Щиты"->ShieldGenerator.values().map{m->Item("shield_"+m.name,m.label,"Щит "+m.capacity+" · "+m.recovery+"/с","Ёмкость "+m.capacity+"\nРегенерация "+m.recovery+" ед./с\nЗадержка "+m.delay.toInt()+" с\n"+m.pointsPerEnergy+" щита / энергия",m.price,{s.shieldStock[m.ordinal]},{s.shieldGenerator==m},{ShieldGeneratorPreview(t,m)},
             if(m==ShieldGenerator.BASIC)null else {{s.buyShield(m)}},if(m==ShieldGenerator.BASIC)null else {{s.sellShield(m)}},{s.equipShield(m)},"Генераторы щитов","Ёмкость "+delta(m.capacity,s.maxShield)+" · реген. "+delta(m.recovery,s.shieldRecoveryRate))}
         "Реакторы"->ReactorType.values().map{m->Item("reactor_"+m.name,m.label,""+m.capacity+" Э · "+m.generation+"/с",m.role+"\nЁмкость "+m.capacity+"\nВыработка "+m.generation+" ед./с",m.price,{s.reactorStock[m.ordinal]},{s.reactor==m},{ReactorPreview(t,m)},
@@ -50,55 +50,50 @@ class MarketScreen(private val t:Theme,private val s:GameState,private val open:
         "Фракции"->Catalog.factions.mapIndexed{i,f->Item("faction_"+i,f.name,f.geometry,f.epithet+"\n"+f.classes.joinToString(" · "),0,{0},art={t.text(f.symbol,28f,f.color,true).apply{gravity=Gravity.CENTER}},link="Фракции")}
         else->emptyList()
     }
-    fun build(category:String,key:String,filter:Int,selectCategory:(String)->Unit,selectItem:(String)->Unit,selectFilter:(Int)->Unit):View{
+    fun build(category:String,key:String,filter:Int,selectCategory:(String)->Unit,selectItem:(String)->Unit,selectFilter:(Int)->Unit,flight:(()->Unit)?=null):View{
         val root=FrameLayout(t.c);root.addView(MenuSky(t),FrameLayout.LayoutParams(-1,-1))
-        val layout=t.column().apply{setPadding(t.dp(4),t.dp(4),t.dp(4),t.dp(4))}
+        val layout=t.column().apply{background=menuSurface(t,root=true);setPadding(t.dp(4),t.dp(4),t.dp(4),t.dp(4))}
         root.addView(layout,FrameLayout.LayoutParams(-1,-1))
-        val header=t.row().apply{background=t.panel()}
-        header.addView(t.iconButton("‹","menu",back),LinearLayout.LayoutParams(t.dp(40),t.dp(bh)))
-        header.addView(t.text("ASTRAQUOR / МАГАЗИН И КАТАЛОГ",14f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
-        val balance=t.text(s.credits.toString()+" кр.",12f,t.gold,true);header.addView(balance);layout.addView(header)
+        val nav=TabletNav(t,open,"Магазин",flight)
+        layout.addView(nav.header(s.credits,back),LinearLayout.LayoutParams(-1,t.compactHeight(42,35)))
+        val outer=t.row().apply{gravity=Gravity.TOP}
+        outer.addView(nav.side(true),LinearLayout.LayoutParams(nav.railWidth,-1))
+        val centerHost=t.column().apply{background=menuSurface(t);setPadding(t.dp(4),t.dp(3),t.dp(4),t.dp(3))}
+        centerHost.addView(t.text("Торговый зал",16f,t.white,true))
+        nav.subnav()?.let{centerHost.addView(it)}
+        categories.chunked(6).forEach{group->
+            val row=t.row()
+            group.forEach{n->row.addView(tabletButton(t,if(n=="Истребители")"Авиация" else n,n==category){selectCategory(n)}.apply{textSize=10f},LinearLayout.LayoutParams(0,t.compactHeight(29,25),1f).apply{setMargins(t.dp(1),0,t.dp(1),t.dp(2))})}
+            centerHost.addView(row)
+        }
         val workspace=t.row().apply{gravity=Gravity.TOP}
-        val rail=panel()
-        val railScroll=ScrollView(t.c).apply{addView(rail)}
-        categories.forEach{n->val b=t.iconButton(n,when(n){"Щиты"->"shield";"Реакторы"->"bolt";"Броня"->"armor";"Двигатели"->"up";"Сканеры"->"radar";"Ресурсы"->"box";"Фракции","Дроны","Истребители"->"fleet";"Оборудование"->"gear";else->"battle"}){selectCategory(n)}.apply{textSize=11f;maxLines=1;if(n==category)background=t.buttonSurface(t.orange,true)}
-            rail.addView(b,LinearLayout.LayoutParams(-1,t.dp(bh)).apply{bottomMargin=t.dp(2)})}
-        workspace.addView(railScroll,LinearLayout.LayoutParams(t.dp(if(compact)100 else 128),-1))
-        trackScroll("market:rail",railScroll)
         val center=panel()
         val tabs=t.row();listOf("Все","В наличии","Доступно").forEachIndexed{i,n->
-            tabs.addView(t.button(n){selectFilter(i)}.apply{textSize=10f;if(i==filter)background=t.buttonSurface(t.orange,true)},LinearLayout.LayoutParams(0,t.dp(bh),1f))
+            tabs.addView(tabletButton(t,n,i==filter){selectFilter(i)},LinearLayout.LayoutParams(0,t.compactHeight(28,24),1f))
         };center.addView(tabs)
         val items=inventory(category).filter{when(filter){1->it.owned()>0||it.installed();2->it.buy!=null&&s.credits>=it.price&&(it.canBuy?.invoke()?:true);else->true}}
         val selected=items.firstOrNull{it.key==key}?:items.firstOrNull()
         val goods=t.column()
         val gs=ScrollView(t.c).apply{addView(goods)}
-        val columns=if(t.c.resources.configuration.screenWidthDp>=940)3 else 2
-        items.chunked(columns).forEach{group->
-            val row=t.row().apply{gravity=Gravity.TOP}
-            group.forEach{item->
-                val card=panel().apply{if(item==selected)background=t.activePanel(0xff38220e.toInt(),t.orange)}
-                card.addView(item.art(),LinearLayout.LayoutParams(-1,t.dp(if(compact)42 else 60)))
-                card.addView(t.text(item.name,11f,t.white,true).apply{maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END})
-                card.addView(t.text(item.info,10f,t.muted).apply{maxLines=2})
-                val value=if(item.key.startsWith("future_"))"Штатный аппарат" else if(item.installed())"Установлено" else if(item.price>0)item.price.toString()+" кр."+(item.cargoItem?.let{"/"+it.unit}?:"") else "Каталог"
-                card.addView(t.text(value,11f,t.gold,true))
-                card.setOnClickListener{selectItem(item.key)}
-                card.addView(t.button("Подробнее"){selectItem(item.key)}.apply{textSize=10f},LinearLayout.LayoutParams(-1,t.compactHeight(26,22)))
-                row.addView(card,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
-            }
-            repeat(columns-group.size){row.addView(View(t.c),LinearLayout.LayoutParams(0,1,1f))}
-            goods.addView(row)
+        items.forEach{item->
+            val card=t.row().apply{background=menuSurface(t,item==selected);setPadding(t.dp(2),t.dp(2),t.dp(2),t.dp(2));setOnClickListener{selectItem(item.key)}}
+            card.addView(item.art(),LinearLayout.LayoutParams(t.dp(43),-1))
+            val name=t.column().apply{gravity=Gravity.CENTER_VERTICAL}
+            name.addView(t.text(item.name,11f,t.white,true).apply{maxLines=2})
+            name.addView(t.text(if(item.installed())"Установлено" else item.owned().toString()+" в наличии",10f,t.muted))
+            card.addView(name,LinearLayout.LayoutParams(0,-1,1f))
+            card.addView(t.text(if(item.price>0)item.price.toString()+" кр." else "Каталог",11f,t.gold,true),LinearLayout.LayoutParams(-2,-2))
+            goods.addView(card,LinearLayout.LayoutParams(-1,t.compactHeight(40,34)).apply{bottomMargin=t.dp(2)})
         }
         if(items.isEmpty())goods.addView(t.text("Нет товаров по выбранному фильтру",12f,t.muted))
         center.addView(gs,LinearLayout.LayoutParams(-1,0,1f));center.addView(t.text("Позиций: "+items.size,10f,t.muted))
         trackScroll("market:"+category+":"+filter,gs)
-        workspace.addView(center,LinearLayout.LayoutParams(0,-1,2.3f).apply{leftMargin=t.dp(4);rightMargin=t.dp(4)})
+        workspace.addView(center,LinearLayout.LayoutParams(0,-1,1.15f).apply{rightMargin=t.dp(4)})
         val details=panel();val ds=ScrollView(t.c).apply{addView(details)}
         if(selected!=null){
             val item=selected
             details.addView(t.text(item.name,14f,t.orange,true))
-            val preview=if(item.key.startsWith("turret_"))TurretType.values().firstOrNull{"turret_"+it.name==item.key}?.let{ShipPreview(t,0,4,ArkonM7.weaponPreview(it))}?:item.art() else item.art()
+            val preview=item.art()
             details.addView(preview,LinearLayout.LayoutParams(-1,t.dp(if(compact)60 else 90)))
             details.addView(t.text("ХАРАКТЕРИСТИКИ",10f,t.gold,true))
             details.addView(t.text(item.detail,11f,t.white))
@@ -125,9 +120,11 @@ class MarketScreen(private val t:Theme,private val s:GameState,private val open:
             }
             item.link?.let{link->t.addButton(details,"Открыть систему"){open(link)}}
         }else details.addView(t.text("Выберите товар",12f,t.muted))
-        workspace.addView(ds,LinearLayout.LayoutParams(0,-1,1.25f))
-        layout.addView(workspace,LinearLayout.LayoutParams(-1,0,1f).apply{topMargin=t.dp(4);bottomMargin=t.dp(4)})
-        layout.addView(t.text(if(selected==null)"КАТАЛОГ" else "СРАВНЕНИЕ  ·  "+(selected.comparison.ifEmpty{selected.info}),11f,t.gold,true).apply{background=t.panel();maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
+        workspace.addView(ds,LinearLayout.LayoutParams(0,-1,1f))
+        centerHost.addView(workspace,LinearLayout.LayoutParams(-1,0,1f).apply{topMargin=t.dp(3);bottomMargin=t.dp(2)})
+        outer.addView(centerHost,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(t.dp(3),t.dp(3),t.dp(3),t.dp(3))})
+        outer.addView(nav.side(false),LinearLayout.LayoutParams(nav.railWidth,-1))
+        layout.addView(outer,LinearLayout.LayoutParams(-1,0,1f));layout.addView(nav.bottom())
         return root
     }
 }
