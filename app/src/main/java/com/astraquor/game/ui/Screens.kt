@@ -1346,10 +1346,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     r.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(20),t.dp(20)))
                     r.addView(t.text(item.label,10.5f,t.white),LinearLayout.LayoutParams(0,-2,1.4f))
                     r.addView(t.text(value,10.5f,t.gold,true),LinearLayout.LayoutParams(0,-2,1f))
+                    if(remove)r.addView(t.button("P"+s.productionPriorities[item.ordinal]){s.cycleProductionPriority(item);update(page)},LinearLayout.LayoutParams(t.dp(34),t.dp(25)))
                     if(remove)r.addView(t.button("×"){s.setProductionGoal(item,0);update(page)},LinearLayout.LayoutParams(t.dp(25),t.dp(25)))
                     tasks.addView(r,LinearLayout.LayoutParams(-1,t.compactHeight(32,27)).apply{bottomMargin=t.dp(1)})
                 }
-                title("ЦЕЛЕВОЙ ЗАПАС")
+                title("ЦЕЛЕВОЙ ЗАПАС · P1 высший, P5 низший")
                 val active=targets.filter{s.productionGoals[it.ordinal]>0}
                 if(active.isEmpty())tasks.addView(t.text("Нет целей",11f,t.muted))
                 active.forEach{task(it,s.productionQuantity(it).toString()+" / "+s.productionGoals[it.ordinal]+" "+it.unit,true)}
