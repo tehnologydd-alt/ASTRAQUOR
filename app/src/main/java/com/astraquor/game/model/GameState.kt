@@ -825,15 +825,16 @@ class GameState {
     fun canLaunchFighters(kind:FighterWing.Kind)=!wormhole.active&&!manualCruise&&!docking.locked&&hp>0&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!repairDrone.active&&fighters.airborne(kind)==0&&fighters.available(kind)>0
     fun toggleFighters(kind:FighterWing.Kind,count:Int=2):Boolean{
         if(fighters.airborne(kind)>0){fighters.recall(kind);return true}
-        if(!canLaunchFighters(kind)||!fighters.start(this,kind,count))return false
-        pose=motion.restoreStopped(pose);log(kind.label+": выпуск "+count+" аппаратов");return true
+        val actual=minOf(count,fighters.available(kind))
+        if(!canLaunchFighters(kind)||!fighters.start(this,kind,actual))return false
+        pose=motion.restoreStopped(pose);log(kind.label+": выпуск "+actual+" аппаратов");return true
     }
     val canLaunchScout get()=!wormhole.active&&!manualCruise&&!docking.locked&&scout.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&energy>=ScoutDrone.COST
     fun toggleScout():Boolean{
         if(scout.active){scout.recall();return true}
         if(!canLaunchScout)return false
-        if(!scout.start(sector,pose,com.astraquor.game.render.ShipScale.sceneMetresPerUnit,survey.all(sector),currentSystem))return false
-        energy-=ScoutDrone.COST;pose=motion.restoreStopped(pose);log("Разведчик: запуск");return true
+        if(!scout.start(sector,pose,com.astraquor.game.render.ShipScale.sceneMetresPerUnit,survey.all(sector),currentSystem,energy/ScoutDrone.COST))return false
+        energy-=ScoutDrone.COST*scout.airborne;pose=motion.restoreStopped(pose);log("Разведчики: запуск "+scout.airborne);return true
     }
     fun advanceScout(dt:Float):Boolean{
         scoutRecon.advance(dt,sector)
