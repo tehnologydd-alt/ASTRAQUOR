@@ -10,24 +10,59 @@ import com.astraquor.game.render.EliorStations
 import com.astraquor.game.render.TargonStations
 import com.astraquor.game.render.StationPortLayout
 
+private class TabletGlyph(private val kind:String,private val color:Int):android.graphics.drawable.Drawable(){
+    private val p=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply{style=android.graphics.Paint.Style.STROKE;strokeWidth=1.5f;strokeCap=android.graphics.Paint.Cap.ROUND;strokeJoin=android.graphics.Paint.Join.ROUND}
+    override fun draw(c:android.graphics.Canvas){
+        c.save();c.translate(bounds.left.toFloat(),bounds.top.toFloat());c.scale(bounds.width()/24f,bounds.height()/24f);p.color=color
+        fun line(vararg v:Float){val path=android.graphics.Path();path.moveTo(v[0],v[1]);for(i in 2 until v.size step 2)path.lineTo(v[i],v[i+1]);c.drawPath(path,p)}
+        fun circle(x:Float,y:Float,r:Float){c.drawCircle(x,y,r,p)}
+        fun rect(x:Float,y:Float,r:Float,d:Float){c.drawRect(x,y,r,d,p)}
+        when(kind){
+            "Ангар"-> {line(3f,12f,12f,3f,21f,12f,21f,21f,3f,21f,3f,12f);rect(9f,13f,15f,21f)}
+            "Вооружение"->{circle(12f,12f,7f);line(12f,2f,12f,8f);line(12f,16f,12f,22f);line(2f,12f,8f,12f);line(16f,12f,22f,12f)}
+            "Генераторы щитов"->line(12f,3f,21f,6f,20f,14f,16f,19f,12f,22f,8f,19f,4f,14f,3f,6f,12f,3f)
+            "Двигатели"->{line(8f,3f,16f,3f,19f,15f,5f,15f,8f,3f);line(8f,18f,8f,21f);line(12f,18f,12f,23f);line(16f,18f,16f,21f)}
+            "Дроны"->{rect(9f,9f,15f,15f);for(x in listOf(5f,19f))for(y in listOf(5f,19f)){circle(x,y,3f);line(x,y,12f,12f)}}
+            "Ангарные отсеки"->line(12f,2f,15f,10f,22f,17f,15f,16f,15f,21f,12f,19f,9f,21f,9f,16f,2f,17f,9f,10f,12f,2f)
+            "Бортовой ИИ"->{line(3f,21f,3f,11f,9f,15f,9f,10f,15f,14f,15f,4f,20f,4f,21f,21f,3f,21f);line(7f,18f,9f,18f);line(13f,18f,15f,18f)}
+            "Экипаж"->{circle(12f,7f,4f);line(4f,21f,4f,17f,8f,13f,16f,13f,20f,17f,20f,21f,4f,21f)}
+            "Журнал"->{rect(5f,3f,20f,21f);line(8f,3f,8f,21f);line(11f,8f,17f,8f);line(11f,12f,17f,12f);line(11f,16f,17f,16f)}
+            "Фракции"->{circle(12f,5f,3f);circle(5f,18f,3f);circle(19f,18f,3f);line(10f,8f,6f,15f);line(14f,8f,18f,15f);line(8f,18f,16f,18f)}
+            "Карта"->{line(3f,5f,9f,3f,15f,6f,21f,4f,21f,19f,15f,21f,9f,18f,3f,20f,3f,5f);line(9f,3f,9f,18f);line(15f,6f,15f,21f)}
+            "Сканер"->{circle(12f,12f,9f);circle(12f,12f,5f);line(12f,12f,19f,5f)}
+            "Задания"->{rect(5f,5f,19f,22f);rect(9f,2f,15f,7f);line(8f,14f,11f,17f,16f,11f)}
+            "Грузовой трюм"->{line(12f,2f,21f,7f,21f,17f,12f,22f,3f,17f,3f,7f,12f,2f);line(3f,7f,12f,12f,21f,7f);line(12f,12f,12f,22f)}
+            "Сохранить"->{rect(3f,3f,21f,21f);rect(7f,3f,17f,10f);rect(7f,14f,17f,21f)}
+            "Полёт"->line(12f,3f,21f,19f,12f,15f,3f,19f,12f,3f)
+            else->{circle(12f,12f,7f);circle(12f,12f,3f);for(i in 0..7){c.save();c.rotate(i*45f,12f,12f);line(12f,2f,12f,5f);c.restore()}}
+        };c.restore()
+    }
+    override fun setAlpha(alpha:Int){p.alpha=alpha}
+    override fun setColorFilter(filter:android.graphics.ColorFilter?){p.colorFilter=filter}
+    override fun getOpacity()=android.graphics.PixelFormat.TRANSLUCENT
+}
 private class TabletNav(private val t:Theme,private val open:(String)->Unit,private val page:String){
-    private val left=listOf("Корабль" to "Ангар","Вооружение" to "Вооружение","Защита" to "Генераторы щитов","Двигатели" to "Двигатели")
-    private val right=listOf("Дроны" to "Дроны","Авиация" to "Ангарные отсеки","Производство" to "Бортовой ИИ","Экипаж" to "Экипаж")
+    private val left=listOf("Корабль" to "Ангар","Вооружение" to "Вооружение","Защита" to "Генераторы щитов","Двигатели" to "Двигатели","Журнал" to "Журнал")
+    private val right=listOf("Дроны" to "Дроны","Авиация" to "Ангарные отсеки","Производство" to "Бортовой ИИ","Экипаж" to "Экипаж","Фракции" to "Фракции")
     private val lower=listOf("Карта" to "Карта","Сканер" to "Сканер","Задания" to "Задания","Трюм" to "Грузовой трюм","Настройки" to "Настройки")
-    private val groups=listOf(listOf("Ангар","Модули","Улучшения","Реакторы","Инвентарь"),listOf("Вооружение","Ракеты"),listOf("Генераторы щитов","Бронепластины"),listOf("Двигатели"),listOf("Дроны"),listOf("Ангарные отсеки"),listOf("Бортовой ИИ","Производственные линии"),listOf("Экипаж"),listOf("Карта"),listOf("Сканер","Сканеры"),listOf("Задания","Журнал"),listOf("Грузовой трюм","Склад"),listOf("Настройки","Фракции","Полигон"))
+    private val groups=listOf(listOf("Ангар","Модули","Улучшения","Реакторы","Инвентарь"),listOf("Вооружение","Ракеты"),listOf("Генераторы щитов","Бронепластины"),listOf("Двигатели"),listOf("Журнал"),listOf("Дроны"),listOf("Ангарные отсеки"),listOf("Бортовой ИИ","Производственные линии"),listOf("Экипаж"),listOf("Фракции"),listOf("Карта"),listOf("Сканер","Сканеры"),listOf("Задания"),listOf("Грузовой трюм","Склад"),listOf("Настройки","Полигон"))
     private val all=left+right+lower
     private val active=groups.indexOfFirst{page in it}
-    private fun card(label:String,dest:String)=t.iconButton(label,t.navGlyph(dest)){if(page!=dest)open(dest)}.apply{
+    fun action(label:String,dest:String,run:()->Unit)=t.button(label,run).apply{
         val selected=all.getOrNull(active)?.second==dest
         background=if(selected)t.activePanel() else t.panel()
         if(selected)setTextColor(t.orange)
+        val icon=TabletGlyph(dest,t.orange);icon.setBounds(0,0,t.dp(17),t.dp(17))
+        setCompoundDrawables(icon,null,null,null);compoundDrawablePadding=t.dp(3)
         textSize=10f;maxLines=2
     }
+    private fun card(label:String,dest:String)=action(label,dest){if(page!=dest)open(dest)}
     fun side(isLeft:Boolean)=t.column().apply{
-        (if(isLeft)left else right).forEach{(label,dest)->addView(card(label,dest),LinearLayout.LayoutParams(-1,0,1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})}
+        gravity=android.view.Gravity.CENTER_VERTICAL
+        (if(isLeft)left else right).forEach{(label,dest)->addView(card(label,dest),LinearLayout.LayoutParams(-1,t.compactHeight(36,29)).apply{setMargins(t.dp(1),t.dp(2),t.dp(1),t.dp(2))})}
     }
     fun bottom()=t.row().apply{
-        lower.forEach{(label,dest)->addView(card(label,dest),LinearLayout.LayoutParams(0,t.compactHeight(48,36),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),0)})}
+        lower.forEach{(label,dest)->addView(card(label,dest),LinearLayout.LayoutParams(0,t.compactHeight(34,28),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),0)})}
     }
     fun subnav():LinearLayout?{
         val group=groups.getOrNull(active)?:return null
@@ -504,7 +539,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             if(n==page){button.setTextColor(t.orange);button.background=t.buttonSurface(t.orange,true)}
             rail.addView(button,LinearLayout.LayoutParams(-1,if(scannerLayout)t.dp(((t.c.resources.configuration.screenHeightDp-53)/11-1).coerceIn(18,31)) else t.compactHeight(32,25)).apply{bottomMargin=t.dp(1)})
         }
-        if(tablet!=null){workspace.addView(tablet.side(true),LinearLayout.LayoutParams(t.dp(76),-1))}else{
+        if(tablet!=null){workspace.addView(tablet.side(true),LinearLayout.LayoutParams(t.dp(88),-1))}else{
         workspace.addView(navScroll,LinearLayout.LayoutParams(t.dp(if(scannerLayout)36 else if(t.c.resources.configuration.screenWidthDp<760)104 else 128),-1))
         }
         trackScroll("navigation",navScroll)
@@ -516,7 +551,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             workspace.addView(scroll,LinearLayout.LayoutParams(0,-1,1f))
             trackScroll("page:"+page,scroll)
         }
-        if(tablet!=null){workspace.addView(tablet.side(false),LinearLayout.LayoutParams(t.dp(76),-1));tablet.subnav()?.let{root.addView(it)}}
+        if(tablet!=null){workspace.addView(tablet.side(false),LinearLayout.LayoutParams(t.dp(88),-1));tablet.subnav()?.let{root.addView(it)}}
         root.addView(workspace,LinearLayout.LayoutParams(-1,0,1f))
         if(tablet!=null)root.addView(tablet.bottom())
         when(page){
@@ -2159,12 +2194,13 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
             items.forEach{(label,page)->addView(card(label,page),LinearLayout.LayoutParams(-1,0,1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})}
         }
         val header=t.row().apply{background=t.panel()}
-        header.addView(t.button("ПОЛЁТ",flight),LinearLayout.LayoutParams(0,t.dp(36),1f))
-        header.addView(t.text(s.sector+" · "+s.credits+" кр.",10f,t.gold),LinearLayout.LayoutParams(0,-2,1.3f))
+        header.addView(tablet.action("Полёт","Полёт",flight),LinearLayout.LayoutParams(t.dp(88),t.compactHeight(30,25)))
+        header.addView(t.text(s.sector+" · "+s.credits+" кр.",10f,t.gold),LinearLayout.LayoutParams(0,-2,1f))
+        header.addView(tablet.action("Сохранить","Сохранить"){save();Unit},LinearLayout.LayoutParams(t.dp(100),t.compactHeight(30,25)))
         body.addView(FlightBrand(t),LinearLayout.LayoutParams(-1,t.dp(18)))
         body.addView(header)
         val workspace=t.row().apply{gravity=android.view.Gravity.TOP}
-        workspace.addView(tablet.side(true),LinearLayout.LayoutParams(0,-1,.85f))
+        workspace.addView(tablet.side(true),LinearLayout.LayoutParams(t.dp(88),-1))
         val ship=t.column().apply{background=surface();setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
         heading(ship,"АРКОН-М7")
         ship.addView(t.text("ФЛАГМАН · XL · УРОВЕНЬ "+s.combatRating.level+"/100",10f,t.muted))
@@ -2201,10 +2237,10 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
         tiles(listOf(Triple("АНГАР","Аппараты","Дроны"),Triple("ТЕКУЩАЯ ЦЕЛЬ",s.navigationContact?.name?:"Не выбрана","Сканер")))
         if(test)right.addView(t.text("ТЕСТОВЫЙ РЕЖИМ",9f,t.gold,true))
         workspace.addView(scroll,LinearLayout.LayoutParams(0,-1,1f))
-        workspace.addView(tablet.side(false),LinearLayout.LayoutParams(0,-1,.85f))
+        workspace.addView(tablet.side(false),LinearLayout.LayoutParams(t.dp(88),-1))
         body.addView(workspace,LinearLayout.LayoutParams(-1,0,1f))
         body.addView(tablet.bottom())
-        body.addView(strip(listOf("СОХРАНИТЬ" to {save();Unit},"ЖУРНАЛ" to {open("Журнал")},"ФРАКЦИИ" to {open("Фракции")})))
+
         return root
     }
 }
