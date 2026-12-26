@@ -1301,7 +1301,7 @@ class GameState {
     var prepareJumpDrive=false
         private set
     var automaticManufacturing=false
-    val workshop=WorkshopLine()
+    val workshop=WorkshopComplex()
     private val technologyRequirements get()=if(prepareJumpDrive&&homeCampaign.blueprintUnlocked&&!homeCampaign.driveInstalled)
         LongRangeJumpDrive.recipe else emptyMap()
     fun setJumpDrivePreparation(enabled:Boolean):Boolean{
@@ -1336,7 +1336,7 @@ class GameState {
     /** Reserve the carrier's emergency ten percent and honour the selected
      * propulsion/shield priority. The workshop never drains that reserve. */
     val workshopAvailableEnergy get()=(availableEnergy(EnergyPriority.BALANCED)-maxEnergy/10).coerceAtLeast(0)
-    fun canManufacture(item:CargoItem)=if(workshopReady&&workshop.job==null)M7Workshop.maxBatches(item,cargo,warehouse) else 0
+    fun canManufacture(item:CargoItem)=if(workshopReady&&workshop.freeLine(item))M7Workshop.maxBatches(item,cargo,warehouse) else 0
     /** Queue requested batches. The return value is scheduled output, not
      * inventory: actual products arrive only after timed processing. */
     fun manufacture(item:CargoItem,batches:Int):Int{
@@ -1347,7 +1347,7 @@ class GameState {
         return recipe.output*batches
     }
     fun startProductionPlan():Boolean{
-        if(!workshopReady||(!workshop.hasReadyPlan(this)&&workshop.job?.planned!=true))return false
+        if(!workshopReady||(!workshop.hasReadyPlan(this)&&workshop.jobs.none{it?.planned==true}))return false
         workshop.requestPlan()
         return true
     }
