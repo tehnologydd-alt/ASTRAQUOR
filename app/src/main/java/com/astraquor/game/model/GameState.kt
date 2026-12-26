@@ -1266,7 +1266,7 @@ class GameState {
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
         mined=0;scanned=false;kills=0;fighters.freshRoster();droneRosters().forEach{it.fresh()}
-        fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);prepareJumpDrive=false;automaticManufacturing=false;workshop.reset();automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
+        fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);productionPriorities.fill(3);prepareJumpDrive=false;automaticManufacturing=false;workshop.reset();automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
         approachWarning=null;survey.reset();research.reset();homeCampaign.reset();storyCampaign.reset();convoyCampaign.reset();huntCampaign.reset();deadCampaign.reset();falseWarCampaign.reset();earthSignalDecoded=false;earthTransmissionRead=false;earthCampaignCompleted=false;routeBookmarks.clear();galaxyOwnership.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
         restoreReactor(fresh.reactor);reactorStock.fill(0);energyPriority=EnergyPriority.BALANCED
@@ -1292,6 +1292,11 @@ class GameState {
         return manufacture(item,1)>0
     }
     val productionGoals=IntArray(CargoItem.values().size)
+    val productionPriorities=IntArray(CargoItem.values().size){3}
+    fun cycleProductionPriority(item:CargoItem){
+        productionPriorities[item.ordinal]=productionPriorities[item.ordinal]%5+1
+        workshop.wake()
+    }
     var automaticCargo=true
     var prepareJumpDrive=false
         private set
