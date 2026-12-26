@@ -82,7 +82,14 @@ class BattleDirector {
     fun ready(i:Int)=i in cooldown.indices&&cooldown[i]<=0f
     var storyFocus:Int?=null
     private fun storyTarget(s:GameState)=s.trafficContacts.firstOrNull{it.id==storyFocus&&s.storyHostile(it.id)&&it.hullFraction>0f}
+    private fun syncCrew(s:GameState){
+        turrets.trackingBonus=s.crew.bonus(CrewSkill.TURRET_TRACKING)
+        turrets.reloadBonus=s.crew.bonus(CrewSkill.RELOAD)
+        turrets.rangeBonus=s.crew.bonus(CrewSkill.WEAPON_RANGE)
+        turrets.efficiencyBonus=s.crew.bonus(CrewSkill.WEAPON_EFFICIENCY)
+    }
     fun canFire(s:GameState):Boolean{
+        syncCrew(s)
         if(!s.battle){val target=storyTarget(s)?:return false;return ready(0)&&turrets.canFireAt(target.id,target.distance(s.pose).toFloat(),s.weaponEnergy)}
         val target=s.targeting.selected?:return false
         return s.battle&&ready(0)&&turrets.canFireAt(target.id,s.targeting.distance(target),s.weaponEnergy)
@@ -213,7 +220,8 @@ class BattleDirector {
             q.transform(local)
             TurretRig.Candidate(it.id,local,it.distance(s.pose).toFloat())
         }
-        turrets.advanceAssigned(candidates,storyTarget(s)?.id,dt*(1f+s.crew.bonus(CrewSkill.TURRET_TRACKING)/100f))
+        syncCrew(s)
+        turrets.advanceAssigned(candidates,storyTarget(s)?.id,dt)
         val player=CombatTarget(-1,"M7",ShipScale.fromMetres(s.pose.x),ShipScale.fromMetres(s.pose.y),ShipScale.fromMetres(s.pose.z),hp=s.hp,faction=-1)
         val defenders=s.fighters.attackableTargets(s)
         for(shot in storyDefense.advance(contacts,listOf(player)+defenders,dt)){
@@ -287,7 +295,8 @@ class BattleDirector {
             val local=s.targeting.relative(it).scl(com.astraquor.game.render.ShipScale.worldToScene)
             q.transform(local);TurretRig.Candidate(it.id,local,s.targeting.distance(it))
         }
-        turrets.advanceAssigned(candidates,focus,dt*(1f+s.crew.bonus(CrewSkill.TURRET_TRACKING)/100f))
+        syncCrew(s)
+        turrets.advanceAssigned(candidates,focus,dt)
         if(age<2f)return
         advanceTrafficDefense(s,dt)
         // An attack opportunity is fulfilled only by a real, aligned,
