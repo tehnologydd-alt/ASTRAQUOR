@@ -1517,7 +1517,7 @@ class GameState {
         val batch=item.tradeBatch
         if(battle)return false
         if(toWarehouse){
-            if(warehouse[i]>Int.MAX_VALUE-batch||!cargoHold.remove(item,batch))return false
+            if(!M7Workshop.canStore(item,batch,warehouse)||!cargoHold.remove(item,batch))return false
             warehouse[i]+=batch
         }else{
             if(warehouse[i]<batch||!cargoHold.add(item,batch))return false
