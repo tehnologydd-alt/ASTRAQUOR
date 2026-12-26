@@ -191,7 +191,7 @@ class BattleDirector {
                 WeaponFamily.IMPULSE->(.20f+shot.distance/18000f).coerceAtMost(.65f)
                 WeaponFamily.KINETIC->(.12f+shot.distance/23000f).coerceAtMost(.45f)
             }
-            volleys.add(Volley(Pulse(shot.targetId,false,false,shot.muzzles,shot.type),duration,shot.type.damage))
+            volleys.add(Volley(Pulse(shot.targetId,false,false,shot.muzzles,shot.type),duration,shot.damage))
         }
     }
     fun advanceStory(s:GameState,dt:Float){
@@ -216,7 +216,7 @@ class BattleDirector {
         for(shot in storyDefense.advance(contacts,listOf(player),dt)){
             if(s.hp<=0)break
             shotAudio(shot.type,true)
-            val damage=shot.type.damage
+            val damage=shot.damage
             s.recovery.onDamage(s)
             val absorbed=minOf(s.shield,damage)
             s.shield-=absorbed
@@ -290,11 +290,11 @@ class BattleDirector {
             pendingMilitary.remove(id)
             shotAudio(shot.type,true)
             if(shot.targetId>=SectorTraffic.FIRST_ID){
-                volleys.add(Volley(Pulse(shot.targetId,false,false,shot.muzzles,shot.type),.4f,shot.type.damage))
+                volleys.add(Volley(Pulse(shot.targetId,false,false,shot.muzzles,shot.type),.4f,shot.damage))
                 continue
             }
             if(automatic&&ready(5)&&kotlin.math.abs(s.speed)>80)action(s,5)
-            var dmg=if(attacker.loadout!=null)(shot.type.damage*(if(evade>0f).25f else if(kotlin.math.abs(s.speed)>300).60f else 1f)).toInt() else if(evade>0f)80 else if(kotlin.math.abs(s.speed)>300)190 else 320
+            var dmg=if(attacker.loadout!=null)(shot.damage*(if(evade>0f).25f else if(kotlin.math.abs(s.speed)>300).60f else 1f)).toInt() else if(evade>0f)80 else if(kotlin.math.abs(s.speed)>300)190 else 320
             if(s.fighters.interceptAttack(s,attacker,dmg))continue
             flashes.add(Pulse(id,true,muzzles=shot.muzzles,type=shot.type) to .26f)
             val dir=attacker?.let{s.targeting.relative(it)}?:Vector3(0f,0f,1f)

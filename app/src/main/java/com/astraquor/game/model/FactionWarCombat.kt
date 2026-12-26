@@ -96,6 +96,7 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
             }
             rig.aims=mounts.mapIndexed{i,m->
                 val type=fit.weapon(m.id)?:return@mapIndexed TurretRig.Aim()
+                val stats=fit.weaponStats(type)
                 val old=rig.aims[i]
                 rig.waits[i]=(rig.waits[i]-dt).coerceAtLeast(0f)
                 val mount=m.copy(type=type)
@@ -103,7 +104,7 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
                 var distance=0.0
                 var desiredYaw=0f;var desiredPitch=0f
                 for((enemy,reach,local) in locals){
-                    if(reach>type.range)continue
+                    if(reach>stats.range)continue
                     val dir=local.cpy().sub(mount.x,mount.y,mount.z)
                     if(m.inverted){dir.x=-dir.x;dir.y=-dir.y}
                     val pitch=atan2(dir.y,hypot(dir.x,dir.z))*180f/PI.toFloat()
@@ -112,7 +113,7 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
                     desiredYaw=atan2(dir.x,dir.z)*180f/PI.toFloat()
                     break
                 }
-                val yaw=TurretRig.wrap(old.yaw+TurretRig.wrap(desiredYaw-old.yaw).coerceIn(-type.slew*dt,type.slew*dt))
+                val yaw=TurretRig.wrap(old.yaw+TurretRig.wrap(desiredYaw-old.yaw).coerceIn(-stats.slew*dt,stats.slew*dt))
                 val pitch=old.pitch+(desiredPitch-old.pitch).coerceIn(-65f*dt,65f*dt)
                 val aligned=selected!=null&&abs(TurretRig.wrap(desiredYaw-yaw))<=3f&&abs(desiredPitch-pitch)<=3f
                 val fire=aligned&&rig.waits[i]<=0f&&rig.power.spend(fit.shotEnergy(type))
@@ -123,9 +124,9 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
                     }
                     if(muzzles.isNotEmpty()){
                         val pulse=BattleDirector.Pulse(selected.id,false,false,muzzles,type)
-                        volleys.add(Volley(sector,c.faction,selected.id,(type.damage*TURRET_DAMAGE).toInt().coerceAtLeast(1),
+                        volleys.add(Volley(sector,c.faction,selected.id,(stats.damage*TURRET_DAMAGE).toInt().coerceAtLeast(1),
                             pulse,duration(type,distance)))
-                        rig.waits[i]=type.interval
+                        rig.waits[i]=stats.interval
                     }
                 }
                 TurretRig.Aim(yaw,pitch,aligned,selected?.id,if(fire).12f else (old.recoil-dt*1.8f).coerceAtLeast(0f))

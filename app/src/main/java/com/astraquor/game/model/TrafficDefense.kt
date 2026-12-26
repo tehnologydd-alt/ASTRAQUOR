@@ -9,7 +9,7 @@ import kotlin.math.*
 /** Defensive batteries on actual traffic vessels. Neutral targets are
  * never selected. A vessel servicing a station does not fire. */
 class TrafficDefense{
-    data class Shot(val targetId:Int,val type:TurretType,val muzzles:List<TurretRig.Muzzle>,val distance:Float)
+    data class Shot(val targetId:Int,val type:TurretType,val muzzles:List<TurretRig.Muzzle>,val distance:Float,val damage:Int=type.damage)
     private data class Rig(val fit:NpcLoadout,val power:NpcPower,val waits:FloatArray,var aims:List<TurretRig.Aim>)
     private val rigs=mutableMapOf<Int,Rig>()
     val snapshot get()=rigs.mapValues{it.value.aims}
@@ -35,6 +35,7 @@ class TrafficDefense{
                 .rotate(Vector3.X,c.pitch).scl(1f/worldScale).add(centre)}
             rig.aims=ship.hardpoints.mapIndexed{i,m->
                 val type=fit.weapon(m.id)?:return@mapIndexed TurretRig.Aim()
+                val stats=fit.weaponStats(type)
                 val a=rig.aims[i]
                 rig.waits[i]=(rig.waits[i]-dt).coerceAtLeast(0f)
                 val mount=m.copy(type=type,y=m.y+if(c.civilian).04f else 0f)
@@ -43,9 +44,9 @@ class TrafficDefense{
                 val yawGoal=if(dir==null)0f else atan2(dir.x,dir.z)*180f/PI.toFloat()
                 val rawPitch=if(dir==null)0f else atan2(dir.y,hypot(dir.x,dir.z))*180f/PI.toFloat()
                 val pitchGoal=rawPitch.coerceIn(0f,75f)
-                val yaw=TurretRig.wrap(a.yaw+TurretRig.wrap(yawGoal-a.yaw).coerceIn(-type.slew*dt,type.slew*dt))
+                val yaw=TurretRig.wrap(a.yaw+TurretRig.wrap(yawGoal-a.yaw).coerceIn(-stats.slew*dt,stats.slew*dt))
                 val pitch=a.pitch+(pitchGoal-a.pitch).coerceIn(-65f*dt,65f*dt)
-                val aligned=enemy!=null&&rawPitch in 0f..75f&&distance<=minOf(type.range,fit.detectionRange)&&
+                val aligned=enemy!=null&&rawPitch in 0f..75f&&distance<=minOf(stats.range,fit.detectionRange)&&
                     abs(TurretRig.wrap(yawGoal-yaw))<=3f&&abs(rawPitch-pitch)<=3f
                 val fire=aligned&&enemy!=null&&rig.waits[i]<=0f&&rig.power.spend(fit.shotEnergy(type))
                 if(fire&&enemy!=null){
@@ -53,7 +54,7 @@ class TrafficDefense{
                         v.sub(centre).scl(worldScale).rotate(Vector3.X,-c.pitch).rotate(Vector3.Y,c.yaw).add(origin)
                         TurretRig.Muzzle(v.x,v.y,v.z)
                     }
-                    shots.add(Shot(enemy.id,type,muzzles,distance));rig.waits[i]=type.interval
+                    shots.add(Shot(enemy.id,type,muzzles,distance,stats.damage));rig.waits[i]=stats.interval
                 }
                 TurretRig.Aim(yaw,pitch,aligned,if(aligned)enemy?.id else null,
                     if(fire).12f else (a.recoil-dt*1.8f).coerceAtLeast(0f))

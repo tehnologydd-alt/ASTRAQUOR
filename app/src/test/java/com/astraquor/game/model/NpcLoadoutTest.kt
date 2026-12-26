@@ -48,6 +48,30 @@ class NpcLoadoutTest{
         assertEquals(42000,m7.maxArmor)
         assertEquals(12500,m7.maxEnergy)
     }
+    @Test fun factionWeaponsKeepCatalogAndFitsStable(){
+        val base=NpcShipyard.commission(4801,FleetHullKey(0,false,3))
+        val profiles=listOf(WeaponFamily.PLASMA,WeaponFamily.IMPULSE,WeaponFamily.KINETIC,WeaponFamily.LASER)
+        for(faction in 0..3)for(type in TurretType.values()){
+            val fit=base.copy(key=base.key.copy(faction=faction),weapons=mapOf("test" to type))
+            val s=fit.weaponStats(type)
+            val raw=FactionArmament.base(type)
+            assertEquals(NpcWeaponStats(type.damage,type.interval,type.energy.toFloat(),type.range,type.slew),raw)
+            if(type.family!=profiles[faction])assertEquals(raw,s)
+            else when(faction){
+                0->{assertEquals((type.damage*1.12f).roundToInt(),s.damage);assertEquals(type.interval*1.12f,s.interval,.001f);assertEquals(type.energy*1.12f,s.energy,.001f)}
+                1->{assertEquals((type.damage*.90f).roundToInt(),s.damage);assertEquals(type.interval*.90f,s.interval,.001f);assertEquals(type.energy*.80f,s.energy,.001f)}
+                2->{assertEquals((type.damage*1.15f).roundToInt(),s.damage);assertEquals(type.interval*1.15f,s.interval,.001f);assertEquals(type.range*.90f,s.range,.001f);assertEquals(type.energy*1.10f,s.energy,.001f)}
+                3->{assertEquals((type.damage*.90f).roundToInt(),s.damage);assertEquals(type.range*1.15f,s.range,.001f);assertEquals(type.slew*1.10f,s.slew,.001f)}
+            }
+            // No broad DPS buff, allow integer shot damage rounding.
+            assertTrue(s.damage/s.interval<=type.damagePerSecond+2f)
+            assertEquals(s.range,fit.maxWeaponRange,0f)
+            val neutralFaction=profiles.indexOfFirst{it!=type.family}
+            val neutral=base.copy(key=base.key.copy(faction=neutralFaction))
+            assertEquals(neutral.shotEnergy(type)*s.energy/raw.energy,fit.shotEnergy(type),.001f)
+            assertEquals(type,fit.weapon("test"))
+        }
+    }
     @Test fun everyHullHasCompatibleStableVariedEquipment(){
         for(f in 0..3)for(civil in listOf(false,true))for(i in 0..5){
             val bp=FleetBlueprints.get(f,civil,i)
@@ -144,7 +168,7 @@ class NpcLoadoutTest{
         repeat(80){assertTrue(rig.advance(listOf(contact),listOf(friendly),.1f).isEmpty())}
         val shots=(0..100).flatMap{rig.advance(listOf(contact),listOf(hostile),.1f)}
         assertTrue(shots.isNotEmpty())
-        assertTrue(shots.all{it.targetId==hostile.id&&it.type in craft.loadout!!.weapons.values&&it.muzzles.size==it.type.mount.barrels})
+        assertTrue(shots.all{it.targetId==hostile.id&&it.type in craft.loadout!!.weapons.values&&it.muzzles.size==it.type.mount.barrels&&it.damage==craft.loadout!!.weaponStats(it.type).damage})
         repeat(80){assertTrue(rig.advance(listOf(contact.copy(phase=TrafficPhase.SERVICE)),listOf(hostile),.1f).isEmpty())}
     }
     @Test fun powerIsIndependentForEveryVessel(){

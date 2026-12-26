@@ -9,7 +9,7 @@ import kotlin.math.*
 /** Independent NPC bearings/cycles. Uses the actual fitted pivot and only
  * permits firing into the checked outward hemisphere, not through the hull. */
 class MilitaryTurrets {
-    data class Shot(val type:TurretType,val muzzles:List<TurretRig.Muzzle>,val targetId:Int=0)
+    data class Shot(val type:TurretType,val muzzles:List<TurretRig.Muzzle>,val targetId:Int=0,val damage:Int=type.damage)
     private data class Rig(val ship:VektarFleet.Ship,var aims:List<TurretRig.Aim>,
         val cooldown:FloatArray,var next:Int=0)
     private val rigs=mutableMapOf<Int,Rig>()
@@ -39,7 +39,8 @@ class MilitaryTurrets {
             val distance=delta.len()*ShipScale.WORLD_METRES
             val local=delta.rotate(Vector3.Y,-enemy.yaw).scl(1f/worldScale)
             rig.aims=ship.hardpoints.mapIndexed{i,m->
-                val type=enemy.loadout?.weapon(m.id)?:m.type?:return@mapIndexed TurretRig.Aim()
+                val type=(if(enemy.loadout!=null)enemy.loadout.weapon(m.id) else m.type)?:return@mapIndexed TurretRig.Aim()
+                val stats=enemy.loadout?.weaponStats(type)?:FactionArmament.base(type)
                 rig.cooldown[i]=(rig.cooldown[i]-dt).coerceAtLeast(0f)
                 val old=rig.aims[i]
                 val direction=local.cpy().sub(m.x,m.y,m.z)
@@ -49,9 +50,9 @@ class MilitaryTurrets {
                 // Horizontal sweep was tested with clearance. A tiny depression
                 // allowance handles distant level targets without crossing armor.
                 val pitchGoal=rawPitch.coerceIn(-.5f,75f)
-                val yaw=TurretRig.wrap(old.yaw+TurretRig.wrap(yawGoal-old.yaw).coerceIn(-type.slew*dt,type.slew*dt))
+                val yaw=TurretRig.wrap(old.yaw+TurretRig.wrap(yawGoal-old.yaw).coerceIn(-stats.slew*dt,stats.slew*dt))
                 val pitch=old.pitch+(pitchGoal-old.pitch).coerceIn(-65f*dt,65f*dt)
-                val aligned=rawPitch in -.5f..75f&&distance<=minOf(type.range,enemy.loadout?.detectionRange?:type.range)&&
+                val aligned=rawPitch in -.5f..75f&&distance<=minOf(stats.range,enemy.loadout?.detectionRange?:stats.range)&&
                     abs(TurretRig.wrap(yawGoal-yaw))<=3f&&abs(rawPitch-pitch)<=3f
                 TurretRig.Aim(yaw,pitch,aligned,if(aligned)targetId else null,(old.recoil-dt*1.8f).coerceAtLeast(0f))
             }
@@ -64,7 +65,8 @@ class MilitaryTurrets {
         for(k in 0 until count){
             val i=(rig.next+k)%count
             val m=rig.ship.hardpoints[i]
-            val type=enemy.loadout?.weapon(m.id)?:m.type?:continue
+            val type=(if(enemy.loadout!=null)enemy.loadout.weapon(m.id) else m.type)?:continue
+            val stats=enemy.loadout?.weaponStats(type)?:FactionArmament.base(type)
             val a=rig.aims[i]
             if(!a.aligned||rig.cooldown[i]>0f)continue
             if(!spend(enemy.loadout?.shotEnergy(type)?:0f))continue
@@ -73,10 +75,10 @@ class MilitaryTurrets {
                 val v=p.scl(scale).rotate(Vector3.Y,enemy.yaw).add(enemy.x,enemy.y,enemy.z)
                 TurretRig.Muzzle(v.x,v.y,v.z)
             }
-            rig.cooldown[i]=type.interval
+            rig.cooldown[i]=stats.interval
             rig.next=(i+1)%count
             rig.aims=rig.aims.mapIndexed{j,old->if(j==i)old.copy(recoil=if(type.family==WeaponFamily.KINETIC).20f else .06f)else old}
-            return Shot(type,muzzles,a.targetId?:0)
+            return Shot(type,muzzles,a.targetId?:0,stats.damage)
         }
         return null
     }

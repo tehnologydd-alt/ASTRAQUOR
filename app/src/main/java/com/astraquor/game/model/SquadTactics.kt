@@ -24,7 +24,7 @@ internal object SquadTactics{
     private fun eligible(c:TrafficContact)=!c.civilian&&c.hullFraction>0f&&
         c.phase==TrafficPhase.TRANSIT&&c.loadout!=null
     private fun speed(c:TrafficContact)=c.loadout!!.cruiseSpeed.toDouble()
-    private fun range(c:TrafficContact)=c.loadout!!.weapons.values.maxOfOrNull{it.range.toDouble()}?:0.0
+    private fun range(c:TrafficContact)=c.loadout!!.maxWeaponRange.toDouble()
     private fun heading(c:TrafficContact):TrafficPoint{
         if(c.velocity.length()>1.0)return c.velocity.unit()
         val angle=Math.toRadians(c.yaw.toDouble())

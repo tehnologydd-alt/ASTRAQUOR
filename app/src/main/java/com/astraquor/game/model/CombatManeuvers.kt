@@ -25,7 +25,7 @@ internal object CombatManeuvers {
         val fit=ship.loadout?:return order
         val distance=ship.position.distance(enemy.position)
         if(distance>fit.detectionRange)return order
-        val range=minOf(fit.detectionRange.toDouble(),fit.weapons.values.maxOfOrNull{it.range.toDouble()}?:0.0)
+        val range=minOf(fit.detectionRange.toDouble(),fit.maxWeaponRange.toDouble())
         // An unarmed scout stays near the outer edge of its scanner, not in
         // the gun line. Armed vessels use the actual shortest preferred gap.
         val preferred=maxOf(clearance(ship,enemy),when(order.role){
