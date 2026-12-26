@@ -38,12 +38,17 @@ object ProductionPlanner{
             REPAIR_DRONE to recipe(1,FRAME to 1,MOTOR to 1,CONTROL to 1,CELL to 1,ARMOR_PANEL to 1,CONTAINER to 1),
             PROBE to recipe(1,FRAME to 1,MOTOR to 2,CONTROL to 1,CELL to 1),
             LIGHT_FIGHTER to recipe(1,FRAME to 5,MOTOR to 2,CONTROL to 2,CELL to 2,ARMOR_PANEL to 5),
-            HEAVY_FIGHTER to recipe(1,FRAME to 7,MOTOR to 4,CONTROL to 3,CELL to 4,ARMOR_PANEL to 11)
+            HEAVY_FIGHTER to recipe(1,FRAME to 7,MOTOR to 4,CONTROL to 3,CELL to 4,ARMOR_PANEL to 11),
+            MISSILE_LIGHT to recipe(10,STEEL to 1,CHIP to 10,CELL to 1),
+            MISSILE_STANDARD to recipe(10,STEEL to 2,CONTROL to 2,CELL to 2),
+            MISSILE_HEAVY to recipe(5,STEEL to 2,NICKEL_ALLOY to 1,CONTROL to 2,CELL to 2),
+            MISSILE_ENERGY to recipe(5,COBALT_ALLOY to 1,CELL to 3,CONTROL to 2),
+            MISSILE_EMP to recipe(5,COPPER to 1,CELL to 2,CONTROL to 2)
         )
     }
     val targets=listOf(CargoItem.ARMOR_PANEL,CargoItem.CHIP,CargoItem.MINING_DRONE,CargoItem.REPAIR_DRONE,CargoItem.PROBE,CargoItem.LIGHT_FIGHTER,CargoItem.HEAVY_FIGHTER,
         CargoItem.FRAME,CargoItem.MOTOR,CargoItem.DRILL,CargoItem.CONTROL,CargoItem.CELL,CargoItem.CONTAINER,
-        CargoItem.STEEL,CargoItem.NICKEL_ALLOY,CargoItem.COBALT_ALLOY,CargoItem.COPPER,CargoItem.SILICON,CargoItem.ASTRAQUOR_CRYSTAL)
+        CargoItem.STEEL,CargoItem.NICKEL_ALLOY,CargoItem.COBALT_ALLOY,CargoItem.COPPER,CargoItem.SILICON,CargoItem.ASTRAQUOR_CRYSTAL,CargoItem.MISSILE_LIGHT,CargoItem.MISSILE_STANDARD,CargoItem.MISSILE_HEAVY,CargoItem.MISSILE_ENERGY,CargoItem.MISSILE_EMP)
     fun recipeFor(item:CargoItem):ProductionRecipe?=recipes[item]
     val fabricationOrder get()=recipes.keys.toList()
     /** A blueprint's bill of materials is additive to the player's desired
