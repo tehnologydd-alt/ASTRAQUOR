@@ -10,6 +10,26 @@ import com.astraquor.game.render.EliorStations
 import com.astraquor.game.render.TargonStations
 import com.astraquor.game.render.StationPortLayout
 
+private class MissileCardArt(t:Theme,private val kind:Int):android.view.View(t.c){
+    private val p=android.graphics.Paint(3)
+    override fun onDraw(c:android.graphics.Canvas){
+        super.onDraw(c)
+        val scale=minOf(width/160f,height/90f)
+        c.save();c.translate(width/2f,height/2f);c.scale(scale,scale);c.rotate(-23f)
+        val colors=intArrayOf(0xff55dcff.toInt(),0xffffb44b.toInt(),0xffff623d.toInt(),0xffc77aff.toInt(),0xff7affdf.toInt())
+        val h=floatArrayOf(8f,12f,20f,14f,18f)[kind]
+        val length=floatArrayOf(64f,70f,65f,62f,54f)[kind]
+        fun shape(color:Int,vararg a:Float){p.color=color;val path=android.graphics.Path();path.moveTo(a[0],a[1]);for(i in 2 until a.size step 2)path.lineTo(a[i],a[i+1]);path.close();c.drawPath(path,p)}
+        shape(0xff435768.toInt(),-length,-h,-length-5,-h-13,-length+23,-h,-length+23,h,-length-5,h+13,-length,h)
+        shape(0xff8495a3.toInt(),-length,-h,length-22,-h,length,0f,length-22,h,-length,h)
+        shape(0xffbac6cf.toInt(),-length,-h,length-22,-h,length,0f,-length,0f)
+        shape(colors[kind],length-22,-h,length,0f,length-22,h)
+        p.color=colors[kind];c.drawRect(-24f,-h,-16f,h,p)
+        if(kind>=3){c.drawRect(0f,-h+3,22f,h-3,p);p.color=0xff344858.toInt();for(x in 4..20 step 8)c.drawRect(x.toFloat(),-h+3,x+3f,h-3,p)}
+        if(kind==2){p.color=0xff526472.toInt();c.drawRect(-10f,-h-3,26f,-h+4,p);c.drawRect(-10f,h-4,26f,h+3,p)}
+        c.restore()
+    }
+}
 private class TabletGlyph(private val kind:String,private val color:Int):android.graphics.drawable.Drawable(){
     private val p=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply{style=android.graphics.Paint.Style.STROKE;strokeWidth=1.5f;strokeCap=android.graphics.Paint.Cap.ROUND;strokeJoin=android.graphics.Paint.Join.ROUND}
     override fun draw(c:android.graphics.Canvas){
@@ -1084,68 +1104,59 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
             }
             "Ракеты"->{
-                val controls=t.row()
-                smallAction(controls,if(s.missileSalvo)"Залп до 4" else "Одиночный"){s.missileSalvo=!s.missileSalvo;update(page)}
-                smallAction(controls,if(s.autoMissiles)"Автозапуск: ВКЛ" else "Автозапуск: ВЫКЛ"){s.autoMissiles=!s.autoMissiles;update(page)}
-                if(!s.installed[1])smallAction(controls,"Установить ПУ"){openModule(1)}
-                body.addView(controls)
-                val cells=t.row()
-                val states=s.combat.missiles.states(s)
-                s.missileCells.indices.forEach{i->
-                    val color=when(states[i]){MissileBay.CellState.READY->0xff4de7aa.toInt();MissileBay.CellState.RELOADING->t.gold;else->0xffff777b.toInt()}
-                    val cell=t.text((i+1).toString()+" · "+(when(states[i]){MissileBay.CellState.READY->"Готова";MissileBay.CellState.RELOADING->"Зарядка";else->"Пусто"}),9f,color,true).apply{background=t.panel();gravity=android.view.Gravity.CENTER;maxLines=2}
-                    cells.addView(cell,LinearLayout.LayoutParams(0,t.compactHeight(36,30),1f).apply{setMargins(t.dp(1),0,t.dp(1),0)})
-                };body.addView(cells)
-                val ready=states.count{it==MissileBay.CellState.READY}
-                body.addView(t.text("ГОТОВНОСТЬ ШАХТ  $ready / "+s.missileCells.size,10f,t.cyan,true))
-                body.addView(HudMeter(t,0xff4de7aa.toInt(),s.missileCells.size.coerceAtLeast(1)).apply{value=ready},LinearLayout.LayoutParams(-1,t.dp(5)))
                 val types=MissileType.values().toList()
                 val current=s.selectedMissile
                 val choice=equipmentChoice[page]?.coerceIn(0,types.lastIndex)?:current.ordinal
                 val item=types[choice]
-                val split=t.row().apply{gravity=android.view.Gravity.TOP}
-                val list=detailPanel()
+                val split=t.row()
+                fun column(weight:Float)=detailPanel().apply{split.addView(this,LinearLayout.LayoutParams(0,-1,weight).apply{setMargins(t.dp(2),0,t.dp(2),0)})}
+                val list=column(1f)
+                list.addView(t.text("БОЕПРИПАСЫ",10f,t.orange,true))
                 types.forEachIndexed{i,type->
-                    val button=selectedButton(type.label+" · "+s.missileTotal(type),i==choice){equipmentChoice[page]=i;open(page)}
-                    list.addView(button,LinearLayout.LayoutParams(-1,t.compactHeight(35,29)).apply{bottomMargin=t.dp(2)})
+                    val card=t.row().apply{background=t.buttonSurface(t.orange,i==choice);gravity=android.view.Gravity.CENTER_VERTICAL;setOnClickListener{equipmentChoice[page]=i;open(page)}}
+                    card.addView(MissileCardArt(t,i),LinearLayout.LayoutParams(0,-1,0.9f))
+                    val labels=t.column().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
+                    labels.addView(t.text(type.label,9f,if(i==choice)t.orange else t.white,true))
+                    labels.addView(t.text(s.missileTotal(type).toString()+" шт.",9f,0xff54cba3.toInt()))
+                    card.addView(labels,LinearLayout.LayoutParams(0,-1,1.2f))
+                    list.addView(card,LinearLayout.LayoutParams(-1,0,1f).apply{bottomMargin=t.dp(2)})
                 }
-                split.addView(list,LinearLayout.LayoutParams(0,-1,1f))
-                val detail=detailPanel()
-                detail.addView(t.text(item.label,13f,t.orange,true))
-                detail.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.missile,staticImage=true),LinearLayout.LayoutParams(-1,t.compactHeight(100,76)))
-                detail.addView(t.text(when(item){
-                    MissileType.LIGHT->"Быстрые манёвренные цели"
-                    MissileType.STANDARD->"Универсальное вооружение"
-                    MissileType.HEAVY->"Тяжёлые корабли"
-                    MissileType.ENERGY->"Поражение энергетических щитов"
-                    MissileType.EMP->"Подавление атак"
-                },10f,t.muted))
+                val detail=column(1.55f)
+                detail.addView(t.text(item.label.uppercase(),12f,t.orange,true))
+                detail.addView(MissileCardArt(t,choice),LinearLayout.LayoutParams(-1,0,1f))
+                detail.addView(t.text(listOf("Перехват быстрых целей","Универсальное вооружение","Поражение крупных кораблей","Разрушение щитов","Подавление атак")[choice],9f,t.muted))
                 fun metric(label:String,amount:Double,max:Double,color:Int){
-                    val row=t.row();row.addView(t.text(label,10f,t.muted),LinearLayout.LayoutParams(0,-2,1f))
-                    row.addView(t.text(amount.toString().removeSuffix(".0"),10f,t.white,true));detail.addView(row)
-                    detail.addView(HudMeter(t,color,1000).apply{value=(amount/max.coerceAtLeast(1.0)*1000).toInt().coerceIn(0,1000)},LinearLayout.LayoutParams(-1,t.dp(4)))
+                    val row=t.row();row.addView(t.text(label,9f,t.muted),LinearLayout.LayoutParams(0,-2,1f))
+                    row.addView(t.text(amount.toString().removeSuffix(".0"),9f,t.white,true));detail.addView(row)
+                    detail.addView(HudMeter(t,color,1000).apply{value=(amount/max.coerceAtLeast(1.0)*1000).toInt().coerceIn(0,1000)},LinearLayout.LayoutParams(-1,t.dp(3)))
                 }
                 metric("Урон",item.damage.toDouble(),types.maxOf{it.damage.toDouble()},t.orange)
-                metric("Бонус по щиту",item.shieldBonus.toDouble(),types.maxOf{it.shieldBonus.toDouble()},t.shield)
                 metric("Дальность, м",item.rangeMetres.toDouble(),types.maxOf{it.rangeMetres.toDouble()},t.shield)
                 metric("Скорость, м/с",item.speedMetres.toDouble(),types.maxOf{it.speedMetres.toDouble()},0xff54cba3.toInt())
                 metric("Наведение",item.guidance.toDouble(),types.maxOf{it.guidance.toDouble()},0xffb99bef.toInt())
-                if(item.jam)detail.addView(t.text("Подавление атак",10f,t.gold,true))
-                detail.addView(t.text("Резерв "+s.missileStock[item.ordinal]+" · всего "+s.missileTotal(item)+" · "+item.price+" кр./шт.",12f,t.gold))
-                val actions=t.row()
-                smallAction(actions,"Купить 1"){if(s.buyMissile(item))update(page)}
-                smallAction(actions,"Купить 8"){if(s.buyMissile(item,8))update(page)}
-                smallAction(actions,"Продать 1"){if(s.sellMissile(item))update(page)}
-                detail.addView(actions)
-                detail.addView(t.text("На складе завода: "+s.missilePacked(item),12f,t.white))
-                val supply=t.row()
-                smallAction(supply,"В резерв"){if(s.transferMissiles(item,9999)>0)update(page)}
-                smallAction(supply,"Производство"){open("Бортовой ИИ")}
-                detail.addView(supply)
-                val choose=t.goldButton(if(item==current)"Выбрано" else "Выбрать и загрузить"){if(s.selectMissile(item))update(page)}.apply{isEnabled=item!=current&&s.missileTotal(item)>0}
-                detail.addView(choose,LinearLayout.LayoutParams(-1,t.compactHeight(34,28)))
-                val detailScroll=ScrollView(t.c).apply{isFillViewport=true;addView(detail)}
-                split.addView(detailScroll,LinearLayout.LayoutParams(0,-1,1.4f))
+                metric("Бонус щита",item.shieldBonus.toDouble(),types.maxOf{it.shieldBonus.toDouble()},t.shield)
+                detail.addView(t.text("Резерв "+s.missileStock[item.ordinal]+" · всего "+s.missileTotal(item),9f,t.gold))
+                val launch=column(1.05f)
+                launch.addView(t.text("ПУСКОВОЙ БЛОК",10f,t.orange,true))
+                val states=s.combat.missiles.states(s)
+                for(group in states.indices.chunked(4)){
+                    val row=t.row()
+                    for(i in group){
+                        val color=when(states[i]){MissileBay.CellState.READY->0xff54cba3.toInt();MissileBay.CellState.RELOADING->t.gold;else->t.muted}
+                        row.addView(t.text((i+1).toString()+"\n"+when(states[i]){MissileBay.CellState.READY->"●";MissileBay.CellState.RELOADING->"◐";else->"○"},10f,color,true).apply{gravity=android.view.Gravity.CENTER;background=t.panel()},LinearLayout.LayoutParams(0,t.compactHeight(27,23),1f))
+                    }
+                    launch.addView(row)
+                }
+                launch.addView(t.text("Готовы "+states.count{it==MissileBay.CellState.READY}+" / "+states.size,9f,0xff54cba3.toInt()))
+                fun action(label:String,active:Boolean=false,run:()->Unit)=tabletButton(t,label,active,run).apply{maxLines=1;textSize=9f}
+                fun add(label:String,active:Boolean=false,run:()->Unit){launch.addView(action(label,active,run),LinearLayout.LayoutParams(-1,0,1f))}
+                add(if(s.missileSalvo)"Залп до 4" else "Одиночный",s.missileSalvo){s.missileSalvo=!s.missileSalvo;update(page)}
+                add(if(s.autoMissiles)"Автозапуск: ВКЛ" else "Автозапуск: ВЫКЛ",s.autoMissiles){s.autoMissiles=!s.autoMissiles;update(page)}
+                if(!s.installed[1])add("Установить ПУ"){openModule(1)}
+                else add(if(item==current)"Загружена" else "Загрузить",item==current){if(item!=current&&s.selectMissile(item))update(page)}
+                add("Производство"){open("Бортовой ИИ")}
+                add("В резерв · "+s.missilePacked(item)){if(s.transferMissiles(item,9999)>0)update(page)}
+                add("Торговля · "+item.price+" кр."){android.app.AlertDialog.Builder(t.c).setTitle(item.label).setItems(arrayOf("Купить 1","Купить 8","Продать 1")){_,n->when(n){0->s.buyMissile(item);1->s.buyMissile(item,8);else->s.sellMissile(item)};update(page)}.show()}
                 body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
             }
             "Реакторы"->{
