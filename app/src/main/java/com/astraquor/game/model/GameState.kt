@@ -503,7 +503,7 @@ class GameState {
     fun canAssembleJumpDrive()=jumpDriveAssemblySafe&&homeCampaign.canAssemble(cargo,warehouse)
     fun assembleJumpDrive():Boolean{
         if(!canAssembleJumpDrive()||!homeCampaign.assemble(cargo,warehouse))return false
-        prepareJumpDrive=false
+        prepareJumpDrive=false;workshop.wake()
         log("Производство: двигатель «"+LongRangeJumpDrive.TITLE+"» изготовлен и установлен · дальность "+jumpRange+" переходов")
         refreshProductionPlan()
         return true
@@ -1266,7 +1266,7 @@ class GameState {
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
         mined=0;scanned=false;kills=0;fighters.freshRoster();droneRosters().forEach{it.fresh()}
-        fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);prepareJumpDrive=false;automaticManufacturing=false;workshopCooldown=0f;automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
+        fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);prepareJumpDrive=false;automaticManufacturing=false;workshop.reset();automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
         approachWarning=null;survey.reset();research.reset();homeCampaign.reset();storyCampaign.reset();convoyCampaign.reset();huntCampaign.reset();deadCampaign.reset();falseWarCampaign.reset();earthSignalDecoded=false;earthTransmissionRead=false;earthCampaignCompleted=false;routeBookmarks.clear();galaxyOwnership.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
         restoreReactor(fresh.reactor);reactorStock.fill(0);energyPriority=EnergyPriority.BALANCED
@@ -1288,54 +1288,55 @@ class GameState {
         return points
     }
     fun manufactureRepairMaterial(item:CargoItem):Boolean{
-        if(!workshopReady||!HangarService.produce(warehouse,item))return false
-        log("Склад: произведено "+item.label)
-        serviceHangar();refreshProductionPlan();return true
+        if(item !in listOf(CargoItem.STEEL,CargoItem.NICKEL_ALLOY,CargoItem.ARMOR_PANEL))return false
+        return manufacture(item,1)>0
     }
     val productionGoals=IntArray(CargoItem.values().size)
     var automaticCargo=true
     var prepareJumpDrive=false
         private set
     var automaticManufacturing=false
-    private var workshopCooldown=0f
+    val workshop=WorkshopLine()
     private val technologyRequirements get()=if(prepareJumpDrive&&homeCampaign.blueprintUnlocked&&!homeCampaign.driveInstalled)
         LongRangeJumpDrive.recipe else emptyMap()
     fun setJumpDrivePreparation(enabled:Boolean):Boolean{
         if(enabled&&(!homeCampaign.blueprintUnlocked||homeCampaign.driveInstalled))return false
         prepareJumpDrive=enabled
-        refreshProductionPlan();return true
+        workshop.wake();refreshProductionPlan();return true
     }
     fun productionPlan()=ProductionPlanner.calculate(productionGoals,cargo,warehouse,technologyRequirements)
     fun productionQuantity(item:CargoItem)=M7Workshop.stock(item,cargo,warehouse)
     fun productionTarget(item:CargoItem)=ProductionPlanner.requirements(productionGoals,technologyRequirements)[item.ordinal]
     val workshopReady get()=hp>0&&!battle&&!wormhole.active&&(!docking.locked||docking.docked)
-    fun canManufacture(item:CargoItem)=if(workshopReady)M7Workshop.maxBatches(item,cargo,warehouse) else 0
+    internal fun productionReservations()=ProductionPlanner.requirements(productionGoals,technologyRequirements)
+    /** Reserve the carrier's emergency ten percent and honour the selected
+     * propulsion/shield priority. The workshop never drains that reserve. */
+    val workshopAvailableEnergy get()=(availableEnergy(EnergyPriority.BALANCED)-maxEnergy/10).coerceAtLeast(0)
+    fun canManufacture(item:CargoItem)=if(workshopReady&&workshop.job==null)M7Workshop.maxBatches(item,cargo,warehouse) else 0
+    /** Queue requested batches. The return value is scheduled output, not
+     * inventory: actual products arrive only after timed processing. */
     fun manufacture(item:CargoItem,batches:Int):Int{
-        if(!workshopReady)return 0
-        val made=M7Workshop.produce(item,batches,cargo,warehouse)
-        if(made>0){log("М7 · Производство: "+item.label+" × "+made);refreshProductionPlan()}
-        return made
+        if(!workshopReady||batches<=0||batches>canManufacture(item))return 0
+        val recipe=ProductionPlanner.recipeFor(item)?:return 0
+        if(!workshop.queue(item,batches))return 0
+        log("М7 · Заказ: "+item.label+" × "+recipe.output*batches)
+        return recipe.output*batches
     }
-    /** Execute all currently feasible stages, but only the quantities actually
-     * required by targets and the active technology. No implicit assembly. */
-    fun fulfillProduction():Map<CargoItem,Int>{
-        if(!workshopReady)return emptyMap()
-        val made=M7Workshop.fulfill(productionGoals,cargo,warehouse,technologyRequirements)
-        if(made.isNotEmpty()){
-            log("М7 · Производство: "+made.entries.joinToString(" · "){it.key.label+" × "+it.value})
-            refreshProductionPlan()
-        }
-        return made
+    fun startProductionPlan():Boolean{
+        if(!workshopReady||(!workshop.hasReadyPlan(this)&&workshop.job?.planned!=true))return false
+        workshop.requestPlan()
+        return true
     }
-    /** Optional automatic execution uses the same plan, throttled to one
-     * check every two simulation seconds. Disabled by default. */
-    fun advanceWorkshop(dt:Float):Boolean{
-        if(!automaticManufacturing||!workshopReady)return false
-        workshopCooldown=(workshopCooldown-dt.coerceIn(0f,.1f)).coerceAtLeast(0f)
-        if(workshopCooldown>0f)return false
-        workshopCooldown=2f
-        return fulfillProduction().isNotEmpty()
+    fun stopProduction(){
+        automaticManufacturing=false
+        workshop.reset()
+        log("М7 · Производство остановлено")
     }
+    internal fun workshopCompleted(item:CargoItem,made:Int){
+        log("М7 · Производство: "+item.label+" × "+made)
+        refreshProductionPlan()
+    }
+    fun advanceWorkshop(dt:Float)=workshop.advance(this,dt)
     fun lostAirframes(item:CargoItem)=when(item){
         CargoItem.MINING_DRONE->mining.integrity.count-mining.integrity.available
         CargoItem.PROBE->scout.integrity.count-scout.integrity.available
@@ -1369,7 +1370,7 @@ class GameState {
     fun setProductionGoal(item:CargoItem,count:Int):Boolean{
         if(item !in ProductionPlanner.targets||count !in 0..ProductionPlanner.MAX_TARGET)return false
         productionGoals[item.ordinal]=count
-        refreshProductionPlan()
+        workshop.wake();refreshProductionPlan()
         return true
     }
     fun cargoBuyUnit(item:CargoItem)=if(dockedStation!=null)localStationMarket?.buyPrice(item)?:0 else item.price

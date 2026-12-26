@@ -1294,15 +1294,16 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 left.addView(edit)
                 val recipeInfo=t.text("",10f,t.muted)
                 left.addView(recipeInfo)
-                val batchButton=t.button("Изготовить партию"){
-                    val made=s.manufacture(selected,1)
-                    if(made>0){notice("Изготовлено: "+made+" "+selected.unit);update(page)}
-                    else notice("Недостаточно материалов или завод недоступен")
+                val batchButton=t.button("Запустить партию"){
+                    val queued=s.manufacture(selected,1)
+                    if(queued>0){notice("Заказ принят: "+queued+" "+selected.unit+" · продолжите полёт");update(page)}
+                    else notice("Линия занята, недоступна или не хватает материалов")
                 }.apply{textSize=10f}
                 left.addView(batchButton,LinearLayout.LayoutParams(-1,t.compactHeight(29,25)))
                 fun refreshRecipe(){
                     val recipe=ProductionPlanner.recipeFor(selected)
-                    recipeInfo.text=if(recipe==null)"" else "Партия: "+recipe.output+" "+selected.unit+" · "+recipe.inputs.entries.joinToString(" + "){it.key.label+" "+it.value}
+                    val rate=WorkshopSchedule.rate(selected)
+                    recipeInfo.text=if(recipe==null||rate==null)"" else "Партия: "+recipe.output+" "+selected.unit+" · "+rate.seconds+" с · "+rate.energyPerSecond+" Э/с\n"+recipe.inputs.entries.joinToString(" + "){it.key.label+" "+it.value}
                     batchButton.isEnabled=s.canManufacture(selected)>0
                 }
                 refreshRecipe()
@@ -1358,20 +1359,23 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 if(plan.craft.isNotEmpty()){title("ПЕРЕРАБОТКА И СБОРКА");plan.craft.forEach{(item,n)->task(item,"Изготовить "+n+" "+item.unit)}}
                 if(!plan.fitsAllStages(s.cargoHold))tasks.addView(t.text("Необходима работа партиями",11f,t.gold))
                 right.addView(tasksScroll,LinearLayout.LayoutParams(-1,0,1f))
+                val factoryStatus=t.text(s.workshop.status(s),11f,t.gold,true)
+                right.addView(factoryStatus)
                 val factoryActions=t.row()
-                smallAction(factoryActions,"Выполнить план"){
-                    val made=s.fulfillProduction()
-                    if(made.isEmpty())notice("Нет доступных партий. Проверьте сырьё и комплектующие")
-                    else notice("Изготовлено позиций: "+made.size+" · продукция на складе")
+                smallAction(factoryActions,"Запустить план"){
+                    if(!s.startProductionPlan())notice("Нет доступных партий. Проверьте сырьё и комплектующие")
+                    else notice("План запущен · продолжите полёт")
                     update(page)
                 }
                 smallAction(factoryActions,if(s.automaticManufacturing)"● Автозавод" else "○ Автозавод"){
                     s.automaticManufacturing=!s.automaticManufacturing
+                    s.workshop.wake()
                     update(page)
                 }
+                smallAction(factoryActions,"Стоп"){s.stopProduction();update(page)}
+                smallAction(factoryActions,"Полёт"){resumeFlight()}
                 right.addView(factoryActions)
-                right.addView(t.text(if(s.automaticManufacturing)"Автозавод работает в полёте вне боя · готовое поступает на склад"
-                    else "Сырьё из трюма и склада · готовое поступает на склад",10f,t.muted))
+                right.addView(t.text("Партии выполняются в полёте вне боя · меню ставит производство на паузу",10f,t.muted))
                 split.addView(right,LinearLayout.LayoutParams(0,-1,1.3f))
                 body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
                 trackScroll("production:items:"+productionFilter,scroll);trackScroll("production:tasks",tasksScroll)
@@ -1429,9 +1433,10 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 section(body,"РЕМОНТНЫЕ МАТЕРИАЛЫ","Бронепластины на складе: "+s.warehouse[CargoItem.ARMOR_PANEL.ordinal]+" шт. · автоматический ремонт аппаратов")
                 val workshop=t.row()
                 for((item,label) in listOf(CargoItem.STEEL to "Сталь +1",CargoItem.NICKEL_ALLOY to "Сплав +1",CargoItem.ARMOR_PANEL to "Пластины +2")){
-                    workshop.addView(t.button(label){if(s.manufactureRepairMaterial(item)){changed();update(page)}else notice("Недостаточно материалов на складе")}.apply{textSize=10f;isEnabled=!s.battle},LinearLayout.LayoutParams(0,t.dp(30),1f))
+                    workshop.addView(t.button(label){if(s.manufactureRepairMaterial(item)){notice("Заказ принят · продолжите полёт");update(page)}else notice("Линия занята или не хватает материалов")}.apply{textSize=10f;isEnabled=s.canManufacture(item)>0},LinearLayout.LayoutParams(0,t.dp(30),1f))
                 }
                 body.addView(workshop)
+                body.addView(t.text(s.workshop.status(s),10f,t.gold))
                 body.addView(t.text("2 т железной руды → 1 т стали · 2 т никелевой руды → 1 т сплава · 2 т стали + 1 т сплава → 2 пластины",9f,t.muted))
                 cargoTable(body,true,page)
             }

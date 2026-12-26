@@ -48,11 +48,12 @@ object ProductionPlanner{
     val fabricationOrder get()=recipes.keys.toList()
     /** A blueprint's bill of materials is additive to the player's desired
      * stock, so assembling the technology cannot consume the planned reserve. */
-    fun requirements(goals:IntArray,blueprint:Map<CargoItem,Int> = emptyMap()):IntArray=
-        IntArray(CargoItem.values().size){i->
-            val item=CargoItem.values()[i]
-            goals.getOrElse(i){0}.coerceIn(0,MAX_TARGET)+(blueprint[item]?:0).coerceIn(0,MAX_TARGET)
+    fun requirements(goals:IntArray,blueprint:Map<CargoItem,Int> = emptyMap()):IntArray{
+        val items=CargoItem.values()
+        return IntArray(items.size){i->
+            goals.getOrElse(i){0}.coerceIn(0,MAX_TARGET)+(blueprint[items[i]]?:0).coerceIn(0,MAX_TARGET)
         }
+    }
     fun calculate(goals:IntArray,onboard:IntArray,warehouse:IntArray,blueprint:Map<CargoItem,Int> = emptyMap()):ProductionPlan{
         val requirements=requirements(goals,blueprint)
         val stock=onboard.copyOf();val depot=warehouse.copyOf()

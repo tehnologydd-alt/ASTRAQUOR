@@ -37,27 +37,6 @@ object M7Workshop{
         return made
     }
 
-    /** Run only the quantities currently needed by the plan, in dependency
-     * order. Existing final-stock and active blueprint reserves cannot be
-     * spent to make another item. Missing raw materials remain mining tasks. */
-    fun fulfill(goals:IntArray,cargo:IntArray,warehouse:IntArray,
-        blueprint:Map<CargoItem,Int> = emptyMap()):Map<CargoItem,Int>{
-        if(cargo===warehouse||cargo.size!=CargoItem.values().size||warehouse.size!=cargo.size||cargo.any{it<0}||warehouse.any{it<0})return emptyMap()
-        if(goals.none{it>0}&&blueprint.isEmpty())return emptyMap()
-        if(ProductionPlanner.calculate(goals,cargo,warehouse,blueprint).craft.isEmpty())return emptyMap()
-        val reserved=ProductionPlanner.requirements(goals,blueprint)
-        val made=linkedMapOf<CargoItem,Int>()
-        for(item in ProductionPlanner.fabricationOrder){
-            val need=ProductionPlanner.calculate(goals,cargo,warehouse,blueprint).craft[item]?:continue
-            val recipe=ProductionPlanner.recipeFor(item)?:continue
-            val batches=minOf(need/recipe.output,maxBatches(item,cargo,warehouse,reserved))
-            if(batches<=0)continue
-            val output=produce(item,batches,cargo,warehouse,reserved)
-            if(output>0)made[item]=output
-        }
-        return made.toMap()
-    }
-
     /** Consume an already built packed airframe, never the raw materials for
      * repairing a survivor. Caller first checks a real empty hangar berth. */
     fun consumePacked(item:CargoItem,quantity:Int,cargo:IntArray,warehouse:IntArray):Boolean{
