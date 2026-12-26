@@ -21,7 +21,7 @@ class RepairDrone{
         fun toolOffset()=Vector3(1.17f,-.44f,2.94f).scl(5.6f/5.63f)
         fun repairStep(s:GameState):Int{
             if(s.hp<=0||s.battle)return 0
-            val hull=minOf(HULL_POINTS*(100+s.crew.bonus(CrewSkill.REPAIR))/100,(24800-s.hp).coerceAtLeast(0))
+            val hull=minOf(HULL_POINTS*(100+s.crew.bonus(CrewSkill.REPAIR))/100,(s.maxHull-s.hp).coerceAtLeast(0))
             val armor=if(hull==0)minOf(ARMOR_POINTS*(100+s.crew.bonus(CrewSkill.REPAIR))/100,(s.maxArmor-s.armor).coerceAtLeast(0)) else 0
             if(hull+armor==0)return 0
             if(!HangarService.spendPlate(s.warehouse))return 0
@@ -66,7 +66,7 @@ class RepairDrone{
         return if(outer.isFinite()&&outer>0f)outer else null
     }
     fun start(s:GameState):Boolean{
-        if(active||integrity.available==0||s.pose.speed!=0||s.hp<=0||s.battle||s.hp>=24800&&s.armor>=s.maxArmor)return false
+        if(active||integrity.available==0||s.pose.speed!=0||s.hp<=0||s.battle||s.hp>=s.maxHull&&s.armor>=s.maxArmor)return false
         val unit=ShipScale.sceneMetresPerUnit
         val inv=s.pose.rotation().conjugate()
         val rocks=s.survey.all(s.sector).map{r->inv.transform(Vector3((r.x-s.pose.x).toFloat(),(r.y-s.pose.y).toFloat(),(r.z-s.pose.z).toFloat())) to (r.radiusMetres+10f)}
@@ -118,7 +118,7 @@ class RepairDrone{
     fun advance(s:GameState,seconds:Float):Boolean{
         if(!active)return false
         if(s.hp<=0||s.sector!=sector){reset();return false}
-        if(s.battle||s.warehouse[CargoItem.ARMOR_PANEL.ordinal]<=0||s.hp>=24800&&s.armor>=s.maxArmor)recall()
+        if(s.battle||s.warehouse[CargoItem.ARMOR_PANEL.ordinal]<=0||s.hp>=s.maxHull&&s.armor>=s.maxArmor)recall()
         val dt=seconds.coerceIn(0f,.1f)
         var changed=false
         for(c in crew)when(c.phase){
@@ -141,7 +141,7 @@ class RepairDrone{
             }
             Phase.DOCKED->Unit
         }
-        if(s.hp>=24800&&s.armor>=s.maxArmor)recall()
+        if(s.hp>=s.maxHull&&s.armor>=s.maxArmor)recall()
         if(!active)s.log("Ремонтная бригада в ангаре · восстановлено "+restored)
         return changed
     }
