@@ -59,7 +59,7 @@ private class TabletNav(private val t:Theme,private val open:(String)->Unit,priv
     private fun card(label:String,dest:String)=action(label,dest){if(page!=dest)open(dest)}
     fun side(isLeft:Boolean)=t.column().apply{
         gravity=android.view.Gravity.CENTER_VERTICAL
-        (if(isLeft)left else right).forEach{(label,dest)->addView(card(label,dest),LinearLayout.LayoutParams(-1,t.compactHeight(36,29)).apply{setMargins(t.dp(1),t.dp(2),t.dp(1),t.dp(2))})}
+        (if(isLeft)this@TabletNav.left else this@TabletNav.right).forEach{(label,dest)->addView(card(label,dest),LinearLayout.LayoutParams(-1,t.compactHeight(36,29)).apply{setMargins(t.dp(1),t.dp(2),t.dp(1),t.dp(2))})}
     }
     fun bottom()=t.row().apply{
         lower.forEach{(label,dest)->addView(card(label,dest),LinearLayout.LayoutParams(0,t.compactHeight(34,28),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),0)})}
