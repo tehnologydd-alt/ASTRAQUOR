@@ -76,7 +76,7 @@ class WorkshopLine{
     private fun nextPlanned(s:GameState):CargoItem?{
         val plan=s.productionPlan()
         val reserved=s.productionReservations()
-        return ProductionPlanner.fabricationOrder.firstOrNull{item->
+        return ProductionPlanner.fabricationOrder.sortedBy{ s.productionPriorities[it.ordinal] }.firstOrNull{item->
             (plan.craft[item]?:0)>0&&M7Workshop.maxBatches(item,s.cargo,s.warehouse,reserved)>0
         }
     }
