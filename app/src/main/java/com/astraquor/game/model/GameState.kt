@@ -101,8 +101,8 @@ class GameState {
         if(battle||reactor==ReactorType.BASIC||upgrades[4]>=10||credits<500)return false
         credits-=500;upgrades[4]++;return true
     }
-    val engineDemand get()=if(hp<=0)0f else engine.energyDraw*kotlin.math.abs(motion.thrust)/100f*(if((manualCruise||autopilot.cruising||planetRoute.cruising))CruiseDrive.ENERGY_MULTIPLIER else 1f)+
-        3f*maxOf(kotlin.math.abs(motion.yawInput),kotlin.math.abs(motion.pitchInput),kotlin.math.abs(motion.rollInput)).coerceIn(0f,1f)
+    val engineDemand get()=if(hp<=0)0f else (engine.energyDraw*kotlin.math.abs(motion.thrust)/100f*(if((manualCruise||autopilot.cruising||planetRoute.cruising))CruiseDrive.ENERGY_MULTIPLIER else 1f)+
+        3f*maxOf(kotlin.math.abs(motion.yawInput),kotlin.math.abs(motion.pitchInput),kotlin.math.abs(motion.rollInput)).coerceIn(0f,1f))*(1f-crew.bonus(CrewSkill.ENGINE_EFFICIENCY)/100f)
     private fun protectedEnergy(forSystem:EnergyPriority):Int{
         if(energyPriority==EnergyPriority.BALANCED||energyPriority==forSystem)return 0
         val active=when(energyPriority){
@@ -508,6 +508,7 @@ class GameState {
     fun assembleJumpDrive():Boolean{
         if(!canAssembleJumpDrive()||!homeCampaign.assemble(cargo,warehouse))return false
         prepareJumpDrive=false;workshop.wake()
+        crew.award(CrewMember.SOREN,250L)
         log("Производство: двигатель «"+LongRangeJumpDrive.TITLE+"» изготовлен и установлен · дальность "+jumpRange+" переходов")
         refreshProductionPlan()
         return true
