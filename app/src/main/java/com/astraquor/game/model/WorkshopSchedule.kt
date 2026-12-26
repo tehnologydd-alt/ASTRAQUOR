@@ -124,7 +124,12 @@ class WorkshopLine{
             if(retryMs>0)return false
             val item=nextPlanned(s)
             if(item==null){
-                waitReason=if(s.productionPlan().craft.isEmpty())"Цели обеспечены" else "Ожидание сырья и компонентов"
+                val plan=s.productionPlan()
+                waitReason=when{
+                    plan.craft.isEmpty()->if(plan.raw.isEmpty())"Цели обеспечены" else "Ожидание сырья"
+                    plan.craft.keys.any{!M7Workshop.outputSpaceAvailable(it,s.warehouse)}->"Пауза: недостаточно места на складе"
+                    else->"Ожидание сырья и компонентов"
+                }
                 retryMs=2000
                 if(manualPlan){manualPlan=false;return true}
                 return false
@@ -143,7 +148,7 @@ class WorkshopLine{
         }
         val reserved=if(j.planned)s.productionReservations() else IntArray(CargoItem.values().size)
         if(M7Workshop.maxBatches(j.item,s.cargo,s.warehouse,reserved)<1){
-            waitReason="Ожидание материалов"
+            waitReason=if(!M7Workshop.outputSpaceAvailable(j.item,s.warehouse))"Пауза: недостаточно места на складе" else "Ожидание материалов"
             if(j.planned){job=null;retryMs=0;return true}
             return changed
         }
