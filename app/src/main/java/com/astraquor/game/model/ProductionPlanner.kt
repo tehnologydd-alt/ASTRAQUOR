@@ -82,7 +82,8 @@ object ProductionPlanner{
             stock[item.ordinal]+=made-missing
         }
         // Reserve all requested finished stock first, even when an item is also another recipe's input.
-        val deficits=targets.map{item->item to take(item,requirements[item.ordinal])}
+        val requested=CargoItem.values().filter{requirements[it.ordinal]>0}
+        val deficits=requested.map{item->item to take(item,requirements[item.ordinal])}
         deficits.forEach{(item,missing)->if(missing>0)need(item,missing)}
         // Recipe order is topological, including shared ingredients used by several targets.
         val orderedCraft=recipes.keys.filter{craft.containsKey(it)}.associateWith{craft.getValue(it)}
