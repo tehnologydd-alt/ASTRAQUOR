@@ -40,12 +40,17 @@ enum class CargoItem(val label:String,val group:CargoGroup,val kg:Int,val litres
     SHIELD_MODULE("Генератор щита",CargoGroup.PRODUCTS,700,850,950,"Комплект генератора для монтажа на верфи NPC","шт."),
     REACTOR_MODULE("Реакторный модуль",CargoGroup.PRODUCTS,1200,1400,1250,"Комплект реактора для монтажа на верфи NPC","шт."),
     DRIVE_MODULE("Маршевый двигатель",CargoGroup.PRODUCTS,1500,1800,1400,"Комплект двигателя для монтажа на верфи NPC","шт."),
-    SCANNER_MODULE("Сканер",CargoGroup.PRODUCTS,180,220,550,"Комплект сенсоров для монтажа на верфи NPC","шт.");
-    val equipment get()=ordinal>=TURRET_S_MODULE.ordinal
+    SCANNER_MODULE("Сканер",CargoGroup.PRODUCTS,180,220,550,"Комплект сенсоров для монтажа на верфи NPC","шт."),
+    MISSILE_LIGHT("Лёгкая ракета",CargoGroup.PRODUCTS,80,120,0,"Боезапас М7","шт.",false),
+    MISSILE_STANDARD("Стандартная ракета",CargoGroup.PRODUCTS,150,220,0,"Боезапас М7","шт.",false),
+    MISSILE_HEAVY("Тяжёлая ракета",CargoGroup.PRODUCTS,350,500,0,"Боезапас М7","шт.",false),
+    MISSILE_ENERGY("Энергетическая ракета",CargoGroup.PRODUCTS,180,260,0,"Боезапас М7","шт.",false),
+    MISSILE_EMP("ЭМИ-ракета",CargoGroup.PRODUCTS,140,200,0,"Боезапас М7","шт.",false);
+    val equipment get()=ordinal in TURRET_S_MODULE.ordinal..SCANNER_MODULE.ordinal
     companion object{
         // Previous save rows contain exactly the original 26 cargo IDs.
         const val LEGACY_COUNT=26
-        fun validSavedCount(count:Int)=count==LEGACY_COUNT||count==values().size
+        fun validSavedCount(count:Int)=count==LEGACY_COUNT||count==MISSILE_LIGHT.ordinal||count==values().size
         fun turret(mount:MountClass)=when(mount){
             MountClass.S->TURRET_S_MODULE;MountClass.M->TURRET_M_MODULE;MountClass.L->TURRET_L_MODULE
         }
