@@ -2119,35 +2119,17 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
                 LinearLayout.LayoutParams(0,t.compactHeight(34,25),1f).apply{setMargins(t.dp(1),t.dp(2),t.dp(1),t.dp(2))})}
             return row
         }
-        val subnav=t.row()
-        val mainnav=t.row()
-        val groups=listOf(
-            "Обзор" to emptyList<Pair<String,String>>(),
-            "Корабль" to listOf("Характеристики" to "Ангар","Вооружение" to "Вооружение","Модули" to "Модули","Экипаж" to "Экипаж"),
-            "Ангар" to listOf("Аппараты" to "Дроны"),
-            "Логистика" to listOf("Трюм" to "Грузовой трюм","Склад" to "Склад","Инвентарь" to "Инвентарь","Производство" to "Бортовой ИИ"),
-            "Фракции" to listOf("Энциклопедия" to "Фракции"),
-            "Навигация" to listOf("Карта" to "Карта","Сканер" to "Сканер","Задания" to "Задания","Полигон" to "Полигон")
-        )
-        fun selectGroup(index:Int){
-            mainnav.removeAllViews();subnav.removeAllViews()
-            groups.forEachIndexed{i,group->
-                mainnav.addView(flat(group.first,i==index){selectGroup(i)},LinearLayout.LayoutParams(0,t.compactHeight(34,25),1f).apply{setMargins(t.dp(1),t.dp(2),t.dp(1),t.dp(2))})
-            }
-            groups[index].second.forEach{(label,page)->
-                subnav.addView(flat(label){open(page)},LinearLayout.LayoutParams(0,t.compactHeight(30,23),1f).apply{setMargins(t.dp(1),0,t.dp(1),t.dp(2))})
-            }
-            subnav.visibility=if(groups[index].second.isEmpty())View.GONE else View.VISIBLE
+        fun card(label:String,page:String)=t.iconButton(label,t.navGlyph(page)){open(page)}.apply{background=t.panel();textSize=11f;maxLines=2}
+        fun side(items:List<Pair<String,String>>)=t.column().apply{
+            items.forEach{(label,page)->addView(card(label,page),LinearLayout.LayoutParams(-1,0,1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})}
         }
-        val header=t.row().apply{background=surface(0xff152331.toInt())}
-        header.addView(flat("ASTRAQUOR"){open("Титульный экран")},LinearLayout.LayoutParams(0,t.compactHeight(35,26),1f))
-        header.addView(t.text("КОМАНДНЫЙ ЦЕНТР",14f,t.white,true).apply{gravity=android.view.Gravity.CENTER},LinearLayout.LayoutParams(0,-2,1.5f))
-        header.addView(t.text(s.sector+" · "+s.credits+" кр.",10f,t.gold).apply{gravity=android.view.Gravity.RIGHT},LinearLayout.LayoutParams(0,-2,1.2f))
+        val header=t.row().apply{background=t.panel()}
+        header.addView(t.button("ПОЛЁТ",flight),LinearLayout.LayoutParams(0,t.dp(36),1f))
+        header.addView(t.text("ASTRAQUOR",18f,t.orange,true).apply{gravity=android.view.Gravity.CENTER;letterSpacing=.20f},LinearLayout.LayoutParams(0,-2,2f))
+        header.addView(t.text(s.sector+" · "+s.credits+" кр.",10f,t.gold),LinearLayout.LayoutParams(0,-2,1.3f))
         body.addView(header)
-        body.addView(mainnav)
-        body.addView(subnav)
-        selectGroup(0)
         val workspace=t.row().apply{gravity=android.view.Gravity.TOP}
+        workspace.addView(side(listOf("Корабль" to "Ангар","Вооружение" to "Вооружение","Защита" to "Генераторы щитов","Двигатели" to "Двигатели")),LinearLayout.LayoutParams(0,-1,.85f))
         val ship=t.column().apply{background=surface();setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
         heading(ship,"АРКОН-М7")
         ship.addView(t.text("ФЛАГМАН · XL · УРОВЕНЬ "+s.combatRating.level+"/100",10f,t.muted))
@@ -2184,13 +2166,14 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
         tiles(listOf(Triple("АНГАР","Аппараты","Дроны"),Triple("ТЕКУЩАЯ ЦЕЛЬ",s.navigationContact?.name?:"Не выбрана","Сканер")))
         if(test)right.addView(t.text("ТЕСТОВЫЙ РЕЖИМ",9f,t.gold,true))
         workspace.addView(scroll,LinearLayout.LayoutParams(0,-1,1f))
+        workspace.addView(side(listOf("Дроны" to "Дроны","Авиация" to "Ангарные отсеки","Производство" to "Бортовой ИИ","Экипаж" to "Экипаж")),LinearLayout.LayoutParams(0,-1,.85f))
         body.addView(workspace,LinearLayout.LayoutParams(-1,0,1f))
-        body.addView(strip(listOf(
-            "СОХРАНИТЬ" to {Toast.makeText(t.c,if(save())"Сохранение создано" else "Ошибка сохранения",Toast.LENGTH_SHORT).show()},
-            "ЖУРНАЛ" to {open("Журнал")},
-            "НАСТРОЙКИ" to {open("Настройки")},
-            "ВЕРНУТЬСЯ В ПОЛЁТ" to flight
-        ),3))
+        val bottom=t.row()
+        listOf("Карта" to "Карта","Сканер" to "Сканер","Задания" to "Задания","Трюм" to "Грузовой трюм","Настройки" to "Настройки").forEach{(label,page)->
+            bottom.addView(card(label,page),LinearLayout.LayoutParams(0,t.dp(48),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),0)})
+        }
+        body.addView(bottom)
+        body.addView(strip(listOf("СОХРАНИТЬ" to {save();Unit},"ЖУРНАЛ" to {open("Журнал")},"ФРАКЦИИ" to {open("Фракции")})))
         return root
     }
 }
