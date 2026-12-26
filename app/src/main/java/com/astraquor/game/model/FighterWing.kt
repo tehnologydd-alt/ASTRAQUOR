@@ -40,8 +40,8 @@ class FighterWing {
         const val MISSILE_INTERVAL=6f
         const val OPERATING_RADIUS=12000f
         private const val DEFENDER_ID=-1000
-        val launchSizes=listOf(2,4,8)
-        fun validLaunchCount(requested:Int,available:Int)=requested>0&&requested<=available&&(requested in launchSizes||requested==available)
+        val launchSizes=listOf(1,2,4,8)
+        fun validLaunchCount(requested:Int,available:Int)=requested>0&&requested<=available
     }
     private val craft=mutableListOf<Craft>()
     private val rounds=mutableListOf<Round>()
