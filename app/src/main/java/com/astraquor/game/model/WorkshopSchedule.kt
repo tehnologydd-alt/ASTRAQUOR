@@ -75,9 +75,9 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
     fun wake(){retryMs=0}
     private fun nextPlanned(s:GameState):CargoItem?{
         val plan=s.productionPlan()
-        val reserved=s.productionReservations()
+        val reserved=s.workshop.reservationsFor(this,s.productionReservations())
         return ProductionPlanner.fabricationOrder.sortedBy{ s.productionPriorities[it.ordinal] }.firstOrNull{item->
-            accepts(item)&&(plan.craft[item]?:0)>0&&M7Workshop.maxBatches(item,s.cargo,s.warehouse,reserved)>0
+            accepts(item)&&(plan.craft[item]?:0)>s.workshop.pendingOutput(item,this)&&M7Workshop.maxBatches(item,s.cargo,s.warehouse,reserved)>0
         }
     }
     fun hasReadyPlan(s:GameState)=nextPlanned(s)!=null
@@ -146,7 +146,7 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
             (s.productionPlan().craft[j.item]?:0)<=0){
             job=null;retryMs=0;waitReason="План пересчитан";return true
         }
-        val reserved=if(j.planned)s.productionReservations() else IntArray(CargoItem.values().size)
+        val reserved=s.workshop.reservationsFor(this,s.productionReservations())
         if(M7Workshop.maxBatches(j.item,s.cargo,s.warehouse,reserved)<1){
             waitReason=if(!M7Workshop.outputSpaceAvailable(j.item,s.warehouse))"Пауза: недостаточно места на складе" else "Ожидание материалов"
             if(j.planned){job=null;retryMs=0;return true}
@@ -182,6 +182,22 @@ class WorkshopComplex{
         WorkshopLine{it.group==CargoGroup.COMPONENTS},
         WorkshopLine{it.group==CargoGroup.PRODUCTS}
     )
+    fun pendingOutput(item:CargoItem,except:WorkshopLine):Int=lines.filter{it!==except}.sumOf{line->
+        val j=line.job
+        if(j?.item==item)ProductionPlanner.recipeFor(item)?.output?:0 else 0
+    }
+    fun reservationsFor(except:WorkshopLine?,base:IntArray):IntArray{
+        val reserved=base.copyOf()
+        for(line in lines){
+            if(line===except)continue
+            val j=line.job?:continue
+            val recipe=ProductionPlanner.recipeFor(j.item)?:continue
+            for((item,count) in recipe.inputs){
+                reserved[item.ordinal]=(reserved[item.ordinal].toLong()+count).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            }
+        }
+        return reserved
+    }
     val jobs get()=lines.map{it.job}
     val job get()=jobs.firstOrNull{it!=null}
     fun freeLine(item:CargoItem):Boolean=indices(item).any{lines[it].job==null}
