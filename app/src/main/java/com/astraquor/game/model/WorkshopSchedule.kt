@@ -30,7 +30,12 @@ object WorkshopSchedule{
         REPAIR_DRONE to WorkshopRate(10000,135),
         PROBE to WorkshopRate(8000,120),
         LIGHT_FIGHTER to WorkshopRate(25000,165),
-        HEAVY_FIGHTER to WorkshopRate(40000,190)
+        HEAVY_FIGHTER to WorkshopRate(40000,190),
+        MISSILE_LIGHT to WorkshopRate(5000,70),
+        MISSILE_STANDARD to WorkshopRate(8000,90),
+        MISSILE_HEAVY to WorkshopRate(12000,130),
+        MISSILE_ENERGY to WorkshopRate(10000,150),
+        MISSILE_EMP to WorkshopRate(10000,120)
     )
     fun rate(item:CargoItem)=rates[item]
     const val MAX_MANUAL_BATCHES=1000
