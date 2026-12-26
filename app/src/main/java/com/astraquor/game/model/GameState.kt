@@ -589,6 +589,7 @@ class GameState {
     }
     private fun finishResearch(site:ResearchSite):Boolean{
         if(!studyConditions(site)||!research.finish(site))return false
+        crew.award(CrewMember.SOREN,100L)
         soundEvent?.invoke("anomalies/crystal_recovered.ogg")
         energy-=ResearchSite.STUDY_ENERGY
         log("Исследование: "+site.kind.title+" · получен "+site.kind.artifact+" · "+sector)
@@ -629,6 +630,7 @@ class GameState {
         if(mining.active){mining.recall();return false}
         val hops=jumpDistanceTo(destination)
         sector=destination;approachWarning=null;restoreFlight(FlightMotion.Pose())
+        crew.award(CrewMember.CROSS,20L)
         log(if(hops>1)"Дальний прыжок «"+LongRangeJumpDrive.TITLE+"» · "+hops+" переходов · "+destination
             else "Сверхсветовой прыжок: "+destination);return true
     }
@@ -827,6 +829,7 @@ class GameState {
         if(!scout.advance(dt,sector))return false
         val newSites=currentSystem.researchSites.filter{!research.known(it)}
         survey.discover(sector,2);research.discover(currentSystem);scanned=true
+        if(newSites.isNotEmpty())crew.award(CrewMember.ASTRA,newSites.size*25L)
         val reported=scout.snapshot()?.let{d->
             val v=pose.rotation().transform(com.badlogic.gdx.math.Vector3(d.x,d.y,d.z))
             val origin=TrafficPoint(pose.x+v.x,pose.y+v.y,pose.z+v.z)
@@ -1286,6 +1289,7 @@ class GameState {
     fun serviceHangar():Int{
         if(hp<=0)return 0
         val points=fighters.serviceDocked(warehouse)+mining.serviceDocked(warehouse)+scout.serviceDocked(warehouse)+repairDrone.serviceDocked(warehouse)
+        if(points>0)crew.award(CrewMember.KRAMER,(points.toLong()/100).coerceAtLeast(1))
         if(points>0)log("Ангар: восстановлено "+points+" ед. корпуса")
         return points
     }
@@ -1500,6 +1504,7 @@ class GameState {
     fun receiveMinedCargo(item:CargoItem,count:Int):Boolean{
         if(item.group.ordinal>=6||!cargoHold.add(item,count))return false
         mined=(mined.toLong()+count).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        if(count>0)crew.award(CrewMember.HALE,count.toLong())
         refreshProductionPlan();return true
     }
     val stock = IntArray(Catalog.modules.size)
@@ -1564,6 +1569,7 @@ class GameState {
         energy-=scanCost;survey.discover(sector,scanner.resolution)
         val newSites=currentSystem.researchSites.filter{!research.known(it)}
         research.discover(currentSystem);scanned=true
+        if(newSites.isNotEmpty())crew.award(CrewMember.ASTRA,newSites.size*25L)
         newSites.forEach{anomalyDialogue(homeCampaign.discoveryDialogue(it))}
         if(convoyCampaign.scan(sector,pose,TacticalSectorMap.identificationRange(scanner.resolution).toDouble())){storyCampaign.unread=true;log("АСТРА: обнаружен пропавший конвой · Задания")}
         if(deadCampaign.scan(sector,pose,TacticalSectorMap.identificationRange(scanner.resolution).toDouble())){storyCampaign.unread=true;log("АСТРА: обнаружены данные архива · Задания")}
