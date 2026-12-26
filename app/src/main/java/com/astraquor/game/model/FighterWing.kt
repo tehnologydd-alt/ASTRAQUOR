@@ -236,11 +236,11 @@ class FighterWing {
             if(c.wait>0f){c.wait-=dt;continue}
             val total=c.lengths.last()
             when(c.phase){
-                Phase.LAUNCH->{c.d=(c.d+c.kind.deckSpeed*dt).coerceAtMost(total);follow(c,true);if(c.d>=total)c.phase=Phase.PATROL}
+                Phase.LAUNCH->{c.d=(c.d+c.kind.deckSpeed*dt*(1f+s.crew.bonus(CrewSkill.FIGHTER_LAUNCH)/100f)).coerceAtMost(total);follow(c,true);if(c.d>=total)c.phase=Phase.PATROL}
                 Phase.REJOIN->{
                     val goal=c.path.last();val d=goal.cpy().sub(c.pos)
                     if(d.len2()>.01f)c.dir.lerp(d.nor(),(dt*4f).coerceAtMost(1f)).nor()
-                    if(move(c,goal,dt,rocks)){c.pos.set(goal);c.d=total;c.phase=Phase.RETURN}
+                    if(move(c,goal,dt*(1f+s.crew.bonus(CrewSkill.FIGHTER_SPEED)/100f),rocks)){c.pos.set(goal);c.d=total;c.phase=Phase.RETURN}
                 }
                 Phase.RETURN->{c.d=(c.d-c.kind.deckSpeed*dt).coerceAtLeast(0f);follow(c,false);if(c.d<=0f)iterator.remove()}
                 Phase.PATROL->{
@@ -254,7 +254,7 @@ class FighterWing {
                         val angle=c.orbit
                         val goal=end.cpy().add(cos(angle)*r,sin(angle*1.4f+c.id)*r*.42f,sin(angle)*r)
                         if(goal.len()<650f)goal.nor().scl(650f)
-                        move(c,goal,dt,rocks)
+                        move(c,goal,dt*(1f+s.crew.bonus(CrewSkill.FIGHTER_SPEED)/100f),rocks)
                         val delta=end.cpy().sub(c.pos)
                         val distance=delta.len()
                         if(distance>.01f)c.dir.lerp(delta.nor(),(dt*c.kind.tracking).coerceAtMost(1f)).nor()
@@ -271,7 +271,7 @@ class FighterWing {
                     }else{
                         val goal=c.path.last()
                         val d=goal.cpy().sub(c.pos)
-                        if(d.len2()>1f){c.dir.lerp(d.nor(),(dt*c.kind.tracking).coerceAtMost(1f)).nor();move(c,goal,dt,rocks)}
+                        if(d.len2()>1f){c.dir.lerp(d.nor(),(dt*c.kind.tracking).coerceAtMost(1f)).nor();move(c,goal,dt*(1f+s.crew.bonus(CrewSkill.FIGHTER_SPEED)/100f),rocks)}
                     }
                 }
             }
