@@ -59,6 +59,7 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
     var paused=false
         private set
     fun togglePause(){paused=!paused;wake()}
+    private var bonusRemainder=0
     private var retryMs=0
     private var waitReason="Ожидание заказа"
     fun queue(item:CargoItem,batches:Int):Boolean{
@@ -72,7 +73,7 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
         if(job==null)waitReason="План запущен"
     }
     fun reset(){
-        job=null;manualPlan=false;paused=false;retryMs=0;waitReason="Ожидание заказа"
+        job=null;manualPlan=false;paused=false;bonusRemainder=0;retryMs=0;waitReason="Ожидание заказа"
     }
     /** Allow changes to the targets to trigger a fresh search immediately. */
     fun wake(){retryMs=0}
@@ -147,7 +148,8 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
         val j=current?:return changed
         if(j.planned&&!manualPlan&&!s.automaticManufacturing)return changed
         val bonus=s.crew.bonus(if(j.item.group==CargoGroup.REFINED)CrewSkill.REFINING else CrewSkill.MANUFACTURING)
-        val nextMs=minOf(j.progressMs+ms*(100+bonus)/100,j.rate.milliseconds)
+        val scaled=ms*(100+bonus)+bonusRemainder
+        val nextMs=minOf(j.progressMs+scaled/100,j.rate.milliseconds)
         // A changed target, purchase, or newly reserved blueprint material
         // can make an unfinished automatic batch unnecessary. Never overproduce.
         if(j.planned&&(j.progressMs==0||nextMs==j.rate.milliseconds)&&
@@ -167,6 +169,7 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
         }
         if(nextMs<j.rate.milliseconds){
             s.energy-=charge
+            bonusRemainder=scaled%100
             job=j.copy(progressMs=nextMs);waitReason="В работе"
             return changed
         }
@@ -175,6 +178,7 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
         val made=M7Workshop.produce(j.item,1,s.cargo,s.warehouse,reserved)
         if(made<=0){waitReason="Ожидание материалов";return changed}
         s.energy-=charge
+        bonusRemainder=0
         job=if(j.remainingBatches>1)j.copy(remainingBatches=j.remainingBatches-1,progressMs=0) else null
         retryMs=0;waitReason=if(job!=null)"В работе" else "Партия готова"
         s.workshopCompleted(j.item,made)
