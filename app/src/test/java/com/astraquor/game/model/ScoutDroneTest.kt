@@ -41,6 +41,16 @@ class ScoutDroneTest {
         assertTrue(scans>=system.bodies.size)
         assertFalse(d.active)
     }
+    @Test fun survivingScoutsCompleteLostRoute(){
+        val d=ScoutDrone()
+        assertTrue(launch(d))
+        assertTrue(d.damage(0,d.integrity.maxHull))
+        assertEquals(3,d.airborne)
+        var scans=0
+        repeat(30000){if(d.active&&d.advance(.1f,system.name))scans+=d.reports.size}
+        assertTrue(scans>=system.bodies.size)
+        assertFalse(d.active)
+    }
     @Test fun energyLimitedLaunch(){
         val d=ScoutDrone()
         assertTrue(launch(d,2))
