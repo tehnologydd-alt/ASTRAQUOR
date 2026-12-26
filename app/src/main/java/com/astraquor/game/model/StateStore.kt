@@ -42,7 +42,8 @@ class StateStore(private val context: Context,private val namespace:String="astr
         sound=p.getBoolean("sound",true); effects=p.getBoolean("effects",true); compact=p.getBoolean("compact",false)
         external=p.getBoolean("external",external); volume=p.getInt("volume",50); quality=p.getString("quality",quality) ?: quality
         mined=p.getInt("mined",0); scanned=p.getBoolean("scanned",false); kills=p.getInt("kills",0)
-        hp=p.getInt("hp",hp).coerceIn(0,24800)
+        crew.restore(p.getString("m7_crew_v1",null))
+        hp=p.getInt("hp",hp).coerceIn(0,maxHull)
         fun coordinate(key:String)=Double.fromBits(p.getLong(key,0L)).takeIf{it.isFinite()}?:0.0
         restoreFlight(FlightMotion.Pose(
             qx=p.getFloat("pose_qx",0f),qy=p.getFloat("pose_qy",0f),qz=p.getFloat("pose_qz",0f),qw=p.getFloat("pose_qw",1f),
@@ -74,7 +75,6 @@ class StateStore(private val context: Context,private val namespace:String="astr
         automaticCargo=p.getBoolean("cargo_automatic",true)
         automaticManufacturing=p.getBoolean("m7_automatic_manufacturing_v1",false)
         setJumpDrivePreparation(p.getBoolean("m7_prepare_jump_drive_v1",false))
-        crew.restore(p.getString("m7_crew_v1",null))
         workshop.restore(p.getString("m7_workshop_line_v1",null))
         ProductionPlanner.targets.forEach{item->
             productionGoals[item.ordinal]=p.getInt("production_goal_"+item.name,0).coerceIn(0,ProductionPlanner.MAX_TARGET)
