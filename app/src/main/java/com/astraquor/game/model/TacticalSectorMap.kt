@@ -34,8 +34,8 @@ object TacticalSectorMap {
         MapKind.MILITARY->if(relation==MapRelation.HOSTILE)MapLayer.TACTICS in layers else MapLayer.FLEET in layers||MapLayer.TACTICS in layers
         MapKind.TRANSPORT,MapKind.MINER->MapLayer.FLEET in layers
     }
-    /** Sector telemetry supplies tracks; installed sensors determine identification distance.
-     * No undiscovered asteroids or fabricated contacts are exposed. */
+    /** Scientific scanner range for information and decoding. Ship contact
+     * identification uses the independent ShipRadar and scout reports. */
     fun identificationRange(resolution:Int)=when(resolution){1->20_000.0;2->35_000.0;else->50_000.0}
     fun identified(distance:Double,resolution:Int)=distance<=identificationRange(resolution)
     /** Three great circles of the same spherical range used for identification. */

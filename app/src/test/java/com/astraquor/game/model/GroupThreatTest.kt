@@ -60,13 +60,13 @@ class GroupThreatTest{
             loadout=fit,faction=faction,squadId=50,squadSize=3)
         val input=listOf(contact(100,1000.0),contact(101,22000.0),contact(102,3000.0).copy(hullFraction=0f),
             contact(103,4000.0,2),contact(104,5000.0).copy(civilian=true),contact(105,5000.0).copy(phase=TrafficPhase.SERVICE))
-        val groups=ThreatAnalyzer.traffic(rating(50.0),input,FlightMotion.Pose(),1,{false},{null})
+        val groups=ThreatAnalyzer.traffic(rating(50.0),input,FlightMotion.Pose(),{false},{null})
         assertEquals(2,groups.size) // same squad ID in different factions stays separate
         assertTrue(groups.none{it.key.hostile})
         val first=groups.first{it.key.faction==1}
         assertEquals(setOf(100),first.memberIds);assertEquals("1/3",first.countText)
         assertTrue(first.incomplete)
-        val detected=ThreatAnalyzer.traffic(rating(50.0),input,FlightMotion.Pose(),2,{it==100||it==101},{null})
+        val detected=ThreatAnalyzer.traffic(rating(50.0),input,FlightMotion.Pose(x=3000.0),{it==100||it==101},{null})
         val foe=detected.single{it.key.hostile}
         assertEquals(setOf(100,101),foe.memberIds)
         assertEquals(2*fit.combatRating.points,foe.power,.001)

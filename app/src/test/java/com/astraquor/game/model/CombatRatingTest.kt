@@ -28,6 +28,12 @@ class CombatRatingTest{
         s.restoreReactor(ReactorType.HEAVY);s.upgrades[4]=10
         assertTrue(s.combatRating.support>initial.support)
     }
+    @Test fun scientificScannerDoesNotChangeCombatRating(){
+        val s=GameState();val initial=s.combatRating
+        s.restoreScanner(ScannerType.values().maxByOrNull{it.resolution}!!)
+        s.upgrades[6]=10
+        assertEquals(initial,s.combatRating)
+    }
     @Test fun missileReserveIsCappedAndUninstalledWeaponsDoNotCount(){
         val s=GameState();val initial=s.combatRating
         s.missileStock[MissileType.HEAVY.ordinal]=8

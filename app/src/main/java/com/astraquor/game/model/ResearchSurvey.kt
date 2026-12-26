@@ -38,11 +38,19 @@ data class ResearchSite(val systemId:Int,val kind:ResearchKind,val body:AltairSy
 class ResearchLedger{
     private val discovered=mutableSetOf<Int>()
     private val studied=mutableSetOf<Int>()
+    private val classified=mutableSetOf<Int>()
     fun discover(system:GalaxySystem):Int=system.researchSites.count{discovered.add(it.systemId)}
     fun known(site:ResearchSite)=site.systemId in discovered
     fun complete(site:ResearchSite)=site.systemId in studied
     fun known(system:GalaxySystem)=system.researchSites.filter{known(it)}
-    fun identified(site:ResearchSite,pose:FlightMotion.Pose,resolution:Int)=complete(site)||known(site)&&
+    /** Remote scientific analysis identifies a signature, but never completes
+     * the carrier's study, artifact reward or decoder mission. */
+    fun classifyFromScout(system:GalaxySystem,pose:FlightMotion.Pose):Int=
+        system.researchSites.count{site->
+            if(site.body.surfaceDistance(pose)>ScoutRecon.RANGE_METRES)false
+            else{discovered.add(site.systemId);classified.add(site.systemId)}
+        }
+    fun identified(site:ResearchSite,pose:FlightMotion.Pose,resolution:Int)=complete(site)||site.systemId in classified||known(site)&&
         site.body.surfaceDistance(pose)<=TacticalSectorMap.identificationRange(resolution)
     fun canStudy(site:ResearchSite,pose:FlightMotion.Pose)=known(site)&&!complete(site)&&
         site.body.surfaceDistance(pose) in CelestialApproach.clearance(site.body)-25.0..ResearchSite.STUDY_RANGE&&abs(pose.speed)<=10
@@ -50,15 +58,15 @@ class ResearchLedger{
     internal fun clearTestStudy(site:ResearchSite):Boolean=studied.remove(site.systemId)
     val entries get()=GalaxyCatalog.systems.flatMap{it.researchSites}.filter{complete(it)}
     val signatures get()=discovered.size
-    fun reset(){discovered.clear();studied.clear()}
-    fun encode()=discovered.sorted().joinToString(";"){it.toString()+":"+if(it in studied)"2" else "1"}
+    fun reset(){discovered.clear();studied.clear();classified.clear()}
+    fun encode()=discovered.sorted().joinToString(";"){it.toString()+":"+when{it in studied->"2";it in classified->"3";else->"1"}}
     fun restore(value:String){
         reset()
         val valid=GalaxyCatalog.systems.flatMap{it.researchSites}.map{it.systemId}.toSet()
         value.split(';').forEach{line->
             val p=line.split(':');val id=p.firstOrNull()?.toIntOrNull()
-            if(id!=null&&id in valid&&p.size==2&&p[1] in listOf("1","2")){
-                discovered.add(id);if(p[1]=="2")studied.add(id)
+            if(id!=null&&id in valid&&p.size==2&&p[1] in listOf("1","2","3")){
+                discovered.add(id);if(p[1]=="2")studied.add(id) else if(p[1]=="3")classified.add(id)
             }
         }
     }

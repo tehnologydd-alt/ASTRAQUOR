@@ -84,8 +84,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             return s.trafficContacts.firstOrNull{it.id==id}?.let{contact->
                 TargetMark(id,0f,0f,0f,0f,0f,name=contact.name,metres=contact.distance(s.pose).toInt(),
                     faction=contact.faction,unitName=contact.hull.size.name+" · "+contact.status+(contact.loadout?.let{" · Турели "+it.weapons.size}?:""),neutral=!s.storyHostile(contact.id)&&contact.id!=910000,allied=contact.id==910000&&!s.storyHostile(contact.id),hullFraction=contact.hullFraction,
-                    combatLevel=if(TacticalSectorMap.identified(contact.distance(s.pose),s.scanner.resolution))contact.combatRating?.level else null,
-                    groupThreat=if(TacticalSectorMap.identified(contact.distance(s.pose),s.scanner.resolution))groupThreat(id) else null)
+                    combatLevel=if(s.shipIdentified(contact))contact.combatRating?.level else null,
+                    groupThreat=if(ShipRadar.detects(contact.distance(s.pose)))groupThreat(id) else null)
             }
         }
         fun drone(d:MiningDroneSnapshot,name:String,hull:Int=d.hull,maxHull:Int=d.maxHull):TargetMark?{
@@ -365,7 +365,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private fun shipRouteText():String{
         val contact=s.shipRouteContact
         val distance=contact?.let{java.lang.String.format(java.util.Locale.ROOT,"%.1f км",it.distance(s.pose)/1000.0)}?:"—"
-        val name=contact?.let{ShipApproachPilot.displayName(it,s.pose,TacticalSectorMap.identificationRange(s.scanner.resolution))}?:s.shipApproach.targetName
+        val name=contact?.let{ShipApproachPilot.displayName(it,s.pose,s.shipRecognitionRange(it.id))}?:s.shipApproach.targetName
         return name+" · "+distance+"\n"+s.shipApproach.status
     }
     private fun convoyFollowId():Int?=s.convoyCampaign.leaderId?.takeIf{s.convoyCampaign.escorting&&s.convoyCampaign.result.isEmpty()&&s.trafficContacts.any{c->c.id==it}}

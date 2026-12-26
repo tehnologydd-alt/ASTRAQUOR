@@ -102,8 +102,7 @@ class MainActivity:AndroidApplication(){
                     if(!suppressSave)store.save(state)
                     notifyReward("Получен "+decoding.kind.artifact+" · кристаллы "+state.homeCampaign.progress+"/"+HomeCampaign.REQUIRED)
                 }
-                val radarRange=TacticalSectorMap.identificationRange(state.scanner.resolution)
-                val enemyNearby=(state.battle&&state.targeting.targets.any{it.hp>0&&state.targeting.distance(it)<=radarRange}) || state.trafficContacts.any{it.hullFraction>0f&&(state.storyHostile(it.id)||state.diplomacy.relation(state.faction,it.faction)==FactionRelation.WAR)&&it.position.distance(TrafficPoint(state.pose.x,state.pose.y,state.pose.z))<=radarRange}
+                val enemyNearby=state.radarEnemyNearby()
                 if(audioRadarSector!=state.sector){audioRadarSector=state.sector;audioEnemyRadar=false}
                 if(enemyNearby&&!audioEnemyRadar)audio.play("audio/interface/enemy_radar.ogg","interface")
                 audioEnemyRadar=enemyNearby

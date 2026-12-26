@@ -22,7 +22,7 @@ class ShipApproachPilotTest{
         assertTrue(kotlin.math.abs(motion.yawInput)>0f)
         assertEquals(0,motion.thrust)
     }
-    @Test fun unknownSignatureRemainsTrackableAndIdentifiesWithinScannerRange(){
+    @Test fun unknownSignatureRemainsTrackableAndIdentifiesWithinRadarRange(){
         val motion=FlightMotion();motion.profile=profile
         val pilot=ShipApproachPilot();val far=contact(0.0,33_400.0)
         pilot.start(far,motion,20_000.0)
@@ -43,7 +43,8 @@ class ShipApproachPilotTest{
         s.advanceTraffic(0.1f)
         val c=s.trafficContacts.first{it.hullFraction>0f}
         s.restoreFlight(FlightMotion.Pose(x=c.position.x+33_400.0,y=c.position.y,z=c.position.z))
-        assertFalse(TacticalSectorMap.identified(c.distance(s.pose),s.scanner.resolution))
+        s.restoreScanner(ScannerType.values().maxByOrNull{it.resolution}!!)
+        assertFalse(ShipRadar.detects(c.distance(s.pose)))
         assertTrue(s.canStartShipRoute(c.id))
         assertTrue(s.startShipRoute(c.id))
         assertEquals(c.id,s.shipApproach.targetId)

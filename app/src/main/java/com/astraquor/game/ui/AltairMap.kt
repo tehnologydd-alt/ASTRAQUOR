@@ -66,7 +66,7 @@ object AltairMap {
         }
         for(c in s.trafficContacts){
             val key="traffic:${c.id}"
-            if(!s.storyCampaign.owns(c.id)&&!s.deadCampaign.owns(c.id)&&!TacticalSectorMap.identified(c.position.distance(origin),s.scanner.resolution)){
+            if(!s.storyCampaign.owns(c.id)&&!s.deadCampaign.owns(c.id)&&!s.shipIdentified(c)){
                 entries.add(unknown(key,c.position,c.id));continue
             }
             val kind=when{c.mineId!=null->MapKind.MINER;c.civilian->MapKind.TRANSPORT;else->MapKind.MILITARY}
@@ -75,7 +75,7 @@ object AltairMap {
         if(s.battle)for(c in s.targeting.targets.filter{it.hp>0}){
             val p=TrafficPoint(c.x.toDouble()*ShipScale.WORLD_METRES,c.y.toDouble()*ShipScale.WORLD_METRES,c.z.toDouble()*ShipScale.WORLD_METRES)
             val key="combat:${c.id}"
-            if(!TacticalSectorMap.identified(p.distance(origin),s.scanner.resolution)){entries.add(unknown(key,p));continue}
+            if(!ShipRadar.detects(p.distance(origin))){entries.add(unknown(key,p));continue}
             val size=ShipSizeClass.forLength(ShipScale.ship(c.faction,c.shipClass).lengthMeters)
             entries.add(Entry(key,c.name,MapKind.MILITARY,p,red,MapRelation.HOSTILE,size,combat=c,targetId=c.id,heading=c.yaw.toDouble(),hull=c.hp.toFloat()/c.maxHp.coerceAtLeast(1)))
         }
@@ -207,9 +207,9 @@ object AltairMap {
             }
             p.style=Paint.Style.FILL
         }
-        private fun drawScanner(c:Canvas){
+        private fun drawRadar(c:Canvas){
             val origin=player(s)
-            val range=TacticalSectorMap.identificationRange(s.scanner.resolution)
+            val range=ShipRadar.RANGE_METRES
             val q=project(origin)
             val radius=(range*scale()).toFloat()
             // Orthographic projection of a spherical sensor volume has a
@@ -228,7 +228,7 @@ object AltairMap {
                 }
             }
             p.style=Paint.Style.FILL
-            label(c,"СКАНЕР · "+km(range),d(7f),d(41f),cyan,9f)
+            label(c,"РАДАР · "+km(range),d(7f),d(41f),cyan,9f)
         }
         override fun onDraw(c:Canvas){
             super.onDraw(c);c.drawColor(0xff07111b.toInt());grid(c)
@@ -245,7 +245,7 @@ object AltairMap {
                 p.style=Paint.Style.STROKE;p.color=(e.colour and 0x00ffffff) or 0x80000000.toInt();p.strokeWidth=d(.85f)
                 c.drawCircle(q.x,q.y,r,p);p.style=Paint.Style.FILL
             }
-            drawScanner(c)
+            drawRadar(c)
             val current=entries.firstOrNull{it.key==selected}
             val own=project(player(s))
             val route=if(s.docking.locked&&!s.docking.docked)s.docking.port?.approach else if(s.shipApproach.active)s.shipApproach.targetPoint else if(s.planetRoute.active)s.planetRoute.target?.let(::point) else if(s.autopilot.active)s.navigationContact?.let{TrafficPoint(it.x,it.y,it.z)} else null
@@ -463,7 +463,7 @@ object AltairMap {
                     append("Коснитесь объекта для просмотра. Щипок — масштаб. В 2D перетаскивание, в 3D вращение одним пальцем, сдвиг двумя.")
                     append("\n\n▲ Военные   ▬ Транспорт\n◆ Добытчики   ◇ Дроны\n□ Станции   ● Планеты")
                     if(s.currentSystem.stations.isEmpty())append("\n\nСтанционная инфраструктура ещё не развёрнута.")
-                    append("\n\nРаспознавание: "+km(TacticalSectorMap.identificationRange(s.scanner.resolution)))
+                    append("\n\nРадар: "+km(ShipRadar.RANGE_METRES)+" · Сканер: "+km(TacticalSectorMap.identificationRange(s.scanner.resolution)))
                     append("\nАномальные сигнатуры: "+s.research.known(s.currentSystem).size+" · Скан для поиска")
                 }else{
                     append(kindLabel(e.kind));e.size?.let{append(" · "+it.name)};e.relation?.let{append(" · "+it.label)}
@@ -480,6 +480,7 @@ object AltairMap {
                         if(!s.research.complete(site))append("\nБезопасная зона исследования: 5–12 км от границы объекта.")
                     }
                     e.traffic?.let{c->
+                        if(s.scoutReported(c.id)&&!ShipRadar.detects(c.distance(s.pose)))append("\nИсточник: разведчик")
                         append("\n"+c.status+"\n"+c.operation+"\n"+(s.currentSystem.stations.getOrNull(c.station)?.name?:"")+" · "+c.portLabel)
                         append("\nГруз: "+CargoHold.massText(c.freightKg))
                         if(s.shipApproach.targetId==c.id)append("\nМаршрут: "+s.shipApproach.status)
@@ -528,7 +529,7 @@ object AltairMap {
                         }
                     }
                     if(e.kind==MapKind.UNKNOWN){
-                        append("\n\nТип, класс и фракция не определены. Дальность распознавания: "+km(TacticalSectorMap.identificationRange(s.scanner.resolution)))
+                        append("\n\nТип, класс и фракция не определены. Дальность радара: "+km(ShipRadar.RANGE_METRES))
                         if(e.routeShipId!=null){
                             append("\nМожно лететь к сигнатуре до её распознавания.")
                             if(s.shipApproach.targetId==e.routeShipId)append("\nМаршрут: "+s.shipApproach.status)

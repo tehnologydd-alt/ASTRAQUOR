@@ -466,13 +466,23 @@ class GameState {
     val earthSignalSector get()=falseWarCampaign.sector
     fun storyHostile(id:Int)=storyCampaign.hostileToPlayer(id)||convoyCampaign.hostileToPlayer(id)||huntCampaign.hostileToPlayer(id)
 
-    /** Live scanner estimate, separate from the fixed difficulty of a mission.
+    fun scoutReported(id:Int)=scoutRecon.knows(sector,id)
+    fun shipIdentified(contact:TrafficContact)=ShipRadar.detects(contact.distance(pose))||scoutReported(contact.id)
+    fun shipRecognitionRange(id:Int)=if(scoutReported(id))Double.POSITIVE_INFINITY else ShipRadar.RANGE_METRES
+    /** Only contacts detected directly by M7's radar can activate the warning.
+     * Scout data and wars between independent factions are informational. */
+    fun radarEnemyNearby():Boolean{
+        if(battle)return targeting.targets.any{it.hp>0&&ShipRadar.detects(targeting.distance(it).toDouble())}
+        return trafficContacts.any{storyHostile(it.id)&&ShipRadar.combatContact(it,pose)}
+    }
+
+    /** Live radar estimate, separate from the fixed difficulty of a mission.
      * Mission opponents remain one explicit group even without patrol metadata. */
     fun observedThreatGroups(playerRating:CombatRating=combatRating):List<GroupThreat>{
         if(battle)return ThreatAnalyzer.training(playerRating,targeting.targets.filter{
-            TacticalSectorMap.identified(targeting.distance(it).toDouble(),scanner.resolution)
+            ShipRadar.detects(targeting.distance(it).toDouble())
         })
-        return ThreatAnalyzer.traffic(playerRating,trafficContacts,pose,scanner.resolution,::storyHostile){id->
+        return ThreatAnalyzer.traffic(playerRating,trafficContacts,pose,::storyHostile){id->
             when{
                 storyCampaign.owns(id)->1
                 convoyCampaign.owns(id)->2
@@ -754,7 +764,7 @@ class GameState {
         if(!canStartShipRoute(id))return false
         val contact=trafficContacts.firstOrNull{it.id==id}?:return false
         cancelAutopilot()
-        shipApproach.start(contact,motion,TacticalSectorMap.identificationRange(scanner.resolution))
+        shipApproach.start(contact,motion,shipRecognitionRange(contact.id))
         return true
     }
     val blackHoleField get()=BlackHoleField.local(currentSystem.researchSites,pose)
@@ -784,6 +794,7 @@ class GameState {
     }
     val mining=MiningFleet()
     val scout=ScoutDrone()
+    private val scoutRecon=ScoutRecon()
     val repairDrone=RepairDrone()
     fun droneRosters()=listOf(mining.integrity,scout.integrity,repairDrone.integrity)
     val canLaunchRepair get()=!wormhole.active&&!manualCruise&&!docking.locked&&warehouse[CargoItem.ARMOR_PANEL.ordinal]>0&&repairDrone.integrity.available>0&&!battle&&hp>0&&(hp<24800||armor<maxArmor)&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
@@ -808,11 +819,21 @@ class GameState {
         energy-=ScoutDrone.COST;pose=motion.restoreStopped(pose);log("Разведчик: запуск");return true
     }
     fun advanceScout(dt:Float):Boolean{
-        if(hp<=0){scout.reset();return false}
+        scoutRecon.advance(dt,sector)
+        if(hp<=0){scout.reset();scoutRecon.clear();return false}
         if(battle)scout.recall()
         if(!scout.advance(dt,sector))return false
-        survey.discover(sector,2);val newSites=currentSystem.researchSites.filter{!research.known(it)};research.discover(currentSystem);scanned=true
-        newSites.forEach{anomalyDialogue(homeCampaign.discoveryDialogue(it))};log("Разведчик: данные сектора · "+survey.known(sector).size+" месторождений · "+research.known(currentSystem).size+" аномальных сигнатур");return true
+        val newSites=currentSystem.researchSites.filter{!research.known(it)}
+        survey.discover(sector,2);research.discover(currentSystem);scanned=true
+        val reported=scout.snapshot()?.let{d->
+            val v=pose.rotation().transform(com.badlogic.gdx.math.Vector3(d.x,d.y,d.z))
+            val origin=TrafficPoint(pose.x+v.x,pose.y+v.y,pose.z+v.z)
+            research.classifyFromScout(currentSystem,FlightMotion.Pose(x=origin.x,y=origin.y,z=origin.z))
+            scoutRecon.record(sector,origin,trafficContacts)
+        }?:0
+        newSites.forEach{anomalyDialogue(homeCampaign.discoveryDialogue(it))}
+        log("Разведчик: данные сектора · "+reported+" кораблей · "+survey.known(sector).size+" месторождений · "+research.known(currentSystem).size+" аномальных сигнатур")
+        return true
     }
     val canLaunchDrones get()=!wormhole.active&&!manualCruise&&!docking.locked&&mining.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&navigationContact?.readyForDrones(pose)==true&&mining.hasCapacity(navigationContact,cargoHold)
     fun toggleMining():Boolean{
@@ -1009,7 +1030,7 @@ class GameState {
                     val boost=following&&cruiseEnabled&&cruisePower&&(shipRouteContact?.velocity?.length()?:0.0)>normal.forward
                     val profile=if(boost)CruiseDrive.boostProfile(normal) else CruiseDrive.exitProfile(normal,before.speed)
                     motion.profile=profile
-                    shipApproach.command(shipRouteContact,before,motion,profile,TacticalSectorMap.identificationRange(scanner.resolution),survey.all(sector),currentSystem.stations,following)
+                    shipApproach.command(shipRouteContact,before,motion,profile,shipRecognitionRange(shipRouteContact?.id?:-1),survey.all(sector),currentSystem.stations,following)
                 }
             }
         }
@@ -1170,7 +1191,7 @@ class GameState {
         wormhole.reset();ionStorm.reset();cancelRelic();manualCruise=false
         declinedDockOffers.clear();collisionLatch.reset()
         docking.reset();autopilot.reset(motion);planetRoute.cancel(motion);shipApproach.cancel(motion)
-        mining.reset();scout.reset();fighters.reset();repairDrone.reset()
+        mining.reset();scout.reset();scoutRecon.clear();fighters.reset();repairDrone.reset()
         pose=motion.restoreStopped(p);heading=pose.heading;speed=0
     }
     /** Direct arrival at a real campaign anomaly, exclusively from the

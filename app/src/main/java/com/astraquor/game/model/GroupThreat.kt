@@ -62,15 +62,14 @@ object ThreatAnalyzer{
             ratio?.let{ThreatTier.forRatio(it)})
     }
 
-    /** Only alive and scanned contacts. Scripted hostility is decided by the
+    /** Only alive contacts in the carrier radar's direct range. Scripted hostility is decided by the
      * campaign; a faction's wars with other NPCs do not mean war with M7.
      * Physical patrol groups are also inspectable, but are not warnings.
      * Do not infer a hidden ship's loadout from a report of group size. */
-    fun traffic(player:CombatRating,contacts:List<TrafficContact>,pose:FlightMotion.Pose,resolution:Int,
+    fun traffic(player:CombatRating,contacts:List<TrafficContact>,pose:FlightMotion.Pose,
         hostileToPlayer:(Int)->Boolean,missionGroup:(Int)->Int?):List<GroupThreat>{
         val members=contacts.asSequence().filter{c->
-            c.hullFraction>0f&&(c.phase==TrafficPhase.TRANSIT||c.phase==TrafficPhase.MINING)&&
-                TacticalSectorMap.identified(c.distance(pose),resolution)
+            ShipRadar.combatContact(c,pose)
         }.mapNotNull{c->
             val hostile=hostileToPlayer(c.id)
             val mission=if(hostile)missionGroup(c.id) else null

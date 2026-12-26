@@ -72,6 +72,23 @@ class ResearchSurveyTest{
         s.newGame()
         assertEquals(0,s.research.entries.size)
     }
+    @Test fun scoutIdentifiesNearbyAnomalyWithoutCompletingResearch(){
+        val system=GalaxyCatalog.systems.first{it.researchSites.isNotEmpty()}
+        val site=system.researchSites.single();val b=site.body
+        val ledger=ResearchLedger()
+        val far=FlightMotion.Pose(x=b.x+b.radius+70_000,y=b.y,z=b.z)
+        ledger.discover(system)
+        assertEquals(0,ledger.classifyFromScout(system,far))
+        assertFalse(ledger.identified(site,far,1))
+        assertEquals(1,ledger.classifyFromScout(system,far.copy(x=b.x+b.radius+25_000)))
+        assertTrue(ledger.identified(site,far,1))
+        assertFalse(ledger.complete(site))
+        assertTrue(ledger.entries.isEmpty())
+        val loaded=ResearchLedger();loaded.restore(ledger.encode())
+        assertTrue(loaded.identified(site,far,1))
+        assertFalse(loaded.complete(site))
+        assertFalse(loaded.canStudy(site,far))
+    }
     @Test fun sweptGuardProtectsAnomaliesAndAllowsRetreat(){
         val system=GalaxyCatalog.systems.first{it.researchSites.isNotEmpty()}
         val site=system.researchSites.single();val b=site.body

@@ -84,7 +84,7 @@ object CombatRatings {
             45.0*fraction(output,FIRE_REFERENCE),
             protection(24800,s.maxArmor,s.armorPlate.resistance,s.maxShield,s.shieldRecoveryRate.toDouble(),s.shieldGenerator.delay.toDouble()),
             handling(p.forward.toDouble(),p.acceleration.toDouble(),p.yaw.toDouble()),
-            systems(s.maxEnergy,generation,s.scanner.resolution,aux))
+            systems(s.maxEnergy,generation,ShipRadar.RATING_TIER,aux))
     }
 
     fun npc(fit:NpcLoadout):CombatRating {
