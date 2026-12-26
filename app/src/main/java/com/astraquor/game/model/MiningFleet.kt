@@ -83,7 +83,9 @@ class MiningFleet{
     private fun reserve(d:Drone,target:Deposit,hold:CargoHold,needs:Map<CargoItem,Int>){
         val item=CargoItem.values().take(6).filter{
             target.remaining[it.ordinal]-reserved(it)>0&&hold.freeUnits(it)-reserved(it)>0
-        }.maxByOrNull{(if((needs[it]?:0)>reserved(it))1000000 else 0)+minOf(target.remaining[it.ordinal]-reserved(it),hold.freeUnits(it)-reserved(it))}
+        }.minWithOrNull(compareBy<CargoItem>{if((needs[it]?:0)>(deliveredItems[it]?:0)+reserved(it))0 else 1}
+            .thenBy{(deliveredItems[it]?:0)+reserved(it)}
+            .thenByDescending{minOf(target.remaining[it.ordinal]-reserved(it),hold.freeUnits(it)-reserved(it))})
         if(item!=null){
             d.item=item;d.load=minOf(CAPACITY,target.remaining[item.ordinal]-reserved(item),hold.freeUnits(item)-reserved(item))
         }
