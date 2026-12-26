@@ -1269,11 +1269,48 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 body.addView(deck)
                 cargoTable(body,false,page)
             }
+            "Производственные линии"->{
+                val jobs=s.workshop.jobs
+                val header=t.row()
+                header.addView(t.text("М7 · "+jobs.count{it!=null}+" / 4 линий · "+jobs.sumOf{it?.rate?.energyPerSecond?:0}+" Э/с",12f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
+                smallAction(header,"Заказы"){open("Бортовой ИИ")}
+                smallAction(header,"Склад"){open("Грузовой трюм")}
+                body.addView(header)
+                val labels=listOf("Переработка №1","Переработка №2","Компонентный цех","Сборочный цех")
+                val detail=t.text("Выберите производственную линию",11f,t.white)
+                for(rowIndex in 0..1){
+                    val pair=t.row()
+                    for(i in rowIndex*2..rowIndex*2+1){
+                        val job=jobs[i]
+                        val panel=detailPanel()
+                        panel.addView(t.text("Л"+(i+1)+" · "+labels[i],12f,t.orange,true))
+                        val itemRow=t.row()
+                        if(job!=null)itemRow.addView(MaterialGlyph(t,job.item),LinearLayout.LayoutParams(t.dp(40),t.dp(40)))
+                        itemRow.addView(t.text(job?.item?.label?:"Ожидание заказа",13f,t.white,true),LinearLayout.LayoutParams(0,-2,1f))
+                        panel.addView(itemRow)
+                        val progress=android.widget.ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{max=100;this.progress=job?.percent?:0;progressTintList=android.content.res.ColorStateList.valueOf(t.orange)}
+                        panel.addView(progress,LinearLayout.LayoutParams(-1,t.dp(8)))
+                        panel.addView(t.text(if(job==null)"Свободна" else job.percent.toString()+"% · "+job.secondsLeft+" с · "+job.rate.energyPerSecond+" Э/с",11f,t.gold,true))
+                        panel.setOnClickListener{
+                            detail.text=if(job==null)labels[i]+" · нет активной партии" else job.item.label+" · "+(ProductionPlanner.recipeFor(job.item)?.inputs?.entries?.joinToString(" + "){it.key.label+" ×"+it.value}?:"")
+                        }
+                        pair.addView(panel,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
+                    }
+                    body.addView(pair,LinearLayout.LayoutParams(-1,0,1f))
+                }
+                body.addView(detail)
+                val controls=t.row()
+                smallAction(controls,if(s.automaticManufacturing)"● Автозавод" else "○ Автозавод"){s.automaticManufacturing=!s.automaticManufacturing;s.workshop.wake();update(page)}
+                smallAction(controls,"Запустить план"){s.startProductionPlan();update(page)}
+                smallAction(controls,"Полёт"){resumeFlight()}
+                body.addView(controls)
+            }
             "Бортовой ИИ"->{
                 val plan=s.refreshProductionPlan()
                 val toolbar=t.row()
                 if(s.homeCampaign.blueprintUnlocked)smallAction(toolbar,"Горизонт"){JumpDriveWorkshop.show(t,s){update(page)}}
                 toolbar.addView(t.text(if(s.automaticCargo)"● Автологистика" else "○ Ручная логистика",11f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
+                smallAction(toolbar,"Линии"){open("Производственные линии")}
                 smallAction(toolbar,"Трюм"){open("Грузовой трюм")}
                 smallAction(toolbar,"Найти ресурсы"){open("Сканер")}
                 body.addView(toolbar)
