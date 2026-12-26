@@ -10,10 +10,11 @@ data class CombatTarget(val id:Int,val name:String,val x:Float,val y:Float,val z
     val loadout:NpcLoadout?=null,val armor:Int=0,val energy:Float=0f,
     val shieldDelay:Float=0f,val shieldCarry:Float=0f,val velocity:TrafficPoint=TrafficPoint(0.0,0.0,0.0)){
     val distanceSquared get()=x*x+y*y+z*z
+    val combatRating get()=loadout?.combatRating
 }
 data class TargetMark(val id:Int,val x:Float,val y:Float,val radiusX:Float,val radiusY:Float,
     val distance:Float,val edge:Boolean=false,val dx:Float=0f,val dy:Float=0f,
-    val rear:Boolean=false,val name:String="",val metres:Int=0,val allied:Boolean=false,val hullFraction:Float=1f,val faction:Int=0,val unitName:String="",val neutral:Boolean=false){
+    val rear:Boolean=false,val name:String="",val metres:Int=0,val allied:Boolean=false,val hullFraction:Float=1f,val faction:Int=0,val unitName:String="",val neutral:Boolean=false,val combatLevel:Int?=null){
     val nonHostile get()=allied||neutral
 }
 class Targeting {

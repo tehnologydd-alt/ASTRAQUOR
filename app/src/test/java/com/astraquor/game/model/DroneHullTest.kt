@@ -23,11 +23,11 @@ class DroneHullTest{
         val s=GameState();val k=FighterWing.Kind.LIGHT;val i=CargoItem.ARMOR_PANEL.ordinal
         assertTrue(s.toggleFighters(k,2));s.fighters.damageFighter(s,0,600)
         s.warehouse[i]=1
-        assertEquals(0,s.serviceHangar());assertEquals(600,s.fighters.hull(k,0))
+        assertEquals(0,s.serviceHangar());assertEquals(k.maxHull-600,s.fighters.hull(k,0))
         s.fighters.recall(k);repeat(300){s.fighters.advance(s,.1f)}
-        assertEquals(400,s.serviceHangar());assertEquals(1000,s.fighters.hull(k,0));assertEquals(0,s.warehouse[i])
+        assertEquals(400,s.serviceHangar());assertEquals(k.maxHull-200,s.fighters.hull(k,0));assertEquals(0,s.warehouse[i])
         s.scout.damage(1000);s.warehouse[i]=1
-        assertEquals(200,s.serviceHangar());assertEquals(1200,s.fighters.hull(k,0));assertEquals(0,s.scout.integrity[0]);assertEquals(0,s.warehouse[i])
+        assertEquals(200,s.serviceHangar());assertEquals(k.maxHull,s.fighters.hull(k,0));assertEquals(0,s.scout.integrity[0]);assertEquals(0,s.warehouse[i])
         assertEquals(0,s.serviceHangar())
     }
     @Test fun warehouseProductionConsumesInputs(){

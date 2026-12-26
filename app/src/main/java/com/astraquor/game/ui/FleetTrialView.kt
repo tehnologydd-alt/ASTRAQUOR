@@ -69,7 +69,7 @@ class FleetTrialView(private val t:Theme,private val trial:FleetTrial,exit:()->U
             }else ""
         }
         configuration.text=if(f.configuration==0)"Комплект: штатный" else "Комплект ${f.configuration}"
-        fit.text=f.loadout?.let{it.summary()+"  |  "+it.systemsSummary()+"  |  "+"Двиг.: "+it.drives.joinToString(" / "){d->d.label}+" · Щиты: "+it.shields.joinToString(" / "){d->d.label}+" · Реакторы: "+it.reactors.joinToString(" / "){d->d.label}}?:"Штатный образец · выберите комплект NPC"
+        fit.text=f.loadout?.let{"Ур. "+it.combatRating.level+"  |  "+it.summary()+"  |  "+it.systemsSummary()+"  |  "+"Двиг.: "+it.drives.joinToString(" / "){d->d.label}+" · Щиты: "+it.shields.joinToString(" / "){d->d.label}+" · Реакторы: "+it.reactors.joinToString(" / "){d->d.label}}?:"Штатный образец · выберите комплект NPC"
         speed.text="Тяга "+(f.sample.speed*100/900)+"%"
         progress.value=if(f.finished)maxProgress else ((f.index*FleetTrialPath.DURATION+f.sample.time)*10).toInt()
         inspect.text=when(f.inspection){

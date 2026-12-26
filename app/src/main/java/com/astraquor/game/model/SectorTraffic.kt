@@ -46,6 +46,7 @@ data class TrafficContact(
     val faction:Int=loadout?.key?.faction?:SectorTraffic.OWNER_FACTION,
     val squadId:Int?=null,val squadSize:Int=0,val squadRole:String="",val tacticalTarget:Int?=null,val squadLeader:Boolean=false,val withdrawing:Boolean=false,val jumpDestination:String="",val missileMask:Int=(1 shl (loadout?.missiles?.size?.coerceAtMost(4)?:0))-1
 ){
+    val combatRating get()=loadout?.combatRating
     fun distance(pose:FlightMotion.Pose)=position.distance(TrafficPoint(pose.x,pose.y,pose.z))
     val status get()=when{
         waiting->"Ожидание дока"

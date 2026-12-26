@@ -15,6 +15,7 @@ data class NpcLoadout(
     // Existing shop models are the XL reference; smaller hulls get smaller
     // versions of the same technology, not a battleship's full-size module.
     private val rating get()=when(size){ShipSizeClass.S->.12f;ShipSizeClass.M->.26f;ShipSizeClass.L->.48f;ShipSizeClass.XL->.75f}
+    val combatRating:CombatRating by lazy(LazyThreadSafetyMode.PUBLICATION){CombatRatings.npc(this)}
     val defense get()=FactionDefense.forFaction(key.faction)
     // Retain pre-specialization maxima to migrate wounded ships proportionally.
     internal val baseMaxShield get()=(shields.sumOf{it.capacity}*rating).roundToInt()

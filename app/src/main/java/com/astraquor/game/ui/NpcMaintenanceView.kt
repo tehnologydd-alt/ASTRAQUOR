@@ -37,7 +37,7 @@ object NpcMaintenanceView{
                 val fit=c.loadout?:continue
                 val card=t.column().apply{background=t.panel();setPadding(t.dp(6),t.dp(4),t.dp(6),t.dp(4))}
                 val title=t.row()
-                title.addView(t.text(c.name+" · "+c.hull.size.name,12f,t.white,true),LinearLayout.LayoutParams(0,-2,1f))
+                title.addView(t.text(c.name+" · "+c.hull.size.name+" · Ур. "+fit.combatRating.level,12f,t.white,true),LinearLayout.LayoutParams(0,-2,1f))
                 title.addView(t.text(c.status,11f,if(c.platesNeeded>0)t.gold else t.cyan,true))
                 card.addView(title)
                 val percent=(c.hullFraction*100).toInt()

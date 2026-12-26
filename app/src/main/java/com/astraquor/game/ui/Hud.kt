@@ -68,7 +68,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             val live=inspectionContact(id)
             if(live==null)glass.inspectedId=null
             else glass.inspectedMark=(visible.firstOrNull{it.id==id}?:live.copy(x=glass.width-t.dp(40).toFloat(),y=t.dp(88).toFloat(),edge=true)).copy(
-                metres=live.metres,hullFraction=live.hullFraction,unitName=if(live.neutral)live.unitName else visible.firstOrNull{it.id==id}?.unitName?:live.unitName)
+                metres=live.metres,hullFraction=live.hullFraction,combatLevel=live.combatLevel,unitName=if(live.neutral)live.unitName else visible.firstOrNull{it.id==id}?.unitName?:live.unitName)
         }else glass.inspectedMark=null
         glass.manualTarget=s.targeting.manualId!=null
     }
@@ -76,12 +76,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(id<1000){
             val e=if(s.battle)s.targeting.targets.firstOrNull{it.id==id&&it.hp>0} else null
             return e?.let{TargetMark(id,0f,0f,0f,0f,0f,name=it.name,metres=s.targeting.distance(it).toInt(),
-                hullFraction=it.hp.toFloat()/it.maxHp.coerceAtLeast(1),faction=it.faction)}
+                hullFraction=it.hp.toFloat()/it.maxHp.coerceAtLeast(1),faction=it.faction,combatLevel=it.combatRating?.level)}
         }
         if(id>=SectorTraffic.FIRST_ID){
             return s.trafficContacts.firstOrNull{it.id==id}?.let{contact->
                 TargetMark(id,0f,0f,0f,0f,0f,name=contact.name,metres=contact.distance(s.pose).toInt(),
-                    faction=contact.faction,unitName=contact.hull.size.name+" · "+contact.status+(contact.loadout?.let{" · Турели "+it.weapons.size}?:""),neutral=!s.storyHostile(contact.id)&&contact.id!=910000,allied=contact.id==910000&&!s.storyHostile(contact.id),hullFraction=contact.hullFraction)
+                    faction=contact.faction,unitName=contact.hull.size.name+" · "+contact.status+(contact.loadout?.let{" · Турели "+it.weapons.size}?:""),neutral=!s.storyHostile(contact.id)&&contact.id!=910000,allied=contact.id==910000&&!s.storyHostile(contact.id),hullFraction=contact.hullFraction,
+                    combatLevel=if(TacticalSectorMap.identified(contact.distance(s.pose),s.scanner.resolution))contact.combatRating?.level else null)
             }
         }
         fun drone(d:MiningDroneSnapshot,name:String,hull:Int=d.hull,maxHull:Int=d.maxHull):TargetMark?{
@@ -1086,7 +1087,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val values=listOf("Корпус" to s.hp,"Броня" to s.armor,"Щит" to s.shield,"Энергия" to s.energy)
         values.forEachIndexed{i,(name,v)->if(meters[i].value.text.toString()!=v.toString())meters[i].value.text=v.toString();meters[i].bar.value=v;meters[i].bar.contentDescription="$name: $v"}
         meters[2].bar.contentDescription="Щит: "+s.shield+" / "+s.maxShield+", "+(if(s.recovery.shieldDelayRemaining>0f)"ожидание "+kotlin.math.ceil(s.recovery.shieldDelayRemaining).toInt()+" с" else if(s.shield<s.maxShield)"восстановление" else "полный заряд")
-        wallet.text="КР "+s.credits+"  │  Трюм "+CargoHold.massText(s.cargoHold.massKg)
+        wallet.text="М7 ур. "+s.combatRating.level+"  │  КР "+s.credits+"  │  Трюм "+CargoHold.massText(s.cargoHold.massKg)
         // Identical viewport geometry in free flight and combat.
         refreshFlight()
         refreshNavigationTab()
@@ -1116,7 +1117,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             val turn=if(kotlin.math.abs(bearing.yaw)<3f)"↑" else if(bearing.yaw>0f)"→" else "←"
             val vertical=if(bearing.pitch>3f)" ↑" else if(bearing.pitch < -3f)" ↓" else ""
             waypoint.name+"\n"+turn+" "+kotlin.math.abs(bearing.yaw).toInt()+"°"+vertical+" "+kotlin.math.abs(bearing.pitch).toInt()+"°\n"+bearing.distance.toInt()+" м"+(if(waypoint.depleted)" · ИСТОЩЁН" else if(waypoint.readyForDrones(s.pose))" · ЗОНА ДОБЫЧИ" else "")
-        }else if(target==null)"Цель: —\nНет контактов\n—" else target.name+"\n"+(if(s.targeting.manualId!=null)"РУЧНОЙ" else "АВТО")+" • "+target.hp+"\n"+(s.targeting.distance(target).toInt())+" м"
+        }else if(target==null)"Цель: —\nНет контактов\n—" else target.name+"\n"+(if(s.targeting.manualId!=null)"РУЧНОЙ" else "АВТО")+" • "+target.hp+"\n"+(s.targeting.distance(target).toInt())+" м"+(target.combatRating?.let{" · Ур. "+it.level}?:"")
         val navText=if(s.docking.locked)s.docking.stationName+"\n"+s.docking.port?.label+" · "+s.docking.status else if(!s.battle&&s.approachWarning!=null)targetText+"\n"+s.approachWarning else if(!s.battle&&s.shipApproach.targetId==null&&celestial==null&&waypoint!=null&&s.autopilot.status!="ВЫКЛ")targetText+"\n"+s.autopilot.status else targetText
         if(targetLabel.text.toString()!=navText)targetLabel.text=navText
         targetLabel.setTextColor(if(s.battle)0xffff777b.toInt() else if(s.approachWarning!=null)t.gold else t.orange)

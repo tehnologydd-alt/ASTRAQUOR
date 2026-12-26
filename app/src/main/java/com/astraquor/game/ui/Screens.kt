@@ -547,7 +547,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 preview.addView(camera)
                 split.addView(preview,LinearLayout.LayoutParams(0,-1,1.45f).apply{rightMargin=t.dp(4)})
                 val systems=detailPanel()
-                systems.addView(t.text("АРКОН-М7 · НОСИТЕЛЬ",14f,t.orange,true))
+                systems.addView(t.text("АРКОН-М7 · УР. "+s.combatRating.level+"/100",14f,t.orange,true))
                 statBar(systems,"Корпус",s.hp,24800,0xff4de7aa.toInt())
                 statBar(systems,"Броня",s.armor,s.maxArmor,0xff96bfd6.toInt())
                 statBar(systems,"Щит",s.shield,s.maxShield,t.shield)
@@ -1959,7 +1959,7 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
         val workspace=t.row().apply{gravity=android.view.Gravity.TOP}
         val ship=t.column().apply{background=surface();setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
         heading(ship,"АРКОН-М7")
-        ship.addView(t.text("ФЛАГМАН · КЛАСС XL",10f,t.muted))
+        ship.addView(t.text("ФЛАГМАН · XL · УРОВЕНЬ "+s.combatRating.level+"/100",10f,t.muted))
         ship.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots)),LinearLayout.LayoutParams(-1,0,1f))
         ship.addView(t.text("ИНТЕРАКТИВНАЯ 3D-МОДЕЛЬ",9f,t.muted))
         workspace.addView(ship,LinearLayout.LayoutParams(0,-1,1.4f).apply{rightMargin=t.dp(4)})
