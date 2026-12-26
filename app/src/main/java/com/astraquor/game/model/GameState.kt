@@ -839,7 +839,7 @@ class GameState {
         scoutRecon.advance(dt,sector)
         if(hp<=0){scout.reset();scoutRecon.clear();return false}
         if(battle)scout.recall()
-        if(!scout.advance(dt,sector))return false
+        if(!scout.advance(dt*(1f+crew.bonus(CrewSkill.SCAN_SPEED)/100f),sector))return false
         val newSites=currentSystem.researchSites.filter{!research.known(it)}
         survey.discover(sector,2);research.discover(currentSystem);scanned=true
         if(newSites.isNotEmpty())crew.award(CrewMember.ASTRA,newSites.size*25L*(100+crew.bonus(CrewSkill.IDENTIFICATION))/100)
@@ -1579,7 +1579,10 @@ class GameState {
     fun scan():Boolean{
         if(wormhole.active||battle||hp<=0||energy<scanCost)return false
         soundEvent?.invoke("interface/scanner_active.ogg")
+        val knownResources=survey.known(sector).size
         energy-=scanCost;survey.discover(sector,scanner.resolution)
+        val discoveredResources=(survey.known(sector).size-knownResources).coerceAtLeast(0)
+        if(discoveredResources>0)crew.award(CrewMember.SOREN,discoveredResources*20L*(100+crew.bonus(CrewSkill.RESOURCE_ANALYSIS))/100)
         val newSites=currentSystem.researchSites.filter{!research.known(it)}
         research.discover(currentSystem);scanned=true
         if(newSites.isNotEmpty())crew.award(CrewMember.ASTRA,newSites.size*25L*(100+crew.bonus(CrewSkill.IDENTIFICATION))/100)
