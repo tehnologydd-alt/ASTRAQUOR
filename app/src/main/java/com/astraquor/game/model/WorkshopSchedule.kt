@@ -76,7 +76,8 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
     private fun nextPlanned(s:GameState):CargoItem?{
         val plan=s.productionPlan()
         val reserved=s.workshop.reservationsFor(this,s.productionReservations())
-        return ProductionPlanner.fabricationOrder.sortedBy{ s.productionPriorities[it.ordinal] }.firstOrNull{item->
+        val priorities=s.effectiveProductionPriorities()
+        return ProductionPlanner.fabricationOrder.sortedBy{ priorities[it.ordinal] }.firstOrNull{item->
             accepts(item)&&(plan.craft[item]?:0)>s.workshop.pendingOutput(item,this)&&M7Workshop.maxBatches(item,s.cargo,s.warehouse,reserved)>0
         }
     }
@@ -229,7 +230,8 @@ class WorkshopComplex{
     }
     fun advance(s:GameState,dt:Float):Boolean{
         var changed=false
-        for(line in lines.sortedBy{it.job?.let{j->s.productionPriorities[j.item.ordinal]}?:3}){
+        val priorities=s.effectiveProductionPriorities()
+        for(line in lines.sortedBy{it.job?.let{j->if(j.planned)priorities[j.item.ordinal] else s.productionPriorities[j.item.ordinal]}?:5}){
             if(line.advance(s,dt))changed=true
         }
         return changed
