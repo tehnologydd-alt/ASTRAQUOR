@@ -832,7 +832,7 @@ class GameState {
     fun toggleScout():Boolean{
         if(scout.active){scout.recall();return true}
         if(!canLaunchScout)return false
-        if(!scout.start(sector,pose,com.astraquor.game.render.ShipScale.sceneMetresPerUnit,survey.all(sector)))return false
+        if(!scout.start(sector,pose,com.astraquor.game.render.ShipScale.sceneMetresPerUnit,survey.all(sector),currentSystem))return false
         energy-=ScoutDrone.COST;pose=motion.restoreStopped(pose);log("Разведчик: запуск");return true
     }
     fun advanceScout(dt:Float):Boolean{
