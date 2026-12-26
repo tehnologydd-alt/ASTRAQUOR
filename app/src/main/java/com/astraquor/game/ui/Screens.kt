@@ -2125,8 +2125,8 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
         }
         val header=t.row().apply{background=t.panel()}
         header.addView(t.button("ПОЛЁТ",flight),LinearLayout.LayoutParams(0,t.dp(36),1f))
-        header.addView(t.text("ASTRAQUOR",18f,t.orange,true).apply{gravity=android.view.Gravity.CENTER;letterSpacing=.20f},LinearLayout.LayoutParams(0,-2,2f))
         header.addView(t.text(s.sector+" · "+s.credits+" кр.",10f,t.gold),LinearLayout.LayoutParams(0,-2,1.3f))
+        body.addView(FlightBrand(t),LinearLayout.LayoutParams(-1,t.dp(18)))
         body.addView(header)
         val workspace=t.row().apply{gravity=android.view.Gravity.TOP}
         workspace.addView(side(listOf("Корабль" to "Ангар","Вооружение" to "Вооружение","Защита" to "Генераторы щитов","Двигатели" to "Двигатели")),LinearLayout.LayoutParams(0,-1,.85f))
