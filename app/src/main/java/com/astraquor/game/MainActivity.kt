@@ -222,6 +222,15 @@ class MainActivity:AndroidApplication(){
                 hud.updateTargetMarks(scene.targetMarks)
                 hud.updateResourceMark(scene.resourceMark)
                 hud.updateCelestialMarks(scene.celestialMarks)
+            }else if(activePage!=null&&fromFlight&&activePage!="Титульный экран"&&!loadingFlight&&state.mining.active){
+                // Continue the same mining state machine while ship menus cover the flight HUD.
+                val delivered=state.advanceMining(dt.coerceIn(0f,0.25f))
+                val rosterChanged=state.mining.integrity.consumeChange()
+                if(delivered)audio.play("audio/operations/cargo_transfer.ogg","environment")
+                if((delivered||rosterChanged||now-lastWorldSave>=15_000L)&&!suppressSave){
+                    lastWorldSave=now
+                    store.save(state)
+                }
             }
             flightHandler.postDelayed(this,33L)
         }
