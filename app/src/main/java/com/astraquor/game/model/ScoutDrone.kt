@@ -57,7 +57,7 @@ private class ScoutSortie(private val id:Int,private val integrity:DroneHull) {
         path=route
         lengths=FloatArray(path.size)
         for(i in 1 until path.size)lengths[i]=lengths[i-1]+path[i].dst(path[i-1])
-        sector=current;distance=0f;timer=0f;scannedWaypoint=3;phase=Phase.OUTBOUND;status="Разведчик: вылет"
+        sector=current;distance=0f;timer=0f;scannedWaypoint=2;phase=Phase.OUTBOUND;status="Разведчик: вылет"
         return true
     }
     fun recall(){if(active&&phase!=Phase.RETURN){phase=Phase.RETURN;status="Разведчик: возврат"}}
@@ -75,7 +75,7 @@ private class ScoutSortie(private val id:Int,private val integrity:DroneHull) {
                 if(distance>=lengths[next]){scannedWaypoint=next;phase=Phase.SCAN;timer=SCAN_SECONDS;status="Разведчик: обследование ${(next-3).coerceAtLeast(0)}/${lengths.lastIndex-3}"}
             }
             Phase.SCAN->{timer-=seconds;if(timer<=0f){if(distance>=total)recall() else {phase=Phase.OUTBOUND;status="Разведчик: дальняя разведка"};return true}}
-            Phase.RETURN->{distance=(distance-(if(distance>lengths[3])CRUISE_SPEED else SPEED)*seconds).coerceAtLeast(0f);if(distance<=0f){reset();status="Разведчик в ангаре"}}
+            Phase.RETURN->{distance=if(distance>lengths[3])(distance-CRUISE_SPEED*seconds).coerceAtLeast(lengths[3]) else (distance-SPEED*seconds).coerceAtLeast(0f);if(distance<=0f){reset();status="Разведчик в ангаре"}}
             Phase.DOCKED->Unit
         }
         return false
@@ -124,7 +124,7 @@ class ScoutDrone {
     }
     fun recall(){units.forEach{it.recall()}}
     fun reset(){units.forEach{it.reset()};reports=emptyList()}
-    fun damage(amount:Int)=units.firstOrNull{it.active}?.damage(amount)?:false
+    fun damage(amount:Int)=(units.firstOrNull{it.active}?:units.firstOrNull{integrity[units.indexOf(it)]>0})?.damage(amount)?:false
     fun damage(id:Int,amount:Int)=units.getOrNull(id)?.damage(amount)?:false
     fun serviceDocked(warehouse:IntArray)=units.sumOf{it.serviceDocked(warehouse)}
     fun snapshots()=units.mapNotNull{it.snapshot()}
