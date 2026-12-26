@@ -8,7 +8,7 @@ class TrainingRecoveryTest{
         s.credits=12345;s.kills=7;s.installed[1]=true;s.cargo[0]=330
         s.beginBattle()
         assertTrue(s.battle)
-        assertEquals(24800,s.hp);assertEquals(8400,s.armor);assertEquals(6200,s.shield);assertEquals(1250,s.energy)
+        assertEquals(24800,s.hp);assertEquals(42000,s.armor);assertEquals(31000,s.shield);assertEquals(12500,s.energy)
         assertEquals(12345,s.credits);assertEquals(7,s.kills);assertTrue(s.installed[1]);assertEquals(330,s.cargo[0])
         assertFalse(s.repairForTest())
         s.retreat();assertTrue(s.repairForTest())

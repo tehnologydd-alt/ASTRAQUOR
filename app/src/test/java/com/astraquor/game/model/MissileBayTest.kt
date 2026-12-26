@@ -3,6 +3,20 @@ import com.astraquor.game.render.ArkonM7
 import org.junit.Assert.*
 import org.junit.Test
 class MissileBayTest{
+    @Test fun selectedTypeDeterminesLaunchRange(){
+        val s=GameState();s.installed[1]=true;s.beginBattle();s.combat.automatic=false
+        s.restoreFlight(s.pose.copy(z=-6000.0))
+        s.targeting.advance(s.pose,.1f)
+        assertTrue(s.targeting.distance(s.targeting.selected!!)>MissileType.LIGHT.rangeMetres)
+        assertTrue(s.targeting.distance(s.targeting.selected!!)<MissileType.STANDARD.rangeMetres)
+        assertNull(s.combat.missileBlockReason(s))
+        assertTrue(s.buyMissile(MissileType.LIGHT,8))
+        assertTrue(s.selectMissile(MissileType.LIGHT))
+        assertEquals("Цель вне дальности",s.combat.missileBlockReason(s))
+        assertFalse(s.combat.action(s,1))
+        assertTrue(s.selectMissile(MissileType.STANDARD))
+        assertNull(s.combat.missileBlockReason(s))
+    }
     @Test fun eightCellsAndOpeningSequence(){
         assertEquals(8,ArkonM7.launchCells.size)
         val s=GameState();s.beginBattle();s.combat.automatic=false
@@ -19,11 +33,11 @@ class MissileBayTest{
     }
     @Test fun damageDelayedAndLockedToOriginalTarget(){
         val s=GameState();s.beginBattle();s.combat.automatic=false;s.installed[1]=true
-        assertTrue(s.combat.action(s,1));assertEquals(16500,s.enemyHp)
+        assertTrue(s.combat.action(s,1));assertEquals(33000,s.enemyHp)
         s.targeting.select(2)
-        repeat(70){s.combat.advance(s,.1f)}
-        assertEquals(14400,s.targeting.targets.first{it.id==1}.hp)
-        assertEquals(16500,s.targeting.targets.first{it.id==2}.hp)
+        repeat(140){s.combat.advance(s,.1f)}
+        assertEquals(28800,s.targeting.targets.first{it.id==1}.hp)
+        assertEquals(33000,s.targeting.targets.first{it.id==2}.hp)
     }
     @Test fun purchaseLoadingSalvoAndNoFreeReload(){
         val s=GameState();val credits=s.credits

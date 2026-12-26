@@ -16,5 +16,5 @@ class GameStateTest {
         assertFalse(s.battle);assertTrue(s.external);assertEquals(before,s.pose)
         assertEquals(45,s.motion.thrust);assertFalse(s.combat.automatic)
     }
-    @Test fun combo(){val s=GameState();s.battle=true;s.queue.add(0);s.executeCombo();assertEquals(15300,s.enemyHp);assertTrue(s.queue.isEmpty())}
+    @Test fun combo(){val s=GameState();s.battle=true;s.queue.add(0);s.executeCombo();assertEquals(31800,s.enemyHp);assertTrue(s.queue.isEmpty())}
 }

@@ -6,6 +6,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NpcLoadoutTest{
+    @Test fun factionPropulsionMatchesCatalogAndDoesNotChangeM7(){
+        val expected=mapOf(
+            "Вектары" to FactionPropulsion(1.10f,.90f,1.10f,.70f),
+            "Сираны" to FactionPropulsion(1.05f,1.15f,1.30f,1.05f),
+            "Таргоны" to FactionPropulsion(.90f,1.25f,.85f,1.10f),
+            "Элиоры" to FactionPropulsion(1.25f,1.10f,1.05f,1.15f))
+        Catalog.factions.forEachIndexed{index,faction->
+            val drive=expected.getValue(faction.name)
+            assertEquals(drive,FactionPropulsion.forFaction(index))
+            val fit=NpcShipyard.commission(123,FleetHullKey(index,false,2))
+            assertEquals(drive,fit.propulsion)
+        }
+        assertEquals(600f,EngineType.BASIC.profile(0).forward,0f)
+        assertEquals(90f,EngineType.BASIC.profile(0).acceleration,0f)
+    }
     @Test fun everyHullHasCompatibleStableVariedEquipment(){
         for(f in 0..3)for(civil in listOf(false,true))for(i in 0..5){
             val bp=FleetBlueprints.get(f,civil,i)
@@ -78,7 +93,7 @@ class NpcLoadoutTest{
         assertTrue(t.targets.first().energy in 0f..fit.maxEnergy.toFloat())
         t.begin()
         assertNull(t.targets.first().loadout)
-        assertEquals(16500,t.targets.first().hp)
+        assertEquals(33000,t.targets.first().hp)
     }
     @Test fun changingFitInFleetTrialKeepsTheSameHullAndTime(){
         val trial=FleetTrial()

@@ -15,17 +15,17 @@ class ShieldGeneratorTest{
         assertTrue(s.shield>4000)
         assertTrue(s.energy<control.energy)
         assertEquals((s.shield-4000)/s.shieldGenerator.pointsPerEnergy,control.energy-s.energy)
-        assertEquals(8400,s.armor)
+        assertEquals(42000,s.armor)
     }
     @Test fun purchaseEquipRepairAndReturnOldGenerator(){
         val s=GameState();val credits=s.credits
         assertTrue(s.buyShield(ShieldGenerator.HEAVY))
         assertTrue(s.equipShield(ShieldGenerator.HEAVY))
-        assertEquals(14500,s.maxShield);assertEquals(6200,s.shield)
+        assertEquals(72500,s.maxShield);assertEquals(31000,s.shield)
         assertEquals(credits-ShieldGenerator.HEAVY.price,s.credits)
-        assertTrue(s.upgradeShield());assertEquals(60,s.shieldRecoveryRate)
-        s.repairForTest();assertEquals(14500,s.shield)
-        assertTrue(s.equipShield(ShieldGenerator.BASIC));assertEquals(6200,s.shield)
+        assertTrue(s.upgradeShield());assertEquals(302,s.shieldRecoveryRate)
+        s.repairForTest();assertEquals(72500,s.shield)
+        assertTrue(s.equipShield(ShieldGenerator.BASIC));assertEquals(31000,s.shield)
         assertEquals(1,s.shieldStock[ShieldGenerator.HEAVY.ordinal])
     }
     @Test fun zeroShieldAndEnergyCanRecoverAfterQuietPeriod(){

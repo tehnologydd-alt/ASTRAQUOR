@@ -17,18 +17,18 @@ class ArmorPlateTest{
     @Test fun purchaseUpgradeAndReplacementPreserveDamage(){
         val s=GameState();s.armor=4000;val start=s.credits
         assertTrue(s.buyArmor(ArmorPlate.HEAVY));assertTrue(s.equipArmor(ArmorPlate.HEAVY))
-        assertEquals(17000,s.maxArmor);assertEquals(4000,s.armor)
-        assertTrue(s.upgradeArmor());assertEquals(17850,s.maxArmor);assertEquals(4000,s.armor)
+        assertEquals(85000,s.maxArmor);assertEquals(4000,s.armor)
+        assertTrue(s.upgradeArmor());assertEquals(89250,s.maxArmor);assertEquals(4000,s.armor)
         assertEquals(start-ArmorPlate.HEAVY.price-500,s.credits)
         s.beginBattle();assertFalse(s.equipArmor(ArmorPlate.BASIC));assertFalse(s.upgradeArmor())
-        s.retreat();assertTrue(s.repairForTest());assertEquals(17850,s.armor)
-        assertTrue(s.equipArmor(ArmorPlate.BASIC));assertEquals(8400,s.maxArmor)
+        s.retreat();assertTrue(s.repairForTest());assertEquals(89250,s.armor)
+        assertTrue(s.equipArmor(ArmorPlate.BASIC));assertEquals(42000,s.maxArmor)
         assertEquals(1,s.armorStock[ArmorPlate.HEAVY.ordinal])
         assertTrue(s.sellArmor(ArmorPlate.HEAVY));assertEquals(0,s.armorStock[ArmorPlate.HEAVY.ordinal])
     }
     @Test fun recoveryDoesNotRepairArmorAndNewGameResets(){
         val s=GameState();assertTrue(s.buyArmor(ArmorPlate.CERAMIC));assertTrue(s.equipArmor(ArmorPlate.CERAMIC))
         s.armor=100;repeat(100){s.advanceRecovery(.1f)};assertEquals(100,s.armor)
-        s.newGame();assertEquals(ArmorPlate.BASIC,s.armorPlate);assertEquals(8400,s.armor);assertEquals(0,s.armorStock.sum())
+        s.newGame();assertEquals(ArmorPlate.BASIC,s.armorPlate);assertEquals(42000,s.armor);assertEquals(0,s.armorStock.sum())
     }
 }

@@ -114,7 +114,7 @@ class BattleDirector {
         s.missileTotal(s.selectedMissile)<=0->"Нет ракет выбранного типа"
         missiles.readyCount(s)==0&&missiles.busy->"Перезарядка шахт"
         s.battle&&s.targeting.selected==null->"Нет цели"
-        (if(s.battle)s.targeting.selected?.let{s.targeting.distance(it)>6500f} else storyTarget(s)?.let{it.distance(s.pose)>6500.0})==true->"Цель вне дальности"
+        (if(s.battle)s.targeting.selected?.let{s.targeting.distance(it)>s.selectedMissile.rangeMetres} else storyTarget(s)?.let{it.distance(s.pose)>s.selectedMissile.rangeMetres.toDouble()})==true->"Цель вне дальности"
         else->null
     }
     fun action(s:GameState,i:Int):Boolean{
