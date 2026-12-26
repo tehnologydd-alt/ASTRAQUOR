@@ -556,7 +556,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             workspace.addView(scroll,LinearLayout.LayoutParams(0,-1,1f))
             trackScroll("page:"+page,scroll)
         }
-        if(tablet!=null){workspace.addView(tablet.side(false),LinearLayout.LayoutParams(t.dp(116),-1));tablet.subnav()?.let{root.addView(it)}}
+        if(tablet!=null){workspace.addView(tablet.side(false),LinearLayout.LayoutParams(t.dp(116),-1));tablet.subnav()?.let{body.addView(it)}}
         root.addView(workspace,LinearLayout.LayoutParams(-1,0,1f))
         if(tablet!=null)root.addView(tablet.bottom())
         when(page){
@@ -984,7 +984,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             val panel=t.column().apply{background=surface();setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
                             panel.addView(t.text(label,11f,t.orange,true))
                             if(type==null){panel.addView(t.text("Свободное крепление",13f,t.muted));return panel}
-                            panel.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.weaponPreview(type)),LinearLayout.LayoutParams(-1,0,1f))
+                            panel.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.weaponPreview(type),staticImage=true),LinearLayout.LayoutParams(-1,0,1f))
                             panel.addView(t.text(type.label,13f,t.white,true))
                             val compatible=types
                             fun metric(name:String,value:Double,limit:Double,unit:String,color:Int,base:Double?,lowerBetter:Boolean=false){
@@ -1069,7 +1069,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 body.addView(options)
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
                 val preview=detailPanel()
-                preview.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.weaponPreview(choice)),LinearLayout.LayoutParams(-1,0,1f))
+                preview.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.weaponPreview(choice),staticImage=true),LinearLayout.LayoutParams(-1,0,1f))
                 split.addView(preview,LinearLayout.LayoutParams(0,-1,1f))
                 val info=detailPanel()
                 info.addView(t.text(choice.label+" · "+choice.mount.barrels+" ств.",13f,t.orange,true))
@@ -1111,7 +1111,15 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
                 split.addView(list,LinearLayout.LayoutParams(0,-1,1f))
                 val detail=detailPanel()
-                detail.addView(t.text(item.label,15f,t.orange,true))
+                detail.addView(t.text(item.label,13f,t.orange,true))
+                detail.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.missile,staticImage=true),LinearLayout.LayoutParams(-1,t.compactHeight(100,76)))
+                detail.addView(t.text(when(item){
+                    MissileType.LIGHT->"Быстрые манёвренные цели"
+                    MissileType.STANDARD->"Универсальное вооружение"
+                    MissileType.HEAVY->"Тяжёлые корабли"
+                    MissileType.ENERGY->"Поражение энергетических щитов"
+                    MissileType.EMP->"Подавление атак"
+                },10f,t.muted))
                 fun metric(label:String,amount:Double,max:Double,color:Int){
                     val row=t.row();row.addView(t.text(label,10f,t.muted),LinearLayout.LayoutParams(0,-2,1f))
                     row.addView(t.text(amount.toString().removeSuffix(".0"),10f,t.white,true));detail.addView(row)
@@ -1119,6 +1127,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
                 metric("Урон",item.damage.toDouble(),types.maxOf{it.damage.toDouble()},t.orange)
                 metric("Бонус по щиту",item.shieldBonus.toDouble(),types.maxOf{it.shieldBonus.toDouble()},t.shield)
+                metric("Дальность, м",item.rangeMetres.toDouble(),types.maxOf{it.rangeMetres.toDouble()},t.shield)
+                metric("Скорость, м/с",item.speedMetres.toDouble(),types.maxOf{it.speedMetres.toDouble()},0xff54cba3.toInt())
+                metric("Наведение",item.guidance.toDouble(),types.maxOf{it.guidance.toDouble()},0xffb99bef.toInt())
                 if(item.jam)detail.addView(t.text("Подавление атак",10f,t.gold,true))
                 detail.addView(t.text("Резерв "+s.missileStock[item.ordinal]+" · всего "+s.missileTotal(item)+" · "+item.price+" кр./шт.",12f,t.gold))
                 val actions=t.row()
