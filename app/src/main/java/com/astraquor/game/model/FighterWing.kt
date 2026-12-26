@@ -114,7 +114,7 @@ class FighterWing {
             if(!path.zipWithNext().all{(p,q)->clear(p,q,rocks)})return false
             val lengths=FloatArray(path.size)
             for(k in 1 until path.size)lengths[k]=lengths[k-1]+path[k].dst(path[k-1])
-            added.add(Craft(kind.ordinal*100+slotId,kind,path,lengths,if(slot==3)2.2f else slot*.32f))
+            added.add(Craft(kind.ordinal*100+slotId,kind,path,lengths,(if(slot==3)2.2f else slot*.32f)/(1f+s.crew.bonus(CrewSkill.FIGHTER_LAUNCH)/100f)))
         }
         sector=s.sector;craft.addAll(added);return true
     }
@@ -224,7 +224,8 @@ class FighterWing {
             }
             if(target==null){shots.remove();continue}
             r.hit=true
-            val destroyed=if(target.training)s.targeting.damage(target.id,r.weapon.damage) else s.damageTraffic(target.id,r.weapon.damage)
+            val damage=r.weapon.damage*(100+s.crew.bonus(CrewSkill.FIGHTER_DAMAGE))/100
+            val destroyed=if(target.training)s.targeting.damage(target.id,damage) else s.damageTraffic(target.id,damage)
             s.crew.award(CrewMember.WALD,if(destroyed)25L else 2L)
             if(destroyed){s.kills++;s.log("Палубная группа: уничтожен "+target.name)}
         }
