@@ -10,6 +10,80 @@ class FactionWarCombatTest{
             TrafficPoint(at,0.0,0.0),0f,0f,phase,-1,"","Патруль",loadout=fit,
             hullFraction=health.hullFraction,armorPoints=health.armor,shieldPoints=health.shield,missileMask=health.missileMask)
     }
+    private fun missileShip(types:List<MissileType>):NpcMaintenance{
+        val key=(0..3).flatMap{f->(0..5).map{i->FleetHullKey(f,false,i)}}
+            .first{com.astraquor.game.render.ShipScale.ship(it.faction,it.index).missileCells.size>=types.size}
+        return NpcMaintenance(NpcShipyard.commission(82401,key).copy(weapons=emptyMap(),missiles=types))
+    }
+    private fun unarmedEnemy(faction:Int)=NpcMaintenance(NpcShipyard.commission(82402,FleetHullKey(faction,false,3))
+        .copy(weapons=emptyMap(),missiles=emptyList()))
+    @Test fun missileTypesUseTheirOwnRangeAndFlightSpeed(){
+        for(type in MissileType.values()){
+            val a=missileShip(listOf(type))
+            val faction=a.fit.key.faction
+            val enemy=(faction+1)%4
+            val b=unarmedEnemy(enemy)
+            val war=FactionWarCombat(FactionDiplomacy().apply{set(faction,enemy,FactionRelation.WAR)})
+            var range=type.rangeMetres.toDouble()+500.0
+            var reported=true
+            var launches=0;var hits=0
+            fun step()=war.advance(.5,"sector",{setOf("sector")},{
+                listOf(contact(1,faction,0.0,a).copy(tacticalTarget=if(reported)2 else null),
+                    contact(2,enemy,range,b))
+            },{_,_,_->hits++;false},{_,_->},launch={_,id,cell->
+                if(id==1)a.launchMissile(cell)?.also{launches++} else null
+            })
+            repeat(10){step()}
+            assertEquals(type.name,0,launches)
+            range=7300.0;reported=false
+            repeat(10){step()}
+            assertEquals(type.name,0,launches) // Beyond the local scanner, not reported.
+            reported=true
+            repeat(14){if(launches==0)step()}
+            assertEquals(type.name,1,launches)
+            assertEquals(0,a.missilesRemaining)
+            repeat(8){step()}
+            val p=war.projectiles("sector").single()
+            assertEquals(type,p.type)
+            val last=p.trail.takeLast(2)
+            assertEquals(2,last.size)
+            val dx=last[1].x-last[0].x;val dy=last[1].y-last[0].y;val dz=last[1].z-last[0].z
+            val distance=kotlin.math.sqrt(dx*dx+dy*dy+dz*dz)*com.astraquor.game.render.ShipScale.WORLD_METRES
+            assertEquals(type.name,type.speedMetres*.1f,distance,1f)
+            // A fleeing target cannot make a missile exceed its own distance budget.
+            range=type.rangeMetres.toDouble()*3.0
+            repeat(90){step()}
+            assertTrue(war.projectiles("sector").isEmpty())
+            assertEquals(0,hits)
+            assertEquals(1,launches)
+        }
+    }
+    @Test fun reportAllowsLongRangeAndSkipsLoadedShortRangeCell(){
+        val a=missileShip(listOf(MissileType.LIGHT,MissileType.HEAVY))
+        val faction=a.fit.key.faction
+        val enemy=(faction+1)%4
+        val b=unarmedEnemy(enemy)
+        val war=FactionWarCombat(FactionDiplomacy().apply{set(faction,enemy,FactionRelation.WAR)})
+        val fired=mutableListOf<MissileType>()
+        val damage=mutableListOf<Int>()
+        fun step()=war.advance(.5,"sector",{setOf("sector")},{
+            listOf(contact(1,faction,0.0,a).copy(tacticalTarget=2),
+                contact(2,enemy,14000.0,b))
+        },{_,id,amount->if(id==2)damage.add(amount);false},{_,_->},launch={_,id,cell->
+            if(id==1)a.launchMissile(cell)?.also{fired.add(it)} else null
+        })
+        repeat(14){if(fired.isEmpty())step()}
+        assertEquals(listOf(MissileType.HEAVY),fired)
+        assertEquals(1,a.missilesRemaining) // The out-of-range light missile was not consumed.
+        repeat(25){step()}
+        assertTrue(war.projectiles("sector").single().age>12f)
+        assertTrue(damage.isEmpty())
+        repeat(36){step()}
+        assertEquals(listOf((MissileType.HEAVY.damage*.55).toInt()),damage)
+        assertTrue(war.projectiles("sector").isEmpty())
+        assertEquals(listOf(MissileType.HEAVY),fired)
+        assertEquals(1,a.missilesRemaining)
+    }
     @Test fun designatedSquadTargetWinsOverACloserEnemyButCannotExtendRange(){
         val d=FactionDiplomacy().apply{set(0,1,FactionRelation.WAR)}
         val war=FactionWarCombat(d)

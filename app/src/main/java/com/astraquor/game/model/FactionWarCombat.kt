@@ -12,6 +12,9 @@ import kotlin.math.*
 internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private val encounterHostile:((TrafficContact,TrafficContact)->Boolean)?=null){
     companion object{
         private const val STEP=.5
+        // Missile guidance needs finer steps than the strategic combat clock.
+        private const val MISSILE_SUBSTEPS=5
+        private const val MISSILE_STEP=.1f
         private const val PITCH_MIN=-8f
         private const val PITCH_MAX=75f
         private const val TURRET_DAMAGE=.32
@@ -25,7 +28,7 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
         val pulse:BattleDirector.Pulse,val duration:Double,var age:Double=0.0)
     private data class Flight(val id:Int,val sector:String,val faction:Int,val target:Int,val type:MissileType,
         val position:Vector3,val direction:Vector3,val clearTime:Double,var age:Double=0.0,
-        val trail:MutableList<MissileBay.TrailPoint> = mutableListOf())
+        val trail:MutableList<MissileBay.TrailPoint> = mutableListOf(),var travelled:Float=0f)
     private data class Hit(val victim:TrafficContact,val attackerFaction:Int,val damage:Int)
     private val rigs=mutableMapOf<Key,Rig>()
     private val volleys=mutableListOf<Volley>()
@@ -40,10 +43,14 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
     }
     fun projectiles(sector:String)=missiles.filter{it.sector==sector}.map{f->
         val elapsed=carry.toFloat()
-        val p=f.position.cpy().mulAdd(f.direction,(if(f.age>=f.clearTime)18f else 5f)*elapsed)
+        val p=f.position.cpy().mulAdd(f.direction,flightStep(f,elapsed,f.age>=f.clearTime))
         MissileBay.Projectile(f.id,f.target,p.x,p.y,p.z,f.direction.x,f.direction.y,f.direction.z,
             f.type,f.age.toFloat()+elapsed,f.trail.toList())
     }
+    /** Distance left in world units; the visual extrapolation uses the same budget. */
+    private fun flightStep(f:Flight,dt:Float,guided:Boolean)=minOf(
+        (if(guided)f.type.speedMetres/ShipScale.WORLD_METRES else 5f)*dt,
+        (f.type.rangeMetres-f.travelled).coerceAtLeast(0f)/ShipScale.WORLD_METRES)
     private fun eligible(c:TrafficContact)=!c.civilian&&c.hullFraction>0f&&c.phase==TrafficPhase.TRANSIT&&c.loadout!=null
     private fun hostile(a:Int,b:Int)=a!=b&&diplomacy.relation(a,b)==FactionRelation.WAR
     private fun point(p:TrafficPoint)=Vector3(ShipScale.fromMetres(p.x),ShipScale.fromMetres(p.y),ShipScale.fromMetres(p.z))
@@ -59,12 +66,18 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
         val dt=STEP.toFloat()
         for(c in ships){
             val fit=c.loadout!!
+            val model=AltairTraffic.ship(c.civilian,c.modelIndex,c.faction)
+            val cells=(0 until minOf(4,model.missileCells.size,fit.missiles.size)).filter{(c.missileMask and (1 shl it))!=0}
+            val missileReach=cells.maxOfOrNull{fit.missiles[it].rangeMetres}?:0f
+            // A squad's reported target is known even outside this ship's own scanner.
+            // Missiles may use that report, but do not extend the scanner or turret acquisition.
             val enemies=ships.filter{it.id!=c.id&&(encounterHostile?.invoke(c,it)?:hostile(c.faction,it.faction))}
-                .map{it to c.position.distance(it.position)}.filter{it.second<=fit.detectionRange&&WarOcclusion.clear(c.position,it.first.position,blockers)}
+                .map{it to c.position.distance(it.position)}.filter{(enemy,distance)->
+                    (distance<=fit.detectionRange||(enemy.id==c.tacticalTarget&&distance<=missileReach))&&
+                        WarOcclusion.clear(c.position,enemy.position,blockers)}
                 .sortedWith(compareBy<Pair<TrafficContact,Double>>{it.first.id!=c.tacticalTarget}.thenBy{it.second}.thenBy{it.first.id})
             val key=Key(sector,c.id)
             if(enemies.isEmpty()&&key !in rigs)continue
-            val model=AltairTraffic.ship(c.civilian,c.modelIndex,c.faction)
             val mounts=model.hardpoints
             val rig=rigs[key]?.takeIf{it.fit==fit}?:Rig(fit,NpcPower(fit),FloatArray(mounts.size),
                 List(mounts.size){TurretRig.Aim()}).also{rigs[key]=it}
@@ -76,7 +89,7 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
             val scale=ShipScale.visualScale(model)*ShipScale.sceneToWorld
             // Transform contact bearings into the exact mesh coordinates used
             // by the upper and lower articulated mounts in the renderer.
-            val locals=enemies.map{(enemy,distance)->
+            val locals=enemies.filter{it.second<=fit.detectionRange}.map{(enemy,distance)->
                 Triple(enemy,distance,point(enemy.position).sub(origin).rotate(Vector3.Y,-c.yaw)
                     .rotate(Vector3.X,c.pitch).scl(1f/scale).add(centre))
             }
@@ -116,11 +129,14 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
                 }
                 TurretRig.Aim(yaw,pitch,aligned,selected?.id,if(fire).12f else (old.recoil-dt*1.8f).coerceAtLeast(0f))
             }
-            val target=enemies.firstOrNull{it.second in 700.0..6500.0}?.first
-            val cell=(0 until minOf(4,model.missileCells.size,fit.missiles.size)).firstOrNull{(c.missileMask and (1 shl it))!=0}
+            // Prefer the reported enemy; skip loaded cells that cannot reach it.
+            val firing=enemies.firstNotNullOfOrNull{(enemy,distance)->
+                cells.firstOrNull{distance>=700.0&&distance<=fit.missiles[it].rangeMetres}?.let{enemy to it}
+            }
             // One missile per launch cycle; consume the exact installed
             // cell through the owning maintenance ledger before spawning it.
-            if(target!=null&&cell!=null&&rig.missileWait<=0.0&&missiles.size<256){
+            if(firing!=null&&rig.missileWait<=0.0&&missiles.size<256){
+                val (target,cell)=firing
                 val type=launch(sector,c.id,cell)
                 if(type!=null){
                     val m=model.missileCells[cell]
@@ -154,25 +170,37 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
             val f=flights.next()
             if(f.sector!=sector)continue
             val target=byId[f.target]
-            f.age+=STEP
-            if(target==null||(encounterHostile==null&&!hostile(f.faction,target.faction))||f.age>12.0){flights.remove();continue}
-            val delta=point(target.position).sub(f.position)
+            if(target==null||(encounterHostile==null&&!hostile(f.faction,target.faction))){flights.remove();continue}
+            if(advanceMissile(f,target,blockers,hits))flights.remove()
+        }
+        return hits
+    }
+    /** Advance until impact, obstruction or the ammunition's own range expires.
+     * Five bounded substeps retain different guidance strengths on the .5s war clock. */
+    private fun advanceMissile(f:Flight,target:TrafficContact,blockers:List<WarOcclusion.Sphere>,hits:MutableList<Hit>):Boolean{
+        val destination=point(target.position)
+        val radius=maxOf(1.0,target.hull.length/2.0)/ShipScale.WORLD_METRES
+        repeat(MISSILE_SUBSTEPS){
+            f.age+=MISSILE_STEP.toDouble()
             val guided=f.age>=f.clearTime
-            val step=(if(guided)18f else 5f)*STEP.toFloat()
-            val radius=maxOf(1.0,target.hull.length/2.0)/ShipScale.WORLD_METRES
+            val step=flightStep(f,MISSILE_STEP,guided)
+            if(step<=0f)return true
+            val delta=destination.cpy().sub(f.position)
             if(guided&&delta.len()<=step+radius){
                 if(WarOcclusion.clear(metres(f.position),target.position,blockers))
                     hits.add(Hit(target,f.faction,(f.type.damage*MISSILE_DAMAGE).toInt().coerceAtLeast(1)))
-                flights.remove();continue
+                return true
             }
-            if(guided)f.direction.lerp(delta.nor(),.88f).nor()
+            if(guided)f.direction.lerp(delta.nor(),(MISSILE_STEP*f.type.guidance).coerceIn(0f,1f)).nor()
             f.trail.add(MissileBay.TrailPoint(f.position.x,f.position.y,f.position.z,f.age.toFloat()))
             while(f.trail.size>8)f.trail.removeAt(0)
             val next=f.position.cpy().mulAdd(f.direction,step)
-            if(!WarOcclusion.clear(metres(f.position),metres(next),blockers)){flights.remove();continue}
+            if(!WarOcclusion.clear(metres(f.position),metres(next),blockers))return true
             f.position.set(next)
+            f.travelled+=step*ShipScale.WORLD_METRES
+            if(f.travelled>=f.type.rangeMetres-.01f)return true
         }
-        return hits
+        return false
     }
     fun advance(dt:Double,active:String,sectors:()->Set<String>,contacts:(String)->List<TrafficContact>,
         damage:(String,Int,Int)->Boolean,lost:(Int,Int)->Unit,
