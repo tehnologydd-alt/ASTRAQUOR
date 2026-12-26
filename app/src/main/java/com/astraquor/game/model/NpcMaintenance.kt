@@ -71,6 +71,7 @@ object NpcRefits{
 /** Persistent damage and work progress, keyed by original ship serial.
  * Repair only while berthed; one paid refit per visit; no resurrection. */
 class NpcMaintenance(private val original:NpcLoadout){
+    companion object{const val SAVE_VERSION=2}
     var fit=original
         private set
     private fun fullMagazine(f:NpcLoadout)=(1 shl f.missiles.size.coerceAtMost(4))-1
@@ -195,15 +196,25 @@ class NpcMaintenance(private val original:NpcLoadout){
         if(station==0||station==3)if(!refitted)next?.materials?.forEach{(item,n)->result[item]=(result[item]?:0)+n}
         return result
     }
-    fun encode()=listOf(upgrades,hull,armor,shield,shieldDelay,shieldCarry,repairClock,shortage,refitClock,if(refitted)1 else 0,repairedPoints,missileMask).joinToString(",")
+    fun encode()=listOf(upgrades,hull,armor,shield,shieldDelay,shieldCarry,repairClock,shortage,refitClock,if(refitted)1 else 0,repairedPoints,missileMask,SAVE_VERSION).joinToString(",")
     fun restore(value:String):Boolean{
-        val p=value.split(',');if(p.size !in 11..12)return false
+        val p=value.split(',');if(p.size !in 11..13)return false
+        val legacy=p.size<13
+        if(!legacy&&p[12]!=SAVE_VERSION.toString())return false
         val count=p[0].toIntOrNull()?.takeIf{it in 0..64}?:return false
         var candidate=original
         repeat(count){candidate=NpcRefits.next(candidate)?.fit?:return false}
         val h=p[1].toIntOrNull()?.takeIf{it in 0..candidate.maxHull}?:return false
-        val a=p[2].toIntOrNull()?.takeIf{it in 0..candidate.maxArmor}?:return false
-        val s=p[3].toIntOrNull()?.takeIf{it in 0..candidate.maxShield}?:return false
+        // Old saves store unmodified capacities. Preserve the damage fraction
+        // when the new racial stats increase or decrease the maximum.
+        val armorMax=if(legacy)candidate.baseMaxArmor else candidate.maxArmor
+        val shieldMax=if(legacy)candidate.baseMaxShield else candidate.maxShield
+        val oldArmor=p[2].toIntOrNull()?.takeIf{it in 0..armorMax}?:return false
+        val oldShield=p[3].toIntOrNull()?.takeIf{it in 0..shieldMax}?:return false
+        fun rescale(current:Int,oldMax:Int,newMax:Int)=
+            if(oldMax<=0)0 else (current.toDouble()*newMax/oldMax).roundToInt().coerceIn(0,newMax)
+        val a=if(legacy)rescale(oldArmor,armorMax,candidate.maxArmor) else oldArmor
+        val s=if(legacy)rescale(oldShield,shieldMax,candidate.maxShield) else oldShield
         fun number(i:Int,max:Double)=p[i].toDoubleOrNull()?.takeIf{it.isFinite()&&it in 0.0..max}
         val delay=number(4,120.0)?:return false
         val carry=number(5,1.0)?:return false
@@ -212,7 +223,7 @@ class NpcMaintenance(private val original:NpcLoadout){
         val upgrade=number(8,17.0)?:return false
         if(p[9] !in listOf("0","1"))return false
         val points=p[10].toLongOrNull()?.takeIf{it>=0}?:return false
-        val mask=if(p.size==12)p[11].toIntOrNull()?.takeIf{it in 0..fullMagazine(candidate)}?:return false else fullMagazine(candidate)
+        val mask=if(p.size>=12)p[11].toIntOrNull()?.takeIf{it in 0..fullMagazine(candidate)}?:return false else fullMagazine(candidate)
         fit=candidate;hull=h;armor=a;shield=s;upgrades=count;repairedPoints=points;missileMask=mask
         shieldDelay=delay;shieldCarry=carry;repairClock=repair;shortage=wait;refitClock=upgrade;refitted=p[9]=="1"
         next=NpcRefits.next(fit);state=if(damaged)"Требуется ремонт" else ""

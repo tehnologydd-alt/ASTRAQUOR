@@ -31,7 +31,7 @@ class StoryCampaign {
     private fun system(i:Int):NpcMaintenance=systems.getOrPut(i){
         val faction=if(i==0)(sourceFaction+1)%4 else sourceFaction
         val fit=NpcShipyard.commission(ids.first+i,FleetHullKey(faction,false,0))
-        NpcMaintenance(fit).also{m->m.restore(listOf(0,fit.maxHull*health[i]/1000,if(i==0)0 else fit.maxArmor,if(i==0)0 else fit.maxShield,0,0,0,0,0,0,0,m.missileMask).joinToString(","))}
+        NpcMaintenance(fit).also{m->m.restore(listOf(0,fit.maxHull*health[i]/1000,if(i==0)0 else fit.maxArmor,if(i==0)0 else fit.maxShield,0,0,0,0,0,0,0,m.missileMask,NpcMaintenance.SAVE_VERSION).joinToString(","))}
     }
     fun launchMissile(id:Int,cell:Int):MissileType?=if(owns(id))system(id-ids.first).launchMissile(cell) else null
     private var escortDestination:TrafficPoint?=null

@@ -2,10 +2,40 @@ package com.astraquor.game.model
 
 import org.junit.Assert.*
 import org.junit.Test
+import kotlin.math.roundToInt
 
 class NpcMaintenanceTest{
     private fun stocked()=StationEconomy().apply{
         for(station in 0..3)for(item in CargoItem.values().filter{it.tradeable})put(station,item,500)
+    }
+    @Test fun legacySavesPreserveDamageFractionAndFiniteAmmoAcrossFactionBalance(){
+        for(faction in 0..3){
+            val f=NpcShipyard.commission(4701,FleetHullKey(faction,false,5))
+            val oldArmor=f.baseMaxArmor*3/5
+            val oldShield=f.baseMaxShield*2/5
+            val oldHull=f.maxHull*3/4
+            val oldLedger=listOf(0,oldHull,oldArmor,oldShield,1.5,0.0,0.0,0.0,0.0,0,12,0)
+            val h=NpcMaintenance(f)
+            assertTrue(h.restore(oldLedger.joinToString(",")))
+            assertEquals(oldHull,h.hull)
+            assertEquals((oldArmor.toDouble()*f.maxArmor/f.baseMaxArmor).roundToInt(),h.armor)
+            assertEquals((oldShield.toDouble()*f.maxShield/f.baseMaxShield).roundToInt(),h.shield)
+            assertEquals(12L,h.repairedPoints)
+            assertEquals(0,h.missilesRemaining)
+            // The new tagged ledger must not be scaled a second time.
+            val saved=h.encode()
+            val loaded=NpcMaintenance(f)
+            assertTrue(loaded.restore(saved));assertEquals(saved,loaded.encode())
+            // A full pre-balance ship is still full after migration. Old 11-field
+            // records predate finite ammo and retain their previous compatibility.
+            val full=listOf(0,f.maxHull,f.baseMaxArmor,f.baseMaxShield,0,0,0,0,0,0,0)
+            assertTrue(loaded.restore(full.joinToString(",")))
+            assertEquals(f.maxShield,loaded.shield);assertEquals(f.maxArmor,loaded.armor)
+            assertEquals(f.missiles.size.coerceAtMost(4),loaded.missilesRemaining)
+            val dead=listOf(0,0,0,0,0,0,0,0,0,0,0,0)
+            assertTrue(loaded.restore(dead.joinToString(",")))
+            assertFalse(loaded.alive);assertEquals(0,loaded.hull)
+        }
     }
     @Test fun repairConsumesOnlyRealPlatesAndNeverRevivesDestroyedShips(){
         val f=NpcShipyard.commission(41,FleetHullKey(2,true,1))

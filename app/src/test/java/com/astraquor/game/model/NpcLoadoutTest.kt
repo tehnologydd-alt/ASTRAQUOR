@@ -4,6 +4,7 @@ import com.astraquor.game.render.AltairTraffic
 import com.astraquor.game.render.FleetTrial
 import org.junit.Assert.*
 import org.junit.Test
+import kotlin.math.roundToInt
 
 class NpcLoadoutTest{
     @Test fun factionPropulsionMatchesCatalogAndDoesNotChangeM7(){
@@ -20,6 +21,32 @@ class NpcLoadoutTest{
         }
         assertEquals(600f,EngineType.BASIC.profile(0).forward,0f)
         assertEquals(90f,EngineType.BASIC.profile(0).acceleration,0f)
+    }
+    @Test fun factionDefensesApplyOnlyToNpcEquipment(){
+        val expected=mapOf(
+            "Вектары" to FactionDefense(1f,1f,1f),
+            "Сираны" to FactionDefense(1.25f,1.25f,.80f),
+            "Таргоны" to FactionDefense(.80f,.85f,1.25f),
+            "Элиоры" to FactionDefense(.95f,1.10f,.85f))
+        val base=NpcShipyard.commission(4801,FleetHullKey(0,false,3))
+        Catalog.factions.forEachIndexed{index,faction->
+            // Same modules and hull class isolate the technology multiplier.
+            val fit=base.copy(key=base.key.copy(faction=index))
+            val defense=expected.getValue(faction.name)
+            assertEquals(defense,fit.defense)
+            assertEquals((base.maxShield*defense.shieldCapacity).roundToInt(),fit.maxShield)
+            assertEquals((base.maxArmor*defense.armorCapacity).roundToInt(),fit.maxArmor)
+            assertEquals(base.shieldRate*defense.shieldRecovery,fit.shieldRate,.001f)
+            assertEquals(base.maxHull,fit.maxHull)
+            assertEquals(base.armorResistance,fit.armorResistance)
+            assertEquals(base.shieldDelay,fit.shieldDelay,0f)
+            assertEquals(base.maxEnergy,fit.maxEnergy)
+        }
+        val m7=GameState()
+        assertEquals(24800,m7.hp)
+        assertEquals(31000,m7.maxShield)
+        assertEquals(42000,m7.maxArmor)
+        assertEquals(12500,m7.maxEnergy)
     }
     @Test fun everyHullHasCompatibleStableVariedEquipment(){
         for(f in 0..3)for(civil in listOf(false,true))for(i in 0..5){

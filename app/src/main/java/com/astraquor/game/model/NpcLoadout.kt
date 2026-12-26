@@ -15,14 +15,18 @@ data class NpcLoadout(
     // Existing shop models are the XL reference; smaller hulls get smaller
     // versions of the same technology, not a battleship's full-size module.
     private val rating get()=when(size){ShipSizeClass.S->.12f;ShipSizeClass.M->.26f;ShipSizeClass.L->.48f;ShipSizeClass.XL->.75f}
-    val maxShield get()=(shields.sumOf{it.capacity}*rating).roundToInt()
-    val maxArmor get()=(armor.sumOf{it.capacity}*rating).roundToInt()
+    val defense get()=FactionDefense.forFaction(key.faction)
+    // Retain pre-specialization maxima to migrate wounded ships proportionally.
+    internal val baseMaxShield get()=(shields.sumOf{it.capacity}*rating).roundToInt()
+    internal val baseMaxArmor get()=(armor.sumOf{it.capacity}*rating).roundToInt()
+    val maxShield get()=(baseMaxShield*defense.shieldCapacity).roundToInt()
+    val maxArmor get()=(baseMaxArmor*defense.armorCapacity).roundToInt()
     val maxEnergy get()=(reactors.sumOf{it.capacity}*rating).roundToInt()
     val generation get()=reactors.sumOf{it.generation}*rating
     val propulsion get()=FactionPropulsion.forFaction(key.faction)
     val engineDemand get()=drives.sumOf{it.energyDraw.toDouble()}.toFloat()*rating*propulsion.demand
     val accelerationFactor get()=drives.map{it.profile(0).acceleration/EngineType.BASIC.profile(0).acceleration}.average().toFloat().coerceIn(.8f,1.8f)*propulsion.acceleration
-    val shieldRate get()=shields.sumOf{it.recovery}*rating
+    val shieldRate get()=shields.sumOf{it.recovery}*rating*defense.shieldRecovery
     val shieldDelay get()=shields.maxOfOrNull{it.delay}?:0f
     val shieldCost get()=shields.map{1f/it.pointsPerEnergy}.average().toFloat()
     val armorResistance get()=armor.map{it.resistance}.average().roundToInt()
