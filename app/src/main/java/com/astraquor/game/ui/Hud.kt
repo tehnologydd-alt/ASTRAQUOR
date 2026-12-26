@@ -96,7 +96,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         return when(id){
             in 1000..1999->s.fighters.snapshots().firstOrNull{1000+it.flight.id==id}?.let{drone(it.flight,it.kind.label+"-"+(it.flight.id%100+1),it.hull,it.maxHull)}
             in 2000..2099->s.mining.snapshots().firstOrNull{2000+it.id==id}?.let{drone(it,"Добыча-"+(it.id+1))}
-            2100->s.scout.snapshot()?.let{drone(it,"Разведчик")}
+            in 2100..2199->s.scout.snapshots().firstOrNull{2100+it.id==id}?.let{drone(it,"Разведчик-"+(it.id+1))}
             in 2200..2299->s.repairDrone.snapshots().firstOrNull{2200+it.flight.id==id}?.let{drone(it.flight,"Ремонт-"+(it.flight.id+1))}
             else->null
         }
