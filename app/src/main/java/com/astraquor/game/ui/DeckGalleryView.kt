@@ -26,16 +26,16 @@ class DeckGalleryView(private val t:Theme,private val gallery:DeckGallery,exit:(
     init{
         orientation=VERTICAL
         setPadding(t.dp(6),t.dp(4),t.dp(6),t.dp(4))
-        val header=t.row().apply{background=t.panel()}
+        val header=t.row().apply{background=menuSurface(t)}
         header.addView(t.text("ASTRAQUOR / ПАЛУБНАЯ ГРУППА М7",13f,t.orange,true),LayoutParams(0,-2,1f))
         header.addView(t.button("Вылеты",showSorties),LayoutParams(t.dp(75),t.dp(28)))
         header.addView(t.button("Отсеки",showBays),LayoutParams(t.dp(80),t.dp(28)))
         header.addView(t.button("‹ Назад",exit),LayoutParams(t.dp(78),t.dp(28)))
         addView(header)
         val work=t.row()
-        val rail=t.column().apply{background=t.panel();setPadding(t.dp(3),t.dp(3),t.dp(3),t.dp(3))}
+        val rail=t.column().apply{background=menuSurface(t);setPadding(t.dp(3),t.dp(3),t.dp(3),t.dp(3))}
         for(c in DeckGallery.Craft.values()){
-            val button=t.button(c.label+(if(c.ready)"" else "\nВ разработке")){gallery.select(c);refresh()}.apply{textSize=10f;maxLines=2}
+            val button=tabletButton(t,c.label+(if(c.ready)"" else "\nВ разработке")){gallery.select(c);refresh()}.apply{textSize=10f;maxLines=2}
             CraftIcons.get(CraftIcons.item(c))?.let{bitmap->
                 val icon=android.graphics.drawable.BitmapDrawable(resources,bitmap)
                 icon.setBounds(0,0,t.dp(32),t.dp(32));button.setCompoundDrawables(icon,null,null,null);button.compoundDrawablePadding=t.dp(2)
@@ -66,7 +66,7 @@ class DeckGalleryView(private val t:Theme,private val gallery:DeckGallery,exit:(
         center.addView(note,LayoutParams(-1,t.dp(25)))
         work.addView(center,LayoutParams(0,-1,1f))
         addView(work,LayoutParams(-1,0,1f))
-        val footer=t.column().apply{background=t.panel();setPadding(t.dp(4),t.dp(1),t.dp(4),t.dp(1))}
+        val footer=t.column().apply{background=menuSurface(t);setPadding(t.dp(4),t.dp(1),t.dp(4),t.dp(1))}
         footer.addView(name)
         footer.addView(details)
         val controls=t.row()
@@ -78,7 +78,7 @@ class DeckGalleryView(private val t:Theme,private val gallery:DeckGallery,exit:(
     private fun refresh(){
         val f=gallery.snapshot()?:return
         val c=f.craft
-        for((i,b) in craftButtons.withIndex()){val selected=i==c.ordinal;if(b.isSelected!=selected){b.isSelected=selected;b.background=t.buttonSurface(t.orange,selected)}}
+        for((i,b) in craftButtons.withIndex()){val selected=i==c.ordinal;if(b.isSelected!=selected){b.isSelected=selected;b.background=menuSurface(t,selected)}}
         name.text=c.label
         details.text=when(c){
             DeckGallery.Craft.MINER->"На борту: "+MiningFleet.COUNT+" · Груз: "+MiningFleet.CAPACITY+" т/дрон · Скорость: "+MiningFleet.SPEED.toInt()+" м/с"

@@ -17,79 +17,98 @@ object StationServices{
         val sector=s.sector
         fun current()=s.sector==sector&&s.dockedStation==station
         val popup=PopupWindow(t.c)
-        val frame=t.column().apply{background=t.activePanel(0xff091522.toInt(),t.orange);setPadding(t.dp(9),t.dp(6),t.dp(9),t.dp(6))}
+        val frame=t.column().apply{background=menuSurface(t,root=true);setPadding(t.dp(8),t.dp(6),t.dp(8),t.dp(6))}
         val title=t.row()
-        title.addView(t.text(s.docking.stationName+" · "+s.docking.port?.label,14f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
-        title.addView(t.button("×"){click();popup.dismiss()},LinearLayout.LayoutParams(t.dp(36),t.dp(28)))
+        title.addView(t.text("ТОРГОВЫЙ ЗАЛ · "+s.docking.stationName,15f,t.gold,true),LinearLayout.LayoutParams(0,-2,1f))
+        title.addView(tabletButton(t,"×"){click();popup.dismiss()},LinearLayout.LayoutParams(t.dp(44),t.compactHeight(32,28)))
         frame.addView(title)
         val cash=t.text("",11f,t.gold,true);frame.addView(cash)
-        val status=t.text("Стык подтверждён. Доступны местные товары и ремонт.",10f,t.cyan);frame.addView(status)
+        val status=t.text("Стык подтверждён. Доступны местные товары и ремонт.",11f,0xff70e5a8.toInt());frame.addView(status)
+        val service=t.row()
         if(market.role(station)==StationKind.SHIPYARD)
-            t.addButton(frame,"ВЕРФЬ · ЗАКАЗЫ NPC"){click();if(current())ShipyardView.show(t,frame,s,sectorName=sector,station=station)}
-        if(sector=="Альтаир-7")t.addButton(frame,"ОБСЛУЖИВАНИЕ NPC"){click();if(current())NpcMaintenanceView.show(t,frame,s,station)}
-        val list=t.column()
-        val sc=ScrollView(t.c).apply{addView(list)}
-        frame.addView(sc,LinearLayout.LayoutParams(-1,0,1f))
-        val footer=t.row()
+            service.addView(tabletButton(t,"Верфь · заказы NPC"){click();if(current())ShipyardView.show(t,frame,s,sectorName=sector,station=station)},LinearLayout.LayoutParams(0,t.compactHeight(31,27),1f))
+        if(sector=="Альтаир-7")service.addView(tabletButton(t,"Обслуживание NPC"){click();if(current())NpcMaintenanceView.show(t,frame,s,station)},LinearLayout.LayoutParams(0,t.compactHeight(31,27),1f))
+        if(service.childCount>0)frame.addView(service)
+        val items=CargoItem.values().filter{it.tradeable}
+        var category=0
+        var selected=items.first()
+        val tabs=t.row();frame.addView(tabs)
+        val pair=t.row().apply{gravity=Gravity.TOP}
+        val listPanel=t.column().apply{background=menuSurface(t);setPadding(t.dp(5),t.dp(3),t.dp(5),t.dp(3))}
+        val header=t.row()
+        header.addView(t.text("ТОВАР",10f,t.gold,true),LinearLayout.LayoutParams(0,-2,1.6f))
+        header.addView(t.text("Станция",10f,t.muted),LinearLayout.LayoutParams(0,-2,1f))
+        header.addView(t.text("Цена",10f,t.muted),LinearLayout.LayoutParams(0,-2,.8f))
+        listPanel.addView(header)
+        val list=t.column();val sc=ScrollView(t.c).apply{addView(list)}
+        listPanel.addView(sc,LinearLayout.LayoutParams(-1,0,1f))
+        pair.addView(listPanel,LinearLayout.LayoutParams(0,-1,1.25f).apply{rightMargin=t.dp(5)})
+        val detail=t.column().apply{background=menuSurface(t);setPadding(t.dp(6),t.dp(4),t.dp(6),t.dp(4))}
+        val name=t.text("",16f,t.white,true);detail.addView(name)
+        val art=FrameLayout(t.c);detail.addView(art,LinearLayout.LayoutParams(-1,0,1f))
+        val description=t.text("",11f,t.muted);detail.addView(description)
+        val stock=t.text("",12f,t.white,true);detail.addView(stock)
+        val stockBar=ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{max=1000;progressTintList=ColorStateList.valueOf(t.gold)}
+        detail.addView(stockBar,LinearLayout.LayoutParams(-1,t.dp(5)))
+        val hold=t.text("",11f,t.white);detail.addView(hold)
+        val heldBar=ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{max=1000;progressTintList=ColorStateList.valueOf(t.shield)}
+        detail.addView(heldBar,LinearLayout.LayoutParams(-1,t.dp(5)))
         lateinit var refresh:()->Unit
-        val repair=t.goldButton("РЕМОНТ"){click();val n=if(current())s.stationRepair() else 0;status.text=if(n>0)"Восстановлено "+n+" ед." else "Ремонт не требуется или нет ресурсов";changed();refresh()}
-        footer.addView(repair,LinearLayout.LayoutParams(0,t.dp(33),1f))
-        footer.addView(t.button("ОТСТЫКОВАТЬСЯ"){click();if(current()&&s.departDock()){changed();popup.dismiss()}},LinearLayout.LayoutParams(0,t.dp(33),1f))
-        frame.addView(footer)
-        data class Row(val item:CargoItem,val stock:TextView,val stockBar:ProgressBar,val hold:TextView,val holdBar:ProgressBar,val buy:Button,val sell:Button)
-        fun gauge(color:Int)=ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{
-            max=10000;progressTintList=ColorStateList.valueOf(color)
-            progressBackgroundTintList=ColorStateList.valueOf(0xff34404b.toInt())
-        }
-        fun fill(bar:ProgressBar,current:Int,capacity:Long){
-            bar.progress=if(capacity<=0L)0 else (current.toLong()*10000/capacity).coerceIn(0L,10000L).toInt()
-        }
-        val rows=mutableListOf<Row>()
-        for(item in CargoItem.values().filter{it.tradeable}){
-            val row=t.row().apply{gravity=Gravity.CENTER_VERTICAL}
-            row.addView(t.text(item.label,11f,t.white,true),LinearLayout.LayoutParams(0,-2,2.3f))
-            val count=t.text("",9f,t.gold)
-            val hold=t.text("",9f,t.cyan)
-            val stockBar=gauge(t.orange);val holdBar=gauge(t.cyan)
-            val gauges=t.column().apply{
-                setPadding(t.dp(4),0,t.dp(8),0)
-                addView(count);addView(stockBar,LinearLayout.LayoutParams(-1,t.dp(4)))
-                addView(hold);addView(holdBar,LinearLayout.LayoutParams(-1,t.dp(4)))
+        lateinit var showList:()->Unit
+        fun trade(buy:Boolean){
+            click();if(!current())return
+            val item=selected
+            CargoTradeDialog.show(t,frame,s,item,buy){n->
+                status.text=(if(buy)"Куплено " else "Продано ")+n+" "+item.unit+" · "+item.label;changed();refresh()
             }
-            row.addView(gauges,LinearLayout.LayoutParams(0,-2,2.2f))
-            val buy=t.button("КУПИТЬ"){click();if(current())CargoTradeDialog.show(t,frame,s,item,true){n->
-                status.text="Куплено "+n+" "+item.unit+" · "+item.label;changed();refresh()
-            }}
-            val sell=t.button("ПРОДАТЬ"){click();if(current())CargoTradeDialog.show(t,frame,s,item,false){n->
-                status.text="Продано "+n+" "+item.unit+" · "+item.label;changed();refresh()
-            }}
-            buy.textSize=10f;sell.textSize=10f
-            row.addView(buy,LinearLayout.LayoutParams(0,t.dp(34),1.5f))
-            row.addView(sell,LinearLayout.LayoutParams(0,t.dp(34),1.5f))
-            list.addView(row)
-            rows.add(Row(item,count,stockBar,hold,holdBar,buy,sell))
         }
+        val actions=t.row()
+        val buy=t.goldButton("Купить"){trade(true)}
+        val sell=tabletButton(t,"Продать"){trade(false)}
+        for(b in listOf(buy,sell))actions.addView(b,LinearLayout.LayoutParams(0,t.compactHeight(35,30),1f).apply{setMargins(t.dp(1),t.dp(2),t.dp(1),0)})
+        detail.addView(actions);pair.addView(detail,LinearLayout.LayoutParams(0,-1,1f))
+        frame.addView(pair,LinearLayout.LayoutParams(-1,0,1f))
+        val footer=t.row()
+        val repair=t.goldButton("Ремонт"){click();val n=if(current())s.stationRepair() else 0;status.text=if(n>0)"Восстановлено "+n+" ед." else "Ремонт не требуется или нет ресурсов";changed();refresh()}
+        footer.addView(repair,LinearLayout.LayoutParams(0,t.compactHeight(34,29),1f))
+        footer.addView(tabletButton(t,"Отстыковаться"){click();if(current()&&s.departDock()){changed();popup.dismiss()}},LinearLayout.LayoutParams(0,t.compactHeight(34,29),1f))
+        frame.addView(footer)
+        data class Row(val item:CargoItem,val stock:TextView,val price:TextView)
+        val rows=mutableListOf<Row>()
+        fun filtered()=items.filter{when(category){1->it.group.ordinal<6;2->it.group==CargoGroup.REFINED;3->it.group==CargoGroup.COMPONENTS;4->it.group==CargoGroup.PRODUCTS;else->true}}
+        fun updateArt(){name.text=selected.label;description.text=selected.description;art.removeAllViews();art.addView(MaterialGlyph(t,selected),FrameLayout.LayoutParams(-1,-1))}
+        showList={
+            tabs.removeAllViews()
+            listOf("Все","Сырьё","Материалы","Компоненты","Изделия").forEachIndexed{index,label->tabs.addView(tabletButton(t,label,index==category){category=index;filtered().firstOrNull()?.let{selected=it};showList();sc.scrollTo(0,0);refresh()},LinearLayout.LayoutParams(0,t.compactHeight(30,26),1f))}
+            list.removeAllViews();rows.clear()
+            filtered().forEach{item->
+                val row=t.row().apply{background=menuSurface(t,item==selected);setOnClickListener{selected=item;showList();refresh()}}
+                val left=t.row();left.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(32),t.dp(30)));left.addView(t.text(item.label,11f,t.white,true).apply{maxLines=2},LinearLayout.LayoutParams(0,-2,1f))
+                row.addView(left,LinearLayout.LayoutParams(0,-2,1.6f))
+                val count=t.text("",11f,t.white);val price=t.text("",11f,t.gold,true)
+                row.addView(count,LinearLayout.LayoutParams(0,-2,1f));row.addView(price,LinearLayout.LayoutParams(0,-2,.8f))
+                list.addView(row,LinearLayout.LayoutParams(-1,t.compactHeight(36,31)).apply{bottomMargin=t.dp(2)})
+                rows.add(Row(item,count,price))
+            }
+            updateArt()
+        }
+        fun fill(bar:ProgressBar,value:Int,max:Long){bar.progress=if(max<=0L)0 else (value.toLong()*1000/max).coerceIn(0L,1000L).toInt()}
         refresh={
             if(!current())popup.dismiss()
-            cash.text="М7: "+s.credits+" КР   ·   Станция: "+market.balance(station)+" КР   ·   Доставлено NPC: "+CargoHold.massText(market.deliveredKg)
-            for(row in rows){
-                val item=row.item
-                val stock=market.quantity(station,item)
-                val held=s.cargo[item.ordinal]
-                val capacity=held.toLong()+s.cargoHold.freeUnits(item)
-                row.stock.text="Склад: $stock / ${StationEconomy.LIMIT} ${item.unit}"
-                row.hold.text="М7: $held / $capacity ${item.unit}"
-                fill(row.stockBar,stock,StationEconomy.LIMIT.toLong())
-                fill(row.holdBar,held,capacity)
-                row.buy.text="КУПИТЬ · "+s.cargoBuyUnit(item)+" КР"
-                row.sell.text="ПРОДАТЬ · "+s.cargoSellUnit(item)+" КР"
-                row.buy.isEnabled=current()&&s.maxCargoBuy(item)>0
-                row.sell.isEnabled=current()&&s.maxCargoSell(item)>0
-            }
-            repair.text="РЕМОНТ · "+s.stationRepairPrice+" КР / 400"
+            cash.text="М7: "+s.credits+" кр. · Станция: "+market.balance(station)+" кр. · Доставлено NPC: "+CargoHold.massText(market.deliveredKg)
+            rows.forEach{row->row.stock.text=market.quantity(station,row.item).toString()+" "+row.item.unit;row.price.text=s.cargoBuyUnit(row.item).toString()+" кр."}
+            val quantity=market.quantity(station,selected)
+            val held=s.cargo[selected.ordinal];val capacity=held.toLong()+s.cargoHold.freeUnits(selected)
+            stock.text="На станции: "+quantity+" "+selected.unit
+            hold.text="В трюме: "+held+" / "+capacity+" "+selected.unit
+            fill(stockBar,quantity,StationEconomy.LIMIT.toLong());fill(heldBar,held,capacity)
+            buy.text="Купить · "+s.cargoBuyUnit(selected)+" кр."
+            sell.text="Продать · "+s.cargoSellUnit(selected)+" кр."
+            buy.isEnabled=current()&&s.maxCargoBuy(selected)>0;sell.isEnabled=current()&&s.maxCargoSell(selected)>0
+            repair.text="Ремонт · "+s.stationRepairPrice+" кр. / 400"
             repair.isEnabled=current()&&(s.hp<24800||s.armor<s.maxArmor)&&market.quantity(station,CargoItem.ARMOR_PANEL)>0&&s.credits>=s.stationRepairPrice
         }
-        refresh()
+        showList();refresh()
         val viewport=android.graphics.Rect();anchor.getWindowVisibleDisplayFrame(viewport)
         popup.contentView=frame;popup.width=(viewport.width()-t.dp(28)).coerceAtLeast(t.dp(200));popup.height=(viewport.height()-t.dp(24)).coerceAtLeast(t.dp(180))
         popup.isFocusable=true;popup.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT));popup.elevation=t.dp(10).toFloat()

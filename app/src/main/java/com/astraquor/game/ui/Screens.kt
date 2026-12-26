@@ -134,7 +134,7 @@ internal class TabletNav(private val t:Theme,private val open:(String)->Unit,pri
         if(group.size<2)return null
         return t.row().apply{group.forEach{dest->addView(tabletButton(t,short(dest),dest==page){if(dest!=page)open(dest)},LinearLayout.LayoutParams(0,t.compactHeight(31,26),1f).apply{setMargins(t.dp(1),0,t.dp(1),t.dp(3))})}}
     }
-    fun header(credits:Int,back:()->Unit,save:(()->Unit)?=null)=t.row().apply{
+    fun header(credits:Int,back:()->Unit,save:(()->Unit)?=null,creditView:TextView?=null)=t.row().apply{
         background=menuSurface(t);setPadding(t.dp(5),0,t.dp(3),0)
         val brand=t.column().apply{
             gravity=android.view.Gravity.CENTER_VERTICAL
@@ -143,7 +143,7 @@ internal class TabletNav(private val t:Theme,private val open:(String)->Unit,pri
             setOnClickListener{if(page!="Главное меню")open("Главное меню")}
         }
         addView(brand,LinearLayout.LayoutParams(0,-1,1f))
-        addView(t.text("◈ "+credits+" кр.",13f,t.gold,true),LinearLayout.LayoutParams(-2,-2))
+        addView(creditView?:t.text("◈ "+credits+" кр.",13f,t.gold,true),LinearLayout.LayoutParams(-2,-2))
         save?.let{action->addView(tabletButton(t,"Сохранить",false,action),LinearLayout.LayoutParams(t.dp(76),-1))}
         addView(tabletButton(t,"Главная"){open("Главное меню")},LinearLayout.LayoutParams(t.dp(65),-1))
         addView(tabletButton(t,"Назад",false,back),LinearLayout.LayoutParams(t.dp(59),-1))
@@ -607,11 +607,12 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         val root=t.column().apply { background=menuSurface(t,root=true);setPadding(t.dp(5),t.dp(3),t.dp(5),t.dp(3));isClickable=true }
         frame.addView(root,FrameLayout.LayoutParams(-1,-1))
         val tablet=if(prefs.getBoolean("experimental",false))TabletNav(t,open,page,resumeFlight) else null
-        if(tablet!=null)root.addView(tablet.header(s.credits,close),LinearLayout.LayoutParams(-1,t.compactHeight(42,35)))
+        val creditsLabel=t.text("◈ "+s.credits+" кр.",13f,t.gold,true)
+        if(tablet!=null)root.addView(tablet.header(s.credits,close,creditView=creditsLabel),LinearLayout.LayoutParams(-1,t.compactHeight(42,35)))
         else{
             val header=t.row()
             header.addView(t.text("ASTRAQUOR / "+page.uppercase(),14f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
-            header.addView(t.text("КР "+s.credits,13f,t.gold,true))
+            header.addView(creditsLabel)
             header.addView(t.button("‹ Назад",close),LinearLayout.LayoutParams(t.dp(72),t.dp(34)))
             root.addView(header)
         }
@@ -1293,7 +1294,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         button.setTextColor(if(selected)t.cyan else t.white)
                     }
                     installedLabel.text="Установлено: "+s.installed.count{it}+" / "+Catalog.modules.size
-                    creditsLabel.text="КР "+s.credits
+                    creditsLabel.text="◈ "+s.credits+" кр."
                 }
                 fun refreshDetail(){
                     val i=selectedModule;val n=Catalog.modules[i]
@@ -1689,8 +1690,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     s.workshop.wake()
                     update(page)
                 }
-                smallAction(factoryActions,"Стоп"){s.stopProduction();update(page)}
                 right.addView(factoryActions)
+                right.addView(tabletButton(t,"Стоп производства"){s.stopProduction();update(page)},LinearLayout.LayoutParams(-1,t.compactHeight(29,25)))
                 right.addView(t.text("Партии выполняются в полёте вне боя · меню ставит производство на паузу",10f,t.muted))
                 split.addView(right,LinearLayout.LayoutParams(0,-1,1.25f))
                 body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
@@ -1745,20 +1746,22 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             }
             "Склад"->{
                 val totals=t.row()
-                tile(totals,"На борту",CargoHold.massText(s.cargoHold.massKg))
-                tile(totals,"Масса склада",CargoHold.massText(M7Workshop.warehouseMass(s.warehouse))+" / 5000 т",t.gold)
-                tile(totals,"Объём склада",CargoHold.volumeText(M7Workshop.warehouseVolume(s.warehouse))+" / 10000 м³",t.gold)
-                smallAction(totals,"Настроить трюм"){open("Распределение трюма")}
-                smallAction(totals,"Производство"){open("Бортовой ИИ")}
+                fun capacity(label:String,value:Long,max:Long,format:(Long)->String){
+                    val card=detailPanel()
+                    card.addView(t.text(label+" · "+format(value)+" / "+format(max),11f,t.white,true))
+                    card.addView(HudMeter(t,t.gold,1000).apply{this.value=(value*1000/max).coerceIn(0,1000).toInt()},LinearLayout.LayoutParams(-1,t.dp(4)))
+                    totals.addView(card,LinearLayout.LayoutParams(0,-2,1f))
+                }
+                capacity("Масса",M7Workshop.warehouseMass(s.warehouse),5000000L,CargoHold::massText)
+                capacity("Объём",M7Workshop.warehouseVolume(s.warehouse),10000000L,CargoHold::volumeText)
                 body.addView(totals)
-                section(body,"РЕМОНТНЫЕ МАТЕРИАЛЫ","Бронепластины на складе: "+s.warehouse[CargoItem.ARMOR_PANEL.ordinal]+" шт. · автоматический ремонт аппаратов")
                 val workshop=t.row()
                 for((item,label) in listOf(CargoItem.STEEL to "Сталь +1",CargoItem.NICKEL_ALLOY to "Сплав +1",CargoItem.ARMOR_PANEL to "Пластины +2")){
-                    workshop.addView(t.button(label){if(s.manufactureRepairMaterial(item)){notice("Заказ принят · продолжите полёт");update(page)}else notice("Линия занята или не хватает материалов")}.apply{textSize=10f;isEnabled=s.canManufacture(item)>0},LinearLayout.LayoutParams(0,t.dp(30),1f))
+                    workshop.addView(tabletButton(t,label){if(s.manufactureRepairMaterial(item)){notice("Заказ принят · продолжите полёт");update(page)}else notice("Линия занята или не хватает материалов")}.apply{isEnabled=s.canManufacture(item)>0},LinearLayout.LayoutParams(0,t.compactHeight(30,25),1f))
                 }
+                workshop.addView(tabletButton(t,"Рецепты"){android.app.AlertDialog.Builder(t.c).setTitle("Ремонтные материалы").setMessage("2 т железной руды → 1 т стали\n2 т никелевой руды → 1 т сплава\n2 т стали + 1 т сплава → 2 пластины\nБронепластины: "+s.warehouse[CargoItem.ARMOR_PANEL.ordinal]+" шт.").setPositiveButton("ОК",null).show()},LinearLayout.LayoutParams(0,t.compactHeight(30,25),1f))
                 body.addView(workshop)
-                body.addView(t.text(s.workshop.status(s),10f,t.gold))
-                body.addView(t.text("2 т железной руды → 1 т стали · 2 т никелевой руды → 1 т сплава · 2 т стали + 1 т сплава → 2 пластины",9f,t.muted))
+                body.addView(t.text(s.workshop.status(s),10f,t.gold).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
                 cargoTable(body,true,page)
             }
             "Задания"->{
