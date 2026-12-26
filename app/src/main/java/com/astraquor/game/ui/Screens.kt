@@ -1272,7 +1272,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             "Производственные линии"->{
                 val jobs=s.workshop.jobs
                 val header=t.row()
-                header.addView(t.text("М7 · "+jobs.count{it!=null}+" / 4 линий · "+jobs.sumOf{it?.rate?.energyPerSecond?:0}+" Э/с",12f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
+                header.addView(t.text("М7 · "+s.workshop.activeLineCount+" / 4 линий · запрос "+s.workshop.requestedEnergyPerSecond+" Э/с",12f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
                 smallAction(header,"Заказы"){open("Бортовой ИИ")}
                 smallAction(header,"Склад"){open("Грузовой трюм")}
                 body.addView(header)
