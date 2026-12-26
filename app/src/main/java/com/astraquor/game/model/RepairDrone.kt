@@ -21,8 +21,8 @@ class RepairDrone{
         fun toolOffset()=Vector3(1.17f,-.44f,2.94f).scl(5.6f/5.63f)
         fun repairStep(s:GameState):Int{
             if(s.hp<=0||s.battle)return 0
-            val hull=minOf(HULL_POINTS,(24800-s.hp).coerceAtLeast(0))
-            val armor=if(hull==0)minOf(ARMOR_POINTS,(s.maxArmor-s.armor).coerceAtLeast(0)) else 0
+            val hull=minOf(HULL_POINTS*(100+s.crew.bonus(CrewSkill.REPAIR))/100,(24800-s.hp).coerceAtLeast(0))
+            val armor=if(hull==0)minOf(ARMOR_POINTS*(100+s.crew.bonus(CrewSkill.REPAIR))/100,(s.maxArmor-s.armor).coerceAtLeast(0)) else 0
             if(hull+armor==0)return 0
             if(!HangarService.spendPlate(s.warehouse))return 0
             s.hp+=hull;s.armor+=armor
