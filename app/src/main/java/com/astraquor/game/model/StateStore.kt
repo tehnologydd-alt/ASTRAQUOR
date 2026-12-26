@@ -74,6 +74,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         automaticCargo=p.getBoolean("cargo_automatic",true)
         automaticManufacturing=p.getBoolean("m7_automatic_manufacturing_v1",false)
         setJumpDrivePreparation(p.getBoolean("m7_prepare_jump_drive_v1",false))
+        crew.restore(p.getString("m7_crew_v1",null))
         workshop.restore(p.getString("m7_workshop_line_v1",null))
         ProductionPlanner.targets.forEach{item->
             productionGoals[item.ordinal]=p.getInt("production_goal_"+item.name,0).coerceIn(0,ProductionPlanner.MAX_TARGET)
@@ -158,6 +159,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         s.droneRosters().forEachIndexed{k,r->for(i in 0 until r.count)e.putInt("drone_hull_"+k+"_"+i,r[i])}
         e.putBoolean("cargo_schema_2",true).putBoolean("cargo_automatic",s.automaticCargo)
             .putBoolean("m7_automatic_manufacturing_v1",s.automaticManufacturing).putBoolean("m7_prepare_jump_drive_v1",s.prepareJumpDrive)
+            .putString("m7_crew_v1",s.crew.encode())
             .putString("m7_workshop_line_v1",s.workshop.encode())
         ProductionPlanner.targets.forEach{item->
             e.putInt("production_goal_"+item.name,s.productionGoals[item.ordinal])
