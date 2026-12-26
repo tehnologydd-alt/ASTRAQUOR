@@ -54,15 +54,15 @@ private class TabletNav(private val t:Theme,private val open:(String)->Unit,priv
         if(selected)setTextColor(t.orange)
         val icon=TabletGlyph(dest,t.orange);icon.setBounds(0,0,t.dp(17),t.dp(17))
         setCompoundDrawables(icon,null,null,null);compoundDrawablePadding=t.dp(3)
-        textSize=10f;maxLines=2
+        textSize=10f;maxLines=1;setSingleLine(true)
     }
     private fun card(label:String,dest:String)=action(label,dest){if(page!=dest)open(dest)}
     fun side(isLeft:Boolean)=t.column().apply{
-        gravity=android.view.Gravity.CENTER_VERTICAL
-        (if(isLeft)this@TabletNav.left else this@TabletNav.right).forEach{(label,dest)->addView(card(label,dest),LinearLayout.LayoutParams(-1,t.compactHeight(36,29)).apply{setMargins(t.dp(1),t.dp(2),t.dp(1),t.dp(2))})}
+        gravity=android.view.Gravity.TOP
+        (if(isLeft)this@TabletNav.left else this@TabletNav.right).forEach{(label,dest)->addView(card(label,dest),LinearLayout.LayoutParams(-1,0,1f).apply{setMargins(t.dp(1),t.dp(2),t.dp(1),t.dp(2))})}
     }
     fun bottom()=t.row().apply{
-        lower.forEach{(label,dest)->addView(card(label,dest),LinearLayout.LayoutParams(0,t.compactHeight(34,28),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),0)})}
+        lower.forEach{(label,dest)->addView(card(label,dest),LinearLayout.LayoutParams(0,t.compactHeight(40,34),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),0)})}
     }
     fun subnav():LinearLayout?{
         val group=groups.getOrNull(active)?:return null
@@ -539,7 +539,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             if(n==page){button.setTextColor(t.orange);button.background=t.buttonSurface(t.orange,true)}
             rail.addView(button,LinearLayout.LayoutParams(-1,if(scannerLayout)t.dp(((t.c.resources.configuration.screenHeightDp-53)/11-1).coerceIn(18,31)) else t.compactHeight(32,25)).apply{bottomMargin=t.dp(1)})
         }
-        if(tablet!=null){workspace.addView(tablet.side(true),LinearLayout.LayoutParams(t.dp(88),-1))}else{
+        if(tablet!=null){workspace.addView(tablet.side(true),LinearLayout.LayoutParams(t.dp(116),-1))}else{
         workspace.addView(navScroll,LinearLayout.LayoutParams(t.dp(if(scannerLayout)36 else if(t.c.resources.configuration.screenWidthDp<760)104 else 128),-1))
         }
         trackScroll("navigation",navScroll)
@@ -551,7 +551,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             workspace.addView(scroll,LinearLayout.LayoutParams(0,-1,1f))
             trackScroll("page:"+page,scroll)
         }
-        if(tablet!=null){workspace.addView(tablet.side(false),LinearLayout.LayoutParams(t.dp(88),-1));tablet.subnav()?.let{root.addView(it)}}
+        if(tablet!=null){workspace.addView(tablet.side(false),LinearLayout.LayoutParams(t.dp(116),-1));tablet.subnav()?.let{root.addView(it)}}
         root.addView(workspace,LinearLayout.LayoutParams(-1,0,1f))
         if(tablet!=null)root.addView(tablet.bottom())
         when(page){
@@ -2200,7 +2200,7 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
         body.addView(FlightBrand(t),LinearLayout.LayoutParams(-1,t.dp(18)))
         body.addView(header)
         val workspace=t.row().apply{gravity=android.view.Gravity.TOP}
-        workspace.addView(tablet.side(true),LinearLayout.LayoutParams(t.dp(88),-1))
+        workspace.addView(tablet.side(true),LinearLayout.LayoutParams(t.dp(116),-1))
         val ship=t.column().apply{background=surface();setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
         heading(ship,"АРКОН-М7")
         ship.addView(t.text("ФЛАГМАН · XL · УРОВЕНЬ "+s.combatRating.level+"/100",10f,t.muted))
@@ -2237,7 +2237,7 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
         tiles(listOf(Triple("АНГАР","Аппараты","Дроны"),Triple("ТЕКУЩАЯ ЦЕЛЬ",s.navigationContact?.name?:"Не выбрана","Сканер")))
         if(test)right.addView(t.text("ТЕСТОВЫЙ РЕЖИМ",9f,t.gold,true))
         workspace.addView(scroll,LinearLayout.LayoutParams(0,-1,1f))
-        workspace.addView(tablet.side(false),LinearLayout.LayoutParams(t.dp(88),-1))
+        workspace.addView(tablet.side(false),LinearLayout.LayoutParams(t.dp(116),-1))
         body.addView(workspace,LinearLayout.LayoutParams(-1,0,1f))
         body.addView(tablet.bottom())
 
