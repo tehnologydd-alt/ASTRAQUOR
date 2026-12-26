@@ -56,6 +56,9 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
         private set
     var manualPlan=false
         private set
+    var paused=false
+        private set
+    fun togglePause(){paused=!paused;wake()}
     private var retryMs=0
     private var waitReason="Ожидание заказа"
     fun queue(item:CargoItem,batches:Int):Boolean{
@@ -69,7 +72,7 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
         if(job==null)waitReason="План запущен"
     }
     fun reset(){
-        job=null;manualPlan=false;retryMs=0;waitReason="Ожидание заказа"
+        job=null;manualPlan=false;paused=false;retryMs=0;waitReason="Ожидание заказа"
     }
     /** Allow changes to the targets to trigger a fresh search immediately. */
     fun wake(){retryMs=0}
@@ -82,7 +85,7 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
             accepts(item)&&(plan.craft[item]?:0)>s.workshop.pendingOutput(item,this)&&M7Workshop.maxBatches(item,s.cargo,s.warehouse,reserved)>0
         }
     }
-    fun hasReadyPlan(s:GameState)=nextPlanned(s)!=null
+    fun hasReadyPlan(s:GameState)=!paused&&nextPlanned(s)!=null
     fun encode():String{
         val j=job
         return listOf("1",if(manualPlan)"1" else "0",j?.item?.name.orEmpty(),
@@ -106,6 +109,7 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
     fun status(s:GameState):String{
         val j=job
         val reason=when{
+            paused->"Пауза: вручную"
             !s.workshopReady->"Пауза: аварийный режим или бой"
             j!=null&&j.planned&&!manualPlan&&!s.automaticManufacturing->"Пауза: автозавод выключен"
             j==null&&s.automaticManufacturing&&waitReason=="Ожидание заказа"->"Автозавод готов"
@@ -117,7 +121,7 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
      * persists that transition together with inventory and reactor energy. */
     fun advance(s:GameState,dt:Float):Boolean{
         val ms=WorkshopSchedule.tickMilliseconds(dt)
-        if(ms<=0||!s.workshopReady)return false
+        if(ms<=0||paused||!s.workshopReady)return false
         var changed=false
         var current=job
         if(current==null){
@@ -200,6 +204,9 @@ class WorkshopComplex{
         }
         return reserved
     }
+    fun isPaused(index:Int)=lines[index].paused
+    fun togglePause(index:Int){lines[index].togglePause()}
+    fun toggleAllPause(){val pause=lines.any{!it.paused};lines.filter{it.paused!=pause}.forEach{it.togglePause()}}
     val manualPlan get()=lines.any{it.manualPlan}
     val jobs get()=lines.map{it.job}
     val job get()=jobs.firstOrNull{it!=null}
