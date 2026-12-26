@@ -679,7 +679,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         target.addView(clearOreTarget,LinearLayout.LayoutParams(-1,t.dp(24)).apply{topMargin=t.dp(2)})
         targetContent.addView(target,LinearLayout.LayoutParams(0,-2,1f))
         navigationPanel.addView(targetContent)
-        miningStatus=t.text("",9f,t.gold,true).apply{maxLines=2;visibility=View.GONE}
+        miningStatus=t.text("",9f,t.gold,true).apply{maxLines=Int.MAX_VALUE;visibility=View.GONE}
         navigationPanel.addView(miningStatus)
         miningModeButton=hudButton("РЕЖИМ ДОБЫЧИ",""){chooseMiningMode()}.apply{textSize=9f;maxLines=1;visibility=View.GONE}
         navigationPanel.addView(miningModeButton,LinearLayout.LayoutParams(-1,t.dp(24)))
@@ -1017,11 +1017,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             .setSingleChoiceItems(modes.map{it.label}.toTypedArray(),s.mining.mode.ordinal){dialog,index->
                 dialog.dismiss()
                 if(modes[index]==MiningFleet.Mode.SELECTED){
-                    val ores=CargoItem.values().take(6)
+                    val deposit=s.navigationContact
+                    val ores=CargoItem.values().take(6).filter{deposit!=null&&deposit.remaining[it.ordinal]>0}
+                    if(ores.isEmpty())return@setSingleChoiceItems
                     val checked=BooleanArray(ores.size){ores[it] in s.mining.selected}
                     android.app.AlertDialog.Builder(miningModeButton.context)
                         .setTitle("Выберите ресурсы")
-                        .setMultiChoiceItems(ores.map{it.label}.toTypedArray(),checked){_,i,value->checked[i]=value}
+                        .setMultiChoiceItems(ores.map{it.label+" · "+(deposit?.remaining?.get(it.ordinal)?:0)+" т"}.toTypedArray(),checked){_,i,value->checked[i]=value}
                         .setPositiveButton("Применить"){_,_->
                             if(checked.any{it}){
                                 s.mining.selected.clear()
