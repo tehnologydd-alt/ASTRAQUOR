@@ -5,7 +5,7 @@ import com.astraquor.game.render.CarrierHangar
 
 /** One independent reconnaissance sortie, in carrier-local metres. */
 class ScoutDrone {
-    companion object { const val SPEED=180f; const val SCAN_SECONDS=5f; const val COST=60 }
+    companion object { const val SPEED=180f; const val CRUISE_SPEED=60000f; const val SCAN_SECONDS=5f; const val COST=60 }
     val integrity=DroneHull(1,650)
     fun damage(amount:Int):Boolean{if(!integrity.damage(0,amount))return false;if(integrity[0]==0){reset();status="Разведчик уничтожен"};return true}
     enum class Phase(val label:String){ DOCKED("Ангар"), OUTBOUND("Вылет"), SCAN("Сканирование"), RETURN("Возврат") }
@@ -19,8 +19,9 @@ class ScoutDrone {
     private var lengths=floatArrayOf()
     private var distance=0f
     private var timer=0f
+    private var scannedWaypoint=0
     private val total get()=lengths.lastOrNull()?:0f
-    fun start(current:String,pose:FlightMotion.Pose,unit:Float,rocks:List<Deposit>):Boolean {
+    fun start(current:String,pose:FlightMotion.Pose,unit:Float,rocks:List<Deposit>,system:GalaxySystem):Boolean {
         if(active||integrity.available==0||pose.speed!=0)return false
         val inverse=pose.rotation().conjugate()
         val obstacles=rocks.map{r->inverse.transform(Vector3((r.x-pose.x).toFloat(),(r.y-pose.y).toFloat(),(r.z-pose.z).toFloat())) to (r.radiusMetres+20f)}
@@ -43,10 +44,20 @@ class ScoutDrone {
             }
             if(chosen!=null)break
         }
-        path=chosen?:return false
+        val departure=chosen?:return false
+        val points=system.bodies.map{b->
+            val v=inverse.transform(Vector3((b.x-pose.x).toFloat(),(b.y-pose.y).toFloat(),(b.z-pose.z).toFloat()))
+            v.add(0f,(b.radius+35000.0).toFloat(),0f)
+        }.toMutableList()
+        val route=departure.toMutableList()
+        while(points.isNotEmpty()){
+            val next=points.minByOrNull{it.dst2(route.last())}?:break
+            route.add(next);points.remove(next)
+        }
+        path=route
         lengths=FloatArray(path.size)
         for(i in 1 until path.size)lengths[i]=lengths[i-1]+path[i].dst(path[i-1])
-        sector=current;distance=0f;timer=0f;phase=Phase.OUTBOUND;status="Разведчик: вылет"
+        sector=current;distance=0f;timer=0f;scannedWaypoint=3;phase=Phase.OUTBOUND;status="Разведчик: вылет"
         return true
     }
     fun recall(){if(active&&phase!=Phase.RETURN){phase=Phase.RETURN;status="Разведчик: возврат"}}
@@ -57,9 +68,14 @@ class ScoutDrone {
         if(current!=sector){reset();return false}
         val seconds=dt.coerceIn(0f,.1f)
         when(phase){
-            Phase.OUTBOUND->{distance=(distance+SPEED*seconds).coerceAtMost(total);if(distance>=total){phase=Phase.SCAN;timer=SCAN_SECONDS;status="Разведчик: сканирование"}}
-            Phase.SCAN->{timer-=seconds;if(timer<=0f){recall();return true}}
-            Phase.RETURN->{distance=(distance-SPEED*seconds).coerceAtLeast(0f);if(distance<=0f){reset();status="Разведчик в ангаре"}}
+            Phase.OUTBOUND->{
+                val next=(scannedWaypoint+1).coerceAtMost(lengths.lastIndex)
+                val speed=if(distance<lengths[3])SPEED else CRUISE_SPEED
+                distance=(distance+speed*seconds).coerceAtMost(lengths[next])
+                if(distance>=lengths[next]){scannedWaypoint=next;phase=Phase.SCAN;timer=SCAN_SECONDS;status="Разведчик: обследование ${(next-3).coerceAtLeast(0)}/${lengths.lastIndex-3}"}
+            }
+            Phase.SCAN->{timer-=seconds;if(timer<=0f){if(distance>=total)recall() else {phase=Phase.OUTBOUND;status="Разведчик: дальняя разведка"};return true}}
+            Phase.RETURN->{distance=(distance-(if(distance>lengths[3])CRUISE_SPEED else SPEED)*seconds).coerceAtLeast(0f);if(distance<=0f){reset();status="Разведчик в ангаре"}}
             Phase.DOCKED->Unit
         }
         return false
