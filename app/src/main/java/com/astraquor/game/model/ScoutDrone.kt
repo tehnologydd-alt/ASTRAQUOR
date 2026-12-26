@@ -13,6 +13,13 @@ private class ScoutSortie(private val id:Int,private val integrity:DroneHull) {
     val active get()=phase!=Phase.DOCKED
     var status="Разведчик готов"
         private set
+    private var anchor=FlightMotion.Pose()
+    private var carrier=FlightMotion.Pose()
+    private var homing:Vector3?=null
+    private var homeDirection=Vector3.Z.cpy()
+    fun updateCarrier(pose:FlightMotion.Pose){carrier=pose}
+    private fun toAnchor(p:Vector3):Vector3=anchor.rotation().conjugate().transform(carrier.rotation().transform(p.cpy()).add((carrier.x-anchor.x).toFloat(),(carrier.y-anchor.y).toFloat(),(carrier.z-anchor.z).toFloat()))
+    private fun toCarrier(p:Vector3):Vector3=carrier.rotation().conjugate().transform(anchor.rotation().transform(p.cpy()).add((anchor.x-carrier.x).toFloat(),(anchor.y-carrier.y).toFloat(),(anchor.z-carrier.z).toFloat()))
     private var sector=""
     private var path=emptyList<Vector3>()
     private var lengths=floatArrayOf()
@@ -30,6 +37,7 @@ private class ScoutSortie(private val id:Int,private val integrity:DroneHull) {
     private val total get()=lengths.lastOrNull()?:0f
     fun start(current:String,pose:FlightMotion.Pose,unit:Float,rocks:List<Deposit>,system:GalaxySystem,assigned:List<AltairSystem.Body>):Boolean {
         if(active||integrity[id]==0||pose.speed!=0)return false
+        anchor=pose;carrier=pose;homing=null
         val inverse=pose.rotation().conjugate()
         val obstacles=rocks.map{r->inverse.transform(Vector3((r.x-pose.x).toFloat(),(r.y-pose.y).toFloat(),(r.z-pose.z).toFloat())) to (r.radiusMetres+20f)}
         fun clear(a:Vector3,b:Vector3):Boolean {
@@ -70,7 +78,7 @@ private class ScoutSortie(private val id:Int,private val integrity:DroneHull) {
         return true
     }
     fun recall(){if(active&&phase!=Phase.RETURN){phase=Phase.RETURN;status="Разведчик: возврат"}}
-    fun reset(){phase=Phase.DOCKED;path=emptyList();lengths=floatArrayOf();distance=0f;timer=0f;status="Разведчик готов"}
+    fun reset(){homing=null;phase=Phase.DOCKED;path=emptyList();lengths=floatArrayOf();distance=0f;timer=0f;status="Разведчик готов"}
     /** Returns true exactly once, when the scan is complete. */
     fun advance(dt:Float,current:String):Boolean {
         if(!active)return false
@@ -84,19 +92,31 @@ private class ScoutSortie(private val id:Int,private val integrity:DroneHull) {
                 if(distance>=lengths[next]){scannedWaypoint=next;phase=Phase.SCAN;timer=SCAN_SECONDS;status="Разведчик: обследование ${(next-3).coerceAtLeast(0)}/${lengths.lastIndex-3}"}
             }
             Phase.SCAN->{timer-=seconds;if(timer<=0f){if(distance>=total)recall() else {phase=Phase.OUTBOUND;status="Разведчик: дальняя разведка"};return true}}
-            Phase.RETURN->{distance=if(distance>lengths[3])(distance-CRUISE_SPEED*seconds).coerceAtLeast(lengths[3]) else (distance-SPEED*seconds).coerceAtLeast(if(distance>lengths[3])lengths[3] else 0f);if(distance<=0f){reset();status="Разведчик в ангаре"}}
+            Phase.RETURN->{
+                val p=homing?:routePosition().also{homing=it}
+                val goal=toAnchor(path.first())
+                val delta=goal.cpy().sub(p)
+                val gap=delta.len()
+                val step=(if(gap>2000f)CRUISE_SPEED else SPEED)*seconds
+                if(gap<=step&&carrier.speed==0){reset();status="Разведчик в ангаре"}
+                else if(gap>0.01f){homeDirection=delta.nor();p.mulAdd(homeDirection,minOf(step,gap))}
+            }
             Phase.DOCKED->Unit
         }
         return false
     }
     fun serviceDocked(warehouse:IntArray)=if(!active)integrity.repairDocked(id,warehouse) else 0
+    private fun routePosition():Vector3{
+        val i=(1 until lengths.size).firstOrNull{distance<=lengths[it]}?:lengths.lastIndex
+        val f=((distance-lengths[i-1])/(lengths[i]-lengths[i-1]).coerceAtLeast(.001f)).coerceIn(0f,1f)
+        return path[i-1].cpy().lerp(path[i],f)
+    }
     fun snapshot():MiningDroneSnapshot? {
         if(!active)return null
         val i=(1 until lengths.size).firstOrNull{distance<=lengths[it]}?:lengths.lastIndex
         val f=((distance-lengths[i-1])/(lengths[i]-lengths[i-1]).coerceAtLeast(.001f)).coerceIn(0f,1f)
-        val p=path[i-1].cpy().lerp(path[i],f)
-        val d=path[i].cpy().sub(path[i-1]).nor()
-        if(phase==Phase.RETURN)d.scl(-1f)
+        val p=toCarrier(homing?:routePosition())
+        val d=carrier.rotation().conjugate().transform(anchor.rotation().transform(if(phase==Phase.RETURN)homeDirection.cpy() else path[i].cpy().sub(path[i-1]).nor()))
         return MiningDroneSnapshot(id,p.x,p.y,p.z,d.x,d.y,d.z,false,phase==Phase.OUTBOUND&&distance<lengths[2],integrity[id],integrity.maxHull)
     }
 }
@@ -127,14 +147,24 @@ class ScoutDrone {
         for(i in available)if(!units[i].start(current,pose,unit,rocks,system,groups.getValue(i))){reset();return false}
         return active
     }
+    fun updateCarrier(pose:FlightMotion.Pose){units.forEach{it.updateCarrier(pose)}}
     fun advance(dt:Float,current:String):Boolean{
         reports=units.mapNotNull{if(it.advance(dt,current))it.snapshot() else null}
         return reports.isNotEmpty()
     }
     fun recall(){units.forEach{it.recall()}}
     fun reset(){units.forEach{it.reset()};reports=emptyList()}
-    fun damage(amount:Int)=(units.firstOrNull{it.active}?:units.firstOrNull{integrity[units.indexOf(it)]>0})?.damage(amount)?:false
-    fun damage(id:Int,amount:Int)=units.getOrNull(id)?.damage(amount)?:false
+    fun damage(amount:Int)=damage(units.indices.firstOrNull{units[it].active}?:units.indices.firstOrNull{integrity[it]>0}?:0,amount)
+    fun damage(id:Int,amount:Int):Boolean{
+        val u=units.getOrNull(id)?:return false
+        val remaining=u.remainingPoints()
+        if(!u.damage(amount))return false
+        if(integrity[id]==0){
+            val survivors=units.filter{it.accepting}
+            if(survivors.isNotEmpty())remaining.forEachIndexed{i,p->survivors[i%survivors.size].appendPoints(listOf(p))}
+        }
+        return true
+    }
     fun serviceDocked(warehouse:IntArray)=units.sumOf{it.serviceDocked(warehouse)}
     fun snapshots()=units.mapNotNull{it.snapshot()}
     fun snapshot()=snapshots().firstOrNull()
