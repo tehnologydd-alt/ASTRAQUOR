@@ -41,6 +41,11 @@ private class TabletGlyph(private val kind:String,private val color:Int):android
     override fun setColorFilter(filter:android.graphics.ColorFilter?){p.colorFilter=filter}
     override fun getOpacity()=android.graphics.PixelFormat.TRANSLUCENT
 }
+private fun tabletButton(t:Theme,label:String,selected:Boolean=false,run:()->Unit)=t.button(label,run).apply{
+    background=t.buttonSurface(t.orange,selected)
+    setTextColor(android.content.res.ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled),intArrayOf()),intArrayOf(t.muted,if(selected)t.orange else t.white)))
+    textSize=10f
+}
 private class TabletNav(private val t:Theme,private val open:(String)->Unit,private val page:String){
     private val left=listOf("Корабль" to "Ангар","Вооружение" to "Вооружение","Защита" to "Генераторы щитов","Двигатели" to "Двигатели","Журнал" to "Журнал")
     private val right=listOf("Дроны" to "Дроны","Авиация" to "Ангарные отсеки","Производство" to "Бортовой ИИ","Экипаж" to "Экипаж","Фракции" to "Фракции")
@@ -67,7 +72,7 @@ private class TabletNav(private val t:Theme,private val open:(String)->Unit,priv
     fun subnav():LinearLayout?{
         val group=groups.getOrNull(active)?:return null
         if(group.size<2)return null
-        return t.row().apply{group.forEach{dest->addView(t.button(dest){if(dest!=page)open(dest)}.apply{textSize=9f;maxLines=2;if(dest==page){background=t.activePanel();setTextColor(t.orange)}},LinearLayout.LayoutParams(0,t.compactHeight(28,23),1f))}}
+        return t.row().apply{group.forEach{dest->addView(tabletButton(t,if(dest=="Вооружение")"Турели" else dest,dest==page){if(dest!=page)open(dest)}.apply{textSize=9f;maxLines=1},LinearLayout.LayoutParams(0,t.compactHeight(24,21),1f).apply{setMargins(t.dp(2),0,t.dp(2),t.dp(2))})}}
     }
 }
 
@@ -678,12 +683,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             }
             "Фракции"->{
                 if(prefs.getBoolean("experimental",false)){
-                    fun surface(fill:Int=0xff142331.toInt())=android.graphics.drawable.GradientDrawable().apply{setColor(fill);cornerRadius=t.dp(4).toFloat()}
-                    fun flat(label:String,active:Boolean=false,run:()->Unit)=t.button(label,run).apply{
-                        background=surface(if(active)0xffe69b50.toInt() else 0xff142331.toInt())
-                        setTextColor(if(active)0xff101820.toInt() else t.white);textSize=11f
-                    }
-                    root.background=surface(0xff080e17.toInt())
+                    fun surface(fill:Int=0xff142331.toInt())=t.panel(fill)
+                    fun flat(label:String,active:Boolean=false,run:()->Unit)=tabletButton(t,label,active,run)
+
                     val workspace=t.row()
                     val rail=t.column()
                     val content=t.column()
@@ -958,12 +960,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             }
             "Вооружение"->{
                 if(prefs.getBoolean("experimental",false)){
-                    fun surface(fill:Int=0xff142331.toInt())=android.graphics.drawable.GradientDrawable().apply{setColor(fill);cornerRadius=t.dp(4).toFloat()}
-                    fun flat(label:String,active:Boolean=false,run:()->Unit)=t.button(label,run).apply{
-                        background=surface(if(active)0xffe69b50.toInt() else 0xff142331.toInt())
-                        setTextColor(if(active)0xff101820.toInt() else t.white);textSize=11f
-                    }
-                    root.background=surface(0xff080e17.toInt())
+                    fun surface(fill:Int=0xff142331.toInt())=t.panel(fill)
+                    fun flat(label:String,active:Boolean=false,run:()->Unit)=tabletButton(t,label,active,run)
+
                     val tabs=t.row()
                     listOf("Турели" to page,"Ракеты" to "Ракеты","Щиты" to "Генераторы щитов","Броня" to "Бронепластины","Энергия" to "Реакторы","Двигатели" to "Двигатели").forEach{(label,dest)->
                         tabs.addView(flat(label,dest==page){if(dest!=page)open(dest)},LinearLayout.LayoutParams(0,t.compactHeight(32,25),1f).apply{setMargins(t.dp(1),0,t.dp(1),t.dp(2))})
@@ -1003,7 +1002,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             }
                             val base=if(comparing&&label=="ДОСТУПНАЯ ЗАМЕНА")current else null
                             metric("Урон",type.damage.toDouble(),compatible.maxOf{it.damage.toDouble()},"",t.orange,base?.damage?.toDouble())
-                            metric("Дальность",type.range.toDouble(),compatible.maxOf{it.range.toDouble()}," м",t.cyan,base?.range?.toDouble())
+                            metric("Дальность",type.range.toDouble(),compatible.maxOf{it.range.toDouble()}," м",t.shield,base?.range?.toDouble())
                             metric("Цикл",type.interval.toDouble(),compatible.maxOf{it.interval.toDouble()}," с",0xff54cba3.toInt(),base?.interval?.toDouble(),true)
                             metric("Энергия",type.energy.toDouble(),compatible.maxOf{it.energy.toDouble()}," Э",0xffb99bef.toInt(),base?.energy?.toDouble(),true)
                             return panel
@@ -1024,7 +1023,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             content.addView(actions)
                         }else{
                             val split=t.row()
-                            val left=t.column()
+                            val left=t.column().apply{background=t.panel();setPadding(t.dp(3),t.dp(3),t.dp(3),t.dp(3))}
                             left.addView(t.text("АРКОН-М7 · ВЫБЕРИТЕ КРЕПЛЕНИЕ",11f,t.orange,true))
                             val preview=ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots))
                             preview.selectedHardpoint=slot
@@ -1119,7 +1118,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     detail.addView(HudMeter(t,color,1000).apply{value=(amount/max.coerceAtLeast(1.0)*1000).toInt().coerceIn(0,1000)},LinearLayout.LayoutParams(-1,t.dp(4)))
                 }
                 metric("Урон",item.damage.toDouble(),types.maxOf{it.damage.toDouble()},t.orange)
-                metric("Бонус по щиту",item.shieldBonus.toDouble(),types.maxOf{it.shieldBonus.toDouble()},t.cyan)
+                metric("Бонус по щиту",item.shieldBonus.toDouble(),types.maxOf{it.shieldBonus.toDouble()},t.shield)
                 if(item.jam)detail.addView(t.text("Подавление атак",10f,t.gold,true))
                 detail.addView(t.text("Резерв "+s.missileStock[item.ordinal]+" · всего "+s.missileTotal(item)+" · "+item.price+" кр./шт.",12f,t.gold))
                 val actions=t.row()
@@ -1811,12 +1810,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             }
             "Дроны"->{
                 if(prefs.getBoolean("experimental",false)){
-                    fun surface(fill:Int=0xff142331.toInt())=android.graphics.drawable.GradientDrawable().apply{setColor(fill);cornerRadius=t.dp(4).toFloat()}
-                    fun flat(label:String,active:Boolean=false,run:()->Unit)=t.button(label,run).apply{
-                        background=surface(if(active)0xffe69b50.toInt() else 0xff142331.toInt())
-                        setTextColor(if(active)0xff101820.toInt() else t.white);textSize=11f
-                    }
-                    root.background=surface(0xff080e17.toInt())
+                    fun surface(fill:Int=0xff142331.toInt())=t.panel(fill)
+                    fun flat(label:String,active:Boolean=false,run:()->Unit)=tabletButton(t,label,active,run)
+
                     val tabs=t.row();body.addView(tabs)
                     val content=t.column();body.addView(content,LinearLayout.LayoutParams(-1,0,1f))
                     var selected=0
@@ -2203,12 +2199,8 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
     }
     fun command(save:()->Boolean,test:Boolean):View{
         val (root,body)=shell()
-        fun surface(fill:Int=0xff101b28.toInt(),edge:Int=0xff293c4e.toInt())=
-            android.graphics.drawable.GradientDrawable().apply{setColor(fill);cornerRadius=t.dp(3).toFloat();setStroke(t.dp(1),edge)}
-        fun flat(label:String,selected:Boolean=false,run:()->Unit)=t.button(label,run).apply{
-            background=surface(if(selected)0xffe69b50.toInt() else 0xff142331.toInt())
-            setTextColor(if(selected)0xff101820.toInt() else t.white);textSize=11f;maxLines=1
-        }
+        fun surface(fill:Int=0xff101b28.toInt(),edge:Int=0xffb46d30.toInt())=t.panel(fill,edge)
+        fun flat(label:String,selected:Boolean=false,run:()->Unit)=tabletButton(t,label,selected,run).apply{maxLines=1}
         fun strip(items:List<Pair<String,()->Unit>>,selected:Int=-1):LinearLayout{
             val row=t.row()
             items.forEachIndexed{i,item->row.addView(flat(item.first,i==selected,item.second),
