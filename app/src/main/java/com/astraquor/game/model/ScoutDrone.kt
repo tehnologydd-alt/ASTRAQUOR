@@ -19,6 +19,14 @@ private class ScoutSortie(private val id:Int,private val integrity:DroneHull) {
     private var distance=0f
     private var timer=0f
     private var scannedWaypoint=0
+    fun remainingPoints()=if(phase==Phase.OUTBOUND||phase==Phase.SCAN)path.drop(if(phase==Phase.SCAN)scannedWaypoint else scannedWaypoint+1) else emptyList()
+    fun appendPoints(points:List<Vector3>){
+        if(!active||points.isEmpty())return
+        val route=path.toMutableList();route.addAll(points)
+        path=route;lengths=FloatArray(path.size)
+        for(i in 1 until path.size)lengths[i]=lengths[i-1]+path[i].dst(path[i-1])
+    }
+    val accepting get()=phase==Phase.OUTBOUND||phase==Phase.SCAN
     private val total get()=lengths.lastOrNull()?:0f
     fun start(current:String,pose:FlightMotion.Pose,unit:Float,rocks:List<Deposit>,system:GalaxySystem,assigned:List<AltairSystem.Body>):Boolean {
         if(active||integrity[id]==0||pose.speed!=0)return false
@@ -49,6 +57,7 @@ private class ScoutSortie(private val id:Int,private val integrity:DroneHull) {
             v.add(0f,(b.radius+35000.0).toFloat(),0f)
         }.toMutableList()
         val route=departure.toMutableList()
+        route.add(Vector3(if(id%2==0)18000f else -18000f,300f,if(id<2)18000f else -18000f))
         while(points.isNotEmpty()){
             val next=points.minByOrNull{it.dst2(route.last())}?:break
             route.add(next);points.remove(next)
@@ -71,11 +80,11 @@ private class ScoutSortie(private val id:Int,private val integrity:DroneHull) {
             Phase.OUTBOUND->{
                 val next=(scannedWaypoint+1).coerceAtMost(lengths.lastIndex)
                 val speed=if(distance<lengths[3])SPEED else CRUISE_SPEED
-                distance=(distance+speed*seconds).coerceAtMost(lengths[next])
+                distance=(distance+speed*seconds).coerceAtMost(if(distance<lengths[3])lengths[3] else lengths[next])
                 if(distance>=lengths[next]){scannedWaypoint=next;phase=Phase.SCAN;timer=SCAN_SECONDS;status="Разведчик: обследование ${(next-3).coerceAtLeast(0)}/${lengths.lastIndex-3}"}
             }
             Phase.SCAN->{timer-=seconds;if(timer<=0f){if(distance>=total)recall() else {phase=Phase.OUTBOUND;status="Разведчик: дальняя разведка"};return true}}
-            Phase.RETURN->{distance=if(distance>lengths[3])(distance-CRUISE_SPEED*seconds).coerceAtLeast(lengths[3]) else (distance-SPEED*seconds).coerceAtLeast(0f);if(distance<=0f){reset();status="Разведчик в ангаре"}}
+            Phase.RETURN->{distance=if(distance>lengths[3])(distance-CRUISE_SPEED*seconds).coerceAtLeast(lengths[3]) else (distance-SPEED*seconds).coerceAtLeast(if(distance>lengths[3])lengths[3] else 0f);if(distance<=0f){reset();status="Разведчик в ангаре"}}
             Phase.DOCKED->Unit
         }
         return false
