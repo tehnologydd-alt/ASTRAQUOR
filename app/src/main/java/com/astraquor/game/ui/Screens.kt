@@ -987,8 +987,25 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             if(type==null){panel.addView(t.text("Свободное крепление",13f,t.muted));return panel}
                             panel.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.weaponPreview(type)),LinearLayout.LayoutParams(-1,0,1f))
                             panel.addView(t.text(type.label,13f,t.white,true))
-                            stat(panel,"Урон",type.damage.toString());stat(panel,"Дальность",type.range.toInt().toString()+" м")
-                            stat(panel,"Цикл",type.interval.toString()+" с");stat(panel,"Энергия",type.energy.toString())
+                            val compatible=types
+                            fun metric(name:String,value:Double,limit:Double,unit:String,color:Int,base:Double?,lowerBetter:Boolean=false){
+                                val row=t.row()
+                                row.addView(t.text(name,10f,t.muted),LinearLayout.LayoutParams(0,-2,1f))
+                                val formatted=java.lang.String.format(java.util.Locale.ROOT,"%.1f",value).removeSuffix(".0")+unit
+                                row.addView(t.text(formatted,10f,t.white,true))
+                                if(base!=null&&base>0&&value!=base){
+                                    val delta=((value/base-1)*100).toInt()
+                                    val good=if(lowerBetter)value<base else value>base
+                                    row.addView(t.text((if(delta>0)"+" else "")+delta+"%",9f,if(good)0xff54cba3.toInt() else 0xffff777b.toInt(),true))
+                                }
+                                panel.addView(row)
+                                panel.addView(HudMeter(t,color,1000).apply{this.value=(value/limit.coerceAtLeast(0.001)*1000).toInt().coerceIn(0,1000)},LinearLayout.LayoutParams(-1,t.dp(4)))
+                            }
+                            val base=if(comparing&&label=="ДОСТУПНАЯ ЗАМЕНА")current else null
+                            metric("Урон",type.damage.toDouble(),compatible.maxOf{it.damage.toDouble()},"",t.orange,base?.damage?.toDouble())
+                            metric("Дальность",type.range.toDouble(),compatible.maxOf{it.range.toDouble()}," м",t.cyan,base?.range?.toDouble())
+                            metric("Цикл",type.interval.toDouble(),compatible.maxOf{it.interval.toDouble()}," с",0xff54cba3.toInt(),base?.interval?.toDouble(),true)
+                            metric("Энергия",type.energy.toDouble(),compatible.maxOf{it.energy.toDouble()}," Э",0xffb99bef.toInt(),base?.energy?.toDouble(),true)
                             return panel
                         }
                         if(comparing){
@@ -999,10 +1016,6 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             pair.addView(card(current,"УСТАНОВЛЕННАЯ"),LinearLayout.LayoutParams(0,-1,1f).apply{rightMargin=t.dp(3)})
                             val replacement=card(choice,"ДОСТУПНАЯ ЗАМЕНА")
                             replacement.addView(t.text("Запас: "+s.turretStock[choice.ordinal],11f,t.gold))
-                            if(current!=null){
-                                val delta=(choice.damage.toDouble()/current.damage.coerceAtLeast(1)-1)*100
-                                replacement.addView(t.text("Изменение урона: "+(if(delta>=0)"+" else "")+delta.toInt()+"%",11f,if(delta>=0)0xff54cba3.toInt() else t.gold))
-                            }
                             pair.addView(replacement,LinearLayout.LayoutParams(0,-1,1f))
                             content.addView(pair,LinearLayout.LayoutParams(-1,0,1f))
                             val actions=t.row()
@@ -1018,6 +1031,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             preview.occupiedHardpoints=s.turretSlots.indices.filter{s.turretSlots[it]!=null}.toSet()
                             preview.onHardpointSelected={i->selectedMount=i;weaponChoice=0;render()}
                             left.addView(preview,LinearLayout.LayoutParams(-1,0,1f))
+                            val mounts=t.row()
+                            WeaponLayout.classes.indices.forEach{i->mounts.addView(flat((i+1).toString()+" · "+WeaponLayout.classes[i],i==slot){selectedMount=i;weaponChoice=0;render()}.apply{if(i!=slot)setTextColor(if(s.turretSlots[i]!=null)0xff54cba3.toInt() else t.muted);textSize=9f},LinearLayout.LayoutParams(0,t.compactHeight(26,22),1f))}
+                            left.addView(mounts)
                             left.addView(t.text("● Установлено   ○ Свободно   · Оранжевый — выбрано",10f,0xff54cba3.toInt()))
                             split.addView(left,LinearLayout.LayoutParams(0,-1,1.8f).apply{rightMargin=t.dp(4)})
                             val detail=card(current,"КРЕПЛЕНИЕ "+(slot+1)+" · "+WeaponLayout.classes[slot])
