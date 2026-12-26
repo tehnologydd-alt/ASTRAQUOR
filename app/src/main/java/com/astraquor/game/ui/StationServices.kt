@@ -10,7 +10,8 @@ import com.astraquor.game.model.*
 
 /** Actual local station stock, credits and service availability. */
 object StationServices{
-    fun show(t:Theme,anchor:View,s:GameState,changed:()->Unit){
+    fun show(theme:Theme,anchor:View,s:GameState,changed:()->Unit){
+        val t=theme.forMenu()
         val station=s.dockedStation?:return
         fun click(){s.soundEvent?.invoke("interface/ui_click.ogg")}
         val market=s.localStationMarket?:return

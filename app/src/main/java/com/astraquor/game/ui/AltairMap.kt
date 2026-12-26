@@ -327,9 +327,9 @@ object AltairMap {
     }
 
     fun show(t:Theme,anchor:View,s:GameState,changed:()->Unit,sectors:()->Unit,
-             resume:()->Unit={},inspect:(Int)->Unit={}){
+             resume:()->Unit={},inspect:(Int)->Unit={},embedded:LinearLayout?=null){
         val popup=PopupWindow(t.c)
-        val frame=t.column().apply{background=t.activePanel(0xff091522.toInt(),t.orange);setPadding(t.dp(7),t.dp(5),t.dp(7),t.dp(5))}
+        val frame=t.column().apply{background=if(embedded!=null)menuSurface(t) else t.activePanel(0xff091522.toInt(),t.orange);setPadding(t.dp(7),t.dp(5),t.dp(7),t.dp(5))}
         val viewport=Rect();anchor.getWindowVisibleDisplayFrame(viewport)
         val small=t.shortScreen
         val buttonHeight=t.dp(if(small)26 else 32)
@@ -339,7 +339,7 @@ object AltairMap {
             val i=s.currentSystem.stations.indexOf(b);if(i>=0)"station:$i" else "body:${s.currentSystem.bodies.indexOf(b)}"
         }?:s.navigationContact?.let{"ore:${it.id}"}
         val header=t.row()
-        header.addView(t.text(s.sector.uppercase()+"  /  "+s.galaxyOwnership.owner(s.sector).label.uppercase(),if(small)11f else 13f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
+        header.addView(t.text((if(embedded==null)s.sector.uppercase()+"  /  " else "")+s.galaxyOwnership.owner(s.sector).label.uppercase(),if(small)11f else 13f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
         val map=MapView(t,s){next->
             if(next==null&&chosen==s.navigationContact?.let{"ore:${it.id}"}&&s.clearResourceSelection())changed()
             chosen=next
@@ -350,19 +350,32 @@ object AltairMap {
         header.addView(button("Обзор"){map.reset()},LinearLayout.LayoutParams(t.dp(52),buttonHeight))
         header.addView(button("−"){map.magnify(1/1.5)},LinearLayout.LayoutParams(t.dp(30),buttonHeight))
         header.addView(button("+"){map.magnify(1.5)},LinearLayout.LayoutParams(t.dp(30),buttonHeight))
-        header.addView(button("×"){popup.dismiss()},LinearLayout.LayoutParams(t.dp(30),buttonHeight))
+        if(embedded==null)header.addView(button("×"){popup.dismiss()},LinearLayout.LayoutParams(t.dp(30),buttonHeight))
         frame.addView(header)
         val filters=t.row()
-        for(layer in MapLayer.values()){
-            val b=button(layer.label){}
-            b.background=t.buttonSurface(t.orange,true)
-            b.setOnClickListener{
-                if(!map.layers.remove(layer))map.layers.add(layer)
-                b.background=t.buttonSurface(t.orange,layer in map.layers);map.invalidate()
+        if(embedded!=null){
+            val layerButton=button("Слои карты ▾"){}
+            layerButton.setOnClickListener{
+                val layers=MapLayer.values()
+                android.app.AlertDialog.Builder(t.c).setTitle("Слои карты").setMultiChoiceItems(
+                    layers.map{it.label}.toTypedArray(),BooleanArray(layers.size){layers[it] in map.layers}
+                ){_,index,enabled->
+                    if(enabled)map.layers.add(layers[index]) else map.layers.remove(layers[index]);map.invalidate()
+                }.setPositiveButton("Готово",null).show()
             }
-            rowButton(filters,b)
+            header.addView(layerButton,LinearLayout.LayoutParams(t.dp(89),buttonHeight))
+        }else{
+            for(layer in MapLayer.values()){
+                val b=button(layer.label){}
+                b.background=t.buttonSurface(t.orange,true)
+                b.setOnClickListener{
+                    if(!map.layers.remove(layer))map.layers.add(layer)
+                    b.background=t.buttonSurface(t.orange,layer in map.layers);map.invalidate()
+                }
+                rowButton(filters,b)
+            }
+            frame.addView(filters)
         }
-        frame.addView(filters)
         val split=t.row().apply{gravity=Gravity.TOP}
         val mapBox=t.column()
         mapBox.addView(map,LinearLayout.LayoutParams(-1,0,1f))
@@ -435,13 +448,22 @@ object AltairMap {
         val summary=t.text("",if(small)8.5f else 10f,t.muted)
         footer.addView(summary,LinearLayout.LayoutParams(0,-2,2.2f))
         rowButton(footer,button("Отмена АП"){if(!s.abortDock())s.cancelAutopilot();finish()},1.05f)
-        if(s.currentSystem.stations.indices.any{s.currentSystem.stationKind(it)==StationKind.SHIPYARD})
-            rowButton(footer,button("Верфь"){ShipyardView.show(t,frame,s)},.8f)
-        if(s.sector=="Альтаир-7")rowButton(footer,button("Сервис NPC"){NpcMaintenanceView.show(t,frame,s,entry()?.station)},1f)
-        rowButton(footer,button("Архив"){ResearchArchiveView.show(t,s,changed)},.85f)
-        rowButton(footer,button("Скан"){if(s.scan()){changed();status.text="Сканирование завершено · сигнатур "+s.research.known(s.currentSystem).size}else status.text="Сканирование недоступно"},.75f)
-        rowButton(footer,button("Закладки"){RouteBookmarksView.show(t,frame,s,changed){popup.dismiss();resume()}},1.0f)
-        rowButton(footer,button("Секторы"){popup.dismiss();sectors()},.9f)
+        rowButton(footer,button("Скан · "+s.scanCost+" Э"){
+            if(s.scan()){changed();status.text="Сканирование завершено · сигнатур "+s.research.known(s.currentSystem).size}else status.text="Сканирование недоступно"
+        },1.2f)
+        val more=button("Ещё ▾"){}
+        more.setOnClickListener{
+            val items=mutableListOf(
+                NeonPopup.Entry("Архив исследований"){ResearchArchiveView.show(t,s,changed)},
+                NeonPopup.Entry("Закладки маршрутов"){RouteBookmarksView.show(t,frame,s,changed){popup.dismiss();resume()}}
+            )
+            if(s.currentSystem.stations.indices.any{s.currentSystem.stationKind(it)==StationKind.SHIPYARD})
+                items.add(NeonPopup.Entry("Верфь"){ShipyardView.show(t,frame,s)})
+            if(s.sector=="Альтаир-7")items.add(NeonPopup.Entry("Сервис NPC"){NpcMaintenanceView.show(t,frame,s,entry()?.station)})
+            NeonPopup.show(t,more,"НАВИГАЦИЯ",items,2)
+        }
+        rowButton(footer,more,.85f)
+        if(embedded==null)rowButton(footer,button("Галактика"){popup.dismiss();sectors()},.9f)
         frame.addView(footer)
         var lastChosen:String?=null
         fun refresh(){
@@ -561,7 +583,15 @@ object AltairMap {
             map.invalidate()
         }
         map.reset();if(s.currentSystem.stations.isNotEmpty())map.focusLocal();refresh()
-        val tick=object:Runnable{override fun run(){if(popup.isShowing){refresh();frame.postDelayed(this,300L)}}}
+        val tick=object:Runnable{override fun run(){if(popup.isShowing||(embedded!=null&&frame.isAttachedToWindow)){refresh();frame.postDelayed(this,300L)}}}
+        if(embedded!=null){
+            frame.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener{
+                override fun onViewAttachedToWindow(v:View){frame.removeCallbacks(tick);frame.post(tick)}
+                override fun onViewDetachedFromWindow(v:View){frame.removeCallbacks(tick)}
+            })
+            embedded.addView(frame,LinearLayout.LayoutParams(-1,0,1f))
+            return
+        }
         popup.contentView=frame;popup.width=(viewport.width()-t.dp(12)).coerceAtLeast(t.dp(200));popup.height=(viewport.height()-t.dp(12)).coerceAtLeast(t.dp(180))
         popup.isFocusable=true;popup.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT));popup.elevation=t.dp(10).toFloat()
         popup.setOnDismissListener{frame.removeCallbacks(tick)}

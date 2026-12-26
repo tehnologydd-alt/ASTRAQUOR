@@ -55,11 +55,10 @@ class MarketScreen(private val t:Theme,private val s:GameState,private val open:
         val layout=t.column().apply{background=menuSurface(t,root=true);setPadding(t.dp(4),t.dp(4),t.dp(4),t.dp(4))}
         root.addView(layout,FrameLayout.LayoutParams(-1,-1))
         val nav=TabletNav(t,open,"Магазин",flight)
-        layout.addView(nav.header(s.credits,back),LinearLayout.LayoutParams(-1,t.compactHeight(42,35)))
+        layout.addView(nav.header(s.credits,back,sector=s.sector),LinearLayout.LayoutParams(-1,t.compactHeight(42,35)))
         val outer=t.row().apply{gravity=Gravity.TOP}
         outer.addView(nav.side(true),LinearLayout.LayoutParams(nav.railWidth,-1))
         val centerHost=t.column().apply{background=menuSurface(t);setPadding(t.dp(4),t.dp(3),t.dp(4),t.dp(3))}
-        centerHost.addView(t.text("Торговый зал",16f,t.white,true))
         nav.subnav()?.let{centerHost.addView(it)}
         categories.chunked(6).forEach{group->
             val row=t.row()

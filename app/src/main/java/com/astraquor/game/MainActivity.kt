@@ -275,7 +275,7 @@ class MainActivity:AndroidApplication(){
         root.addView(overlay,FrameLayout.LayoutParams(-1,-1))
         hud=Hud(theme,state,::openPage,::changed){yaw,elevation,close,zoom->scene.lookYaw=yaw;scene.lookElevation=elevation;scene.closeCombatView=close;scene.lookZoom=zoom}
         overlay.addView(hud.build(),FrameLayout.LayoutParams(-1,-1))
-        screens=Screens(theme,state,::openPage,::backPage,::changed,::closePage,
+        screens=Screens(theme.forMenu(),state,::openPage,::backPage,::changed,::closePage,
             {store.saveCheckpoint(state)},{store.hasSave()},{store.hasCheckpoint()},::loadCheckpoint,::toggleTest,testMode,hud::inspectMapContact,hud::inspectTestAnomaly,hud::inspectTestStation,audio)
         setContentView(root)
         syncScene();hud.refresh()
@@ -337,6 +337,7 @@ class MainActivity:AndroidApplication(){
         com.astraquor.game.ui.MissionUi.show(com.astraquor.game.ui.Theme(this),"Сопровождение","АСТРА",state.storyCampaign.current.text+"\n\nСледовать за кораблём?",listOf("Следовать" to {if(state.startShipRoute(910000)){hud.refresh();if(!suppressSave)store.save(state)}else android.widget.Toast.makeText(this,"Автопилот сейчас недоступен",android.widget.Toast.LENGTH_SHORT).show()}),"Позже")
     }
     private fun openPage(page:String){
+        if(page=="Магазин"){openPage("Главное меню");return}
         audio.play("audio/interface/menu_open.ogg","interface")
         if(state.wormhole.active)return
         if(activePage==null)fromFlight=true
@@ -347,6 +348,7 @@ class MainActivity:AndroidApplication(){
         showPage(page)
     }
     private fun showPage(page:String){
+        if(page=="Магазин"){showPage("Главное меню");return}
         audio.stopEnergy()
         audioPreviousShield=null
         audio.stopEngine()
@@ -359,7 +361,7 @@ class MainActivity:AndroidApplication(){
         scene.deckGallery.stop()
         if(page=="Палубная группа"){
             scene.fleetTrial.stop();scene.deckGallery.start()
-            overlay.addView(DeckGalleryView(theme,scene.deckGallery,::backPage,{openPage("Ангарные отсеки")},{openPage("Дроны")}),FrameLayout.LayoutParams(-1,-1))
+            overlay.addView(DeckGalleryView(theme.forMenu(),scene.deckGallery,::backPage,{openPage("Ангарные отсеки")},{openPage("Дроны")}),FrameLayout.LayoutParams(-1,-1))
         }else if(page.startsWith("Тест гражданского флота ")){
             val race=page.substringAfterLast(' ').toIntOrNull()?.coerceIn(0,3)?:0
             scene.fleetTrial.start(race,true)
@@ -369,8 +371,7 @@ class MainActivity:AndroidApplication(){
             overlay.addView(FleetTrialView(theme,scene.fleetTrial,::backPage),FrameLayout.LayoutParams(-1,-1))
         }else{
             scene.fleetTrial.stop()
-            val margin=theme.dp(8)
-            overlay.addView(screens.build(page),FrameLayout.LayoutParams(-1,-1).apply{setMargins(margin,margin,margin,margin)})
+            overlay.addView(screens.build(page),FrameLayout.LayoutParams(-1,-1))
         }
         overlay.getChildAt(0).visibility=View.INVISIBLE
     }

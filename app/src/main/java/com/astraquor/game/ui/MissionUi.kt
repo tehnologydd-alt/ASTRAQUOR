@@ -9,7 +9,8 @@ import android.view.Window
 import com.astraquor.game.model.StoryCampaign
 
 object MissionUi {
-    fun card(t:Theme,title:String,status:String,actions:List<Pair<String,()->Unit>>,compact:Boolean=true):LinearLayout{
+    fun card(theme:Theme,title:String,status:String,actions:List<Pair<String,()->Unit>>,compact:Boolean=true):LinearLayout{
+        val t=theme.forMenu()
         val block=t.column().apply{background=menuSurface(t);setPadding(t.dp(6),t.dp(5),t.dp(6),t.dp(5))}
         block.addView(t.text(title,if(compact)10f else 15f,t.orange,true))
         block.addView(t.text(status,if(compact)9.5f else 13f,t.white))
@@ -18,7 +19,8 @@ object MissionUi {
         if(actions.isNotEmpty())block.addView(row)
         return block
     }
-    fun show(t:Theme,title:String,subtitle:String,message:String,actions:List<Pair<String,()->Unit>> = emptyList(),close:String="Закрыть",mandatory:Boolean=false,onDismiss:(()->Unit)?=null,portraitAsset:String?=null):Dialog{
+    fun show(theme:Theme,title:String,subtitle:String,message:String,actions:List<Pair<String,()->Unit>> = emptyList(),close:String="Закрыть",mandatory:Boolean=false,onDismiss:(()->Unit)?=null,portraitAsset:String?=null):Dialog{
+        val t=theme.forMenu()
         val dialog=Dialog(t.c)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val root=t.column().apply{background=menuSurface(t,root=true);setPadding(t.dp(12),t.dp(10),t.dp(12),t.dp(10))}

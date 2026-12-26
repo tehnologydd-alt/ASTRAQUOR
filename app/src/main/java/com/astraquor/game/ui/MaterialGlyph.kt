@@ -20,6 +20,7 @@ class MaterialGlyph(t:Theme,private val item:CargoItem):View(t.c){
     init{contentDescription=item.label}
     override fun onDraw(c:Canvas){
         if(width<=0||height<=0)return
+        if(item.ordinal>=CargoItem.MISSILE_LIGHT.ordinal&&item.ordinal<=CargoItem.MISSILE_EMP.ordinal){drawMissileCard(c,width,height,item.ordinal-CargoItem.MISSILE_LIGHT.ordinal,p);return}
         bitmap?.let{art->
             val scale=minOf(width.toFloat()/art.width,height.toFloat()/art.height)
             val w=art.width*scale;val h=art.height*scale

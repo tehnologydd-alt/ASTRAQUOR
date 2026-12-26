@@ -10,7 +10,15 @@ import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
 import android.widget.*
 
-class Theme(val c: Context) {
+class Theme(val c: Context, private val menuStyle:Boolean=false) {
+    fun forMenu()=if(menuStyle)this else Theme(c,true)
+    private fun rounded(fill:Int,edge:Int,selected:Boolean=false):GradientDrawable=GradientDrawable(GradientDrawable.Orientation.TL_BR,
+        if(selected)intArrayOf(0xff483020.toInt(),0xff261d19.toInt()) else intArrayOf(fill,0xff101a25.toInt())).apply{
+        cornerRadius=dp(5).toFloat();setStroke(dp(1),edge)
+    }
+    private val menuEdge=0xff304453.toInt()
+    private val menuSelectedEdge=0xffb7834f.toInt()
+    private val menuFill=0xff172737.toInt()
     // ASTRAQUOR approved permanent UI palette. System/faction colours remain semantic.
     val orange=0xffff8a18.toInt()
     val cyan=orange // Legacy UI accent identifier, not a faction/shield colour.
@@ -25,20 +33,26 @@ class Theme(val c: Context) {
     fun dp(x:Int)=(x*c.resources.displayMetrics.density+0.5f).toInt()
     val shortScreen get()=c.resources.configuration.screenHeightDp<420
     fun compactHeight(normal:Int,small:Int)=dp(if(shortScreen)small else normal)
-    fun panel(fill:Int=0xf008101a.toInt(), edge:Int=0xffb46d30.toInt()):android.graphics.drawable.Drawable=NeonPlate(neutral(fill),edge,dp(7).toFloat(),false)
-    fun activePanel(fill:Int=0xff321a0a.toInt(),edge:Int=orange):android.graphics.drawable.Drawable=NeonPlate(neutral(fill),edge,dp(7).toFloat(),true)
+    fun panel(fill:Int=0xf008101a.toInt(), edge:Int=0xffb46d30.toInt()):android.graphics.drawable.Drawable=if(menuStyle)rounded(if(fill==0xf008101a.toInt())menuFill else fill,if(edge==0xffb46d30.toInt())menuEdge else edge) else NeonPlate(neutral(fill),edge,dp(7).toFloat(),false)
+    fun activePanel(fill:Int=0xff321a0a.toInt(),edge:Int=orange):android.graphics.drawable.Drawable=if(menuStyle)rounded(fill,if(edge==orange)menuSelectedEdge else edge,Color.red(fill)>Color.blue(fill)+24) else NeonPlate(neutral(fill),edge,dp(7).toFloat(),true)
     fun colorButton(value:String,color:Int,action:()->Unit)=button(value,action).apply{
         background=buttonSurface(color)
     }
     fun buttonSurface(color:Int=cyan,selected:Boolean=false)=StateListDrawable().apply{
+        if(menuStyle){
+            addState(intArrayOf(-android.R.attr.state_enabled),rounded(0xff151b24.toInt(),0xff31424d.toInt()))
+            addState(intArrayOf(android.R.attr.state_pressed),rounded(menuFill,menuSelectedEdge,true))
+            addState(intArrayOf(),rounded(menuFill,if(selected)menuSelectedEdge else menuEdge,selected))
+        }else{
         addState(intArrayOf(-android.R.attr.state_enabled),panel(0xff18181c.toInt(),0xff55504c.toInt()))
         addState(intArrayOf(android.R.attr.state_pressed),activePanel(0xff5b2b10.toInt(),color))
         addState(intArrayOf(),if(selected)activePanel(0xff422008.toInt(),color) else panel(0xfa0a141f.toInt(),color))
+        }
     }
     fun navGlyph(name:String)=when(name){
         "Главное меню","Титульный экран"->"menu";"Ангар","Корабль"->"hangar";"Модули","Улучшения","Настройки"->"gear"
         "Экипаж","Фракции","Дроны"->"fleet";"Магазин"->"cart";"Инвентарь","Склад","Грузовой трюм"->"box"
-        "Задания","Журнал","Бортовой ИИ","Производство"->"tasks";"Карта"->"pin";"Сканер"->"radar";"Вооружение","Бой","Полигон"->"battle";"Полёт"->"up";else->""
+        "Задания","Журнал","Бортовой ИИ","Производство"->"tasks";"Карта","Карта сектора"->"pin";"Сканер"->"radar";"Вооружение","Бой","Полигон"->"battle";"Полёт"->"up";else->""
     }
     fun iconButton(value:String,glyph:String,action:()->Unit)=button(value,action).apply{
         if(glyph.isNotEmpty()){

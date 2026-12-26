@@ -225,7 +225,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var bookmarkRoutes:Button
     private lateinit var cruiseToggle:Button
     private lateinit var manualCruiseButton:Button
-    private fun toggleFlightAuto(){releaseCameraControls();if(s.docking.docked){StationServices.show(t,hudRoot,s,changed);return};s.toggleAutopilot();changed()}
+    private fun toggleFlightAuto(){releaseCameraControls();if(s.docking.docked){StationServices.show(t.forMenu(),hudRoot,s,changed);return};s.toggleAutopilot();changed()}
     private fun autoButton(b:Button){
         if(s.docking.locked){
             val label=if(s.docking.docked)"СТАНЦИЯ" else if(s.docking.paused)"ПРОДОЛЖИТЬ" else "ПАУЗА СТЫКОВКИ"
@@ -545,8 +545,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val top=t.row().apply { background=edgePanel();setPadding(t.dp(3),t.dp(2),t.dp(3),t.dp(2)) }
         val menu=hudButton("☰",""){}.apply{contentDescription="Выпадающее меню"}
         menu.setOnClickListener{
-            val names=listOf("Главное меню","Ангар","Модули","Вооружение","Фракции","Магазин","Задания","Инвентарь","Грузовой трюм","Бортовой ИИ","Карта","Сканер","Дроны","Настройки")
-            val items=names.map{n->NeonPopup.Entry(if(n=="Главное меню")"Командный центр" else if(n=="Дроны")"Палубная группа" else n,t.navGlyph(n)){open(n)}}.toMutableList()
+            val names=listOf("Главное меню","Ангар","Модули","Вооружение","Фракции","Задания","Инвентарь","Грузовой трюм","Бортовой ИИ","Карта сектора","Дроны","Настройки")
+            val items=names.map{n->NeonPopup.Entry(if(n=="Главное меню")"Командный центр" else if(n=="Дроны")"Палубная группа" else if(n=="Карта сектора")"Карта" else n,t.navGlyph(n)){open(n)}}.toMutableList()
             if(!s.battle)items.add(NeonPopup.Entry("Учебная атака","battle"){s.beginBattle();changed()})
             NeonPopup.show(t,menu,"КОМАНДНОЕ МЕНЮ",items,2)
         }
@@ -693,7 +693,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         navigationBody.addView(taskScroll,LinearLayout.LayoutParams(-1,t.dp(if(shortScreen)66 else 86)))
         tabAction=hudButton("Открыть",""){
             if(!s.wormhole.active&&navigationTab==3){
-                releaseCameraControls();AltairMap.show(t,tabAction,s,changed,{open("Карта")},inspect=::inspectMapContact)
+                releaseCameraControls();AltairMap.show(t.forMenu(),tabAction,s,changed,{open("Карта")},inspect=::inspectMapContact)
             }else open(when(navigationTab){1->"Задания";2->"Сканер";else->"Карта"})
         }.apply{textSize=9f}
         navigationBody.addView(tabAction,LinearLayout.LayoutParams(-1,t.dp(24)))
