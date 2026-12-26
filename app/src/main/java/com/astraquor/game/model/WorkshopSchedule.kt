@@ -172,3 +172,50 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
         return true
     }
 }
+
+
+/** Four independently scheduled lines sharing the carrier inventory and reactor. */
+class WorkshopComplex{
+    private val lines=listOf(
+        WorkshopLine{it.group==CargoGroup.REFINED},
+        WorkshopLine{it.group==CargoGroup.REFINED},
+        WorkshopLine{it.group==CargoGroup.COMPONENTS},
+        WorkshopLine{it.group==CargoGroup.PRODUCTS}
+    )
+    val jobs get()=lines.map{it.job}
+    val job get()=jobs.firstOrNull{it!=null}
+    fun freeLine(item:CargoItem):Boolean=indices(item).any{lines[it].job==null}
+    private fun indices(item:CargoItem)=when(item.group){
+        CargoGroup.REFINED->listOf(0,1)
+        CargoGroup.COMPONENTS->listOf(2)
+        CargoGroup.PRODUCTS->listOf(3)
+        else->emptyList()
+    }
+    fun queue(item:CargoItem,batches:Int)=indices(item).any{lines[it].queue(item,batches)}
+    fun requestPlan(){lines.forEach{it.requestPlan()}}
+    fun reset(){lines.forEach{it.reset()}}
+    fun wake(){lines.forEach{it.wake()}}
+    fun hasReadyPlan(s:GameState)=lines.any{it.hasReadyPlan(s)}
+    fun status(s:GameState)=lines.mapIndexed{i,line->"Л"+(i+1)+" · "+line.status(s)}.joinToString("\n")
+    fun encode()="2|"+lines.joinToString("|"){it.encode()}
+    fun restore(encoded:String?){
+        reset()
+        if(encoded==null)return
+        if(encoded.startsWith("2|")){
+            val parts=encoded.split('|')
+            if(parts.size==5)lines.forEachIndexed{i,line->line.restore(parts[i+1])}
+        }else{
+            val name=encoded.split(';').getOrNull(2)
+            val item=CargoItem.values().firstOrNull{it.name==name}
+            if(item!=null)indices(item).firstOrNull()?.let{lines[it].restore(encoded)}
+            else if(encoded.split(';').getOrNull(1)=="1")requestPlan()
+        }
+    }
+    fun advance(s:GameState,dt:Float):Boolean{
+        var changed=false
+        for(line in lines.sortedBy{it.job?.let{j->s.productionPriorities[j.item.ordinal]}?:3}){
+            if(line.advance(s,dt))changed=true
+        }
+        return changed
+    }
+}
