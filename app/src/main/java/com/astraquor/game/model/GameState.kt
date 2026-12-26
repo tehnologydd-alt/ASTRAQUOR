@@ -40,7 +40,7 @@ class GameState {
     fun absorbArmor(damage:Int):Int{
         val incoming=damage.coerceAtLeast(0)
         if(armor<=0||incoming==0)return incoming
-        val wear=100-armorPlate.resistance
+        val wear=(100-armorPlate.resistance-crew.bonus(CrewSkill.ARMOR_RESISTANCE)).coerceAtLeast(1)
         val absorbed=minOf(incoming.toLong(),armor.toLong()*100/wear).toInt()
         armor-=(absorbed.toLong()*wear/100+if(absorbed.toLong()*wear%100==0L)0 else 1).toInt()
         return incoming-absorbed
@@ -50,8 +50,8 @@ class GameState {
         private set
     val shieldStock=IntArray(ShieldGenerator.values().size)
     val recovery=ShipRecovery()
-    val maxShield get()=shieldGenerator.capacity
-    val shieldRecoveryRate get()=shieldGenerator.recovery*(100+upgrades[3].coerceIn(0,10)*10)/100
+    val maxShield get()=shieldGenerator.capacity*(100+crew.bonus(CrewSkill.SHIELD))/100
+    val shieldRecoveryRate get()=shieldGenerator.recovery*(100+upgrades[3].coerceIn(0,10)*10)/100*(100+crew.bonus(CrewSkill.SHIELD_RECOVERY))/100
     fun restoreShieldGenerator(type:ShieldGenerator){shieldGenerator=type;installed[3]=type!=ShieldGenerator.BASIC}
     fun buyShield(type:ShieldGenerator):Boolean{
         if(type==ShieldGenerator.BASIC||credits<type.price||shieldStock[type.ordinal]>=999)return false
@@ -79,7 +79,7 @@ class GameState {
     val reactorStock=IntArray(ReactorType.values().size)
     var energyPriority=EnergyPriority.BALANCED
     val maxEnergy get()=reactor.capacity
-    val energyRecoveryRate get()=reactor.generation*(100+if(reactor==ReactorType.BASIC)0 else upgrades[4].coerceIn(0,10)*10)/100
+    val energyRecoveryRate get()=reactor.generation*(100+if(reactor==ReactorType.BASIC)0 else upgrades[4].coerceIn(0,10)*10)/100*(100+crew.bonus(CrewSkill.REACTOR_EFFICIENCY))/100
     fun restoreReactor(type:ReactorType){reactor=type;installed[4]=type!=ReactorType.BASIC}
     fun buyReactor(type:ReactorType):Boolean{
         if(type==ReactorType.BASIC||credits<type.price||reactorStock[type.ordinal]>=999)return false
