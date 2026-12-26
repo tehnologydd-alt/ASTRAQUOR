@@ -73,6 +73,7 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
     }
     /** Allow changes to the targets to trigger a fresh search immediately. */
     fun wake(){retryMs=0}
+    fun finishPlan(){manualPlan=false}
     private fun nextPlanned(s:GameState):CargoItem?{
         val plan=s.productionPlan()
         val reserved=s.workshop.reservationsFor(this,s.productionReservations())
@@ -132,7 +133,7 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
                     else->"Ожидание сырья и компонентов"
                 }
                 retryMs=2000
-                if(manualPlan){manualPlan=false;return true}
+                // Other lines may still be preparing this line's inputs.
                 return false
             }
             current=WorkshopJob(item,1,true)
@@ -234,6 +235,9 @@ class WorkshopComplex{
         val priorities=s.effectiveProductionPriorities()
         for(line in lines.sortedBy{it.job?.let{j->if(j.planned)priorities[j.item.ordinal] else s.productionPriorities[j.item.ordinal]}?:5}){
             if(line.advance(s,dt))changed=true
+        }
+        if(manualPlan&&s.workshopReady&&jobs.all{it==null}&&!hasReadyPlan(s)){
+            lines.forEach{it.finishPlan()};changed=true
         }
         return changed
     }
