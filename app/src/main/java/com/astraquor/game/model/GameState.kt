@@ -869,7 +869,7 @@ class GameState {
             val target=survey.known(sector).firstOrNull{it.id==mining.targetId}
             if(battle)mining.recall()
             if(hp<=0)mining.reset() else mining.advance(dt*(1f+crew.bonus(CrewSkill.MINING)/100f),sector,target,cargoHold,productionPlan().raw){item,count->receiveMinedCargo(item,count)}
-            if(mining.revision!=before)log("Добыча: доставлено "+mining.delivered+" т за операцию")
+            if(mining.revision!=before)log("Добыча: доставлено "+mining.deliverySummary+" · всего "+mining.delivered+" т за операцию")
         }
         return before!=mining.revision
     }
