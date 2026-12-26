@@ -1071,6 +1071,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 val mark=t.text("",14f,t.orange,true)
                 fun refresh(){mark.text=if(ore in checked)"✓" else "□";row.background=if(ore in checked)t.activePanel() else t.panel();apply.isEnabled=checked.isNotEmpty()}
                 row.addView(mark,LinearLayout.LayoutParams(t.dp(24),-2))
+                row.addView(MaterialGlyph(t,ore),LinearLayout.LayoutParams(t.dp(26),t.dp(26)).apply{rightMargin=t.dp(6)})
                 row.addView(t.text(ore.label,11f,t.white),LinearLayout.LayoutParams(0,-2,1f))
                 row.addView(t.text(deposit.remaining[ore.ordinal].toString()+" т",11f,t.gold,true))
                 row.setOnClickListener{if(!checked.add(ore))checked.remove(ore);refresh()}
