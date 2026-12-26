@@ -358,7 +358,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         scannerAction.text="Скан · "+s.scanCost+" Э"
         scannerAction.isEnabled=!s.battle&&s.hp>0&&s.energy>=s.scanCost
         if(::scoutAction.isInitialized){
-            scoutAction.text=if(s.scout.active)"Отзыв · "+s.scout.phase.label else "Разведчик · "+ScoutDrone.COST+" Э"
+            scoutAction.text=if(s.scout.active)"Отзыв · "+s.scout.phase.label else "Разведчики · "+minOf(s.scout.integrity.available,s.energy/ScoutDrone.COST)+" · "+(minOf(s.scout.integrity.available,s.energy/ScoutDrone.COST)*ScoutDrone.COST)+" Э"
             scoutAction.isEnabled=s.scout.active||s.canLaunchScout
         }
     }
