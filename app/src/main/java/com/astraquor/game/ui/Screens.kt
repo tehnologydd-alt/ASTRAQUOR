@@ -1276,6 +1276,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 smallAction(header,"Заказы"){open("Бортовой ИИ")}
                 smallAction(header,"Склад"){open("Грузовой трюм")}
                 body.addView(header)
+                body.addView(t.text("Склад · масса "+M7Workshop.warehouseMass(s.warehouse)/1000+" / 5000 т · объём "+M7Workshop.warehouseVolume(s.warehouse)/1000+" / 10000 м³",11f,t.muted))
                 val labels=listOf("Переработка №1","Переработка №2","Компонентный цех","Сборочный цех")
                 val detail=t.text("Выберите производственную линию",11f,t.white)
                 for(rowIndex in 0..1){
@@ -1291,6 +1292,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         val progress=android.widget.ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{max=100;this.progress=job?.percent?:0;progressTintList=android.content.res.ColorStateList.valueOf(t.orange)}
                         panel.addView(progress,LinearLayout.LayoutParams(-1,t.dp(8)))
                         panel.addView(t.text(if(job==null)"Свободна" else job.percent.toString()+"% · "+job.secondsLeft+" с · "+job.rate.energyPerSecond+" Э/с",11f,t.gold,true))
+                        smallAction(panel,if(s.workshop.isPaused(i))"Продолжить" else "Пауза"){s.workshop.togglePause(i);update(page)}
                         panel.setOnClickListener{
                             detail.text=if(job==null)labels[i]+" · нет активной партии" else job.item.label+" · "+(ProductionPlanner.recipeFor(job.item)?.inputs?.entries?.joinToString(" + "){it.key.label+" ×"+it.value}?:"")
                         }
@@ -1301,6 +1303,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 body.addView(detail)
                 val controls=t.row()
                 smallAction(controls,if(s.automaticManufacturing)"● Автозавод" else "○ Автозавод"){s.automaticManufacturing=!s.automaticManufacturing;s.workshop.wake();update(page)}
+                smallAction(controls,"Пауза / пуск всех"){s.workshop.toggleAllPause();update(page)}
                 smallAction(controls,"Запустить план"){s.startProductionPlan();update(page)}
                 smallAction(controls,"Полёт"){resumeFlight()}
                 body.addView(controls)
