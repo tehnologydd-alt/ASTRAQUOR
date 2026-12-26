@@ -26,6 +26,8 @@ class StoryCampaign {
         private set
     private var anchor=TrafficPoint(0.0,0.0,0.0)
     private var sourceFaction=0
+    val interceptorFaction get()=sourceFaction
+    val scoutFaction get()=(sourceFaction+1)%4
     private val health=intArrayOf(450,1000,1000,1000)
     private val systems=mutableMapOf<Int,NpcMaintenance>()
     private fun system(i:Int):NpcMaintenance=systems.getOrPut(i){
