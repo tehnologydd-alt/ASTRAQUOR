@@ -11,6 +11,7 @@ import com.astraquor.game.render.TargonStations
 import com.astraquor.game.render.StationPortLayout
 
 class Screens(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,private val changed:()->Unit,private val resumeFlight:()->Unit,private val saveGame:()->Boolean,private val hasSave:()->Boolean,private val hasCheckpoint:()->Boolean,private val loadCheckpoint:()->Unit,private val toggleTest:()->Unit,private val testMode:Boolean,private val inspectMapContact:(Int)->Unit={},private val inspectTestAnomaly:(ResearchSite)->Unit={},private val inspectTestStation:(Int)->Unit={},private val audio:com.astraquor.game.audio.AudioManager?=null){
+    private var crewChoice=0
     private var shopTab=0
     private var marketCategory="Вооружение"
     private var marketSelection=""
@@ -1228,21 +1229,87 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 if(revealModule){moduleButtons[selectedModule]?.let{reveal(listScroll,it)};revealModule=false}
             }
             "Экипаж"->{
-                section(body,"Командный состав","Командный состав M7")
-                val roles=listOf("Капитан" to "Игрок") + StoryCampaign.crew.map{it.name to it.role}
-                roles.chunked(2).forEachIndexed{groupIndex,group->
-                    val r=t.row().apply{gravity=android.view.Gravity.TOP}
-                    group.forEachIndexed{index,(n,d)->
+                section(body,"Командный состав","М7 · 8 специалистов · постоянное развитие")
+                val members=CrewMember.values()
+                val selected=members[crewChoice.coerceIn(0,members.lastIndex)]
+                members.toList().chunked(4).forEach{group->
+                    val row=t.row()
+                    group.forEach{member->
                         val card=detailPanel()
-                        card.addView(t.text("ПОСТ "+(groupIndex*2+index+1).toString().padStart(2,'0'),11f,t.muted,true))
-                        card.addView(t.text(n,18f,t.cyan,true))
-                        card.addView(t.text(d,13f,t.white))
-                        card.addView(t.text("Экипаж M7",11f,t.gold))
-                        r.addView(card,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(t.dp(3),t.dp(3),t.dp(3),t.dp(3))})
+                        card.addView(t.text(member.fullName,12f,if(member==selected)t.gold else t.cyan,true))
+                        card.addView(t.text("Ур. "+s.crew.level(member),11f,t.white))
+                        card.setOnClickListener{crewChoice=member.ordinal;update(page)}
+                        row.addView(card,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
                     }
-                    if(group.size==1)r.addView(View(t.c),LinearLayout.LayoutParams(0,1,1f))
-                    body.addView(r)
+                    body.addView(row)
                 }
+                val detail=detailPanel()
+                val level=s.crew.level(selected)
+                val rank=listOf("Специалист","Опытный","Эксперт","Ведущий эксперт","Мастер")[(level-1)/10]
+                val head=t.row()
+                val portrait=ImageView(t.c).apply{
+                    scaleType=ImageView.ScaleType.FIT_CENTER
+                    contentDescription=selected.fullName
+                    runCatching{t.c.assets.open("art/crew/"+selected.name.lowercase()+".webp").use{setImageBitmap(android.graphics.BitmapFactory.decodeStream(it))}}
+                }
+                head.addView(portrait,LinearLayout.LayoutParams(t.dp(110),t.dp(110)))
+                val info=LinearLayout(t.c).apply{orientation=LinearLayout.VERTICAL}
+                info.addView(t.text(selected.fullName,20f,t.cyan,true))
+                info.addView(t.text(selected.role,13f,t.white))
+                info.addView(t.text(selected.personality,12f,t.muted))
+                info.addView(t.text("Уровень "+level+" / 50 · "+rank,14f,t.gold,true))
+                head.addView(info,LinearLayout.LayoutParams(0,-2,1f))
+                detail.addView(head)
+                val floor=CrewProgress.threshold(level)
+                val ceiling=CrewProgress.threshold((level+1).coerceAtMost(50))
+                val progress=ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal)
+                progress.max=1000
+                progress.progress=if(level==50)1000 else ((s.crew.xp(selected)-floor)*1000/(ceiling-floor)).toInt()
+                detail.addView(progress,LinearLayout.LayoutParams(-1,t.dp(8)))
+                detail.addView(t.text("Опыт: "+s.crew.xp(selected)+" XP"+if(level==50)" · максимум" else " / "+ceiling,12f,t.muted))
+                selected.perks.forEachIndexed{index,perk->
+                    val required=(index+1)*10
+                    val label=when(perk.skill){
+                            CrewSkill.HULL->"Прочность корпуса"
+                            CrewSkill.CREW->"Опыт экипажа"
+                            CrewSkill.SHIELD->"Ёмкость щита"
+                            CrewSkill.RADAR->"Радиус радара"
+                            CrewSkill.SCAN_SPEED->"Скорость сканирования"
+                            CrewSkill.IDENTIFICATION->"Опыт распознавания"
+                            CrewSkill.SCAN_RANGE->"Дальность сканирования"
+                            CrewSkill.ANALYSIS->"Аналитический опыт"
+                            CrewSkill.FIGHTER_LAUNCH->"Выпуск истребителей"
+                            CrewSkill.FIGHTER_SHIELD->"Защита истребителей"
+                            CrewSkill.FIGHTER_SPEED->"Скорость истребителей"
+                            CrewSkill.FIGHTER_HULL->"Живучесть истребителей"
+                            CrewSkill.FIGHTER_DAMAGE->"Урон истребителей"
+                            CrewSkill.TURRET_TRACKING->"Наведение турелей"
+                            CrewSkill.RELOAD->"Перезарядка"
+                            CrewSkill.WEAPON_RANGE->"Дальность оружия"
+                            CrewSkill.WEAPON_EFFICIENCY->"Экономия энергии оружия"
+                            CrewSkill.WEAPON_DAMAGE->"Урон оружия"
+                            CrewSkill.ARMOR_RESISTANCE->"Сопротивление брони"
+                            CrewSkill.REPAIR->"Ремонт"
+                            CrewSkill.SHIELD_RECOVERY->"Восстановление щита"
+                            CrewSkill.REACTOR_EFFICIENCY->"Генерация энергии"
+                            CrewSkill.RESEARCH->"Экономия энергии исследования"
+                            CrewSkill.RESOURCE_ANALYSIS->"Анализ ресурсов"
+                            CrewSkill.ANOMALY_RESEARCH->"Исследование аномалий"
+                            CrewSkill.SCANNER_EFFICIENCY->"Экономия энергии сканера"
+                            CrewSkill.TECHNOLOGY->"Технологический опыт"
+                            CrewSkill.ACCELERATION->"Ускорение"
+                            CrewSkill.MANEUVER->"Манёвренность"
+                            CrewSkill.SPEED->"Скорость"
+                            CrewSkill.ENGINE_EFFICIENCY->"Экономия энергии двигателя"
+                            CrewSkill.CRUISE->"Круизная скорость"
+                            CrewSkill.REFINING->"Переработка"
+                            CrewSkill.MANUFACTURING->"Производство"
+                            CrewSkill.MINING->"Добыча"
+                            CrewSkill.PRODUCTION_EFFICIENCY->"Экономия энергии производства"
+                    }
+                    detail.addView(t.text("Ур. "+required+" · "+label+" +"+perk.percent+"% · "+if(level>=required)"Открыто" else "Закрыто",13f,if(level>=required)t.gold else t.muted))
+                }
+                body.addView(detail)
             }
             "Инвентарь"->{
                 cargoSummary(body)
