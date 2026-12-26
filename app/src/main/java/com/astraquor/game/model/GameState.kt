@@ -775,7 +775,7 @@ class GameState {
         val candidate=AltairWorld()
         if(candidate.market.restore(economy)&&candidate.restoreTraffic(traffic))altairWorld=candidate
     }
-    private val routeFlightReady get()=!wormhole.active&&!docking.locked&&!battle&&hp>0&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
+    private val routeFlightReady get()=!wormhole.active&&!docking.locked&&!battle&&hp>0&&!mining.active&&!fighters.active&&!repairDrone.active
     fun canStartShipRoute(id:Int)=routeFlightReady&&trafficContacts.any{it.id==id&&it.hullFraction>0f}
     fun startShipRoute(id:Int):Boolean{
         if(!canStartShipRoute(id))return false
@@ -840,6 +840,7 @@ class GameState {
         scoutRecon.advance(dt,sector)
         if(hp<=0){scout.reset();scoutRecon.clear();return false}
         if(battle)scout.recall()
+        scout.updateCarrier(pose)
         if(!scout.advance(dt*(1f+crew.bonus(CrewSkill.SCAN_SPEED)/100f),sector))return false
         val newSites=currentSystem.researchSites.filter{!research.known(it)}
         survey.discover(sector,2);research.discover(currentSystem);scanned=true
@@ -863,7 +864,7 @@ class GameState {
         if(result){pose=motion.restoreStopped(pose);log("Добыча: выпуск дронов · "+target.name)}
         return result
     }
-    fun manualFlightInput(){if(wormhole.active||docking.locked)return;cancelFlightRoutes();if(mining.active)mining.recall();if(scout.active)scout.recall();if(fighters.active)fighters.recall();if(repairDrone.active)repairDrone.recall()}
+    fun manualFlightInput(){if(wormhole.active||docking.locked)return;cancelFlightRoutes();if(mining.active)mining.recall();if(fighters.active)fighters.recall();if(repairDrone.active)repairDrone.recall()}
     fun advanceMining(dt:Float):Boolean{
         val before=mining.revision
         if(mining.active){
@@ -920,7 +921,7 @@ class GameState {
     private fun cancelFlightRoutes(){autopilot.cancel(motion);planetRoute.cancel(motion);shipApproach.cancel(motion);if(docking.locked)docking.pause()}
     fun cancelAutopilot(){manualCruise=false;cancelFlightRoutes()}
     fun toggleAutopilot():Boolean{if(wormhole.active)return false;if(docking.locked){if(docking.docked)return false;if(docking.paused)return docking.resume();docking.pause();return true};if(autopilot.active||planetRoute.active||shipApproach.active){cancelAutopilot();return true};return startAutopilot()}
-    val canStartAutopilot get()=!wormhole.active&&!docking.locked&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&!battle&&hp>0&&navigationContact?.depleted==false
+    val canStartAutopilot get()=!wormhole.active&&!docking.locked&&!mining.active&&!fighters.active&&!repairDrone.active&&!battle&&hp>0&&navigationContact?.depleted==false
     fun restoreEngine(type:EngineType){engine=type;installed[5]=type!=EngineType.BASIC;motion.profile=flightProfile}
     fun buyEngine(type:EngineType):Boolean{
         if(type==EngineType.BASIC||credits<type.price||engineStock[type.ordinal]>=999)return false
@@ -1021,7 +1022,7 @@ class GameState {
             }
             return
         }
-        if(mining.active||scout.active||fighters.active||repairDrone.active){pose=motion.restoreStopped(pose);heading=pose.heading;speed=0;return}
+        if(mining.active||fighters.active||repairDrone.active){pose=motion.restoreStopped(pose);heading=pose.heading;speed=0;return}
         val normal=poweredFlightProfile()
         motion.profile=CruiseDrive.exitProfile(normal,pose.speed)
         val before=pose
@@ -1144,7 +1145,7 @@ class GameState {
         pose=motion.stationPose(frame.pose);heading=pose.heading;speed=pose.speed
     }
     private fun absSpeedAboveWarning()=kotlin.math.abs(pose.speed)>10
-    fun stopFlight(){cancelRelic();if(wormhole.active){if(wormhole.cancel()){pose=motion.restoreStopped(pose);speed=0;log("Кротовая нора: переход отменён")};return};cancelAutopilot();if(mining.active)mining.recall();if(scout.active)scout.recall();if(fighters.active)fighters.recall();if(repairDrone.active)repairDrone.recall();motion.stop()}
+    fun stopFlight(){cancelRelic();if(wormhole.active){if(wormhole.cancel()){pose=motion.restoreStopped(pose);speed=0;log("Кротовая нора: переход отменён")};return};cancelAutopilot();if(mining.active)mining.recall();if(fighters.active)fighters.recall();if(repairDrone.active)repairDrone.recall();motion.stop()}
     var scanned = false
     var mined = 0
     val targeting=Targeting()
