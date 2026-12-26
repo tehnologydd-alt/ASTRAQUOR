@@ -58,6 +58,25 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         racePortraits.getOrNull(i)?.let{setImageBitmap(it)}
         contentDescription="Портрет представителя расы "+Catalog.factions[i].name
     }
+    private fun missionSpeaker(body:LinearLayout,node:StoryCampaign.Node){
+        val speaker=node.speaker
+        val asset=when(speaker){
+            "Командир разведчика"->"mission_portraits/scout_${s.storyCampaign.scoutFaction}.webp"
+            "Командир перехватчиков"->"mission_portraits/interceptor_${s.storyCampaign.interceptorFaction}.webp"
+            "Командир конвоя"->"mission_portraits/representative_0.webp"
+            "Командир охраны"->"mission_portraits/interceptor_1.webp"
+            "Представитель фракции"->"mission_portraits/representative_1.webp"
+            else->CrewMember.values().firstOrNull{it.fullName.equals(speaker,true)|| (it==CrewMember.ASTRA&&speaker.equals("АСТРА",true))}?.let{"crew/${it.name.lowercase()}.webp"}
+        }
+        val bitmap=asset?.let{runCatching{t.c.assets.open("art/"+it).use{stream->android.graphics.BitmapFactory.decodeStream(stream)}}.getOrNull()}
+        val row=t.row()
+        if(bitmap!=null)row.addView(ImageView(t.c).apply{setImageBitmap(bitmap);scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription=speaker},LinearLayout.LayoutParams(t.dp(100),t.dp(100)))
+        val words=t.column()
+        words.addView(t.text(speaker,16f,t.cyan,true))
+        words.addView(t.text(node.text,13f,t.white))
+        row.addView(words,LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=t.dp(6)})
+        body.addView(row)
+    }
     private fun previewFleet(i:Int){
         racePreview=i
         shipPreview=if(i==s.faction)s.shipClass else 0
@@ -1567,8 +1586,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 body.addView(t.text("Источник сигнала: "+s.storyCampaign.encounterSector,12f,t.muted))
                 if(s.storyCampaign.missionResult.isNotEmpty())body.addView(t.text(s.storyCampaign.missionResult,14f,t.gold,true))
                 val dialogue=s.storyCampaign.current
-                body.addView(t.text(dialogue.speaker,16f,t.cyan,true))
-                body.addView(t.text(dialogue.text,13f,t.white))
+                missionSpeaker(body,dialogue)
                 dialogue.choices.forEachIndexed{i,choice->
                     body.addView(t.button(choice.text){if(s.storyCampaign.choose(i))update(page)})
                 }
@@ -1579,8 +1597,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 if(s.convoyCampaign.result.isNotEmpty())body.addView(t.text(s.convoyCampaign.result,14f,t.gold,true))
                 else if(s.convoyCampaign.escorting){body.addView(t.text("Сопровождение до станции",13f,t.gold));s.convoyCampaign.leaderId?.let{id->body.addView(t.button("Следовать за конвоем"){if(s.startShipRoute(id))update(page)})}}
                 val convoy=s.convoyCampaign.current
-                body.addView(t.text(convoy.speaker,16f,t.cyan,true))
-                body.addView(t.text(convoy.text,13f,t.white))
+                missionSpeaker(body,convoy)
                 convoy.choices.forEachIndexed{i,choice->body.addView(t.button(choice.text){if(s.convoyCampaign.choose(i)){s.convoyCampaign.beginSearch(s.sector,s.pose);update(page)}})}
                 if(s.convoyCampaign.nodeId=="search")body.addView(t.text("Сектор поиска: "+s.convoyCampaign.sector+" · найдите ионную аномалию и активируйте сканер",12f,t.gold))
                 if(convoy.outcome.isNotEmpty())body.addView(t.text(convoy.outcome,12f,t.gold))
@@ -1639,7 +1656,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         body.addView(t.button("Заключить соглашение о защите"){if(s.huntCampaign.acceptProtection(s.sector,s.dockedStation!=null)){s.log("Сюжет: "+s.huntCampaign.result);update(page)}}.apply{isEnabled=s.sector==s.huntCampaign.protectionSector&&s.dockedStation!=null})
                     }
                     val hunt=s.huntCampaign.current
-                    body.addView(t.text(hunt.speaker,16f,t.cyan,true));body.addView(t.text(hunt.text,13f,t.white))
+                    missionSpeaker(body,hunt)
                     hunt.choices.forEachIndexed{i,choice->body.addView(t.button(choice.text){if(s.huntCampaign.choose(i))update(page)})}
                     if(hunt.outcome.isNotEmpty())body.addView(t.text(hunt.outcome,12f,t.gold))
                 }
