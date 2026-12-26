@@ -324,7 +324,11 @@ class MainActivity:AndroidApplication(){
         if(isFinishing||isDestroyed)return
         val node=state.storyCampaign.current
         if(node.choices.isEmpty())return
-        com.astraquor.game.ui.MissionUi.dialogue(com.astraquor.game.ui.Theme(this),"Входящая связь",node){index->
+        com.astraquor.game.ui.MissionUi.dialogue(com.astraquor.game.ui.Theme(this),"Входящая связь",node,when(node.speaker){
+            "Командир разведчика"->"mission_portraits/scout_${state.storyCampaign.scoutFaction}.webp"
+            "Командир перехватчиков"->"mission_portraits/interceptor_${state.storyCampaign.interceptorFaction}.webp"
+            else->null
+        }){index->
             if(state.storyCampaign.choose(index)){if(!suppressSave)store.save(state);hud.refresh();if(state.storyCampaign.current.choices.isNotEmpty())showStoryDialogue() else if(state.storyCampaign.nodeId in listOf("protect","contract"))showStoryFollowPrompt()}
         }
     }
