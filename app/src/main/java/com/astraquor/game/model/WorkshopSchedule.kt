@@ -199,6 +199,7 @@ class WorkshopComplex{
         }
         return reserved
     }
+    val manualPlan get()=lines.any{it.manualPlan}
     val jobs get()=lines.map{it.job}
     val job get()=jobs.firstOrNull{it!=null}
     fun freeLine(item:CargoItem):Boolean=indices(item).any{lines[it].job==null}
