@@ -1292,6 +1292,20 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val edit=t.row();edit.addView(input,LinearLayout.LayoutParams(0,t.compactHeight(33,28),.6f))
                 smallAction(edit,"Задать цель"){val n=input.text.toString().toIntOrNull();if(n!=null&&s.setProductionGoal(selected,n))update(page)else notice("Введите от 0 до "+ProductionPlanner.MAX_TARGET)}
                 left.addView(edit)
+                val recipeInfo=t.text("",10f,t.muted)
+                left.addView(recipeInfo)
+                val batchButton=t.button("Изготовить партию"){
+                    val made=s.manufacture(selected,1)
+                    if(made>0){notice("Изготовлено: "+made+" "+selected.unit);update(page)}
+                    else notice("Недостаточно материалов или завод недоступен")
+                }.apply{textSize=10f}
+                left.addView(batchButton,LinearLayout.LayoutParams(-1,t.compactHeight(29,25)))
+                fun refreshRecipe(){
+                    val recipe=ProductionPlanner.recipeFor(selected)
+                    recipeInfo.text=if(recipe==null)"" else "Партия: "+recipe.output+" "+selected.unit+" · "+recipe.inputs.entries.joinToString(" + "){it.key.label+" "+it.value}
+                    batchButton.isEnabled=s.canManufacture(selected)>0
+                }
+                refreshRecipe()
                 val filters=t.row()
                 val list=t.column();val scroll=ScrollView(t.c).apply{addView(list)}
                 val chips=mutableListOf<Button>()
@@ -1301,6 +1315,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         val b=selectedButton(item.label,item==selected){
                             selected=item;productionChoice=targets.indexOf(item);name.text=item.label;showTargetArt()
                             input.setText((s.productionGoals[item.ordinal].takeIf{it>0}?:10).toString())
+                            refreshRecipe()
                             // Repaint selection without recreating the editor.
                             list.post{refreshItems()}
                         }.apply{textSize=10.5f;gravity=android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.LEFT}
@@ -1311,7 +1326,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     }
                     chips.forEachIndexed{i,b->b.background=t.buttonSurface(t.orange,i==productionFilter)}
                 }
-                listOf("Все","Детали","Сплавы","Дроны").forEachIndexed{i,label->
+                listOf("Все","Детали","Материалы","Аппараты").forEachIndexed{i,label->
                     val b=t.button(label){productionFilter=i;refreshItems();scroll.scrollTo(0,0)}.apply{textSize=9f}
                     chips.add(b);filters.addView(b,LinearLayout.LayoutParams(0,t.compactHeight(29,25),1f))
                 }
@@ -1331,15 +1346,32 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 title("ЦЕЛЕВОЙ ЗАПАС")
                 val active=targets.filter{s.productionGoals[it.ordinal]>0}
                 if(active.isEmpty())tasks.addView(t.text("Нет целей",11f,t.muted))
-                active.forEach{task(it,s.cargo[it.ordinal].toString()+" / "+s.productionGoals[it.ordinal]+" "+it.unit,true)}
+                active.forEach{task(it,s.productionQuantity(it).toString()+" / "+s.productionGoals[it.ordinal]+" "+it.unit,true)}
+                if(s.prepareJumpDrive&&s.homeCampaign.blueprintUnlocked&&!s.homeCampaign.driveInstalled){
+                    title("ЧЕРТЁЖ · ГОРИЗОНТ")
+                    LongRangeJumpDrive.recipe.forEach{(item,_)->task(item,s.productionQuantity(item).toString()+" / "+s.productionTarget(item)+" "+item.unit)}
+                }
                 title("РЕКОМЕНДАЦИИ ИИ")
-                if(plan.raw.isEmpty())tasks.addView(t.text(if(active.isEmpty())"Выберите изделие слева" else "Сырьё обеспечено",11f,t.muted))
-                plan.withdraw.forEach{(item,n)->task(item,"Со склада: "+n+" "+item.unit)}
+                if(plan.raw.isEmpty())tasks.addView(t.text(if(active.isEmpty()&&!s.prepareJumpDrive)"Выберите изделие слева" else "Сырьё обеспечено",11f,t.muted))
+                plan.withdraw.forEach{(item,n)->task(item,"Из запасов: "+n+" "+item.unit)}
                 plan.miningPriorities.forEach{(item,n)->task(item,"Добыть "+n+" · место "+minOf(n,s.cargoHold.freeUnits(item)))}
                 if(plan.craft.isNotEmpty()){title("ПЕРЕРАБОТКА И СБОРКА");plan.craft.forEach{(item,n)->task(item,"Изготовить "+n+" "+item.unit)}}
                 if(!plan.fitsAllStages(s.cargoHold))tasks.addView(t.text("Необходима работа партиями",11f,t.gold))
                 right.addView(tasksScroll,LinearLayout.LayoutParams(-1,0,1f))
-                right.addView(t.text("Планирование и добыча активны · завод ещё не подключён",10f,t.muted))
+                val factoryActions=t.row()
+                smallAction(factoryActions,"Выполнить план"){
+                    val made=s.fulfillProduction()
+                    if(made.isEmpty())notice("Нет доступных партий. Проверьте сырьё и комплектующие")
+                    else notice("Изготовлено позиций: "+made.size+" · продукция на складе")
+                    update(page)
+                }
+                smallAction(factoryActions,if(s.automaticManufacturing)"● Автозавод" else "○ Автозавод"){
+                    s.automaticManufacturing=!s.automaticManufacturing
+                    update(page)
+                }
+                right.addView(factoryActions)
+                right.addView(t.text(if(s.automaticManufacturing)"Автозавод работает в полёте вне боя · готовое поступает на склад"
+                    else "Сырьё из трюма и склада · готовое поступает на склад",10f,t.muted))
                 split.addView(right,LinearLayout.LayoutParams(0,-1,1.3f))
                 body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
                 trackScroll("production:items:"+productionFilter,scroll);trackScroll("production:tasks",tasksScroll)
@@ -1392,6 +1424,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 tile(totals,"На борту",CargoHold.massText(s.cargoHold.massKg))
                 tile(totals,"На складе",CargoHold.massText(CargoItem.values().sumOf{it.kg.toLong()*s.warehouse[it.ordinal]}),t.gold)
                 smallAction(totals,"Настроить трюм"){open("Грузовой трюм")}
+                smallAction(totals,"Производство"){open("Бортовой ИИ")}
                 body.addView(totals)
                 section(body,"РЕМОНТНЫЕ МАТЕРИАЛЫ","Бронепластины на складе: "+s.warehouse[CargoItem.ARMOR_PANEL.ordinal]+" шт. · автоматический ремонт аппаратов")
                 val workshop=t.row()
@@ -1581,6 +1614,10 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                                 }
                                 card.addView(actions)
                                 card.addView(flat("Отозвать"){s.fighters.recall(kind);changed();resumeFlight()}.apply{isEnabled=s.fighters.airborne(kind)>0},LinearLayout.LayoutParams(-1,t.compactHeight(29,23)))
+                                if(s.lostAirframes(item)>0)card.addView(flat("Пополнить · запас "+s.productionQuantity(item)){
+                                    val count=s.replenishHangar(item,Int.MAX_VALUE)
+                                    if(count>0){changed();render()}else notice("Нужны готовые аппараты и остановка М7")
+                                }.apply{isEnabled=s.replaceableAirframes(item)>0},LinearLayout.LayoutParams(-1,t.compactHeight(29,23)))
                                 pair.addView(card,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(t.dp(2),0,t.dp(2),0)})
                             }
                             content.addView(pair,LinearLayout.LayoutParams(-1,0,1f))
@@ -1601,6 +1638,10 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                                 info.addView(t.text("Бронепластины: "+s.warehouse[CargoItem.ARMOR_PANEL.ordinal],11f,t.muted))
                             }
                             info.addView(View(t.c),LinearLayout.LayoutParams(-1,0,1f))
+                            if(s.lostAirframes(item)>0)info.addView(flat("Пополнить · запас "+s.productionQuantity(item)){
+                                val count=s.replenishHangar(item,Int.MAX_VALUE)
+                                if(count>0){changed();render()}else notice("Нужны готовые аппараты и остановка М7")
+                            }.apply{isEnabled=s.replaceableAirframes(item)>0},LinearLayout.LayoutParams(-1,t.compactHeight(30,25)))
                             info.addView(flat(if(active)"ОТОЗВАТЬ" else "ВЫПУСТИТЬ",true){
                                 val ok=when(selected){1->s.toggleMining();2->s.toggleScout();else->s.toggleRepairDrone()}
                                 if(ok){changed();resumeFlight()}else notice("Вылет недоступен: проверьте позицию и путь")
@@ -1610,6 +1651,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         }
                         val footer=t.row()
                         footer.addView(t.text("АВТОРЕМОНТ · пластин: "+s.warehouse[CargoItem.ARMOR_PANEL.ordinal],10f,0xff54cba3.toInt()),LinearLayout.LayoutParams(0,-2,2f))
+                        footer.addView(flat("Производство"){open("Бортовой ИИ")},LinearLayout.LayoutParams(0,t.compactHeight(30,24),1f))
                         footer.addView(flat("3D-осмотр"){open("Палубная группа")},LinearLayout.LayoutParams(0,t.compactHeight(30,24),1f))
                         footer.addView(flat("Полёт"){resumeFlight()},LinearLayout.LayoutParams(0,t.compactHeight(30,24),1f))
                         content.addView(footer)
@@ -1623,7 +1665,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     val labels=t.column()
                     labels.addView(t.text(item.label.removeSuffix(" (в упаковке)"),12f,t.orange,true))
                     labels.addView(t.text(status,10f,t.white))
+                    if(s.lostAirframes(item)>0)labels.addView(t.text("Потери "+s.lostAirframes(item)+" · запас "+s.productionQuantity(item),9f,t.gold))
                     row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
+                    if(s.lostAirframes(item)>0)row.addView(t.button("Пополнить"){
+                        if(s.replenishHangar(item,Int.MAX_VALUE)>0)update(page)else notice("Нужны готовые аппараты и остановка М7")
+                    }.apply{isEnabled=s.replaceableAirframes(item)>0;textSize=9f},LinearLayout.LayoutParams(t.dp(84),t.dp(32)))
                     row.addView(t.button(if(active)"Отозвать" else "Выпустить"){if(action()){changed();resumeFlight()}else notice("Вылет недоступен: проверьте позицию и путь")}.apply{isEnabled=enabled},LinearLayout.LayoutParams(t.dp(90),t.dp(32)))
                     body.addView(row,LinearLayout.LayoutParams(-1,t.dp(48)))
                 }
@@ -1648,9 +1694,12 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         actions.addView(btn,LinearLayout.LayoutParams(0,t.dp(29),1f))
                     }
                     actions.addView(t.button("Отозвать"){s.fighters.recall(kind);changed();resumeFlight()}.apply{isEnabled=s.fighters.airborne(kind)>0;textSize=10f},LinearLayout.LayoutParams(0,t.dp(29),1.5f))
+                    if(s.lostAirframes(item)>0)actions.addView(t.button("Пополнить"){
+                        if(s.replenishHangar(item,Int.MAX_VALUE)>0)update(page)else notice("Нужны готовые аппараты и остановка М7")
+                    }.apply{isEnabled=s.replaceableAirframes(item)>0;textSize=9f},LinearLayout.LayoutParams(0,t.dp(29),1.5f))
                     card.addView(actions);body.addView(card)
                 }
-                val links=t.row();smallAction(links,"Сканер"){open("Сканер")};smallAction(links,"3D-осмотр"){open("Палубная группа")};smallAction(links,"Полёт"){resumeFlight()};body.addView(links)
+                val links=t.row();smallAction(links,"Сканер"){open("Сканер")};smallAction(links,"Производство"){open("Бортовой ИИ")};smallAction(links,"3D-осмотр"){open("Палубная группа")};smallAction(links,"Полёт"){resumeFlight()};body.addView(links)
                 }
             }
             "Сканер"->scannerWorkspace(body,page)

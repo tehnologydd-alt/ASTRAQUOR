@@ -52,6 +52,13 @@ class FighterWing {
     fun hull(kind:Kind,index:Int)=hulls[kind.ordinal][index]
     fun total(kind:Kind)=hulls[kind.ordinal].count{it>0}
     fun restoreHull(kind:Kind,index:Int,value:Int){hulls[kind.ordinal][index]=value.coerceIn(0,kind.maxHull)}
+    internal fun replaceLost(kind:Kind,quantity:Int):Int{
+        if(airborne(kind)>0)return 0
+        val slots=hulls[kind.ordinal].indices.filter{hull(kind,it)==0}.take(quantity.coerceAtLeast(0))
+        slots.forEach{restoreHull(kind,it,kind.maxHull)}
+        if(slots.isNotEmpty())rosterDirty=true
+        return slots.size
+    }
     fun serviceDocked(warehouse:IntArray):Int{
         var restored=0
         for(k in Kind.values())for(i in 0 until COUNT_PER_KIND){

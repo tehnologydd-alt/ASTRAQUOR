@@ -72,6 +72,8 @@ class StateStore(private val context: Context,private val namespace:String="astr
         }
         stock.indices.forEach { stock[it]=p.getInt("stock"+it,0); installed[it]=p.getBoolean("installed"+it,false); upgrades[it]=p.getInt("upgrade"+it,0) }
         automaticCargo=p.getBoolean("cargo_automatic",true)
+        automaticManufacturing=p.getBoolean("m7_automatic_manufacturing_v1",false)
+        setJumpDrivePreparation(p.getBoolean("m7_prepare_jump_drive_v1",false))
         ProductionPlanner.targets.forEach{item->productionGoals[item.ordinal]=p.getInt("production_goal_"+item.name,0).coerceIn(0,ProductionPlanner.MAX_TARGET)}
         refreshProductionPlan()
         scannerStock.indices.forEach{i->scannerStock[i]=p.getInt("scanner_stock_"+i,0).coerceIn(0,999)}
@@ -151,6 +153,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         for(kind in FighterWing.Kind.values())for(i in 0 until FighterWing.COUNT_PER_KIND)e.putInt("fighter_hull_"+kind.name+"_"+i,s.fighters.hull(kind,i))
         s.droneRosters().forEachIndexed{k,r->for(i in 0 until r.count)e.putInt("drone_hull_"+k+"_"+i,r[i])}
         e.putBoolean("cargo_schema_2",true).putBoolean("cargo_automatic",s.automaticCargo)
+            .putBoolean("m7_automatic_manufacturing_v1",s.automaticManufacturing).putBoolean("m7_prepare_jump_drive_v1",s.prepareJumpDrive)
         ProductionPlanner.targets.forEach{item->e.putInt("production_goal_"+item.name,s.productionGoals[item.ordinal])}
         CargoItem.values().forEach{item->e.putInt("cargo_item_"+item.name,s.cargo[item.ordinal]).putInt("warehouse_item_"+item.name,s.warehouse[item.ordinal])}
         CargoGroup.values().forEach{group->e.putInt("cargo_share_"+group.name,s.cargoHold.share(group))}

@@ -14,7 +14,7 @@ data class ProductionPlan(val raw:Map<CargoItem,Int>,val craft:Map<CargoItem,Int
         return roundedShares<=100&&hold.massKg+additionalMass<=CargoHold.MASS_LIMIT
     }
 }
-/** Offline bill-of-materials expansion. It never creates inventory or consumes actual stock. */
+/** Single onboard blueprint catalogue and bill-of-materials expansion. Planning never mutates actual inventory. */
 object ProductionPlanner{
     const val MAX_TARGET=1000
     private fun recipe(output:Int,vararg inputs:Pair<CargoItem,Int>)=ProductionRecipe(output,mapOf(*inputs))
@@ -35,16 +35,26 @@ object ProductionPlanner{
             CELL to recipe(4,COBALT_ALLOY to 1,ASTRAQUOR_CRYSTAL to 1),
             CONTAINER to recipe(2,STEEL to 1),
             MINING_DRONE to recipe(1,FRAME to 1,MOTOR to 2,DRILL to 1,CONTROL to 1,CELL to 1,CONTAINER to 1),
-            REPAIR_DRONE to recipe(1,FRAME to 1,MOTOR to 1,CONTROL to 1,CELL to 1,ARMOR_PANEL to 1),
+            REPAIR_DRONE to recipe(1,FRAME to 1,MOTOR to 1,CONTROL to 1,CELL to 1,ARMOR_PANEL to 1,CONTAINER to 1),
             PROBE to recipe(1,FRAME to 1,MOTOR to 2,CONTROL to 1,CELL to 1),
-            LIGHT_FIGHTER to recipe(1,FRAME to 3,MOTOR to 2,CONTROL to 2,CELL to 2,ARMOR_PANEL to 4),
-            HEAVY_FIGHTER to recipe(1,FRAME to 6,MOTOR to 4,CONTROL to 3,CELL to 4,ARMOR_PANEL to 10)
+            LIGHT_FIGHTER to recipe(1,FRAME to 5,MOTOR to 2,CONTROL to 2,CELL to 2,ARMOR_PANEL to 5),
+            HEAVY_FIGHTER to recipe(1,FRAME to 7,MOTOR to 4,CONTROL to 3,CELL to 4,ARMOR_PANEL to 11)
         )
     }
     val targets=listOf(CargoItem.ARMOR_PANEL,CargoItem.CHIP,CargoItem.MINING_DRONE,CargoItem.REPAIR_DRONE,CargoItem.PROBE,CargoItem.LIGHT_FIGHTER,CargoItem.HEAVY_FIGHTER,
         CargoItem.FRAME,CargoItem.MOTOR,CargoItem.DRILL,CargoItem.CONTROL,CargoItem.CELL,CargoItem.CONTAINER,
         CargoItem.STEEL,CargoItem.NICKEL_ALLOY,CargoItem.COBALT_ALLOY,CargoItem.COPPER,CargoItem.SILICON,CargoItem.ASTRAQUOR_CRYSTAL)
-    fun calculate(goals:IntArray,onboard:IntArray,warehouse:IntArray):ProductionPlan{
+    fun recipeFor(item:CargoItem):ProductionRecipe?=recipes[item]
+    val fabricationOrder get()=recipes.keys.toList()
+    /** A blueprint's bill of materials is additive to the player's desired
+     * stock, so assembling the technology cannot consume the planned reserve. */
+    fun requirements(goals:IntArray,blueprint:Map<CargoItem,Int> = emptyMap()):IntArray=
+        IntArray(CargoItem.values().size){i->
+            val item=CargoItem.values()[i]
+            goals.getOrElse(i){0}.coerceIn(0,MAX_TARGET)+(blueprint[item]?:0).coerceIn(0,MAX_TARGET)
+        }
+    fun calculate(goals:IntArray,onboard:IntArray,warehouse:IntArray,blueprint:Map<CargoItem,Int> = emptyMap()):ProductionPlan{
+        val requirements=requirements(goals,blueprint)
         val stock=onboard.copyOf();val depot=warehouse.copyOf()
         val raw=linkedMapOf<CargoItem,Int>();val craft=linkedMapOf<CargoItem,Int>();val withdraw=linkedMapOf<CargoItem,Int>()
         fun take(item:CargoItem,quantity:Int):Int{
@@ -66,7 +76,7 @@ object ProductionPlanner{
             stock[item.ordinal]+=made-missing
         }
         // Reserve all requested finished stock first, even when an item is also another recipe's input.
-        val deficits=targets.map{item->item to take(item,goals.getOrElse(item.ordinal){0}.coerceIn(0,MAX_TARGET))}
+        val deficits=targets.map{item->item to take(item,requirements[item.ordinal])}
         deficits.forEach{(item,missing)->if(missing>0)need(item,missing)}
         // Recipe order is topological, including shared ingredients used by several targets.
         val orderedCraft=recipes.keys.filter{craft.containsKey(it)}.associateWith{craft.getValue(it)}

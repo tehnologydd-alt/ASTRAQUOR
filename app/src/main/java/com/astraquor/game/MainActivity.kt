@@ -112,6 +112,7 @@ class MainActivity:AndroidApplication(){
                 val repaired=state.repairDrone.advance(state,dt)
                 if(wasBattle&&!state.battle)state.fighters.recall()
                 state.fighters.advance(state,dt)
+                val manufactured=state.advanceWorkshop(dt)
                 val serviced=state.serviceHangar()
                 fun operation(name:String)=audio.play("audio/operations/"+name+".ogg","environment")
                 if(wasDocking!=state.docking.phase){
@@ -143,7 +144,7 @@ class MainActivity:AndroidApplication(){
                 audioScoutActive=scoutActive;audioDrilling=drilling
                 val fighterChanged=state.fighters.consumeRosterChange()
                 val droneChanged=state.droneRosters().map{it.consumeChange()}.any{it}
-                if((delivered||surveyed||repaired||serviced>0||fighterChanged||droneChanged)&&!suppressSave)store.save(state)
+                if((delivered||surveyed||repaired||manufactured||serviced>0||fighterChanged||droneChanged)&&!suppressSave)store.save(state)
                 if(state.convoyCampaign.nodeId!="contact")convoyDialogueShown=false
                 if(state.convoyCampaign.nodeId=="contact"&&!convoyDialogueShown){convoyDialogueShown=true;showConvoyDialogue();if(!suppressSave)store.save(state)}
                 val storyResultBefore=state.storyCampaign.missionResult

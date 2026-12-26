@@ -27,6 +27,8 @@ object JumpDriveWorkshop{
                     append(item.label+" · "+available+" / "+count+" "+item.unit+"\n")
                 }
                 append("\nРасходуются запасы трюма и склада. Кредиты не нужны.")
+                append(if(s.prepareJumpDrive)"\nПодготовка включена: ИИ учитывает чертёж при добыче и производстве."
+                    else "\nДобавьте чертёж в производственный план для расчёта сырья и комплектующих.")
                 if(!s.jumpDriveAssemblySafe)append("\nОстановите корабль, завершите бой и верните аппараты.")
             }
         }
@@ -37,6 +39,9 @@ object JumpDriveWorkshop{
                 refresh()
                 Toast.makeText(t.c,"Двигатель установлен · дальность "+s.jumpRange+" переходов",Toast.LENGTH_LONG).show()
             }else Toast.makeText(t.c,"Сборка недоступна: проверьте ресурсы и состояние корабля",Toast.LENGTH_SHORT).show()
+        }
+        if(!mission.driveInstalled)builder.setNeutralButton(if(s.prepareJumpDrive)"Убрать из плана" else "В план"){_,_->
+            if(s.setJumpDrivePreparation(!s.prepareJumpDrive))refresh()
         }
         val dialog=builder.show()
         if(!mission.driveInstalled)dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).isEnabled=s.canAssembleJumpDrive()

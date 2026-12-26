@@ -503,6 +503,7 @@ class GameState {
     fun canAssembleJumpDrive()=jumpDriveAssemblySafe&&homeCampaign.canAssemble(cargo,warehouse)
     fun assembleJumpDrive():Boolean{
         if(!canAssembleJumpDrive()||!homeCampaign.assemble(cargo,warehouse))return false
+        prepareJumpDrive=false
         log("Производство: двигатель «"+LongRangeJumpDrive.TITLE+"» изготовлен и установлен · дальность "+jumpRange+" переходов")
         refreshProductionPlan()
         return true
@@ -1265,7 +1266,7 @@ class GameState {
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
         mined=0;scanned=false;kills=0;fighters.freshRoster();droneRosters().forEach{it.fresh()}
-        fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
+        fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);prepareJumpDrive=false;automaticManufacturing=false;workshopCooldown=0f;automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
         approachWarning=null;survey.reset();research.reset();homeCampaign.reset();storyCampaign.reset();convoyCampaign.reset();huntCampaign.reset();deadCampaign.reset();falseWarCampaign.reset();earthSignalDecoded=false;earthTransmissionRead=false;earthCampaignCompleted=false;routeBookmarks.clear();galaxyOwnership.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
         restoreReactor(fresh.reactor);reactorStock.fill(0);energyPriority=EnergyPriority.BALANCED
@@ -1287,13 +1288,79 @@ class GameState {
         return points
     }
     fun manufactureRepairMaterial(item:CargoItem):Boolean{
-        if(battle||!HangarService.produce(warehouse,item))return false
+        if(!workshopReady||!HangarService.produce(warehouse,item))return false
         log("Склад: произведено "+item.label)
         serviceHangar();refreshProductionPlan();return true
     }
     val productionGoals=IntArray(CargoItem.values().size)
     var automaticCargo=true
-    fun productionPlan()=ProductionPlanner.calculate(productionGoals,cargo,warehouse)
+    var prepareJumpDrive=false
+        private set
+    var automaticManufacturing=false
+    private var workshopCooldown=0f
+    private val technologyRequirements get()=if(prepareJumpDrive&&homeCampaign.blueprintUnlocked&&!homeCampaign.driveInstalled)
+        LongRangeJumpDrive.recipe else emptyMap()
+    fun setJumpDrivePreparation(enabled:Boolean):Boolean{
+        if(enabled&&(!homeCampaign.blueprintUnlocked||homeCampaign.driveInstalled))return false
+        prepareJumpDrive=enabled
+        refreshProductionPlan();return true
+    }
+    fun productionPlan()=ProductionPlanner.calculate(productionGoals,cargo,warehouse,technologyRequirements)
+    fun productionQuantity(item:CargoItem)=M7Workshop.stock(item,cargo,warehouse)
+    fun productionTarget(item:CargoItem)=ProductionPlanner.requirements(productionGoals,technologyRequirements)[item.ordinal]
+    val workshopReady get()=hp>0&&!battle&&!wormhole.active&&(!docking.locked||docking.docked)
+    fun canManufacture(item:CargoItem)=if(workshopReady)M7Workshop.maxBatches(item,cargo,warehouse) else 0
+    fun manufacture(item:CargoItem,batches:Int):Int{
+        if(!workshopReady)return 0
+        val made=M7Workshop.produce(item,batches,cargo,warehouse)
+        if(made>0){log("М7 · Производство: "+item.label+" × "+made);refreshProductionPlan()}
+        return made
+    }
+    /** Execute all currently feasible stages, but only the quantities actually
+     * required by targets and the active technology. No implicit assembly. */
+    fun fulfillProduction():Map<CargoItem,Int>{
+        if(!workshopReady)return emptyMap()
+        val made=M7Workshop.fulfill(productionGoals,cargo,warehouse,technologyRequirements)
+        if(made.isNotEmpty()){
+            log("М7 · Производство: "+made.entries.joinToString(" · "){it.key.label+" × "+it.value})
+            refreshProductionPlan()
+        }
+        return made
+    }
+    /** Optional automatic execution uses the same plan, throttled to one
+     * check every two simulation seconds. Disabled by default. */
+    fun advanceWorkshop(dt:Float):Boolean{
+        if(!automaticManufacturing||!workshopReady)return false
+        workshopCooldown=(workshopCooldown-dt.coerceIn(0f,.1f)).coerceAtLeast(0f)
+        if(workshopCooldown>0f)return false
+        workshopCooldown=2f
+        return fulfillProduction().isNotEmpty()
+    }
+    fun lostAirframes(item:CargoItem)=when(item){
+        CargoItem.MINING_DRONE->mining.integrity.count-mining.integrity.available
+        CargoItem.PROBE->scout.integrity.count-scout.integrity.available
+        CargoItem.REPAIR_DRONE->repairDrone.integrity.count-repairDrone.integrity.available
+        CargoItem.LIGHT_FIGHTER->FighterWing.COUNT_PER_KIND-fighters.total(FighterWing.Kind.LIGHT)
+        CargoItem.HEAVY_FIGHTER->FighterWing.COUNT_PER_KIND-fighters.total(FighterWing.Kind.HEAVY)
+        else->0
+    }
+    fun replaceableAirframes(item:CargoItem)=if(jumpDriveAssemblySafe)
+        minOf(lostAirframes(item).toLong(),productionQuantity(item)).toInt() else 0
+    fun replenishHangar(item:CargoItem,requested:Int=1):Int{
+        val count=minOf(requested,replaceableAirframes(item))
+        if(count<=0||!M7Workshop.consumePacked(item,count,cargo,warehouse))return 0
+        val restored=when(item){
+            CargoItem.MINING_DRONE->mining.integrity.replaceLost(count)
+            CargoItem.PROBE->scout.integrity.replaceLost(count)
+            CargoItem.REPAIR_DRONE->repairDrone.integrity.replaceLost(count)
+            CargoItem.LIGHT_FIGHTER->fighters.replaceLost(FighterWing.Kind.LIGHT,count)
+            CargoItem.HEAVY_FIGHTER->fighters.replaceLost(FighterWing.Kind.HEAVY,count)
+            else->0
+        }
+        check(restored==count)
+        log("М7 · Ангар: пополнение "+item.label+" × "+restored)
+        refreshProductionPlan();return restored
+    }
     fun refreshProductionPlan():ProductionPlan{
         val plan=productionPlan()
         if(automaticCargo)ProductionPlanner.allocate(cargoHold,plan)

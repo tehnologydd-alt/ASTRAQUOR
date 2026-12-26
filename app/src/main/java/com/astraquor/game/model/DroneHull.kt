@@ -9,6 +9,12 @@ class DroneHull(val count:Int,val maxHull:Int){
     val available get()=values.count{it>0}
     fun restore(id:Int,hp:Int){values[id]=hp.coerceIn(0,maxHull)}
     fun fresh(){values.fill(maxHull);dirty=true}
+    internal fun replaceLost(quantity:Int):Int{
+        val slots=values.indices.filter{values[it]==0}.take(quantity.coerceAtLeast(0))
+        slots.forEach{values[it]=maxHull}
+        if(slots.isNotEmpty())dirty=true
+        return slots.size
+    }
     fun damage(id:Int,amount:Int):Boolean{
         if(id !in values.indices||amount<=0||values[id]==0)return false
         values[id]=(values[id]-amount).coerceAtLeast(0);dirty=true;return true

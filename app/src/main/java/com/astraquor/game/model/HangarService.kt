@@ -19,14 +19,7 @@ object HangarService{
     }
     /** The existing planner's real recipe, executed atomically in warehouse stock. */
     fun produce(warehouse:IntArray,item:CargoItem):Boolean{
-        val (output,inputs)=when(item){
-            CargoItem.STEEL->1 to mapOf(CargoItem.IRON_ORE to 2)
-            CargoItem.NICKEL_ALLOY->1 to mapOf(CargoItem.NICKEL_ORE to 2)
-            CargoItem.ARMOR_PANEL->2 to mapOf(CargoItem.STEEL to 2,CargoItem.NICKEL_ALLOY to 1)
-            else->return false
-        }
-        if(inputs.any{warehouse[it.key.ordinal]<it.value}||warehouse[item.ordinal]>Int.MAX_VALUE-output)return false
-        inputs.forEach{(k,n)->warehouse[k.ordinal]-=n}
-        warehouse[item.ordinal]+=output;return true
+        if(item !in listOf(CargoItem.STEEL,CargoItem.NICKEL_ALLOY,CargoItem.ARMOR_PANEL))return false
+        return M7Workshop.produce(item,1,IntArray(CargoItem.values().size),warehouse)>0
     }
 }
