@@ -1293,6 +1293,21 @@ class GameState {
     }
     val productionGoals=IntArray(CargoItem.values().size)
     val productionPriorities=IntArray(CargoItem.values().size){3}
+    fun effectiveProductionPriorities():IntArray{
+        val result=IntArray(CargoItem.values().size){5}
+        fun inherit(item:CargoItem,priority:Int){
+            if(priority>=result[item.ordinal])return
+            result[item.ordinal]=priority
+            ProductionPlanner.recipeFor(item)?.inputs?.keys?.forEach{inherit(it,priority)}
+        }
+        for(item in CargoItem.values()){
+            if(productionGoals[item.ordinal]>0&&productionQuantity(item)<productionGoals[item.ordinal])
+                inherit(item,productionPriorities[item.ordinal].coerceIn(1,5))
+            if((technologyRequirements[item]?:0)>0&&productionQuantity(item)<productionTarget(item))
+                inherit(item,3)
+        }
+        return result
+    }
     fun cycleProductionPriority(item:CargoItem){
         productionPriorities[item.ordinal]=productionPriorities[item.ordinal]%5+1
         workshop.wake()
