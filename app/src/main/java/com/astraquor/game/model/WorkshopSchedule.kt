@@ -89,12 +89,13 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
     fun encode():String{
         val j=job
         return listOf("1",if(manualPlan)"1" else "0",j?.item?.name.orEmpty(),
-            j?.remainingBatches?:0,if(j?.planned==true)"1" else "0",j?.progressMs?:0).joinToString(";")
+            j?.remainingBatches?:0,if(j?.planned==true)"1" else "0",j?.progressMs?:0,if(paused)"1" else "0").joinToString(";")
     }
     fun restore(encoded:String?){
         reset()
         val p=encoded?.split(';')?:return
-        if(p.size!=6||p[0]!="1"||p[1] !in listOf("0","1")||p[4] !in listOf("0","1"))return
+        if(p.size !in 6..7||p[0]!="1"||p[1] !in listOf("0","1")||p[4] !in listOf("0","1"))return
+        paused=p.getOrNull(6)=="1"
         if(p[2].isEmpty()){
             if(p[3]=="0"&&p[4]=="0"&&p[5]=="0")manualPlan=p[1]=="1"
             return
@@ -243,7 +244,7 @@ class WorkshopComplex{
         for(line in lines.sortedBy{it.job?.let{j->if(j.planned)priorities[j.item.ordinal] else s.productionPriorities[j.item.ordinal]}?:5}){
             if(line.advance(s,dt))changed=true
         }
-        if(manualPlan&&s.workshopReady&&jobs.all{it==null}&&!hasReadyPlan(s)){
+        if(manualPlan&&s.workshopReady&&lines.none{it.paused}&&jobs.all{it==null}&&!hasReadyPlan(s)){
             lines.forEach{it.finishPlan()};changed=true
         }
         return changed
