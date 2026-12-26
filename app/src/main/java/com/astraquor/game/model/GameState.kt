@@ -470,20 +470,21 @@ class GameState {
     fun storyHostile(id:Int)=storyCampaign.hostileToPlayer(id)||convoyCampaign.hostileToPlayer(id)||huntCampaign.hostileToPlayer(id)
 
     fun scoutReported(id:Int)=scoutRecon.knows(sector,id)
-    fun shipIdentified(contact:TrafficContact)=ShipRadar.detects(contact.distance(pose))||scoutReported(contact.id)
-    fun shipRecognitionRange(id:Int)=if(scoutReported(id))Double.POSITIVE_INFINITY else ShipRadar.RANGE_METRES
+    val crewRadarRange get()=ShipRadar.RANGE_METRES*(100+crew.bonus(CrewSkill.RADAR))/100.0
+    fun shipIdentified(contact:TrafficContact)=ShipRadar.detects(contact.distance(pose),crewRadarRange)||scoutReported(contact.id)
+    fun shipRecognitionRange(id:Int)=if(scoutReported(id))Double.POSITIVE_INFINITY else crewRadarRange
     /** Only contacts detected directly by M7's radar can activate the warning.
      * Scout data and wars between independent factions are informational. */
     fun radarEnemyNearby():Boolean{
-        if(battle)return targeting.targets.any{it.hp>0&&ShipRadar.detects(targeting.distance(it).toDouble())}
-        return trafficContacts.any{storyHostile(it.id)&&ShipRadar.combatContact(it,pose)}
+        if(battle)return targeting.targets.any{it.hp>0&&ShipRadar.detects(targeting.distance(it).toDouble(),crewRadarRange)}
+        return trafficContacts.any{storyHostile(it.id)&&ShipRadar.combatContact(it,pose,crewRadarRange)}
     }
 
     /** Live radar estimate, separate from the fixed difficulty of a mission.
      * Mission opponents remain one explicit group even without patrol metadata. */
     fun observedThreatGroups(playerRating:CombatRating=combatRating):List<GroupThreat>{
         if(battle)return ThreatAnalyzer.training(playerRating,targeting.targets.filter{
-            ShipRadar.detects(targeting.distance(it).toDouble())
+            ShipRadar.detects(targeting.distance(it).toDouble(),crewRadarRange)
         })
         return ThreatAnalyzer.traffic(playerRating,trafficContacts,pose,::storyHostile){id->
             when{
@@ -546,7 +547,7 @@ class GameState {
     private fun advanceRelic(dt:Float){
         val site=relicDecoder.target?:return
         if(!studyConditions(site)){cancelRelic();return}
-        if(!relicDecoder.advance(dt))return
+        if(!relicDecoder.advance(dt*(1f+crew.bonus(CrewSkill.ANOMALY_RESEARCH)/100f)))return
         relicDecoder.reset()
         finishResearch(site)
     }
