@@ -47,7 +47,11 @@ class StateStore(private val context: Context,private val namespace:String="astr
         restoreFlight(FlightMotion.Pose(
             qx=p.getFloat("pose_qx",0f),qy=p.getFloat("pose_qy",0f),qz=p.getFloat("pose_qz",0f),qw=p.getFloat("pose_qw",1f),
             x=coordinate("pose_x"),y=coordinate("pose_y"),z=coordinate("pose_z"),heading=p.getInt("pose_heading",0)))
-        for(kind in FighterWing.Kind.values())for(i in 0 until FighterWing.COUNT_PER_KIND)fighters.restoreHull(kind,i,p.getInt("fighter_hull_"+kind.name+"_"+i,kind.maxHull))
+        val legacyFighters=!p.getBoolean("fighter_hull_schema_2",false)
+        for(kind in FighterWing.Kind.values())for(i in 0 until FighterWing.COUNT_PER_KIND){
+            val old=p.getInt("fighter_hull_"+kind.name+"_"+i,if(legacyFighters)kind.legacyHull else kind.maxHull)
+            fighters.restoreHull(kind,i,kind.restoredHull(old,legacyFighters))
+        }
         droneRosters().forEachIndexed{k,r->for(i in 0 until r.count)r.restore(i,p.getInt("drone_hull_"+k+"_"+i,r.maxHull))}
         if(p.contains("cargo_schema_2")){
             CargoItem.values().forEach{item->
@@ -143,6 +147,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
             .putLong("pose_x",s.pose.x.toBits()).putLong("pose_y",s.pose.y.toBits()).putLong("pose_z",s.pose.z.toBits())
             .putInt("pose_heading",s.pose.heading)
             .putFloat("pose_qx",s.pose.qx).putFloat("pose_qy",s.pose.qy).putFloat("pose_qz",s.pose.qz).putFloat("pose_qw",s.pose.qw)
+        e.putBoolean("fighter_hull_schema_2",true)
         for(kind in FighterWing.Kind.values())for(i in 0 until FighterWing.COUNT_PER_KIND)e.putInt("fighter_hull_"+kind.name+"_"+i,s.fighters.hull(kind,i))
         s.droneRosters().forEachIndexed{k,r->for(i in 0 until r.count)e.putInt("drone_hull_"+k+"_"+i,r[i])}
         e.putBoolean("cargo_schema_2",true).putBoolean("cargo_automatic",s.automaticCargo)

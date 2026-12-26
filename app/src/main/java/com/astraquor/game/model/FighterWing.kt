@@ -9,25 +9,37 @@ import kotlin.math.*
 /** Fictional carrier fighter sorties and independently timed weapon events.
  * Carrier remains stationary. Positions and flight distances are carrier-local metres. */
 class FighterWing {
-    enum class Kind(val label:String,val speed:Float,val maxHull:Int){
-        LIGHT("L-F7",340f,1200), HEAVY("HF-7",240f,2100)
+    enum class Kind(val label:String,val speed:Float,val maxHull:Int,val deckSpeed:Float,
+        val legacyHull:Int,val gun:Weapon,val gunInterval:Float,val orbitRadius:Float,
+        val orbitRate:Float,val tracking:Float){
+        LIGHT("L-F7",850f,3000,340f,1200,Weapon.KINETIC,.85f,220f,.95f,6f),
+        HEAVY("HF-7",650f,4800,240f,2100,Weapon.LASER,1.7f,390f,.49f,3.5f);
+        fun restoredHull(value:Int,legacy:Boolean):Int=if(legacy)
+            (value.coerceIn(0,legacyHull).toDouble()*maxHull/legacyHull).roundToInt() else value.coerceIn(0,maxHull)
     }
     enum class Weapon(val damage:Int,val range:Float,val speed:Float){
-        KINETIC(90,4300f,2800f), LASER(145,4300f,0f), MISSILE(360,5200f,1050f)
+        KINETIC(210,2800f,4800f), LASER(360,4300f,0f), MISSILE(850,5200f,1800f)
     }
     enum class Phase { LAUNCH, PATROL, REJOIN, RETURN }
     data class Snapshot(val kind:Kind,val flight:MiningDroneSnapshot,val hull:Int=kind.maxHull,val maxHull:Int=kind.maxHull)
     data class Shot(val weapon:Weapon,val start:Vector3,val end:Vector3,val progress:Float,val impact:Boolean,val id:Int)
-    private class Round(val id:Int,val weapon:Weapon,val target:Int,val start:Vector3,var end:Vector3,val duration:Float){
-        var age=0f;var hit=false
+    private data class Enemy(val id:Int,val name:String,val position:Vector3,val training:Boolean)
+    private class Round(val id:Int,val weapon:Weapon,val target:Int,val training:Boolean,
+        val start:Vector3,var end:Vector3,val duration:Float){
+        var age=0f;var hit=false;var impactAge=0f
+        val missile=if(weapon==Weapon.MISSILE)FighterMissileFlight(start,end) else null
     }
     private class Craft(val id:Int,val kind:Kind,val path:List<Vector3>,val lengths:FloatArray,val delay:Float){
-        var phase=Phase.LAUNCH;var d=0f;var wait=delay;var fire=0f;var missile=1.2f;var missiles=4
+        var phase=Phase.LAUNCH;var d=0f;var wait=delay;var fire=0f;var missile=1.2f;var missiles=if(kind==Kind.HEAVY)HEAVY_MISSILES else 0
         val pos=path.first().cpy();val dir=Vector3.Z.cpy()
         var orbit=id*.83f;var targetId:Int?=null
     }
     companion object {
         const val COUNT_PER_KIND=8
+        const val HEAVY_MISSILES=4
+        const val MISSILE_INTERVAL=6f
+        const val OPERATING_RADIUS=12000f
+        private const val DEFENDER_ID=-1000
         val launchSizes=listOf(2,4,8)
         fun validLaunchCount(requested:Int,available:Int)=requested>0&&requested<=available&&(requested in launchSizes||requested==available)
     }
@@ -106,7 +118,27 @@ class FighterWing {
         c.dir.set(c.path[i]).sub(c.path[i-1]).nor().scl(if(forward)1f else -1f)
     }
     private fun localTarget(s:GameState,t:CombatTarget)=s.pose.rotation().conjugate().transform(s.targeting.relative(t).scl(ShipScale.WORLD_METRES))
-    private fun shoot(c:Craft,w:Weapon,t:CombatTarget,end:Vector3){
+    private fun enemies(s:GameState):List<Enemy> {
+        val pose=s.pose
+        val live=if(s.battle)s.targeting.targets.filter{it.hp>0}.map{Enemy(it.id,it.name,localTarget(s,it),true)}
+        else s.trafficContacts.filter{s.storyHostile(it.id)&&it.hullFraction>0f}.map{
+            Enemy(it.id,it.name,pose.rotation().conjugate().transform(Vector3(
+                (it.position.x-pose.x).toFloat(),(it.position.y-pose.y).toFloat(),(it.position.z-pose.z).toFloat())),false)
+        }
+        return live.filter{it.position.len2()<=OPERATING_RADIUS*OPERATING_RADIUS}.sortedBy{it.id}
+    }
+    /** Expose only fighters in open space, not airframes still inside the bays. */
+    fun attackableTargets(s:GameState):List<CombatTarget> {
+        val p=s.pose;val rotation=p.rotation()
+        return craft.filter{it.wait<=0f&&(it.phase==Phase.PATROL||it.phase==Phase.REJOIN)}.map{c->
+            val v=rotation.transform(c.pos.cpy())
+            CombatTarget(DEFENDER_ID-c.id,c.kind.label,ShipScale.fromMetres(p.x+v.x),
+                ShipScale.fromMetres(p.y+v.y),ShipScale.fromMetres(p.z+v.z),hp=hull(c.kind,c.id%100),
+                maxHp=c.kind.maxHull,faction=-1)
+        }
+    }
+    fun damageDefender(s:GameState,targetId:Int,damage:Int)=damageFighter(s,DEFENDER_ID-targetId,damage)
+    private fun shoot(c:Craft,w:Weapon,t:Enemy,end:Vector3){
         val side=if(nextShot%2==0)-1f else 1f
         val origin=when(w){
             Weapon.KINETIC->Vector3(side*.97f,-.48f,2.98f)
@@ -115,7 +147,7 @@ class FighterWing {
         }
         val start=Quaternion().setFromCross(Vector3.Z,c.dir).transform(origin).add(c.pos)
         val duration=if(w==Weapon.LASER).18f else (start.dst(end)/w.speed).coerceAtLeast(.15f)
-        rounds.add(Round(nextShot++,w,t.id,start,end.cpy(),duration))
+        rounds.add(Round(nextShot++,w,t.id,t.training,start,end.cpy(),duration))
     }
     fun interceptAttack(s:GameState,attacker:CombatTarget,damage:Int):Boolean{
         val from=localTarget(s,attacker)
@@ -157,21 +189,36 @@ class FighterWing {
         val dt=dt0.coerceIn(0f,.1f)
         val rocks=if(active||rounds.isNotEmpty())obstacles(s) else emptyList()
         hostile.forEach{it.age+=dt};hostile.removeAll{it.age>.54f}
+        val live=if(active||rounds.isNotEmpty())enemies(s) else emptyList()
         val shots=rounds.iterator()
         while(shots.hasNext()){
             val r=shots.next()
-            r.age+=dt
-            val target=if(s.battle)s.targeting.targets.firstOrNull{it.id==r.target&&it.hp>0} else null
-            if(!r.hit){
-                if(target==null){shots.remove();continue}
-                r.end=localTarget(s,target)
-                if(r.age>=r.duration){
-                    if(!clear(r.start,r.end,rocks)){shots.remove();continue}
-                    r.hit=true
-                    if(s.targeting.damage(target.id,r.weapon.damage)){s.kills++;s.log("Палубная группа: уничтожен "+target.name)}
-                }
+            if(r.hit){
+                r.impactAge+=dt
+                if(r.impactAge>.36f)shots.remove()
+                continue
             }
-            if(r.age>r.duration+.36f)shots.remove()
+            r.age+=dt
+            val target=live.firstOrNull{it.id==r.target&&it.training==r.training}
+            val missile=r.missile
+            if(missile!=null){
+                when(missile.advance(target?.position,dt){a,b->clear(a,b,rocks+listOf(Vector3() to 520f))}){
+                    FighterMissileFlight.Result.FLYING->continue
+                    FighterMissileFlight.Result.EXPIRED->{
+                        s.fighterMissileSelfDestruct(r.id,missile.position);shots.remove();continue
+                    }
+                    FighterMissileFlight.Result.HIT->r.end=missile.position.cpy()
+                }
+            }else{
+                if(target==null){shots.remove();continue}
+                r.end=target.position.cpy()
+                if(r.age<r.duration)continue
+                if(!clear(r.start,r.end,rocks+listOf(Vector3() to 520f))){shots.remove();continue}
+            }
+            if(target==null){shots.remove();continue}
+            r.hit=true
+            val destroyed=if(target.training)s.targeting.damage(target.id,r.weapon.damage) else s.damageTraffic(target.id,r.weapon.damage)
+            if(destroyed){s.kills++;s.log("Палубная группа: уничтожен "+target.name)}
         }
         if(!active)return
         val iterator=craft.iterator()
@@ -180,45 +227,80 @@ class FighterWing {
             if(c.wait>0f){c.wait-=dt;continue}
             val total=c.lengths.last()
             when(c.phase){
-                Phase.LAUNCH->{c.d=(c.d+c.kind.speed*dt).coerceAtMost(total);follow(c,true);if(c.d>=total)c.phase=Phase.PATROL}
+                Phase.LAUNCH->{c.d=(c.d+c.kind.deckSpeed*dt).coerceAtMost(total);follow(c,true);if(c.d>=total)c.phase=Phase.PATROL}
                 Phase.REJOIN->{
                     val goal=c.path.last();val d=goal.cpy().sub(c.pos)
                     if(d.len2()>.01f)c.dir.lerp(d.nor(),(dt*4f).coerceAtMost(1f)).nor()
                     if(move(c,goal,dt,rocks)){c.pos.set(goal);c.d=total;c.phase=Phase.RETURN}
                 }
-                Phase.RETURN->{c.d=(c.d-c.kind.speed*dt).coerceAtLeast(0f);follow(c,false);if(c.d<=0f)iterator.remove()}
+                Phase.RETURN->{c.d=(c.d-c.kind.deckSpeed*dt).coerceAtLeast(0f);follow(c,false);if(c.d<=0f)iterator.remove()}
                 Phase.PATROL->{
-                    val live=if(s.battle)s.targeting.targets.filter{it.hp>0}.sortedBy{it.id} else emptyList()
                     val target=live.firstOrNull{it.id==c.targetId}?:live.getOrNull(if(live.isEmpty())0 else (c.id%100+c.kind.ordinal)%live.size)
                     c.targetId=target?.id
                     c.fire=(c.fire-dt).coerceAtLeast(0f);c.missile=(c.missile-dt).coerceAtLeast(0f)
                     if(target!=null){
-                        val end=localTarget(s,target)
-                        c.orbit=(c.orbit+dt*(if(c.kind==Kind.LIGHT).82f else .49f))%6.283185f
-                        val r=if(c.kind==Kind.LIGHT)220f else 390f
+                        val end=target.position
+                        c.orbit=(c.orbit+dt*c.kind.orbitRate)%6.283185f
+                        val r=c.kind.orbitRadius
                         val angle=c.orbit
                         val goal=end.cpy().add(cos(angle)*r,sin(angle*1.4f+c.id)*r*.42f,sin(angle)*r)
                         if(goal.len()<650f)goal.nor().scl(650f)
                         move(c,goal,dt,rocks)
                         val delta=end.cpy().sub(c.pos)
                         val distance=delta.len()
-                        if(distance>.01f)c.dir.lerp(delta.nor(),(dt*5f).coerceAtMost(1f)).nor()
+                        if(distance>.01f)c.dir.lerp(delta.nor(),(dt*c.kind.tracking).coerceAtMost(1f)).nor()
                         if(c.dir.dot(delta)>.83f&&clear(c.pos,end,rocks+listOf(Vector3() to 520f))){
-                            val w=if(c.kind==Kind.LIGHT)Weapon.KINETIC else Weapon.LASER
+                            val w=c.kind.gun
                             if(distance<=w.range&&c.fire<=0f){
-                                c.fire=if(c.kind==Kind.LIGHT)1.5f else 2.4f
+                                c.fire=c.kind.gunInterval
                                 shoot(c,w,target,end)
                             }
                             if(c.kind==Kind.HEAVY&&c.missiles>0&&distance<=Weapon.MISSILE.range&&c.missile<=0f){
-                                c.missiles--;c.missile=6f;shoot(c,Weapon.MISSILE,target,end)
+                                c.missiles--;c.missile=MISSILE_INTERVAL;shoot(c,Weapon.MISSILE,target,end)
                             }
                         }
+                    }else{
+                        val goal=c.path.last()
+                        val d=goal.cpy().sub(c.pos)
+                        if(d.len2()>1f){c.dir.lerp(d.nor(),(dt*c.kind.tracking).coerceAtMost(1f)).nor();move(c,goal,dt,rocks)}
                     }
                 }
             }
         }
     }
     fun snapshots()=craft.filter{it.wait<=0f}.map{c->Snapshot(c.kind,MiningDroneSnapshot(c.id,c.pos.x,c.pos.y,c.pos.z,c.dir.x,c.dir.y,c.dir.z,false,c.phase==Phase.LAUNCH),hull(c.kind,c.id%100),c.kind.maxHull)}
-    fun shots()=rounds.map{r->Shot(r.weapon,r.start.cpy(),r.end.cpy(),if(r.hit)((r.age-r.duration)/.36f).coerceIn(0f,1f) else (r.age/r.duration).coerceIn(0f,1f),r.hit,r.id)}+
+    fun shots()=rounds.map{r->
+        val m=r.missile
+        if(m!=null&&!r.hit)Shot(r.weapon,m.previous.cpy(),m.position.cpy(),1f,false,r.id)
+        else Shot(r.weapon,r.start.cpy(),r.end.cpy(),if(r.hit)(r.impactAge/.36f).coerceIn(0f,1f) else (r.age/r.duration).coerceIn(0f,1f),r.hit,r.id)
+    }+
         hostile.map{r->Shot(Weapon.LASER,r.start.cpy(),r.end.cpy(),if(r.age<.18f)r.age/.18f else ((r.age-.18f)/.36f).coerceIn(0f,1f),r.age>=.18f,r.id)}
+}
+
+/** Finite-distance fighter ordnance; the target may move or disappear.
+ * The complete travelled path, not the initial target distance, consumes range. */
+internal class FighterMissileFlight(start:Vector3,end:Vector3){
+    enum class Result { FLYING,HIT,EXPIRED }
+    val position=start.cpy()
+    val previous=start.cpy()
+    private val direction=end.cpy().sub(start).nor()
+    var travelled=0f
+        private set
+    fun advance(target:Vector3?,seconds:Float,clear:(Vector3,Vector3)->Boolean):Result{
+        val weapon=FighterWing.Weapon.MISSILE
+        val step=min(weapon.speed*seconds.coerceIn(0f,.1f),(weapon.range-travelled).coerceAtLeast(0f))
+        val delta=target?.cpy()?.sub(position)
+        val distance=delta?.len()?:Float.POSITIVE_INFINITY
+        if(delta!=null&&distance>.001f)direction.set(delta).nor()
+        previous.set(position)
+        val reach=min(step,distance)
+        val next=position.cpy().mulAdd(direction,reach)
+        if(!clear(position,next))return Result.EXPIRED
+        position.set(next);travelled+=reach
+        return when{
+            target!=null&&distance<=step->Result.HIT
+            travelled>=weapon.range-.001f->Result.EXPIRED
+            else->Result.FLYING
+        }
+    }
 }

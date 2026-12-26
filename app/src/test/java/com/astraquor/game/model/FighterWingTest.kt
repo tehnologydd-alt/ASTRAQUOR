@@ -26,13 +26,79 @@ class FighterWingTest{
         val s=GameState();val k=FighterWing.Kind.LIGHT
         assertTrue(s.toggleFighters(k,2))
         assertTrue(s.fighters.damageFighter(s,0,300))
-        assertEquals(900,s.fighters.hull(k,0))
-        assertTrue(s.fighters.damageFighter(s,0,1000))
+        assertEquals(k.maxHull-300,s.fighters.hull(k,0))
+        assertTrue(s.fighters.damageFighter(s,0,k.maxHull))
         assertEquals(7,s.fighters.total(k))
         assertEquals(1,s.fighters.airborne(k))
         s.fighters.reset()
         assertEquals(7,s.fighters.available(k))
         assertTrue(s.fighters.consumeRosterChange())
+    }
+    @Test fun fighterRolesAndLegacyIntegrity(){
+        val light=FighterWing.Kind.LIGHT;val heavy=FighterWing.Kind.HEAVY
+        assertTrue(light.speed>heavy.speed)
+        assertTrue(light.tracking>heavy.tracking)
+        assertTrue(light.gunInterval<heavy.gunInterval)
+        assertTrue(light.maxHull<heavy.maxHull)
+        assertEquals(FighterWing.Weapon.KINETIC,light.gun)
+        assertEquals(FighterWing.Weapon.LASER,heavy.gun)
+        assertEquals(4,FighterWing.HEAVY_MISSILES)
+        for(kind in FighterWing.Kind.values()){
+            assertEquals(0,kind.restoredHull(0,true))
+            assertEquals(kind.maxHull,kind.restoredHull(kind.legacyHull,true))
+            assertEquals(kind.maxHull/2,kind.restoredHull(kind.legacyHull/2,true))
+            assertEquals(600,kind.restoredHull(600,false))
+        }
+    }
+    @Test fun missileExpiresAtActualRangeWithoutTarget(){
+        val start=com.badlogic.gdx.math.Vector3()
+        val flight=FighterMissileFlight(start,com.badlogic.gdx.math.Vector3.Z.cpy().scl(100f))
+        var result=FighterMissileFlight.Result.FLYING
+        repeat(100){if(result==FighterMissileFlight.Result.FLYING)result=flight.advance(null,.1f){_,_->true}}
+        assertEquals(FighterMissileFlight.Result.EXPIRED,result)
+        assertEquals(FighterWing.Weapon.MISSILE.range,flight.travelled,.01f)
+        assertEquals(flight.travelled,flight.position.len(),.01f)
+    }
+    @Test fun missileCanHitAndCannotCrossObstruction(){
+        val start=com.badlogic.gdx.math.Vector3()
+        val target=com.badlogic.gdx.math.Vector3(0f,0f,100f)
+        val hit=FighterMissileFlight(start,target)
+        assertEquals(FighterMissileFlight.Result.HIT,hit.advance(target,.1f){_,_->true})
+        assertEquals(100f,hit.travelled,.01f)
+        val blocked=FighterMissileFlight(start,target)
+        assertEquals(FighterMissileFlight.Result.EXPIRED,blocked.advance(target,.1f){_,_->false})
+        assertEquals(0f,blocked.travelled,0f)
+    }
+    @Test fun launchedFightersCanBeTargetedButNotThoseInTheBay(){
+        val s=GameState();val k=FighterWing.Kind.LIGHT
+        assertTrue(s.toggleFighters(k,2))
+        assertTrue(s.fighters.attackableTargets(s).isEmpty())
+        repeat(160){s.fighters.advance(s,.1f)}
+        val target=s.fighters.attackableTargets(s).first()
+        assertEquals(k.maxHull,target.hp)
+        assertTrue(s.fighters.damageDefender(s,target.id,100))
+        assertEquals(k.maxHull-100,s.fighters.attackableTargets(s).first{it.id==target.id}.hp)
+    }
+    @Test fun fightersEngageBriefedStoryHostilesWithoutTraining(){
+        val s=GameState()
+        val p=s.pose
+        s.huntCampaign.restore("true;refuse;;${s.sector};${p.x+3000.0},${p.y+1400.0},${p.z};0.0;;;true")
+        val before=s.huntCampaign.contacts(s.sector)
+        assertTrue(before.isNotEmpty())
+        assertFalse(s.battle)
+        assertTrue(s.toggleFighters(FighterWing.Kind.LIGHT,2))
+        var fired=false
+        repeat(400){
+            s.fighters.advance(s,.1f)
+            if(s.fighters.shots().any{it.weapon==FighterWing.Weapon.KINETIC})fired=true
+        }
+        assertTrue(fired)
+        val after=s.huntCampaign.contacts(s.sector)
+        assertTrue(after.size<before.size||after.any{a->
+            val b=before.first{it.id==a.id}
+            a.shieldPoints<b.shieldPoints||a.armorPoints<b.armorPoints||a.hullFraction<b.hullFraction
+        })
+        assertFalse(s.battle)
     }
     @Test fun fightersPursueMovingEnemies(){
         val s=GameState();assertTrue(s.toggleFighters(FighterWing.Kind.LIGHT,2))

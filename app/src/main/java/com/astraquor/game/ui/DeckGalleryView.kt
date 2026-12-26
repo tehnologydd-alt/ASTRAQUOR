@@ -6,6 +6,7 @@ import android.view.ScaleGestureDetector
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import com.astraquor.game.model.FighterWing
 import com.astraquor.game.model.MiningFleet
 import com.astraquor.game.model.ScoutDrone
 import com.astraquor.game.render.DeckGallery
@@ -82,8 +83,8 @@ class DeckGalleryView(private val t:Theme,private val gallery:DeckGallery,exit:(
         details.text=when(c){
             DeckGallery.Craft.MINER->"На борту: "+MiningFleet.COUNT+" · Груз: "+MiningFleet.CAPACITY+" т/дрон · Скорость: "+MiningFleet.SPEED.toInt()+" м/с"
             DeckGallery.Craft.SCOUT->"На борту: 1 · Скорость: "+ScoutDrone.SPEED.toInt()+" м/с · Скан: "+ScoutDrone.SCAN_SECONDS.toInt()+" с · Запуск: "+ScoutDrone.COST+" Э"
-            DeckGallery.Craft.LIGHT->"L-F7 · 13 м · 2 двигателя · кинетические пулемёты"
-            DeckGallery.Craft.HEAVY->"HF-7 Гарун · 25 м · 4 двигателя · лазеры + 4 ракеты"
+            DeckGallery.Craft.LIGHT->FighterWing.Kind.LIGHT.let{"13 м · ${it.speed.toInt()} м/с · Корпус ${it.maxHull} · Кинетика"}
+            DeckGallery.Craft.HEAVY->FighterWing.Kind.HEAVY.let{"25 м · ${it.speed.toInt()} м/с · Корпус ${it.maxHull} · Лазеры + ${FighterWing.HEAVY_MISSILES} ракеты"}
             DeckGallery.Craft.REPAIR->"М7 · 5,6 м · 90 м/с · ремонт за бронепластины · без энергии"
         }
         note.text=if(!c.ready)"Ожидает разработки" else if(f.testing){

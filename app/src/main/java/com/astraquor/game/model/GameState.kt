@@ -218,6 +218,14 @@ class GameState {
         missileExplosionFx.add(fx)
         missileExplosionAudio?.invoke(fx)
     }
+    internal fun fighterMissileSelfDestruct(id:Int,local:com.badlogic.gdx.math.Vector3){
+        val offset=pose.rotation().transform(local.cpy())
+        val world=com.badlogic.gdx.math.Vector3(
+            com.astraquor.game.render.ShipScale.fromMetres(pose.x+offset.x),
+            com.astraquor.game.render.ShipScale.fromMetres(pose.y+offset.y),
+            com.astraquor.game.render.ShipScale.fromMetres(pose.z+offset.z))
+        missileSelfDestruct(sector,MissileExplosion.at(-3000000-id,MissileType.LIGHT,world))
+    }
     internal fun advanceMissileExplosions(dt:Float){
         if(missileExplosionSector!=sector){missileExplosionFx.clear();missileExplosionSector=sector;return}
         val step=if(dt.isFinite())dt.coerceIn(0f,.1f) else 0f

@@ -213,10 +213,17 @@ class BattleDirector {
         }
         turrets.advanceAssigned(candidates,storyTarget(s)?.id,dt)
         val player=CombatTarget(-1,"M7",ShipScale.fromMetres(s.pose.x),ShipScale.fromMetres(s.pose.y),ShipScale.fromMetres(s.pose.z),hp=s.hp,faction=-1)
-        for(shot in storyDefense.advance(contacts,listOf(player),dt)){
+        val defenders=s.fighters.attackableTargets(s)
+        for(shot in storyDefense.advance(contacts,listOf(player)+defenders,dt)){
             if(s.hp<=0)break
             shotAudio(shot.type,true)
             val damage=shot.damage
+            if(shot.targetId!=player.id){
+                val fighter=defenders.firstOrNull{it.id==shot.targetId}?:continue
+                if(s.fighters.damageDefender(s,fighter.id,damage))
+                    impact(shot.type.family,shot.type.mount.ordinal,HitLayer.HULL,false,Vector3(fighter.x,fighter.y,fighter.z))
+                continue
+            }
             s.recovery.onDamage(s)
             val absorbed=minOf(s.shield,damage)
             s.shield-=absorbed
