@@ -43,6 +43,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private var pendingDots:LinearLayout?=null
     private var marks:List<TargetMark> = emptyList()
     private var previousEdges:Set<Int> = emptySet()
+    private var threatGroups:List<GroupThreat> = emptyList()
+    private fun groupThreat(id:Int)=threatGroups.firstOrNull{id in it.memberIds}
     fun updateTargetMarks(value:List<TargetMark>){
         if(!::glass.isInitialized)return
         val liveIds=if(s.battle)s.targeting.targets.filter{it.hp>0}.map{it.id}.toSet() else emptySet()
@@ -68,7 +70,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             val live=inspectionContact(id)
             if(live==null)glass.inspectedId=null
             else glass.inspectedMark=(visible.firstOrNull{it.id==id}?:live.copy(x=glass.width-t.dp(40).toFloat(),y=t.dp(88).toFloat(),edge=true)).copy(
-                metres=live.metres,hullFraction=live.hullFraction,combatLevel=live.combatLevel,unitName=if(live.neutral)live.unitName else visible.firstOrNull{it.id==id}?.unitName?:live.unitName)
+                metres=live.metres,hullFraction=live.hullFraction,combatLevel=live.combatLevel,groupThreat=live.groupThreat,unitName=if(live.neutral)live.unitName else visible.firstOrNull{it.id==id}?.unitName?:live.unitName)
         }else glass.inspectedMark=null
         glass.manualTarget=s.targeting.manualId!=null
     }
@@ -76,13 +78,14 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(id<1000){
             val e=if(s.battle)s.targeting.targets.firstOrNull{it.id==id&&it.hp>0} else null
             return e?.let{TargetMark(id,0f,0f,0f,0f,0f,name=it.name,metres=s.targeting.distance(it).toInt(),
-                hullFraction=it.hp.toFloat()/it.maxHp.coerceAtLeast(1),faction=it.faction,combatLevel=it.combatRating?.level)}
+                hullFraction=it.hp.toFloat()/it.maxHp.coerceAtLeast(1),faction=it.faction,combatLevel=it.combatRating?.level,groupThreat=groupThreat(id))}
         }
         if(id>=SectorTraffic.FIRST_ID){
             return s.trafficContacts.firstOrNull{it.id==id}?.let{contact->
                 TargetMark(id,0f,0f,0f,0f,0f,name=contact.name,metres=contact.distance(s.pose).toInt(),
                     faction=contact.faction,unitName=contact.hull.size.name+" · "+contact.status+(contact.loadout?.let{" · Турели "+it.weapons.size}?:""),neutral=!s.storyHostile(contact.id)&&contact.id!=910000,allied=contact.id==910000&&!s.storyHostile(contact.id),hullFraction=contact.hullFraction,
-                    combatLevel=if(TacticalSectorMap.identified(contact.distance(s.pose),s.scanner.resolution))contact.combatRating?.level else null)
+                    combatLevel=if(TacticalSectorMap.identified(contact.distance(s.pose),s.scanner.resolution))contact.combatRating?.level else null,
+                    groupThreat=if(TacticalSectorMap.identified(contact.distance(s.pose),s.scanner.resolution))groupThreat(id) else null)
             }
         }
         fun drone(d:MiningDroneSnapshot,name:String,hull:Int=d.hull,maxHull:Int=d.maxHull):TargetMark?{
@@ -1087,7 +1090,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val values=listOf("Корпус" to s.hp,"Броня" to s.armor,"Щит" to s.shield,"Энергия" to s.energy)
         values.forEachIndexed{i,(name,v)->if(meters[i].value.text.toString()!=v.toString())meters[i].value.text=v.toString();meters[i].bar.value=v;meters[i].bar.contentDescription="$name: $v"}
         meters[2].bar.contentDescription="Щит: "+s.shield+" / "+s.maxShield+", "+(if(s.recovery.shieldDelayRemaining>0f)"ожидание "+kotlin.math.ceil(s.recovery.shieldDelayRemaining).toInt()+" с" else if(s.shield<s.maxShield)"восстановление" else "полный заряд")
-        wallet.text="М7 ур. "+s.combatRating.level+"  │  КР "+s.credits+"  │  Трюм "+CargoHold.massText(s.cargoHold.massKg)
+        val rating=s.combatRating
+        threatGroups=s.observedThreatGroups(rating)
+        val alert=ThreatAnalyzer.combinedHostiles(rating,threatGroups)
+        wallet.text="М7 ур. "+rating.level+"  │  КР "+s.credits+"  │  Трюм "+CargoHold.massText(s.cargoHold.massKg)
         // Identical viewport geometry in free flight and combat.
         refreshFlight()
         refreshNavigationTab()
@@ -1139,8 +1145,17 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         else glass.selectedId=target?.id
         camera.text=if(s.external)"КАМЕРА ▾" else "МОСТИК ▾"
         camera.isEnabled=true
-        modeLabel.text=if(s.wormhole.active)s.wormhole.status else if(s.docking.locked)s.docking.status else if(s.battle)"КОНТАКТ" else if(s.manualCruise)"РУЧНОЙ · КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else if(s.shipApproach.active)"АВТО · "+s.shipApproach.status else if(s.planetRoute.active)"АВТО · "+s.planetRoute.status else if(s.mining.active)"ДОБЫЧА · "+s.mining.airborne+"/"+MiningFleet.COUNT else if(s.autopilot.active)if(s.autopilot.phase==ResourceAutopilot.Phase.FAST)"КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else "АВТО · "+s.autopilot.phase.label else if(s.speed>s.flightProfile.forward*1.02f)"ВЫХОД ИЗ КРУИЗА" else if(s.autopilot.phase==ResourceAutopilot.Phase.ARRIVED)"ЗОНА ДОБЫЧИ" else "СВОБОДНЫЙ ПОЛЁТ"
-        modeLabel.setTextColor(if(s.battle)0xfff97b85.toInt() else t.cyan)
+        val modeText=if(s.wormhole.active)s.wormhole.status else if(s.docking.locked)s.docking.status else if(s.battle)"КОНТАКТ" else if(s.manualCruise)"РУЧНОЙ · КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else if(s.shipApproach.active)"АВТО · "+s.shipApproach.status else if(s.planetRoute.active)"АВТО · "+s.planetRoute.status else if(s.mining.active)"ДОБЫЧА · "+s.mining.airborne+"/"+MiningFleet.COUNT else if(s.autopilot.active)if(s.autopilot.phase==ResourceAutopilot.Phase.FAST)"КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else "АВТО · "+s.autopilot.phase.label else if(s.speed>s.flightProfile.forward*1.02f)"ВЫХОД ИЗ КРУИЗА" else if(s.autopilot.phase==ResourceAutopilot.Phase.ARRIVED)"ЗОНА ДОБЫЧИ" else "СВОБОДНЫЙ ПОЛЁТ"
+        val alertActive=alert!=null&&!s.wormhole.active&&!s.docking.locked
+        modeLabel.text=if(alertActive&&alert!=null){
+            val warning="УГР. "+alert.rankText+" · "+alert.countText
+            when(modeText){
+                "СВОБОДНЫЙ ПОЛЁТ"->warning
+                "КОНТАКТ"->"КОНТАКТ · "+warning
+                else->modeText+" · УГР. "+alert.rankText
+            }
+        }else modeText
+        modeLabel.setTextColor(if(alertActive&&alert!=null)alert.tier?.color?:t.gold else if(s.battle)0xfff97b85.toInt() else t.cyan)
         combo.text=if(s.battle) "КОМБО "+s.queue.size+"/3   •   Нажмите слот, чтобы убрать действие" else "НАВИГАЦИЯ  /  "+if(s.external)"Внешняя камера" else "Командный мостик"
         combo.visibility=View.GONE
         battleControls.visibility=View.GONE

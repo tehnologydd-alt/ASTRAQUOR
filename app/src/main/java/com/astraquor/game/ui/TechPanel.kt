@@ -126,7 +126,8 @@ class TacticalGlass(private val t:Theme):View(t.c){
     private fun drawContactCard(c:Canvas,m:com.astraquor.game.model.TargetMark){
         val margin=t.dp(4).toFloat()
         val cw=t.dp(124).toFloat().coerceAtMost(width-2*margin)
-        val ch=t.dp(if(m.neutral)41 else if(m.combatLevel!=null)45 else 34).toFloat()
+        val group=m.groupThreat
+        val ch=t.dp((if(m.neutral)41 else if(m.combatLevel!=null)45 else 34)+(if(group!=null)11 else 0)).toFloat()
         if(cw<t.dp(100)||height<ch+2*margin)return
         val r=min(m.radiusX,m.radiusY).coerceIn(t.dp(7).toFloat(),t.dp(16).toFloat())
         val gap=t.dp(5).toFloat()
@@ -158,12 +159,15 @@ class TacticalGlass(private val t:Theme):View(t.c){
         if(m.neutral){
             line(distanceLabel(m)+" · "+(hp*100f).toInt()+"%",y+t.dp(22),0xffe9f2f7.toInt())
             line((m.combatLevel?.let{"Ур. $it · "}?:"")+m.unitName,y+t.dp(33),0xffe9f2f7.toInt())
+            group?.let{line(it.compactText,y+t.dp(44),color,true)}
             p.typeface=Typeface.DEFAULT;p.textAlign=Paint.Align.CENTER
             return
         }
         line(distanceLabel(m)+" · "+(hp*100f).toInt()+"%",y+t.dp(22),0xffe9f2f7.toInt())
-        m.combatLevel?.let{line("Боевой ур. $it",y+t.dp(33),color,true)}
-        val bx=x+t.dp(4);val by=y+t.dp(if(m.combatLevel!=null)39 else 28);val bw=cw-t.dp(8)
+        var lastLine=22
+        m.combatLevel?.let{lastLine+=11;line("Боевой ур. $it",y+t.dp(lastLine),color,true)}
+        group?.let{lastLine+=11;line(it.compactText,y+t.dp(lastLine),it.tier?.color?:color,true)}
+        val bx=x+t.dp(4);val by=y+t.dp(lastLine+6);val bw=cw-t.dp(8)
         p.style=Paint.Style.FILL;p.color=0xff263742.toInt();c.drawRect(bx,by,bx+bw,by+t.dp(3),p)
         p.color=if(hp>.55f)0xff45ed82.toInt() else if(hp>.25f)0xffffbe4e.toInt() else 0xffff5968.toInt()
         c.drawRect(bx,by,bx+bw*hp,by+t.dp(3),p)

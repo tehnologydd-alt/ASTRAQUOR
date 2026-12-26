@@ -14,7 +14,7 @@ data class CombatTarget(val id:Int,val name:String,val x:Float,val y:Float,val z
 }
 data class TargetMark(val id:Int,val x:Float,val y:Float,val radiusX:Float,val radiusY:Float,
     val distance:Float,val edge:Boolean=false,val dx:Float=0f,val dy:Float=0f,
-    val rear:Boolean=false,val name:String="",val metres:Int=0,val allied:Boolean=false,val hullFraction:Float=1f,val faction:Int=0,val unitName:String="",val neutral:Boolean=false,val combatLevel:Int?=null){
+    val rear:Boolean=false,val name:String="",val metres:Int=0,val allied:Boolean=false,val hullFraction:Float=1f,val faction:Int=0,val unitName:String="",val neutral:Boolean=false,val combatLevel:Int?=null,val groupThreat:GroupThreat?=null){
     val nonHostile get()=allied||neutral
 }
 class Targeting {

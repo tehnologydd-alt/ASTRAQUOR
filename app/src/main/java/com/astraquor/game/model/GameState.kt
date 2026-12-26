@@ -465,6 +465,22 @@ class GameState {
     }
     val earthSignalSector get()=falseWarCampaign.sector
     fun storyHostile(id:Int)=storyCampaign.hostileToPlayer(id)||convoyCampaign.hostileToPlayer(id)||huntCampaign.hostileToPlayer(id)
+
+    /** Live scanner estimate, separate from the fixed difficulty of a mission.
+     * Mission opponents remain one explicit group even without patrol metadata. */
+    fun observedThreatGroups(playerRating:CombatRating=combatRating):List<GroupThreat>{
+        if(battle)return ThreatAnalyzer.training(playerRating,targeting.targets.filter{
+            TacticalSectorMap.identified(targeting.distance(it).toDouble(),scanner.resolution)
+        })
+        return ThreatAnalyzer.traffic(playerRating,trafficContacts,pose,scanner.resolution,::storyHostile){id->
+            when{
+                storyCampaign.owns(id)->1
+                convoyCampaign.owns(id)->2
+                huntCampaign.owns(id)->3
+                else->null
+            }
+        }
+    }
     fun reconstructHomeRoute():Boolean{
         if(!homeCampaign.reconstruct())return false
         log("Миссия: Путь домой · координаты Солнечной системы и чертёж «"+LongRangeJumpDrive.TITLE+"» восстановлены")
