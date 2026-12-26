@@ -225,6 +225,7 @@ class FighterWing {
             if(target==null){shots.remove();continue}
             r.hit=true
             val destroyed=if(target.training)s.targeting.damage(target.id,r.weapon.damage) else s.damageTraffic(target.id,r.weapon.damage)
+            s.crew.award(CrewMember.WALD,if(destroyed)25L else 2L)
             if(destroyed){s.kills++;s.log("Палубная группа: уничтожен "+target.name)}
         }
         if(!active)return
