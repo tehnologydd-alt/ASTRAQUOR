@@ -4,6 +4,17 @@ import com.astraquor.game.model.CargoItem.*
 
 data class ProductionRecipe(val output:Int,val inputs:Map<CargoItem,Int>)
 data class ProductionPlan(val raw:Map<CargoItem,Int>,val craft:Map<CargoItem,Int>,val withdraw:Map<CargoItem,Int>){
+    /** Serial workshop processing only; excludes mining, travel and energy pauses. */
+    val processingMilliseconds:Long get()=craft.entries.sumOf{(item,quantity)->
+        val recipe=ProductionPlanner.recipeFor(item)
+        val rate=WorkshopSchedule.rate(item)
+        if(recipe==null||rate==null)0L else ((quantity.toLong()+recipe.output-1)/recipe.output)*rate.milliseconds
+    }
+    val processingEnergy:Long get()=craft.entries.sumOf{(item,quantity)->
+        val recipe=ProductionPlanner.recipeFor(item)
+        val rate=WorkshopSchedule.rate(item)
+        if(recipe==null||rate==null)0L else ((quantity.toLong()+recipe.output-1)/recipe.output)*rate.batchEnergy
+    }
     val miningPriorities get()=raw.entries.sortedWith(compareByDescending<Map.Entry<CargoItem,Int>>{it.value}.thenBy{it.key.ordinal})
     // Conservative space budget: allows all planned receipts and intermediate output simultaneously.
     fun additionalVolume(group:CargoGroup):Long=listOf(raw,craft,withdraw).sumOf{map->map.entries.filter{it.key.group==group}.sumOf{it.key.litres.toLong()*it.value}}
