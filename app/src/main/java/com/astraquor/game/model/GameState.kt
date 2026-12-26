@@ -1391,7 +1391,7 @@ class GameState {
         else->0
     }
     fun replaceableAirframes(item:CargoItem)=if(jumpDriveAssemblySafe)
-        minOf(lostAirframes(item).toLong(),productionQuantity(item)).toInt() else 0
+        minOf(lostAirframes(item).toLong(),unreservedPacked(item)).toInt() else 0
     fun replenishHangar(item:CargoItem,requested:Int=1):Int{
         val count=minOf(requested,replaceableAirframes(item))
         if(count<=0||!M7Workshop.consumePacked(item,count,cargo,warehouse))return 0
@@ -1434,11 +1434,15 @@ class GameState {
         }
         return limit.coerceIn(0L,Int.MAX_VALUE.toLong()).toInt()
     }
+    fun unreservedPacked(item:CargoItem):Long{
+        val reserved=workshop.reservationsFor(null,productionReservations())[item.ordinal]
+        return (cargo[item.ordinal].toLong()+warehouse[item.ordinal]-reserved).coerceAtLeast(0L)
+    }
     fun maxCargoSell(item:CargoItem):Int{
         if(battle||!item.tradeable||docking.locked&&dockedStation==null)return 0
         val price=cargoSellUnit(item).toLong()
         if(price<=0L)return 0
-        var limit=minOf(cargo[item.ordinal].toLong(),(Int.MAX_VALUE.toLong()-credits)/price)
+        var limit=minOf(cargo[item.ordinal].toLong(),unreservedPacked(item),(Int.MAX_VALUE.toLong()-credits)/price)
         dockedStation?.let{station->
             val market=localStationMarket?:return 0
             limit=minOf(limit,market.room(station,item).toLong(),market.balance(station).toLong()/price)
