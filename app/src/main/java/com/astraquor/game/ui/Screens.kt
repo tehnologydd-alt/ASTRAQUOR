@@ -1012,6 +1012,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 smallAction(actions,"Купить 8"){if(s.buyMissile(item,8))update(page)}
                 smallAction(actions,"Продать 1"){if(s.sellMissile(item))update(page)}
                 detail.addView(actions)
+                detail.addView(t.text("На складе завода: "+s.missilePacked(item),12f,t.white))
+                val supply=t.row()
+                smallAction(supply,"В резерв"){if(s.transferMissiles(item,9999)>0)update(page)}
+                smallAction(supply,"Производство"){open("Бортовой ИИ")}
+                detail.addView(supply)
                 val choose=t.goldButton(if(item==current)"Выбрано" else "Выбрать и загрузить"){if(s.selectMissile(item))update(page)}.apply{isEnabled=item!=current&&s.missileTotal(item)>0}
                 detail.addView(choose,LinearLayout.LayoutParams(-1,t.compactHeight(34,28)))
                 split.addView(detail,LinearLayout.LayoutParams(0,-1,1.4f))
