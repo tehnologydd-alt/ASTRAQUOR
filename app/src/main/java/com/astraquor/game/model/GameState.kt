@@ -509,7 +509,7 @@ class GameState {
     fun assembleJumpDrive():Boolean{
         if(!canAssembleJumpDrive()||!homeCampaign.assemble(cargo,warehouse))return false
         prepareJumpDrive=false;workshop.wake()
-        crew.award(CrewMember.SOREN,250L)
+        crew.award(CrewMember.SOREN,250L*(100+crew.bonus(CrewSkill.TECHNOLOGY))/100)
         log("Производство: двигатель «"+LongRangeJumpDrive.TITLE+"» изготовлен и установлен · дальность "+jumpRange+" переходов")
         refreshProductionPlan()
         return true
@@ -842,7 +842,7 @@ class GameState {
         if(!scout.advance(dt,sector))return false
         val newSites=currentSystem.researchSites.filter{!research.known(it)}
         survey.discover(sector,2);research.discover(currentSystem);scanned=true
-        if(newSites.isNotEmpty())crew.award(CrewMember.ASTRA,newSites.size*25L)
+        if(newSites.isNotEmpty())crew.award(CrewMember.ASTRA,newSites.size*25L*(100+crew.bonus(CrewSkill.IDENTIFICATION))/100)
         val reported=scout.snapshot()?.let{d->
             val v=pose.rotation().transform(com.badlogic.gdx.math.Vector3(d.x,d.y,d.z))
             val origin=TrafficPoint(pose.x+v.x,pose.y+v.y,pose.z+v.z)
@@ -1037,7 +1037,7 @@ class GameState {
                         manualCruise=false;log("Круиз: безопасное сближение · "+hazard)
                     }else abortManualCruise("препятствие · "+hazard)
                     approachWarning="Торможение круиза · "+hazard
-                }else motion.profile=CruiseDrive.boostProfile(normal)
+                }else motion.profile=CruiseDrive.boostProfile(normal,crew.bonus(CrewSkill.CRUISE))
             }
             if(autopilot.active)autopilot.command(sector,navigationContact,before,motion,survey.all(sector),battle,hp>0,normal,cruiseEnabled&&cruisePower)
             if(planetRoute.active)planetRoute.command(sector,before,motion,survey.all(sector),battle,hp>0,normal,cruiseEnabled&&cruisePower)
@@ -1046,7 +1046,7 @@ class GameState {
                 else {
                     val following=convoyCampaign.escorting&&convoyCampaign.owns(shipRouteContact?.id?:-1)
                     val boost=following&&cruiseEnabled&&cruisePower&&(shipRouteContact?.velocity?.length()?:0.0)>normal.forward
-                    val profile=if(boost)CruiseDrive.boostProfile(normal) else CruiseDrive.exitProfile(normal,before.speed)
+                    val profile=if(boost)CruiseDrive.boostProfile(normal,crew.bonus(CrewSkill.CRUISE)) else CruiseDrive.exitProfile(normal,before.speed)
                     motion.profile=profile
                     shipApproach.command(shipRouteContact,before,motion,profile,shipRecognitionRange(shipRouteContact?.id?:-1),survey.all(sector),currentSystem.stations,following)
                 }
@@ -1582,7 +1582,7 @@ class GameState {
         energy-=scanCost;survey.discover(sector,scanner.resolution)
         val newSites=currentSystem.researchSites.filter{!research.known(it)}
         research.discover(currentSystem);scanned=true
-        if(newSites.isNotEmpty())crew.award(CrewMember.ASTRA,newSites.size*25L)
+        if(newSites.isNotEmpty())crew.award(CrewMember.ASTRA,newSites.size*25L*(100+crew.bonus(CrewSkill.IDENTIFICATION))/100)
         newSites.forEach{anomalyDialogue(homeCampaign.discoveryDialogue(it))}
         if(convoyCampaign.scan(sector,pose,crewScanRange)){storyCampaign.unread=true;log("АСТРА: обнаружен пропавший конвой · Задания")}
         if(deadCampaign.scan(sector,pose,crewScanRange)){storyCampaign.unread=true;log("АСТРА: обнаружены данные архива · Задания")}
