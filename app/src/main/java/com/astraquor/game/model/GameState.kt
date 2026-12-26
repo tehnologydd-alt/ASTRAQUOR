@@ -453,6 +453,7 @@ class GameState {
     fun completeEarthCampaign():Boolean{
         if(!earthCampaignReady||earthCampaignCompleted)return false
         earthCampaignCompleted=true
+        crew.award(CrewMember.CAPTAIN,250L)
         log("Голос Земли: кампания завершена · Горизонт установлен")
         earthRewardEvent?.invoke("Голос Земли завершён.\nКоординаты Земли восстановлены.\nДвигатель «Горизонт» установлен: до 10 переходов за прыжок.")
         return true
