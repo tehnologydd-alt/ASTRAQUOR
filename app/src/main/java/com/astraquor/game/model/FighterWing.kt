@@ -167,7 +167,9 @@ class FighterWing {
     fun damageFighter(s:GameState,id:Int,damage:Int):Boolean{
         val c=craft.firstOrNull{it.id==id}?:return false
         val index=id%100
-        val left=(hull(c.kind,index)-damage.coerceAtLeast(0)).coerceAtLeast(0)
+        val protection=100+s.crew.bonus(CrewSkill.FIGHTER_HULL)
+        val incoming=(damage.coerceAtLeast(0).toLong()*(100-s.crew.bonus(CrewSkill.FIGHTER_SHIELD))/protection).toInt()
+        val left=(hull(c.kind,index)-incoming).coerceAtLeast(0)
         if(left==hull(c.kind,index))return false
         restoreHull(c.kind,index,left);rosterDirty=true
         if(left==0){craft.remove(c);s.log(c.kind.label+"-"+(index+1)+": уничтожен")}
