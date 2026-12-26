@@ -9,6 +9,7 @@ class GameState {
     val crew=CrewProgress()
     var credits = 1248000
     var speed = 0
+    val maxHull get()=24800*(100+crew.bonus(CrewSkill.HULL))/100
     var hp = 24800
     var armor = ArmorPlate.BASIC.capacity
     var armorPlate=ArmorPlate.BASIC
@@ -525,15 +526,15 @@ class GameState {
         !research.identified(site,pose,scanner.resolution)->"Подлетите для распознавания"
         !research.canStudy(site,pose)->"Сближение до 12 км · скорость ≤10 м/с"
         site.kind==ResearchKind.RELIC&&(pose.speed!=0||motion.thrust!=0)->"Остановите корабль и установите тягу 0%"
-        energy<ResearchSite.STUDY_ENERGY->"Недостаточно энергии"
-        else->"Готово к исследованию · "+ResearchSite.STUDY_ENERGY+" Э"+when(site.kind){
+        energy<studyEnergy->"Недостаточно энергии"
+        else->"Готово к исследованию · "+studyEnergy+" Э"+when(site.kind){
             ResearchKind.ION_STORM->" · спокойная зона 10,5–12 км"
             ResearchKind.RELIC->" · расшифровка 12 с"
             else->""
         }
     }
     private fun studyConditions(site:ResearchSite)=site in currentSystem.researchSites&&routeFlightReady&&!manualCruise&&
-        !autopilot.active&&!planetRoute.active&&!shipApproach.active&&energy>=ResearchSite.STUDY_ENERGY&&research.canStudy(site,pose)&&
+        !autopilot.active&&!planetRoute.active&&!shipApproach.active&&energy>=studyEnergy&&research.canStudy(site,pose)&&
         (site.kind!=ResearchKind.RELIC||pose.speed==0&&motion.thrust==0&&!relicDefense.locked(site.systemId))
     fun canStudy(site:ResearchSite)=!relicDecoder.active&&studyConditions(site)
     fun study(site:ResearchSite):Boolean{
@@ -593,9 +594,9 @@ class GameState {
     }
     private fun finishResearch(site:ResearchSite):Boolean{
         if(!studyConditions(site)||!research.finish(site))return false
-        crew.award(CrewMember.SOREN,100L)
+        crew.award(CrewMember.SOREN,100L*(100+crew.bonus(CrewSkill.ANALYSIS))/100)
         soundEvent?.invoke("anomalies/crystal_recovered.ogg")
-        energy-=ResearchSite.STUDY_ENERGY
+        energy-=studyEnergy
         log("Исследование: "+site.kind.title+" · получен "+site.kind.artifact+" · "+sector)
         log("Миссия: "+homeCampaign.fragmentLabel(site)+" · собрано "+homeCampaign.progress+"/"+HomeCampaign.REQUIRED)
         anomalyDialogue(homeCampaign.studyDialogue(site))
@@ -605,6 +606,8 @@ class GameState {
     var scanner=ScannerType.BASIC
         private set
     val scannerStock=IntArray(ScannerType.values().size)
+    val crewScanRange get()=TacticalSectorMap.identificationRange(scanner.resolution).toDouble()*(100+crew.bonus(CrewSkill.SCAN_RANGE))/100.0
+    val studyEnergy get()=ResearchSite.STUDY_ENERGY*(100-crew.bonus(CrewSkill.RESEARCH))/100
     val scanCost get()=(scanner.cost*(100-upgrades[6].coerceIn(0,10)*3)*(if(deadCampaign.echoUnlocked)85 else 100)/10000*(100-crew.bonus(CrewSkill.SCANNER_EFFICIENCY))/100).coerceAtLeast(1)
     fun restoreScanner(type:ScannerType){scanner=type;installed[6]=type!=ScannerType.BASIC}
     fun buyScanner(type:ScannerType):Boolean{
@@ -811,7 +814,7 @@ class GameState {
     private val scoutRecon=ScoutRecon()
     val repairDrone=RepairDrone()
     fun droneRosters()=listOf(mining.integrity,scout.integrity,repairDrone.integrity)
-    val canLaunchRepair get()=!wormhole.active&&!manualCruise&&!docking.locked&&warehouse[CargoItem.ARMOR_PANEL.ordinal]>0&&repairDrone.integrity.available>0&&!battle&&hp>0&&(hp<24800||armor<maxArmor)&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
+    val canLaunchRepair get()=!wormhole.active&&!manualCruise&&!docking.locked&&warehouse[CargoItem.ARMOR_PANEL.ordinal]>0&&repairDrone.integrity.available>0&&!battle&&hp>0&&(hp<maxHull||armor<maxArmor)&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
     fun toggleRepairDrone():Boolean{
         if(repairDrone.active){repairDrone.recall();return true}
         if(!canLaunchRepair||!repairDrone.start(this))return false
@@ -865,7 +868,7 @@ class GameState {
         if(mining.active){
             val target=survey.known(sector).firstOrNull{it.id==mining.targetId}
             if(battle)mining.recall()
-            if(hp<=0)mining.reset() else mining.advance(dt,sector,target,cargoHold,productionPlan().raw){item,count->receiveMinedCargo(item,count)}
+            if(hp<=0)mining.reset() else mining.advance(dt*(1f+crew.bonus(CrewSkill.MINING)/100f),sector,target,cargoHold,productionPlan().raw){item,count->receiveMinedCargo(item,count)}
             if(mining.revision!=before)log("Добыча: доставлено "+mining.delivered+" т за операцию")
         }
         return before!=mining.revision
@@ -1201,7 +1204,7 @@ class GameState {
         val old=turretSlots.getOrNull(slot)?:return false
         turretStock[old.ordinal]++;turretSlots[slot]=null;combat.turrets.configure(turretSlots);return true
     }
-    val needsRepair get()=hp<24800||armor<maxArmor||shield<maxShield||energy<maxEnergy
+    val needsRepair get()=hp<maxHull||armor<maxArmor||shield<maxShield||energy<maxEnergy
     fun restoreFlight(p:FlightMotion.Pose){
         wormhole.reset();ionStorm.reset();cancelRelic();manualCruise=false
         declinedDockOffers.clear();collisionLatch.reset()
@@ -1253,7 +1256,7 @@ class GameState {
         if(scout.active){scout.recall();return false}
         if(mining.active){mining.recall();return false}
         if(battle)return false
-        hp=24800;armor=maxArmor;shield=maxShield;energy=maxEnergy;recovery.reset()
+        hp=maxHull;armor=maxArmor;shield=maxShield;energy=maxEnergy;recovery.reset()
         restoreFlight(pose)
         queue.clear();combat.begin();combat.turrets.configure(turretSlots)
         log("Полигон: корабль полностью восстановлен")
@@ -1496,7 +1499,7 @@ class GameState {
     fun stationRepair():Int{
         val station=dockedStation?:return 0
         if(battle||hp<=0)return 0
-        val missing=(24800-hp).coerceAtLeast(0)+(maxArmor-armor).coerceAtLeast(0)
+        val missing=(maxHull-hp).coerceAtLeast(0)+(maxArmor-armor).coerceAtLeast(0)
         val market=localStationMarket?:return 0
         val n=minOf((missing+HangarService.HULL_PER_PLATE-1)/HangarService.HULL_PER_PLATE,
             market.quantity(station,CargoItem.ARMOR_PANEL),credits/stationRepairPrice,
@@ -1507,7 +1510,7 @@ class GameState {
         if(!market.receiveCredits(station,cost)){market.put(station,CargoItem.ARMOR_PANEL,n);return 0}
         credits-=cost.toInt()
         val points=minOf(missing,n*HangarService.HULL_PER_PLATE)
-        val hull=minOf(24800-hp,points);hp+=hull;armor+=points-hull
+        val hull=minOf(maxHull-hp,points);hp+=hull;armor+=points-hull
         log("Станция: ремонт "+points+" ед. · "+cost+" КР")
         return points
     }
@@ -1581,10 +1584,10 @@ class GameState {
         research.discover(currentSystem);scanned=true
         if(newSites.isNotEmpty())crew.award(CrewMember.ASTRA,newSites.size*25L)
         newSites.forEach{anomalyDialogue(homeCampaign.discoveryDialogue(it))}
-        if(convoyCampaign.scan(sector,pose,TacticalSectorMap.identificationRange(scanner.resolution).toDouble())){storyCampaign.unread=true;log("АСТРА: обнаружен пропавший конвой · Задания")}
-        if(deadCampaign.scan(sector,pose,TacticalSectorMap.identificationRange(scanner.resolution).toDouble())){storyCampaign.unread=true;log("АСТРА: обнаружены данные архива · Задания")}
-        if(falseWarCampaign.scan(sector,pose,TacticalSectorMap.identificationRange(scanner.resolution).toDouble())){storyCampaign.unread=true;log("АСТРА: регистратор найден · Задания")}
-        if(falseWarCampaign.settled&&!earthSignalDecoded&&sector==earthSignalSector&&TrafficPoint(8000.0,0.0,0.0).distance(TrafficPoint(pose.x,pose.y,pose.z))<=minOf(5000.0,TacticalSectorMap.identificationRange(scanner.resolution).toDouble())){
+        if(convoyCampaign.scan(sector,pose,crewScanRange)){storyCampaign.unread=true;log("АСТРА: обнаружен пропавший конвой · Задания")}
+        if(deadCampaign.scan(sector,pose,crewScanRange)){storyCampaign.unread=true;log("АСТРА: обнаружены данные архива · Задания")}
+        if(falseWarCampaign.scan(sector,pose,crewScanRange)){storyCampaign.unread=true;log("АСТРА: регистратор найден · Задания")}
+        if(falseWarCampaign.settled&&!earthSignalDecoded&&sector==earthSignalSector&&TrafficPoint(8000.0,0.0,0.0).distance(TrafficPoint(pose.x,pose.y,pose.z))<=minOf(5000.0,crewScanRange)){
             earthSignalDecoded=true;storyCampaign.unread=true
             log("АСТРА: земная сигнатура подтверждена · Голос Земли")
         }
@@ -1599,7 +1602,7 @@ class GameState {
             0 -> damage+=1200
             1 -> combat.action(this,1)
             2 -> Unit // Shield recovery is automatic.
-            3 -> hp=(hp+700).coerceAtMost(24800)
+            3 -> hp=(hp+700).coerceAtMost(maxHull)
             4 -> log("Бой: ЭМИ (интерфейс)")
             5 -> log("Бой: уклонение (интерфейс)")
         }
