@@ -209,6 +209,10 @@ class WorkshopComplex{
     fun togglePause(index:Int){lines[index].togglePause()}
     fun toggleAllPause(){val pause=lines.any{!it.paused};lines.filter{it.paused!=pause}.forEach{it.togglePause()}}
     val manualPlan get()=lines.any{it.manualPlan}
+    val activeLineCount get()=lines.count{!it.paused&&it.job!=null}
+    val requestedEnergyPerSecond get()=lines.sumOf{if(it.paused)0 else it.job?.rate?.energyPerSecond?:0}
+    var lastEnergyDebit=0
+        private set
     val jobs get()=lines.map{it.job}
     val job get()=jobs.firstOrNull{it!=null}
     fun freeLine(item:CargoItem):Boolean=indices(item).any{lines[it].job==null}
@@ -240,10 +244,12 @@ class WorkshopComplex{
     }
     fun advance(s:GameState,dt:Float):Boolean{
         var changed=false
+        val before=s.energy
         val priorities=s.effectiveProductionPriorities()
         for(line in lines.sortedBy{it.job?.let{j->if(j.planned)priorities[j.item.ordinal] else s.productionPriorities[j.item.ordinal]}?:5}){
             if(line.advance(s,dt))changed=true
         }
+        lastEnergyDebit=(before-s.energy).coerceAtLeast(0)
         if(manualPlan&&s.workshopReady&&lines.none{it.paused}&&jobs.all{it==null}&&!hasReadyPlan(s)){
             lines.forEach{it.finishPlan()};changed=true
         }
