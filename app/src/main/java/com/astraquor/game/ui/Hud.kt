@@ -1010,30 +1010,76 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             }
         }
     }
+    private fun miningPopup(title:String,build:(android.app.Dialog,LinearLayout,LinearLayout)->Unit){
+        val dialog=android.app.Dialog(t.c)
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        val root=t.column().apply{background=t.panel(0xff090f16.toInt(),t.orange);setPadding(t.dp(12),t.dp(8),t.dp(12),t.dp(8))}
+        root.addView(t.text(title.uppercase(),14f,t.orange,true))
+        val content=t.column()
+        val scroll=android.widget.ScrollView(t.c).apply{addView(content);isFillViewport=false}
+        root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        val footer=t.row()
+        root.addView(footer,LinearLayout.LayoutParams(-1,t.dp(32)))
+        build(dialog,content,footer)
+        dialog.setContentView(root)
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        dialog.show()
+        val dm=t.c.resources.displayMetrics
+        dialog.window?.setLayout(minOf(t.dp(420),(dm.widthPixels*.76f).toInt()),minOf(t.dp(290),(dm.heightPixels*.86f).toInt()))
+        dialog.window?.decorView?.systemUiVisibility=5894
+    }
     private fun chooseMiningMode(){
-        val modes=MiningFleet.Mode.values()
-        android.app.AlertDialog.Builder(miningModeButton.context)
-            .setTitle("Режим добычи")
-            .setSingleChoiceItems(modes.map{it.label}.toTypedArray(),s.mining.mode.ordinal){dialog,index->
-                dialog.dismiss()
-                if(modes[index]==MiningFleet.Mode.SELECTED){
-                    val deposit=s.navigationContact
-                    val ores=CargoItem.values().take(6).filter{deposit!=null&&deposit.remaining[it.ordinal]>0}
-                    if(ores.isEmpty())return@setSingleChoiceItems
-                    val checked=BooleanArray(ores.size){ores[it] in s.mining.selected}
-                    android.app.AlertDialog.Builder(miningModeButton.context)
-                        .setTitle("Выберите ресурсы")
-                        .setMultiChoiceItems(ores.map{it.label+" · "+(deposit?.remaining?.get(it.ordinal)?:0)+" т"}.toTypedArray(),checked){_,i,value->checked[i]=value}
-                        .setPositiveButton("Применить"){_,_->
-                            if(checked.any{it}){
-                                s.mining.selected.clear()
-                                s.mining.selected.addAll(ores.filterIndexed{i,_->checked[i]})
-                                s.mining.mode=MiningFleet.Mode.SELECTED
-                                changed();refreshMiningControls()
-                            }
-                        }.setNegativeButton("Отмена",null).show()
-                }else{s.mining.mode=modes[index];changed();refreshMiningControls()}
-            }.setNegativeButton("Отмена",null).show()
+        miningPopup("Режим добычи"){dialog,content,footer->
+            MiningFleet.Mode.values().forEach{mode->
+                val description=when(mode){
+                    MiningFleet.Mode.ALL->"Смешанная добыча всех ресурсов"
+                    MiningFleet.Mode.SELECTED->"Ручной выбор состава груза"
+                    MiningFleet.Mode.AUTO->"По потребностям производства"
+                }
+                val row=t.column().apply{
+                    background=if(s.mining.mode==mode)t.activePanel() else t.panel()
+                    setPadding(t.dp(8),t.dp(4),t.dp(8),t.dp(4))
+                    isClickable=true
+                    setOnClickListener{
+                        dialog.dismiss()
+                        if(mode==MiningFleet.Mode.SELECTED)chooseMiningResources()
+                        else{s.mining.mode=mode;changed();refreshMiningControls()}
+                    }
+                }
+                row.addView(t.text((if(s.mining.mode==mode)"●  " else "○  ")+mode.label,12f,t.orange,true))
+                row.addView(t.text(description,10f,t.muted))
+                content.addView(row,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(3)})
+            }
+            footer.addView(t.button("ЗАКРЫТЬ"){dialog.dismiss()},LinearLayout.LayoutParams(-1,-1))
+        }
+    }
+    private fun chooseMiningResources(){
+        val deposit=s.navigationContact?:return
+        val ores=CargoItem.values().take(6).filter{deposit.remaining[it.ordinal]>0}
+        if(ores.isEmpty())return
+        val checked=ores.filter{it in s.mining.selected}.toMutableSet()
+        miningPopup("Ресурсы · M-"+deposit.id){dialog,content,footer->
+            val apply=t.button("ПРИМЕНИТЬ"){
+                if(checked.isNotEmpty()){
+                    s.mining.selected.clear();s.mining.selected.addAll(checked)
+                    s.mining.mode=MiningFleet.Mode.SELECTED
+                    dialog.dismiss();changed();refreshMiningControls()
+                }
+            }.apply{isEnabled=checked.isNotEmpty()}
+            ores.forEach{ore->
+                val row=t.row().apply{setPadding(t.dp(6),0,t.dp(6),0)}
+                val mark=t.text("",14f,t.orange,true)
+                fun refresh(){mark.text=if(ore in checked)"✓" else "□";row.background=if(ore in checked)t.activePanel() else t.panel();apply.isEnabled=checked.isNotEmpty()}
+                row.addView(mark,LinearLayout.LayoutParams(t.dp(24),-2))
+                row.addView(t.text(ore.label,11f,t.white),LinearLayout.LayoutParams(0,-2,1f))
+                row.addView(t.text(deposit.remaining[ore.ordinal].toString()+" т",11f,t.gold,true))
+                row.setOnClickListener{if(!checked.add(ore))checked.remove(ore);refresh()}
+                refresh()
+                content.addView(row,LinearLayout.LayoutParams(-1,t.dp(30)).apply{topMargin=t.dp(2)})
+            }
+            footer.addView(t.button("ОТМЕНА"){dialog.dismiss()},LinearLayout.LayoutParams(0,-1,1f))
+            footer.addView(apply,LinearLayout.LayoutParams(0,-1,1f))
+        }
     }
     private fun refreshMiningControls(){
         if(!::miningButton.isInitialized)return
