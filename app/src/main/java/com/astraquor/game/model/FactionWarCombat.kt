@@ -33,6 +33,7 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
     private val rigs=mutableMapOf<Key,Rig>()
     private val volleys=mutableListOf<Volley>()
     private val missiles=mutableListOf<Flight>()
+    var onSelfDestruct: ((String,MissileExplosion) -> Unit)? = null
     private var nextMissile=-100001
     private var carry=0.0
     private var visibleSector=""
@@ -184,7 +185,10 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
             f.age+=MISSILE_STEP.toDouble()
             val guided=f.age>=f.clearTime
             val step=flightStep(f,MISSILE_STEP,guided)
-            if(step<=0f)return true
+            if(step<=0f){
+                onSelfDestruct?.invoke(f.sector,MissileExplosion.at(f.id,f.type,f.position))
+                return true
+            }
             val delta=destination.cpy().sub(f.position)
             if(guided&&delta.len()<=step+radius){
                 if(WarOcclusion.clear(metres(f.position),target.position,blockers))
@@ -198,7 +202,10 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
             if(!WarOcclusion.clear(metres(f.position),metres(next),blockers))return true
             f.position.set(next)
             f.travelled+=step*ShipScale.WORLD_METRES
-            if(f.travelled>=f.type.rangeMetres-.01f)return true
+            if(f.travelled>=f.type.rangeMetres-.01f){
+                onSelfDestruct?.invoke(f.sector,MissileExplosion.at(f.id,f.type,f.position))
+                return true
+            }
         }
         return false
     }

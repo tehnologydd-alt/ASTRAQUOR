@@ -6,6 +6,7 @@ import com.astraquor.game.model.TrafficContact
 import com.astraquor.game.model.FlightMotion
 import com.astraquor.game.model.WeaponFamily
 import com.astraquor.game.model.MissileBay
+import com.astraquor.game.model.MissileExplosion
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.graphics.PerspectiveCamera
@@ -298,7 +299,7 @@ class CombatVisuals{
         }
     }
     fun drawMissiles(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,
-        launches:List<MissileBay.LaunchFx>,flights:List<MissileBay.Projectile>){
+        launches:List<MissileBay.LaunchFx>,flights:List<MissileBay.Projectile>,explosions:List<MissileExplosion> = emptyList()){
         cam=camera
         right.set(cam.direction).crs(cam.up).nor();up.set(cam.up).nor()
         val rotation=pose.rotation();val inverse=pose.rotation().conjugate()
@@ -380,6 +381,32 @@ class CombatVisuals{
                 streak(end.cpy().lerp(tail,.45f),tail,width*.85f,0xffe3ad,.96f,0f)
                 disk(tail,width*1.2f,rgb,.84f,12)
                 disk(tail,width*.46f,0xfff6da,1f,12)
+            }
+            // Missile self-destruction: one short white-hot flash followed by a
+            // hot expanding cloud and fading, freely flying sparks in vacuum.
+            for(e in explosions){
+                val c=world(e.x,e.y,e.z)
+                val t=e.progress
+                val fade=1f-t
+                val size=max(12f/ShipScale.sceneMetresPerUnit,px(c)*5f)*e.type.visualScale
+                val hot=(1f-t/.35f).coerceIn(0f,1f)
+                val cloud=size*(.65f+2.4f*t)
+                disk(c,cloud,e.type.color,fade*fade*.75f,20)
+                disk(c,cloud*.57f,0xff7828,fade*fade*.78f,16)
+                if(hot>0f)flash(c,size*(.8f+1.5f*t),0xffbe58,hot)
+                ring(c,cloud,size*.18f,e.type.color,fade*fade*.34f)
+                for(i in 0 until 12){
+                    val vertical=1f-2f*(i+.5f)/12f
+                    val radial=sqrt((1f-vertical*vertical).coerceAtLeast(0f))
+                    val angle=i*2.399963f+(e.missileId%31)*.19f
+                    val direction=Vector3(cos(angle)*radial,vertical,sin(angle)*radial)
+                    if(local)inverse.transform(direction)
+                    val reach=size*(1.4f+(3f+i%4)*t)
+                    val head=c.cpy().mulAdd(direction,reach)
+                    val tail=c.cpy().mulAdd(direction,(reach-size*(.35f+.70f*fade)).coerceAtLeast(0f))
+                    streak(tail,head,size*.055f,if(i%3==0)e.type.color else 0xffb04b,fade*fade*.86f,0f)
+                    disk(head,max(size*.08f,px(head)),0xffe7b5,fade*fade*.8f,8)
+                }
             }
             mesh.end()
         }finally{

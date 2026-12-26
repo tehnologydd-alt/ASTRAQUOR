@@ -8,6 +8,7 @@ import com.badlogic.gdx.math.Vector3
  * M7, but never accesses its cells, inventory, or launch animations. */
 class NpcMissileBay {
     var launchAudio: ((MissileType) -> Unit)? = null
+    var onSelfDestruct: ((MissileExplosion) -> Unit)? = null
     private data class Magazine(val rounds:IntArray,var next:Int=0,var wait:Float=0f)
     private data class Flight(val id:Int,val owner:Int,val type:MissileType,val position:Vector3,
         val direction:Vector3,val clearTime:Float,var age:Float=0f,
@@ -55,7 +56,9 @@ class NpcMissileBay {
         while(iterator.hasNext()){
             val f=iterator.next()
             f.age+=dt
-            if(f.travelled>=f.type.rangeMetres){iterator.remove();continue}
+            if(f.travelled>=f.type.rangeMetres-.01f){
+                onSelfDestruct?.invoke(MissileExplosion.at(f.id,f.type,f.position));iterator.remove();continue
+            }
             val delta=player.cpy().sub(f.position)
             val guided=f.age>=f.clearTime
             val step=minOf((if(guided)f.type.speedMetres/ShipScale.WORLD_METRES else 5f)*dt,(f.type.rangeMetres-f.travelled)/ShipScale.WORLD_METRES)
@@ -68,6 +71,10 @@ class NpcMissileBay {
             while(f.trail.size>24)f.trail.removeAt(0)
             f.position.mulAdd(f.direction,step)
             f.travelled+=step*ShipScale.WORLD_METRES
+            if(f.travelled>=f.type.rangeMetres-.01f){
+                onSelfDestruct?.invoke(MissileExplosion.at(f.id,f.type,f.position))
+                iterator.remove()
+            }
         }
         return hits
     }

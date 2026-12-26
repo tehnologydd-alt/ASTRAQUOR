@@ -24,6 +24,8 @@ class FactionWarCombatTest{
             val enemy=(faction+1)%4
             val b=unarmedEnemy(enemy)
             val war=FactionWarCombat(FactionDiplomacy().apply{set(faction,enemy,FactionRelation.WAR)})
+            val explosions=mutableListOf<MissileExplosion>()
+            war.onSelfDestruct={sector,fx->assertEquals("sector",sector);explosions.add(fx)}
             var range=type.rangeMetres.toDouble()+500.0
             var reported=true
             var launches=0;var hits=0
@@ -56,6 +58,8 @@ class FactionWarCombatTest{
             assertTrue(war.projectiles("sector").isEmpty())
             assertEquals(0,hits)
             assertEquals(1,launches)
+            assertEquals(type,explosions.single().type)
+            assertEquals(p.id,explosions.single().missileId)
         }
     }
     @Test fun reportAllowsLongRangeAndSkipsLoadedShortRangeCell(){

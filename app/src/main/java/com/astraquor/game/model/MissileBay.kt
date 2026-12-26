@@ -7,6 +7,7 @@ import com.badlogic.gdx.math.Vector3
 /** Game-only launch animation and inventory-backed projectile events. */
 class MissileBay {
     var launchAudio: ((MissileType) -> Unit)? = null
+    var onSelfDestruct: ((MissileExplosion) -> Unit)? = null
     data class Projectile(val id:Int,val targetId:Int,val x:Float,val y:Float,val z:Float,
         val dx:Float,val dy:Float,val dz:Float,val type:MissileType=MissileType.STANDARD,
         val age:Float=0f,val trail:List<TrailPoint> = emptyList())
@@ -111,7 +112,10 @@ class MissileBay {
             val f=iterator.next()
             val target=target(s,f.targetId)
             f.age+=dt
-            if(target==null||f.travelled>=f.type.rangeMetres){iterator.remove();continue}
+            if(target==null){iterator.remove();continue}
+            if(f.travelled>=f.type.rangeMetres-.01f){
+                onSelfDestruct?.invoke(MissileExplosion.at(f.id,f.type,f.position));iterator.remove();continue
+            }
             val delta=Vector3(target.x,target.y,target.z).sub(f.position)
             val step=minOf((if(f.age<.35f)5f else f.type.speedMetres/ShipScale.WORLD_METRES)*dt,(f.type.rangeMetres-f.travelled)/ShipScale.WORLD_METRES)
             val hitRadius=ShipScale.radiusWorld(ShipScale.ship(target.faction,target.shipClass))
@@ -127,6 +131,10 @@ class MissileBay {
             while(f.trail.size>24)f.trail.removeAt(0)
             f.position.mulAdd(f.direction,step)
             f.travelled+=step*ShipScale.WORLD_METRES
+            if(f.travelled>=f.type.rangeMetres-.01f){
+                onSelfDestruct?.invoke(MissileExplosion.at(f.id,f.type,f.position))
+                iterator.remove()
+            }
         }
         return hits
     }

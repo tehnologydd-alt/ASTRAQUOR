@@ -89,6 +89,7 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var launchLids:List<Float> = emptyList()
     @Volatile var missileLaunchFx:List<com.astraquor.game.model.MissileBay.LaunchFx> = emptyList()
     @Volatile var missileFlights:List<com.astraquor.game.model.MissileBay.Projectile> = emptyList()
+    @Volatile var missileExplosions:List<com.astraquor.game.model.MissileExplosion> = emptyList()
     private var lidModel:Model?=null
     private var missileModel:Model?=null
     private val lidInstances=mutableListOf<ModelInstance>()
@@ -491,7 +492,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         if(trial==null){
             modelBatch.begin(camera);renderEnemies(camera,w,h,false);modelBatch.end()
-            if(telemetry.battle||missileFlights.isNotEmpty())renderMissiles(camera,false)
+            if(telemetry.battle||missileFlights.isNotEmpty()||missileLaunchFx.isNotEmpty()||missileExplosions.isNotEmpty())renderMissiles(camera,false)
         }
         if(trial==null&&(telemetry.battle||combatImpacts.isNotEmpty()||combatPulses.isNotEmpty()))drawCombatPulses(camera,false)
         if(trial==null)drawMiningEffects(camera,false)
@@ -535,7 +536,8 @@ class SpaceScene:ApplicationAdapter(){
     }
     private fun renderMissiles(cam:PerspectiveCamera,local:Boolean){
         val flights=missileFlights
-        if(flights.isEmpty()&&missileLaunchFx.isEmpty())return
+        val explosions=missileExplosions
+        if(flights.isEmpty()&&missileLaunchFx.isEmpty()&&explosions.isEmpty())return
         if(flights.isNotEmpty()){
         val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
         val model=missileModel?:VektarModel.create(ArkonM7.missile,metal).also{missileModel=it}
@@ -554,7 +556,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         if(effects){
             val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
-            fx.drawMissiles(cam,pose,local,missileLaunchFx,flights)
+            fx.drawMissiles(cam,pose,local,missileLaunchFx,flights,explosions)
         }
     }
     private fun renderPlayerTurrets(cam:PerspectiveCamera){
@@ -1180,7 +1182,7 @@ class SpaceScene:ApplicationAdapter(){
         renderEnemies(cam,w,h,true)
         modelBatch.render(cockpit.instance,bridgeEnvironment)
         modelBatch.end()
-        if(data.battle||missileFlights.isNotEmpty())renderMissiles(cam,true)
+        if(data.battle||missileFlights.isNotEmpty()||missileLaunchFx.isNotEmpty()||missileExplosions.isNotEmpty())renderMissiles(cam,true)
         if(data.battle||combatImpacts.isNotEmpty()||combatPulses.isNotEmpty())drawCombatPulses(cam,true)
         drawMiningEffects(cam,true)
         drawCruiseTunnel(cam,true)

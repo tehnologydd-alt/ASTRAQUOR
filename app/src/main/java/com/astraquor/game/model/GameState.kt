@@ -207,8 +207,28 @@ class GameState {
             "Победитель: "+Catalog.factions[treaty.winner].name+" · Компенсация: "+treaty.promisedCash+" cr + ресурсы на "+treaty.goodsValue+" cr"
         log("Мирный договор: "+pair+" — "+result)
     },interstellar::peaceActive)
-    private val factionWar=FactionWarCombat(diplomacy)
-    private val storyCombat=FactionWarCombat(diplomacy){a,b->storyCampaign.hostile(a,b)}
+    private val missileExplosionFx=mutableListOf<MissileExplosion>()
+    private var missileExplosionSector=""
+    var missileExplosionAudio: ((MissileExplosion)->Unit)?=null
+    val missileExplosions get()=if(missileExplosionSector==sector)missileExplosionFx.toList() else emptyList()
+    private fun missileSelfDestruct(name:String,fx:MissileExplosion){
+        if(name!=sector)return // Background battles never play audio or draw in another system.
+        if(missileExplosionSector!=sector){missileExplosionFx.clear();missileExplosionSector=sector}
+        if(missileExplosionFx.size>=64)missileExplosionFx.removeAt(0)
+        missileExplosionFx.add(fx)
+        missileExplosionAudio?.invoke(fx)
+    }
+    internal fun advanceMissileExplosions(dt:Float){
+        if(missileExplosionSector!=sector){missileExplosionFx.clear();missileExplosionSector=sector;return}
+        val step=if(dt.isFinite())dt.coerceIn(0f,.1f) else 0f
+        for(i in missileExplosionFx.lastIndex downTo 0){
+            val fx=missileExplosionFx[i]
+            val age=fx.age+step
+            if(age>=MissileExplosion.DURATION)missileExplosionFx.removeAt(i) else missileExplosionFx[i]=fx.copy(age=age)
+        }
+    }
+    private val factionWar=FactionWarCombat(diplomacy).apply{onSelfDestruct={name,fx->missileSelfDestruct(name,fx)}}
+    private val storyCombat=FactionWarCombat(diplomacy){a,b->storyCampaign.hostile(a,b)}.apply{onSelfDestruct={name,fx->missileSelfDestruct(name,fx)}}
     val factionWarPulses get()=factionWar.pulses(sector)+storyCombat.pulses(sector)
     val factionWarAims get()=factionWar.aims(sector)+storyCombat.aims(sector)
     val factionWarMissiles get()=factionWar.projectiles(sector)+storyCombat.projectiles(sector)
@@ -899,6 +919,7 @@ class GameState {
         apply(hit.moving,hit.other);apply(hit.other,hit.moving)
     }
     fun advanceFlight(dt:Float){
+        advanceMissileExplosions(dt)
         collisionLatch.advance(dt)
         advanceRelic(dt)
         advanceRelicDefense(dt)
@@ -1063,7 +1084,10 @@ class GameState {
     var mined = 0
     val targeting=Targeting()
     val enemyHp get()=targeting.selected?.hp?:0
-    val combat=BattleDirector()
+    val combat=BattleDirector().apply{
+        missiles.onSelfDestruct={fx->missileSelfDestruct(sector,fx)}
+        npcMissiles.onSelfDestruct={fx->missileSelfDestruct(sector,fx)}
+    }
     val turretSlots=WeaponLayout.defaults.map<TurretType,TurretType?>{it}.toMutableList()
     val turretStock=IntArray(TurretType.values().size)
     val missileCells=MutableList<MissileType?>(8){MissileType.STANDARD}
@@ -1187,6 +1211,7 @@ class GameState {
     }
     /** Start a fresh campaign while retaining device/audio preferences. */
     fun newGame(){
+        missileExplosionFx.clear();missileExplosionSector=""
         relicDecoder.reset();relicDefense.clear()
         val fresh=GameState()
         survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();alliedMining.reset();diplomacy.reset();diplomaticDirector.reset();factionWar.reset();storyCombat.reset();production.reset();fleetCounts=Array(4){FleetCensus()}

@@ -3,6 +3,32 @@ import com.astraquor.game.render.ArkonM7
 import org.junit.Assert.*
 import org.junit.Test
 class MissileBayTest{
+    @Test fun rangeExhaustionCreatesOneWorldSpaceExplosionWithoutDamage(){
+        val s=GameState();s.installed[1]=true;s.beginBattle();s.combat.automatic=false
+        var sounds=0;s.missileExplosionAudio={sounds++}
+        val bay=s.combat.missiles
+        assertEquals(1,bay.request(s,1))
+        repeat(5){assertTrue(bay.advance(s,.1f).isEmpty())}
+        val first=bay.projectiles.single()
+        s.targeting.begin(FlightMotion.Pose(z=50000.0))
+        var last=first
+        repeat(180){
+            if(bay.projectiles.isNotEmpty())last=bay.projectiles.single()
+            assertTrue(bay.advance(s,.1f).isEmpty())
+        }
+        assertTrue(bay.projectiles.isEmpty())
+        val fx=s.missileExplosions.single()
+        assertEquals(first.id,fx.missileId);assertEquals(first.type,fx.type)
+        assertEquals(1,sounds)
+        val dx=fx.x-last.x;val dy=fx.y-last.y;val dz=fx.z-last.z
+        val finalStep=kotlin.math.sqrt(dx*dx+dy*dy+dz*dz)*com.astraquor.game.render.ShipScale.WORLD_METRES
+        assertTrue(finalStep>0f&&finalStep<=first.type.speedMetres*.1f+.1f)
+        assertEquals(0f,fx.age,0f)
+        s.advanceMissileExplosions(.1f)
+        assertTrue(s.missileExplosions.single().progress>0f)
+        repeat(12){s.advanceMissileExplosions(.1f)}
+        assertTrue(s.missileExplosions.isEmpty())
+    }
     @Test fun selectedTypeDeterminesLaunchRange(){
         val s=GameState();s.installed[1]=true;s.beginBattle();s.combat.automatic=false
         s.restoreFlight(s.pose.copy(z=-6000.0))

@@ -9,6 +9,7 @@ import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration
 import com.astraquor.game.model.*
 import com.astraquor.game.render.SpaceScene
 import com.astraquor.game.render.ArkonBridge
+import com.astraquor.game.render.ShipScale
 import com.astraquor.game.ui.*
 
 class MainActivity:AndroidApplication(){
@@ -248,6 +249,13 @@ class MainActivity:AndroidApplication(){
         }
         state.combat.missiles.launchAudio={type->audio.play("audio/combat/missile_"+(if(type==MissileType.HEAVY)"heavy" else "light")+".ogg","weapons")}
         state.combat.npcMissiles.launchAudio={type->audio.play("audio/combat/missile_"+(if(type==MissileType.HEAVY)"heavy" else "light")+".ogg","weapons",distance=1200f,cockpit=!state.external)}
+        state.missileExplosionAudio={fx->
+            val dx=fx.x*ShipScale.WORLD_METRES-state.pose.x
+            val dy=fx.y*ShipScale.WORLD_METRES-state.pose.y
+            val dz=fx.z*ShipScale.WORLD_METRES-state.pose.z
+            val distance=kotlin.math.sqrt(dx*dx+dy*dy+dz*dz).toFloat()
+            audio.play("audio/combat/explosion_small.ogg","combat",distance=distance,cockpit=!state.external)
+        }
         val config=AndroidApplicationConfiguration().apply{useGL30=true;useImmersiveMode=true;disableAudio=true;numSamples=4;depth=24}
         val gl=initializeForView(scene,config)
         val theme=Theme(this)
@@ -418,6 +426,7 @@ class MainActivity:AndroidApplication(){
         scene.turretLoadout=state.turretSlots.toList()
         scene.launchLids=state.combat.missiles.lids
         scene.missileLaunchFx=state.combat.missiles.launchFx
+        scene.missileExplosions=state.missileExplosions
         scene.missileFlights=(state.combat.missiles.projectiles+if(state.battle)state.combat.npcMissiles.projectiles else emptyList())+state.factionWarMissiles
         scene.mode=if(state.external)1 else 0
     }
