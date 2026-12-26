@@ -82,7 +82,14 @@ class BattleDirector {
     fun ready(i:Int)=i in cooldown.indices&&cooldown[i]<=0f
     var storyFocus:Int?=null
     private fun storyTarget(s:GameState)=s.trafficContacts.firstOrNull{it.id==storyFocus&&s.storyHostile(it.id)&&it.hullFraction>0f}
+    private fun syncCrew(s:GameState){
+        turrets.trackingBonus=s.crew.bonus(CrewSkill.TURRET_TRACKING)
+        turrets.reloadBonus=s.crew.bonus(CrewSkill.RELOAD)
+        turrets.rangeBonus=s.crew.bonus(CrewSkill.WEAPON_RANGE)
+        turrets.efficiencyBonus=s.crew.bonus(CrewSkill.WEAPON_EFFICIENCY)
+    }
     fun canFire(s:GameState):Boolean{
+        syncCrew(s)
         if(!s.battle){val target=storyTarget(s)?:return false;return ready(0)&&turrets.canFireAt(target.id,target.distance(s.pose).toFloat(),s.weaponEnergy)}
         val target=s.targeting.selected?:return false
         return s.battle&&ready(0)&&turrets.canFireAt(target.id,s.targeting.distance(target),s.weaponEnergy)
@@ -104,8 +111,8 @@ class BattleDirector {
             WeaponFamily.KINETIC->(.12f+distance/23000f).coerceAtMost(.45f)
         }
         shotAudio(type,false)
-        s.energy-=type.energy
-        volleys.add(Volley(Pulse(shot.targetId,false,false,tips,type),duration,type.damage*(if(s.installed[0])2 else 1)))
+        s.energy-=(type.energy*(100-s.crew.bonus(CrewSkill.WEAPON_EFFICIENCY))/100).coerceAtLeast(1)
+        volleys.add(Volley(Pulse(shot.targetId,false,false,tips,type),duration,type.damage*(if(s.installed[0])2 else 1)*(100+s.crew.bonus(CrewSkill.WEAPON_DAMAGE))/100))
         lastAction=type.label+" • слот "+(shot.slot+1)
     }
     fun missileBlockReason(s:GameState):String?=when{
@@ -166,7 +173,9 @@ class BattleDirector {
                     val type=v.pulse.type
                     if(type!=null)impact(type.family,type.mount.ordinal,if(contact.shieldPoints>0)HitLayer.SHIELD else HitLayer.HULL,false,
                         Vector3(ShipScale.fromMetres(contact.position.x),ShipScale.fromMetres(contact.position.y),ShipScale.fromMetres(contact.position.z)))
-                    if(s.damageTraffic(contact.id,v.damage))s.log("Флот NPC: потерян "+contact.name)
+                    val destroyed=s.damageTraffic(contact.id,v.damage)
+                    if(type!=null)s.crew.award(CrewMember.VOSS,if(destroyed)25L else 2L)
+                    if(destroyed)s.log("Флот NPC: потерян "+contact.name)
                     iterator.remove()
                 }
                 continue
@@ -211,6 +220,7 @@ class BattleDirector {
             q.transform(local)
             TurretRig.Candidate(it.id,local,it.distance(s.pose).toFloat())
         }
+        syncCrew(s)
         turrets.advanceAssigned(candidates,storyTarget(s)?.id,dt)
         val player=CombatTarget(-1,"M7",ShipScale.fromMetres(s.pose.x),ShipScale.fromMetres(s.pose.y),ShipScale.fromMetres(s.pose.z),hp=s.hp,faction=-1)
         val defenders=s.fighters.attackableTargets(s)
@@ -285,6 +295,7 @@ class BattleDirector {
             val local=s.targeting.relative(it).scl(com.astraquor.game.render.ShipScale.worldToScene)
             q.transform(local);TurretRig.Candidate(it.id,local,s.targeting.distance(it))
         }
+        syncCrew(s)
         turrets.advanceAssigned(candidates,focus,dt)
         if(age<2f)return
         advanceTrafficDefense(s,dt)

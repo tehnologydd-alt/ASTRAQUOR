@@ -28,6 +28,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var bigStick:FlightStick
     private lateinit var autoTarget:Button
     private lateinit var clearOreTarget:Button
+    private lateinit var miningModeButton:Button
     private lateinit var miningButton:Button
     private lateinit var miningStatus:TextView
     private lateinit var miningStrip:LinearLayout
@@ -96,7 +97,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         return when(id){
             in 1000..1999->s.fighters.snapshots().firstOrNull{1000+it.flight.id==id}?.let{drone(it.flight,it.kind.label+"-"+(it.flight.id%100+1),it.hull,it.maxHull)}
             in 2000..2099->s.mining.snapshots().firstOrNull{2000+it.id==id}?.let{drone(it,"Добыча-"+(it.id+1))}
-            2100->s.scout.snapshot()?.let{drone(it,"Разведчик")}
+            in 2100..2199->s.scout.snapshots().firstOrNull{2100+it.id==id}?.let{drone(it,"Разведчик-"+(it.id+1))}
             in 2200..2299->s.repairDrone.snapshots().firstOrNull{2200+it.flight.id==id}?.let{drone(it.flight,"Ремонт-"+(it.flight.id+1))}
             else->null
         }
@@ -358,7 +359,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         scannerAction.text="Скан · "+s.scanCost+" Э"
         scannerAction.isEnabled=!s.battle&&s.hp>0&&s.energy>=s.scanCost
         if(::scoutAction.isInitialized){
-            scoutAction.text=if(s.scout.active)"Отзыв · "+s.scout.phase.label else "Разведчик · "+ScoutDrone.COST+" Э"
+            scoutAction.text=if(s.scout.active)"Отзыв · "+s.scout.phase.label else "Разведчики · "+minOf(s.scout.integrity.available,s.energy/ScoutDrone.COST)+" · "+(minOf(s.scout.integrity.available,s.energy/ScoutDrone.COST)*ScoutDrone.COST)+" Э"
             scoutAction.isEnabled=s.scout.active||s.canLaunchScout
         }
     }
@@ -678,8 +679,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         target.addView(clearOreTarget,LinearLayout.LayoutParams(-1,t.dp(24)).apply{topMargin=t.dp(2)})
         targetContent.addView(target,LinearLayout.LayoutParams(0,-2,1f))
         navigationPanel.addView(targetContent)
-        miningStatus=t.text("",9f,t.gold,true).apply{maxLines=2;visibility=View.GONE}
+        miningStatus=t.text("",9f,t.gold,true).apply{maxLines=Int.MAX_VALUE;visibility=View.GONE}
         navigationPanel.addView(miningStatus)
+        miningModeButton=hudButton("РЕЖИМ ДОБЫЧИ",""){chooseMiningMode()}.apply{textSize=9f;maxLines=1;visibility=View.GONE}
+        navigationPanel.addView(miningModeButton,LinearLayout.LayoutParams(-1,t.dp(24)))
         miningButton=hudButton("ВЫПУСТИТЬ ДРОНЫ",""){if(s.toggleMining())changed()}.apply{textSize=9f;maxLines=1;visibility=View.GONE}
         navigationPanel.addView(miningButton,LinearLayout.LayoutParams(-1,t.dp(24)))
         navigationBody=t.column()
@@ -1007,15 +1010,89 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             }
         }
     }
+    private fun miningPopup(title:String,build:(android.app.Dialog,LinearLayout,LinearLayout)->Unit){
+        val dialog=android.app.Dialog(t.c)
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        val root=t.column().apply{background=t.panel(0xff090f16.toInt(),t.orange);setPadding(t.dp(12),t.dp(8),t.dp(12),t.dp(8))}
+        root.addView(t.text(title.uppercase(),14f,t.orange,true))
+        val content=t.column()
+        val scroll=android.widget.ScrollView(t.c).apply{addView(content);isFillViewport=false}
+        root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        val footer=t.row()
+        root.addView(footer,LinearLayout.LayoutParams(-1,t.dp(32)))
+        build(dialog,content,footer)
+        dialog.setContentView(root)
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        dialog.show()
+        val dm=t.c.resources.displayMetrics
+        dialog.window?.setLayout(minOf(t.dp(420),(dm.widthPixels*.76f).toInt()),minOf(t.dp(290),(dm.heightPixels*.86f).toInt()))
+        dialog.window?.decorView?.systemUiVisibility=5894
+    }
+    private fun chooseMiningMode(){
+        miningPopup("Режим добычи"){dialog,content,footer->
+            MiningFleet.Mode.values().forEach{mode->
+                val description=when(mode){
+                    MiningFleet.Mode.ALL->"Смешанная добыча всех ресурсов"
+                    MiningFleet.Mode.SELECTED->"Ручной выбор состава груза"
+                    MiningFleet.Mode.AUTO->"По потребностям производства"
+                }
+                val row=t.column().apply{
+                    background=if(s.mining.mode==mode)t.activePanel() else t.panel()
+                    setPadding(t.dp(8),t.dp(4),t.dp(8),t.dp(4))
+                    isClickable=true
+                    setOnClickListener{
+                        dialog.dismiss()
+                        if(mode==MiningFleet.Mode.SELECTED)chooseMiningResources()
+                        else{s.mining.mode=mode;changed();refreshMiningControls()}
+                    }
+                }
+                row.addView(t.text((if(s.mining.mode==mode)"●  " else "○  ")+mode.label,12f,t.orange,true))
+                row.addView(t.text(description,10f,t.muted))
+                content.addView(row,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(3)})
+            }
+            footer.addView(t.button("ЗАКРЫТЬ"){dialog.dismiss()},LinearLayout.LayoutParams(-1,-1))
+        }
+    }
+    private fun chooseMiningResources(){
+        val deposit=s.navigationContact?:return
+        val ores=CargoItem.values().take(6).filter{deposit.remaining[it.ordinal]>0}
+        if(ores.isEmpty())return
+        val checked=ores.filter{it in s.mining.selected}.toMutableSet()
+        miningPopup("Ресурсы · M-"+deposit.id){dialog,content,footer->
+            val apply=t.button("ПРИМЕНИТЬ"){
+                if(checked.isNotEmpty()){
+                    s.mining.selected.clear();s.mining.selected.addAll(checked)
+                    s.mining.mode=MiningFleet.Mode.SELECTED
+                    dialog.dismiss();changed();refreshMiningControls()
+                }
+            }.apply{isEnabled=checked.isNotEmpty()}
+            ores.forEach{ore->
+                val row=t.row().apply{setPadding(t.dp(6),0,t.dp(6),0)}
+                val mark=t.text("",14f,t.orange,true)
+                fun refresh(){mark.text=if(ore in checked)"✓" else "□";row.background=if(ore in checked)t.activePanel() else t.panel();apply.isEnabled=checked.isNotEmpty()}
+                row.addView(mark,LinearLayout.LayoutParams(t.dp(24),-2))
+                row.addView(MaterialGlyph(t,ore),LinearLayout.LayoutParams(t.dp(26),t.dp(26)).apply{rightMargin=t.dp(6)})
+                row.addView(t.text(ore.label,11f,t.white),LinearLayout.LayoutParams(0,-2,1f))
+                row.addView(t.text(deposit.remaining[ore.ordinal].toString()+" т",11f,t.gold,true))
+                row.setOnClickListener{if(!checked.add(ore))checked.remove(ore);refresh()}
+                refresh()
+                content.addView(row,LinearLayout.LayoutParams(-1,t.dp(30)).apply{topMargin=t.dp(2)})
+            }
+            footer.addView(t.button("ОТМЕНА"){dialog.dismiss()},LinearLayout.LayoutParams(0,-1,1f))
+            footer.addView(apply,LinearLayout.LayoutParams(0,-1,1f))
+        }
+    }
     private fun refreshMiningControls(){
         if(!::miningButton.isInitialized)return
         val visible=(navigationTab==0||navigationTab==2)&&!s.battle&&(s.navigationContact!=null||s.mining.active)
         miningButton.visibility=if(visible)View.VISIBLE else View.GONE
+        miningModeButton.visibility=miningButton.visibility
+        miningModeButton.text=s.mining.mode.label
         miningStatus.visibility=if(visible)View.VISIBLE else View.GONE
         val label=if(s.mining.active)"ОТОЗВАТЬ ДРОНЫ" else "ВЫПУСТИТЬ ДРОНЫ"
         if(miningButton.text.toString()!=label)miningButton.text=label
         miningButton.isEnabled=s.mining.active||s.canLaunchDrones
-        val info=if(s.mining.active||s.mining.delivered>0)s.mining.status else if(s.canLaunchDrones)"4 дрона · готовы" else "Дроны: нужна зона добычи"
+        val info=if(s.mining.active||s.mining.delivered>0)s.mining.status else if(s.canLaunchDrones)s.mining.integrity.available.toString()+" дронов · готовы" else "Дроны: нужна зона добычи"
         if(miningStatus.text.toString()!=info)miningStatus.text=info
     }
     fun refreshFlight(){

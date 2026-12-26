@@ -6,8 +6,10 @@ import com.astraquor.game.render.StationPortLayout
 import kotlin.math.abs
 
 class GameState {
+    val crew=CrewProgress()
     var credits = 1248000
     var speed = 0
+    val maxHull get()=24800*(100+crew.bonus(CrewSkill.HULL))/100
     var hp = 24800
     var armor = ArmorPlate.BASIC.capacity
     var armorPlate=ArmorPlate.BASIC
@@ -39,7 +41,7 @@ class GameState {
     fun absorbArmor(damage:Int):Int{
         val incoming=damage.coerceAtLeast(0)
         if(armor<=0||incoming==0)return incoming
-        val wear=100-armorPlate.resistance
+        val wear=(100-armorPlate.resistance-crew.bonus(CrewSkill.ARMOR_RESISTANCE)).coerceAtLeast(1)
         val absorbed=minOf(incoming.toLong(),armor.toLong()*100/wear).toInt()
         armor-=(absorbed.toLong()*wear/100+if(absorbed.toLong()*wear%100==0L)0 else 1).toInt()
         return incoming-absorbed
@@ -49,8 +51,8 @@ class GameState {
         private set
     val shieldStock=IntArray(ShieldGenerator.values().size)
     val recovery=ShipRecovery()
-    val maxShield get()=shieldGenerator.capacity
-    val shieldRecoveryRate get()=shieldGenerator.recovery*(100+upgrades[3].coerceIn(0,10)*10)/100
+    val maxShield get()=shieldGenerator.capacity*(100+crew.bonus(CrewSkill.SHIELD))/100
+    val shieldRecoveryRate get()=shieldGenerator.recovery*(100+upgrades[3].coerceIn(0,10)*10)/100*(100+crew.bonus(CrewSkill.SHIELD_RECOVERY))/100
     fun restoreShieldGenerator(type:ShieldGenerator){shieldGenerator=type;installed[3]=type!=ShieldGenerator.BASIC}
     fun buyShield(type:ShieldGenerator):Boolean{
         if(type==ShieldGenerator.BASIC||credits<type.price||shieldStock[type.ordinal]>=999)return false
@@ -78,7 +80,7 @@ class GameState {
     val reactorStock=IntArray(ReactorType.values().size)
     var energyPriority=EnergyPriority.BALANCED
     val maxEnergy get()=reactor.capacity
-    val energyRecoveryRate get()=reactor.generation*(100+if(reactor==ReactorType.BASIC)0 else upgrades[4].coerceIn(0,10)*10)/100
+    val energyRecoveryRate get()=reactor.generation*(100+if(reactor==ReactorType.BASIC)0 else upgrades[4].coerceIn(0,10)*10)/100*(100+crew.bonus(CrewSkill.REACTOR_EFFICIENCY))/100
     fun restoreReactor(type:ReactorType){reactor=type;installed[4]=type!=ReactorType.BASIC}
     fun buyReactor(type:ReactorType):Boolean{
         if(type==ReactorType.BASIC||credits<type.price||reactorStock[type.ordinal]>=999)return false
@@ -100,8 +102,8 @@ class GameState {
         if(battle||reactor==ReactorType.BASIC||upgrades[4]>=10||credits<500)return false
         credits-=500;upgrades[4]++;return true
     }
-    val engineDemand get()=if(hp<=0)0f else engine.energyDraw*kotlin.math.abs(motion.thrust)/100f*(if((manualCruise||autopilot.cruising||planetRoute.cruising))CruiseDrive.ENERGY_MULTIPLIER else 1f)+
-        3f*maxOf(kotlin.math.abs(motion.yawInput),kotlin.math.abs(motion.pitchInput),kotlin.math.abs(motion.rollInput)).coerceIn(0f,1f)
+    val engineDemand get()=if(hp<=0)0f else (engine.energyDraw*kotlin.math.abs(motion.thrust)/100f*(if((manualCruise||autopilot.cruising||planetRoute.cruising))CruiseDrive.ENERGY_MULTIPLIER else 1f)+
+        3f*maxOf(kotlin.math.abs(motion.yawInput),kotlin.math.abs(motion.pitchInput),kotlin.math.abs(motion.rollInput)).coerceIn(0f,1f))*(1f-crew.bonus(CrewSkill.ENGINE_EFFICIENCY)/100f)
     private fun protectedEnergy(forSystem:EnergyPriority):Int{
         if(energyPriority==EnergyPriority.BALANCED||energyPriority==forSystem)return 0
         val active=when(energyPriority){
@@ -452,6 +454,7 @@ class GameState {
     fun completeEarthCampaign():Boolean{
         if(!earthCampaignReady||earthCampaignCompleted)return false
         earthCampaignCompleted=true
+        crew.award(CrewMember.CAPTAIN,250L)
         log("Голос Земли: кампания завершена · Горизонт установлен")
         earthRewardEvent?.invoke("Голос Земли завершён.\nКоординаты Земли восстановлены.\nДвигатель «Горизонт» установлен: до 10 переходов за прыжок.")
         return true
@@ -459,6 +462,7 @@ class GameState {
     fun decodeEarthTransmission():Boolean{
         if(!falseWarCampaign.settled||!earthSignalDecoded||earthTransmissionRead)return false
         earthTransmissionRead=true
+        crew.award(CrewMember.CAPTAIN,100L)
         storyCampaign.unread=true
         log("АСТРА: передача расшифрована · земной навигационный протокол восстановлен")
         return true
@@ -467,20 +471,21 @@ class GameState {
     fun storyHostile(id:Int)=storyCampaign.hostileToPlayer(id)||convoyCampaign.hostileToPlayer(id)||huntCampaign.hostileToPlayer(id)
 
     fun scoutReported(id:Int)=scoutRecon.knows(sector,id)
-    fun shipIdentified(contact:TrafficContact)=ShipRadar.detects(contact.distance(pose))||scoutReported(contact.id)
-    fun shipRecognitionRange(id:Int)=if(scoutReported(id))Double.POSITIVE_INFINITY else ShipRadar.RANGE_METRES
+    val crewRadarRange get()=ShipRadar.RANGE_METRES*(100+crew.bonus(CrewSkill.RADAR))/100.0
+    fun shipIdentified(contact:TrafficContact)=ShipRadar.detects(contact.distance(pose),crewRadarRange)||scoutReported(contact.id)
+    fun shipRecognitionRange(id:Int)=if(scoutReported(id))Double.POSITIVE_INFINITY else crewRadarRange
     /** Only contacts detected directly by M7's radar can activate the warning.
      * Scout data and wars between independent factions are informational. */
     fun radarEnemyNearby():Boolean{
-        if(battle)return targeting.targets.any{it.hp>0&&ShipRadar.detects(targeting.distance(it).toDouble())}
-        return trafficContacts.any{storyHostile(it.id)&&ShipRadar.combatContact(it,pose)}
+        if(battle)return targeting.targets.any{it.hp>0&&ShipRadar.detects(targeting.distance(it).toDouble(),crewRadarRange)}
+        return trafficContacts.any{storyHostile(it.id)&&ShipRadar.combatContact(it,pose,crewRadarRange)}
     }
 
     /** Live radar estimate, separate from the fixed difficulty of a mission.
      * Mission opponents remain one explicit group even without patrol metadata. */
     fun observedThreatGroups(playerRating:CombatRating=combatRating):List<GroupThreat>{
         if(battle)return ThreatAnalyzer.training(playerRating,targeting.targets.filter{
-            ShipRadar.detects(targeting.distance(it).toDouble())
+            ShipRadar.detects(targeting.distance(it).toDouble(),crewRadarRange)
         })
         return ThreatAnalyzer.traffic(playerRating,trafficContacts,pose,::storyHostile){id->
             when{
@@ -504,6 +509,7 @@ class GameState {
     fun assembleJumpDrive():Boolean{
         if(!canAssembleJumpDrive()||!homeCampaign.assemble(cargo,warehouse))return false
         prepareJumpDrive=false;workshop.wake()
+        crew.award(CrewMember.SOREN,250L*(100+crew.bonus(CrewSkill.TECHNOLOGY))/100)
         log("Производство: двигатель «"+LongRangeJumpDrive.TITLE+"» изготовлен и установлен · дальность "+jumpRange+" переходов")
         refreshProductionPlan()
         return true
@@ -520,15 +526,15 @@ class GameState {
         !research.identified(site,pose,scanner.resolution)->"Подлетите для распознавания"
         !research.canStudy(site,pose)->"Сближение до 12 км · скорость ≤10 м/с"
         site.kind==ResearchKind.RELIC&&(pose.speed!=0||motion.thrust!=0)->"Остановите корабль и установите тягу 0%"
-        energy<ResearchSite.STUDY_ENERGY->"Недостаточно энергии"
-        else->"Готово к исследованию · "+ResearchSite.STUDY_ENERGY+" Э"+when(site.kind){
+        energy<studyEnergy->"Недостаточно энергии"
+        else->"Готово к исследованию · "+studyEnergy+" Э"+when(site.kind){
             ResearchKind.ION_STORM->" · спокойная зона 10,5–12 км"
             ResearchKind.RELIC->" · расшифровка 12 с"
             else->""
         }
     }
     private fun studyConditions(site:ResearchSite)=site in currentSystem.researchSites&&routeFlightReady&&!manualCruise&&
-        !autopilot.active&&!planetRoute.active&&!shipApproach.active&&energy>=ResearchSite.STUDY_ENERGY&&research.canStudy(site,pose)&&
+        !autopilot.active&&!planetRoute.active&&!shipApproach.active&&energy>=studyEnergy&&research.canStudy(site,pose)&&
         (site.kind!=ResearchKind.RELIC||pose.speed==0&&motion.thrust==0&&!relicDefense.locked(site.systemId))
     fun canStudy(site:ResearchSite)=!relicDecoder.active&&studyConditions(site)
     fun study(site:ResearchSite):Boolean{
@@ -543,7 +549,7 @@ class GameState {
     private fun advanceRelic(dt:Float){
         val site=relicDecoder.target?:return
         if(!studyConditions(site)){cancelRelic();return}
-        if(!relicDecoder.advance(dt))return
+        if(!relicDecoder.advance(dt*(1f+crew.bonus(CrewSkill.ANOMALY_RESEARCH)/100f)))return
         relicDecoder.reset()
         finishResearch(site)
     }
@@ -581,15 +587,16 @@ class GameState {
         }
         fighters.snapshots().forEach{c->hit(local(c.flight)){fighters.damageFighter(this,c.flight.id,RelicDefense.DRONE_DAMAGE)}}
         mining.snapshots().forEach{c->hit(local(c)){mining.damage(c.id,RelicDefense.DRONE_DAMAGE)}}
-        scout.snapshot()?.let{c->hit(local(c)){scout.damage(RelicDefense.DRONE_DAMAGE)}}
+        scout.snapshots().forEach{c->hit(local(c)){scout.damage(c.id,RelicDefense.DRONE_DAMAGE)}}
         repairDrone.snapshots().forEach{c->hit(local(c.flight)){repairDrone.damage(c.flight.id,RelicDefense.DRONE_DAMAGE)}}
         if(points.isNotEmpty())soundEvent?.invoke("anomalies/relic_defense_pulse.ogg")
         relicDefense.recordBeams(site.systemId,points)
     }
     private fun finishResearch(site:ResearchSite):Boolean{
         if(!studyConditions(site)||!research.finish(site))return false
+        crew.award(CrewMember.SOREN,100L*(100+crew.bonus(CrewSkill.ANALYSIS))/100)
         soundEvent?.invoke("anomalies/crystal_recovered.ogg")
-        energy-=ResearchSite.STUDY_ENERGY
+        energy-=studyEnergy
         log("Исследование: "+site.kind.title+" · получен "+site.kind.artifact+" · "+sector)
         log("Миссия: "+homeCampaign.fragmentLabel(site)+" · собрано "+homeCampaign.progress+"/"+HomeCampaign.REQUIRED)
         anomalyDialogue(homeCampaign.studyDialogue(site))
@@ -599,7 +606,9 @@ class GameState {
     var scanner=ScannerType.BASIC
         private set
     val scannerStock=IntArray(ScannerType.values().size)
-    val scanCost get()=(scanner.cost*(100-upgrades[6].coerceIn(0,10)*3)*(if(deadCampaign.echoUnlocked)85 else 100)/10000).coerceAtLeast(1)
+    val crewScanRange get()=TacticalSectorMap.identificationRange(scanner.resolution).toDouble()*(100+crew.bonus(CrewSkill.SCAN_RANGE))/100.0
+    val studyEnergy get()=ResearchSite.STUDY_ENERGY*(100-crew.bonus(CrewSkill.RESEARCH))/100
+    val scanCost get()=(scanner.cost*(100-upgrades[6].coerceIn(0,10)*3)*(if(deadCampaign.echoUnlocked)85 else 100)/10000*(100-crew.bonus(CrewSkill.SCANNER_EFFICIENCY))/100).coerceAtLeast(1)
     fun restoreScanner(type:ScannerType){scanner=type;installed[6]=type!=ScannerType.BASIC}
     fun buyScanner(type:ScannerType):Boolean{
         if(type==ScannerType.BASIC||credits<type.price||scannerStock[type.ordinal]>=999)return false
@@ -628,6 +637,7 @@ class GameState {
         if(mining.active){mining.recall();return false}
         val hops=jumpDistanceTo(destination)
         sector=destination;approachWarning=null;restoreFlight(FlightMotion.Pose())
+        crew.award(CrewMember.CROSS,20L)
         log(if(hops>1)"Дальний прыжок «"+LongRangeJumpDrive.TITLE+"» · "+hops+" переходов · "+destination
             else "Сверхсветовой прыжок: "+destination);return true
     }
@@ -662,7 +672,13 @@ class GameState {
     var engine=EngineType.BASIC
         private set
     val engineStock=IntArray(EngineType.values().size)
-    val flightProfile get()=engine.profile(upgrades[5])
+    val flightProfile get()=engine.profile(upgrades[5]).let{p->
+        val speedFactor=1f+crew.bonus(CrewSkill.SPEED)/100f
+        val turn=1f+crew.bonus(CrewSkill.MANEUVER)/100f
+        p.copy(forward=p.forward*speedFactor,reverse=p.reverse*speedFactor,
+            acceleration=p.acceleration*(1f+crew.bonus(CrewSkill.ACCELERATION)/100f),
+            yaw=p.yaw*turn,pitch=p.pitch*turn,roll=p.roll*turn,angularAcceleration=p.angularAcceleration*turn)
+    }
     val motion=FlightMotion()
     val autopilot=ResourceAutopilot()
     val planetRoute=PlanetRoute()
@@ -759,7 +775,7 @@ class GameState {
         val candidate=AltairWorld()
         if(candidate.market.restore(economy)&&candidate.restoreTraffic(traffic))altairWorld=candidate
     }
-    private val routeFlightReady get()=!wormhole.active&&!docking.locked&&!battle&&hp>0&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
+    private val routeFlightReady get()=!wormhole.active&&!docking.locked&&!battle&&hp>0&&!mining.active&&!fighters.active&&!repairDrone.active
     fun canStartShipRoute(id:Int)=routeFlightReady&&trafficContacts.any{it.id==id&&it.hullFraction>0f}
     fun startShipRoute(id:Int):Boolean{
         if(!canStartShipRoute(id))return false
@@ -798,7 +814,7 @@ class GameState {
     private val scoutRecon=ScoutRecon()
     val repairDrone=RepairDrone()
     fun droneRosters()=listOf(mining.integrity,scout.integrity,repairDrone.integrity)
-    val canLaunchRepair get()=!wormhole.active&&!manualCruise&&!docking.locked&&warehouse[CargoItem.ARMOR_PANEL.ordinal]>0&&repairDrone.integrity.available>0&&!battle&&hp>0&&(hp<24800||armor<maxArmor)&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
+    val canLaunchRepair get()=!wormhole.active&&!manualCruise&&!docking.locked&&warehouse[CargoItem.ARMOR_PANEL.ordinal]>0&&repairDrone.integrity.available>0&&!battle&&hp>0&&(hp<maxHull||armor<maxArmor)&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
     fun toggleRepairDrone():Boolean{
         if(repairDrone.active){repairDrone.recall();return true}
         if(!canLaunchRepair||!repairDrone.start(this))return false
@@ -809,29 +825,32 @@ class GameState {
     fun canLaunchFighters(kind:FighterWing.Kind)=!wormhole.active&&!manualCruise&&!docking.locked&&hp>0&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!repairDrone.active&&fighters.airborne(kind)==0&&fighters.available(kind)>0
     fun toggleFighters(kind:FighterWing.Kind,count:Int=2):Boolean{
         if(fighters.airborne(kind)>0){fighters.recall(kind);return true}
-        if(!canLaunchFighters(kind)||!fighters.start(this,kind,count))return false
-        pose=motion.restoreStopped(pose);log(kind.label+": выпуск "+count+" аппаратов");return true
+        val actual=minOf(count,fighters.available(kind))
+        if(!canLaunchFighters(kind)||!fighters.start(this,kind,actual))return false
+        pose=motion.restoreStopped(pose);log(kind.label+": выпуск "+actual+" аппаратов");return true
     }
     val canLaunchScout get()=!wormhole.active&&!manualCruise&&!docking.locked&&scout.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&energy>=ScoutDrone.COST
     fun toggleScout():Boolean{
         if(scout.active){scout.recall();return true}
         if(!canLaunchScout)return false
-        if(!scout.start(sector,pose,com.astraquor.game.render.ShipScale.sceneMetresPerUnit,survey.all(sector)))return false
-        energy-=ScoutDrone.COST;pose=motion.restoreStopped(pose);log("Разведчик: запуск");return true
+        if(!scout.start(sector,pose,com.astraquor.game.render.ShipScale.sceneMetresPerUnit,survey.all(sector),currentSystem,energy/ScoutDrone.COST))return false
+        energy-=ScoutDrone.COST*scout.airborne;pose=motion.restoreStopped(pose);log("Разведчики: запуск "+scout.airborne);return true
     }
     fun advanceScout(dt:Float):Boolean{
         scoutRecon.advance(dt,sector)
         if(hp<=0){scout.reset();scoutRecon.clear();return false}
         if(battle)scout.recall()
-        if(!scout.advance(dt,sector))return false
+        scout.updateCarrier(pose)
+        if(!scout.advance(dt*(1f+crew.bonus(CrewSkill.SCAN_SPEED)/100f),sector))return false
         val newSites=currentSystem.researchSites.filter{!research.known(it)}
         survey.discover(sector,2);research.discover(currentSystem);scanned=true
-        val reported=scout.snapshot()?.let{d->
+        if(newSites.isNotEmpty())crew.award(CrewMember.ASTRA,newSites.size*25L*(100+crew.bonus(CrewSkill.IDENTIFICATION))/100)
+        val reported=scout.reports.map{d->
             val v=pose.rotation().transform(com.badlogic.gdx.math.Vector3(d.x,d.y,d.z))
             val origin=TrafficPoint(pose.x+v.x,pose.y+v.y,pose.z+v.z)
             research.classifyFromScout(currentSystem,FlightMotion.Pose(x=origin.x,y=origin.y,z=origin.z))
             scoutRecon.record(sector,origin,trafficContacts)
-        }?:0
+        }.maxOrNull()?:0
         newSites.forEach{anomalyDialogue(homeCampaign.discoveryDialogue(it))}
         log("Разведчик: данные сектора · "+reported+" кораблей · "+survey.known(sector).size+" месторождений · "+research.known(currentSystem).size+" аномальных сигнатур")
         return true
@@ -845,14 +864,14 @@ class GameState {
         if(result){pose=motion.restoreStopped(pose);log("Добыча: выпуск дронов · "+target.name)}
         return result
     }
-    fun manualFlightInput(){if(wormhole.active||docking.locked)return;cancelFlightRoutes();if(mining.active)mining.recall();if(scout.active)scout.recall();if(fighters.active)fighters.recall();if(repairDrone.active)repairDrone.recall()}
+    fun manualFlightInput(){if(wormhole.active||docking.locked)return;cancelFlightRoutes();if(mining.active)mining.recall();if(fighters.active)fighters.recall();if(repairDrone.active)repairDrone.recall()}
     fun advanceMining(dt:Float):Boolean{
         val before=mining.revision
         if(mining.active){
             val target=survey.known(sector).firstOrNull{it.id==mining.targetId}
             if(battle)mining.recall()
-            if(hp<=0)mining.reset() else mining.advance(dt,sector,target,cargoHold,productionPlan().raw){item,count->receiveMinedCargo(item,count)}
-            if(mining.revision!=before)log("Добыча: доставлено "+mining.delivered+" т за операцию")
+            if(hp<=0)mining.reset() else mining.advance(dt*(1f+crew.bonus(CrewSkill.MINING)/100f),sector,target,cargoHold,productionPlan().raw){item,count->receiveMinedCargo(item,count)}
+            if(mining.revision!=before)log("Добыча: доставлено "+mining.deliverySummary+" · всего "+mining.delivered+" т за операцию")
         }
         return before!=mining.revision
     }
@@ -902,7 +921,7 @@ class GameState {
     private fun cancelFlightRoutes(){autopilot.cancel(motion);planetRoute.cancel(motion);shipApproach.cancel(motion);if(docking.locked)docking.pause()}
     fun cancelAutopilot(){manualCruise=false;cancelFlightRoutes()}
     fun toggleAutopilot():Boolean{if(wormhole.active)return false;if(docking.locked){if(docking.docked)return false;if(docking.paused)return docking.resume();docking.pause();return true};if(autopilot.active||planetRoute.active||shipApproach.active){cancelAutopilot();return true};return startAutopilot()}
-    val canStartAutopilot get()=!wormhole.active&&!docking.locked&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&!battle&&hp>0&&navigationContact?.depleted==false
+    val canStartAutopilot get()=!wormhole.active&&!docking.locked&&!mining.active&&!fighters.active&&!repairDrone.active&&!battle&&hp>0&&navigationContact?.depleted==false
     fun restoreEngine(type:EngineType){engine=type;installed[5]=type!=EngineType.BASIC;motion.profile=flightProfile}
     fun buyEngine(type:EngineType):Boolean{
         if(type==EngineType.BASIC||credits<type.price||engineStock[type.ordinal]>=999)return false
@@ -1003,7 +1022,7 @@ class GameState {
             }
             return
         }
-        if(mining.active||scout.active||fighters.active||repairDrone.active){pose=motion.restoreStopped(pose);heading=pose.heading;speed=0;return}
+        if(mining.active||fighters.active||repairDrone.active){pose=motion.restoreStopped(pose);heading=pose.heading;speed=0;return}
         val normal=poweredFlightProfile()
         motion.profile=CruiseDrive.exitProfile(normal,pose.speed)
         val before=pose
@@ -1020,7 +1039,7 @@ class GameState {
                         manualCruise=false;log("Круиз: безопасное сближение · "+hazard)
                     }else abortManualCruise("препятствие · "+hazard)
                     approachWarning="Торможение круиза · "+hazard
-                }else motion.profile=CruiseDrive.boostProfile(normal)
+                }else motion.profile=CruiseDrive.boostProfile(normal,crew.bonus(CrewSkill.CRUISE))
             }
             if(autopilot.active)autopilot.command(sector,navigationContact,before,motion,survey.all(sector),battle,hp>0,normal,cruiseEnabled&&cruisePower)
             if(planetRoute.active)planetRoute.command(sector,before,motion,survey.all(sector),battle,hp>0,normal,cruiseEnabled&&cruisePower)
@@ -1029,7 +1048,7 @@ class GameState {
                 else {
                     val following=convoyCampaign.escorting&&convoyCampaign.owns(shipRouteContact?.id?:-1)
                     val boost=following&&cruiseEnabled&&cruisePower&&(shipRouteContact?.velocity?.length()?:0.0)>normal.forward
-                    val profile=if(boost)CruiseDrive.boostProfile(normal) else CruiseDrive.exitProfile(normal,before.speed)
+                    val profile=if(boost)CruiseDrive.boostProfile(normal,crew.bonus(CrewSkill.CRUISE)) else CruiseDrive.exitProfile(normal,before.speed)
                     motion.profile=profile
                     shipApproach.command(shipRouteContact,before,motion,profile,shipRecognitionRange(shipRouteContact?.id?:-1),survey.all(sector),currentSystem.stations,following)
                 }
@@ -1126,7 +1145,7 @@ class GameState {
         pose=motion.stationPose(frame.pose);heading=pose.heading;speed=pose.speed
     }
     private fun absSpeedAboveWarning()=kotlin.math.abs(pose.speed)>10
-    fun stopFlight(){cancelRelic();if(wormhole.active){if(wormhole.cancel()){pose=motion.restoreStopped(pose);speed=0;log("Кротовая нора: переход отменён")};return};cancelAutopilot();if(mining.active)mining.recall();if(scout.active)scout.recall();if(fighters.active)fighters.recall();if(repairDrone.active)repairDrone.recall();motion.stop()}
+    fun stopFlight(){cancelRelic();if(wormhole.active){if(wormhole.cancel()){pose=motion.restoreStopped(pose);speed=0;log("Кротовая нора: переход отменён")};return};cancelAutopilot();if(mining.active)mining.recall();if(fighters.active)fighters.recall();if(repairDrone.active)repairDrone.recall();motion.stop()}
     var scanned = false
     var mined = 0
     val targeting=Targeting()
@@ -1187,7 +1206,7 @@ class GameState {
         val old=turretSlots.getOrNull(slot)?:return false
         turretStock[old.ordinal]++;turretSlots[slot]=null;combat.turrets.configure(turretSlots);return true
     }
-    val needsRepair get()=hp<24800||armor<maxArmor||shield<maxShield||energy<maxEnergy
+    val needsRepair get()=hp<maxHull||armor<maxArmor||shield<maxShield||energy<maxEnergy
     fun restoreFlight(p:FlightMotion.Pose){
         wormhole.reset();ionStorm.reset();cancelRelic();manualCruise=false
         declinedDockOffers.clear();collisionLatch.reset()
@@ -1239,7 +1258,7 @@ class GameState {
         if(scout.active){scout.recall();return false}
         if(mining.active){mining.recall();return false}
         if(battle)return false
-        hp=24800;armor=maxArmor;shield=maxShield;energy=maxEnergy;recovery.reset()
+        hp=maxHull;armor=maxArmor;shield=maxShield;energy=maxEnergy;recovery.reset()
         restoreFlight(pose)
         queue.clear();combat.begin();combat.turrets.configure(turretSlots)
         log("Полигон: корабль полностью восстановлен")
@@ -1258,6 +1277,7 @@ class GameState {
     }
     /** Start a fresh campaign while retaining device/audio preferences. */
     fun newGame(){
+        crew.reset()
         missileExplosionFx.clear();missileExplosionSector=""
         relicDecoder.reset();relicDefense.clear()
         val fresh=GameState()
@@ -1266,7 +1286,7 @@ class GameState {
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
         mined=0;scanned=false;kills=0;fighters.freshRoster();droneRosters().forEach{it.fresh()}
-        fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);prepareJumpDrive=false;automaticManufacturing=false;workshop.reset();automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
+        fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);productionPriorities.fill(3);prepareJumpDrive=false;automaticManufacturing=false;workshop.reset();automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
         approachWarning=null;survey.reset();research.reset();homeCampaign.reset();storyCampaign.reset();convoyCampaign.reset();huntCampaign.reset();deadCampaign.reset();falseWarCampaign.reset();earthSignalDecoded=false;earthTransmissionRead=false;earthCampaignCompleted=false;routeBookmarks.clear();galaxyOwnership.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
         restoreReactor(fresh.reactor);reactorStock.fill(0);energyPriority=EnergyPriority.BALANCED
@@ -1284,6 +1304,7 @@ class GameState {
     fun serviceHangar():Int{
         if(hp<=0)return 0
         val points=fighters.serviceDocked(warehouse)+mining.serviceDocked(warehouse)+scout.serviceDocked(warehouse)+repairDrone.serviceDocked(warehouse)
+        if(points>0)crew.award(CrewMember.KRAMER,(points.toLong()/100).coerceAtLeast(1))
         if(points>0)log("Ангар: восстановлено "+points+" ед. корпуса")
         return points
     }
@@ -1292,11 +1313,31 @@ class GameState {
         return manufacture(item,1)>0
     }
     val productionGoals=IntArray(CargoItem.values().size)
+    val productionPriorities=IntArray(CargoItem.values().size){3}
+    fun effectiveProductionPriorities():IntArray{
+        val result=IntArray(CargoItem.values().size){5}
+        fun inherit(item:CargoItem,priority:Int){
+            if(priority>=result[item.ordinal])return
+            result[item.ordinal]=priority
+            ProductionPlanner.recipeFor(item)?.inputs?.keys?.forEach{inherit(it,priority)}
+        }
+        for(item in CargoItem.values()){
+            if(productionGoals[item.ordinal]>0&&productionQuantity(item)<productionGoals[item.ordinal])
+                inherit(item,productionPriorities[item.ordinal].coerceIn(1,5))
+            if((technologyRequirements[item]?:0)>0&&productionQuantity(item)<productionTarget(item))
+                inherit(item,3)
+        }
+        return result
+    }
+    fun cycleProductionPriority(item:CargoItem){
+        productionPriorities[item.ordinal]=productionPriorities[item.ordinal]%5+1
+        workshop.wake()
+    }
     var automaticCargo=true
     var prepareJumpDrive=false
         private set
     var automaticManufacturing=false
-    val workshop=WorkshopLine()
+    val workshop=WorkshopComplex()
     private val technologyRequirements get()=if(prepareJumpDrive&&homeCampaign.blueprintUnlocked&&!homeCampaign.driveInstalled)
         LongRangeJumpDrive.recipe else emptyMap()
     fun setJumpDrivePreparation(enabled:Boolean):Boolean{
@@ -1304,15 +1345,34 @@ class GameState {
         prepareJumpDrive=enabled
         workshop.wake();refreshProductionPlan();return true
     }
-    fun productionPlan()=ProductionPlanner.calculate(productionGoals,cargo,warehouse,technologyRequirements)
-    fun productionQuantity(item:CargoItem)=M7Workshop.stock(item,cargo,warehouse)
+    private fun missileProduct(type:MissileType)=when(type){
+        MissileType.LIGHT->CargoItem.MISSILE_LIGHT
+        MissileType.STANDARD->CargoItem.MISSILE_STANDARD
+        MissileType.HEAVY->CargoItem.MISSILE_HEAVY
+        MissileType.ENERGY->CargoItem.MISSILE_ENERGY
+        MissileType.EMP->CargoItem.MISSILE_EMP
+    }
+    fun missilePacked(type:MissileType)=M7Workshop.stock(missileProduct(type),cargo,warehouse)
+    fun transferMissiles(type:MissileType,requested:Int):Int{
+        if(hp<=0||requested<=0)return 0
+        val count=minOf(requested.toLong(),missilePacked(type),(9999-missileStock[type.ordinal]).coerceAtLeast(0).toLong()).toInt()
+        if(count<=0||!M7Workshop.consumePacked(missileProduct(type),count,cargo,warehouse))return 0
+        missileStock[type.ordinal]+=count
+        return count
+    }
+    fun productionPlan():ProductionPlan{
+        val available=warehouse.copyOf()
+        MissileType.values().forEach{type->available[missileProduct(type).ordinal]+=missileTotal(type)}
+        return ProductionPlanner.calculate(productionGoals,cargo,available,technologyRequirements)
+    }
+    fun productionQuantity(item:CargoItem)=M7Workshop.stock(item,cargo,warehouse)+(MissileType.values().firstOrNull{missileProduct(it)==item}?.let{missileTotal(it)}?:0)
     fun productionTarget(item:CargoItem)=ProductionPlanner.requirements(productionGoals,technologyRequirements)[item.ordinal]
     val workshopReady get()=hp>0&&!battle&&!wormhole.active&&(!docking.locked||docking.docked)
     internal fun productionReservations()=ProductionPlanner.requirements(productionGoals,technologyRequirements)
     /** Reserve the carrier's emergency ten percent and honour the selected
      * propulsion/shield priority. The workshop never drains that reserve. */
     val workshopAvailableEnergy get()=(availableEnergy(EnergyPriority.BALANCED)-maxEnergy/10).coerceAtLeast(0)
-    fun canManufacture(item:CargoItem)=if(workshopReady&&workshop.job==null)M7Workshop.maxBatches(item,cargo,warehouse) else 0
+    fun canManufacture(item:CargoItem)=if(workshopReady&&workshop.freeLine(item))M7Workshop.maxBatches(item,cargo,warehouse,workshop.reservationsFor(null,productionReservations())) else 0
     /** Queue requested batches. The return value is scheduled output, not
      * inventory: actual products arrive only after timed processing. */
     fun manufacture(item:CargoItem,batches:Int):Int{
@@ -1323,7 +1383,7 @@ class GameState {
         return recipe.output*batches
     }
     fun startProductionPlan():Boolean{
-        if(!workshopReady||(!workshop.hasReadyPlan(this)&&workshop.job?.planned!=true))return false
+        if(!workshopReady||(!workshop.hasReadyPlan(this)&&workshop.jobs.none{it?.planned==true}))return false
         workshop.requestPlan()
         return true
     }
@@ -1333,10 +1393,17 @@ class GameState {
         log("М7 · Производство остановлено")
     }
     internal fun workshopCompleted(item:CargoItem,made:Int){
+        if(made>0)crew.award(CrewMember.HALE,5L)
         log("М7 · Производство: "+item.label+" × "+made)
         refreshProductionPlan()
     }
-    fun advanceWorkshop(dt:Float)=workshop.advance(this,dt)
+    fun advanceWorkshop(dt:Float):Boolean{
+        var moved=false
+        if(automaticManufacturing)MissileType.values().forEach{type->
+            if(transferMissiles(type,9999)>0)moved=true
+        }
+        return workshop.advance(this,dt)||moved
+    }
     fun lostAirframes(item:CargoItem)=when(item){
         CargoItem.MINING_DRONE->mining.integrity.count-mining.integrity.available
         CargoItem.PROBE->scout.integrity.count-scout.integrity.available
@@ -1346,7 +1413,7 @@ class GameState {
         else->0
     }
     fun replaceableAirframes(item:CargoItem)=if(jumpDriveAssemblySafe)
-        minOf(lostAirframes(item).toLong(),productionQuantity(item)).toInt() else 0
+        minOf(lostAirframes(item).toLong(),unreservedPacked(item)).toInt() else 0
     fun replenishHangar(item:CargoItem,requested:Int=1):Int{
         val count=minOf(requested,replaceableAirframes(item))
         if(count<=0||!M7Workshop.consumePacked(item,count,cargo,warehouse))return 0
@@ -1389,11 +1456,15 @@ class GameState {
         }
         return limit.coerceIn(0L,Int.MAX_VALUE.toLong()).toInt()
     }
+    fun unreservedPacked(item:CargoItem):Long{
+        val reserved=workshop.reservationsFor(null,productionReservations())[item.ordinal]
+        return (cargo[item.ordinal].toLong()+warehouse[item.ordinal]-reserved).coerceAtLeast(0L)
+    }
     fun maxCargoSell(item:CargoItem):Int{
         if(battle||!item.tradeable||docking.locked&&dockedStation==null)return 0
         val price=cargoSellUnit(item).toLong()
         if(price<=0L)return 0
-        var limit=minOf(cargo[item.ordinal].toLong(),(Int.MAX_VALUE.toLong()-credits)/price)
+        var limit=minOf(cargo[item.ordinal].toLong(),unreservedPacked(item),(Int.MAX_VALUE.toLong()-credits)/price)
         dockedStation?.let{station->
             val market=localStationMarket?:return 0
             limit=minOf(limit,market.room(station,item).toLong(),market.balance(station).toLong()/price)
@@ -1430,7 +1501,7 @@ class GameState {
     fun stationRepair():Int{
         val station=dockedStation?:return 0
         if(battle||hp<=0)return 0
-        val missing=(24800-hp).coerceAtLeast(0)+(maxArmor-armor).coerceAtLeast(0)
+        val missing=(maxHull-hp).coerceAtLeast(0)+(maxArmor-armor).coerceAtLeast(0)
         val market=localStationMarket?:return 0
         val n=minOf((missing+HangarService.HULL_PER_PLATE-1)/HangarService.HULL_PER_PLATE,
             market.quantity(station,CargoItem.ARMOR_PANEL),credits/stationRepairPrice,
@@ -1441,13 +1512,14 @@ class GameState {
         if(!market.receiveCredits(station,cost)){market.put(station,CargoItem.ARMOR_PANEL,n);return 0}
         credits-=cost.toInt()
         val points=minOf(missing,n*HangarService.HULL_PER_PLATE)
-        val hull=minOf(24800-hp,points);hp+=hull;armor+=points-hull
+        val hull=minOf(maxHull-hp,points);hp+=hull;armor+=points-hull
         log("Станция: ремонт "+points+" ед. · "+cost+" КР")
         return points
     }
     fun receiveMinedCargo(item:CargoItem,count:Int):Boolean{
         if(item.group.ordinal>=6||!cargoHold.add(item,count))return false
         mined=(mined.toLong()+count).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        if(count>0)crew.award(CrewMember.HALE,count.toLong())
         refreshProductionPlan();return true
     }
     val stock = IntArray(Catalog.modules.size)
@@ -1492,7 +1564,7 @@ class GameState {
         val batch=item.tradeBatch
         if(battle)return false
         if(toWarehouse){
-            if(warehouse[i]>Int.MAX_VALUE-batch||!cargoHold.remove(item,batch))return false
+            if(!M7Workshop.canStore(item,batch,warehouse)||!cargoHold.remove(item,batch))return false
             warehouse[i]+=batch
         }else{
             if(warehouse[i]<batch||!cargoHold.add(item,batch))return false
@@ -1509,14 +1581,18 @@ class GameState {
     fun scan():Boolean{
         if(wormhole.active||battle||hp<=0||energy<scanCost)return false
         soundEvent?.invoke("interface/scanner_active.ogg")
+        val knownResources=survey.known(sector).size
         energy-=scanCost;survey.discover(sector,scanner.resolution)
+        val discoveredResources=(survey.known(sector).size-knownResources).coerceAtLeast(0)
+        if(discoveredResources>0)crew.award(CrewMember.SOREN,discoveredResources*20L*(100+crew.bonus(CrewSkill.RESOURCE_ANALYSIS))/100)
         val newSites=currentSystem.researchSites.filter{!research.known(it)}
         research.discover(currentSystem);scanned=true
+        if(newSites.isNotEmpty())crew.award(CrewMember.ASTRA,newSites.size*25L*(100+crew.bonus(CrewSkill.IDENTIFICATION))/100)
         newSites.forEach{anomalyDialogue(homeCampaign.discoveryDialogue(it))}
-        if(convoyCampaign.scan(sector,pose,TacticalSectorMap.identificationRange(scanner.resolution).toDouble())){storyCampaign.unread=true;log("АСТРА: обнаружен пропавший конвой · Задания")}
-        if(deadCampaign.scan(sector,pose,TacticalSectorMap.identificationRange(scanner.resolution).toDouble())){storyCampaign.unread=true;log("АСТРА: обнаружены данные архива · Задания")}
-        if(falseWarCampaign.scan(sector,pose,TacticalSectorMap.identificationRange(scanner.resolution).toDouble())){storyCampaign.unread=true;log("АСТРА: регистратор найден · Задания")}
-        if(falseWarCampaign.settled&&!earthSignalDecoded&&sector==earthSignalSector&&TrafficPoint(8000.0,0.0,0.0).distance(TrafficPoint(pose.x,pose.y,pose.z))<=minOf(5000.0,TacticalSectorMap.identificationRange(scanner.resolution).toDouble())){
+        if(convoyCampaign.scan(sector,pose,crewScanRange)){storyCampaign.unread=true;log("АСТРА: обнаружен пропавший конвой · Задания")}
+        if(deadCampaign.scan(sector,pose,crewScanRange)){storyCampaign.unread=true;log("АСТРА: обнаружены данные архива · Задания")}
+        if(falseWarCampaign.scan(sector,pose,crewScanRange)){storyCampaign.unread=true;log("АСТРА: регистратор найден · Задания")}
+        if(falseWarCampaign.settled&&!earthSignalDecoded&&sector==earthSignalSector&&TrafficPoint(8000.0,0.0,0.0).distance(TrafficPoint(pose.x,pose.y,pose.z))<=minOf(5000.0,crewScanRange)){
             earthSignalDecoded=true;storyCampaign.unread=true
             log("АСТРА: земная сигнатура подтверждена · Голос Земли")
         }
@@ -1531,7 +1607,7 @@ class GameState {
             0 -> damage+=1200
             1 -> combat.action(this,1)
             2 -> Unit // Shield recovery is automatic.
-            3 -> hp=(hp+700).coerceAtMost(24800)
+            3 -> hp=(hp+700).coerceAtMost(maxHull)
             4 -> log("Бой: ЭМИ (интерфейс)")
             5 -> log("Бой: уклонение (интерфейс)")
         }

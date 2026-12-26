@@ -42,7 +42,8 @@ class StateStore(private val context: Context,private val namespace:String="astr
         sound=p.getBoolean("sound",true); effects=p.getBoolean("effects",true); compact=p.getBoolean("compact",false)
         external=p.getBoolean("external",external); volume=p.getInt("volume",50); quality=p.getString("quality",quality) ?: quality
         mined=p.getInt("mined",0); scanned=p.getBoolean("scanned",false); kills=p.getInt("kills",0)
-        hp=p.getInt("hp",hp).coerceIn(0,24800)
+        crew.restore(p.getString("m7_crew_v1",null))
+        hp=p.getInt("hp",hp).coerceIn(0,maxHull)
         fun coordinate(key:String)=Double.fromBits(p.getLong(key,0L)).takeIf{it.isFinite()}?:0.0
         restoreFlight(FlightMotion.Pose(
             qx=p.getFloat("pose_qx",0f),qy=p.getFloat("pose_qy",0f),qz=p.getFloat("pose_qz",0f),qw=p.getFloat("pose_qw",1f),
@@ -75,7 +76,10 @@ class StateStore(private val context: Context,private val namespace:String="astr
         automaticManufacturing=p.getBoolean("m7_automatic_manufacturing_v1",false)
         setJumpDrivePreparation(p.getBoolean("m7_prepare_jump_drive_v1",false))
         workshop.restore(p.getString("m7_workshop_line_v1",null))
-        ProductionPlanner.targets.forEach{item->productionGoals[item.ordinal]=p.getInt("production_goal_"+item.name,0).coerceIn(0,ProductionPlanner.MAX_TARGET)}
+        ProductionPlanner.targets.forEach{item->
+            productionGoals[item.ordinal]=p.getInt("production_goal_"+item.name,0).coerceIn(0,ProductionPlanner.MAX_TARGET)
+            productionPriorities[item.ordinal]=p.getInt("production_priority_"+item.name,3).coerceIn(1,5)
+        }
         refreshProductionPlan()
         scannerStock.indices.forEach{i->scannerStock[i]=p.getInt("scanner_stock_"+i,0).coerceIn(0,999)}
         val savedScanner=if(p.contains("scanner_type"))ScannerType.fromId(p.getInt("scanner_type",0))
@@ -155,8 +159,12 @@ class StateStore(private val context: Context,private val namespace:String="astr
         s.droneRosters().forEachIndexed{k,r->for(i in 0 until r.count)e.putInt("drone_hull_"+k+"_"+i,r[i])}
         e.putBoolean("cargo_schema_2",true).putBoolean("cargo_automatic",s.automaticCargo)
             .putBoolean("m7_automatic_manufacturing_v1",s.automaticManufacturing).putBoolean("m7_prepare_jump_drive_v1",s.prepareJumpDrive)
+            .putString("m7_crew_v1",s.crew.encode())
             .putString("m7_workshop_line_v1",s.workshop.encode())
-        ProductionPlanner.targets.forEach{item->e.putInt("production_goal_"+item.name,s.productionGoals[item.ordinal])}
+        ProductionPlanner.targets.forEach{item->
+            e.putInt("production_goal_"+item.name,s.productionGoals[item.ordinal])
+            e.putInt("production_priority_"+item.name,s.productionPriorities[item.ordinal])
+        }
         CargoItem.values().forEach{item->e.putInt("cargo_item_"+item.name,s.cargo[item.ordinal]).putInt("warehouse_item_"+item.name,s.warehouse[item.ordinal])}
         CargoGroup.values().forEach{group->e.putInt("cargo_share_"+group.name,s.cargoHold.share(group))}
         s.stock.indices.forEach { e.putInt("stock"+it,s.stock[it]).putBoolean("installed"+it,s.installed[it]).putInt("upgrade"+it,s.upgrades[it]) }

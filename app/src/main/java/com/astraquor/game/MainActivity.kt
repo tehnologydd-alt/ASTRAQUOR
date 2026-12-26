@@ -135,7 +135,7 @@ class MainActivity:AndroidApplication(){
                 val scoutActive=state.scout.snapshot()!=null
                 audio.updateDroneAudio(miningIds.isNotEmpty(),repairIds.isNotEmpty(),scoutActive,mining.any{it.drilling})
                 if(scoutActive&&!audioScoutActive)operation("drone_launch")
-                if(!scoutActive&&audioScoutActive&&surveyed)operation("drone_return")
+                if(!scoutActive&&audioScoutActive)operation("drone_return")
                 val drilling=mining.any{it.drilling}
                 
                 if(delivered)operation("cargo_transfer")
@@ -222,6 +222,16 @@ class MainActivity:AndroidApplication(){
                 hud.updateTargetMarks(scene.targetMarks)
                 hud.updateResourceMark(scene.resourceMark)
                 hud.updateCelestialMarks(scene.celestialMarks)
+            }else if(activePage!=null&&fromFlight&&activePage!="Титульный экран"&&!loadingFlight&&(state.mining.active||state.scout.active)){
+                // Continue the same mining state machine while ship menus cover the flight HUD.
+                val delivered=state.advanceMining(dt.coerceIn(0f,0.25f))
+                val surveyed=state.advanceScout(dt)
+                val rosterChanged=state.mining.integrity.consumeChange() or state.scout.integrity.consumeChange()
+                if(delivered)audio.play("audio/operations/cargo_transfer.ogg","environment")
+                if((delivered||surveyed||rosterChanged||now-lastWorldSave>=15_000L)&&!suppressSave){
+                    lastWorldSave=now
+                    store.save(state)
+                }
             }
             flightHandler.postDelayed(this,33L)
         }
@@ -315,7 +325,11 @@ class MainActivity:AndroidApplication(){
         if(isFinishing||isDestroyed)return
         val node=state.storyCampaign.current
         if(node.choices.isEmpty())return
-        com.astraquor.game.ui.MissionUi.dialogue(com.astraquor.game.ui.Theme(this),"Входящая связь",node){index->
+        com.astraquor.game.ui.MissionUi.dialogue(com.astraquor.game.ui.Theme(this),"Входящая связь",node,when(node.speaker){
+            "Командир разведчика"->"mission_portraits/scout_${state.storyCampaign.scoutFaction}.webp"
+            "Командир перехватчиков"->"mission_portraits/interceptor_${state.storyCampaign.interceptorFaction}.webp"
+            else->null
+        }){index->
             if(state.storyCampaign.choose(index)){if(!suppressSave)store.save(state);hud.refresh();if(state.storyCampaign.current.choices.isNotEmpty())showStoryDialogue() else if(state.storyCampaign.nodeId in listOf("protect","contract"))showStoryFollowPrompt()}
         }
     }
@@ -406,7 +420,7 @@ class MainActivity:AndroidApplication(){
         scene.storyHostiles=state.trafficContacts.filter{state.storyHostile(it.id)}.map{it.id}.toSet()
         scene.stationSignals=state.stationSignals
         scene.miningDrones=state.mining.snapshots()
-        scene.scoutDrone=state.scout.snapshot()
+        scene.scoutDrones=state.scout.snapshots()
         scene.repairFlights=state.repairDrone.snapshots()
         scene.fighterFlights=state.fighters.snapshots()
         scene.fighterShots=state.fighters.shots()

@@ -30,7 +30,7 @@ class ScoutReconTest{
         assertTrue(s.scan())
         assertFalse(s.radarEnemyNearby())
         assertTrue(s.toggleScout())
-        repeat(600){s.advanceScout(.1f)}
+        repeat(600){if(!s.scoutReported(target.id))s.advanceScout(.1f)}
         assertTrue(s.scoutReported(target.id))
         assertTrue(s.shipIdentified(target))
         assertFalse(s.radarEnemyNearby())
