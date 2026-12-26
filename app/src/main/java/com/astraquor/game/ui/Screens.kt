@@ -230,7 +230,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             cell(r,if(warehouse)s.warehouse[i].toString()+" "+item.unit else CargoHold.volumeText(item.litres.toLong()*qty),.9f)
             if(warehouse){
                 val actions=t.row();val batch=item.tradeBatch
-                val out=t.button("−"+batch){if(s.transfer(i,true))update(page)}.apply{isEnabled=!s.battle&&qty>=batch;textSize=10f}
+                val out=t.button("−"+batch){if(s.transfer(i,true))update(page)}.apply{isEnabled=!s.battle&&qty>=batch&&M7Workshop.canStore(item,batch,s.warehouse);textSize=10f}
                 val inc=t.button("+"+batch){if(s.transfer(i,false))update(page)}.apply{isEnabled=!s.battle&&s.warehouse[i]>=batch&&s.cargoHold.canAdd(item,batch);textSize=10f}
                 listOf(out,inc).forEach{actions.addView(it,LinearLayout.LayoutParams(0,t.compactHeight(29,24),1f))}
                 r.addView(actions,LinearLayout.LayoutParams(0,-2,1.45f))
@@ -1437,7 +1437,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             "Склад"->{
                 val totals=t.row()
                 tile(totals,"На борту",CargoHold.massText(s.cargoHold.massKg))
-                tile(totals,"На складе",CargoHold.massText(CargoItem.values().sumOf{it.kg.toLong()*s.warehouse[it.ordinal]}),t.gold)
+                tile(totals,"Масса склада",CargoHold.massText(M7Workshop.warehouseMass(s.warehouse))+" / 5000 т",t.gold)
+                tile(totals,"Объём склада",CargoHold.volumeText(M7Workshop.warehouseVolume(s.warehouse))+" / 10000 м³",t.gold)
                 smallAction(totals,"Настроить трюм"){open("Грузовой трюм")}
                 smallAction(totals,"Производство"){open("Бортовой ИИ")}
                 body.addView(totals)
