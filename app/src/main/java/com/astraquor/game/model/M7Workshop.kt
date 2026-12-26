@@ -28,6 +28,10 @@ object M7Workshop{
     fun stock(item:CargoItem,cargo:IntArray,warehouse:IntArray):Long=
         cargo[item.ordinal].coerceAtLeast(0).toLong()+warehouse[item.ordinal].coerceAtLeast(0).toLong()
 
+    fun outputSpaceAvailable(item:CargoItem,warehouse:IntArray):Boolean{
+        val recipe=ProductionPlanner.recipeFor(item)?:return false
+        return fits(item,1,warehouse,recipe)
+    }
     fun maxBatches(item:CargoItem,cargo:IntArray,warehouse:IntArray,
         reserved:IntArray=IntArray(CargoItem.values().size)):Int{
         val recipe=ProductionPlanner.recipeFor(item)?:return 0
