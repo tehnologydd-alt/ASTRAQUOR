@@ -5,7 +5,7 @@ import com.astraquor.game.render.CarrierHangar
 
 /** One independent reconnaissance sortie, in carrier-local metres. */
 class ScoutDrone {
-    companion object { const val SPEED=180f; const val CRUISE_SPEED=60000f; const val SCAN_SECONDS=5f; const val COST=60 }
+    companion object { const val SPEED=180f; const val CRUISE_SPEED=300000f; const val SCAN_SECONDS=5f; const val COST=60 }
     val integrity=DroneHull(1,650)
     fun damage(amount:Int):Boolean{if(!integrity.damage(0,amount))return false;if(integrity[0]==0){reset();status="Разведчик уничтожен"};return true}
     enum class Phase(val label:String){ DOCKED("Ангар"), OUTBOUND("Вылет"), SCAN("Сканирование"), RETURN("Возврат") }
