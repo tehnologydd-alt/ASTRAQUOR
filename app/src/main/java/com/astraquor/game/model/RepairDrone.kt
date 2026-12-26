@@ -26,6 +26,7 @@ class RepairDrone{
             if(hull+armor==0)return 0
             if(!HangarService.spendPlate(s.warehouse))return 0
             s.hp+=hull;s.armor+=armor
+            if(hull+armor>0)s.crew.award(CrewMember.KRAMER,((hull+armor).toLong()/100).coerceAtLeast(1))
             return hull+armor
         }
     }
