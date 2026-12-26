@@ -8,6 +8,10 @@ object M7Workshop{
     const val WAREHOUSE_VOLUME_LIMIT=10_000_000L
     fun warehouseMass(warehouse:IntArray)=CargoItem.values().sumOf{it.kg.toLong()*warehouse[it.ordinal]}
     fun warehouseVolume(warehouse:IntArray)=CargoItem.values().sumOf{it.litres.toLong()*warehouse[it.ordinal]}
+    fun canStore(item:CargoItem,count:Int,warehouse:IntArray):Boolean=
+        count>0&&warehouse[item.ordinal]<=Int.MAX_VALUE-count&&
+        warehouseMass(warehouse)+item.kg.toLong()*count<=WAREHOUSE_MASS_LIMIT&&
+        warehouseVolume(warehouse)+item.litres.toLong()*count<=WAREHOUSE_VOLUME_LIMIT
     /** Simulate the actual warehouse-first debit before checking output space. */
     private fun fits(item:CargoItem,batches:Int,warehouse:IntArray,recipe:ProductionRecipe):Boolean{
         val mass=warehouseMass(warehouse)
