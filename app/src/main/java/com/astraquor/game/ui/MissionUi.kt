@@ -18,14 +18,24 @@ object MissionUi {
         if(actions.isNotEmpty())block.addView(row)
         return block
     }
-    fun show(t:Theme,title:String,subtitle:String,message:String,actions:List<Pair<String,()->Unit>> = emptyList(),close:String="Закрыть",mandatory:Boolean=false,onDismiss:(()->Unit)?=null):Dialog{
+    fun show(t:Theme,title:String,subtitle:String,message:String,actions:List<Pair<String,()->Unit>> = emptyList(),close:String="Закрыть",mandatory:Boolean=false,onDismiss:(()->Unit)?=null,portraitAsset:String?=null):Dialog{
         val dialog=Dialog(t.c)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val root=t.column().apply{background=t.panel(0xff090f16.toInt(),t.orange);setPadding(t.dp(12),t.dp(10),t.dp(12),t.dp(10))}
         root.addView(t.text(title.uppercase(),15f,t.orange,true))
         if(subtitle.isNotEmpty())root.addView(t.text(subtitle,13f,t.gold,true))
         val content=t.column()
-        content.addView(t.text(message,13f,t.white))
+        val asset=portraitAsset?:when(subtitle){
+            "Командир конвоя"->"mission_portraits/representative_0.webp"
+            "Командир охраны"->"mission_portraits/interceptor_1.webp"
+            "Представитель фракции"->"mission_portraits/representative_1.webp"
+            else->com.astraquor.game.model.CrewMember.values().firstOrNull{it.fullName.equals(subtitle,true)||it==com.astraquor.game.model.CrewMember.ASTRA&&subtitle.equals("АСТРА",true)}?.let{"crew/${it.name.lowercase()}.webp"}
+        }
+        val bitmap=asset?.let{runCatching{t.c.assets.open("art/"+it).use{stream->android.graphics.BitmapFactory.decodeStream(stream)}}.getOrNull()}
+        val header=t.row()
+        if(bitmap!=null)header.addView(android.widget.ImageView(t.c).apply{setImageBitmap(bitmap);scaleType=android.widget.ImageView.ScaleType.FIT_CENTER;contentDescription=subtitle},LinearLayout.LayoutParams(t.dp(100),t.dp(100)))
+        header.addView(t.text(message,13f,t.white),LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=t.dp(6)})
+        content.addView(header)
         actions.forEach{(label,action)->content.addView(t.button(label){dialog.dismiss();action()},LinearLayout.LayoutParams(-1,t.dp(38)).apply{topMargin=t.dp(4)})}
         val scroll=ScrollView(t.c).apply{addView(content);isFillViewport=false}
         root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
@@ -40,7 +50,7 @@ object MissionUi {
         dialog.window?.setLayout(minOf(t.dp(440),(dm.widthPixels*.82f).toInt()),minOf(t.dp(310),(dm.heightPixels*.88f).toInt()))
         return dialog
     }
-    fun dialogue(t:Theme,title:String,node:StoryCampaign.Node,choose:(Int)->Unit){
-        show(t,title,node.speaker,node.text,node.choices.mapIndexed{i,c->c.text to {choose(i)}},"Позже")
+    fun dialogue(t:Theme,title:String,node:StoryCampaign.Node,portraitAsset:String?=null,choose:(Int)->Unit){
+        show(t,title,node.speaker,node.text,node.choices.mapIndexed{i,c->c.text to {choose(i)}},"Позже",portraitAsset=portraitAsset)
     }
 }
