@@ -94,18 +94,19 @@ private class ScoutSortie(private val id:Int,private val integrity:DroneHull) {
 
 /** Four independent scout sorties with disjoint assignments. */
 class ScoutDrone {
-    companion object { const val COST=240; const val COUNT=4; const val SPEED=180f; const val CRUISE_SPEED=300000f; const val SCAN_SECONDS=5f }
+    companion object { const val COST=60; const val COUNT=4; const val SPEED=180f; const val CRUISE_SPEED=300000f; const val SCAN_SECONDS=5f }
     val integrity=DroneHull(COUNT,650)
     enum class Phase(val label:String){ DOCKED("Ангар"), OUTBOUND("Разведка"), SCAN("Сканирование"), RETURN("Возврат") }
     private val units=List(COUNT){ScoutSortie(it,integrity)}
-    val active get()=units.any{it.active}
+    val airborne get()=units.count{it.active}
+    val active get()=airborne>0
     val phase get()=when{units.any{it.phase==ScoutSortie.Phase.SCAN}->Phase.SCAN;units.any{it.phase==ScoutSortie.Phase.OUTBOUND}->Phase.OUTBOUND;active->Phase.RETURN;else->Phase.DOCKED}
     val status get()="Разведчики: "+units.count{it.active}+" / "+COUNT+" в полёте · "+phase.label
     var reports:List<MiningDroneSnapshot> = emptyList()
         private set
-    fun start(current:String,pose:FlightMotion.Pose,unit:Float,rocks:List<Deposit>,system:GalaxySystem):Boolean{
+    fun start(current:String,pose:FlightMotion.Pose,unit:Float,rocks:List<Deposit>,system:GalaxySystem,maxCount:Int=COUNT):Boolean{
         if(active||pose.speed!=0)return false
-        val available=units.indices.filter{integrity[it]>0}
+        val available=units.indices.filter{integrity[it]>0}.take(maxCount.coerceAtLeast(0))
         if(available.isEmpty())return false
         val groups=available.associateWith{mutableListOf<AltairSystem.Body>()}
         val inverse=pose.rotation().conjugate()
