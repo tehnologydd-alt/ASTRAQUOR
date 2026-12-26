@@ -6,6 +6,7 @@ import com.astraquor.game.render.StationPortLayout
 import kotlin.math.abs
 
 class GameState {
+    val crew=CrewProgress()
     var credits = 1248000
     var speed = 0
     var hp = 24800
@@ -1258,6 +1259,7 @@ class GameState {
     }
     /** Start a fresh campaign while retaining device/audio preferences. */
     fun newGame(){
+        crew.reset()
         missileExplosionFx.clear();missileExplosionSector=""
         relicDecoder.reset();relicDefense.clear()
         val fresh=GameState()
@@ -1372,6 +1374,7 @@ class GameState {
         log("М7 · Производство остановлено")
     }
     internal fun workshopCompleted(item:CargoItem,made:Int){
+        if(made>0)crew.award(CrewMember.HALE,5L)
         log("М7 · Производство: "+item.label+" × "+made)
         refreshProductionPlan()
     }
