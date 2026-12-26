@@ -146,7 +146,8 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
         }
         val j=current?:return changed
         if(j.planned&&!manualPlan&&!s.automaticManufacturing)return changed
-        val nextMs=minOf(j.progressMs+ms,j.rate.milliseconds)
+        val bonus=s.crew.bonus(if(j.item.group==CargoGroup.REFINED)CrewSkill.REFINING else CrewSkill.MANUFACTURING)
+        val nextMs=minOf(j.progressMs+ms*(100+bonus)/100,j.rate.milliseconds)
         // A changed target, purchase, or newly reserved blueprint material
         // can make an unfinished automatic batch unnecessary. Never overproduce.
         if(j.planned&&(j.progressMs==0||nextMs==j.rate.milliseconds)&&
@@ -159,7 +160,8 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
             if(j.planned){job=null;retryMs=0;return true}
             return changed
         }
-        val charge=j.rate.energyAt(nextMs)-j.rate.energyAt(j.progressMs)
+        val efficiency=100-s.crew.bonus(CrewSkill.PRODUCTION_EFFICIENCY)
+        val charge=j.rate.energyAt(nextMs)*efficiency/100-j.rate.energyAt(j.progressMs)*efficiency/100
         if(s.workshopAvailableEnergy<charge||s.workshopAvailableEnergy<=0){
             waitReason="Пауза: недостаточно энергии";return changed
         }
