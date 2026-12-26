@@ -53,7 +53,7 @@ class MiningFleet{
         private set
     val airborne get()=drones.count{it.phase!=Phase.DOCKED}
     private var finalStatus="Дроны в ангаре"
-    val status get()=if(active)(if(recalling)"Возвращение" else "Вылет "+drones.count{it.phase==Phase.OUTBOUND}+" · бурение "+drones.count{it.phase==Phase.DRILL}+" · обратно "+drones.count{it.phase==Phase.RETURN})+"\nДоставлено "+deliverySummary else finalStatus
+    val status get()=if(active)(if(recalling)"Возвращение" else "Вылет "+drones.count{it.phase==Phase.OUTBOUND}+" · бурение "+drones.count{it.phase==Phase.DRILL}+" · обратно "+drones.count{it.phase==Phase.RETURN})+"\nДоставлено:\n"+deliveredItems.entries.joinToString("\n"){(item,count)->"${item.label}: $count ${item.unit}"}.ifEmpty{"0 т"} else finalStatus
     fun hasCapacity(target:Deposit?,hold:CargoHold)=target!=null&&allowed().any{target.remaining[it.ordinal]>0&&hold.freeUnits(it)>0}
     fun start(sector:String,target:Deposit,pose:FlightMotion.Pose,unit:Float,hold:CargoHold):Boolean{
         if(active||integrity.available==0||pose.speed!=0||!target.readyForDrones(pose)||!hasCapacity(target,hold))return false
