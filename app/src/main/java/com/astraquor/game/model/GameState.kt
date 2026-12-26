@@ -1304,8 +1304,27 @@ class GameState {
         prepareJumpDrive=enabled
         workshop.wake();refreshProductionPlan();return true
     }
-    fun productionPlan()=ProductionPlanner.calculate(productionGoals,cargo,warehouse,technologyRequirements)
-    fun productionQuantity(item:CargoItem)=M7Workshop.stock(item,cargo,warehouse)
+    private fun missileProduct(type:MissileType)=when(type){
+        MissileType.LIGHT->CargoItem.MISSILE_LIGHT
+        MissileType.STANDARD->CargoItem.MISSILE_STANDARD
+        MissileType.HEAVY->CargoItem.MISSILE_HEAVY
+        MissileType.ENERGY->CargoItem.MISSILE_ENERGY
+        MissileType.EMP->CargoItem.MISSILE_EMP
+    }
+    fun missilePacked(type:MissileType)=M7Workshop.stock(missileProduct(type),cargo,warehouse)
+    fun transferMissiles(type:MissileType,requested:Int):Int{
+        if(hp<=0||requested<=0)return 0
+        val count=minOf(requested.toLong(),missilePacked(type),(9999-missileStock[type.ordinal]).coerceAtLeast(0).toLong()).toInt()
+        if(count<=0||!M7Workshop.consumePacked(missileProduct(type),count,cargo,warehouse))return 0
+        missileStock[type.ordinal]+=count
+        return count
+    }
+    fun productionPlan():ProductionPlan{
+        val available=warehouse.copyOf()
+        MissileType.values().forEach{type->available[missileProduct(type).ordinal]+=missileTotal(type)}
+        return ProductionPlanner.calculate(productionGoals,cargo,available,technologyRequirements)
+    }
+    fun productionQuantity(item:CargoItem)=M7Workshop.stock(item,cargo,warehouse)+(MissileType.values().firstOrNull{missileProduct(it)==item}?.let{missileTotal(it)}?:0)
     fun productionTarget(item:CargoItem)=ProductionPlanner.requirements(productionGoals,technologyRequirements)[item.ordinal]
     val workshopReady get()=hp>0&&!battle&&!wormhole.active&&(!docking.locked||docking.docked)
     internal fun productionReservations()=ProductionPlanner.requirements(productionGoals,technologyRequirements)
@@ -1336,7 +1355,13 @@ class GameState {
         log("М7 · Производство: "+item.label+" × "+made)
         refreshProductionPlan()
     }
-    fun advanceWorkshop(dt:Float)=workshop.advance(this,dt)
+    fun advanceWorkshop(dt:Float):Boolean{
+        var moved=false
+        if(automaticManufacturing)MissileType.values().forEach{type->
+            if(transferMissiles(type,9999)>0)moved=true
+        }
+        return workshop.advance(this,dt)||moved
+    }
     fun lostAirframes(item:CargoItem)=when(item){
         CargoItem.MINING_DRONE->mining.integrity.count-mining.integrity.available
         CargoItem.PROBE->scout.integrity.count-scout.integrity.available
