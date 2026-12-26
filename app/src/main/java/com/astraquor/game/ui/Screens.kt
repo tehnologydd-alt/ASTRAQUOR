@@ -1362,6 +1362,12 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 plan.withdraw.forEach{(item,n)->task(item,"Из запасов: "+n+" "+item.unit)}
                 plan.miningPriorities.forEach{(item,n)->task(item,"Добыть "+n+" · место "+minOf(n,s.cargoHold.freeUnits(item)))}
                 if(plan.craft.isNotEmpty()){title("ПЕРЕРАБОТКА И СБОРКА");plan.craft.forEach{(item,n)->task(item,"Изготовить "+n+" "+item.unit)}}
+                if(plan.craft.isNotEmpty()){
+                    val seconds=(plan.processingMilliseconds+999)/1000
+                    title("ЗАТРАТЫ ПРОИЗВОДСТВА")
+                    tasks.addView(t.text("Время: "+seconds/60+" мин "+seconds%60+" с · Энергия: "+plan.processingEnergy+" Э",11f,t.white))
+                    tasks.addView(t.text("Без добычи, перелётов и пауз",10f,t.muted))
+                }
                 if(!plan.fitsAllStages(s.cargoHold))tasks.addView(t.text("Необходима работа партиями",11f,t.gold))
                 right.addView(tasksScroll,LinearLayout.LayoutParams(-1,0,1f))
                 val factoryStatus=t.text(s.workshop.status(s),11f,t.gold,true)
