@@ -51,7 +51,7 @@ data class WorkshopJob(val item:CargoItem,val remainingBatches:Int,val planned:B
 /** Jobs hold a processing timer, not a second copy of inventory. Consume
  * actual inputs and publish the output atomically at the end of each batch.
  * Pausing or cancelling never destroys materials; spent energy is not returned. */
-class WorkshopLine{
+class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
     var job:WorkshopJob?=null
         private set
     var manualPlan=false
@@ -59,7 +59,7 @@ class WorkshopLine{
     private var retryMs=0
     private var waitReason="Ожидание заказа"
     fun queue(item:CargoItem,batches:Int):Boolean{
-        if(job!=null||WorkshopSchedule.rate(item)==null||batches !in 1..WorkshopSchedule.MAX_MANUAL_BATCHES)return false
+        if(job!=null||!accepts(item)||WorkshopSchedule.rate(item)==null||batches !in 1..WorkshopSchedule.MAX_MANUAL_BATCHES)return false
         job=WorkshopJob(item,batches,false)
         waitReason="Заказ принят"
         return true
@@ -77,7 +77,7 @@ class WorkshopLine{
         val plan=s.productionPlan()
         val reserved=s.productionReservations()
         return ProductionPlanner.fabricationOrder.sortedBy{ s.productionPriorities[it.ordinal] }.firstOrNull{item->
-            (plan.craft[item]?:0)>0&&M7Workshop.maxBatches(item,s.cargo,s.warehouse,reserved)>0
+            accepts(item)&&(plan.craft[item]?:0)>0&&M7Workshop.maxBatches(item,s.cargo,s.warehouse,reserved)>0
         }
     }
     fun hasReadyPlan(s:GameState)=nextPlanned(s)!=null
@@ -94,7 +94,7 @@ class WorkshopLine{
             if(p[3]=="0"&&p[4]=="0"&&p[5]=="0")manualPlan=p[1]=="1"
             return
         }
-        val item=CargoItem.values().firstOrNull{it.name==p[2]}?:return
+        val item=CargoItem.values().firstOrNull{it.name==p[2]&&accepts(it)}?:return
         val rate=WorkshopSchedule.rate(item)?:return
         val batches=p[3].toIntOrNull()?.takeIf{it in 1..WorkshopSchedule.MAX_MANUAL_BATCHES}?:return
         val progress=p[5].toIntOrNull()?.takeIf{it in 0 until rate.milliseconds}?:return
