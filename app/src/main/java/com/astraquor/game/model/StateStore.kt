@@ -140,6 +140,10 @@ class StateStore(private val context: Context,private val namespace:String="astr
         selectedMissile=MissileType.fromId(p.getInt("missile_selected",MissileType.STANDARD.ordinal))?:MissileType.STANDARD
         missileSalvo=p.getBoolean("missile_salvo",false);autoMissiles=p.getBoolean("missile_auto",false)
         combat.turrets.configure(turretSlots)
+        MountClass.values().forEach{group->
+            val role=TurretRig.Role.values().getOrNull(p.getInt("turret_role_"+group.name,TurretRig.Role.ALL.ordinal))?:TurretRig.Role.ALL
+            combat.turrets.setRole(group,role)
+        }
         claimed.indices.forEach { claimed[it]=p.getBoolean("claimed"+it,false) }
         p.getString("journal",null)?.let { journal.clear(); journal.addAll(it.split("\n").take(100)) }
         restoreWorld(p.getString("altair_economy_v1",null),p.getString("altair_traffic_v1",null))
@@ -219,6 +223,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         s.shieldStock.indices.forEach{i->e.putInt("shield_stock_"+i,s.shieldStock[i])}
         s.turretSlots.forEachIndexed{i,type->e.putInt("turret_slot_"+i,type?.ordinal?:-1)}
         s.turretStock.indices.forEach{i->e.putInt("turret_stock_"+i,s.turretStock[i])}
+        MountClass.values().forEach{group->e.putInt("turret_role_"+group.name,s.combat.turrets.role(group).ordinal)}
         s.missileCells.forEachIndexed{i,type->e.putInt("missile_cell_"+i,type?.ordinal?:-1)}
         s.missileStock.indices.forEach{i->e.putInt("missile_stock_"+i,s.missileStock[i])}
         e.putInt("missile_selected",s.selectedMissile.ordinal).putBoolean("missile_salvo",s.missileSalvo).putBoolean("missile_auto",s.autoMissiles)
@@ -239,4 +244,5 @@ class StateStore(private val context: Context,private val namespace:String="astr
         return if(immediate)e.commit() else {e.apply();true}
     }
 }
+
 

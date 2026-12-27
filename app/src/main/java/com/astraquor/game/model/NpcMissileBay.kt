@@ -22,6 +22,14 @@ class NpcMissileBay {
         f.position.x,f.position.y,f.position.z,f.direction.x,f.direction.y,f.direction.z,f.type,f.age,f.trail.toList())}
     fun reset(){magazines.clear();flights.clear();nextId=-1;launchWait=8f}
     fun ammo(id:Int)=magazines[id]?.rounds?.sum()?:0
+    /** Removes only a live hostile projectile; own missiles use a separate bay. */
+    fun intercept(id:Int):Boolean{
+        val index=flights.indexOfFirst{it.id==id}
+        if(index<0)return false
+        val f=flights.removeAt(index)
+        onSelfDestruct?.invoke(MissileExplosion.at(f.id,f.type,f.position))
+        return true
+    }
 
     fun advance(targets:List<CombatTarget>,pose:FlightMotion.Pose,seconds:Float):List<Hit>{
         val dt=seconds.coerceIn(0f,.1f)
@@ -79,3 +87,4 @@ class NpcMissileBay {
         return hits
     }
 }
+

@@ -571,6 +571,77 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             setCompoundDrawables(icon,null,null,null);compoundDrawablePadding=t.dp(3)
         }
     }
+    private fun showTurretPopup(anchor:View){
+        val popup=PopupWindow(t.c)
+        val frame=t.column().apply{
+            background=t.activePanel(0xff0a131e.toInt(),t.orange)
+            setPadding(t.dp(6),t.dp(4),t.dp(6),t.dp(5))
+        }
+        val heading=t.row().apply{gravity=Gravity.CENTER_VERTICAL}
+        heading.addView(t.text("ОГОНЬ · НАЗНАЧЕНИЕ ТУРЕЛЕЙ",12f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
+        heading.addView(t.button("×"){popup.dismiss()},LinearLayout.LayoutParams(t.dp(28),t.dp(25)))
+        frame.addView(heading)
+        val rig=s.combat.turrets
+        val roles=TurretRig.Role.values()
+        val body=t.column()
+        val buttons=mutableListOf<Triple<MountClass,TurretRig.Role,Button>>()
+        fun update(){
+            buttons.forEach{(group,role,b)->
+                val active=rig.role(group)==role
+                b.text=(if(active)"✓ " else "")+role.label
+                b.background=controlPanel(if(active)green else 0xff45606d.toInt(),active)
+                b.setTextColor(if(active)green else t.white)
+            }
+        }
+        for(group in MountClass.values()){
+            val count=s.turretSlots.count{it?.mount==group}
+            val total=WeaponLayout.classes.count{it==group}
+            val row=t.row().apply{gravity=Gravity.CENTER_VERTICAL}
+            val caption=t.text(group.name+"  "+count+"/"+total,11f,t.orange,true).apply{gravity=Gravity.CENTER;maxLines=1}
+            row.addView(caption,LinearLayout.LayoutParams(t.dp(43),-2))
+            roles.forEach{role->
+                val button=t.button(role.label){rig.setRole(group,role);update();changed()}.apply{
+                    textSize=9f;maxLines=2;setPadding(t.dp(2),0,t.dp(2),0)
+                }
+                buttons.add(Triple(group,role,button))
+                row.addView(button,LinearLayout.LayoutParams(0,t.dp(35),1f).apply{setMargins(t.dp(1),t.dp(2),t.dp(1),t.dp(2))})
+            }
+            body.addView(row)
+        }
+        body.addView(t.text("ПВО: сначала ракеты, затем истребители/разведчики. Корабли: корветы и крупнее.",9f,t.muted).apply{maxLines=2})
+        body.addView(t.text("Автоогонь выполняет назначения; ручной огонь — по выбранной цели.",9f,t.muted).apply{maxLines=2})
+        val footer=t.row()
+        val recommend=t.button("Рекомендуемые S · M · L"){rig.recommendRoles();update();changed()}.apply{textSize=10f;maxLines=2}
+        footer.addView(recommend,LinearLayout.LayoutParams(0,t.dp(34),1f).apply{rightMargin=t.dp(3)})
+        val manual=t.button("Огонь по цели"){if(s.combat.action(s,0)){changed();popup.dismiss()}}.apply{textSize=10f}
+        footer.addView(manual,LinearLayout.LayoutParams(0,t.dp(34),1f))
+        body.addView(footer)
+        val viewport=android.graphics.Rect();anchor.getWindowVisibleDisplayFrame(viewport)
+        val contentHeight=minOf(t.dp(215),(viewport.height()-t.dp(40)).coerceAtLeast(t.dp(70)))
+        frame.addView(ScrollView(t.c).apply{addView(body);isVerticalScrollBarEnabled=false},LinearLayout.LayoutParams(-1,contentHeight))
+        popup.contentView=frame
+        popup.width=minOf(t.dp(520),viewport.width().coerceAtLeast(t.dp(180)))
+        popup.height=-2;popup.isFocusable=true;popup.isOutsideTouchable=true
+        popup.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        popup.elevation=t.dp(10).toFloat()
+        val tick=object:Runnable{
+            override fun run(){
+                if(!popup.isShowing)return
+                if(!anchor.isAttachedToWindow){popup.dismiss();return}
+                val ready=s.combat.canFire(s)
+                manual.isEnabled=ready
+                manual.text=if(ready)"Огонь по цели" else "Нет готового выстрела"
+                frame.postDelayed(this,200L)
+            }
+        }
+        popup.setOnDismissListener{frame.removeCallbacks(tick)}
+        update()
+        val loc=IntArray(2);anchor.getLocationOnScreen(loc)
+        val left=(loc[0]+anchor.width/2-popup.width/2).coerceIn(viewport.left,(viewport.right-popup.width).coerceAtLeast(viewport.left))
+        val top=(loc[1]-contentHeight-t.dp(39)).coerceIn(viewport.top,(viewport.bottom-contentHeight-t.dp(39)).coerceAtLeast(viewport.top))
+        popup.showAtLocation(anchor,Gravity.TOP or Gravity.LEFT,left,top)
+        frame.post(tick)
+    }
     private fun showSystemsPopup(anchor:View){
         val popup=PopupWindow(t.c)
         val frame=t.column().apply{
@@ -1219,7 +1290,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             run{
                 battleToggle=combatIcon(hudButton("АВТОБОЙ","",green){s.combat.automatic=!s.combat.automatic;changed()},"play",green)
                 row.addView(battleToggle,LinearLayout.LayoutParams(0,t.dp(controlHeight),1.05f))
-                fire=combatIcon(hudButton("ОГОНЬ","",0xffff7885.toInt()){s.combat.action(s,0);changed()},"crosshair")
+                fire=combatIcon(hudButton("ОГОНЬ ▾","",0xffff7885.toInt()){},"crosshair")
+                fire!!.setOnClickListener{showTurretPopup(fire!!)}
+                fire!!.setOnLongClickListener{if(s.combat.action(s,0))changed();true}
                 row.addView(fire,LinearLayout.LayoutParams(0,t.dp(controlHeight),.82f))
                 missileSelect=combatIcon(hudButton("ТИП ▾","",t.cyan){},"rocket")
                 missileSelect!!.setOnClickListener{
@@ -1579,10 +1652,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 battleToggle?.background=if(autoActive)controlPanel(green,true) else controlPanel(0xff56707d.toInt())
                 battleToggle?.setTextColor(if(autoActive)green else t.white)
             }
-            val aligned=target?.let{s.combat.turrets.alignedFor(it.id)}==true
-            fire?.text=if(!s.battle||aligned)"ОГОНЬ" else "НАВОД."
+            fire?.text="ОГОНЬ ▾"
             s.combat.storyFocus=glass.inspectedId?.takeIf{s.storyHostile(it)}
-            fire?.isEnabled=(!s.battle||aligned)&&s.combat.canFire(s)
+            fire?.isEnabled=true
+            fire?.contentDescription="Настройка турелей S, M, L; удержание — ручной выстрел"
             missileLaunch?.isEnabled=s.combat.missileBlockReason(s)==null
             val ammo=s.missileTotal(s.selectedMissile)
             missileSelect?.text=s.selectedMissile.label.take(5).uppercase()+" ▾"
@@ -1724,3 +1797,4 @@ private class FlightMiniRadar(t:Theme,private val s:GameState):View(t.c){
         counts.forEachIndexed{i,(text,color)->label(text,slots*(i+.5f),h-3*d,color,if(w/d>=150)8.5f else 7f)}
     }
 }
+
