@@ -107,11 +107,11 @@ internal class TabletNav(private val t:Theme,private val open:(String)->Unit,pri
     private val left=listOf("Корабль" to "Ангар","Вооружение" to "Вооружение","Защита" to "Генераторы щитов","Двигатели" to "Двигатели","Журнал" to "Журнал")
     private val right=listOf("Дроны" to "Дроны","Авиация" to "Ангарные отсеки","Производство" to "Бортовой ИИ","Экипаж" to "Экипаж","Фракции" to "Фракции")
     private val lower=listOf("Карта" to "Карта сектора","Задания" to "Задания","Трюм" to "Грузовой трюм","Настройки" to "Настройки")
-    private val groups=listOf(listOf("Ангар","Модули","Улучшения","Реакторы","Инвентарь"),listOf("Вооружение","Ракеты"),listOf("Генераторы щитов","Бронепластины"),listOf("Двигатели"),listOf("Журнал"),listOf("Дроны"),listOf("Ангарные отсеки","Палубная группа"),listOf("Бортовой ИИ","Производственные линии"),listOf("Экипаж"),listOf("Фракции"),listOf("Карта сектора","Карта","Сканер","Сканеры"),listOf("Задания"),listOf("Грузовой трюм","Склад","Распределение трюма"),listOf("Настройки","Звук","Звуковые эффекты","Управление","Полигон"))
+    private val groups=listOf(listOf("Ангар","Модули","Улучшения","Реакторы","Инвентарь"),listOf("Вооружение","Ракеты"),listOf("Генераторы щитов","Бронепластины"),listOf("Двигатели"),listOf("Журнал"),listOf("Дроны"),listOf("Ангарные отсеки","Палубная группа"),listOf("Бортовой ИИ","План производства","Производственные линии"),listOf("Экипаж"),listOf("Фракции"),listOf("Карта сектора","Карта","Сканер","Сканеры"),listOf("Задания"),listOf("Грузовой трюм","Склад","Распределение трюма"),listOf("Настройки","Звук","Звуковые эффекты","Управление","Полигон"))
     private val all=left+right+lower
     private val active=groups.indexOfFirst{page in it}
     private fun short(dest:String)=when(dest){
-        "Вооружение"->"Турели";"Генераторы щитов"->"Щиты";"Бронепластины"->"Броня";"Производственные линии"->"Линии";"Ангарные отсеки"->"Отсеки";"Палубная группа"->"3D-осмотр";"Грузовой трюм"->"Трюм";"Распределение трюма"->"Отсеки";"Магазин"->"Торговля";"Звуковые эффекты"->"Эффекты";"Карта сектора"->"Сектор";"Карта"->"Галактика";"Сканер"->"Ресурсы";"Сканеры"->"Сканеры";else->dest
+        "Вооружение"->"Турели";"Генераторы щитов"->"Щиты";"Бронепластины"->"Броня";"Бортовой ИИ"->"Чертежи";"План производства"->"План ИИ";"Производственные линии"->"Линии";"Ангарные отсеки"->"Отсеки";"Палубная группа"->"3D-осмотр";"Грузовой трюм"->"Трюм";"Распределение трюма"->"Отсеки";"Магазин"->"Торговля";"Звуковые эффекты"->"Эффекты";"Карта сектора"->"Сектор";"Карта"->"Галактика";"Сканер"->"Ресурсы";"Сканеры"->"Сканеры";else->dest
     }
     val railWidth get()=t.dp((t.c.resources.configuration.screenWidthDp*.115f).toInt().coerceIn(70,104))
     fun action(label:String,dest:String,run:()->Unit)=tabletButton(t,label,all.getOrNull(active)?.second==dest,run).apply{
@@ -149,7 +149,7 @@ internal class TabletNav(private val t:Theme,private val open:(String)->Unit,pri
         addView(brand,LinearLayout.LayoutParams(0,-1,0.9f))
         val section=t.column().apply{
             gravity=android.view.Gravity.CENTER_VERTICAL
-            val title=when(page){"Вооружение"->"Турели";"Генераторы щитов"->"Щиты";"Бронепластины"->"Броня";"Главное меню"->"Командный центр";"Магазин"->"Торговый зал";"Карта"->"Галактика";"Сканер"->"Разведка ресурсов";else->page}
+            val title=when(page){"Вооружение"->"Турели";"Генераторы щитов"->"Щиты";"Бронепластины"->"Броня";"Главное меню"->"Командный центр";"Магазин"->"Торговый зал";"Карта"->"Галактика";"Сканер"->"Разведка ресурсов";"Бортовой ИИ"->"Производство · Чертежи";"План производства"->"Производство · План ИИ";"Производственные линии"->"Производство · Линии";else->page}
             addView(t.text(title,15f,t.white,true).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
             addView(t.text("Местонахождение: система "+sector,9f,0xff94aab9.toInt()).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;if(android.os.Build.VERSION.SDK_INT>=26)setAutoSizeTextTypeUniformWithConfiguration(7,9,1,android.util.TypedValue.COMPLEX_UNIT_SP)})
         }
@@ -172,6 +172,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private val equipmentChoice=mutableMapOf<String,Int>()
     private var productionChoice=0
     private var productionFilter=0
+    private val productionPages=mutableMapOf<String,Int>()
     private var journalTab="Все"
     private var moduleTab=0
     private var selectedModule=0
@@ -357,6 +358,58 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private fun smallAction(parent:LinearLayout,label:String,run:()->Unit){
         parent.addView(t.button(label,run).apply{textSize=10.5f;maxLines=2},LinearLayout.LayoutParams(0,t.compactHeight(32,26),1f).apply{setMargins(t.dp(1),t.dp(1),t.dp(1),t.dp(1))})
     }
+    /** Fit complete rows in the actual landscape viewport; never conceal a half row behind actions. */
+    private fun productionPager(parent:LinearLayout,key:String,rows:List<()->View>,rowHeight:Int,empty:String){
+        if(rows.isEmpty()){
+            parent.addView(t.text(empty,11f,t.muted),LinearLayout.LayoutParams(-1,-2))
+            parent.addView(View(t.c),LinearLayout.LayoutParams(-1,0,1f))
+            productionPages[key]=0
+            return
+        }
+        val viewport=t.column().apply{clipChildren=true}
+        parent.addView(viewport,LinearLayout.LayoutParams(-1,0,1f))
+        val footer=t.row()
+        val previous=tabletButton(t,"‹"){}
+        val count=t.text("",10f,t.muted).apply{gravity=android.view.Gravity.CENTER;maxLines=1}
+        val next=tabletButton(t,"›"){}
+        footer.addView(previous,LinearLayout.LayoutParams(t.dp(38),t.compactHeight(29,25)))
+        footer.addView(count,LinearLayout.LayoutParams(0,-2,1f))
+        footer.addView(next,LinearLayout.LayoutParams(t.dp(38),t.compactHeight(29,25)))
+        parent.addView(footer)
+        val gap=t.dp(2)
+        var capacity=1
+        var rendered=false
+        fun render(){
+            rendered=true
+            val last=(rows.size-1)/capacity
+            val current=(productionPages[key]?:0).coerceIn(0,last)
+            productionPages[key]=current
+            val first=current*capacity
+            val end=minOf(first+capacity,rows.size)
+            viewport.removeAllViews()
+            for(i in first until end){
+                viewport.addView(rows[i](),LinearLayout.LayoutParams(-1,rowHeight).apply{bottomMargin=gap})
+            }
+            count.text="${first+1}–$end из ${rows.size}"
+            previous.isEnabled=current>0
+            next.isEnabled=current<last
+            previous.visibility=if(last>0)View.VISIBLE else View.INVISIBLE
+            next.visibility=if(last>0)View.VISIBLE else View.INVISIBLE
+        }
+        previous.setOnClickListener{productionPages[key]=(productionPages[key]?:0)-1;render()}
+        next.setOnClickListener{productionPages[key]=(productionPages[key]?:0)+1;render()}
+        viewport.addOnLayoutChangeListener{_,_,top,_,bottom,_,_,_,_->
+            val available=bottom-top
+            if(available>0){
+                val fitted=(available/(rowHeight+gap)).coerceAtLeast(1)
+                if(!rendered||fitted!=capacity){capacity=fitted;viewport.post{render()}}
+            }
+        }
+        // Wait for measurements before clamping the saved page number.
+        viewport.post{
+            if(viewport.height>0){capacity=(viewport.height/(rowHeight+gap)).coerceAtLeast(1);render()}
+        }
+    }
     private fun cargoSummary(parent:LinearLayout){
         val r=t.row()
         fun summary(label:String,value:Long,max:Long,format:(Long)->String){
@@ -472,7 +525,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         val controls=t.row()
         controls.addView(t.goldButton("Сканировать · "+s.scanCost+" Э"){if(s.scan())update(page)else notice("Недостаточно энергии или активен бой")}.apply{textSize=11f;maxLines=1;isEnabled=!s.battle&&s.hp>0&&s.energy>=s.scanCost},LinearLayout.LayoutParams(0,buttonH,1.3f))
         if(!t.c.getSharedPreferences("astraquor.interface",0).getBoolean("experimental",false))controls.addView(t.button("Оборудование"){open("Сканеры")}.apply{textSize=10f;maxLines=1},LinearLayout.LayoutParams(0,buttonH,1f))
-        controls.addView(t.button("Задания ИИ"){open("Бортовой ИИ")}.apply{textSize=10f;maxLines=1},LinearLayout.LayoutParams(0,buttonH,1f))
+        controls.addView(t.button("Задания ИИ"){open("План производства")}.apply{textSize=10f;maxLines=1},LinearLayout.LayoutParams(0,buttonH,1f))
         controls.addView(t.button("Архив · "+s.research.entries.size){ResearchArchiveView.show(t,s,changed)}.apply{textSize=10f;maxLines=1},LinearLayout.LayoutParams(0,buttonH,1f))
         body.addView(controls)
         lateinit var renderDetails:()->Unit
@@ -631,9 +684,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         workspace.addView(center,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(t.dp(3),t.dp(2),t.dp(3),t.dp(2))})
         if(tablet!=null){
             tablet.subnav()?.let{center.addView(it)}
+        }else if(page in listOf("Бортовой ИИ","План производства","Производственные линии")){
+            TabletNav(t,open,page).subnav()?.let{center.addView(it)}
         }
         val body=t.column()
-        val fixed=page in listOf("Модули","Улучшения","Карта","Карта сектора","Ангар","Вооружение","Инвентарь","Склад","Грузовой трюм","Распределение трюма","Бортовой ИИ","Производственные линии","Двигатели","Реакторы","Бронепластины","Генераторы щитов","Сканеры","Ракеты","Сканер","Экипаж","Задания","Ангарные отсеки","Звук","Звуковые эффекты","Управление","Настройки") || (tablet!=null&&page in listOf("Дроны","Фракции"))
+        val fixed=page in listOf("Модули","Улучшения","Карта","Карта сектора","Ангар","Вооружение","Инвентарь","Склад","Грузовой трюм","Распределение трюма","Бортовой ИИ","План производства","Производственные линии","Двигатели","Реакторы","Бронепластины","Генераторы щитов","Сканеры","Ракеты","Сканер","Экипаж","Задания","Ангарные отсеки","Звук","Звуковые эффекты","Управление","Настройки") || (tablet!=null&&page in listOf("Дроны","Фракции"))
         if(fixed)center.addView(body,LinearLayout.LayoutParams(-1,0,1f))
         else{
             val scroll=ScrollView(t.c).apply{isFillViewport=true;addView(body)}
@@ -1522,174 +1577,222 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             "Производственные линии"->{
                 val jobs=s.workshop.jobs
                 val header=t.row()
-                header.addView(t.text("М7 · "+s.workshop.activeLineCount+" / 4 линий · запрос "+s.workshop.requestedEnergyPerSecond+" Э/с",12f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
-                smallAction(header,"Заказы"){open("Бортовой ИИ")}
-                smallAction(header,"Склад"){open("Склад")}
+                header.addView(t.text("ЛИНИИ · "+s.workshop.activeLineCount+" / 4 активны",12f,t.gold,true),LinearLayout.LayoutParams(0,-2,1f))
+                header.addView(t.text("Энергия: "+s.workshop.requestedEnergyPerSecond+" Э/с",11f,t.white,true))
                 body.addView(header)
-                body.addView(t.text("Склад · масса "+M7Workshop.warehouseMass(s.warehouse)/1000+" / 5000 т · объём "+M7Workshop.warehouseVolume(s.warehouse)/1000+" / 10000 м³",11f,t.muted))
                 val labels=listOf("Переработка №1","Переработка №2","Компонентный цех","Сборочный цех")
-                val detail=t.text("Выберите производственную линию",11f,t.white)
+                val green=0xff70e5a8.toInt()
                 for(rowIndex in 0..1){
-                    val pair=t.row()
+                    val pair=t.row().apply{gravity=android.view.Gravity.TOP}
                     for(i in rowIndex*2..rowIndex*2+1){
                         val job=jobs[i]
+                        val paused=s.workshop.isPaused(i)
                         val panel=detailPanel()
-                        panel.addView(t.text("Л"+(i+1)+" · "+labels[i],12f,t.orange,true))
+                        val heading=t.row()
+                        heading.addView(t.text("Л"+(i+1)+" · "+labels[i],11f,t.gold,true).apply{maxLines=1},LinearLayout.LayoutParams(0,-2,1f))
+                        heading.addView(t.text(if(paused)"Пауза" else if(job==null)"Готова" else "В работе",10f,if(paused)t.muted else green,true))
+                        panel.addView(heading)
                         val itemRow=t.row()
-                        if(job!=null)itemRow.addView(MaterialGlyph(t,job.item),LinearLayout.LayoutParams(t.dp(40),t.dp(40)))
-                        itemRow.addView(t.text(job?.item?.label?:"Ожидание заказа",13f,t.white,true),LinearLayout.LayoutParams(0,-2,1f))
-                        panel.addView(itemRow)
-                        val progress=android.widget.ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{max=100;this.progress=job?.percent?:0;progressTintList=android.content.res.ColorStateList.valueOf(t.orange)}
-                        panel.addView(progress,LinearLayout.LayoutParams(-1,t.dp(8)))
-                        panel.addView(t.text(if(job==null)"Свободна" else job.percent.toString()+"% · "+job.secondsLeft+" с · "+job.rate.energyPerSecond+" Э/с",11f,t.gold,true))
-                        smallAction(panel,if(s.workshop.isPaused(i))"Продолжить" else "Пауза"){s.workshop.togglePause(i);update(page)}
-                        panel.setOnClickListener{
-                            detail.text=if(job==null)labels[i]+" · нет активной партии" else job.item.label+" · "+(ProductionPlanner.recipeFor(job.item)?.inputs?.entries?.joinToString(" + "){it.key.label+" ×"+it.value}?:"")
-                        }
+                        if(job!=null)itemRow.addView(MaterialGlyph(t,job.item),LinearLayout.LayoutParams(t.dp(30),t.dp(30)))
+                        val itemInfo=t.column()
+                        itemInfo.addView(t.text(job?.item?.label?:"Ожидание заказа",11.5f,t.white,true).apply{maxLines=2})
+                        itemInfo.addView(t.text(if(job==null)"Нет активной партии" else job.percent.toString()+"% · "+job.secondsLeft+" с · "+job.rate.energyPerSecond+" Э/с",10f,t.muted).apply{maxLines=1})
+                        itemRow.addView(itemInfo,LinearLayout.LayoutParams(0,-2,1f))
+                        panel.addView(itemRow,LinearLayout.LayoutParams(-1,0,1f))
+                        panel.addView(HudMeter(t,if(paused)t.muted else t.orange,100).apply{value=job?.percent?:0},LinearLayout.LayoutParams(-1,t.dp(5)).apply{bottomMargin=t.dp(2)})
+                        val actions=t.row()
+                        actions.addView(tabletButton(t,if(paused)"Продолжить" else "Пауза",paused){s.workshop.togglePause(i);update(page)},LinearLayout.LayoutParams(0,t.compactHeight(28,24),1f))
+                        if(job!=null)actions.addView(tabletButton(t,"Детали"){
+                            val recipe=ProductionPlanner.recipeFor(job.item)
+                            val ingredients=recipe?.inputs?.entries?.joinToString("\n"){it.key.label+" × "+it.value}.orEmpty()
+                            MissionUi.show(t,"Линия "+(i+1),labels[i],job.item.label+"\n"+job.percent+"% · "+job.secondsLeft+" с · "+job.rate.energyPerSecond+" Э/с\n\nМатериалы партии:\n"+ingredients)
+                        },LinearLayout.LayoutParams(0,t.compactHeight(28,24),.8f).apply{leftMargin=t.dp(2)})
+                        panel.addView(actions)
                         pair.addView(panel,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
                     }
                     body.addView(pair,LinearLayout.LayoutParams(-1,0,1f))
                 }
-                body.addView(detail)
                 val controls=t.row()
-                smallAction(controls,if(s.automaticManufacturing)"● Автозавод" else "○ Автозавод"){s.automaticManufacturing=!s.automaticManufacturing;s.workshop.wake();update(page)}
-                smallAction(controls,"Пауза / пуск всех"){s.workshop.toggleAllPause();update(page)}
-                smallAction(controls,"Запустить план"){s.startProductionPlan();update(page)}
-                smallAction(controls,"Полёт"){resumeFlight()}
+                controls.addView(tabletButton(t,if(s.automaticManufacturing)"● Автозавод" else "○ Автозавод",s.automaticManufacturing){
+                    s.automaticManufacturing=!s.automaticManufacturing;s.workshop.wake();update(page)
+                },LinearLayout.LayoutParams(0,t.compactHeight(32,27),1f).apply{rightMargin=t.dp(2)})
+                controls.addView(tabletButton(t,"Пауза / пуск всех"){s.workshop.toggleAllPause();update(page)},LinearLayout.LayoutParams(0,t.compactHeight(32,27),1f).apply{rightMargin=t.dp(2)})
+                controls.addView(tabletButton(t,"Стоп производства"){s.stopProduction();update(page)},LinearLayout.LayoutParams(0,t.compactHeight(32,27),1f))
                 body.addView(controls)
+                body.addView(t.text("Производство выполняется в полёте вне боя; в меню — на паузе.",9.5f,t.muted).apply{maxLines=2})
             }
             "Бортовой ИИ"->{
-                val plan=s.refreshProductionPlan()
-                val toolbar=t.row()
-                if(s.homeCampaign.blueprintUnlocked)smallAction(toolbar,"Горизонт"){JumpDriveWorkshop.show(t,s){update(page)}}
-                toolbar.addView(t.text(if(s.automaticCargo)"● Автологистика" else "○ Ручная логистика",11f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
-                smallAction(toolbar,"Линии"){open("Производственные линии")}
-                smallAction(toolbar,"Трюм"){open("Грузовой трюм")}
-                smallAction(toolbar,"Найти ресурсы"){open("Сканер")}
-                body.addView(toolbar)
-                val split=t.row().apply{gravity=android.view.Gravity.TOP}
-                val catalog=detailPanel()
-                catalog.addView(t.text("ЧЕРТЕЖИ",11f,t.gold,true))
-                val left=detailPanel()
-                left.addView(t.text("ПРОИЗВОДСТВЕННАЯ ЦЕЛЬ",11f,t.gold,true))
                 val targets=ProductionPlanner.targets
                 var selected=targets[productionChoice.coerceIn(0,targets.lastIndex)]
-                val name=t.text(selected.label,12f,t.white,true)
-                val targetArt=FrameLayout(t.c)
-                fun showTargetArt(){targetArt.removeAllViews();targetArt.addView(MaterialGlyph(t,selected),FrameLayout.LayoutParams(-1,-1))}
-                showTargetArt()
-                left.addView(name)
-                left.addView(targetArt,LinearLayout.LayoutParams(-1,0,1f))
-                val input=EditText(t.c).apply{
-                    inputType=android.text.InputType.TYPE_CLASS_NUMBER;setSingleLine(true);setText((s.productionGoals[selected.ordinal].takeIf{it>0}?:10).toString())
-                    setTextColor(t.white);textSize=13f;setPadding(t.dp(5),0,t.dp(5),0);background=t.panel();contentDescription="Целевое количество"
+                fun visibleTargets()=targets.filter{when(productionFilter){1->it.group==CargoGroup.COMPONENTS;2->it.group==CargoGroup.REFINED;3->it.group==CargoGroup.PRODUCTS;else->true}}
+                val catalogItems=visibleTargets()
+                if(selected !in catalogItems){selected=catalogItems.first();productionChoice=targets.indexOf(selected)}
+                val split=t.row().apply{gravity=android.view.Gravity.TOP}
+                val catalog=detailPanel()
+                catalog.addView(t.text("КАТАЛОГ ЧЕРТЕЖЕЙ",11f,t.gold,true))
+                val categories=t.row()
+                listOf("Все","Детали","Материалы","Изделия").forEachIndexed{i,label->
+                    val button=tabletButton(t,label,i==productionFilter){
+                        if(i!=productionFilter){productionFilter=i;productionPages["catalog"]=0;open(page)}
+                    }.apply{
+                        textSize=10f;maxLines=1
+                        if(android.os.Build.VERSION.SDK_INT>=26)setAutoSizeTextTypeUniformWithConfiguration(8,10,1,android.util.TypedValue.COMPLEX_UNIT_SP)
+                    }
+                    categories.addView(button,LinearLayout.LayoutParams(0,t.compactHeight(30,26),1f).apply{setMargins(t.dp(1),0,t.dp(1),t.dp(2))})
                 }
-                val edit=t.row();edit.addView(input,LinearLayout.LayoutParams(0,t.compactHeight(33,28),.6f))
-                smallAction(edit,"Задать цель"){val n=input.text.toString().toIntOrNull();if(n!=null&&s.setProductionGoal(selected,n))update(page)else notice("Введите от 0 до "+ProductionPlanner.MAX_TARGET)}
-                left.addView(edit)
-                val recipeInfo=t.text("",10f,t.muted)
-                left.addView(recipeInfo)
-                val batchButton=t.button("Запустить партию"){
+                catalog.addView(categories)
+
+                val editor=detailPanel()
+                val name=t.text("",14f,t.white,true).apply{maxLines=2}
+                val inventory=t.text("",11f,t.muted,true).apply{maxLines=1}
+                editor.addView(name);editor.addView(inventory)
+                val preview=t.row().apply{gravity=android.view.Gravity.TOP}
+                val targetArt=FrameLayout(t.c).apply{background=menuSurface(t)}
+                preview.addView(targetArt,LinearLayout.LayoutParams(0,-1,.9f).apply{rightMargin=t.dp(5)})
+                val recipePanel=t.column()
+                val stats=t.text("",10f,t.gold,true).apply{maxLines=2}
+                recipePanel.addView(stats)
+                recipePanel.addView(t.text("МАТЕРИАЛЫ НА ПАРТИЮ",10f,t.gold,true))
+                val materials=t.column()
+                val materialScroll=ScrollView(t.c).apply{isFillViewport=false;addView(materials)}
+                recipePanel.addView(materialScroll,LinearLayout.LayoutParams(-1,0,1f))
+                preview.addView(recipePanel,LinearLayout.LayoutParams(0,-1,1.2f))
+                editor.addView(preview,LinearLayout.LayoutParams(-1,0,1f).apply{topMargin=t.dp(3);bottomMargin=t.dp(3)})
+                val input=EditText(t.c).apply{
+                    inputType=android.text.InputType.TYPE_CLASS_NUMBER;setSingleLine(true)
+                    setTextColor(t.white);textSize=13f;setPadding(t.dp(5),0,t.dp(5),0);background=t.panel();contentDescription="Целевой запас"
+                }
+                editor.addView(t.text("ЦЕЛЕВОЙ ЗАПАС",10f,t.gold,true))
+                val edit=t.row()
+                edit.addView(input,LinearLayout.LayoutParams(0,t.compactHeight(32,28),.6f).apply{rightMargin=t.dp(3)})
+                edit.addView(t.goldButton("Сохранить цель"){
+                    val n=input.text.toString().toIntOrNull()
+                    if(n!=null&&s.setProductionGoal(selected,n)){changed();notice("Цель сохранена");open(page)}
+                    else notice("Введите от 0 до "+ProductionPlanner.MAX_TARGET)
+                },LinearLayout.LayoutParams(0,t.compactHeight(32,28),1.4f))
+                editor.addView(edit)
+                val batchButton=tabletButton(t,"Изготовить одну партию"){
                     val queued=s.manufacture(selected,1)
                     if(queued>0){notice("Заказ принят: "+queued+" "+selected.unit+" · продолжите полёт");update(page)}
                     else notice("Линия занята, недоступна или не хватает материалов")
-                }.apply{textSize=10f}
-                left.addView(batchButton,LinearLayout.LayoutParams(-1,t.compactHeight(29,25)))
-                fun refreshRecipe(){
+                }
+                editor.addView(batchButton,LinearLayout.LayoutParams(-1,t.compactHeight(30,26)).apply{topMargin=t.dp(2)})
+                fun refreshEditor(){
+                    name.text=selected.label
+                    val goal=s.productionGoals[selected.ordinal]
+                    inventory.text="В наличии: "+s.productionQuantity(selected)+" "+selected.unit+"  ·  Цель: "+goal+" "+selected.unit
+                    targetArt.removeAllViews();targetArt.addView(MaterialGlyph(t,selected),FrameLayout.LayoutParams(-1,-1))
+                    input.setText((goal.takeIf{it>0}?:10).toString())
                     val recipe=ProductionPlanner.recipeFor(selected)
                     val rate=WorkshopSchedule.rate(selected)
-                    recipeInfo.text=if(recipe==null||rate==null)"" else "Партия: "+recipe.output+" "+selected.unit+" · "+rate.seconds+" с · "+rate.energyPerSecond+" Э/с\n"+recipe.inputs.entries.joinToString(" + "){it.key.label+" "+it.value}
+                    stats.text=if(recipe==null||rate==null)"" else "Выход: "+recipe.output+" "+selected.unit+"\n"+rate.seconds+" с · "+rate.energyPerSecond+" Э/с"
+                    materials.removeAllViews()
+                    recipe?.inputs?.forEach{(item,n)->
+                        val row=t.row()
+                        row.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(18),t.dp(18)))
+                        row.addView(t.text(item.label,10f,t.white).apply{maxLines=2},LinearLayout.LayoutParams(0,-2,1f))
+                        row.addView(t.text(n.toString()+" "+item.unit,10f,t.gold,true))
+                        materials.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(1)})
+                    }
+                    materialScroll.scrollTo(0,0)
                     batchButton.isEnabled=s.canManufacture(selected)>0
                 }
-                refreshRecipe()
-                val filters=t.column()
-                val list=t.column();val scroll=ScrollView(t.c).apply{addView(list)}
-                val chips=mutableListOf<Button>()
-                fun refreshItems(){
-                    list.removeAllViews()
-                    targets.filter{when(productionFilter){1->it.group==CargoGroup.COMPONENTS;2->it.group==CargoGroup.REFINED;3->it.group==CargoGroup.PRODUCTS;else->true}}.forEach{item->
-                        val b=selectedButton(item.label,item==selected){
-                            selected=item;productionChoice=targets.indexOf(item);name.text=item.label;showTargetArt()
-                            input.setText((s.productionGoals[item.ordinal].takeIf{it>0}?:10).toString())
-                            refreshRecipe()
-                            // Repaint selection without recreating the editor.
-                            list.post{refreshItems()}
-                        }.apply{textSize=10.5f;gravity=android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.LEFT}
-                        val itemRow=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
-                        itemRow.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(25),t.dp(25)))
-                        itemRow.addView(b,LinearLayout.LayoutParams(0,t.compactHeight(30,26),1f))
-                        list.addView(itemRow,LinearLayout.LayoutParams(-1,t.compactHeight(30,26)).apply{bottomMargin=t.dp(1)})
+                val buttons=mutableMapOf<CargoItem,LinearLayout>()
+                val entries:List<()->View> = catalogItems.map{item->
+                    {
+                        val card=t.row().apply{
+                            background=menuSurface(t,item==selected)
+                            setPadding(t.dp(3),0,t.dp(3),0)
+                            setOnClickListener{
+                                selected=item;productionChoice=targets.indexOf(item)
+                                buttons.forEach{(k,v)->v.background=menuSurface(t,k==selected)}
+                                refreshEditor()
+                            }
+                        }
+                        card.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(30),t.dp(30)))
+                        card.addView(t.text(item.label,10.5f,t.white,true).apply{maxLines=2},LinearLayout.LayoutParams(0,-2,1f))
+                        val goal=s.productionGoals[item.ordinal]
+                        if(goal>0)card.addView(t.text("●",10f,if(s.productionQuantity(item)>=goal)0xff70e5a8.toInt() else t.gold))
+                        buttons[item]=card
+                        card
                     }
-                    chips.forEachIndexed{i,b->b.background=t.buttonSurface(t.orange,i==productionFilter)}
                 }
-                listOf("Все","Детали","Материалы","Изделия").chunked(2).forEachIndexed{rowIndex,group->
-                    val filterRow=t.row()
-                    group.forEachIndexed{columnIndex,label->
-                        val i=rowIndex*2+columnIndex
-                        val b=tabletButton(t,label,i==productionFilter){productionFilter=i;refreshItems();scroll.scrollTo(0,0)}.apply{textSize=10f;maxLines=1}
-                        chips.add(b);filterRow.addView(b,LinearLayout.LayoutParams(0,t.compactHeight(27,23),1f).apply{setMargins(t.dp(1),t.dp(1),t.dp(1),t.dp(1))})
-                    };filters.addView(filterRow)
+                productionPager(catalog,"catalog",entries,t.compactHeight(37,32),"Нет чертежей этой категории")
+                refreshEditor()
+                split.addView(catalog,LinearLayout.LayoutParams(0,-1,1.05f).apply{rightMargin=t.dp(4)})
+                split.addView(editor,LinearLayout.LayoutParams(0,-1,1.4f))
+                body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
+            }
+            "План производства"->{
+                val plan=s.refreshProductionPlan()
+                val targets=ProductionPlanner.targets
+                val active=targets.filter{s.productionGoals[it.ordinal]>0}.sortedBy{s.productionPriorities[it.ordinal]}
+                val fulfilled=active.count{s.productionQuantity(it)>=s.productionGoals[it.ordinal]}
+                val green=0xff70e5a8.toInt()
+                val summary=t.row()
+                summary.addView(t.text("Цели: "+fulfilled+" / "+active.size+" обеспечены",11f,t.gold,true),LinearLayout.LayoutParams(0,-2,1f))
+                summary.addView(t.text(if(s.automaticCargo)"● Автологистика" else "○ Ручная логистика",10.5f,if(s.automaticCargo)green else t.muted,true))
+                if(s.homeCampaign.blueprintUnlocked)summary.addView(tabletButton(t,"Горизонт"){JumpDriveWorkshop.show(t,s){update(page)}},LinearLayout.LayoutParams(t.dp(86),t.compactHeight(29,25)).apply{leftMargin=t.dp(4)})
+                body.addView(summary,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(3)})
+                val split=t.row().apply{gravity=android.view.Gravity.TOP}
+                val goals=detailPanel()
+                goals.addView(t.text("ЦЕЛЕВОЙ ЗАПАС",12f,t.gold,true))
+                goals.addView(t.text("P1 — высший · P5 — низший",9.5f,t.muted))
+                val goalRows=mutableListOf<()->View>()
+                fun goalRow(item:CargoItem,goal:Int,editable:Boolean):View{
+                    val quantity=s.productionQuantity(item)
+                    val card=t.row().apply{background=menuSurface(t);setPadding(t.dp(3),0,t.dp(3),0)}
+                    card.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(26),t.dp(26)))
+                    val text=t.column()
+                    text.addView(t.text(item.label.removeSuffix(" (в упаковке)"),10.5f,t.white,true).apply{maxLines=2})
+                    text.addView(t.text(quantity.toString()+" / "+goal+" "+item.unit,10f,if(quantity>=goal)green else t.gold,true))
+                    card.addView(text,LinearLayout.LayoutParams(0,-2,1f))
+                    if(editable){
+                        card.addView(tabletButton(t,"P"+s.productionPriorities[item.ordinal]){s.cycleProductionPriority(item);update(page)},LinearLayout.LayoutParams(t.dp(34),t.compactHeight(30,26)))
+                        card.addView(tabletButton(t,"×"){s.setProductionGoal(item,0);update(page)}.apply{contentDescription="Удалить цель "+item.label},LinearLayout.LayoutParams(t.dp(28),t.compactHeight(30,26)).apply{leftMargin=t.dp(2)})
+                    }else card.addView(t.text("Горизонт",9f,t.muted,true))
+                    return card
                 }
-                catalog.addView(filters);catalog.addView(scroll,LinearLayout.LayoutParams(-1,0,1f));refreshItems()
-                split.addView(catalog,LinearLayout.LayoutParams(0,-1,1.1f).apply{rightMargin=t.dp(3)})
-                split.addView(left,LinearLayout.LayoutParams(0,-1,1.35f).apply{rightMargin=t.dp(3)})
-                val right=detailPanel()
-                val tasks=t.column();val tasksScroll=ScrollView(t.c).apply{addView(tasks)}
-                fun title(text:String){tasks.addView(t.text(text,11f,t.orange,true))}
-                fun task(item:CargoItem,value:String,remove:Boolean=false){
-                    val r=t.row().apply{background=t.panel()}
-                    r.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(20),t.dp(20)))
-                    r.addView(t.text(item.label,10.5f,t.white),LinearLayout.LayoutParams(0,-2,1.4f))
-                    r.addView(t.text(value,10f,t.gold,true).apply{maxLines=1;if(android.os.Build.VERSION.SDK_INT>=26)setAutoSizeTextTypeUniformWithConfiguration(8,10,1,android.util.TypedValue.COMPLEX_UNIT_SP)},LinearLayout.LayoutParams(0,-2,1.15f))
-                    if(remove)r.addView(t.button("P"+s.productionPriorities[item.ordinal]){s.cycleProductionPriority(item);update(page)},LinearLayout.LayoutParams(t.dp(34),t.dp(25)))
-                    if(remove)r.addView(t.button("×"){s.setProductionGoal(item,0);update(page)},LinearLayout.LayoutParams(t.dp(25),t.dp(25)))
-                    tasks.addView(r,LinearLayout.LayoutParams(-1,t.compactHeight(32,27)).apply{bottomMargin=t.dp(1)})
+                active.forEach{item->goalRows.add{goalRow(item,s.productionGoals[item.ordinal],true)}}
+                if(s.prepareJumpDrive&&s.homeCampaign.blueprintUnlocked&&!s.homeCampaign.driveInstalled)
+                    LongRangeJumpDrive.recipe.forEach{(item,_)->goalRows.add{goalRow(item,s.productionTarget(item),false)}}
+                productionPager(goals,"goals",goalRows,t.compactHeight(44,40),"Задайте целевой запас на вкладке «Чертежи».")
+
+                val steps=detailPanel()
+                steps.addView(t.text("РЕКОМЕНДАЦИИ ИИ",12f,t.gold,true))
+                val stepCount=plan.withdraw.size+plan.raw.size+plan.craft.size
+                steps.addView(t.text(if(stepCount==0)"План не требует дополнительных операций" else "Операций: "+stepCount+" · Добыча: "+plan.raw.size,10f,t.muted))
+                val stepRows=mutableListOf<()->View>()
+                fun step(item:CargoItem,action:String,value:String,color:Int){
+                    stepRows.add{
+                        val row=t.row().apply{background=menuSurface(t);setPadding(t.dp(3),0,t.dp(3),0)}
+                        row.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(27),t.dp(27)))
+                        val description=t.column()
+                        description.addView(t.text(item.label.removeSuffix(" (в упаковке)"),10.5f,t.white,true).apply{maxLines=2})
+                        description.addView(t.text(action+" · "+value,10f,color,true).apply{maxLines=2})
+                        row.addView(description,LinearLayout.LayoutParams(0,-2,1f))
+                        row
+                    }
                 }
-                title("ЦЕЛЕВОЙ ЗАПАС")
-                tasks.addView(t.text("P1 — высший · P5 — низший",9f,t.muted))
-                val active=targets.filter{s.productionGoals[it.ordinal]>0}
-                if(active.isEmpty())tasks.addView(t.text("Нет целей",11f,t.muted))
-                active.forEach{task(it,s.productionQuantity(it).toString()+" / "+s.productionGoals[it.ordinal]+" "+it.unit,true)}
-                if(s.prepareJumpDrive&&s.homeCampaign.blueprintUnlocked&&!s.homeCampaign.driveInstalled){
-                    title("ЧЕРТЁЖ · ГОРИЗОНТ")
-                    LongRangeJumpDrive.recipe.forEach{(item,_)->task(item,s.productionQuantity(item).toString()+" / "+s.productionTarget(item)+" "+item.unit)}
-                }
-                title("РЕКОМЕНДАЦИИ ИИ")
-                if(plan.raw.isEmpty())tasks.addView(t.text(if(active.isEmpty()&&!s.prepareJumpDrive)"Выберите изделие слева" else "Сырьё обеспечено",11f,t.muted))
-                plan.withdraw.forEach{(item,n)->task(item,"Из запасов: "+n+" "+item.unit)}
-                plan.miningPriorities.forEach{(item,n)->task(item,"Добыть "+n+" · место "+minOf(n,s.cargoHold.freeUnits(item)))}
-                if(plan.craft.isNotEmpty()){title("ПЕРЕРАБОТКА И СБОРКА");plan.craft.forEach{(item,n)->task(item,"Изготовить "+n+" "+item.unit)}}
-                if(plan.craft.isNotEmpty()){
-                    val seconds=(plan.processingMilliseconds+999)/1000
-                    title("ЗАТРАТЫ ПРОИЗВОДСТВА")
-                    tasks.addView(t.text("Время: "+seconds/60+" мин "+seconds%60+" с · Энергия: "+plan.processingEnergy+" Э",11f,t.white))
-                    tasks.addView(t.text("Без добычи, перелётов и пауз",10f,t.muted))
-                }
-                if(!plan.fitsAllStages(s.cargoHold))tasks.addView(t.text("Необходима работа партиями",11f,t.gold))
-                right.addView(tasksScroll,LinearLayout.LayoutParams(-1,0,1f))
-                val statuses=s.workshop.status(s).lines().filter{it.isNotBlank()}
-                statuses.chunked(2).forEach{group->
-                    val statusRow=t.row()
-                    group.forEach{line->statusRow.addView(t.text(line,9f,t.gold,true).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END},LinearLayout.LayoutParams(0,-2,1f))}
-                    right.addView(statusRow)
-                }
-                val factoryActions=t.row()
-                smallAction(factoryActions,"Запустить план"){
+                plan.withdraw.forEach{(item,n)->step(item,"Со склада",n.toString()+" "+item.unit,t.gold)}
+                plan.miningPriorities.forEach{(item,n)->step(item,"Добыть",n.toString()+" "+item.unit+" · место "+minOf(n,s.cargoHold.freeUnits(item)),0xff75d9e9.toInt())}
+                plan.craft.forEach{(item,n)->step(item,"Изготовить",n.toString()+" "+item.unit,t.gold)}
+                productionPager(steps,"plan",stepRows,t.compactHeight(50,46),if(active.isEmpty()&&!s.prepareJumpDrive)"Нет производственных целей." else "Все необходимые запасы обеспечены.")
+                split.addView(goals,LinearLayout.LayoutParams(0,-1,1f).apply{rightMargin=t.dp(4)})
+                split.addView(steps,LinearLayout.LayoutParams(0,-1,1f))
+                body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
+                val foot=t.row().apply{background=menuSurface(t);setPadding(t.dp(4),t.dp(2),t.dp(4),t.dp(2))}
+                val cost=t.column()
+                val seconds=(plan.processingMilliseconds+999)/1000
+                cost.addView(t.text("Расчёт: "+seconds/60+" мин "+seconds%60+" с · "+plan.processingEnergy+" Э",10.5f,t.white,true))
+                cost.addView(t.text(if(!plan.fitsAllStages(s.cargoHold))"Потребуется производство партиями" else "Без учёта добычи, перелётов и пауз",9.5f,t.muted))
+                foot.addView(cost,LinearLayout.LayoutParams(0,-2,1f))
+                foot.addView(t.goldButton("Запустить план"){
                     if(!s.startProductionPlan())notice("Нет доступных партий. Проверьте сырьё и комплектующие")
                     else notice("План запущен · продолжите полёт")
                     update(page)
-                }
-                smallAction(factoryActions,if(s.automaticManufacturing)"● Автозавод" else "○ Автозавод"){
-                    s.automaticManufacturing=!s.automaticManufacturing
-                    s.workshop.wake()
-                    update(page)
-                }
-                right.addView(factoryActions)
-                right.addView(tabletButton(t,"Стоп производства"){s.stopProduction();update(page)},LinearLayout.LayoutParams(-1,t.compactHeight(29,25)))
-                right.addView(t.text("Партии выполняются в полёте вне боя · меню ставит производство на паузу",10f,t.muted))
-                split.addView(right,LinearLayout.LayoutParams(0,-1,1.25f))
-                body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
-                trackScroll("production:items:"+productionFilter,scroll);trackScroll("production:tasks",tasksScroll)
+                },LinearLayout.LayoutParams(t.dp(135),t.compactHeight(32,27)))
+                body.addView(foot,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(3)})
             }
             "Грузовой трюм"->{
                 cargoSummary(body)
@@ -1701,7 +1804,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val controls=t.row()
                 smallAction(controls,if(s.automaticCargo)"● Авто · ИИ" else "Авто · ИИ"){s.automaticCargo=true;s.refreshProductionPlan();update(page)}
                 smallAction(controls,if(!s.automaticCargo)"● Ручной" else "Ручной"){s.automaticCargo=false;update(page)}
-                smallAction(controls,"Цели ИИ"){open("Бортовой ИИ")}
+                smallAction(controls,"Цели ИИ"){open("План производства")}
                 body.addView(controls)
                 val draft=hold.allocation()
                 val status=t.text("Распределено "+draft.sum()+"%",11f,t.gold,true)
