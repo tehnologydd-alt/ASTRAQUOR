@@ -45,3 +45,21 @@ class MaterialGlyph(t:Theme,private val item:CargoItem):View(t.c){
         };c.restore()
     }
 }
+
+/** Compact visual inventory of a survey contact; quantities preserve the scanner's uncertainty. */
+internal fun resourceTiles(t:Theme,parent:android.widget.LinearLayout,entries:List<Pair<CargoItem,String>>,emphasized:Set<CargoItem> = emptySet()){
+    entries.chunked(2).forEach{group->
+        val row=t.row()
+        group.forEach{(item,amount)->
+            val tile=t.row().apply{background=menuSurface(t);setPadding(t.dp(3),0,t.dp(3),0)}
+            tile.addView(MaterialGlyph(t,item),android.widget.LinearLayout.LayoutParams(t.dp(25),t.dp(25)))
+            val labels=t.column()
+            labels.addView(t.text(item.label,9.5f,t.white).apply{maxLines=2})
+            labels.addView(t.text(amount,11f,if(item in emphasized)t.gold else 0xffa7e65b.toInt(),true).apply{maxLines=1})
+            tile.addView(labels,android.widget.LinearLayout.LayoutParams(0,-2,1f))
+            row.addView(tile,android.widget.LinearLayout.LayoutParams(0,t.compactHeight(40,35),1f).apply{setMargins(t.dp(1),t.dp(1),t.dp(1),t.dp(1))})
+        }
+        if(group.size==1)row.addView(View(t.c),android.widget.LinearLayout.LayoutParams(0,1,1f))
+        parent.addView(row)
+    }
+}

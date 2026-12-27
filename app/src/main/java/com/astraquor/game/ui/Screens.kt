@@ -519,59 +519,71 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private fun scannerWorkspace(body:LinearLayout,page:String){
         val contacts=s.resourceContacts()
         var candidate=s.navigationContact?.id
-        val compact=t.c.resources.configuration.screenHeightDp<420
-        val buttonH=t.dp(if(compact)25 else 32)
-        body.addView(t.text(s.scanner.label+" · открыто месторождений: "+contacts.size,10f,t.muted))
-        val controls=t.row()
-        controls.addView(t.goldButton("Сканировать · "+s.scanCost+" Э"){if(s.scan())update(page)else notice("Недостаточно энергии или активен бой")}.apply{textSize=11f;maxLines=1;isEnabled=!s.battle&&s.hp>0&&s.energy>=s.scanCost},LinearLayout.LayoutParams(0,buttonH,1.3f))
-        if(!t.c.getSharedPreferences("astraquor.interface",0).getBoolean("experimental",false))controls.addView(t.button("Оборудование"){open("Сканеры")}.apply{textSize=10f;maxLines=1},LinearLayout.LayoutParams(0,buttonH,1f))
-        controls.addView(t.button("Задания ИИ"){open("План производства")}.apply{textSize=10f;maxLines=1},LinearLayout.LayoutParams(0,buttonH,1f))
-        controls.addView(t.button("Архив · "+s.research.entries.size){ResearchArchiveView.show(t,s,changed)}.apply{textSize=10f;maxLines=1},LinearLayout.LayoutParams(0,buttonH,1f))
-        body.addView(controls)
+        val buttonH=t.compactHeight(30,25)
         lateinit var renderDetails:()->Unit
         val map=ResourceSurveyMap(t,s.pose,contacts,s.navigationContact?.id){id->
             candidate=id
             if(id==null&&s.clearResourceSelection())changed()
             renderDetails()
         }
-        val scale=t.row()
-        fun scaleButton(label:String,weight:Float=1f,action:()->Unit):Button{
-            val b=t.button(label,action).apply{textSize=10f;maxLines=1}
-            scale.addView(b,LinearLayout.LayoutParams(0,buttonH,weight).apply{setMargins(t.dp(1),t.dp(1),t.dp(1),t.dp(1))})
+        val controls=t.row()
+        controls.addView(t.text("Месторождений: "+contacts.size,11f,t.gold,true).apply{maxLines=1},LinearLayout.LayoutParams(0,-2,1f))
+        fun control(label:String,width:Int,primary:Boolean=false,action:()->Unit):Button{
+            val b=(if(primary)t.goldButton(label,action) else tabletButton(t,label,false,action)).apply{textSize=10f;maxLines=1}
+            controls.addView(b,LinearLayout.LayoutParams(t.dp(width),buttonH).apply{leftMargin=t.dp(2)})
             return b
         }
-        val footer=t.text("",9f,t.muted).apply{maxLines=1}
-        fun legend(){footer.text="± "+map.scaleText()+" · "+s.sector+"  |  Оранжевый: по плану ИИ · бирюзовый: прочие · серый: истощён"}
-        scaleButton("−"){map.zoom(false);legend()}
-        scaleButton("+"){map.zoom(true);legend()}
-        val focus=scaleButton("Сектор",1.5f){map.toggleFocus();legend()}
-        focus.setOnClickListener{map.toggleFocus();focus.text=if(map.sectorFocus)"Сектор" else "М7";legend()}
-        scaleButton("Автомасштаб",1.5f){map.resetZoom();legend()}
-        body.addView(scale)
+        val scan=control("Скан · "+s.scanCost+" Э",95,true){if(s.scan())update(page)else notice("Недостаточно энергии или активен бой")}
+        scan.isEnabled=!s.battle&&s.hp>0&&s.energy>=s.scanCost
+        val focus=control("Сектор",50){map.toggleFocus()}
+        focus.setOnClickListener{map.toggleFocus();focus.text=if(map.sectorFocus)"Сектор" else "М7"}
+        control("−",29){map.zoom(false)}
+        control("+",29){map.zoom(true)}
+        control("Обзор",48){map.resetZoom()}
+        val pick=control("Объекты ▾",72){}
+        pick.setOnClickListener{
+            val choices=contacts.sortedBy{it.distance}.map{c->
+                NeonPopup.Entry(c.deposit.name+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",c.distance/1000)){
+                    candidate=c.deposit.id;map.resetZoom();renderDetails()
+                }
+            }.toMutableList()
+            if(candidate!=null||s.navigationContact!=null)choices.add(0,NeonPopup.Entry("Снять выделение"){candidate=null;if(s.clearResourceSelection())changed();renderDetails()})
+            if(choices.isNotEmpty())NeonPopup.show(t,pick,"МЕСТОРОЖДЕНИЯ",choices,2)
+        }
+        body.addView(controls,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(3)})
         val split=t.row().apply{gravity=android.view.Gravity.TOP}
-        split.addView(map,LinearLayout.LayoutParams(0,-1,1.45f).apply{rightMargin=t.dp(4)})
+        val mapPanel=t.column()
+        mapPanel.addView(map,LinearLayout.LayoutParams(-1,0,1f))
+        val legend=t.row()
+        listOf("◆ По плану ИИ" to t.gold,"◆ Прочие" to 0xff36d2c6.toInt(),"◆ Истощено" to t.muted).forEach{(label,color)->
+            legend.addView(t.text(label,9f,color,true).apply{maxLines=1},LinearLayout.LayoutParams(0,-2,1f))
+        }
+        mapPanel.addView(legend)
+        split.addView(mapPanel,LinearLayout.LayoutParams(0,-1,1.9f).apply{rightMargin=t.dp(4)})
         val detail=detailPanel()
-        detail.addView(t.text("ВЫБРАННАЯ ЦЕЛЬ",11f,t.orange,true))
-        val identity=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
+        val identity=t.row()
         val glyph=FrameLayout(t.c)
-        identity.addView(glyph,LinearLayout.LayoutParams(t.dp(if(compact)35 else 48),t.dp(if(compact)35 else 48)))
+        identity.addView(glyph,LinearLayout.LayoutParams(t.dp(39),t.dp(39)).apply{rightMargin=t.dp(3)})
         val labels=t.column()
-        val name=t.text("",14f,t.gold,true);val distance=t.text("",10f,t.white);val bearing=t.text("",9f,t.muted)
-        labels.addView(name);labels.addView(distance);labels.addView(bearing)
+        val name=t.text("Выберите месторождение",13f,t.white,true).apply{maxLines=2}
+        val distance=t.text("",11f,t.shield,true)
+        val state=t.text("",10f,t.muted).apply{maxLines=2}
+        labels.addView(name);labels.addView(distance);labels.addView(state)
         identity.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
         detail.addView(identity)
         val ore=t.column()
         val scroll=ScrollView(t.c).apply{addView(ore);isFillViewport=false}
-        detail.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-        val pick=t.goldButton("Выбрать цель ▾"){}.apply{textSize=10f;maxLines=1}
-        pick.setOnClickListener{
-            val choices=contacts.map{c->NeonPopup.Entry(c.deposit.name+" · "+(c.distance/1000).toInt()+" км",""){candidate=c.deposit.id;renderDetails()}}.toMutableList()
-            if(candidate!=null||s.navigationContact!=null)choices.add(0,NeonPopup.Entry("Снять цель",""){candidate=null;if(s.clearResourceSelection())changed();renderDetails()})
-            if(choices.isNotEmpty())NeonPopup.show(t,pick,"МЕСТОРОЖДЕНИЯ",choices,2)
+        detail.addView(scroll,LinearLayout.LayoutParams(-1,0,1f).apply{topMargin=t.dp(3)})
+        val route=tabletButton(t,"Отметить цель"){}
+        val auto=t.goldButton("Лететь к цели"){}.apply{textSize=11f}
+        val info=tabletButton(t,"Подробнее"){
+            val contact=contacts.firstOrNull{it.deposit.id==candidate}
+            contact?.deposit?.let{d->
+                val b=d.bearing(s.pose)
+                val ores=CargoItem.values().take(6).filter{d.remaining[it.ordinal]>0}.joinToString("\n"){it.label+" · "+s.survey.quantityText(s.sector,d.remaining[it.ordinal])+" т"}
+                MissionUi.show(t,d.name,"Месторождение","Курс "+b.yaw.toInt()+"° · тангаж "+b.pitch.toInt()+"°\nВысота Y: "+d.y.toInt()+" м\nДиаметр: "+(d.radiusMetres*2).toInt()+" м\n\n"+ores)
+            }
         }
-        detail.addView(pick,LinearLayout.LayoutParams(-1,buttonH))
-        val route=t.button("Проложить маршрут"){}.apply{textSize=10f;maxLines=1}
-        val auto=t.button("Автопилот"){}.apply{textSize=10f;maxLines=1}
         route.setOnClickListener{
             val id=candidate
             if(id!=null){
@@ -585,14 +597,13 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             else if(s.canLaunchDrones){if(s.toggleMining()){changed();resumeFlight()}}
             else if(s.startAutopilot()){changed();resumeFlight()}
         }
-        detail.addView(route,LinearLayout.LayoutParams(-1,buttonH))
-        val actionRow=t.row()
-        actionRow.addView(auto,LinearLayout.LayoutParams(0,buttonH,1.2f))
-        actionRow.addView(t.button("В полёт"){resumeFlight()}.apply{textSize=10f;maxLines=1},LinearLayout.LayoutParams(0,buttonH,1f))
-        detail.addView(actionRow)
-        split.addView(detail,LinearLayout.LayoutParams(0,-1,1f))
+        detail.addView(auto,LinearLayout.LayoutParams(-1,buttonH).apply{topMargin=t.dp(2)})
+        val actions=t.row()
+        actions.addView(route,LinearLayout.LayoutParams(0,buttonH,1.2f).apply{rightMargin=t.dp(2)})
+        actions.addView(info,LinearLayout.LayoutParams(0,buttonH,.8f))
+        detail.addView(actions)
+        split.addView(detail,LinearLayout.LayoutParams(0,-1,1.15f))
         body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
-        body.addView(footer,LinearLayout.LayoutParams(-1,t.dp(15)))
         renderDetails={
             val contact=contacts.firstOrNull{it.deposit.id==candidate}
             val d=contact?.deposit
@@ -600,29 +611,28 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             map.update(s.pose,contacts,s.navigationContact?.id);map.preview(candidate)
             glyph.removeAllViews();ore.removeAllViews()
             if(d==null){
-                name.text=if(contacts.isEmpty())"Нет контактов" else "Цель не выбрана"
-                distance.text=if(contacts.isEmpty())"Запустите сканирование" else "Выберите месторождение на карте";bearing.text=""
+                name.text=if(contacts.isEmpty())"Нет месторождений" else "Выберите месторождение"
+                distance.text="";state.text=if(contacts.isEmpty())"Запустите сканирование" else "Коснитесь метки или откройте список объектов"
             }else{
                 val primary=CargoItem.values()[d.mineralType]
                 glyph.addView(MaterialGlyph(t,primary),FrameLayout.LayoutParams(-1,-1))
                 val b=d.bearing(s.pose)
-                name.text=d.name+(if(selected)" · МАРШРУТ" else "")
-                distance.text="Расстояние: "+java.lang.String.format(java.util.Locale.ROOT,"%.2f км",b.distance/1000)
-                bearing.text="Курс "+b.yaw.toInt()+"° · тангаж "+b.pitch.toInt()+"° · Y "+d.y.toInt()+" м"
-                ore.addView(t.text(if(d.depleted)"Истощено" else if(d.readyForDrones(s.pose))"В зоне запуска дронов" else "Диаметр "+(d.radiusMetres*2).toInt()+" м",10f,t.cyan,true))
-                CargoItem.values().take(6).filter{d.remaining[it.ordinal]>0}.forEach{item->
-                    val row=t.row()
-                    row.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(18),t.dp(18)))
-                    row.addView(t.text(item.label+" · "+s.survey.quantityText(s.sector,d.remaining[item.ordinal])+" т",10f,if((contact?.need?.get(item)?:0)>0)t.gold else t.white),LinearLayout.LayoutParams(0,-2,1f))
-                    ore.addView(row)
-                }
+                name.text=d.name
+                distance.text=java.lang.String.format(java.util.Locale.ROOT,"%.2f км",b.distance/1000)
+                state.text=if(d.depleted)"Истощено" else if(d.readyForDrones(s.pose))"В зоне запуска дронов" else if(selected)"Цель отмечена" else "Обнаружено сканером"
+                val resources=CargoItem.values().take(6).filter{d.remaining[it.ordinal]>0}
+                if(resources.isNotEmpty()){
+                    ore.addView(t.text("РЕСУРСЫ",10f,t.gold,true))
+                    resourceTiles(t,ore,resources.map{it to (s.survey.quantityText(s.sector,d.remaining[it.ordinal])+" т")},resources.filter{(contact?.need?.get(it)?:0)>0}.toSet())
+                }else ore.addView(t.text("Запасы истощены",11f,t.muted,true))
             }
             pick.isEnabled=contacts.isNotEmpty()
-            route.text=if(selected)"Снять цель" else "Проложить маршрут"
+            route.text=if(selected)"Снять отметку" else "Отметить цель"
             route.isEnabled=selected||d!=null&&!s.battle&&!s.mining.active&&!s.docking.locked
-            auto.text=if(s.mining.active)"Отозвать дроны" else if(s.autopilot.active)"Отключить авто" else if(selected&&s.canLaunchDrones)"Выпустить дроны" else "Автопилот"
+            auto.text=if(s.mining.active)"Отозвать дроны" else if(s.autopilot.active)"Отключить автопилот" else if(selected&&s.canLaunchDrones)"Выпустить дроны" else "Лететь к цели"
             auto.isEnabled=s.mining.active||s.autopilot.active||(selected&&(s.canLaunchDrones||s.canStartAutopilot))
-            legend()
+            auto.visibility=if(d!=null||s.mining.active||s.autopilot.active)View.VISIBLE else View.GONE
+            actions.visibility=if(d!=null)View.VISIBLE else View.GONE
         }
         renderDetails()
     }
