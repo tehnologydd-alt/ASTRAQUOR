@@ -1387,8 +1387,10 @@ class GameState {
         log("М7 · Заказ: "+item.label+" × "+recipe.output*batches)
         return recipe.output*batches
     }
+    fun productionMaterials(item:CargoItem,batches:Int=1)=M7Workshop.materialsFor(item,batches,cargo,warehouse,workshop.reservationsFor(null,productionReservations()))
+    fun canStartProductionPlan()=workshopReady&&(workshop.hasReadyPlan(this)||workshop.jobs.any{it?.planned==true})
     fun startProductionPlan():Boolean{
-        if(!workshopReady||(!workshop.hasReadyPlan(this)&&workshop.jobs.none{it?.planned==true}))return false
+        if(!canStartProductionPlan())return false
         workshop.requestPlan()
         return true
     }

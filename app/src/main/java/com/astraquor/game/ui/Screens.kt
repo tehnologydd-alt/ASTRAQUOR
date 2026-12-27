@@ -175,6 +175,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private var droneTab=0
     private var weaponChoice=0
     private var cargoTab=0
+    private var warehouseTab=4
+    private var warehouseChoice=0
     private val equipmentChoice=mutableMapOf<String,Int>()
     private var productionChoice=0
     private var productionFilter=0
@@ -430,26 +432,31 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     }
     private fun cargoTable(parent:LinearLayout,warehouse:Boolean,page:String){
         val filter=t.row()
-        listOf("Сырьё","Материалы","Компоненты","Изделия","В наличии").forEachIndexed{i,label->
-            filter.addView(tabletButton(t,label,cargoTab==i){cargoTab=i;cargoChoice=0;open(page)},LinearLayout.LayoutParams(0,t.compactHeight(30,25),1f))
+        val tab=if(warehouse)warehouseTab else cargoTab
+        val labels=if(warehouse)listOf(4 to "На складе",1 to "Материалы",2 to "Детали",3 to "Изделия",0 to "Сырьё") else listOf(0 to "Сырьё",4 to "В трюме",1 to "Материалы",2 to "Детали",3 to "Изделия")
+        labels.forEach{(i,label)->
+            filter.addView(tabletButton(t,label,tab==i){
+                if(warehouse){warehouseTab=i;warehouseChoice=0}else{cargoTab=i;cargoChoice=0};open(page)
+            },LinearLayout.LayoutParams(0,t.compactHeight(30,25),1f))
         }
         parent.addView(filter)
-        val items=CargoItem.values().filter{item->when(cargoTab){0->item.group.ordinal<6;1->item.group==CargoGroup.REFINED;2->item.group==CargoGroup.COMPONENTS;3->item.group==CargoGroup.PRODUCTS;else->s.cargo[item.ordinal]>0||(warehouse&&s.warehouse[item.ordinal]>0)}}
-        val selected=items.getOrNull(cargoChoice.coerceIn(0,(items.size-1).coerceAtLeast(0)))
+        val store=if(warehouse)s.warehouse else s.cargo
+        val items=CargoItem.values().filter{item->when(tab){0->item.group.ordinal<6;1->item.group==CargoGroup.REFINED;2->item.group==CargoGroup.COMPONENTS;3->item.group==CargoGroup.PRODUCTS;else->store[item.ordinal]>0}}
+        val selected=items.getOrNull((if(warehouse)warehouseChoice else cargoChoice).coerceIn(0,(items.size-1).coerceAtLeast(0)))
         val pair=t.row().apply{gravity=android.view.Gravity.TOP}
         val left=detailPanel()
         val header=t.row()
         header.addView(t.text("НАИМЕНОВАНИЕ",10f,t.gold,true),LinearLayout.LayoutParams(0,-2,1.7f))
-        header.addView(t.text("Трюм",10f,t.muted),LinearLayout.LayoutParams(0,-2,.7f))
-        header.addView(t.text("Склад",10f,t.muted),LinearLayout.LayoutParams(0,-2,.7f))
+        header.addView(t.text(if(warehouse)"Склад" else "Трюм",10f,t.gold,true),LinearLayout.LayoutParams(0,-2,.7f))
+        header.addView(t.text(if(warehouse)"Трюм" else "Склад",10f,t.muted),LinearLayout.LayoutParams(0,-2,.7f))
         left.addView(header)
         val list=t.column();val scroll=ScrollView(t.c).apply{addView(list)}
         items.forEachIndexed{index,item->
-            val r=t.row().apply{background=menuSurface(t,item==selected);setOnClickListener{cargoChoice=index;open(page)}}
+            val r=t.row().apply{background=menuSurface(t,item==selected);setOnClickListener{if(warehouse)warehouseChoice=index else cargoChoice=index;open(page)}}
             val name=t.row();name.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(30),t.dp(30)));name.addView(t.text(item.label,11f,t.white).apply{maxLines=2},LinearLayout.LayoutParams(0,-2,1f))
             r.addView(name,LinearLayout.LayoutParams(0,-2,1.7f))
-            r.addView(t.text(s.cargo[item.ordinal].toString()+" "+item.unit,11f,t.white),LinearLayout.LayoutParams(0,-2,.7f))
-            r.addView(t.text(s.warehouse[item.ordinal].toString()+" "+item.unit,11f,t.white),LinearLayout.LayoutParams(0,-2,.7f))
+            r.addView(t.text(store[item.ordinal].toString()+" "+item.unit,11f,t.white,true),LinearLayout.LayoutParams(0,-2,.7f))
+            r.addView(t.text((if(warehouse)s.cargo[item.ordinal] else s.warehouse[item.ordinal]).toString()+" "+item.unit,10f,t.muted),LinearLayout.LayoutParams(0,-2,.7f))
             list.addView(r,LinearLayout.LayoutParams(-1,t.compactHeight(35,30)).apply{bottomMargin=t.dp(2)})
         }
         if(items.isEmpty())list.addView(t.text("Нет запасов в категории",12f,t.muted))
@@ -462,18 +469,17 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             detail.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(-1,0,1f))
             detail.addView(t.text(item.description,10f,t.muted))
             detail.addView(t.text("Трюм: "+qty+" "+item.unit+" · склад: "+s.warehouse[n]+" "+item.unit,11f,t.white,true))
-            detail.addView(t.text("Объём: "+CargoHold.volumeText(item.litres.toLong()*qty)+" · масса: "+CargoHold.massText(item.kg.toLong()*qty),10f,t.muted))
+            detail.addView(t.text((if(warehouse)"На складе" else "В трюме")+": "+CargoHold.volumeText(item.litres.toLong()*store[n])+" · "+CargoHold.massText(item.kg.toLong()*store[n]),10f,t.muted))
+            detail.addView(t.text(if(item.group.ordinal<6)"Основное место: трюм · сырьё для переработки." else "Основное место: склад · запасы для производства и использования.",9f,t.gold))
             val row=t.row()
             row.addView(tabletButton(t,"На склад +"+batch){if(s.transfer(n,true))update(page)}.apply{isEnabled=!s.battle&&qty>=batch&&M7Workshop.canStore(item,batch,s.warehouse)},LinearLayout.LayoutParams(0,t.compactHeight(33,28),1f))
             row.addView(tabletButton(t,"В трюм +"+batch){if(s.transfer(n,false))update(page)}.apply{isEnabled=!s.battle&&s.warehouse[n]>=batch&&s.cargoHold.canAdd(item,batch)},LinearLayout.LayoutParams(0,t.compactHeight(33,28),1f))
             detail.addView(row)
         }else detail.addView(t.text("Выберите материал",12f,t.muted))
-        val links=t.row()
-        smallAction(links,"Отсеки"){open("Распределение трюма")};smallAction(links,"Производство"){open("Бортовой ИИ")}
-        detail.addView(links)
+        // Navigation is already available in the permanent menu and sub-navigation.
         pair.addView(detail,LinearLayout.LayoutParams(0,-1,1f))
         parent.addView(pair,LinearLayout.LayoutParams(-1,0,1f))
-        trackScroll("cargo:"+page+":"+cargoTab,scroll)
+        trackScroll("cargo:"+page+":"+tab,scroll)
     }
     /** Shared equipment browser. Only one preview and one detail panel are alive. */
     private fun <T> equipment(body:LinearLayout,page:String,types:List<T>,installed:Int,level:Int,
@@ -1516,11 +1522,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val selected=members[crewChoice.coerceIn(0,members.lastIndex)]
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
                 val roster=t.column()
-                fun headshot(member:CrewMember,thumb:Boolean)=ImageView(t.c).apply{
-                    scaleType=if(thumb)ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
-                    contentDescription=member.fullName
-                    setImageBitmap(CrewPortraits.load(t,member))
-                }
+                fun headshot(member:CrewMember)=CrewPortraitCard(t,member)
                 fun compactText(value:String,size:Float,color:Int,bold:Boolean=false)=t.text(value,size,color,bold).apply{
                     maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END
                     if(android.os.Build.VERSION.SDK_INT>=26)setAutoSizeTextTypeUniformWithConfiguration(7,size.toInt().coerceAtLeast(8),1,android.util.TypedValue.COMPLEX_UNIT_SP)
@@ -1530,7 +1532,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     group.forEach{member->
                         val chosen=member==selected
                         val card=t.column().apply{background=menuSurface(t,chosen);setPadding(t.dp(2),t.dp(2),t.dp(2),t.dp(2))}
-                        card.addView(headshot(member,true),LinearLayout.LayoutParams(-1,0,1f))
+                        card.addView(headshot(member),LinearLayout.LayoutParams(-1,0,1f))
                         card.addView(compactText(member.fullName,10f,if(chosen)t.gold else t.white,true).apply{gravity=android.view.Gravity.CENTER},LinearLayout.LayoutParams(-1,t.dp(15)))
                         val memberRole=when(member){CrewMember.ASTRA->"ИИ М7";CrewMember.WALD->"Старший офицер";CrewMember.VOSS->"Вооружение";CrewMember.SOREN->"Наука";CrewMember.HALE->"Снабжение";else->member.role}
                         card.addView(compactText(memberRole,9f,t.muted).apply{gravity=android.view.Gravity.CENTER},LinearLayout.LayoutParams(-1,t.dp(13)))
@@ -1550,7 +1552,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val rank=listOf("Специалист","Опытный","Эксперт","Ведущий эксперт","Мастер")[(level-1)/10]
                 val dossier=CrewDossier.forMember(selected)
                 val head=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
-                head.addView(headshot(selected,false),LinearLayout.LayoutParams(t.compactHeight(82,67),t.compactHeight(98,80)))
+                head.addView(headshot(selected),LinearLayout.LayoutParams(t.compactHeight(82,67),t.compactHeight(98,80)))
                 val info=t.column()
                 info.addView(t.text(selected.fullName,15f,t.white,true))
                 info.addView(t.text(selected.role,11f,t.gold,true))
@@ -1750,50 +1752,75 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val recipePanel=t.column()
                 val stats=t.text("",10f,t.gold,true).apply{maxLines=2}
                 recipePanel.addView(stats)
-                recipePanel.addView(t.text("МАТЕРИАЛЫ НА ПАРТИЮ",10f,t.gold,true))
+                recipePanel.addView(t.text("МАТЕРИАЛЫ ЗАКАЗА",10f,t.gold,true))
                 val materials=t.column()
                 val materialScroll=ScrollView(t.c).apply{isFillViewport=false;addView(materials)}
                 recipePanel.addView(materialScroll,LinearLayout.LayoutParams(-1,0,1f))
                 preview.addView(recipePanel,LinearLayout.LayoutParams(0,-1,1.2f))
                 editor.addView(preview,LinearLayout.LayoutParams(-1,0,1f).apply{topMargin=t.dp(3);bottomMargin=t.dp(3)})
-                val input=EditText(t.c).apply{
-                    inputType=android.text.InputType.TYPE_CLASS_NUMBER;setSingleLine(true)
-                    setTextColor(t.white);textSize=13f;setPadding(t.dp(5),0,t.dp(5),0);background=t.panel();contentDescription="Целевой запас"
-                }
-                editor.addView(t.text("ЦЕЛЕВОЙ ЗАПАС",10f,t.gold,true))
+                val goalInput=QuantityStepper(t,0,ProductionPlanner.MAX_TARGET,10,"Целевой запас")
+                val batchInput=QuantityStepper(t,1,WorkshopSchedule.MAX_MANUAL_BATCHES,1,"Количество партий")
+                editor.addView(t.text("ЦЕЛЕВОЙ ЗАПАС · количество изделий, не партий",10f,t.gold,true))
                 val edit=t.row()
-                edit.addView(input,LinearLayout.LayoutParams(0,t.compactHeight(32,28),.6f).apply{rightMargin=t.dp(3)})
+                edit.addView(goalInput,LinearLayout.LayoutParams(0,-2,1f).apply{rightMargin=t.dp(3)})
                 edit.addView(t.goldButton("Сохранить цель"){
-                    val n=input.text.toString().toIntOrNull()
-                    if(n!=null&&s.setProductionGoal(selected,n)){changed();notice("Цель сохранена");open(page)}
-                    else notice("Введите от 0 до "+ProductionPlanner.MAX_TARGET)
-                },LinearLayout.LayoutParams(0,t.compactHeight(32,28),1.4f))
+                    if(s.setProductionGoal(selected,goalInput.value)){changed();notice("Цель сохранена");open(page)}
+                },LinearLayout.LayoutParams(0,t.compactHeight(32,28),1f))
                 editor.addView(edit)
-                val batchButton=tabletButton(t,"Изготовить одну партию"){
-                    val queued=s.manufacture(selected,1)
+                val batchStatus=t.text("",9f,t.muted,true).apply{maxLines=2}
+                val batchRow=t.row()
+                batchRow.addView(batchInput,LinearLayout.LayoutParams(0,-2,1f).apply{rightMargin=t.dp(3)})
+                val batchButton=tabletButton(t,"Изготовить"){
+                    val queued=s.manufacture(selected,batchInput.value)
                     if(queued>0){notice("Заказ принят: "+queued+" "+selected.unit+" · продолжите полёт");update(page)}
-                    else notice("Линия занята, недоступна или не хватает материалов")
+                    else notice("Проверьте доступные материалы и состояние линии")
                 }
-                editor.addView(batchButton,LinearLayout.LayoutParams(-1,t.compactHeight(30,26)).apply{topMargin=t.dp(2)})
+                batchRow.addView(batchButton,LinearLayout.LayoutParams(0,t.compactHeight(32,28),1f))
+                editor.addView(t.text("ПАРТИИ · ручной заказ",10f,t.gold,true))
+                editor.addView(batchRow);editor.addView(batchStatus)
+                fun refreshRecipe(){
+                    val recipe=ProductionPlanner.recipeFor(selected)
+                    val rate=WorkshopSchedule.rate(selected)
+                    val count=batchInput.value
+                    val output=(recipe?.output?:0)*count
+                    stats.text=if(recipe==null||rate==null)"" else "Выход: "+output+" "+selected.unit+" · "+count+" парт.\n"+(rate.seconds*count)+" с · "+rate.energyPerSecond+" Э/с"
+                    materials.removeAllViews()
+                    val needs=s.productionMaterials(selected,count)
+                    needs.forEach{need->
+                        val item=need.item
+                        val row=t.row()
+                        row.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(20),t.dp(20)))
+                        val labels=t.column()
+                        labels.addView(t.text(item.label,10f,t.white,true).apply{maxLines=2})
+                        val stock="Свободно "+need.available+" / нужно "+need.required+" "+item.unit
+                        labels.addView(t.text(stock,9f,if(need.missing>0)0xffff777d.toInt() else 0xff70e5a8.toInt(),true))
+                        if(need.missing>0)labels.addView(t.text("Не хватает "+need.missing+" "+item.unit+(if(need.reserved>0)" · резерв "+need.reserved else ""),9f,0xffff777d.toInt()))
+                        row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
+                        materials.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(2)})
+                    }
+                    materialScroll.scrollTo(0,0)
+                    val available=s.canManufacture(selected)
+                    batchButton.text="Изготовить · "+output+" "+selected.unit
+                    batchButton.isEnabled=available>=count
+                    batchStatus.text=when{
+                        !s.workshopReady->"Производство недоступно: бой или аварийный режим"
+                        needs.any{it.missing>0}->"Не хватает материалов · красные строки выше"
+                        !s.workshop.freeLine(selected)->"Подходящая линия занята"
+                        !M7Workshop.outputSpaceAvailable(selected,s.warehouse)->"Недостаточно места на складе"
+                        available<count->"Доступно партий: "+available
+                        else->"Материалы обеспечены · заказ выполняется в полёте"
+                    }
+                    batchStatus.setTextColor(if(batchButton.isEnabled)0xff70e5a8.toInt() else 0xffff777d.toInt())
+                }
+                batchInput.onChange={refreshRecipe()}
                 fun refreshEditor(){
                     name.text=selected.label
                     val goal=s.productionGoals[selected.ordinal]
                     inventory.text="В наличии: "+s.productionQuantity(selected)+" "+selected.unit+"  ·  Цель: "+goal+" "+selected.unit
                     targetArt.removeAllViews();targetArt.addView(MaterialGlyph(t,selected),FrameLayout.LayoutParams(-1,-1))
-                    input.setText((goal.takeIf{it>0}?:10).toString())
-                    val recipe=ProductionPlanner.recipeFor(selected)
-                    val rate=WorkshopSchedule.rate(selected)
-                    stats.text=if(recipe==null||rate==null)"" else "Выход: "+recipe.output+" "+selected.unit+"\n"+rate.seconds+" с · "+rate.energyPerSecond+" Э/с"
-                    materials.removeAllViews()
-                    recipe?.inputs?.forEach{(item,n)->
-                        val row=t.row()
-                        row.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(18),t.dp(18)))
-                        row.addView(t.text(item.label,10f,t.white).apply{maxLines=2},LinearLayout.LayoutParams(0,-2,1f))
-                        row.addView(t.text(n.toString()+" "+item.unit,10f,t.gold,true))
-                        materials.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(1)})
-                    }
-                    materialScroll.scrollTo(0,0)
-                    batchButton.isEnabled=s.canManufacture(selected)>0
+                    goalInput.set(goal.takeIf{it>0}?:10)
+                    batchInput.set(1)
+                    refreshRecipe()
                 }
                 val buttons=mutableMapOf<CargoItem,LinearLayout>()
                 val entries:List<()->View> = catalogItems.map{item->
@@ -1857,25 +1884,56 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 productionPager(goals,"goals",goalRows,t.compactHeight(44,40),"Задайте целевой запас на вкладке «Чертежи».")
 
                 val steps=detailPanel()
-                steps.addView(t.text("РЕКОМЕНДАЦИИ ИИ",12f,t.gold,true))
-                val stepCount=plan.withdraw.size+plan.raw.size+plan.craft.size
-                steps.addView(t.text(if(stepCount==0)"План не требует дополнительных операций" else "Операций: "+stepCount+" · Добыча: "+plan.raw.size,10f,t.muted))
+                val red=0xffff777d.toInt()
+                val noGoals=active.isEmpty()&&!(s.prepareJumpDrive&&s.homeCampaign.blueprintUnlocked&&!s.homeCampaign.driveInstalled)
+                val complete=!noGoals&&plan.craft.isEmpty()&&plan.raw.isEmpty()
+                val ready=s.canStartProductionPlan()
+                steps.addView(t.text("МАТЕРИАЛЫ И ПЛАН ИИ",12f,t.gold,true))
+                val planState=when{
+                    noGoals->"Нет производственных целей"
+                    complete->"✓ Все целевые запасы обеспечены"
+                    !s.workshopReady->"Пауза: производство недоступно"
+                    plan.raw.isNotEmpty()->"Не хватает сырья: "+plan.raw.size+" видов"
+                    ready->"Есть доступные партии"
+                    s.workshop.jobs.any{it!=null}->"Линии заняты · ожидание"
+                    else->"Ожидание компонентов или свободной линии"
+                }
+                steps.addView(t.text(planState,10f,if(complete)green else if(plan.raw.isNotEmpty()||!ready)red else t.gold,true))
                 val stepRows=mutableListOf<()->View>()
-                fun step(item:CargoItem,action:String,value:String,color:Int){
+                fun step(item:CargoItem,action:String,value:String,color:Int,detail:String="",onDetails:(()->Unit)?=null){
                     stepRows.add{
                         val row=t.row().apply{background=menuSurface(t);setPadding(t.dp(3),0,t.dp(3),0)}
                         row.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(27),t.dp(27)))
                         val description=t.column()
-                        description.addView(t.text(item.label.removeSuffix(" (в упаковке)"),10.5f,t.white,true).apply{maxLines=2})
-                        description.addView(t.text(action+" · "+value,10f,color,true).apply{maxLines=2})
+                        description.addView(t.text(item.label.removeSuffix(" (в упаковке)"),10.5f,t.white,true).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
+                        description.addView(t.text(action+" · "+value,10f,color,true).apply{maxLines=1})
+                        if(detail.isNotEmpty())description.addView(t.text(detail,9f,if(color==green)t.muted else red).apply{maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END})
                         row.addView(description,LinearLayout.LayoutParams(0,-2,1f))
+                        if(onDetails!=null){
+                            row.addView(t.text("›",13f,t.gold,true));row.setOnClickListener{onDetails()}
+                        }
                         row
                     }
                 }
-                plan.withdraw.forEach{(item,n)->step(item,"Со склада",n.toString()+" "+item.unit,t.gold)}
-                plan.miningPriorities.forEach{(item,n)->step(item,"Добыть",n.toString()+" "+item.unit+" · место "+minOf(n,s.cargoHold.freeUnits(item)),0xff75d9e9.toInt())}
-                plan.craft.forEach{(item,n)->step(item,"Изготовить",n.toString()+" "+item.unit,t.gold)}
-                productionPager(steps,"plan",stepRows,t.compactHeight(50,46),if(active.isEmpty()&&!s.prepareJumpDrive)"Нет производственных целей." else "Все необходимые запасы обеспечены.")
+                if(!complete&&!noGoals){
+                    plan.miningPriorities.forEach{(item,n)->step(item,"Добыть / приобрести",n.toString()+" "+item.unit,red,"Свободное место в трюме: "+s.cargoHold.freeUnits(item)+" "+item.unit)}
+                    plan.craft.forEach{(item,n)->
+                        val need=s.productionMaterials(item)
+                        val missing=need.filter{it.missing>0}
+                        val detail=when{
+                            missing.isNotEmpty()->"Не хватает: "+missing.take(2).joinToString(", "){it.item.label+" "+it.missing+" "+it.item.unit}+(if(missing.size>2)" +"+(missing.size-2) else "")
+                            !M7Workshop.outputSpaceAvailable(item,s.warehouse)->"Нет места на складе"
+                            !s.workshop.freeLine(item)->"Ожидание свободной линии"
+                            else->"Материалы первой партии готовы"
+                        }
+                        step(item,"Изготовить",n.toString()+" "+item.unit,if(missing.isEmpty())green else t.gold,detail){
+                            val text=need.joinToString("\n"){r->r.item.label+" · "+r.available+" / "+r.required+" "+r.item.unit+(if(r.missing>0)" · не хватает "+r.missing else " · обеспечено")+(if(r.reserved>0)" · резерв "+r.reserved else "")}
+                            MissionUi.show(t,item.label,"Материалы первой партии",detail+"\n\n"+text)
+                        }
+                    }
+                    plan.withdraw.forEach{(item,n)->step(item,"Учтено в запасах",n.toString()+" "+item.unit,green)}
+                }
+                productionPager(steps,"plan",stepRows,t.compactHeight(54,49),if(noGoals)"Задайте целевой запас на вкладке «Чертежи»." else "Ничего производить не нужно. Увеличьте целевой запас, если нужны дополнительные изделия.")
                 split.addView(goals,LinearLayout.LayoutParams(0,-1,1f).apply{rightMargin=t.dp(4)})
                 split.addView(steps,LinearLayout.LayoutParams(0,-1,1f))
                 body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
@@ -1883,17 +1941,19 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val cost=t.column()
                 val seconds=(plan.processingMilliseconds+999)/1000
                 cost.addView(t.text("Расчёт: "+seconds/60+" мин "+seconds%60+" с · "+plan.processingEnergy+" Э",10.5f,t.white,true))
-                cost.addView(t.text(if(!plan.fitsAllStages(s.cargoHold))"Потребуется производство партиями" else "Без учёта добычи, перелётов и пауз",9.5f,t.muted))
+                cost.addView(t.text(if(complete)"Запас достигнут · расход ресурсов не требуется" else if(!plan.fitsAllStages(s.cargoHold))"Потребуется производство партиями" else "Без учёта добычи, перелётов и пауз",9.5f,t.muted))
                 foot.addView(cost,LinearLayout.LayoutParams(0,-2,1f))
-                foot.addView(t.goldButton("Запустить план"){
-                    if(!s.startProductionPlan())notice("Нет доступных партий. Проверьте сырьё и комплектующие")
-                    else notice("План запущен · продолжите полёт")
+                val planButton=t.goldButton(when{complete->"Цели обеспечены";noGoals->"Нет целей";!ready&&plan.raw.isNotEmpty()->"Ожидание сырья";!ready->"Нет готовых партий";else->"Запустить план"}){
+                    if(s.startProductionPlan())notice("План запущен · продолжите полёт")
+                    else notice(planState)
                     update(page)
-                },LinearLayout.LayoutParams(t.dp(135),t.compactHeight(32,27)))
+                }.apply{isEnabled=ready&&!complete&&!noGoals}
+                foot.addView(planButton,LinearLayout.LayoutParams(t.dp(135),t.compactHeight(32,27)))
                 body.addView(foot,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(3)})
             }
             "Грузовой трюм"->{
                 cargoSummary(body)
+                body.addView(t.text("ТРЮМ · добытая руда, сырьё и груз для перевозки",10f,t.gold,true))
                 cargoTable(body,false,page)
             }
             "Распределение трюма"->{
@@ -1950,13 +2010,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 capacity("Масса",M7Workshop.warehouseMass(s.warehouse),5000000L,CargoHold::massText)
                 capacity("Объём",M7Workshop.warehouseVolume(s.warehouse),10000000L,CargoHold::volumeText)
                 body.addView(totals)
-                val workshop=t.row()
-                for((item,label) in listOf(CargoItem.STEEL to "Сталь +1",CargoItem.NICKEL_ALLOY to "Сплав +1",CargoItem.ARMOR_PANEL to "Пластины +2")){
-                    workshop.addView(tabletButton(t,label){if(s.manufactureRepairMaterial(item)){notice("Заказ принят · продолжите полёт");update(page)}else notice("Линия занята или не хватает материалов")}.apply{isEnabled=s.canManufacture(item)>0},LinearLayout.LayoutParams(0,t.compactHeight(30,25),1f))
-                }
-                workshop.addView(tabletButton(t,"Рецепты"){android.app.AlertDialog.Builder(t.c).setTitle("Ремонтные материалы").setMessage("2 т железной руды → 1 т стали\n2 т никелевой руды → 1 т сплава\n2 т стали + 1 т сплава → 2 пластины\nБронепластины: "+s.warehouse[CargoItem.ARMOR_PANEL.ordinal]+" шт.").setPositiveButton("ОК",null).show()},LinearLayout.LayoutParams(0,t.compactHeight(30,25),1f))
-                body.addView(workshop)
-                body.addView(t.text(s.workshop.status(s),10f,t.gold).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
+                body.addView(t.text("СКЛАД · переработанные материалы, комплектующие и готовая продукция",10f,t.gold,true))
                 cargoTable(body,true,page)
             }
             "Задания"->{

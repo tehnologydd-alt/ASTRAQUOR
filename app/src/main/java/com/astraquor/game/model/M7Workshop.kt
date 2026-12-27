@@ -28,6 +28,19 @@ object M7Workshop{
     fun stock(item:CargoItem,cargo:IntArray,warehouse:IntArray):Long=
         cargo[item.ordinal].coerceAtLeast(0).toLong()+warehouse[item.ordinal].coerceAtLeast(0).toLong()
 
+    /** Same reservation-aware input stock as maxBatches; never mutates inventory. */
+    data class MaterialAvailability(val item:CargoItem,val required:Long,val available:Long,val reserved:Long){
+        val missing get()=(required-available).coerceAtLeast(0L)
+    }
+    fun materialsFor(item:CargoItem,batches:Int,cargo:IntArray,warehouse:IntArray,reserved:IntArray):List<MaterialAvailability>{
+        if(batches<=0)return emptyList()
+        val recipe=ProductionPlanner.recipeFor(item)?:return emptyList()
+        return recipe.inputs.map{(input,count)->
+            val held=reserved.getOrElse(input.ordinal){0}.coerceAtLeast(0).toLong()
+            val available=(stock(input,cargo,warehouse)-held).coerceAtLeast(0L)
+            MaterialAvailability(input,count.toLong()*batches,available,held)
+        }
+    }
     fun outputSpaceAvailable(item:CargoItem,warehouse:IntArray):Boolean{
         val recipe=ProductionPlanner.recipeFor(item)?:return false
         return fits(item,1,warehouse,recipe)
