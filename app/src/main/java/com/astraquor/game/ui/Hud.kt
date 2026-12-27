@@ -355,7 +355,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val wasOpen=scannerOpen
         scannerOpen=!scannerOpen
         scannerTab.active=scannerOpen
-        if(scannerOpen)refreshScanner()
+        if(scannerOpen){
+            // Keep compass graphics behind the expanded scanner, not over its buttons.
+            scannerPanel.bringToFront()
+            scannerTab.bringToFront()
+            refreshScanner()
+        }
         reveal(scannerPanel,scannerOpen,false,wasOpen)
         refreshCelestialCard()
         refreshMiniRadar()
@@ -857,12 +862,17 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         scaleButton("Авто",1.5f){scannerMap.resetZoom()}
         val sh=t.c.resources.configuration.screenHeightDp
         val available=(sh-(18+compactHeight+8)-controlLayout.throttleHeight-controlLayout.edge-5).coerceAtLeast(96)
-        val bodyHeight=(available-47).coerceAtLeast(52)
+        val previousBodyHeight=(available-47).coerceAtLeast(52)
+        // Double the actual circular map's viewport, not its world-space range.
+        // Stop above the bottom instrument switches and keep the throttle exposed.
+        val driveReserve=5+controlLayout.instrumentHeight+4+(if(shortScreen)31 else 35)+5
+        val maxScannerBody=(sh-(18+compactHeight+8)-driveReserve-47).coerceAtLeast(52)
+        val bodyHeight=(23+2*(previousBodyHeight-23)).coerceAtMost(maxScannerBody)
         val scannerBody=t.row()
         val scannerMapColumn=t.column()
         scannerMapColumn.addView(scale)
         scannerMapColumn.addView(scannerMap,LinearLayout.LayoutParams(-1,0,1f))
-        scannerBody.addView(scannerMapColumn,LinearLayout.LayoutParams(0,-1,1.15f))
+        scannerBody.addView(scannerMapColumn,LinearLayout.LayoutParams(0,-1,1.35f))
         val scannerRight=t.column().apply{setPadding(t.dp(4),0,0,0)}
         val scannerReadings=t.column()
         val readingScroll=ScrollView(t.c).apply{isVerticalScrollBarEnabled=false;addView(scannerReadings)}
@@ -1015,7 +1025,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             topMargin=panelTop;rightMargin=railWidth+t.dp(3)
         })
         hudRoot.addView(celestialCard,FrameLayout.LayoutParams(t.dp((screenWidth*.24f).toInt().coerceIn(145,220)),-2,Gravity.TOP or Gravity.RIGHT).apply{rightMargin=railWidth+t.dp(2);topMargin=panelTop})
-        hudRoot.addView(scannerPanel,FrameLayout.LayoutParams(t.dp((screenWidth*.34f).toInt().coerceIn(210,320)),-2,Gravity.TOP or Gravity.RIGHT).apply{rightMargin=railWidth+t.dp(2);topMargin=panelTop})
+        hudRoot.addView(scannerPanel,FrameLayout.LayoutParams(t.dp((screenWidth*.40f).toInt().coerceIn(238,400)),-2,Gravity.TOP or Gravity.RIGHT).apply{
+            rightMargin=maxOf(railWidth+t.dp(2),t.dp(controlLayout.throttleWidth+controlLayout.edge+4))
+            topMargin=panelTop
+        })
         hudRoot.addView(tabs,FrameLayout.LayoutParams(railWidth,-2,Gravity.TOP or Gravity.LEFT).apply{topMargin=panelTop})
         hudRoot.addView(scannerTab,FrameLayout.LayoutParams(railWidth,t.dp((tabHeight*1.8f).toInt()),Gravity.TOP or Gravity.RIGHT).apply{topMargin=panelTop})
         hudRoot.addView(compass,FrameLayout.LayoutParams(t.dp(compassWidth),t.dp(30),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=t.dp(18+compactHeight+4+25)})
