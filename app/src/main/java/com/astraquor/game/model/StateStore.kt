@@ -121,6 +121,13 @@ class StateStore(private val context: Context,private val namespace:String="astr
             else if(installed[3])ShieldGenerator.BALANCED else ShieldGenerator.BASIC
         if(!p.contains("shield_generator"))shieldStock[ShieldGenerator.BALANCED.ordinal]=stock[3].coerceIn(0,999)
         stock[3]=0;restoreShieldGenerator(savedGenerator)
+        if(!p.getBoolean("physical_basic_equipment_v1",false)){
+            if(armorPlate!=ArmorPlate.BASIC&&armorStock[0]==0)armorStock[0]=1
+            if(shieldGenerator!=ShieldGenerator.BASIC&&shieldStock[0]==0)shieldStock[0]=1
+            if(reactor!=ReactorType.BASIC&&reactorStock[0]==0)reactorStock[0]=1
+            if(engine!=EngineType.BASIC&&engineStock[0]==0)engineStock[0]=1
+            if(scanner!=ScannerType.BASIC&&scannerStock[0]==0)scannerStock[0]=1
+        }
         shield=p.getInt("shield",shield).coerceIn(0,maxShield)
         recovery.restoreDelay(p.getFloat("shield_delay",0f))
         turretSlots.indices.forEach{i->
@@ -185,6 +192,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
             .putString("story_dialogue_v1",s.storyCampaign.nodeId)
             .putBoolean("home_route_decoded_v1",s.homeCampaign.completed)
             .putBoolean("home_jump_drive_installed_v1",s.homeCampaign.driveInstalled)
+        e.putBoolean("physical_basic_equipment_v1",true)
         e.putInt("scanner_type",s.scanner.ordinal)
         s.scannerStock.indices.forEach{i->e.putInt("scanner_stock_"+i,s.scannerStock[i])}
         e.putLong("survey_active_time_v1",s.survey.activeSeconds.toBits())

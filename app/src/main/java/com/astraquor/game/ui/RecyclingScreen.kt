@@ -44,7 +44,7 @@ internal class RecyclingScreen(private val t:Theme,private val s:GameState,priva
         val scroll=ScrollView(t.c).apply{addView(list)}
         entries.forEach{e->
             val row=t.row().apply{background=menuSurface(t,e.key==selected);setPadding(t.dp(2),0,t.dp(3),0)}
-            row.addView(MaterialGlyph(t,e.icon),LinearLayout.LayoutParams(t.dp(36),t.dp(36)))
+            row.addView(EquipmentAssemblyUi.art(t,e.key,e.icon),LinearLayout.LayoutParams(t.dp(36),t.dp(36)))
             val labels=t.column()
             labels.addView(t.text(e.label,11f,t.white,true).apply{maxLines=2})
             labels.addView(t.text("Свободно: "+e.available+" / "+e.total+" шт.",9.5f,if(e.available>0)green else t.muted))
@@ -65,15 +65,7 @@ internal class RecyclingScreen(private val t:Theme,private val s:GameState,priva
             quantity=quantity.coerceIn(1,max.coerceAtLeast(1))
             val p=M7Recycling.preview(s,entry.key,quantity)
             val header=t.row()
-            val art:View=when(entry.key.source){
-                M7Recycling.Source.ARMOR->ArmorPlatePreview(t,ArmorPlate.values()[entry.key.index])
-                M7Recycling.Source.SHIELD->ShieldGeneratorPreview(t,ShieldGenerator.values()[entry.key.index])
-                M7Recycling.Source.ENGINE->EnginePreview(t,EngineType.values()[entry.key.index])
-                M7Recycling.Source.REACTOR->ReactorPreview(t,ReactorType.values()[entry.key.index])
-                M7Recycling.Source.SCANNER->ScannerPreview(t,ScannerType.values()[entry.key.index])
-                M7Recycling.Source.TURRET->ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.weaponPreview(TurretType.values()[entry.key.index]),staticImage=true)
-                else->MaterialGlyph(t,entry.icon)
-            }
+            val art=EquipmentAssemblyUi.art(t,entry.key,entry.icon)
             header.addView(art,LinearLayout.LayoutParams(t.dp(60),t.dp(40)))
             val titles=t.column()
             titles.addView(t.text(entry.label,14f,t.white,true).apply{maxLines=2})

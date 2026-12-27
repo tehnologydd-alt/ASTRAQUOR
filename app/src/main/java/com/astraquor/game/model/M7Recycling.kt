@@ -21,7 +21,7 @@ object M7Recycling {
     }
     private fun eligible(item:CargoItem)=item.equipment||
         (item.group==CargoGroup.COMPONENTS||item.group==CargoGroup.PRODUCTS)&&ProductionPlanner.recipeFor(item)!=null
-    private fun stock(s:GameState,source:Source):IntArray?=when(source){
+    internal fun stock(s:GameState,source:Source):IntArray?=when(source){
         Source.PACKED->null;Source.AMMO->s.missileStock;Source.TURRET->s.turretStock
         Source.ARMOR->s.armorStock;Source.SHIELD->s.shieldStock;Source.REACTOR->s.reactorStock
         Source.ENGINE->s.engineStock;Source.SCANNER->s.scannerStock;Source.LEGACY->s.stock
@@ -44,11 +44,11 @@ object M7Recycling {
         }
         MissileType.values().forEach{type->val n=s.missileStock[type.ordinal];add(Source.AMMO,type.ordinal,type.label,missileItem(type),n,missileFree(type,n))}
         TurretType.values().forEach{type->add(Source.TURRET,type.ordinal,type.label,CargoItem.turret(type.mount),s.turretStock[type.ordinal])}
-        ArmorPlate.values().filter{it!=ArmorPlate.BASIC}.forEach{type->add(Source.ARMOR,type.ordinal,type.label,ARMOR_PANEL,s.armorStock[type.ordinal])}
-        ShieldGenerator.values().filter{it!=ShieldGenerator.BASIC}.forEach{type->add(Source.SHIELD,type.ordinal,type.label,SHIELD_MODULE,s.shieldStock[type.ordinal])}
-        ReactorType.values().filter{it!=ReactorType.BASIC}.forEach{type->add(Source.REACTOR,type.ordinal,type.label,REACTOR_MODULE,s.reactorStock[type.ordinal])}
-        EngineType.values().filter{it!=EngineType.BASIC}.forEach{type->add(Source.ENGINE,type.ordinal,type.label,DRIVE_MODULE,s.engineStock[type.ordinal])}
-        ScannerType.values().filter{it!=ScannerType.BASIC}.forEach{type->add(Source.SCANNER,type.ordinal,type.label,SCANNER_MODULE,s.scannerStock[type.ordinal])}
+        ArmorPlate.values().forEach{type->add(Source.ARMOR,type.ordinal,"Броня · "+type.label,ARMOR_PANEL,s.armorStock[type.ordinal])}
+        ShieldGenerator.values().forEach{type->add(Source.SHIELD,type.ordinal,"Щит · "+type.label,SHIELD_MODULE,s.shieldStock[type.ordinal])}
+        ReactorType.values().forEach{type->add(Source.REACTOR,type.ordinal,"Реактор · "+type.label,REACTOR_MODULE,s.reactorStock[type.ordinal])}
+        EngineType.values().forEach{type->add(Source.ENGINE,type.ordinal,"Двигатель · "+type.label,DRIVE_MODULE,s.engineStock[type.ordinal])}
+        ScannerType.values().forEach{type->add(Source.SCANNER,type.ordinal,"Сканер · "+type.label,SCANNER_MODULE,s.scannerStock[type.ordinal])}
         for(i in listOf(0,1,9,10))add(Source.LEGACY,i,Catalog.modules[i],if(i==0)TURRET_S_MODULE else CONTROL,s.stock[i])
         return result
     }
@@ -71,6 +71,8 @@ object M7Recycling {
     fun outputs(entry:Entry,count:Int):Map<CargoItem,Int>{
         if(count !in 1..MAX_BATCH)return emptyMap()
         val recipe=if(entry.key.source==Source.PACKED||entry.key.source==Source.AMMO)ProductionPlanner.recipeFor(entry.icon) else null
+        val equipment=M7EquipmentBlueprints.find(entry.key)
+        if(equipment!=null)return equipment.inputs.mapValues{(_,n)->(n.toLong()*count*RECOVERY_PERCENT/100L).toInt()}.filterValues{it>0}
         return if(recipe!=null)recipe.inputs.mapValues{(_,n)->(n.toLong()*count*RECOVERY_PERCENT/(100L*recipe.output)).toInt()}.filterValues{it>0}
         else hardware(entry).mapValues{it.value*count}
     }

@@ -29,7 +29,6 @@ class ModuleUpgradeTest {
     }
     @Test fun creditsStillWorkAndEquipmentHasLevelCap(){
         val s=GameState()
-        assertFalse(s.upgradeArmor())
         s.restoreArmorPlate(ArmorPlate.REINFORCED)
         val balance=s.credits
         assertTrue(s.upgradeArmor())

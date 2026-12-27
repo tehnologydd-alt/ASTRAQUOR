@@ -43,7 +43,8 @@ class M7RecyclingTest {
     }
     @Test fun onlyRemovedEquipmentCanBeRecycled(){
         val s=GameState()
-        s.restoreArmorPlate(ArmorPlate.REINFORCED)
+        s.armorStock[ArmorPlate.REINFORCED.ordinal]=1
+        assertTrue(s.equipArmor(ArmorPlate.REINFORCED))
         val key=M7Recycling.Key(M7Recycling.Source.ARMOR,ArmorPlate.REINFORCED.ordinal)
         assertNull(M7Recycling.preview(s,key,1))
         assertTrue(s.equipArmor(ArmorPlate.BASIC))

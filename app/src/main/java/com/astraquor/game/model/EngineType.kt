@@ -14,7 +14,7 @@ enum class EngineType(val label:String,val role:String,val price:Int,private val
         BASIC->8f;BALANCED->10f;MANEUVER->12f;CRUISE->16f;HEAVY->18f
     }
     fun profile(level:Int):FlightProfile{
-        val f=1f+if(this==BASIC)0f else level.coerceIn(0,10)*.04f
+        val f=1f+level.coerceIn(0,10)*.04f
         return base.copy(acceleration=base.acceleration*f,braking=base.braking*f,yaw=base.yaw*f,
             pitch=base.pitch*f,roll=base.roll*f,angularAcceleration=base.angularAcceleration*f)
     }

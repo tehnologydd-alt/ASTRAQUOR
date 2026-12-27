@@ -16,7 +16,7 @@ class GameState {
         private set
     val armorStock=IntArray(ArmorPlate.values().size)
     val maxArmor get()=armorCapacityFor(armorPlate)
-    fun armorCapacityFor(type:ArmorPlate)=type.capacity*(100+if(type==ArmorPlate.BASIC)0 else upgrades[2].coerceIn(0,10)*5)/100
+    fun armorCapacityFor(type:ArmorPlate)=type.capacity*(100+upgrades[2].coerceIn(0,10)*5)/100
     fun armorResistanceFor(type:ArmorPlate)=(type.resistance+crew.bonus(CrewSkill.ARMOR_RESISTANCE)).coerceAtMost(99)
     fun restoreArmorPlate(type:ArmorPlate){armorPlate=type;installed[2]=type!=ArmorPlate.BASIC}
     fun buyArmor(type:ArmorPlate):Boolean{
@@ -28,10 +28,10 @@ class GameState {
         armorStock[type.ordinal]--;credits+=type.price/2;return true
     }
     fun equipArmor(type:ArmorPlate):Boolean{
-        if(battle||type==armorPlate||type!=ArmorPlate.BASIC&&armorStock[type.ordinal]<=0)return false
-        if(armorPlate!=ArmorPlate.BASIC&&armorStock[armorPlate.ordinal]>=999)return false
-        if(armorPlate!=ArmorPlate.BASIC)armorStock[armorPlate.ordinal]++
-        if(type!=ArmorPlate.BASIC)armorStock[type.ordinal]--
+        if(battle||type==armorPlate||armorStock[type.ordinal]<=0)return false
+        if(armorStock[armorPlate.ordinal]>=999)return false
+        armorStock[armorPlate.ordinal]++
+        armorStock[type.ordinal]--
         restoreArmorPlate(type);armor=armor.coerceAtMost(maxArmor)
         log("Броня: "+type.label);return true
     }
@@ -64,9 +64,10 @@ class GameState {
         shieldStock[type.ordinal]--;credits+=type.price/2;return true
     }
     fun equipShield(type:ShieldGenerator):Boolean{
-        if(battle||type==shieldGenerator||type!=ShieldGenerator.BASIC&&shieldStock[type.ordinal]<=0)return false
-        if(shieldGenerator!=ShieldGenerator.BASIC)shieldStock[shieldGenerator.ordinal]++
-        if(type!=ShieldGenerator.BASIC)shieldStock[type.ordinal]--
+        if(battle||type==shieldGenerator||shieldStock[type.ordinal]<=0)return false
+        if(shieldStock[shieldGenerator.ordinal]>=999)return false
+        shieldStock[shieldGenerator.ordinal]++
+        shieldStock[type.ordinal]--
         restoreShieldGenerator(type)
         shield=shield.coerceAtMost(maxShield);recovery.reset();log("Генератор щита: "+type.label);return true
     }
@@ -78,7 +79,7 @@ class GameState {
     val reactorStock=IntArray(ReactorType.values().size)
     var energyPriority=EnergyPriority.BALANCED
     val maxEnergy get()=reactor.capacity
-    val energyRecoveryRate get()=reactor.generation*(100+if(reactor==ReactorType.BASIC)0 else upgrades[4].coerceIn(0,10)*10)/100*(100+crew.bonus(CrewSkill.REACTOR_EFFICIENCY))/100
+    val energyRecoveryRate get()=reactor.generation*(100+upgrades[4].coerceIn(0,10)*10)/100*(100+crew.bonus(CrewSkill.REACTOR_EFFICIENCY))/100
     fun restoreReactor(type:ReactorType){reactor=type;installed[4]=type!=ReactorType.BASIC}
     fun buyReactor(type:ReactorType):Boolean{
         if(type==ReactorType.BASIC||credits<type.price||reactorStock[type.ordinal]>=999)return false
@@ -89,10 +90,10 @@ class GameState {
         reactorStock[type.ordinal]--;credits+=type.price/2;return true
     }
     fun equipReactor(type:ReactorType):Boolean{
-        if(battle||type==reactor||type!=ReactorType.BASIC&&reactorStock[type.ordinal]<=0)return false
-        if(reactor!=ReactorType.BASIC&&reactorStock[reactor.ordinal]>=999)return false
-        if(reactor!=ReactorType.BASIC)reactorStock[reactor.ordinal]++
-        if(type!=ReactorType.BASIC)reactorStock[type.ordinal]--
+        if(battle||type==reactor||reactorStock[type.ordinal]<=0)return false
+        if(reactorStock[reactor.ordinal]>=999)return false
+        reactorStock[reactor.ordinal]++
+        reactorStock[type.ordinal]--
         restoreReactor(type);energy=energy.coerceAtMost(maxEnergy)
         log("Реактор: "+type.label);return true
     }
@@ -614,10 +615,10 @@ class GameState {
         scannerStock[type.ordinal]--;credits+=type.price/2;return true
     }
     fun equipScanner(type:ScannerType):Boolean{
-        if(battle||type==scanner||type!=ScannerType.BASIC&&scannerStock[type.ordinal]<=0)return false
-        if(scanner!=ScannerType.BASIC&&scannerStock[scanner.ordinal]>=999)return false
-        if(scanner!=ScannerType.BASIC)scannerStock[scanner.ordinal]++
-        if(type!=ScannerType.BASIC)scannerStock[type.ordinal]--
+        if(battle||type==scanner||scannerStock[type.ordinal]<=0)return false
+        if(scannerStock[scanner.ordinal]>=999)return false
+        scannerStock[scanner.ordinal]++
+        scannerStock[type.ordinal]--
         restoreScanner(type);return true
     }
     fun upgradeScanner():Boolean=upgradeModule(6,false)
@@ -925,10 +926,10 @@ class GameState {
         engineStock[type.ordinal]--;credits+=type.price/2;return true
     }
     fun equipEngine(type:EngineType):Boolean{
-        if(battle||type==engine||type!=EngineType.BASIC&&engineStock[type.ordinal]<=0)return false
-        if(engine!=EngineType.BASIC&&engineStock[engine.ordinal]>=999)return false
-        if(engine!=EngineType.BASIC)engineStock[engine.ordinal]++
-        if(type!=EngineType.BASIC)engineStock[type.ordinal]--
+        if(battle||type==engine||engineStock[type.ordinal]<=0)return false
+        if(engineStock[engine.ordinal]>=999)return false
+        engineStock[engine.ordinal]++
+        engineStock[type.ordinal]--
         restoreEngine(type);log("Двигатель: "+type.label);return true
     }
     fun upgradeEngine():Boolean=upgradeModule(5,false)
@@ -1540,11 +1541,7 @@ class GameState {
         if(upgrades[index]>=10)return "Максимальный уровень"
         val equipped=when(index){
             0->turretSlots.any{it!=null}
-            2->armorPlate!=ArmorPlate.BASIC
-            3->shieldGenerator!=ShieldGenerator.BASIC
-            4->reactor!=ReactorType.BASIC
-            5->engine!=EngineType.BASIC
-            6->scanner!=ScannerType.BASIC
+            in 2..6->true // essential systems always have an installed model
             else->installed[index]
         }
         return if(!equipped)"Сначала установите модуль" else null

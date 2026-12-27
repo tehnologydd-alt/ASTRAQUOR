@@ -15,7 +15,7 @@ internal object MaterialRequirementsUi {
     private val red=0xffff777d.toInt()
     private val gray=0xff53616c.toInt()
     private fun space(t:Theme,margin:Int=3)=LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(margin)}
-    private fun open(t:Theme,root:LinearLayout,dialog:Dialog){
+    internal fun open(t:Theme,root:LinearLayout,dialog:Dialog){
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dialog.setContentView(root)
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
@@ -23,11 +23,11 @@ internal object MaterialRequirementsUi {
         val dm=t.c.resources.displayMetrics
         dialog.window?.setLayout(minOf(t.dp(485),(dm.widthPixels*.76f).toInt()),-2)
     }
-    private fun root(t:Theme)=t.column().apply{
+    internal fun root(t:Theme)=t.column().apply{
         background=menuSurface(t,root=true)
         setPadding(t.dp(10),t.dp(8),t.dp(10),t.dp(8))
     }
-    private fun ledger(t:Theme,needs:List<M7Workshop.MaterialAvailability>):LinearLayout{
+    internal fun ledger(t:Theme,needs:List<M7Workshop.MaterialAvailability>):LinearLayout{
         val list=t.column()
         val header=t.row()
         header.addView(t.text("КОМПОНЕНТ",9f,t.muted,true),LinearLayout.LayoutParams(0,-2,1.5f))
@@ -51,7 +51,7 @@ internal object MaterialRequirementsUi {
         }
         return list
     }
-    private fun addLedger(t:Theme,root:LinearLayout,needs:List<M7Workshop.MaterialAvailability>){
+    internal fun addLedger(t:Theme,root:LinearLayout,needs:List<M7Workshop.MaterialAvailability>){
         val list=ledger(t,needs)
         // Most recipes fit in two rows. Only unusually long recipes scroll.
         val sc=ScrollView(t.c).apply{isFillViewport=false;addView(list)}
