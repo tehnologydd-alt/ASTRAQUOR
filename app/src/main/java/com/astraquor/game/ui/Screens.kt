@@ -168,6 +168,7 @@ internal class TabletNav(private val t:Theme,private val open:(String)->Unit,pri
 
 class Screens(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,private val changed:()->Unit,private val resumeFlight:()->Unit,private val saveGame:()->Boolean,private val hasSave:()->Boolean,private val hasCheckpoint:()->Boolean,private val loadCheckpoint:()->Unit,private val toggleTest:()->Unit,private val testMode:Boolean,private val inspectMapContact:(Int)->Unit={},private val inspectTestAnomaly:(ResearchSite)->Unit={},private val inspectTestStation:(Int)->Unit={},private val audio:com.astraquor.game.audio.AudioManager?=null){
     private var crewChoice=0
+    private var crewDossierTab=0
     private var missionChoice=0
     private var cargoChoice=0
     private var audioCategory=0
@@ -1516,44 +1517,61 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
                 val roster=t.column()
                 fun headshot(member:CrewMember,thumb:Boolean)=ImageView(t.c).apply{
-                    scaleType=ImageView.ScaleType.CENTER_CROP;contentDescription=member.fullName
-                    runCatching{t.c.assets.open("art/crew/"+member.name.lowercase()+".webp").use{setImageBitmap(android.graphics.BitmapFactory.decodeStream(it,null,android.graphics.BitmapFactory.Options().apply{inSampleSize=if(thumb)4 else 2}))}}
+                    scaleType=if(thumb)ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
+                    contentDescription=member.fullName
+                    setImageBitmap(CrewPortraits.load(t,member))
+                }
+                fun compactText(value:String,size:Float,color:Int,bold:Boolean=false)=t.text(value,size,color,bold).apply{
+                    maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END
+                    if(android.os.Build.VERSION.SDK_INT>=26)setAutoSizeTextTypeUniformWithConfiguration(7,size.toInt().coerceAtLeast(8),1,android.util.TypedValue.COMPLEX_UNIT_SP)
                 }
                 members.toList().chunked(4).forEach{group->
                     val row=t.row()
                     group.forEach{member->
-                        val card=t.column().apply{background=menuSurface(t,member==selected);gravity=android.view.Gravity.CENTER;setPadding(t.dp(2),t.dp(3),t.dp(2),t.dp(3))}
+                        val chosen=member==selected
+                        val card=t.column().apply{background=menuSurface(t,chosen);setPadding(t.dp(2),t.dp(2),t.dp(2),t.dp(2))}
                         card.addView(headshot(member,true),LinearLayout.LayoutParams(-1,0,1f))
-                        card.addView(t.text(member.fullName,10f,if(member==selected)t.gold else t.white,true).apply{gravity=android.view.Gravity.CENTER;maxLines=2})
-                        card.addView(t.text("Ур. "+s.crew.level(member),10f,t.muted))
-                        card.setOnClickListener{crewChoice=member.ordinal;update(page)}
+                        card.addView(compactText(member.fullName,10f,if(chosen)t.gold else t.white,true).apply{gravity=android.view.Gravity.CENTER},LinearLayout.LayoutParams(-1,t.dp(15)))
+                        val memberRole=when(member){CrewMember.ASTRA->"ИИ М7";CrewMember.WALD->"Старший офицер";CrewMember.VOSS->"Вооружение";CrewMember.SOREN->"Наука";CrewMember.HALE->"Снабжение";else->member.role}
+                        card.addView(compactText(memberRole,9f,t.muted).apply{gravity=android.view.Gravity.CENTER},LinearLayout.LayoutParams(-1,t.dp(13)))
+                        val footer=t.row()
+                        val lv=s.crew.level(member)
+                        footer.addView(t.text("Ур. "+lv,9f,if(chosen)t.gold else t.white,true))
+                        footer.addView(HudMeter(t,t.gold,CrewProgress.MAX_LEVEL).apply{value=lv},LinearLayout.LayoutParams(0,t.dp(4),1f).apply{leftMargin=t.dp(3);rightMargin=t.dp(2)})
+                        card.addView(footer)
+                        card.setOnClickListener{if(!chosen){crewChoice=member.ordinal;update(page)}}
                         row.addView(card,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
                     }
                     roster.addView(row,LinearLayout.LayoutParams(-1,0,1f))
                 }
-                split.addView(roster,LinearLayout.LayoutParams(0,-1,1.3f).apply{rightMargin=t.dp(4)})
+                split.addView(roster,LinearLayout.LayoutParams(0,-1,1.25f).apply{rightMargin=t.dp(4)})
                 val detail=detailPanel()
                 val level=s.crew.level(selected)
                 val rank=listOf("Специалист","Опытный","Эксперт","Ведущий эксперт","Мастер")[(level-1)/10]
-                val head=t.row()
-                head.addView(headshot(selected,false),LinearLayout.LayoutParams(t.compactHeight(95,68),t.compactHeight(95,68)))
-                val info=LinearLayout(t.c).apply{orientation=LinearLayout.VERTICAL}
+                val dossier=CrewDossier.forMember(selected)
+                val head=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
+                head.addView(headshot(selected,false),LinearLayout.LayoutParams(t.compactHeight(82,67),t.compactHeight(98,80)))
+                val info=t.column()
                 info.addView(t.text(selected.fullName,15f,t.white,true))
-                info.addView(t.text(selected.role,13f,t.white))
-                info.addView(t.text(selected.personality,12f,t.muted))
-                info.addView(t.text("Уровень "+level+" / 50 · "+rank,14f,t.gold,true))
-                head.addView(info,LinearLayout.LayoutParams(0,-2,1f))
+                info.addView(t.text(selected.role,11f,t.gold,true))
+                info.addView(t.text(selected.personality,10f,t.muted))
+                info.addView(t.text("Уровень "+level+"/"+CrewProgress.MAX_LEVEL+" · "+rank,11f,t.white,true))
+                head.addView(info,LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=t.dp(4)})
                 detail.addView(head)
                 val floor=CrewProgress.threshold(level)
-                val ceiling=CrewProgress.threshold((level+1).coerceAtMost(50))
-                val progress=ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal)
-                progress.max=1000
-                progress.progress=if(level==50)1000 else ((s.crew.xp(selected)-floor)*1000/(ceiling-floor)).toInt()
-                detail.addView(progress,LinearLayout.LayoutParams(-1,t.dp(8)))
-                detail.addView(t.text("Опыт: "+s.crew.xp(selected)+" XP"+if(level==50)" · максимум" else " / "+ceiling,12f,t.muted))
-                selected.perks.forEachIndexed{index,perk->
-                    val required=(index+1)*10
-                    val label=when(perk.skill){
+                val ceiling=CrewProgress.threshold((level+1).coerceAtMost(CrewProgress.MAX_LEVEL))
+                val xp=s.crew.xp(selected)
+                detail.addView(HudMeter(t,t.gold,1000).apply{value=if(level==CrewProgress.MAX_LEVEL)1000 else ((xp-floor)*1000/(ceiling-floor)).toInt().coerceIn(0,1000)},LinearLayout.LayoutParams(-1,t.dp(5)).apply{topMargin=t.dp(2)})
+                val xpRow=t.row()
+                xpRow.addView(t.text("Опыт: "+xp+" XP",10f,t.muted),LinearLayout.LayoutParams(0,-2,1f))
+                xpRow.addView(t.text(if(level==CrewProgress.MAX_LEVEL)"Максимум" else "До уровня "+(level+1)+": "+(ceiling-xp)+" XP",10f,t.gold,true))
+                detail.addView(xpRow)
+                val tabs=t.row()
+                listOf("Досье","Навыки").forEachIndexed{i,title->
+                    tabs.addView(tabletButton(t,title,i==crewDossierTab){if(crewDossierTab!=i){crewDossierTab=i;update(page)}},LinearLayout.LayoutParams(0,t.compactHeight(29,25),1f).apply{setMargins(t.dp(1),t.dp(2),t.dp(1),t.dp(3))})
+                }
+                detail.addView(tabs)
+                fun skillName(skill:CrewSkill)=when(skill){
                             CrewSkill.HULL->"Прочность корпуса"
                             CrewSkill.CREW->"Опыт экипажа"
                             CrewSkill.SHIELD->"Ёмкость щита"
@@ -1591,10 +1609,42 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             CrewSkill.MINING->"Добыча"
                             CrewSkill.PRODUCTION_EFFICIENCY->"Экономия энергии производства"
                     }
-                    detail.addView(t.text("Ур. "+required+" · "+label+" +"+perk.percent+"% · "+if(level>=required)"Открыто" else "Закрыто",11f,if(level>=required)t.gold else t.muted))
+                val content=t.column()
+                val unlocked=s.crew.unlocked(selected).size
+                if(crewDossierTab==0){
+                    content.addView(t.text("ЛИЧНОЕ ДЕЛО",10f,t.gold,true))
+                    content.addView(t.text(dossier.biography,11f,t.white))
+                    content.addView(t.text("ОБЯЗАННОСТИ",10f,t.gold,true).apply{setPadding(t.dp(3),t.dp(5),t.dp(3),t.dp(1))})
+                    content.addView(t.text(dossier.duties,10.5f,t.white))
+                    content.addView(t.text(dossier.expertise,10f,t.shield,true))
+                    val next=selected.perks.getOrNull(unlocked)
+                    val summary=t.column().apply{background=menuSurface(t);setPadding(t.dp(4),t.dp(3),t.dp(4),t.dp(3))}
+                    summary.addView(t.text("Навыки открыты: "+unlocked+"/"+selected.perks.size,10f,t.gold,true))
+                    if(next!=null)summary.addView(t.text("Следующий · ур. "+((unlocked+1)*10)+" · "+skillName(next.skill)+" +"+next.percent+"%",10f,t.white))
+                    else summary.addView(t.text("Все профессиональные навыки открыты",10f,0xff70e5a8.toInt(),true))
+                    content.addView(summary,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(3)})
+                }else{
+                    content.addView(t.text("Открыто "+unlocked+"/"+selected.perks.size+" навыков",10f,t.gold,true))
+                    selected.perks.forEachIndexed{index,perk->
+                        val required=(index+1)*10
+                        val active=level>=required
+                        val color=if(active)0xff70e5a8.toInt() else t.muted
+                        val skill=t.row().apply{background=menuSurface(t,active);setPadding(t.dp(3),t.dp(3),t.dp(3),t.dp(3))}
+                        val stage=t.column().apply{gravity=android.view.Gravity.CENTER}
+                        stage.addView(t.text("Ур.",8f,t.muted))
+                        stage.addView(t.text(required.toString(),14f,if(active)t.gold else t.white,true))
+                        skill.addView(stage,LinearLayout.LayoutParams(t.dp(31),-2))
+                        val description=t.column()
+                        description.addView(t.text(skillName(perk.skill),11f,t.white,true).apply{maxLines=2})
+                        description.addView(t.text(if(active)"✓ Активен" else "Закрыт · до уровня "+required,9f,color))
+                        skill.addView(description,LinearLayout.LayoutParams(0,-2,1f))
+                        skill.addView(t.text("+"+perk.percent+"%",14f,if(active)0xff70e5a8.toInt() else t.gold,true))
+                        content.addView(skill,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(2)})
+                    }
                 }
-                val dossier=ScrollView(t.c).apply{isFillViewport=true;addView(detail)}
-                split.addView(dossier,LinearLayout.LayoutParams(0,-1,1f));body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
+                detail.addView(ScrollView(t.c).apply{isFillViewport=false;isVerticalScrollBarEnabled=true;addView(content,FrameLayout.LayoutParams(-1,-2))},LinearLayout.LayoutParams(-1,0,1f))
+                split.addView(detail,LinearLayout.LayoutParams(0,-1,1.05f))
+                body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
             }
             "Инвентарь"->{
                 val pair=t.row().apply{gravity=android.view.Gravity.TOP}
