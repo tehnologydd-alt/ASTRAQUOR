@@ -84,6 +84,31 @@ class WorkshopScheduleTest{
         assertNull(s.workshop.job)
         assertEquals(1,s.warehouse[STEEL.ordinal]);assertEquals(10,s.cargo[IRON_ORE.ordinal])
     }
+    @Test fun multipleBatchesResumeWithoutRepeatingCompletedInventory(){
+        val s=emptyShip();s.cargo[IRON_ORE.ordinal]=6
+        assertEquals(3,s.canManufacture(STEEL))
+        assertEquals(3,s.manufacture(STEEL,3))
+        repeat(15){s.advanceWorkshop(.1f)}
+        assertEquals(1,s.warehouse[STEEL.ordinal])
+        assertEquals(4,s.cargo[IRON_ORE.ordinal])
+        assertEquals(2,s.workshop.job!!.remainingBatches)
+        assertEquals(500,s.workshop.job!!.progressMs)
+        val loaded=emptyShip()
+        s.cargo.copyInto(loaded.cargo);s.warehouse.copyInto(loaded.warehouse)
+        loaded.energy=s.energy;loaded.workshop.restore(s.workshop.encode())
+        repeat(15){loaded.advanceWorkshop(.1f)}
+        assertNull(loaded.workshop.job)
+        assertEquals(3,loaded.warehouse[STEEL.ordinal])
+        assertEquals(0,loaded.cargo[IRON_ORE.ordinal])
+        assertEquals(loaded.maxEnergy-3*WorkshopSchedule.rate(STEEL)!!.batchEnergy,loaded.energy)
+    }
+    @Test fun orderLimitMatchesSchedulerAndRejectsOversizedOrders(){
+        val s=emptyShip();s.cargo[IRON_ORE.ordinal]=5000
+        assertEquals(WorkshopSchedule.MAX_MANUAL_BATCHES,s.canManufacture(STEEL))
+        assertEquals(0,s.manufacture(STEEL,WorkshopSchedule.MAX_MANUAL_BATCHES+1))
+        assertNull(s.workshop.job)
+        assertEquals(5000,s.cargo[IRON_ORE.ordinal])
+    }
     @Test fun shieldPriorityIsRespectedAndNewGameClearsJobs(){
         val s=emptyShip();s.cargo[IRON_ORE.ordinal]=2
         assertEquals(1,s.manufacture(STEEL,1))

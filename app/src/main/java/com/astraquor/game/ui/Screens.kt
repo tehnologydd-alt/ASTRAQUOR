@@ -1294,17 +1294,20 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 left.addView(edit)
                 val recipeInfo=t.text("",10f,t.muted)
                 left.addView(recipeInfo)
-                val batchButton=t.button("Запустить партию"){
-                    val queued=s.manufacture(selected,1)
-                    if(queued>0){notice("Заказ принят: "+queued+" "+selected.unit+" · продолжите полёт");update(page)}
-                    else notice("Линия занята, недоступна или не хватает материалов")
+                val batchButton=t.button("Заказать партии"){
+                    val item=selected
+                    WorkshopOrderDialog.show(t,s,item){queued->
+                        notice("Заказ принят: "+queued+" "+item.unit+" · продолжите полёт");update(page)
+                    }
                 }.apply{textSize=10f}
                 left.addView(batchButton,LinearLayout.LayoutParams(-1,t.compactHeight(29,25)))
                 fun refreshRecipe(){
                     val recipe=ProductionPlanner.recipeFor(selected)
                     val rate=WorkshopSchedule.rate(selected)
                     recipeInfo.text=if(recipe==null||rate==null)"" else "Партия: "+recipe.output+" "+selected.unit+" · "+rate.seconds+" с · "+rate.energyPerSecond+" Э/с\n"+recipe.inputs.entries.joinToString(" + "){it.key.label+" "+it.value}
-                    batchButton.isEnabled=s.canManufacture(selected)>0
+                    val available=s.canManufacture(selected)
+                    batchButton.text=if(available>0)"Заказать партии · до "+available else "Заказать партии"
+                    batchButton.isEnabled=available>0
                 }
                 refreshRecipe()
                 val filters=t.row()

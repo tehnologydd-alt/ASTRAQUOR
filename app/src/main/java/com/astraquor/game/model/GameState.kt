@@ -1312,7 +1312,7 @@ class GameState {
     /** Reserve the carrier's emergency ten percent and honour the selected
      * propulsion/shield priority. The workshop never drains that reserve. */
     val workshopAvailableEnergy get()=(availableEnergy(EnergyPriority.BALANCED)-maxEnergy/10).coerceAtLeast(0)
-    fun canManufacture(item:CargoItem)=if(workshopReady&&workshop.job==null)M7Workshop.maxBatches(item,cargo,warehouse) else 0
+    fun canManufacture(item:CargoItem)=if(workshopReady&&workshop.job==null)minOf(WorkshopSchedule.MAX_MANUAL_BATCHES,M7Workshop.maxBatches(item,cargo,warehouse)) else 0
     /** Queue requested batches. The return value is scheduled output, not
      * inventory: actual products arrive only after timed processing. */
     fun manufacture(item:CargoItem,batches:Int):Int{
