@@ -40,7 +40,10 @@ object HomeCampaignView{
         fun addButton(label:String,enabled:Boolean=true,action:()->Unit){
             buttons.addView(t.button(label,action).apply{isEnabled=enabled},LinearLayout.LayoutParams(0,t.dp(42),1f))
         }
-        addButton("История"){AlertDialog.Builder(t.c).setTitle(HomeCampaign.TITLE).setMessage(HomeCampaign.STORY).setPositiveButton("Продолжить",null).show()}
+        addButton("История"){
+            val content=t.column();content.addView(t.text(HomeCampaign.STORY,13f,t.white))
+            GameInfoDialog.show(t,HomeCampaign.TITLE,content)
+        }
         addButton("Архив"){ResearchArchiveView.show(t,s,refresh)}
         if(mission.completed){
             addButton("Итог"){finale(t,s)}

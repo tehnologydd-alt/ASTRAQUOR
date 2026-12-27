@@ -299,7 +299,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         lookChanged(lookYaw,lookElevation,cameraPreset==2&&s.external,lookZoom)
         if(::glass.isInitialized)glass.lookYaw=lookYaw
     }
-    private fun resetLook(){lookZoom=1f;lookYaw=0f;lookElevation=ViewLook.CHASE_ELEVATION;publishLook()}
+    private fun resetLook(){lookZoom=1f;lookYaw=0f;lookElevation=if(s.external)ViewLook.CHASE_ELEVATION else 0f;publishLook()}
     private fun selectCamera(preset:Int){
         if(preset==3){s.external=false}
         else{s.external=true;cameraPreset=preset}
@@ -867,7 +867,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                             if(cameraPreset==0)cameraPreset=1
                             lookYaw=ViewLook.orbitDrag(lookYaw,event.x-lastX,v.width.toFloat())
                             lookElevation=ViewLook.tiltDrag(lookElevation,event.y-lastY,v.height.toFloat())
-                        }else lookYaw=ViewLook.drag(lookYaw,event.x-lastX,v.width.toFloat())
+                        }else{
+                            lookYaw=ViewLook.drag(lookYaw,event.x-lastX,v.width.toFloat())
+                            lookElevation=ViewLook.headTiltDrag(lookElevation,event.y-lastY,v.height.toFloat())
+                        }
                         publishLook()
                     }
                     lastX=event.x;lastY=event.y;true

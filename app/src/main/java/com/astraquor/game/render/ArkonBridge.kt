@@ -223,33 +223,39 @@ class ArkonBridge {
             beam(steel,a.cpy().add(0f,0f,-.26f),b.cpy().add(0f,0f,-.26f),.20f,.13f)
             beam(trim,a.cpy().add(0f,0f,-.34f),b.cpy().add(0f,0f,-.34f),.045f,.045f)
         }
-        // Captain stands on the raised aft observation platform, looking down into crew pit.
-        dark.box(0f,.45f,-3.62f,17.5f,.92f,4.92f)
-        deck.box(0f,.94f,-3.62f,17.5f,.10f,4.90f)
-        for(i in 0..8){
-            val x=(i-4)*1.90f
-            for(j in 0..3){
-                val z=-5.40f+j*1.12f
-                deck.box(x,1.002f,z,1.82f,.035f,1.06f)
-                for(k in 0..5)dark.box(x+(k-2.5f)*.24f,1.021f,z,.065f,.012f,.86f)
-                beam(trim,v(x-.89f,1.025f,z-.52f),v(x+.89f,1.025f,z-.52f),.025f,.025f)
+        // Compact semi-elliptical observation balcony; captain stands behind the curved rail.
+        val rear=-5.40f
+        val radius=5.65f
+        val depth=3.30f
+        val arc=(0..24).map{i->
+            val angle=PI.toFloat()*i/24f
+            v(-radius*cos(angle),1.01f,rear+depth*sin(angle))
+        }
+        for(i in 0 until arc.lastIndex){
+            val a=arc[i];val b=arc[i+1]
+            val aa=v(a.x,1.01f,rear);val bb=v(b.x,1.01f,rear)
+            deck.commands.add{quad(it,aa,a,b,bb)}
+            dark.commands.add{quad(it,v(a.x,0f,a.z),v(b.x,0f,b.z),b,a)}
+            beam(trim,a,b,.065f,.08f)
+            beam(steel,v(a.x,1.93f,a.z),v(b.x,1.93f,b.z),.12f,.12f)
+            beam(steel,v(a.x,1.18f,a.z),v(b.x,1.18f,b.z),.08f,.08f)
+            if(i%4==0){
+                beam(steel,a,v(a.x,1.93f,a.z),.12f,.12f)
+                amber.box(a.x,1.035f,a.z-.10f,.22f,.028f,.11f)
             }
         }
-        // Brushed handrails with angled posts and illuminated safety markings.
-        beam(steel,v(-8.65f,2.07f,-1.14f),v(8.65f,2.07f,-1.14f),.13f,.13f)
-        beam(trim,v(-8.65f,2.135f,-1.14f),v(8.65f,2.135f,-1.14f),.055f,.06f)
-        beam(steel,v(-8.65f,1.16f,-1.14f),v(8.65f,1.16f,-1.14f),.095f,.10f)
-        for(x in listOf(-8.2f,-5.6f,-2.6f,2.6f,5.6f,8.2f)){
-            beam(dark,v(x,1.02f,-1.08f),v(x+.20f,2.07f,-1.14f),.16f,.19f)
-            beam(trim,v(x,1.07f,-1.18f),v(x+.20f,2.04f,-1.24f),.04f,.035f)
-            amber.box(x,1.04f,-1.38f,.32f,.025f,.11f)
+        beam(steel,arc.last(),v(arc.last().x,1.93f,rear),.12f,.12f)
+        for(i in -4..4){
+            val x=i*1.1f
+            val length=depth*sqrt(1f-(x/radius)*(x/radius))-.18f
+            dark.box(x,1.021f,rear+length/2f,.035f,.012f,length)
         }
         for(s in listOf(-1f,1f)){
             // Staircases along sides, keeping the center view unobstructed.
             for(j in 0..3){
                 val h=.80f-j*.20f
-                deck.box(s*7.95f,h/2f,-.83f+j*.39f,1.28f,h,.40f)
-                amber.box(s*7.95f,h+.02f,-.66f+j*.39f,.61f,.026f,.035f)
+                deck.box(s*4.65f,h/2f,-3.50f+j*.39f,1.10f,h,.40f)
+                amber.box(s*4.65f,h+.02f,-3.33f+j*.39f,.61f,.026f,.035f)
             }
             dark.box(s*8.85f,.36f,0f,.36f,.72f,10f)
             dark.box(s*8.85f,5.03f,0f,.36f,.58f,10f)
@@ -259,8 +265,6 @@ class ArkonBridge {
             }
             beam(amber,v(s*8.2f,4.67f,WINDOW_Z-.34f),v(s*8.72f,3.75f,WINDOW_Z-.34f),.075f,.05f)
             beam(blue,v(s*1.9f,4.81f,WINDOW_Z-.34f),v(s*5.5f,4.81f,WINDOW_Z-.34f),.065f,.055f)
-            beam(steel,v(s*8.65f,2.07f,-1.14f),v(s*8.65f,2.07f,-4.85f),.12f,.12f)
-            beam(steel,v(s*8.65f,1.16f,-1.14f),v(s*8.65f,1.16f,-4.85f),.08f,.08f)
             for(j in 0..2){
                 val z=-3.9f+j*2.5f
                 beam(steel,v(s*1.2f,5.12f,z),v(s*8.2f,5.12f,z+.55f),.22f,.25f)

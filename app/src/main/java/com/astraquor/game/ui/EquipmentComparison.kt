@@ -21,6 +21,10 @@ internal data class EquipmentMetric(val label:String,val current:Double,val sele
 }
 internal object EquipmentComparison{
     private fun row(name:String,a:Number,b:Number,lower:Boolean=false)=EquipmentMetric(name,a.toDouble(),b.toDouble(),lower)
+    fun turrets(s:GameState,a:TurretType,b:TurretType):List<EquipmentMetric>{
+        val x=s.upgradedWeaponDamage(a.damage,0);val y=s.upgradedWeaponDamage(b.damage,0)
+        return listOf(row("Урон",x,y),row("Урон/с",x/a.interval,y/b.interval),row("Дальность м",a.range,b.range),row("Цикл с",a.interval,b.interval,true),row("Энергия",a.energy,b.energy,true))
+    }
     fun engines(s:GameState,a:EngineType,b:EngineType):List<EquipmentMetric>{
         val x=s.flightProfileFor(a);val y=s.flightProfileFor(b)
         val factor=1f-s.crew.bonus(CrewSkill.ENGINE_EFFICIENCY)/100f

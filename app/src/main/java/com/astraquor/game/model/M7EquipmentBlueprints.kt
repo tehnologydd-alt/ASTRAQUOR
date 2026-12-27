@@ -39,7 +39,7 @@ object M7EquipmentBlueprints {
     fun count(s:GameState,key:Key)=M7Recycling.stock(s,key.source)?.getOrNull(key.index)?:0
     fun preview(s:GameState,key:Key):Preview?{
         val b=find(key)?:return null
-        val reserved=s.workshop.reservationsFor(null,s.productionReservations())
+        val reserved=s.workshop.reservationsFor(null,s.productionReservations(key))
         val needs=b.inputs.map{(item,n)->
             val held=reserved[item.ordinal].coerceAtLeast(0).toLong()
             M7Workshop.MaterialAvailability(item,n.toLong(),(M7Workshop.stock(item,s.cargo,s.warehouse)-held).coerceAtLeast(0),held)
@@ -60,6 +60,7 @@ object M7EquipmentBlueprints {
         for((item,n) in p.blueprint.inputs)check(M7Workshop.consumePacked(item,n,s.cargo,s.warehouse))
         stock[key.index]++
         s.energy-=p.blueprint.energy
+        if(s.equipmentOrder==key)s.cancelEquipmentOrder()
         s.refreshProductionPlan();s.workshop.wake()
         s.log("М7 · Собрано: "+p.blueprint.label+" × 1")
         return true

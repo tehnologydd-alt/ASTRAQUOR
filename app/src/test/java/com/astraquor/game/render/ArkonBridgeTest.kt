@@ -21,6 +21,11 @@ class ArkonBridgeTest{
         repeat(100){yaw=ViewLook.approach(yaw,0f,.016f)}
         assertEquals(0f,yaw,.1f)
     }
+    @Test fun verticalHeadLookClampsAtFiveDegrees(){
+        assertEquals(5f,ViewLook.headTiltDrag(0f,-1000f,500f),.001f)
+        assertEquals(-5f,ViewLook.headTiltDrag(0f,1000f,500f),.001f)
+        assertEquals(0f,ViewLook.headPitch(Float.NaN),.001f)
+    }
     @Test fun neutralExternalCameraIsCenteredAboveStern(){
         val v=ViewLook.aftOffset(com.badlogic.gdx.math.Vector3(),10f,0f)
         assertEquals(0f,v.x,.0001f)

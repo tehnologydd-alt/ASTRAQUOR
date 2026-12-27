@@ -76,6 +76,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         automaticManufacturing=p.getBoolean("m7_automatic_manufacturing_v1",false)
         setJumpDrivePreparation(p.getBoolean("m7_prepare_jump_drive_v1",false))
         workshop.restore(p.getString("m7_workshop_line_v1",null))
+        restoreEquipmentOrder(p.getString("m7_equipment_order_v1",null))
         ProductionPlanner.targets.forEach{item->
             productionGoals[item.ordinal]=p.getInt("production_goal_"+item.name,0).coerceIn(0,ProductionPlanner.MAX_TARGET)
             productionPriorities[item.ordinal]=p.getInt("production_priority_"+item.name,3).coerceIn(1,5)
@@ -172,6 +173,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
             .putBoolean("m7_automatic_manufacturing_v1",s.automaticManufacturing).putBoolean("m7_prepare_jump_drive_v1",s.prepareJumpDrive)
             .putString("m7_crew_v1",s.crew.encode())
             .putString("m7_workshop_line_v1",s.workshop.encode())
+            .putString("m7_equipment_order_v1",s.encodeEquipmentOrder())
         ProductionPlanner.targets.forEach{item->
             e.putInt("production_goal_"+item.name,s.productionGoals[item.ordinal])
             e.putInt("production_priority_"+item.name,s.productionPriorities[item.ordinal])

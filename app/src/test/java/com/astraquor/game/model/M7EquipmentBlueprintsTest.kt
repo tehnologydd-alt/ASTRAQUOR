@@ -6,6 +6,24 @@ import com.astraquor.game.model.M7Recycling.Key
 import com.astraquor.game.model.M7Recycling.Source
 
 class M7EquipmentBlueprintsTest {
+    @Test fun equipmentOrderFeedsAiAndCompletesOnlyOnce(){
+        val s=GameState();s.cargo.fill(0);s.warehouse.fill(0)
+        val key=Key(Source.ENGINE,EngineType.BASIC.ordinal)
+        val b=M7EquipmentBlueprints.find(key)!!
+        assertTrue(s.orderEquipment(key))
+        assertTrue(s.productionPlan().raw.isNotEmpty())
+        assertFalse(s.orderEquipment(key))
+        assertEquals(key,s.equipmentOrder)
+        val encoded=s.encodeEquipmentOrder()
+        s.restoreEquipmentOrder(encoded)
+        assertEquals(key,s.equipmentOrder)
+        for((item,n) in b.inputs)s.warehouse[item.ordinal]=n
+        assertTrue(s.advanceWorkshop(.1f))
+        assertNull(s.equipmentOrder)
+        assertEquals(1,s.engineStock[0])
+        s.advanceWorkshop(.1f)
+        assertEquals(1,s.engineStock[0])
+    }
     @Test fun stockEngineIsRealAndCanBeRecycledThenRebuilt(){
         val s=GameState()
         val key=Key(Source.ENGINE,EngineType.BASIC.ordinal)

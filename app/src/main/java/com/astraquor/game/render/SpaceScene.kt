@@ -213,6 +213,7 @@ class SpaceScene:ApplicationAdapter(){
     private var current:ModelInstance?=null
     private var currentIndex=-1
     private var cameraYaw=0f
+    private var cameraPitch=0f
     private var externalYaw=0f
     private var externalHeading:Float?=null
     private var enginePhase=0f
@@ -339,7 +340,7 @@ class SpaceScene:ApplicationAdapter(){
         val engine=if(trial==null)playerEngine else EngineType.BASIC
         val rgb=engine.exhaustRgb
         val tint=playerExhaustTint.set(((rgb shr 16)and 255)/255f,((rgb shr 8)and 255)/255f,(rgb and 255)/255f,1f)
-        val exhaustKey=if(trial==null&&engine!=EngineType.BASIC)10+engine.ordinal else race
+        val exhaustKey=if(trial==null)10+engine.ordinal else race
         val ships=if(trial==null)listOf(ArkonM7.flightHull) else if(trial.civilian)CivilianFleet.ships(race) else RaceFleet.ships(race)
         val index=(trial?.index?:0).coerceIn(0,ships.lastIndex)
         val key=if(trial?.civilian==true)100+race*CivilianFleet.COUNT+index else race*6+index
@@ -382,7 +383,7 @@ class SpaceScene:ApplicationAdapter(){
             }else if(material.id=="ENGINE"||material.id=="SIRAN_ENGINE"||material.id=="TARGON_ENGINE"||material.id=="ELIOR_ENGINE"||material.id=="ARKON_ENGINE"){
                 val diffuse=material.get(ColorAttribute.Diffuse) as? ColorAttribute
                 val emissive=material.get(ColorAttribute.Emissive) as? ColorAttribute
-                if(trial==null&&engine!=EngineType.BASIC){
+                if(trial==null){
                     fun hot(component:Float,mix:Float)=(component+(1f-component)*mix)*output
                     diffuse?.color?.set(hot(tint.r,.28f),hot(tint.g,.28f),hot(tint.b,.28f),1f)
                     emissive?.color?.set(hot(tint.r,.48f),hot(tint.g,.48f),hot(tint.b,.48f),1f)
@@ -457,7 +458,7 @@ class SpaceScene:ApplicationAdapter(){
         if(transform!=null&&ship.nozzles.isNotEmpty()){
             glowPosition.set(0f,0f,ship.nozzles.map{it.z}.average().toFloat()-.12f*ship.radius).mul(transform)
             val intensity=if(showEffects)output*ship.radius*ship.radius*.45f else 0f
-            if(trial==null&&engine!=EngineType.BASIC)engineGlow.set(tint.r,tint.g,tint.b,glowPosition,intensity)
+            if(trial==null)engineGlow.set(tint.r,tint.g,tint.b,glowPosition,intensity)
             else if(race==1||race==4)engineGlow.set(.025f,.55f,1f,glowPosition,intensity)
             else if(race==2)engineGlow.set(1f,.50f,.06f,glowPosition,intensity)
             else if(race==3)engineGlow.set(.64f,.12f,1f,glowPosition,intensity)
@@ -524,7 +525,7 @@ class SpaceScene:ApplicationAdapter(){
                 if(activeExhaustKey!=exhaustKey||exhausts.size!=ship.nozzles.size){
                     val fx=exhaustModels.getOrPut(exhaustKey){
                         VektarExhaust.create(race==1||race==4,race==2,race==3,
-                            tint=if(trial==null&&engine!=EngineType.BASIC)tint else null)
+                            tint=if(trial==null)tint else null)
                     }
                     exhausts=ship.nozzles.map{ModelInstance(fx)}
                     activeExhaustKey=exhaustKey
@@ -1166,7 +1167,8 @@ class SpaceScene:ApplicationAdapter(){
         cam.fieldOfView=ArkonBridge.FOV
         cam.position.set(0f,ArkonBridge.HULL_EYE_Y,ArkonBridge.HULL_EYE_Z)
         cameraYaw=ViewLook.approach(cameraYaw,lookYaw,Gdx.graphics.deltaTime)
-        cam.up.set(0f,1f,0f);cam.direction.set(0f,-ArkonBridge.LOOK_DOWN,1f).nor().rotate(Vector3.Y,-cameraYaw);cam.normalizeUp();cam.update()
+        cameraPitch=ViewLook.approachHeadPitch(cameraPitch,lookElevation,Gdx.graphics.deltaTime)
+        cam.up.set(0f,1f,0f);cam.direction.set(0f,-ArkonBridge.LOOK_DOWN,1f).nor().rotate(Vector3.X,-cameraPitch).rotate(Vector3.Y,-cameraYaw);cam.normalizeUp();cam.update()
         projectResourceWaypoint(cam,w,h,true)
         // Star directions remain fixed in space as heading changes. Speed
         // produces a bounded parallax effect, not a claim of sector physics.

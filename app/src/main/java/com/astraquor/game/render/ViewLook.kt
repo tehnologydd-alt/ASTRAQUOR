@@ -4,6 +4,13 @@ import kotlin.math.*
 /** A camera-only angular offset, in degrees. Positive is pilot's right. */
 object ViewLook {
     const val LIMIT=52f
+    const val HEAD_PITCH_LIMIT=5f
+    fun headPitch(value:Float)=if(value.isFinite())value.coerceIn(-HEAD_PITCH_LIMIT,HEAD_PITCH_LIMIT) else 0f
+    fun headTiltDrag(pitch:Float,dy:Float,height:Float)=if(height>0f)headPitch(pitch-dy/height*20f) else headPitch(pitch)
+    fun approachHeadPitch(current:Float,target:Float,dt:Float):Float{
+        val goal=headPitch(target)
+        return if(abs(goal-current)<.04f)goal else headPitch(current+(goal-current)*(1f-exp(-15f*dt.coerceIn(0f,.1f))))
+    }
     fun clamp(yaw:Float)=if(yaw.isFinite())yaw.coerceIn(-LIMIT,LIMIT) else 0f
     fun drag(yaw:Float,deltaX:Float,width:Float)=
         if(width>0f)clamp(yaw-deltaX/width*(LIMIT*2f)) else clamp(yaw)

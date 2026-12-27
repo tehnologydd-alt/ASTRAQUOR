@@ -24,11 +24,25 @@ object ResearchArchiveView{
                 append("\n\n"+mission.fragmentLabel(site)+"\n"+site.kind.artifact+"\n"+system.name+" · "+site.kind.title+"\n"+site.kind.description)
             }
         }
-        val dialog=AlertDialog.Builder(t.c).setTitle("Научный архив").setMessage(text).setPositiveButton("Закрыть",null)
-        if(mission.ready)dialog.setNeutralButton("Расшифровать"){_,_->
-            if(s.reconstructHomeRoute()){changed();HomeCampaignView.finale(t,s)}
+        val content=t.column()
+        content.addView(t.text("ГОРИЗОНТ · ЧЕРТЁЖ "+mission.progress+"/30",14f,t.gold,true))
+        val acquired=s.research.entries.map{mission.fragmentNumber(it)}.toSet()
+        content.addView(HorizonBlueprintView(t,acquired),android.widget.LinearLayout.LayoutParams(-1,t.dp(126)))
+        content.addView(t.text("Информационные кристаллы",12f,t.gold,true))
+        for(row in 0..2){
+            val cells=t.row()
+            for(col in 1..10){
+                val number=row*10+col
+                val have=number in acquired
+                cells.addView(t.text(if(have)"◆ "+number else "◇ "+number,10f,if(have)0xff70e5a8.toInt() else t.muted,true).apply{gravity=android.view.Gravity.CENTER;background=t.panel()},android.widget.LinearLayout.LayoutParams(0,t.dp(25),1f))
+            }
+            content.addView(cells)
         }
-        else if(mission.completed)dialog.setNeutralButton("Чертёж"){_,_->JumpDriveWorkshop.show(t,s,changed)}
-        dialog.show()
+        content.addView(t.text(text,11f,t.white))
+        when{
+            mission.ready->GameInfoDialog.show(t,"Научный архив",content,"Расшифровать"){if(s.reconstructHomeRoute()){changed();HomeCampaignView.finale(t,s)}}
+            mission.completed->GameInfoDialog.show(t,"Научный архив",content,"Чертёж"){JumpDriveWorkshop.show(t,s,changed)}
+            else->GameInfoDialog.show(t,"Научный архив",content)
+        }
     }
 }

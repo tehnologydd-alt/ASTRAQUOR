@@ -43,6 +43,14 @@ internal object EquipmentAssemblyUi {
             else{dialog.dismiss();show(t,s,key,done)}
         }.apply{MaterialRequirementsUi.style(t,this,p.ready)},LinearLayout.LayoutParams(0,t.compactHeight(34,29),1f))
         root.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(4)})
+        if(s.equipmentOrder==key){
+            root.addView(t.text("Заказ уже в плане ИИ · сборка после получения компонентов",11f,t.gold,true))
+            root.addView(t.button("Отменить заказ"){s.cancelEquipmentOrder();dialog.dismiss();done()})
+        }else if(!p.ready&&p.materials.any{it.missing>0}){
+            root.addView(t.goldButton(if(s.equipmentOrder==null)"Заказать · план ИИ" else "Другой заказ уже активен"){
+                if(s.orderEquipment(key)){dialog.dismiss();done()}
+            }.apply{isEnabled=s.equipmentOrder==null})
+        }
         MaterialRequirementsUi.open(t,root,dialog)
     }
     fun catalog(t:Theme,s:GameState,body:LinearLayout,back:()->Unit,changed:()->Unit){
@@ -89,7 +97,11 @@ internal object EquipmentAssemblyUi {
             right.addView(details,LinearLayout.LayoutParams(-1,0,1f))
             right.addView(t.text("Выход: 1 шт. · "+b.energy+" Э · запас "+M7EquipmentBlueprints.count(s,b.key),10f,t.gold,true))
             right.addView(status(t,p))
-            right.addView(button(t,s,b.key){changed();render()},LinearLayout.LayoutParams(-1,t.compactHeight(34,29)))
+            if(s.equipmentOrder==b.key){
+                right.addView(t.button("Отменить заказ ИИ"){s.cancelEquipmentOrder();changed();render()},LinearLayout.LayoutParams(-1,t.compactHeight(34,29)))
+            }else if(!p.ready&&p.materials.any{it.missing>0}){
+                right.addView(t.goldButton("Заказать · план ИИ"){if(s.orderEquipment(b.key)){changed();render()}}.apply{isEnabled=s.equipmentOrder==null},LinearLayout.LayoutParams(-1,t.compactHeight(34,29)))
+            }else right.addView(button(t,s,b.key){changed();render()},LinearLayout.LayoutParams(-1,t.compactHeight(34,29)))
             split.addView(right,LinearLayout.LayoutParams(0,-1,1.6f).apply{leftMargin=t.dp(3)})
             body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
         }

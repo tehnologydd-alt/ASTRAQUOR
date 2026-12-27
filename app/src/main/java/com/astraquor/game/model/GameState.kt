@@ -1327,7 +1327,7 @@ class GameState {
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
         mined=0;scanned=false;kills=0;fighters.freshRoster();droneRosters().forEach{it.fresh()}
-        fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);productionPriorities.fill(3);prepareJumpDrive=false;automaticManufacturing=false;workshop.reset();automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
+        fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);productionPriorities.fill(3);prepareJumpDrive=false;equipmentOrder=null;automaticManufacturing=false;workshop.reset();automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
         combat.turrets.resetRoles()
         approachWarning=null;survey.reset();research.reset();homeCampaign.reset();storyCampaign.reset();convoyCampaign.reset();huntCampaign.reset();deadCampaign.reset();falseWarCampaign.reset();earthSignalDecoded=false;earthTransmissionRead=false;earthCampaignCompleted=false;routeBookmarks.clear();galaxyOwnership.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
@@ -1458,8 +1458,34 @@ class GameState {
         private set
     var automaticManufacturing=false
     val workshop=WorkshopComplex()
-    private val technologyRequirements get()=if(prepareJumpDrive&&homeCampaign.blueprintUnlocked&&!homeCampaign.driveInstalled)
-        LongRangeJumpDrive.recipe else emptyMap()
+    var equipmentOrder:M7Recycling.Key?=null
+        private set
+    private fun requirementsFor(except:M7Recycling.Key?=null):Map<CargoItem,Int>{
+        val result=linkedMapOf<CargoItem,Int>()
+        if(prepareJumpDrive&&homeCampaign.blueprintUnlocked&&!homeCampaign.driveInstalled)result.putAll(LongRangeJumpDrive.recipe)
+        equipmentOrder?.takeIf{it!=except}?.let{key->
+            M7EquipmentBlueprints.find(key)?.inputs?.forEach{(item,n)->result[item]=(result[item]?:0)+n}
+        }
+        return result
+    }
+    private val technologyRequirements get()=requirementsFor()
+    fun orderEquipment(key:M7Recycling.Key):Boolean{
+        if(equipmentOrder!=null||M7EquipmentBlueprints.find(key)==null||M7EquipmentBlueprints.count(this,key)>=999)return false
+        equipmentOrder=key;workshop.wake();refreshProductionPlan()
+        log("М7 · Заказ оснащения: "+M7EquipmentBlueprints.find(key)!!.label)
+        return true
+    }
+    fun cancelEquipmentOrder(){equipmentOrder=null;workshop.wake();refreshProductionPlan()}
+    fun encodeEquipmentOrder()=equipmentOrder?.let{it.source.name+":"+it.index}.orEmpty()
+    fun restoreEquipmentOrder(encoded:String?){
+        equipmentOrder=null
+        val p=encoded.orEmpty().split(':')
+        if(p.size!=2)return
+        val source=M7Recycling.Source.values().firstOrNull{it.name==p[0]}?:return
+        val index=p[1].toIntOrNull()?:return
+        val key=M7Recycling.Key(source,index)
+        if(M7EquipmentBlueprints.find(key)!=null)equipmentOrder=key
+    }
     fun setJumpDrivePreparation(enabled:Boolean):Boolean{
         if(enabled&&(!homeCampaign.blueprintUnlocked||homeCampaign.driveInstalled))return false
         prepareJumpDrive=enabled
@@ -1488,7 +1514,7 @@ class GameState {
     fun productionQuantity(item:CargoItem)=M7Workshop.stock(item,cargo,warehouse)+(MissileType.values().firstOrNull{missileProduct(it)==item}?.let{missileTotal(it)}?:0)
     fun productionTarget(item:CargoItem)=ProductionPlanner.requirements(productionGoals,technologyRequirements)[item.ordinal]
     val workshopReady get()=hp>0&&!battle&&!wormhole.active&&(!docking.locked||docking.docked)
-    internal fun productionReservations()=ProductionPlanner.requirements(productionGoals,technologyRequirements)
+    internal fun productionReservations(except:M7Recycling.Key?=null)=ProductionPlanner.requirements(productionGoals,requirementsFor(except))
     /** Reserve the carrier's emergency ten percent and honour the selected
      * propulsion/shield priority. The workshop never drains that reserve. */
     val workshopAvailableEnergy get()=(availableEnergy(EnergyPriority.BALANCED)-maxEnergy/10).coerceAtLeast(0)
@@ -1512,6 +1538,7 @@ class GameState {
     fun stopProduction(){
         automaticManufacturing=false
         workshop.reset()
+        cancelEquipmentOrder()
         log("М7 · Производство остановлено")
     }
     internal fun workshopCompleted(item:CargoItem,made:Int){
@@ -1530,6 +1557,11 @@ class GameState {
         var moved=false
         if(automaticManufacturing)MissileType.values().forEach{type->
             if(transferMissiles(type,9999)>0)moved=true
+        }
+        val order=equipmentOrder
+        if(order!=null&&workshopReady){
+            if(M7EquipmentBlueprints.assemble(this,order))moved=true
+            else if(!workshop.manualPlan&&!automaticManufacturing&&workshop.hasReadyPlan(this))workshop.requestPlan()
         }
         return workshop.advance(this,dt)||moved
     }

@@ -34,9 +34,9 @@ class AudioManager(private val context: Context) {
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val nextTrack = Runnable { startMusic() }
     private val energyLoops = mutableMapOf<String, MediaPlayer>()
-    private fun energyLoop(path: String, gain: Float) {
-        if (gain <= 0f) { energyLoops.remove(path)?.release(); return }
-        val existing = energyLoops[path]
+    private fun energyLoop(path: String, gain: Float, key:String=path) {
+        if (gain <= 0f) { energyLoops.remove(key)?.release(); return }
+        val existing = energyLoops[key]
         if (existing != null) { existing.setVolume(gain, gain); return }
         val player = MediaPlayer()
         try {
@@ -46,7 +46,7 @@ class AudioManager(private val context: Context) {
             player.prepare()
             player.setVolume(gain, gain)
             player.start()
-            energyLoops[path] = player
+            energyLoops[key] = player
         } catch (_: Exception) { player.release() }
     }
     private var stationPlayer: MediaPlayer? = null
@@ -105,12 +105,14 @@ class AudioManager(private val context: Context) {
         val path="audio/anomalies/ion_storm_ambient.ogg"
         energyLoop(path,if(inside&&active&&enabled&&!released)pathVolume(path,"anomalies") else 0f)
     }
-    fun updateDroneAudio(mining:Boolean,repair:Boolean,scout:Boolean,drilling:Boolean=false){
-        val paths=listOf("audio/operations/mining_drone_loop.ogg" to mining,"audio/operations/mining_drone_loop_layer.ogg" to drilling,"audio/operations/repair_drone_loop.ogg" to repair,"audio/operations/scout_drone_loop.ogg" to scout)
+    fun updateDroneAudio(mining:Boolean,repair:Boolean,scout:Boolean,drilling:Boolean=false,welding:Boolean=false){
+        val paths=listOf("audio/operations/mining_drone_loop.ogg" to mining,"audio/operations/mining_drone_loop_layer.ogg" to drilling,"audio/operations/scout_drone_loop.ogg" to scout,"audio/operations/repair_weld_loop.ogg" to welding)
         paths.forEach{(path,on)->
-            val gain=if(path=="audio/operations/mining_drone_loop_layer.ogg")1f else 0.35f
-            energyLoop(path,if(on&&active&&enabled&&!released)(pathVolume(path,"environment")*gain).coerceIn(0f,1f) else 0f)
+            val gain=if(path=="audio/operations/mining_drone_loop_layer.ogg"||path=="audio/operations/repair_weld_loop.ogg")1f else 0.35f
+            energyLoop(path,if(on&&active&&enabled&&!released)(pathVolume(path,"drones")*gain).coerceIn(0f,1f) else 0f)
         }
+        // Repair craft use the same flight sample as miners, but a separate mixer channel.
+        energyLoop("audio/operations/mining_drone_loop.ogg",if(repair&&active&&enabled&&!released&&!effectMuted("repair"))volume("drones")*effectVolume("repair")*.35f else 0f,"repair-flight")
     }
     fun stopEnergy() {
         stopStationMotion()
@@ -174,13 +176,14 @@ class AudioManager(private val context: Context) {
         Effect("reactor", "energy", "Реактор", listOf("audio/engines/reactor_loop.ogg")),
         Effect("field", "energy", "Силовое поле", listOf("audio/combat/shield_field_loop.ogg")),
         Effect("mining", "drones", "Добывающие дроны", listOf("audio/operations/mining_drone_loop.ogg")),
-        Effect("repair", "drones", "Ремонтные дроны", listOf("audio/operations/repair_drone_loop.ogg")),
+        Effect("repair", "drones", "Ремонтные дроны · полёт", listOf("audio/operations/mining_drone_loop.ogg")),
         Effect("scout", "drones", "Разведчики", listOf("audio/operations/scout_drone_loop.ogg")),
         Effect("fighter", "drones", "Палубные истребители", listOf("audio/operations/fighter_launch.ogg", "audio/operations/fighter_launch_alt.ogg", "audio/operations/fighter_landing.ogg")),
         Effect("launch", "drones", "Запуск из ангара", listOf("audio/operations/drone_launch.ogg")),
         Effect("return", "drones", "Возвращение", listOf("audio/operations/drone_return.ogg")),
         Effect("drill", "drones", "Добывающий лазер", listOf("audio/operations/mining_drone_loop_layer.ogg", "audio/operations/rock_fracture.ogg", "audio/operations/ore_collection.ogg")),
-        Effect("weld", "drones", "Ремонтный лазер", listOf("audio/operations/repair_weld_loop.ogg", "audio/operations/repair_complete.ogg")),
+        Effect("weld", "drones", "Ремонтный лазер", listOf("audio/operations/repair_weld_loop.ogg")),
+        Effect("repair_complete", "drones", "Завершение ремонта", listOf("audio/operations/repair_complete.ogg")),
         Effect("trade_buy", "environment", "Покупка товара", listOf("audio/operations/phrase_1.ogg")),
         Effect("trade_sell", "environment", "Продажа товара", listOf("audio/operations/phrase_2.ogg")),
         Effect("station", "environment", "Фон станции", listOf("audio/operations/station_ambience_loop.ogg")),
@@ -202,11 +205,12 @@ class AudioManager(private val context: Context) {
         Effect("shield_alert", "alerts", "Низкий заряд щита", listOf("audio/interface/shield_low.ogg")),
         Effect("energy_alert", "alerts", "Недостаток энергии", listOf("audio/interface/energy_low.ogg")),
         Effect("attack_alert", "alerts", "Ракетная атака", listOf("audio/interface/missile_warning.ogg", "audio/interface/incoming_attack.ogg")),
-        Effect("notification", "alerts", "Уведомления", listOf("audio/interface/notification.ogg")),
+        Effect("notification", "alerts", "Опасные уведомления", listOf("audio/interface/notification.ogg")),
+        Effect("ordinary_notice", "alerts", "Обычные уведомления", listOf("audio/interface/menu_open.ogg")),
         Effect("music", "music", "Музыка космоса", listOf("audio/music/infinite_space.ogg")),
         Effect("battle_music", "music", "Боевая музыка", listOf("audio/music/battle.ogg"))
     )
-    private val byPath = effects.flatMap { e -> e.paths.map { it to e } }.toMap()
+    private val byPath = effects.flatMap { e -> e.paths.map { it to e } }.distinctBy{it.first}.toMap()
     private val defaultEffects=mapOf("laser" to .59f,"plasma" to .59f,"pulse" to .59f,"kinetic" to .59f,"shield_light" to .08f,"shield_heavy" to .08f,"shield_break" to .08f,"hull" to .08f,"collision" to .37f,"explosion_s" to .08f,"explosion_m" to .13f,"explosion_l" to .21f,"reactor" to .42f,"mining" to .27f,"repair" to .11f,"scout" to .76f,"fighter" to .75f,"weld" to .8f,"dock" to .24f,"cargo" to .29f,"blackhole" to .34f,"wormhole" to .31f,"ion" to .25f,"relic" to .14f,"scanner" to .2f,"notification" to .24f)
     private val defaultMuted=setOf("launch","return","target","cockpit")
     private val defaultLinked=setOf("laser","plasma","pulse","kinetic","shield_light","shield_heavy","shield_break","hull","m7","npc","acceleration","braking","cruise","jump")
@@ -246,9 +250,10 @@ class AudioManager(private val context: Context) {
         previewPlayer?.release();previewPlayer=null;previewPath=""
         music?.setVolume(pathVolume(musicPath,"music"),pathVolume(musicPath,"music"))
     }
-    fun preview(path:String){
+    fun preview(path:String,effectId:String?=null){
         if(!active||released||!enabled)return
-        val gain=pathVolume(path,byPath[path]?.category?:"interface")
+        val effect=effects.firstOrNull{it.id==effectId}
+        val gain=if(effect!=null){if(effectMuted(effect.id))0f else volume(effect.category)*effectVolume(effect.id)}else pathVolume(path,byPath[path]?.category?:"interface")
         if(previewPath==path&&previewPlayer?.isPlaying==true){
             previewPlayer?.setVolume(gain,gain)
         }else{
@@ -294,22 +299,25 @@ class AudioManager(private val context: Context) {
         editor.apply()
         music?.setVolume(pathVolume(musicPath,"music"), pathVolume(musicPath,"music"))
     }
-    fun play(requestedPath: String, category: String, distance: Float = 0f, pan: Float = 0f, cockpit: Boolean = false, durationMs: Long = 0L) {
-        val path = if(requestedPath in setOf("audio/interface/menu_open.ogg","audio/interface/menu_close.ogg","audio/interface/ui_confirm.ogg","audio/interface/ui_cancel.ogg")) "audio/interface/ui_click.ogg" else requestedPath
+    fun playNotice(){play("audio/interface/menu_open.ogg","alerts",raw=true,effectOverride="ordinary_notice")}
+    fun play(requestedPath: String, category: String, distance: Float = 0f, pan: Float = 0f, cockpit: Boolean = false, durationMs: Long = 0L, raw:Boolean=false,effectOverride:String?=null) {
+        val path = if(!raw&&requestedPath in setOf("audio/interface/menu_open.ogg","audio/interface/menu_close.ogg","audio/interface/ui_click.ogg","audio/interface/ui_confirm.ogg","audio/interface/ui_cancel.ogg")) "audio/interface/menu_open.ogg" else requestedPath
         if (!active || released || !enabled) return
+        fun baseGain()=if(effectOverride!=null){if(effectMuted(effectOverride))0f else volume(category)*effectVolume(effectOverride)}else pathVolume(path,category)
         val now = SystemClock.elapsedRealtime()
-        if (now - (lastPlayed[path] ?: -1000L) < 70L) return
+        val eventKey=effectOverride?:path
+        if (now - (lastPlayed[eventKey] ?: -1000L) < 70L) return
         if(durationMs>0L || path=="audio/interface/enemy_radar.ogg" || path.startsWith("audio/anomalies/") || path.startsWith("audio/interface/scanner_active") || path.startsWith("audio/interface/notification") || path.startsWith("audio/operations/phrase_") || path.startsWith("audio/operations/dock") || path.startsWith("audio/operations/hangar")){
             val player=MediaPlayer()
             try {
                 player.setAudioAttributes(attributes)
                 context.assets.openFd(path).use{player.setDataSource(it.fileDescriptor,it.startOffset,it.length)}
                 player.prepare()
-                val gain=pathVolume(path,category)/(1f+(distance.coerceAtLeast(0f)/1500f).let{it*it})*(if(cockpit)0.55f else 1f)
+                val gain=baseGain()/(1f+(distance.coerceAtLeast(0f)/1500f).let{it*it})*(if(cockpit)0.55f else 1f)
                 player.setVolume(gain,gain)
                 transient.add(player)
                 player.setOnCompletionListener{if(transient.remove(it))it.release()}
-                player.start();lastPlayed[path]=now
+                player.start();lastPlayed[eventKey]=now
                 if(durationMs>0L)handler.postDelayed({if(transient.remove(player))player.release()},durationMs)
             }catch(_:Exception){transient.remove(player);player.release()}
             return
@@ -318,11 +326,11 @@ class AudioManager(private val context: Context) {
             try { context.assets.openFd(path).use { pool.load(it, 1) }.also { sounds[path] = it } }
             catch (_: Exception) { sounds[path] = 0; 0 }
         }
-        if (id !in ready) { if(id>0)pending[id]={play(path,category,distance,pan,cockpit,durationMs)};return }
-        val gain = pathVolume(path,category) / (1f + (distance.coerceAtLeast(0f) / 1500f).let { it * it }) * if (cockpit) 0.55f else 1f
+        if (id !in ready) { if(id>0)pending[id]={play(path,category,distance,pan,cockpit,durationMs,raw,effectOverride)};return }
+        val gain = baseGain() / (1f + (distance.coerceAtLeast(0f) / 1500f).let { it * it }) * if (cockpit) 0.55f else 1f
         val p = pan.coerceIn(-1f, 1f)
         pool.play(id, gain * (1f - p.coerceAtLeast(0f)), gain * (1f - (-p).coerceAtLeast(0f)), 1, 0, 1f)
-        lastPlayed[path] = now
+        lastPlayed[eventKey] = now
     }
     private fun startMusic() {
         if (!active || released || music != null) return
