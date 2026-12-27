@@ -16,10 +16,20 @@ class ArkonBridge {
     data class Telemetry(val speed:Int=0,val heading:Int=0,val hull:Int=24800,
         val armor:Int=8400,val shield:Int=6200,val energy:Int=1250,val enemy:Int=16500,val battle:Boolean=false,val pitch:Int=0,val roll:Int=0,val maxShield:Int=6200,val maxArmor:Int=8400,val maxEnergy:Int=1250)
     companion object {
-        const val EYE_Y=2.12f
+        const val EYE_Y=3.20f
         const val EYE_Z=-4.20f
         const val WINDOW_Z=4.65f
         const val FOV=55f
+        const val HULL_EYE_Y=1.90f
+        const val HULL_EYE_Z=-.98f
+        const val LOOK_DOWN=.1584f
+        fun throughWindow(ray:Vector3):Boolean{
+            if(ray.z<=0f)return false
+            val t=(WINDOW_Z-EYE_Z)/ray.z
+            val y=EYE_Y+ray.y*t
+            val x=ray.x*t
+            return y in .72f..4.76f && abs(x)<=8.20f
+        }
         fun normalized(value:Int,max:Int)=if(max>0)(value.toFloat()/max).coerceIn(0f,1f) else 0f
         fun course(heading:Int)=((heading%360)+360)%360
     }
@@ -188,144 +198,116 @@ class ArkonBridge {
     }
     init{
         builder.begin()
-        val dark=PartQueue("interior_graphite",material("graphite",0x19232d))
-        val steel=PartQueue("structural_alloy",material("alloy",0x425366))
-        val trim=PartQueue("panel_trim",material("trim",0x8597aa))
-        val deck=PartQueue("deck",material("deck",0x263643))
-        val amber=PartQueue("amber_lighting",material("amber",0xffa139,true))
-        val blue=PartQueue("blue_lighting",material("blue",0x20c5ff,true))
+        val dark=PartQueue("interior_graphite",material("graphite",0x18232e))
+        val steel=PartQueue("structural_alloy",material("alloy",0x495b6c))
+        val trim=PartQueue("panel_trim",material("trim",0x91a0ac))
+        val deck=PartQueue("deck",material("deck",0x2b3844))
+        val amber=PartQueue("amber_lighting",material("amber",0xffad42,true))
+        val blue=PartQueue("blue_lighting",material("blue",0x21c8ff,true))
         val screen=PartQueue("screen_recess",material("screen",0x04121d,true))
-        dark.box(0f,-.22f,.2f,18f,.42f,11f)
-        dark.box(0f,5.03f,.2f,18f,.48f,11f)
-        // Wide trapezoid windshield, with cropped corners and double rim.
-        // Reference: wider at the ceiling, narrower at the sill.
-        val window=listOf(v(-3.48f,1.35f,WINDOW_Z),v(3.48f,1.35f,WINDOW_Z),
-            v(3.78f,1.62f,WINDOW_Z),v(4.50f,4.13f,WINDOW_Z),
-            v(4.27f,4.48f,WINDOW_Z),v(-4.27f,4.48f,WINDOW_Z),
-            v(-4.50f,4.13f,WINDOW_Z),v(-3.78f,1.62f,WINDOW_Z))
-        dark.box(0f,.52f,WINDOW_Z,17.8f,1.22f,.68f)
-        dark.box(0f,4.83f,WINDOW_Z,17.8f,.44f,.70f)
+        val uniform=PartQueue("crew_uniform",material("uniform",0x263647))
+        val skin=PartQueue("crew_skin",material("skin",0xb68d72))
+        val hair=PartQueue("crew_hair",material("hair",0x30251f))
+        val seat=PartQueue("crew_seats",material("seat",0x17212a))
+        dark.box(0f,-.23f,0f,18f,.45f,11f)
+        dark.box(0f,5.36f,0f,18f,.34f,11f)
+        // A single panoramic forward viewport. No central pillar or captain console.
+        val window=listOf(v(-8.35f,.54f,WINDOW_Z),v(8.35f,.54f,WINDOW_Z),
+            v(8.96f,1.02f,WINDOW_Z),v(8.96f,4.46f,WINDOW_Z),v(8.35f,4.94f,WINDOW_Z),
+            v(-8.35f,4.94f,WINDOW_Z),v(-8.96f,4.46f,WINDOW_Z),v(-8.96f,1.02f,WINDOW_Z))
+        dark.box(0f,.20f,WINDOW_Z,18f,.40f,.46f)
+        dark.box(0f,5.12f,WINDOW_Z,18f,.30f,.48f)
         for(i in window.indices){
             val a=window[i];val b=window[(i+1)%window.size]
-            beam(dark,a,b,.55f,.63f)
-            beam(steel,a.cpy().add(0f,0f,-.28f),b.cpy().add(0f,0f,-.28f),.36f,.16f)
-            beam(trim,a.cpy().add(0f,0f,-.39f),b.cpy().add(0f,0f,-.39f),.075f,.065f)
-            val aa=a.cpy().lerp(v(0f,2.9f,WINDOW_Z),.035f).add(0f,0f,-.44f)
-            val bb=b.cpy().lerp(v(0f,2.9f,WINDOW_Z),.035f).add(0f,0f,-.44f)
-            beam(blue,aa,bb,.022f,.026f)
+            beam(dark,a,b,.35f,.50f)
+            beam(steel,a.cpy().add(0f,0f,-.26f),b.cpy().add(0f,0f,-.26f),.20f,.13f)
+            beam(trim,a.cpy().add(0f,0f,-.34f),b.cpy().add(0f,0f,-.34f),.045f,.045f)
         }
-        val sidePanels=mutableListOf<Panel>()
-        for(side in listOf(-1,1)){
-            val s=side.toFloat()
-            // Narrower outer window connects to real side viewports.
-            for(j in 0..1){
-                val x=s*(7.95f-j*.15f)
-                beam(dark,v(x,1.27f,WINDOW_Z),v(x+s*.50f,4.45f,WINDOW_Z),.47f,.52f)
-                beam(steel,v(x,1.27f,WINDOW_Z-.30f),v(x+s*.50f,4.45f,WINDOW_Z-.30f),.26f,.12f)
-                break
-            }
-            beam(steel,v(s*3.52f,1.27f,WINDOW_Z-.28f),v(s*8.0f,1.27f,WINDOW_Z-.28f),.30f,.32f)
-            beam(steel,v(s*4.30f,4.49f,WINDOW_Z-.29f),v(s*8.45f,4.49f,WINDOW_Z-.29f),.32f,.30f)
-            for(y in listOf(2.10f,3.72f)){
-                val x=s*(3.70f+(y-1.62f)*.29f)
-                beam(amber,v(x,y-.26f,WINDOW_Z-.47f),v(x+s*.14f,y+.26f,WINDOW_Z-.47f),.065f,.045f)
-            }
-            dark.box(s*8.85f,.42f,.25f,.65f,1.05f,10f)
-            dark.box(s*8.85f,4.72f,.25f,.65f,.54f,10f)
-            for(z in listOf(-4.85f,-1.65f,1.55f,4.65f)){
-                beam(dark,v(s*8.85f,.9f,z),v(s*8.85f,4.46f,z+.30f),.42f,.55f)
-                beam(steel,v(s*8.53f,.96f,z),v(s*8.53f,4.40f,z+.30f),.19f,.12f)
-            }
-            beam(steel,v(s*8.5f,1.06f,-4.65f),v(s*8.5f,1.06f,4.55f),.29f,.27f)
-            beam(blue,v(s*8.40f,1.21f,-4.65f),v(s*8.40f,1.21f,4.55f),.035f,.04f)
-            beam(amber,v(s*8.49f,4.35f,-4.55f),v(s*8.49f,4.35f,4.45f),.045f,.05f)
-            // Angled wing consoles, with rearward swept housings and
-            // tilted screens. Inner edge joins the main console.
-            for(j in 0..1){
-                val panel=Panel(s*(3.42f+j*2.35f),1.35f,.53f-j*.65f,s*(27f+j*35f),30f)
-                solid(dark,panel,2.24f,.96f,.22f,.48f)
-                border(steel,panel,2.31f,.99f,.23f,-.02f,2.12f,.82f,.17f,-.11f)
-                border(trim,panel,2.12f,.82f,.17f,-.11f,1.97f,.70f,.12f,-.13f)
-                border(screen,panel,1.97f,.70f,.12f,-.13f,1.86f,.61f,.06f,-.12f)
-                sidePanels.add(panel)
-                val foot=panel.at(0f,-.55f,.25f)
-                dark.box(foot.x,.43f,foot.z,1.38f,.86f,1.12f)
-                val key=Panel(panel.x,.94f,panel.z-.53f,panel.yaw,77f)
-                solid(steel,key,2.22f,.70f,.12f,.16f)
-                for(k in 0..7){
-                    val u=(k-3.5f)*.21f
-                    val c=key.at(u,.03f,-.05f)
-                    dark.box(c.x,c.y,c.z,.15f,.06f,.15f)
-                    val d=key.at(u,.03f,-.09f)
-                    (if(k%3==0)amber else trim).box(d.x,d.y,d.z,.085f,.024f,.075f)
-                }
-                beam(blue,key.at(-.85f,-.34f,-.055f),key.at(.85f,-.34f,-.055f),.045f,.04f)
-                beam(amber,panel.at(-.83f,.48f,-.06f),panel.at(-.43f,.48f,-.06f),.042f,.04f)
-            }
-            // Side-facing workstation visible during the head turn.
-            val sidePanel=Panel(s*6.7f,1.42f,-2.30f,s*90f,22f)
-            // Its local -Z faces the captain.
-            solid(dark,sidePanel,2.30f,.92f,.16f,.45f)
-            border(steel,sidePanel,2.36f,.96f,.16f,-.02f,2.08f,.76f,.12f,-.11f)
-            border(screen,sidePanel,2.08f,.76f,.12f,-.11f,1.86f,.61f,.06f,-.12f)
-            sidePanels.add(sidePanel)
-            dark.box(s*7.0f,.44f,-2.30f,1.65f,.88f,2.4f)
-            // Sculpted ceiling supports and recessed light cartridges.
+        // Captain stands on the raised aft observation platform, looking down into crew pit.
+        dark.box(0f,.45f,-3.62f,17.5f,.92f,4.92f)
+        deck.box(0f,.94f,-3.62f,17.5f,.10f,4.90f)
+        for(i in 0..8){
+            val x=(i-4)*1.90f
             for(j in 0..3){
-                val z=-3.9f+j*2.15f
-                val a=v(s*1.45f,4.74f,z);val b=v(s*6.4f,4.74f,z+.78f)
-                beam(steel,a,b,.29f,.32f)
-                beam(dark,a.cpy().add(0f,-.12f,0f),b.cpy().add(0f,-.12f,0f),.17f,.12f)
-                beam(if(j%2==0)amber else blue,a.cpy().lerp(b,.32f).add(0f,-.20f,0f),a.cpy().lerp(b,.69f).add(0f,-.20f,0f),.075f,.05f)
-            }
-            // Side handrails and deck panels, visible in perspective.
-            beam(steel,v(s*5.7f,.35f,-2.8f),v(s*5.7f,1.35f,-2.8f),.11f,.11f)
-            beam(amber,v(s*5.7f,.72f,-2.81f),v(s*5.7f,1.35f,-2.81f),.045f,.04f)
-            beam(steel,v(s*5.7f,1.35f,-2.8f),v(s*7.3f,1.35f,-2.1f),.11f,.11f)
-            for(j in 0..6){
-                val z=-4.4f+j*1.35f
-                for(k in 0..2){
-                    val x=s*(.82f+k*1.77f)
-                    deck.box(x,-.008f,z,1.68f,.045f,1.24f)
-                    beam(trim,v(x-.80f,.025f,z-.59f),v(x+.80f,.025f,z-.59f),.035f,.028f)
-                    for(l in 0..6)dark.box(x+(l-3)*.21f,.018f,z,.095f,.012f,.70f)
-                }
-                amber.box(s*2.50f,.034f,z,.045f,.022f,.92f)
+                val z=-5.40f+j*1.12f
+                deck.box(x,1.002f,z,1.82f,.035f,1.06f)
+                for(k in 0..5)dark.box(x+(k-2.5f)*.24f,1.021f,z,.065f,.012f,.86f)
+                beam(trim,v(x-.89f,1.025f,z-.52f),v(x+.89f,1.025f,z-.52f),.025f,.025f)
             }
         }
-        // A broad sloping armored command console, not a vertical box.
-        val main=Panel(0f,1.20f,.05f,0f,25f)
-        solid(dark,main,5.05f,1.68f,.40f,.72f)
-        border(steel,main,5.15f,1.72f,.44f,-.015f,4.81f,1.45f,.33f,-.11f)
-        border(trim,main,4.81f,1.45f,.33f,-.11f,4.53f,1.28f,.26f,-.16f)
-        border(dark,main,4.53f,1.28f,.26f,-.16f,4.24f,1.10f,.16f,-.18f)
-        border(screen,main,4.24f,1.10f,.16f,-.18f,4.08f,1.00f,.09f,-.16f)
-        // Screen plane is inset behind the trim. Its corner cutouts are
-        // covered by the physical rim rather than a floating HUD.
-        dark.box(0f,.32f,.55f,4.28f,.64f,1.32f)
+        // Brushed handrails with angled posts and illuminated safety markings.
+        beam(steel,v(-8.65f,2.07f,-1.14f),v(8.65f,2.07f,-1.14f),.13f,.13f)
+        beam(trim,v(-8.65f,2.135f,-1.14f),v(8.65f,2.135f,-1.14f),.055f,.06f)
+        beam(steel,v(-8.65f,1.16f,-1.14f),v(8.65f,1.16f,-1.14f),.095f,.10f)
+        for(x in listOf(-8.2f,-5.6f,-2.6f,2.6f,5.6f,8.2f)){
+            beam(dark,v(x,1.02f,-1.08f),v(x+.20f,2.07f,-1.14f),.16f,.19f)
+            beam(trim,v(x,1.07f,-1.18f),v(x+.20f,2.04f,-1.24f),.04f,.035f)
+            amber.box(x,1.04f,-1.38f,.32f,.025f,.11f)
+        }
         for(s in listOf(-1f,1f)){
-            beam(blue,main.at(s*2.37f,-.47f,-.14f),main.at(s*2.05f,-.72f,-.14f),.055f,.042f)
-            beam(blue,main.at(s*2.23f,.40f,-.17f),main.at(s*2.12f,.54f,-.17f),.042f,.04f)
-            beam(amber,main.at(s*.70f,-.76f,-.075f),main.at(s*1.70f,-.76f,-.075f),.045f,.045f)
-            // Grilles recessed into the lower housing, on the actual slope.
-            val q=Panel(s*1.15f,.51f,-.23f,0f,15f)
-            solid(screen,q,1.10f,.22f,.05f,.07f)
-            for(k in 0..11)beam(steel,q.at((k-5.5f)*.078f,-.065f,-.012f),
-                q.at((k-5.5f)*.078f,.065f,-.012f),.023f,.02f)
+            // Staircases along sides, keeping the center view unobstructed.
+            for(j in 0..3){
+                val h=.80f-j*.20f
+                deck.box(s*7.95f,h/2f,-.83f+j*.39f,1.28f,h,.40f)
+                amber.box(s*7.95f,h+.02f,-.66f+j*.39f,.61f,.026f,.035f)
+            }
+            dark.box(s*8.85f,.36f,0f,.36f,.72f,10f)
+            dark.box(s*8.85f,5.03f,0f,.36f,.58f,10f)
+            for(z in listOf(-4.9f,-1.4f,2.0f,4.65f)){
+                beam(dark,v(s*8.82f,.7f,z),v(s*8.82f,4.97f,z+.15f),.30f,.40f)
+                beam(steel,v(s*8.65f,.8f,z),v(s*8.65f,4.95f,z+.15f),.13f,.09f)
+            }
+            beam(amber,v(s*8.2f,4.67f,WINDOW_Z-.34f),v(s*8.72f,3.75f,WINDOW_Z-.34f),.075f,.05f)
+            beam(blue,v(s*1.9f,4.81f,WINDOW_Z-.34f),v(s*5.5f,4.81f,WINDOW_Z-.34f),.065f,.055f)
+            beam(steel,v(s*8.65f,2.07f,-1.14f),v(s*8.65f,2.07f,-4.85f),.12f,.12f)
+            beam(steel,v(s*8.65f,1.16f,-1.14f),v(s*8.65f,1.16f,-4.85f),.08f,.08f)
+            for(j in 0..2){
+                val z=-3.9f+j*2.5f
+                beam(steel,v(s*1.2f,5.12f,z),v(s*8.2f,5.12f,z+.55f),.22f,.25f)
+                beam(if(j==0)amber else blue,v(s*2f,4.99f,z+.07f),v(s*5.2f,4.99f,z+.30f),.07f,.05f)
+            }
         }
-        // Low captain seat silhouette at the bottom of the view.
-        val seat=Panel(0f,.88f,-1.97f,0f,-10f)
-        solid(dark,seat,1.16f,.76f,.19f,.20f)
-        border(steel,seat,1.18f,.78f,.19f,-.01f,1.04f,.64f,.15f,-.06f)
-        cap(dark,outline(1.04f,.64f,.15f).map{seat.at(it.first,it.second,-.06f)})
-        beam(amber,seat.at(-.31f,.27f,-.07f),seat.at(.31f,.27f,-.07f),.038f,.028f)
-        // Center ceiling housing.
-        val ceiling=Panel(0f,4.61f,2.9f,0f,-70f)
-        solid(dark,ceiling,2.50f,1.35f,.23f,.22f)
-        border(steel,ceiling,2.55f,1.40f,.23f,-.02f,2.15f,1.06f,.17f,-.08f)
-        beam(blue,ceiling.at(-.60f,.1f,-.09f),ceiling.at(.60f,.1f,-.09f),.085f,.07f)
-        beam(amber,ceiling.at(-.72f,-.43f,-.09f),ceiling.at(.72f,-.43f,-.09f),.045f,.04f)
-        for(queue in listOf(dark,steel,trim,deck,amber,blue,screen)){
+        // Four separate lower-deck operator stations, seen from behind the crew.
+        val stations=mutableListOf<Panel>()
+        for((i,x) in listOf(-3.75f,-1.27f,1.27f,3.75f).withIndex()){
+            val z=if(i==0||i==3)1.45f else 1.62f
+            val p=Panel(x,1.36f,z+.82f,0f,22f)
+            solid(dark,p,2.12f,.80f,.17f,.36f)
+            border(steel,p,2.15f,.83f,.18f,-.02f,1.94f,.65f,.12f,-.075f)
+            border(screen,p,1.94f,.65f,.12f,-.075f,1.82f,.53f,.07f,-.09f)
+            stations.add(p)
+            dark.box(x,.47f,z+.88f,1.66f,.94f,.94f)
+            val keyboard=Panel(x,.91f,z+.23f,0f,75f)
+            solid(steel,keyboard,1.96f,.62f,.10f,.15f)
+            for(k in 0..8){
+                val key=keyboard.at((k-4)*.18f,0f,-.06f)
+                (if(k%4==0)amber else blue).box(key.x,key.y,key.z,.11f,.025f,.068f)
+            }
+            beam(blue,keyboard.at(-.83f,-.26f,-.05f),keyboard.at(.83f,-.26f,-.05f),.032f,.03f)
+            // Seated operator: sculpted low-poly body, separate head, arms and chair.
+            val cz=z-.48f
+            seat.box(x,.32f,cz,.53f,.12f,.61f)
+            steel.box(x,.16f,cz,.18f,.31f,.22f)
+            uniform.box(x,.81f,cz,.43f,.52f,.28f)
+            uniform.box(x,.99f,cz,.59f,.22f,.27f)
+            skin.commands.add{it.setVertexTransform(com.badlogic.gdx.math.Matrix4().setToTranslation(x,1.30f,cz));it.sphere(.32f,.40f,.34f,10,8);it.setVertexTransform(null)}
+            hair.commands.add{it.setVertexTransform(com.badlogic.gdx.math.Matrix4().setToTranslation(x,1.365f,cz-.038f));it.sphere(.34f,.30f,.31f,10,6);it.setVertexTransform(null)}
+            for(s in listOf(-1f,1f)){
+                val shoulder=v(x+s*.29f,.99f,cz)
+                val elbow=v(x+s*.35f,.81f,cz+.25f)
+                val wrist=v(x+s*.34f,.94f,cz+.63f)
+                beam(uniform,shoulder,elbow,.15f,.15f);beam(uniform,elbow,wrist,.13f,.13f)
+                skin.box(wrist.x,wrist.y,wrist.z,.115f,.10f,.15f)
+            }
+            val back=Panel(x,.77f,cz-.22f,0f,-8f)
+            solid(seat,back,.68f,.78f,.12f,.13f)
+            border(steel,back,.69f,.79f,.12f,-.01f,.59f,.68f,.10f,-.045f)
+            beam(amber,back.at(-.20f,.25f,-.05f),back.at(.20f,.25f,-.05f),.035f,.027f)
+            // Floor tracks and station strip.
+            deck.box(x,.018f,z-.46f,2.22f,.04f,1.64f)
+            amber.box(x,.052f,z-1.15f,.46f,.025f,.07f)
+        }
+        for(queue in listOf(dark,steel,trim,deck,amber,blue,screen,uniform,skin,hair,seat)){
             val part=builder.part(queue.name,GL20.GL_TRIANGLES,usage,queue.material)
             queue.commands.forEach{it(part)}
         }
@@ -334,11 +316,11 @@ class ArkonBridge {
             set(ColorAttribute.createEmissive(.045f,.07f,.09f,1f))
         }
         val panel=builder.part("live_telemetry",GL20.GL_TRIANGLES,usage,screenMaterial("telemetry",display))
-        screenQuad(panel,main,4.10f,1.02f,-.165f)
+        for(i in 1..2)screenQuad(panel,stations[i],1.82f,.53f,-.095f)
         for(i in 0..1)sideTextures.add(sideTexture(i==1))
         for(i in 0..1){
             val part=builder.part("side_display_"+i,GL20.GL_TRIANGLES,usage,screenMaterial("side_display_"+i,sideTextures[i]))
-            sidePanels.filterIndexed{j,_->(j/3)==i}.forEach{screenQuad(part,it,1.87f,.62f,-.125f)}
+            screenQuad(part,stations[if(i==0)0 else 3],1.82f,.53f,-.095f)
         }
         structure=builder.end()
         instance=ModelInstance(structure)
@@ -434,3 +416,4 @@ class ArkonBridge {
     }
     fun dispose(){structure.dispose();display.dispose();pixels.dispose();instrumentBitmap.recycle();alloy.dispose();sideTextures.forEach{it.dispose()}}
 }
+

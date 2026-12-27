@@ -102,6 +102,8 @@ class SpaceScene:ApplicationAdapter(){
     private val weaponModels=mutableMapOf<com.astraquor.game.model.TurretType,Pair<Model,Model>>()
     private val weaponInstances=mutableMapOf<Int,Triple<com.astraquor.game.model.TurretType,ModelInstance,ModelInstance>>()
     private lateinit var bridgeCamera:PerspectiveCamera
+    private lateinit var bridgeInteriorCamera:PerspectiveCamera
+    private var bridgeHull:ModelInstance?=null
     private lateinit var bridgeEnvironment:Environment
     private var skyTravel=0f
     private val skyPoint=Vector3()
@@ -305,6 +307,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         originalLights()
         bridgeCamera=PerspectiveCamera(ArkonBridge.FOV,1f,1f)
+        bridgeInteriorCamera=PerspectiveCamera(ArkonBridge.FOV,1f,1f)
         bridgeEnvironment=Environment().apply{
             set(ColorAttribute(ColorAttribute.AmbientLight,.24f,.28f,.34f,1f))
             add(DirectionalLight().set(.60f,.72f,.88f,-.3f,-.8f,.4f))
@@ -318,6 +321,7 @@ class SpaceScene:ApplicationAdapter(){
         val metal=VektarModel.createMetalTexture().also{metalTexture=it}
         val art=VektarModel.createArkonTexture().also{arkonArtTexture=it}
         models[24]=VektarModel.create(ArkonM7.flightHull,metal,null,null,null,art,null)
+        bridgeHull=ModelInstance(models.getValue(24))
         bridge=ArkonBridge()
         exhaustModels[4]=VektarExhaust.create(true,false,false)
         lidModel=VektarModel.create(ArkonM7.launchLid,metal)
@@ -540,8 +544,8 @@ class SpaceScene:ApplicationAdapter(){
         }
         if(trial==null)drawCruiseTunnel(camera,false)
     }
-    private fun renderLaunchLids(cam:PerspectiveCamera){
-        val transform=current?.transform?:return
+    private fun renderLaunchLids(cam:PerspectiveCamera,shipTransform:Matrix4?=current?.transform){
+        val transform=shipTransform?:return
         val metal=metalTexture?:return
         val model=lidModel?:VektarModel.create(ArkonM7.launchLid,metal).also{lidModel=it}
         val cells=ArkonM7.launchCells
@@ -581,8 +585,8 @@ class SpaceScene:ApplicationAdapter(){
             fx.drawMissiles(cam,pose,local,missileLaunchFx,flights,explosions)
         }
     }
-    private fun renderPlayerTurrets(cam:PerspectiveCamera){
-        val transform=current?.transform?:return
+    private fun renderPlayerTurrets(cam:PerspectiveCamera,shipTransform:Matrix4?=current?.transform){
+        val transform=shipTransform?:return
         val metal=metalTexture?:return
         val mounts=ArkonM7.flightHull.hardpoints
         val aims=turretAim
@@ -626,11 +630,7 @@ class SpaceScene:ApplicationAdapter(){
             if(!cam.frustum.sphereInFrustum(pos,radius*1.05f))return@mapNotNull null
             val delta=pos.cpy().sub(cam.position)
             if(delta.dot(cam.direction)<=0f)return@mapNotNull null
-            if(local){
-                if(delta.z<=0f)return@mapNotNull null
-                val hit=cam.position.cpy().mulAdd(delta,(ArkonBridge.WINDOW_Z-cam.position.z)/delta.z)
-                if(hit.y !in 2.0f..4.12f||kotlin.math.abs(hit.x)>7.55f)return@mapNotNull null
-            }
+            if(local&&!ArkonBridge.throughWindow(delta))return@mapNotNull null
             val c=cam.project(pos.cpy(),0f,0f,w,h)
             if(c.z !in 0f..1f||c.x !in 0f..w||c.y !in 0f..h)return@mapNotNull null
             val rx=cam.project(pos.cpy().mulAdd(right,radius),0f,0f,w,h)
@@ -652,13 +652,7 @@ class SpaceScene:ApplicationAdapter(){
         val forward=delta.dot(cam.direction)
         val bearing=com.astraquor.game.model.TargetNavigation.bearing(delta.dot(right),delta.dot(cam.up),forward)
         var visible=forward>0f
-        if(local&&visible){
-            if(delta.z<=0f)visible=false
-            else{
-                val hit=cam.position.cpy().mulAdd(delta,(ArkonBridge.WINDOW_Z-cam.position.z)/delta.z)
-                visible=hit.y in 2.0f..4.12f&&kotlin.math.abs(hit.x)<=7.55f
-            }
-        }
+        if(local&&visible)visible=ArkonBridge.throughWindow(delta)
         // Direction is still valid far beyond the render distance: use a point
         // on the same ray inside the clip range, not the clipped asteroid mesh.
         val screen=cam.project(cam.position.cpy().mulAdd(delta,if(delta.len()>cam.far*.8f)cam.far*.8f/delta.len() else 1f),0f,0f,w,h)
@@ -851,11 +845,7 @@ class SpaceScene:ApplicationAdapter(){
                 }
             }
             if(contact.phase==TrafficPhase.SERVICE&&contact.hull.size.internal)continue
-            if(local){
-                if(delta.z<=0f)continue
-                val hit=cam.position.cpy().mulAdd(delta,(ArkonBridge.WINDOW_Z-cam.position.z)/delta.z)
-                if(hit.y !in 2f..4.12f||kotlin.math.abs(hit.x)>7.55f)continue
-            }
+            if(local&&!ArkonBridge.throughWindow(delta))continue
             val projected=cam.project(position.cpy(),0f,0f,w,h)
             if(projected.z !in 0f..1f||projected.x !in 0f..w||projected.y !in 0f..h)continue
             val edge=cam.project(position.cpy().mulAdd(right,boundsRadius*.8f),0f,0f,w,h)
@@ -898,13 +888,7 @@ class SpaceScene:ApplicationAdapter(){
                 val bearing=com.astraquor.game.model.TargetNavigation.bearing(delta.dot(right),delta.dot(cam.up),forward)
                 val metres=distance.toInt()
                 var visible=forward>0f
-                if(local&&visible){
-                    if(delta.z<=0f)visible=false
-                    else{
-                        val hit=cam.position.cpy().mulAdd(delta,(ArkonBridge.WINDOW_Z-cam.position.z)/delta.z)
-                        visible=hit.y in 2.0f..4.12f&&kotlin.math.abs(hit.x)<=7.55f
-                    }
-                }
+                if(local&&visible)visible=ArkonBridge.throughWindow(delta)
                 if(visible){
                     val projected=cam.project(position.cpy(),0f,0f,w,h)
                     if(projected.z in 0f..1f&&projected.x in 0f..w&&projected.y in 0f..h){
@@ -931,12 +915,7 @@ class SpaceScene:ApplicationAdapter(){
             val bearing=com.astraquor.game.model.TargetNavigation.bearing(delta.dot(right),delta.dot(cam.up),forward)
             val p=cam.project(pos.cpy(),0f,0f,w,h)
             var visible=forward>0f&&p.z in 0f..1f&&p.x in 0f..w&&p.y in 0f..h
-            if(local&&visible){
-                if(delta.z<=0f)visible=false else {
-                    val hit=cam.position.cpy().mulAdd(delta,(ArkonBridge.WINDOW_Z-cam.position.z)/delta.z)
-                    visible=hit.y in 2f..4.12f&&kotlin.math.abs(hit.x)<=7.55f
-                }
-            }
+            if(local&&visible)visible=ArkonBridge.throughWindow(delta)
             // No off-screen ally cards.
             if(!visible)continue
             val label=f.kind.label+"-"+(d.id%100+1)
@@ -955,11 +934,7 @@ class SpaceScene:ApplicationAdapter(){
             val delta=pos.cpy().sub(cam.position)
             val forward=delta.dot(cam.direction)
             if(forward<=0f)return
-            if(local){
-                if(delta.z<=0f)return
-                val hit=cam.position.cpy().mulAdd(delta,(ArkonBridge.WINDOW_Z-cam.position.z)/delta.z)
-                if(hit.y !in 2f..4.12f||kotlin.math.abs(hit.x)>7.55f)return
-            }
+            if(local&&!ArkonBridge.throughWindow(delta))return
             val p=cam.project(pos.cpy(),0f,0f,w,h)
             if(p.z !in 0f..1f||p.x !in 0f..w||p.y !in 0f..h)return
             val right=cam.direction.cpy().crs(cam.up).nor()
@@ -1189,9 +1164,9 @@ class SpaceScene:ApplicationAdapter(){
         // Cockpit retains its own fixed lens; the exterior pinch changes
         // only the common exterior projection, including all celestial marks.
         cam.fieldOfView=ArkonBridge.FOV
-        cam.position.set(0f,ArkonBridge.EYE_Y,ArkonBridge.EYE_Z)
+        cam.position.set(0f,ArkonBridge.HULL_EYE_Y,ArkonBridge.HULL_EYE_Z)
         cameraYaw=ViewLook.approach(cameraYaw,lookYaw,Gdx.graphics.deltaTime)
-        cam.up.set(0f,1f,0f);cam.direction.set(0f,0f,1f).rotate(Vector3.Y,-cameraYaw);cam.update()
+        cam.up.set(0f,1f,0f);cam.direction.set(0f,-ArkonBridge.LOOK_DOWN,1f).nor().rotate(Vector3.Y,-cameraYaw);cam.normalizeUp();cam.update()
         projectResourceWaypoint(cam,w,h,true)
         // Star directions remain fixed in space as heading changes. Speed
         // produces a bounded parallax effect, not a claim of sector physics.
@@ -1220,18 +1195,34 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
         if(visualSystem.stations.isNotEmpty())altairSky.drawStations(cam,inverse,pose,ShipScale.sceneMetresPerUnit,stationSignals)
-        // Same bridge in flight and battle. The existing training target
-        // is visualized as a real NPC model; battle rules remain untouched.
+        // Actual flight hull, mounted turrets and animated launch lids in ship-local coordinates.
+        val hull=bridgeHull
+        engineGlow.set(0f,0f,0f,glowPosition,0f)
         modelBatch.begin(cam)
         renderAsteroids(cam,true)
         renderMiningDrones(cam,true)
         renderEnemies(cam,w,h,true)
-        modelBatch.render(cockpit.instance,bridgeEnvironment)
+        if(hull!=null)modelBatch.render(hull,environment)
         modelBatch.end()
+        if(hull!=null){
+            renderPlayerTurrets(cam,hull.transform)
+            renderLaunchLids(cam,hull.transform)
+        }
         if(data.battle||missileFlights.isNotEmpty()||missileLaunchFx.isNotEmpty()||missileExplosions.isNotEmpty())renderMissiles(cam,true)
         if(data.battle||combatImpacts.isNotEmpty()||combatPulses.isNotEmpty())drawCombatPulses(cam,true)
         drawMiningEffects(cam,true)
         drawCruiseTunnel(cam,true)
+        // Interior has its own meter-like scale but shares exterior lens and look direction.
+        // Depth-only clear ensures the physical window frame and crew occlude the exterior.
+        val inside=bridgeInteriorCamera
+        inside.viewportWidth=w;inside.viewportHeight=h;inside.near=.12f;inside.far=30f
+        inside.fieldOfView=cam.fieldOfView
+        inside.position.set(0f,ArkonBridge.EYE_Y,ArkonBridge.EYE_Z)
+        inside.direction.set(cam.direction);inside.up.set(cam.up);inside.update()
+        Gdx.gl.glDepthMask(true);Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
+        Gdx.gl.glDisable(GL20.GL_BLEND);Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
+        Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
+        modelBatch.begin(inside);modelBatch.render(cockpit.instance,bridgeEnvironment);modelBatch.end()
     }
     private fun renderDeckGallery(w:Float,h:Float,f:DeckGallery.Frame){
         Gdx.gl.glDepthMask(true)
@@ -1323,6 +1314,7 @@ class SpaceScene:ApplicationAdapter(){
     }
     override fun dispose(){
         trafficInstances.clear();npcExhausts.clear();trafficContacts=emptyList()
+        bridgeHull=null
         models.values.forEach{it.dispose()};models.clear()
         asteroidModels.values.forEach{it.dispose()};asteroidModels.clear();asteroidInstances.clear();asteroidNear.clear()
         asteroidMaterials.values.forEach{it.dispose()};asteroidMaterials.clear()
@@ -1355,5 +1347,6 @@ class SpaceScene:ApplicationAdapter(){
         modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();cruiseTunnel?.dispose();stars.dispose();altairSky.dispose()
     }
 }
+
 
 
