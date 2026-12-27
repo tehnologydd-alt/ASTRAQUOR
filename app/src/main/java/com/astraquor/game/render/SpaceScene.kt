@@ -49,6 +49,8 @@ class SpaceScene:ApplicationAdapter(){
     private var bridge:ArkonBridge?=null
     @Volatile var resourceWaypoint:com.astraquor.game.model.ResourceWaypoint?=null
     @Volatile var resourceMark:com.astraquor.game.model.WaypointProjection?=null
+    @Volatile var asteroidMarks:List<TargetMark> = emptyList()
+        private set
     @Volatile var miningTargetId=-1
     @Volatile var miningDrones:List<com.astraquor.game.model.MiningDroneSnapshot> = emptyList()
     @Volatile var scoutDrones:List<com.astraquor.game.model.MiningDroneSnapshot> = emptyList()
@@ -592,7 +594,32 @@ class SpaceScene:ApplicationAdapter(){
         return v
     }
     // The same encounter is rendered in both cameras; positions are not respawned on a view change.
+    private fun projectAsteroidMarks(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean){
+        val p=pose
+        val unit=ShipScale.sceneMetresPerUnit
+        val inverse=if(local)p.rotation().conjugate() else null
+        val right=cam.direction.cpy().crs(cam.up).nor()
+        asteroidMarks=asteroids.mapNotNull{rock->
+            val pos=Vector3(((rock.x-p.x)/unit).toFloat(),((rock.y-p.y)/unit).toFloat(),((rock.z-p.z)/unit).toFloat())
+            inverse?.transform(pos)
+            val radius=rock.radiusMetres/unit
+            if(!cam.frustum.sphereInFrustum(pos,radius*1.05f))return@mapNotNull null
+            val delta=pos.cpy().sub(cam.position)
+            if(delta.dot(cam.direction)<=0f)return@mapNotNull null
+            if(local){
+                if(delta.z<=0f)return@mapNotNull null
+                val hit=cam.position.cpy().mulAdd(delta,(ArkonBridge.WINDOW_Z-cam.position.z)/delta.z)
+                if(hit.y !in 2.0f..4.12f||kotlin.math.abs(hit.x)>7.55f)return@mapNotNull null
+            }
+            val c=cam.project(pos.cpy(),0f,0f,w,h)
+            if(c.z !in 0f..1f||c.x !in 0f..w||c.y !in 0f..h)return@mapNotNull null
+            val rx=cam.project(pos.cpy().mulAdd(right,radius),0f,0f,w,h)
+            val ry=cam.project(pos.cpy().mulAdd(cam.up,radius),0f,0f,w,h)
+            TargetMark(rock.id,c.x/w,1f-c.y/h,kotlin.math.abs(rx.x-c.x)/w,kotlin.math.abs(ry.y-c.y)/h,delta.len2(),name="Месторождение",metres=(delta.len()*unit).toInt())
+        }
+    }
     private fun projectResourceWaypoint(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean){
+        projectAsteroidMarks(cam,w,h,local)
         val target=resourceWaypoint
         if(target==null){resourceMark=null;return}
         val player=pose
@@ -1252,7 +1279,7 @@ class SpaceScene:ApplicationAdapter(){
         if(wormholeVisual<.005f)wormholeVisual=0f
         cruiseTime=(cruiseTime+fxDt*(.5f+maxOf(cruiseVisual,wormholeVisual)*3f))%1000f
         val isShip=trial!=null||mode==1
-        if(trial!=null)resourceMark=null
+        if(trial!=null){resourceMark=null;asteroidMarks=emptyList()}
         if(trial==null){val name=sector;selectSky(GalaxyCatalog.get(name));altairSky.selectSector(name);prepareAsteroids()}
         updateSunlight(trial==null,mode!=1)
         val glow=if(isShip&&(trial!=null||effects))glowPass else null

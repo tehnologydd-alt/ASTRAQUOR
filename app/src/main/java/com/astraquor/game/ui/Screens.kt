@@ -665,7 +665,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val b=d.bearing(s.pose)
                 name.text=d.name
                 distance.text=java.lang.String.format(java.util.Locale.ROOT,"%.2f км",b.distance/1000)
-                state.text=if(d.depleted)"Истощено" else if(d.readyForDrones(s.pose))"В зоне запуска дронов" else if(selected)"Цель отмечена" else "Обнаружено сканером"
+                state.text=if(d.depleted)"Истощено" else if(d.canDispatchDrones(s.pose))"Доступен для отправки дронов" else if(selected)"Цель отмечена" else "Обнаружено сканером"
                 val resources=CargoItem.values().take(6).filter{d.remaining[it.ordinal]>0}
                 if(resources.isNotEmpty()){
                     ore.addView(t.text("РЕСУРСЫ",10f,t.gold,true))
@@ -1687,8 +1687,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             "Производственные линии"->{
                 val jobs=s.workshop.jobs
                 val header=t.row()
-                header.addView(t.text("ЛИНИИ · "+s.workshop.activeLineCount+" / 4 активны",12f,t.gold,true),LinearLayout.LayoutParams(0,-2,1f))
-                header.addView(t.text("Энергия: "+s.workshop.requestedEnergyPerSecond+" Э/с",11f,t.white,true))
+                header.addView(t.text("ЛИНИИ · "+s.workshop.activeLineCount+" / 4 с заказами",12f,t.gold,true),LinearLayout.LayoutParams(0,-2,1f))
+                header.addView(t.text("Запрос в полёте: "+s.workshop.requestedEnergyPerSecond+" Э/с",11f,t.white,true))
                 body.addView(header)
                 val labels=listOf("Переработка №1","Переработка №2","Компонентный цех","Сборочный цех")
                 val green=0xff70e5a8.toInt()
@@ -1697,26 +1697,23 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     for(i in rowIndex*2..rowIndex*2+1){
                         val job=jobs[i]
                         val paused=s.workshop.isPaused(i)
+                        val inspection=s.workshop.inspect(s,i)
                         val panel=detailPanel()
                         val heading=t.row()
                         heading.addView(t.text("Л"+(i+1)+" · "+labels[i],11f,t.gold,true).apply{maxLines=1},LinearLayout.LayoutParams(0,-2,1f))
-                        heading.addView(t.text(if(paused)"Пауза" else if(job==null)"Готова" else "В работе",10f,if(paused)t.muted else green,true))
+                        heading.addView(t.text(inspection.state,10f,if(inspection.state=="Готова")green else t.gold,true))
                         panel.addView(heading)
                         val itemRow=t.row()
                         if(job!=null)itemRow.addView(MaterialGlyph(t,job.item),LinearLayout.LayoutParams(t.dp(30),t.dp(30)))
                         val itemInfo=t.column()
-                        itemInfo.addView(t.text(job?.item?.label?:"Ожидание заказа",11.5f,t.white,true).apply{maxLines=2})
-                        itemInfo.addView(t.text(if(job==null)"Нет активной партии" else job.percent.toString()+"% · "+job.secondsLeft+" с · "+job.rate.energyPerSecond+" Э/с",10f,t.muted).apply{maxLines=1})
+                        itemInfo.addView(t.text(inspection.item?.label?:"Ожидание заказа",11.5f,t.white,true).apply{maxLines=2})
+                        itemInfo.addView(t.text(if(job==null)inspection.reason else "Готово "+job.percent+"% · осталось "+WorkshopLineUi.time(inspection.remaining),10f,t.muted).apply{maxLines=2})
                         itemRow.addView(itemInfo,LinearLayout.LayoutParams(0,-2,1f))
                         panel.addView(itemRow,LinearLayout.LayoutParams(-1,0,1f))
                         panel.addView(HudMeter(t,if(paused)t.muted else t.orange,100).apply{value=job?.percent?:0},LinearLayout.LayoutParams(-1,t.dp(5)).apply{bottomMargin=t.dp(2)})
                         val actions=t.row()
                         actions.addView(tabletButton(t,if(paused)"Продолжить" else "Пауза",paused){s.workshop.togglePause(i);update(page)},LinearLayout.LayoutParams(0,t.compactHeight(28,24),1f))
-                        if(job!=null)actions.addView(tabletButton(t,"Детали"){
-                            val recipe=ProductionPlanner.recipeFor(job.item)
-                            val ingredients=recipe?.inputs?.entries?.joinToString("\n"){it.key.label+" × "+it.value}.orEmpty()
-                            MissionUi.show(t,"Линия "+(i+1),labels[i],job.item.label+"\n"+job.percent+"% · "+job.secondsLeft+" с · "+job.rate.energyPerSecond+" Э/с\n\nМатериалы партии:\n"+ingredients)
-                        },LinearLayout.LayoutParams(0,t.compactHeight(28,24),.8f).apply{leftMargin=t.dp(2)})
+                        actions.addView(tabletButton(t,"Детали"){WorkshopLineUi.show(t,s,i,labels[i])},LinearLayout.LayoutParams(0,t.compactHeight(28,24),.8f).apply{leftMargin=t.dp(2)})
                         panel.addView(actions)
                         pair.addView(panel,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
                     }
@@ -2223,7 +2220,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                                 card.addView(t.text(if(light)"Кинетические пулемёты" else "Лазеры + ракеты",11f,t.white))
                                 val available=s.fighters.available(kind)
                                 val status=t.row()
-                                status.addView(t.text("ГОТОВЫ К ВЫЛЕТУ",10f,0xff54cba3.toInt(),true),LinearLayout.LayoutParams(0,-2,1f))
+                                status.addView(t.text(if(s.canLaunchFighters(kind))"ГОТОВЫ К ВЫЛЕТУ" else if(s.fighters.airborne(kind)>0)"В ПОЛЁТЕ" else "ВЫЛЕТ НЕДОСТУПЕН",10f,if(s.canLaunchFighters(kind))0xff54cba3.toInt() else t.muted,true),LinearLayout.LayoutParams(0,-2,1f))
                                 status.addView(t.text(available.toString()+" / "+FighterWing.COUNT_PER_KIND,11f,t.white,true))
                                 card.addView(status)
                                 card.addView(HudMeter(t,0xff54cba3.toInt(),FighterWing.COUNT_PER_KIND).apply{value=available},LinearLayout.LayoutParams(-1,t.dp(5)))
@@ -2249,18 +2246,13 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             val item=when(selected){1->CargoItem.MINING_DRONE;2->CargoItem.PROBE;else->CargoItem.REPAIR_DRONE}
                             val active=when(selected){1->s.mining.active;2->s.scout.active;else->s.repairDrone.active}
                             val enabled=active||when(selected){1->s.canLaunchDrones;2->s.canLaunchScout;else->s.canLaunchRepair}
-                            val status=when(selected){1->s.mining.status;2->s.scout.status;else->s.repairDrone.status}
-                            val pair=t.row()
+                                                        val pair=t.row()
                             val art=panel();art.addView(t.text(item.label.removeSuffix(" (в упаковке)"),13f,t.orange,true))
                             art.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(-1,0,1f))
-                            pair.addView(art,LinearLayout.LayoutParams(0,-1,1.3f))
+                            art.addView(t.text(when(selected){1->"Автономная добыча и доставка руды в трюм";2->"Исследование системы, поиск ресурсов и сигнатур";else->"Восстановление корпуса и брони М7"},11f,t.muted).apply{maxLines=2})
+                            pair.addView(art,LinearLayout.LayoutParams(0,-1,1.1f))
                             val info=panel()
-                            info.addView(t.text("СОСТОЯНИЕ",12f,t.orange,true))
-                            info.addView(t.text(status,12f,t.white))
-                            if(selected==3){
-                                info.addView(t.text("Бригада: "+s.repairDrone.integrity.available,12f,t.white))
-                                info.addView(t.text("Бронепластины: "+s.warehouse[CargoItem.ARMOR_PANEL.ordinal],11f,t.muted))
-                            }
+                            DroneInfoUi.fill(t,s,info,item,active,enabled)
                             info.addView(View(t.c),LinearLayout.LayoutParams(-1,0,1f))
                             if(s.lostAirframes(item)>0)info.addView(flat("Пополнить · запас "+s.productionQuantity(item)){
                                 val count=s.replenishHangar(item,Int.MAX_VALUE)
@@ -2268,13 +2260,13 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             }.apply{isEnabled=s.replaceableAirframes(item)>0},LinearLayout.LayoutParams(-1,t.compactHeight(30,25)))
                             info.addView(flat(if(active)"ОТОЗВАТЬ" else "ВЫПУСТИТЬ",true){
                                 val ok=when(selected){1->s.toggleMining();2->s.toggleScout();else->s.toggleRepairDrone()}
-                                if(ok){changed();resumeFlight()}else notice("Вылет недоступен: проверьте позицию и путь")
-                            }.apply{isEnabled=enabled},LinearLayout.LayoutParams(-1,t.compactHeight(34,27)))
+                                if(ok){changed();resumeFlight()}else notice(s.droneLaunchBlock(item)?:"Вылет недоступен: проверьте свободный путь")
+                            }.apply{MaterialRequirementsUi.style(t,this,enabled)},LinearLayout.LayoutParams(-1,t.compactHeight(34,27)))
                             pair.addView(info,LinearLayout.LayoutParams(0,-1,1f))
                             content.addView(pair,LinearLayout.LayoutParams(-1,0,1f))
                         }
                         val footer=t.row()
-                        footer.addView(t.text("АВТОРЕМОНТ · пластин: "+s.warehouse[CargoItem.ARMOR_PANEL.ordinal],10f,0xff54cba3.toInt()),LinearLayout.LayoutParams(0,-2,2f))
+                        footer.addView(t.text("АВТОРЕМОНТ · пластин: "+s.warehouse[CargoItem.ARMOR_PANEL.ordinal],10f,if(s.warehouse[CargoItem.ARMOR_PANEL.ordinal]>0)0xff54cba3.toInt() else 0xffff777d.toInt()),LinearLayout.LayoutParams(0,-2,2f))
                         footer.addView(flat("Производство"){open("Бортовой ИИ")},LinearLayout.LayoutParams(0,t.compactHeight(30,24),1f))
                         footer.addView(flat("3D-осмотр"){open("Палубная группа")},LinearLayout.LayoutParams(0,t.compactHeight(30,24),1f))
                         footer.addView(flat("Полёт"){resumeFlight()},LinearLayout.LayoutParams(0,t.compactHeight(30,24),1f))

@@ -51,6 +51,7 @@ data class WorkshopJob(val item:CargoItem,val remainingBatches:Int,val planned:B
 /** Jobs hold a processing timer, not a second copy of inventory. Consume
  * actual inputs and publish the output atomically at the end of each batch.
  * Pausing or cancelling never destroys materials; spent energy is not returned. */
+data class WorkshopInspection(val item:CargoItem?,val state:String,val reason:String,val materials:List<M7Workshop.MaterialAvailability>,val remaining:Double,val totalRemaining:Double)
 class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
     var job:WorkshopJob?=null
         private set
@@ -87,6 +88,37 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
         }
     }
     fun hasReadyPlan(s:GameState)=!paused&&nextPlanned(s)!=null
+    fun inspect(s:GameState,menuPaused:Boolean=true):WorkshopInspection{
+        val j=job
+        val reserved=s.workshop.reservationsFor(this,s.productionReservations())
+        val plan=s.productionPlan()
+        val priorities=s.effectiveProductionPriorities()
+        val candidates=ProductionPlanner.fabricationOrder.sortedBy{priorities[it.ordinal]}.filter{accepts(it)&&(plan.craft[it]?:0)>s.workshop.pendingOutput(it,this)}
+        val auto=manualPlan||s.automaticManufacturing
+        val item=j?.item?:if(auto)nextPlanned(s)?:candidates.firstOrNull() else null
+        val materials=item?.let{M7Workshop.materialsFor(it,1,s.cargo,s.warehouse,reserved)}?:emptyList()
+        val blocked=when{
+            paused->"Линия остановлена вручную"
+            s.hp<=0->"Аварийное состояние М7"
+            s.battle->"Ожидание завершения боя"
+            !s.workshopReady->"Ожидание окончания перехода или стыковки"
+            j?.planned==true&&!auto->"Автозавод выключен"
+            item==null&&!auto->"Нет заказа; автозавод выключен"
+            item==null->if(plan.raw.isNotEmpty())"Ожидание добычи сырья" else "Нет заказов для этой линии"
+            materials.any{it.missing>0}->"Не хватает: "+materials.filter{it.missing>0}.joinToString(" · "){it.item.label+" "+it.missing+" "+it.item.unit}
+            !M7Workshop.outputSpaceAvailable(item,s.warehouse)->"Недостаточно места на складе"
+            s.workshopAvailableEnergy<=0->"Недостаточно свободной энергии"
+            else->null
+        }
+        val reason=blocked?:if(menuPaused)"Обработка продолжится после возврата в полёт" else if(j==null)"Готова к запуску партии" else "Обработка партии"
+        val state=when{paused->"Пауза";item==null->"Свободна";blocked!=null->"Ожидает";menuPaused->"Пауза в меню";j==null->"Готова";else->"В работе"}
+        val rate=item?.let{WorkshopSchedule.rate(it)}
+        val bonus=if(item==null)0 else s.crew.bonus(if(item.group==CargoGroup.REFINED)CrewSkill.REFINING else CrewSkill.MANUFACTURING)
+        val factor=1000.0*(100+bonus)/100
+        val remain=if(rate==null)0.0 else (rate.milliseconds-(j?.progressMs?:0))/factor
+        val total=remain+((j?.remainingBatches?:1)-1)*(rate?.milliseconds?:0)/factor
+        return WorkshopInspection(item,state,reason,materials,remain,total)
+    }
     fun encode():String{
         val j=job
         return listOf("1",if(manualPlan)"1" else "0",j?.item?.name.orEmpty(),
@@ -211,6 +243,7 @@ class WorkshopComplex{
         }
         return reserved
     }
+    fun inspect(s:GameState,index:Int,menuPaused:Boolean=true)=lines[index].inspect(s,menuPaused)
     fun isPaused(index:Int)=lines[index].paused
     fun togglePause(index:Int){lines[index].togglePause()}
     fun toggleAllPause(){val pause=lines.any{!it.paused};lines.filter{it.paused!=pause}.forEach{it.togglePause()}}

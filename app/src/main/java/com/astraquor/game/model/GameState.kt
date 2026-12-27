@@ -849,7 +849,37 @@ class GameState {
         log("Разведчик: данные сектора · "+reported+" кораблей · "+survey.known(sector).size+" месторождений · "+research.known(currentSystem).size+" аномальных сигнатур")
         return true
     }
-    val canLaunchDrones get()=!wormhole.active&&!manualCruise&&!docking.locked&&mining.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&navigationContact?.readyForDrones(pose)==true&&mining.hasCapacity(navigationContact,cargoHold)
+    fun droneLaunchBlock(item:CargoItem):String?{
+        if(hp<=0)return "Корабль повреждён"
+        if(battle)return "Вылет недоступен в бою"
+        if(wormhole.active||docking.locked)return "Дождитесь окончания перехода или стыковки"
+        if(pose.speed!=0||manualCruise)return "Остановите М7"
+        if(autopilot.active||planetRoute.active||shipApproach.active)return "Отключите автопилот"
+        if(mining.active||scout.active||fighters.active||repairDrone.active)return "Другая палубная группа в работе"
+        return when(item){
+            CargoItem.MINING_DRONE->when{
+                mining.integrity.available==0->"Нет исправных дронов"
+                navigationContact==null->"Выберите разведанный астероид"
+                navigationContact?.depleted==true->"Месторождение исчерпано"
+                navigationContact?.canDispatchDrones(pose)!=true->"Отойдите от поверхности астероида"
+                !mining.hasCapacity(navigationContact,cargoHold)->"Нет выбранной руды или места в трюме"
+                else->null
+            }
+            CargoItem.PROBE->when{
+                scout.integrity.available==0->"Нет исправных разведчиков"
+                energy<ScoutDrone.COST->"Недостаточно энергии для запуска"
+                else->null
+            }
+            CargoItem.REPAIR_DRONE->when{
+                repairDrone.integrity.available==0->"Нет исправных ремонтников"
+                warehouse[CargoItem.ARMOR_PANEL.ordinal]<=0->"Нет бронепластин на складе"
+                hp>=maxHull&&armor>=maxArmor->"Ремонт не требуется"
+                else->null
+            }
+            else->null
+        }
+    }
+    val canLaunchDrones get()=!wormhole.active&&!manualCruise&&!docking.locked&&mining.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&navigationContact?.canDispatchDrones(pose)==true&&mining.hasCapacity(navigationContact,cargoHold)
     fun toggleMining():Boolean{
         if(mining.active){mining.recall();return true}
         if(!canLaunchDrones)return false

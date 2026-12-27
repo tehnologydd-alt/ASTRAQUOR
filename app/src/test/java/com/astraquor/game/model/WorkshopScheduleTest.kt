@@ -6,6 +6,19 @@ import com.astraquor.game.model.CargoItem.*
 
 class WorkshopScheduleTest{
     private fun emptyShip()=GameState().apply{cargo.fill(0);warehouse.fill(0)}
+    @Test fun inspectionExplainsMenuPauseAndMissingMaterials(){
+        val s=emptyShip();s.cargo[IRON_ORE.ordinal]=2
+        assertEquals(1,s.manufacture(STEEL,1))
+        val first=s.workshop.inspect(s,0)
+        assertEquals("Пауза в меню",first.state)
+        assertEquals(1.0,first.remaining,.01)
+        s.advanceWorkshop(.1f)
+        assertTrue(s.workshop.inspect(s,0).remaining<first.remaining)
+        s.cargo[IRON_ORE.ordinal]=0
+        val blocked=s.workshop.inspect(s,0)
+        assertEquals("Ожидает",blocked.state)
+        assertEquals(2L,blocked.materials.single().missing)
+    }
     @Test fun allRecipesHaveRatesAndHeavierAircraftTakeLonger(){
         assertTrue(ProductionPlanner.targets.all{WorkshopSchedule.rate(it)!=null})
         val light=WorkshopSchedule.rate(LIGHT_FIGHTER)!!

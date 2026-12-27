@@ -221,6 +221,7 @@ class MainActivity:AndroidApplication(){
                 }
                 hud.updateTargetMarks(scene.targetMarks)
                 hud.updateResourceMark(scene.resourceMark)
+                hud.updateAsteroidMarks(scene.asteroidMarks)
                 hud.updateCelestialMarks(scene.celestialMarks)
             }else if(activePage!=null&&fromFlight&&activePage!="Титульный экран"&&!loadingFlight&&(state.mining.active||state.scout.active)){
                 // Continue the same mining state machine while ship menus cover the flight HUD.

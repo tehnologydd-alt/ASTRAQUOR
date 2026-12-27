@@ -6,7 +6,7 @@ import kotlin.math.*
 
 data class MiningDroneSnapshot(val id:Int,val x:Float,val y:Float,val z:Float,val dx:Float,val dy:Float,val dz:Float,val drilling:Boolean,val launching:Boolean=false,val hull:Int=1,val maxHull:Int=1)
 class MiningFleet{
-    companion object{const val COUNT=4;const val CAPACITY=10;const val SPEED=90f;const val DRILL_SECONDS=15f}
+    companion object{const val COUNT=4;const val CAPACITY=10;const val SPEED=90f;const val CRUISE_SPEED=1800f;const val DRILL_SECONDS=15f}
     val integrity=DroneHull(COUNT,900)
     fun damage(id:Int,amount:Int):Boolean{
         if(!integrity.damage(id,amount))return false
@@ -56,7 +56,7 @@ class MiningFleet{
     val status get()=if(active)(if(recalling)"Возвращение" else "Вылет "+drones.count{it.phase==Phase.OUTBOUND}+" · бурение "+drones.count{it.phase==Phase.DRILL}+" · обратно "+drones.count{it.phase==Phase.RETURN})+"\nДоставлено:\n"+deliveredItems.entries.joinToString("\n"){(item,count)->"${item.label}: $count ${item.unit}"}.ifEmpty{"0 т"} else finalStatus
     fun hasCapacity(target:Deposit?,hold:CargoHold)=target!=null&&allowed().any{target.remaining[it.ordinal]>0&&hold.freeUnits(it)>0}
     fun start(sector:String,target:Deposit,pose:FlightMotion.Pose,unit:Float,hold:CargoHold):Boolean{
-        if(active||integrity.available==0||pose.speed!=0||!target.readyForDrones(pose)||!hasCapacity(target,hold))return false
+        if(active||integrity.available==0||pose.speed!=0||!target.canDispatchDrones(pose)||!hasCapacity(target,hold))return false
         drones.clear();this.sector=sector;targetId=target.id;delivered=0;deliveredItems.clear();recalling=false
         val center=Vector3((target.x-pose.x).toFloat(),(target.y-pose.y).toFloat(),(target.z-pose.z).toFloat())
         pose.rotation().conjugate().transform(center)
@@ -79,6 +79,7 @@ class MiningFleet{
         finalStatus="Дроны в ангаре"
         return active
     }
+    private fun travelSpeed(d:Drone)=if(d.distance>=d.lengths[2]+150f&&d.total-d.distance>1000f)CRUISE_SPEED else SPEED
     fun recall(){
         if(!active)return
         recalling=true
@@ -113,7 +114,7 @@ class MiningFleet{
                     }
                 }
                 Phase.OUTBOUND->{
-                    d.distance=(d.distance+SPEED*seconds).coerceAtMost(d.total)
+                    d.distance=(d.distance+travelSpeed(d)*seconds).coerceAtMost(d.total)
                     if(d.distance>=d.total){d.phase=Phase.DRILL;d.timer=DRILL_SECONDS}
                 }
                 Phase.DRILL->{
@@ -121,7 +122,7 @@ class MiningFleet{
                     if(d.timer<=0f){reserve(d,target,hold,needs);d.phase=Phase.RETURN}
                 }
                 Phase.RETURN->{
-                    d.distance=(d.distance-SPEED*seconds).coerceAtLeast(0f)
+                    d.distance=(d.distance-travelSpeed(d)*seconds).coerceAtLeast(0f)
                     if(d.distance<=0f){
                         for((item,amount) in d.cargo){
                             val n=minOf(amount,target.remaining[item.ordinal],hold.freeUnits(item))

@@ -134,6 +134,17 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         glass.inspectedId=null
         if(id!=null&&id<1000&&s.targeting.manualId==id){s.targeting.auto();changed()}
     }
+    private var asteroidSector=""
+    private var asteroidHits:List<TargetMark> = emptyList()
+    fun updateAsteroidMarks(value:List<TargetMark>){
+        if(!::glass.isInitialized)return
+        if(asteroidSector!=s.sector){asteroidSector=s.sector;asteroidHits=emptyList();return}
+        if(s.battle||s.survey.resolution(s.sector)==0){asteroidHits=emptyList();return}
+        val known=s.survey.known(s.sector).map{it.id}.toSet()
+        val origin=IntArray(2);val rootOrigin=IntArray(2)
+        glass.getLocationInWindow(origin);hudRoot.getLocationInWindow(rootOrigin)
+        asteroidHits=value.filter{it.id in known}.map{m->m.copy(x=m.x*hudRoot.width-origin[0]+rootOrigin[0],y=m.y*hudRoot.height-origin[1]+rootOrigin[1],radiusX=m.radiusX*hudRoot.width,radiusY=m.radiusY*hudRoot.height)}
+    }
     private var resourceEdge=false
     fun updateResourceMark(value:WaypointProjection?){
         if(!::glass.isInitialized)return
@@ -439,7 +450,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 if(s.shipApproach.targetId!=null)shipRouteText()
                 else if(body!=null)body.name+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",AltairSystem.navigationDistance(body,s.pose)/1000.0)+"\n"+s.planetRoute.status
                 else if(d==null)"Маршрут не выбран\nВыберите объект или закладку"
-                else d.name+" · "+d.bearing(s.pose).distance.toInt()+" м\nX "+d.x.toInt()+" · Y "+d.y.toInt()+"\nZ "+d.z.toInt()+" м\n"+(if(s.autopilot.active||s.autopilot.status!="ВЫКЛ")s.autopilot.status else if(d.readyForDrones(s.pose))"Зона добычи" else "Ручной полёт")
+                else d.name+" · "+d.bearing(s.pose).distance.toInt()+" м\nX "+d.x.toInt()+" · Y "+d.y.toInt()+"\nZ "+d.z.toInt()+" м\n"+(if(s.autopilot.active||s.autopilot.status!="ВЫКЛ")s.autopilot.status else if(s.canLaunchDrones)"Дроны готовы к отправке" else (s.droneLaunchBlock(CargoItem.MINING_DRONE)?:"Ручной полёт"))
             }
             3->s.sector+" · "+s.galaxyOwnership.owner(s.sector).label+"\n"+(s.planetRoute.target?.let{it.name+" · "+s.planetRoute.status+"\n"}?:"")+s.currentSystem.bodies.filter{!it.name.startsWith("Спутник")&&s.knownBody(it)}.joinToString("\n"){it.name+" · "+(AltairSystem.navigationDistance(it,s.pose)/1000).toLong()+" км"}+"\nСоседние: "+GalaxyCatalog.neighbours(s.sector).size
             else->""
@@ -621,7 +632,16 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                         val oreHit=glass.resourceMark?.let{m->
                             kotlin.math.abs(event.x-m.x)<=t.dp(58)&&event.y>=m.y-t.dp(18)&&event.y<=m.y+t.dp(36)
                         }==true
-                        if(oreHit&&!s.battle&&s.navigationContact!=null){clearOreSelection()}
+                        val asteroidHit=if(!s.battle&&asteroidSector==s.sector)Targeting.inspect(asteroidHits,event.x,event.y,t.dp(5).toFloat()) else null
+                        if(asteroidHit!=null&&hit==null&&(bodyHit==null||asteroidHit.distance<bodyHit.distance)){
+                            if(s.markResourceTarget(asteroidHit.id)){
+                                clearInspection();clearCelestialSelection()
+                                scannerCandidate=asteroidHit.id;scannerRouteId=asteroidHit.id
+                                if(scannerOpen)toggleScanner()
+                                if(navigationTab!=2)selectNavigationTab(2) else{refreshNavigationTab();refreshMiningControls()}
+                                changed()
+                            }
+                        }else if(oreHit&&!s.battle&&s.navigationContact!=null){clearOreSelection()}
                         else if(hit!=null&&inspectionContact(hit.id)!=null){
                             clearCelestialSelection()
                             val previous=glass.inspectedId
@@ -1092,7 +1112,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val label=if(s.mining.active)"ОТОЗВАТЬ ДРОНЫ" else "ВЫПУСТИТЬ ДРОНЫ"
         if(miningButton.text.toString()!=label)miningButton.text=label
         miningButton.isEnabled=s.mining.active||s.canLaunchDrones
-        val info=if(s.mining.active||s.mining.delivered>0)s.mining.status else if(s.canLaunchDrones)s.mining.integrity.available.toString()+" дронов · готовы" else "Дроны: нужна зона добычи"
+        val info=if(s.mining.active)s.mining.status else if(s.canLaunchDrones)s.mining.integrity.available.toString()+" дронов · готовы к отправке" else (s.droneLaunchBlock(CargoItem.MINING_DRONE)?:"Вылет недоступен")
+        miningStatus.setTextColor(if(s.canLaunchDrones||s.mining.active)green else t.muted)
         if(miningStatus.text.toString()!=info)miningStatus.text=info
     }
     fun refreshFlight(){
