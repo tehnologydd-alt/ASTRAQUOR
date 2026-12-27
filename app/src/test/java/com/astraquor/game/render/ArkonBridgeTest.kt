@@ -59,6 +59,26 @@ class ArkonBridgeTest{
         val a=com.astraquor.game.model.FlightAttitude.angles(frame)
         assertEquals(heading,a.heading,.001f);assertEquals(pitch,a.pitch,.001f);assertEquals(0f,a.roll,.001f)
     }
+    @Test fun chaseLetsTheHullTurnBeforeFollowingTheStern(){
+        for(direction in listOf(-1f,1f)){
+            var heading=0f
+            var camera=0f
+            repeat(20){
+                heading+=direction*.5f
+                camera=ViewLook.approachFollowHeading(camera,heading,.05f,true)
+            }
+            assertEquals(0f,camera,.001f)
+            repeat(60){
+                heading+=direction*.5f
+                camera=ViewLook.approachFollowHeading(camera,heading,.05f,true)
+            }
+            assertTrue(camera*direction>0f)
+            assertTrue(ViewLook.wrap(heading-camera)*direction>=ViewLook.CHASE_TURN_LEAD)
+            repeat(120){camera=ViewLook.approachFollowHeading(camera,heading,.05f,false)}
+            assertEquals(heading,camera,.1f)
+        }
+        assertEquals(179f,ViewLook.approachFollowHeading(179f,-179f,.05f,true),.001f)
+    }
     @Test fun externalLookOrbitsSymmetrically(){
         val left=ViewLook.aftOffset(com.badlogic.gdx.math.Vector3(),10f,-52f)
         val right=ViewLook.aftOffset(com.badlogic.gdx.math.Vector3(),10f,52f)

@@ -42,6 +42,18 @@ object ViewLook {
         val depression=(elevation(pitch)-framing)*PI.toFloat()/180f
         return out.set(-sin(angle)*cos(depression),-sin(depression),cos(angle)*cos(depression))
     }
+    /** Separate chase heading from hull orientation. During a turn the camera
+     * leaves a visible angular lead for the bow and stern to swing about the
+     * ship's center; it follows smoothly once the hull leads by 18 degrees.
+     * After steering is released the chase returns behind the actual bow. */
+    const val CHASE_TURN_LEAD=18f
+    fun approachFollowHeading(current:Float,target:Float,dt:Float,turning:Boolean):Float{
+        val delta=wrap(target-current)
+        val error=if(turning)sign(delta)*(abs(delta)-CHASE_TURN_LEAD).coerceAtLeast(0f) else delta
+        if(!turning&&abs(error)<.04f)return wrap(target)
+        val rate=if(turning)2.2f else 3.5f
+        return wrap(current+error*(1f-exp(-rate*dt.coerceIn(0f,.1f))))
+    }
     /** Chase follows bow heading and elevation, but stays independent of hull bank. */
     fun followFrame(heading:Float,pitch:Float)=
         com.astraquor.game.model.FlightAttitude.rotation(heading,pitch.coerceIn(-90f,90f),0f)

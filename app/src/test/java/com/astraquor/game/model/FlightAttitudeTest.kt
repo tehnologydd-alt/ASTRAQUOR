@@ -96,12 +96,28 @@ class FlightAttitudeTest{
             repeat(55){m.advance(.05f,autoLevel=true)}
             val turning=m.pose()
             assertTrue(FlightAttitude.wrap(turning.heading.toFloat())*direction>15f)
-            assertTrue(turning.roll*direction in 15f..35f)
+            assertTrue(turning.roll*direction in 6f..11f)
             assertEquals(-12,turning.pitch)
             m.releaseSteering()
             repeat(200){m.advance(.05f,autoLevel=true)}
             assertEquals(0,m.pose().roll)
             assertTrue(FlightAttitude.wrap(m.pose().heading.toFloat())*direction>15f)
+        }
+    }
+    @Test fun stationaryHullTurnsAroundItsCenterInBothDirections(){
+        for(direction in listOf(-1f,1f)){
+            val m=motion(0f,0f,0f)
+            m.yawInput=.65f*direction
+            repeat(40){m.advance(.05f,autoLevel=true)}
+            val p=m.pose()
+            val bow=p.rotation().transform(Vector3(0f,0f,7f))
+            val stern=p.rotation().transform(Vector3(0f,0f,-7f))
+            assertTrue(bow.x*direction<-.5f)
+            assertTrue(stern.x*direction>.5f)
+            assertEquals(0f,bow.x+stern.x,.0001f)
+            assertEquals(0f,bow.z+stern.z,.0001f)
+            assertEquals(0.0,p.x,0.0);assertEquals(0.0,p.y,0.0);assertEquals(0.0,p.z,0.0)
+            assertTrue(kotlin.math.abs(p.roll)<=11)
         }
     }
     @Test fun routeBanksIntoBothDirectionsAndStraightensOnCourse(){

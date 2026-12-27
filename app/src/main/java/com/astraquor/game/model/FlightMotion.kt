@@ -62,8 +62,9 @@ class FlightMotion {
         }else roll*profile.roll
         rollRate=approach(rollRate,desiredRollRate)
         if(coordinated){
-            // Turn around sector-up, preserving the nose's elevation even
-            // when already banked. Roll is always around the ship's own bow.
+            // This changes only the hull quaternion around its central origin:
+            // bow and stern sweep opposite directions. No camera coordinate
+            // is involved. Roll is around the hull's longitudinal axis.
             q.mulLeft(delta.setFromAxis(0f,1f,0f,-yawRate*dt))
         }else q.mul(delta.setFromAxis(0f,1f,0f,-yawRate*dt))
         q.mul(delta.setFromAxis(1f,0f,0f,-pitchRate*dt))

@@ -420,6 +420,7 @@ class MainActivity:AndroidApplication(){
         scene.faction=state.faction;scene.shipClass=state.shipClass
         scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects;scene.playerEngine=state.engine
         scene.pose=state.pose
+        scene.hullTurning=kotlin.math.abs(state.motion.yawInput)>.01f
         scene.sector=state.sector
         scene.trafficContacts=state.trafficContacts
         scene.storyHostiles=state.trafficContacts.filter{state.storyHostile(it.id)}.map{it.id}.toSet()
