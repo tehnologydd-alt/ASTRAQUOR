@@ -112,7 +112,7 @@ internal class TabletNav(private val t:Theme,private val open:(String)->Unit,pri
     private val left=listOf("Корабль" to "Ангар","Вооружение" to "Вооружение","Защита" to "Генераторы щитов","Двигатели" to "Двигатели","Журнал" to "Журнал")
     private val right=listOf("Дроны" to "Дроны","Авиация" to "Ангарные отсеки","Производство" to "Бортовой ИИ","Экипаж" to "Экипаж","Фракции" to "Фракции")
     private val lower=listOf("Карта" to "Карта сектора","Задания" to "Задания","Трюм" to "Грузовой трюм","Настройки" to "Настройки")
-    private val groups=listOf(listOf("Ангар","Модули","Улучшения","Реакторы","Инвентарь"),listOf("Вооружение","Ракеты"),listOf("Генераторы щитов","Бронепластины"),listOf("Двигатели"),listOf("Журнал"),listOf("Дроны"),listOf("Ангарные отсеки","Палубная группа"),listOf("Бортовой ИИ","План производства","Производственные линии"),listOf("Экипаж"),listOf("Фракции"),listOf("Карта сектора","Карта","Сканер","Сканеры"),listOf("Задания"),listOf("Грузовой трюм","Склад","Распределение трюма"),listOf("Настройки","Звук","Звуковые эффекты","Управление","Полигон"))
+    private val groups=listOf(listOf("Ангар","Модули","Улучшения","Реакторы","Инвентарь"),listOf("Вооружение","Ракеты"),listOf("Генераторы щитов","Бронепластины"),listOf("Двигатели"),listOf("Журнал"),listOf("Дроны"),listOf("Ангарные отсеки","Палубная группа"),listOf("Бортовой ИИ","План производства","Производственные линии","Переработка"),listOf("Экипаж"),listOf("Фракции"),listOf("Карта сектора","Карта","Сканер","Сканеры"),listOf("Задания"),listOf("Грузовой трюм","Склад","Распределение трюма"),listOf("Настройки","Звук","Звуковые эффекты","Управление","Полигон"))
     private val all=left+right+lower
     private val active=groups.indexOfFirst{page in it}
     private fun short(dest:String)=when(dest){
@@ -154,7 +154,7 @@ internal class TabletNav(private val t:Theme,private val open:(String)->Unit,pri
         addView(brand,LinearLayout.LayoutParams(0,-1,0.9f))
         val section=t.column().apply{
             gravity=android.view.Gravity.CENTER_VERTICAL
-            val title=when(page){"Вооружение"->"Турели";"Генераторы щитов"->"Щиты";"Бронепластины"->"Броня";"Главное меню"->"Командный центр";"Магазин"->"Торговый зал";"Карта"->"Галактика";"Сканер"->"Разведка ресурсов";"Бортовой ИИ"->"Производство · Чертежи";"План производства"->"Производство · План ИИ";"Производственные линии"->"Производство · Линии";else->page}
+            val title=when(page){"Вооружение"->"Турели";"Генераторы щитов"->"Щиты";"Бронепластины"->"Броня";"Главное меню"->"Командный центр";"Магазин"->"Торговый зал";"Карта"->"Галактика";"Сканер"->"Разведка ресурсов";"Бортовой ИИ"->"Производство · Чертежи";"План производства"->"Производство · План ИИ";"Производственные линии"->"Производство · Линии";"Переработка"->"Производство · Переработка";else->page}
             addView(t.text(title,15f,t.white,true).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
             addView(t.text("Местонахождение: система "+sector,9f,0xff94aab9.toInt()).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;if(android.os.Build.VERSION.SDK_INT>=26)setAutoSizeTextTypeUniformWithConfiguration(7,9,1,android.util.TypedValue.COMPLEX_UNIT_SP)})
         }
@@ -178,6 +178,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private var warehouseTab=4
     private var warehouseChoice=0
     private val equipmentChoice=mutableMapOf<String,Int>()
+    private var recyclingChoice:M7Recycling.Key?=null
     private var productionChoice=0
     private var productionFilter=0
     private val productionPages=mutableMapOf<String,Int>()
@@ -475,6 +476,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             row.addView(tabletButton(t,"На склад +"+batch){if(s.transfer(n,true))update(page)}.apply{isEnabled=!s.battle&&qty>=batch&&M7Workshop.canStore(item,batch,s.warehouse)},LinearLayout.LayoutParams(0,t.compactHeight(33,28),1f))
             row.addView(tabletButton(t,"В трюм +"+batch){if(s.transfer(n,false))update(page)}.apply{isEnabled=!s.battle&&s.warehouse[n]>=batch&&s.cargoHold.canAdd(item,batch)},LinearLayout.LayoutParams(0,t.compactHeight(33,28),1f))
             detail.addView(row)
+            if(M7Recycling.entries(s).any{it.key==M7Recycling.Key(M7Recycling.Source.PACKED,n)}){
+                detail.addView(tabletButton(t,"Переработать"){recyclingChoice=M7Recycling.Key(M7Recycling.Source.PACKED,n);open("Переработка")},LinearLayout.LayoutParams(-1,t.compactHeight(31,26)).apply{topMargin=t.dp(2)})
+            }
         }else detail.addView(t.text("Выберите материал",12f,t.muted))
         // Navigation is already available in the permanent menu and sub-navigation.
         pair.addView(detail,LinearLayout.LayoutParams(0,-1,1f))
@@ -736,11 +740,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         workspace.addView(center,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(t.dp(3),t.dp(2),t.dp(3),t.dp(2))})
         if(tablet!=null){
             tablet.subnav()?.let{center.addView(it)}
-        }else if(page in listOf("Бортовой ИИ","План производства","Производственные линии")){
+        }else if(page in listOf("Бортовой ИИ","План производства","Производственные линии","Переработка")){
             TabletNav(t,open,page).subnav()?.let{center.addView(it)}
         }
         val body=t.column()
-        val fixed=page in listOf("Модули","Улучшения","Карта","Карта сектора","Ангар","Вооружение","Инвентарь","Склад","Грузовой трюм","Распределение трюма","Бортовой ИИ","План производства","Производственные линии","Двигатели","Реакторы","Бронепластины","Генераторы щитов","Сканеры","Ракеты","Сканер","Экипаж","Задания","Ангарные отсеки","Звук","Звуковые эффекты","Управление","Настройки") || (tablet!=null&&page in listOf("Дроны","Фракции"))
+        val fixed=page in listOf("Модули","Улучшения","Карта","Карта сектора","Ангар","Вооружение","Инвентарь","Склад","Грузовой трюм","Распределение трюма","Бортовой ИИ","План производства","Производственные линии","Переработка","Двигатели","Реакторы","Бронепластины","Генераторы щитов","Сканеры","Ракеты","Сканер","Экипаж","Задания","Ангарные отсеки","Звук","Звуковые эффекты","Управление","Настройки") || (tablet!=null&&page in listOf("Дроны","Фракции"))
         if(fixed)center.addView(body,LinearLayout.LayoutParams(-1,0,1f))
         else{
             val scroll=ScrollView(t.c).apply{isFillViewport=true;addView(body)}
@@ -1671,6 +1675,10 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 listOf("Грузовой трюм","Склад","Распределение трюма").forEach{dest->storage.addView(tabletButton(t,dest){open(dest)},LinearLayout.LayoutParams(-1,t.compactHeight(32,27)).apply{bottomMargin=t.dp(2)})}
                 pair.addView(storage,LinearLayout.LayoutParams(0,-1,1f))
                 body.addView(pair,LinearLayout.LayoutParams(-1,0,1f))
+            }
+            "Переработка"->{
+                RecyclingScreen(t,s,body,recyclingChoice){changed()}.render()
+                recyclingChoice=null
             }
             "Производственные линии"->{
                 val jobs=s.workshop.jobs
