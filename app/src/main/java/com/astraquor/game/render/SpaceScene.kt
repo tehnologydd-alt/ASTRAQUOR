@@ -46,6 +46,7 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var lookElevation=ViewLook.CHASE_ELEVATION
     @Volatile var closeCombatView=false
     @Volatile var hullTurning=false
+    @Volatile var hullPitching=false
     private var externalElevation=ViewLook.CHASE_ELEVATION
     private var externalDistanceFactor=3.10f
     private var externalOpticalZoom=1f
@@ -419,7 +420,7 @@ class SpaceScene:ApplicationAdapter(){
             // roll independent so the left/right hull bank remains visible.
             val angles=com.astraquor.game.model.FlightAttitude.angles(attitude,flightPose.heading.toFloat())
             val cameraHeading=externalHeading?.let{ViewLook.approachFollowHeading(it,angles.heading,dt,hullTurning)}?:angles.heading
-            val followPitch=externalFollowPitch?.let{ViewLook.approachFollowPitch(it,angles.pitch,dt)}?:angles.pitch
+            val followPitch=externalFollowPitch?.let{ViewLook.approachFollowPitch(it,angles.pitch,dt,hullPitching)}?:angles.pitch
             externalHeading=cameraHeading;externalFollowPitch=followPitch
             val follow=ViewLook.followFrame(cameraHeading,followPitch)
             ViewLook.orbitOffset(camera.position,distance,externalYaw,externalElevation)

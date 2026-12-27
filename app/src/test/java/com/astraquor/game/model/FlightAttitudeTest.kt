@@ -120,6 +120,41 @@ class FlightAttitudeTest{
             assertTrue(kotlin.math.abs(p.roll)<=11)
         }
     }
+    @Test fun stationaryHullPitchesAroundCenterAndKeepsAttitude(){
+        for(direction in listOf(-1f,1f)){
+            val m=motion(0f,0f,0f)
+            m.pitchInput=.65f*direction
+            repeat(40){m.advance(.05f,autoLevel=true)}
+            val p=m.pose()
+            val bow=p.rotation().transform(Vector3(0f,0f,7f))
+            val stern=p.rotation().transform(Vector3(0f,0f,-7f))
+            assertTrue(bow.y*direction>.5f);assertTrue(stern.y*direction<-.5f)
+            assertEquals(0f,bow.y+stern.y,.0001f)
+            assertEquals(0.0,p.x,0.0);assertEquals(0.0,p.y,0.0);assertEquals(0.0,p.z,0.0)
+            m.releaseSteering()
+            repeat(40){m.advance(.05f,autoLevel=true)}
+            val held=m.pose()
+            repeat(80){m.advance(.05f,autoLevel=true)}
+            assertEquals(held.pitch,m.pose().pitch)
+        }
+    }
+    @Test fun diagonalManeuversCombinePitchHeadingAndSmallBank(){
+        for(side in listOf(-1f,1f))for(vertical in listOf(-1f,1f)){
+            val m=motion(0f,0f,0f)
+            val cmd=FlightStickInput.command(side,vertical)
+            m.yawInput=cmd.yaw;m.pitchInput=cmd.pitch;m.rollInput=cmd.roll
+            repeat(55){m.advance(.05f,autoLevel=true)}
+            val p=m.pose()
+            assertTrue(FlightAttitude.wrap(p.heading.toFloat())*side>5f)
+            assertTrue(p.pitch*vertical>5f)
+            assertTrue(p.roll*side in 3f..10f)
+            m.releaseSteering()
+            repeat(200){m.advance(.05f,autoLevel=true)}
+            assertEquals(0,m.pose().roll)
+            assertTrue(m.pose().pitch*vertical>5f)
+            assertTrue(FlightAttitude.wrap(m.pose().heading.toFloat())*side>5f)
+        }
+    }
     @Test fun routeBanksIntoBothDirectionsAndStraightensOnCourse(){
         val neutral=FlightMotion.Pose()
         val right=FlightAttitude.routeControls(neutral,-7000.0,1000.0,-8000.0,profile)

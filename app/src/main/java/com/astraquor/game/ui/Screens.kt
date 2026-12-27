@@ -2521,8 +2521,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val pair=t.row().apply{gravity=android.view.Gravity.TOP}
                 val left=detailPanel()
                 left.addView(t.text("ПОЛЁТ",12f,t.gold,true))
-                left.addView(t.text("Правый джойстик — ориентация корабля. Ползунок тяги — движение вперёд и назад. STOP — остановка.",12f,t.white))
-                left.addView(t.text("Левый блок — тангаж и крен. Выбор цели касанием, приближение жестом.",11f,t.muted))
+                left.addView(t.text("Джойстик: вверх/вниз — тангаж, влево/вправо — курс. Ползунок тяги — движение вперёд и назад. STOP — остановка.",12f,t.white))
+                left.addView(t.text("Диагонали — курс и тангаж одновременно, с плавным креном в сторону поворота. Выбор цели касанием, приближение жестом.",11f,t.muted))
                 left.addView(t.text("Камера",12f,t.gold,true))
                 tabs(left,listOf("Мостик","Внешняя"),if(s.external)1 else 0){s.external=it==1;update(page)}
                 left.addView(Switch(t.c).apply{text="Компактный HUD";setTextColor(t.white);isChecked=s.compact;setOnCheckedChangeListener{_,v->s.compact=v;changed()}})

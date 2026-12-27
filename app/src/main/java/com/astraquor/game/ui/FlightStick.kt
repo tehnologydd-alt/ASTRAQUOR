@@ -5,11 +5,11 @@ import android.view.View
 import com.astraquor.game.model.FlightStickInput
 import kotlin.math.*
 
-/** Spring-return stick: cardinal pitch/yaw and diagonal bank. Independent thrust pointer. */
+/** Spring-return stick: cardinal pitch/yaw, diagonal coordinated steering. Independent thrust pointer. */
 class FlightStick(private val t:Theme,private val manual:()->Unit={},private val change:(FlightStickInput.Command)->Unit):View(t.c){
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private var sx=0f;private var sy=0f;private var pointer=-1
-    init{contentDescription="Джойстик: вверх и вниз — тангаж, влево и вправо — курс, серые диагональные стрелки — крен";isClickable=true}
+    init{contentDescription="Джойстик: вверх и вниз — тангаж, влево и вправо — курс, диагонали — поворот с тангажом и креном";isClickable=true}
     private fun centerX()=width/2f
     private fun radius()=min(width*.44f,height*.44f).coerceAtLeast(1f)
     override fun onDraw(c:Canvas){
@@ -28,7 +28,7 @@ class FlightStick(private val t:Theme,private val manual:()->Unit={},private val
         p.style=Paint.Style.STROKE;p.color=gold;p.strokeWidth=t.dp(1).toFloat();c.drawCircle(dx,dy,r*.29f,p)
         p.style=Paint.Style.FILL
         val arrow=Path().apply{moveTo(x,y-r*.80f);lineTo(x-r*.075f,y-r*.65f);lineTo(x+r*.075f,y-r*.65f);close()}
-        // The gray diagonal arrows still command bank only.
+        // Gray diagonal arrows combine heading, pitch and automatic bank.
         for(k in 0..7){
             p.color=if(k%2==0)gold else 0xffa8b0b8.toInt()
             c.save();c.rotate(k*45f,x,y);c.drawPath(arrow,p);c.restore()

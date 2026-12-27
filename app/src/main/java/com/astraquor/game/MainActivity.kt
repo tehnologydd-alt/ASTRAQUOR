@@ -421,6 +421,7 @@ class MainActivity:AndroidApplication(){
         scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects;scene.playerEngine=state.engine
         scene.pose=state.pose
         scene.hullTurning=kotlin.math.abs(state.motion.yawInput)>.01f
+        scene.hullPitching=kotlin.math.abs(state.motion.pitchInput)>.01f
         scene.sector=state.sector
         scene.trafficContacts=state.trafficContacts
         scene.storyHostiles=state.trafficContacts.filter{state.storyHostile(it.id)}.map{it.id}.toSet()

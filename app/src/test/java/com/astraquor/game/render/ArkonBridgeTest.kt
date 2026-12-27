@@ -79,6 +79,25 @@ class ArkonBridgeTest{
         }
         assertEquals(179f,ViewLook.approachFollowHeading(179f,-179f,.05f,true),.001f)
     }
+    @Test fun chaseLetsTheHullPitchBeforeFollowing(){
+        for(direction in listOf(-1f,1f)){
+            var pitch=0f
+            var camera=0f
+            repeat(20){
+                pitch+=direction*.5f
+                camera=ViewLook.approachFollowPitch(camera,pitch,.05f,true)
+            }
+            assertEquals(0f,camera,.001f)
+            repeat(60){
+                pitch+=direction*.5f
+                camera=ViewLook.approachFollowPitch(camera,pitch,.05f,true)
+            }
+            assertTrue(camera*direction>0f)
+            assertTrue((pitch-camera)*direction>=ViewLook.CHASE_TURN_LEAD)
+            repeat(120){camera=ViewLook.approachFollowPitch(camera,pitch,.05f,false)}
+            assertEquals(pitch,camera,.1f)
+        }
+    }
     @Test fun externalLookOrbitsSymmetrically(){
         val left=ViewLook.aftOffset(com.badlogic.gdx.math.Vector3(),10f,-52f)
         val right=ViewLook.aftOffset(com.badlogic.gdx.math.Vector3(),10f,52f)

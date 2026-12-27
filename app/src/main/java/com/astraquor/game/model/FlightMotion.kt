@@ -49,10 +49,11 @@ class FlightMotion {
             return current+(target-current).coerceIn(-step,step)
         }
         val yaw=axis(yawInput);val pitch=axis(pitchInput);val roll=axis(rollInput)
-        // A horizontal pilot turn changes course and banks the hull into that
-        // turn. It is independent of camera position. Explicit pitch/roll
-        // commands and automatic route control retain their own local axes.
-        val coordinated=autoLevel&&pitch==0f&&roll==0f&&(yaw!=0f||(courseTurn&&abs(yawRate)>.001f))
+        // Manual yaw and pitch can be combined. The same small bank follows
+        // the horizontal input; explicit roll and route controls keep their
+        // original local-axis behavior.
+        val coordinated=autoLevel&&roll==0f&&(yaw!=0f||(courseTurn&&
+            (abs(yawRate)>.001f||abs(rollRate)>.001f||abs(attitude().roll)>.15f)))
         courseTurn=coordinated
         yawRate=approach(yawRate,yaw*profile.yaw)
         pitchRate=approach(pitchRate,pitch*profile.pitch)
