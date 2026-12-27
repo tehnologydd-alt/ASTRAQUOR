@@ -840,7 +840,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 statBar(systems,"Броня",s.armor,s.maxArmor,0xff96bfd6.toInt())
                 statBar(systems,"Щит",s.shield,s.maxShield,t.shield)
                 statBar(systems,"Энергия",s.energy,s.maxEnergy,t.gold)
-                systems.addView(t.text("Доп. модули: "+s.installed.count{it}+" / "+Catalog.modules.size,10f,t.muted))
+                systems.addView(t.text("Спецсистемы: "+(1+listOf(9,10).count{s.installed[it]})+" / 3",10f,t.muted))
                 val links=listOf("Модули","Инвентарь","Ангарные отсеки","Палубная группа")
                 links.chunked(2).forEach{group->val r=t.row();group.forEach{n->smallAction(r,n){open(n)}};systems.addView(r)}
                 val repair=t.button("Восстановить · полигон"){if(s.repairForTest()){changed();update(page)}else notice("Сначала завершите бой")}
@@ -1388,20 +1388,24 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
 
                 val moduleButtons=mutableMapOf<Int,Button>()
                 val filterButtons=mutableListOf<Button>()
-                fun visibleModules()=Catalog.modules.indices.filter{i->(moduleTab==0||moduleTab==(if(i<2)1 else if(i<4)2 else 3))}
+                // Keep legacy storage indices unchanged for old saves; index 7 is only a UI alias for the built-in evasion system.
+                val moduleOrder=listOf(0,1,2,3,4,5,6,9,10,7)
+                fun moduleName(i:Int)=if(i==7)"Модуль уклонения" else Catalog.modules[i]
+                fun moduleEquipped(i:Int)=when(i){0->s.turretSlots.any{it!=null}; in 2..7->true;else->s.installed[i]}
+                fun visibleModules()=moduleOrder.filter{i->(moduleTab==0||moduleTab==(if(i<2)1 else if(i<4)2 else 3))}
                 fun refreshListSelection(){
                     moduleButtons.forEach{(i,button)->
                         val selected=i==selectedModule
-                        button.text=when(i){0->"Турели · 9 креплений";2->"Броня · "+s.armorPlate.label;3->"Щит · "+s.shieldGenerator.label;4->"Реактор · "+s.reactor.label;5->"Двигатель · "+s.engine.label;6->"Сканер · "+s.scanner.label;else->(if(s.installed[i])"● " else "○ ")+Catalog.modules[i]}
+                        button.text=when(i){0->"Турели · 9 креплений";2->"Броня · "+s.armorPlate.label;3->"Щит · "+s.shieldGenerator.label;4->"Реактор · "+s.reactor.label;5->"Двигатель · "+s.engine.label;6->"Сканер · "+s.scanner.label;7->"Уклонение · встроен";9,10->moduleName(i)+" · "+(if(s.installed[i])"установлен" else "не установлен");else->moduleName(i)+" · "+(if(moduleEquipped(i))"установлен" else "не установлен")}
                         button.isSelected=selected
                         button.background=t.buttonSurface(t.cyan,selected)
                         button.setTextColor(if(selected)t.cyan else t.white)
                     }
-                    installedLabel.text="Установлено: "+s.installed.count{it}+" / "+Catalog.modules.size
+                    installedLabel.text="Установлено: "+moduleOrder.count{moduleEquipped(it)}+" / "+moduleOrder.size
                     creditsLabel.text="◈ "+s.credits+" кр."
                 }
                 fun refreshDetail(){
-                    val i=selectedModule;val n=Catalog.modules[i]
+                    val i=selectedModule;val n=moduleName(i)
                     info.removeAllViews()
                     upgrade.background=t.buttonSurface(t.orange,true);upgrade.setTextColor(t.white)
                     info.addView(t.text("СЛОТ "+(i+1).toString().padStart(2,'0'),12f,t.muted,true))
@@ -1424,16 +1428,31 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         action.text="Сканеры";action.isEnabled=true;upgrade.text="Модернизация";upgrade.isEnabled=true
                         infoScroll.scrollTo(0,0);return
                     }
-                    if(i==8){
-                        info.addView(t.text(CargoHold.volumeText(s.cargoHold.volumeLitres)+" / "+CargoHold.volumeText(CargoHold.VOLUME_LIMIT),14f,t.cyan,true))
-                        info.addView(t.text(CargoHold.massText(s.cargoHold.massKg)+" / "+CargoHold.massText(CargoHold.MASS_LIMIT),13f,t.gold,true))
-                        action.text="Настроить трюм";action.isEnabled=true;upgrade.text="Настройки";upgrade.isEnabled=true
-                        infoScroll.scrollTo(0,0);return
-                    }
-                    if(i==7){
-                        info.addView(t.text("4 штатных добывающих дрона · 10 т за рейс",13f,t.gold,true))
-                        info.addView(t.text(s.mining.status,12f,t.muted))
-                        action.text="Дроны";action.isEnabled=true;upgrade.text="Недоступно";upgrade.isEnabled=false
+                    if(i in listOf(7,9,10)){
+                        val kind=when(i){9->SpecialModuleKind.REPAIR;10->SpecialModuleKind.EMP;else->SpecialModuleKind.EVASION}
+                        val ability=when(i){9->3;10->4;else->5}
+                        val fitted=moduleEquipped(i)
+                        info.addView(SpecialModulePreview(t,kind),LinearLayout.LayoutParams(-1,t.compactHeight(105,85)))
+                        info.addView(t.text(if(fitted)"✓ "+(if(i==7)"Встроенная система" else "Установлен") else "Не установлен",13f,if(fitted)0xff4de7aa.toInt() else t.muted,true))
+                        val description=when(i){
+                            9->"Аварийно восстанавливает корпус · +"+s.combat.repairAmount(s)+" ед.\nРасход 120 Э · перезарядка 9 с"
+                            10->"Подавляет выбранную цель · "+s.combat.empDuration(s)+" с\nДальность 4,2 км · расход 85 Э · перезарядка 8 с"
+                            else->"Снижает входящий урон на 75% на 2 с\nРасход 55 Э · перезарядка 5 с"
+                        }
+                        info.addView(t.text(description,12f,t.white))
+                        if(i!=7){
+                            info.addView(t.text("Запас: "+s.stock[i]+" шт. · уровень "+s.upgrades[i]+"/10",12f,t.gold,true))
+                            info.addView(EquipmentAssemblyUi.button(t,s,M7Recycling.Key(M7Recycling.Source.LEGACY,i)){changed();refreshDetail()},LinearLayout.LayoutParams(-1,t.compactHeight(32,27)))
+                            action.text=if(fitted)"Снять" else "Установить"
+                            action.isEnabled=!s.battle&&(fitted||s.stock[i]>0)
+                            upgrade.text="Улучшить · "+s.upgrades[i]+"/10"
+                            MaterialRequirementsUi.style(t,upgrade,s.canUpgradeModule(i,false)||s.canUpgradeModule(i,true),true)
+                        }else{
+                            action.text="Встроен";action.isEnabled=false
+                            upgrade.text="Штатная система";upgrade.isEnabled=false
+                        }
+                        val block=s.combat.systemBlock(s,ability)
+                        info.addView(t.text(if(block==null)"✓ Готово к активации" else if(fitted&&!s.battle)"Активация: «Системы» в бою" else block,11f,if(block==null)0xff4de7aa.toInt() else t.muted))
                         infoScroll.scrollTo(0,0);return
                     }
                     if(i==4){
@@ -1472,7 +1491,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     if(selectedModule !in visible)selectedModule=visible.first()
                     list.removeAllViews();moduleButtons.clear()
                     visible.forEach{i->
-                        val button=t.button(Catalog.modules[i]){
+                        val button=t.button(moduleName(i)){
                             selectedModule=i
                             // Do not reopen the page or replace the list on selection.
                             refreshListSelection();refreshDetail()
@@ -1499,7 +1518,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     if(i==3){open("Генераторы щитов");return@setOnClickListener}
                     if(i==6){open("Сканеры");return@setOnClickListener}
                     if(i==8){open("Грузовой трюм");return@setOnClickListener}
-                    if(i==7){open("Дроны");return@setOnClickListener}
+                    if(i==7)return@setOnClickListener
+                    if(i in 9..10&&s.battle)return@setOnClickListener
                     if(i==4){open("Реакторы");return@setOnClickListener}
                     if(i==5){open("Двигатели");return@setOnClickListener}
                     if(i==2){open("Бронепластины");return@setOnClickListener}

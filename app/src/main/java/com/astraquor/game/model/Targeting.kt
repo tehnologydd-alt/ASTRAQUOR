@@ -26,7 +26,7 @@ class Targeting {
     private val flightSpeeds=mutableMapOf<Int,Float>()
     private val attackTimers=mutableMapOf<Int,Float>()
     private val jammed=mutableMapOf<Int,Float>()
-    fun jam(id:Int){jammed[id]=4f}
+    fun jam(id:Int,duration:Float=4f){jammed[id]=duration}
     fun relative(t:CombatTarget)=Vector3(t.x-player.x,t.y-player.y,t.z-player.z)
     fun distance(t:CombatTarget)=relative(t).len()*ShipScale.WORLD_METRES
     var manualId:Int?=null

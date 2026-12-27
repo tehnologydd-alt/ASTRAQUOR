@@ -81,6 +81,8 @@ class BattleDirector {
     }
     fun ready(i:Int)=i in cooldown.indices&&cooldown[i]<=0f
     fun systemCooldown(i:Int)=cooldown.getOrElse(i){0f}
+    fun repairAmount(s:GameState)=700*(100+s.upgrades[9].coerceIn(0,10)*5)/100
+    fun empDuration(s:GameState)=4f*(1f+s.upgrades[10].coerceIn(0,10)*.05f)
     fun systemBlock(s:GameState,i:Int):String?{
         if(i !in 3..5)return "Неизвестная функция"
         if(!s.battle||s.hp<=0)return "Доступно в бою"
@@ -89,8 +91,8 @@ class BattleDirector {
         val cost=when(i){3->120;4->85;else->55}
         if(s.availableEnergy(if(i==5)EnergyPriority.ENGINES else EnergyPriority.WEAPONS)<cost)return "Недостаточно энергии"
         return when(i){
-            3->if(!s.installed[9])"Нет ремонтного модуля" else if(s.hp>=24800)"Корпус восстановлен" else null
-            4->if(!s.installed[10])"Нет вычислительного модуля" else if(s.targeting.distance(target)>4200f)"Цель вне дальности" else null
+            3->if(!s.installed[9])"Нет ремонтного модуля" else if(s.hp>=s.maxHull)"Корпус восстановлен" else null
+            4->if(!s.installed[10])"Нет модуля ЭМИ" else if(s.targeting.distance(target)>4200f)"Цель вне дальности" else null
             else->null
         }
     }
@@ -166,8 +168,8 @@ class BattleDirector {
         val cost=when(i){3->120;4->85;5->55;else->return false}
         if(s.availableEnergy(if(i==5)EnergyPriority.ENGINES else EnergyPriority.WEAPONS)<cost)return false
         when(i){
-            3->{if(!s.installed[9]||s.hp>=24800)return false;s.hp=(s.hp+700).coerceAtMost(24800)}
-            4->{if(!s.installed[10]||distance>4200f)return false;s.targeting.jam(target.id)}
+            3->{if(!s.installed[9]||s.hp>=24800)return false;s.hp=(s.hp+repairAmount(s)).coerceAtMost(s.maxHull)}
+            4->{if(!s.installed[10]||distance>4200f)return false;s.targeting.jam(target.id,empDuration(s))}
             5->{evade=2f}
         }
         s.energy-=cost

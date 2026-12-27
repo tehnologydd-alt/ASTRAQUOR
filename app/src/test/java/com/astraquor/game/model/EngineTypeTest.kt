@@ -18,7 +18,8 @@ class EngineTypeTest{
         assertTrue(b.heading>a.heading)
         val old=b.flightProfile.yaw;assertTrue(b.upgradeEngine());assertTrue(b.flightProfile.yaw>old)
         b.beginBattle();assertFalse(b.equipEngine(EngineType.BASIC));assertFalse(b.upgradeEngine())
-        b.retreat();assertTrue(b.equipEngine(EngineType.BASIC));assertEquals(1,b.engineStock[EngineType.MANEUVER.ordinal])
+        b.battle=false; // Test fixture: encounter has already ended.
+        assertTrue(b.equipEngine(EngineType.BASIC));assertEquals(1,b.engineStock[EngineType.MANEUVER.ordinal])
     }
     @Test fun largerNpcShipsAreSlower(){
         val light=FleetMobility.forLength(80);val heavy=FleetMobility.forLength(950)

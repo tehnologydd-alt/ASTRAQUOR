@@ -643,8 +643,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             }
             actions.forEach{(i,info,b)->
                 val effect=when(i){
-                    3->"+700 корпуса · 120 Э"
-                    4->"Подавление 4 с · 85 Э"
+                    3->"+"+s.combat.repairAmount(s)+" корпуса · 120 Э"
+                    4->"Подавление "+s.combat.empDuration(s)+" с · 85 Э"
                     else->"−75% урона 2 с · 55 Э"
                 }
                 val block=s.combat.systemBlock(s,i)

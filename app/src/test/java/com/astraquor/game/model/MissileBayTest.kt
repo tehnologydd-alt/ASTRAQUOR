@@ -81,7 +81,8 @@ class MissileBayTest{
         repeat(4){s.combat.advance(s,.1f)}
         assertEquals(4,s.combat.missiles.projectiles.size)
         assertTrue(s.combat.missiles.projectiles.all{it.type==MissileType.EMP})
-        s.retreat();assertTrue(s.repairForTest())
+        s.battle=false; // Test fixture: encounter has already ended.
+        assertTrue(s.repairForTest())
         assertEquals(8,s.missileCells.count{it==null})
         s.selectedMissile=MissileType.STANDARD
         assertEquals(8,s.refillMissiles())

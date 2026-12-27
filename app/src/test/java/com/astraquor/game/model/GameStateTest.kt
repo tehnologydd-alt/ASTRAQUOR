@@ -13,8 +13,18 @@ class GameStateTest {
         assertTrue(s.battle);assertTrue(s.external);assertFalse(s.combat.automatic)
         assertEquals(before,s.pose);assertEquals(45,s.motion.thrust);assertEquals(.4f,s.motion.yawInput,.001f)
         s.retreat()
-        assertFalse(s.battle);assertTrue(s.external);assertEquals(before,s.pose)
-        assertEquals(45,s.motion.thrust);assertFalse(s.combat.automatic)
+        assertTrue(s.battle);assertTrue(s.retreatActive);assertTrue(s.external);assertEquals(before,s.pose)
+        assertFalse(s.combat.automatic)
+        s.retreat();assertFalse(s.retreatActive);assertTrue(s.battle)
+    }
+    @Test fun retreatEndsOnlyAfterSafeDistance(){
+        val s=GameState();s.beginBattle();s.combat.automatic=false
+        s.retreat();assertTrue(s.battle);assertTrue(s.retreatActive)
+        // Place the ship far outside the training encounter to exercise completion.
+        s.restoreFlight(s.pose.copy(x=s.pose.x+100000.0,y=s.pose.y+100000.0))
+        s.retreat();assertTrue(s.battle)
+        repeat(25){s.advanceFlight(.1f)}
+        assertFalse(s.battle);assertFalse(s.retreatActive);assertFalse(s.combat.automatic)
     }
     @Test fun combo(){val s=GameState();s.battle=true;s.queue.add(0);s.executeCombo();assertEquals(31800,s.enemyHp);assertTrue(s.queue.isEmpty())}
 }
