@@ -450,8 +450,8 @@ object ArkonM7 {
             val rad=floatArrayOf(1.20f,1.18f,1.04f,.97f,.86f,.80f,.67f,.54f,.44f,.24f)
             val zz=floatArrayOf(z+.60f*r,z+.15f*r,z,z,z+.035f*r,z+.08f*r,z+.18f*r,z+.22f*r,z+.25f*r,z+.25f*r)
             val mats=listOf(Surface.ARKON_NOZZLE_METAL,Surface.ARKON_NOZZLE_METAL,
-                Surface.ARKON_NOZZLE_RIM,Surface.ARKON_BLUE,Surface.ARKON_NOZZLE_LINER,
-                Surface.ARKON_NOZZLE_LINER,Surface.ARKON_NOZZLE_RIM,Surface.ARKON_BLUE,Surface.ARKON_ENGINE)
+                Surface.ARKON_NOZZLE_RIM,Surface.ARKON_EXHAUST_RING,Surface.ARKON_NOZZLE_LINER,
+                Surface.ARKON_NOZZLE_LINER,Surface.ARKON_NOZZLE_RIM,Surface.ARKON_EXHAUST_RING,Surface.ARKON_ENGINE)
             fun pt(k:Int,j:Int):Vector3{
                 val a=2f*PI.toFloat()*j/64
                 return v(x+cos(a)*rad[k]*r,y+sin(a)*rad[k]*r,zz[k])

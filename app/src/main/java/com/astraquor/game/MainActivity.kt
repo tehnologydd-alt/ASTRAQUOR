@@ -420,7 +420,7 @@ class MainActivity:AndroidApplication(){
     }
     private fun syncScene(){
         scene.faction=state.faction;scene.shipClass=state.shipClass
-        scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects
+        scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects;scene.playerEngine=state.engine
         scene.pose=state.pose
         scene.sector=state.sector
         scene.trafficContacts=state.trafficContacts

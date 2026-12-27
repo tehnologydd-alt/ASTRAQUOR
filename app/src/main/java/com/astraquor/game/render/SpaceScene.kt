@@ -1,6 +1,7 @@
 package com.astraquor.game.render
 
 import com.astraquor.game.model.NpcLoadout
+import com.astraquor.game.model.EngineType
 import com.astraquor.game.model.GalaxyCatalog
 import com.astraquor.game.model.GalaxySystem
 import com.astraquor.game.model.GalaxyEnvironment
@@ -37,6 +38,8 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var heading=0
     @Volatile var speed=0
     @Volatile var effects=true
+    @Volatile var playerEngine=EngineType.BASIC
+    private val playerExhaustTint=Color()
     @Volatile var telemetry=ArkonBridge.Telemetry()
     @Volatile var lookZoom=1f
     @Volatile var lookYaw=0f
@@ -195,6 +198,7 @@ class SpaceScene:ApplicationAdapter(){
     private var arkonArtTexture:Texture?=null
     private val exhaustModels=mutableMapOf<Int,Model>()
     private var exhausts=emptyList<ModelInstance>()
+    private var activeExhaustKey=-1
     private lateinit var camera:PerspectiveCamera
     private lateinit var environment:Environment
     private val engineGlow=PointLight()
@@ -328,6 +332,10 @@ class SpaceScene:ApplicationAdapter(){
     }
     private fun renderVektar(w:Float,h:Float,trial:FleetTrial.Frame?=null){
         val race=trial?.faction?:4
+        val engine=if(trial==null)playerEngine else EngineType.BASIC
+        val rgb=engine.exhaustRgb
+        val tint=playerExhaustTint.set(((rgb shr 16)and 255)/255f,((rgb shr 8)and 255)/255f,(rgb and 255)/255f,1f)
+        val exhaustKey=if(trial==null&&engine!=EngineType.BASIC)10+engine.ordinal else race
         val ships=if(trial==null)listOf(ArkonM7.flightHull) else if(trial.civilian)CivilianFleet.ships(race) else RaceFleet.ships(race)
         val index=(trial?.index?:0).coerceIn(0,ships.lastIndex)
         val key=if(trial?.civilian==true)100+race*CivilianFleet.COUNT+index else race*6+index
@@ -364,10 +372,17 @@ class SpaceScene:ApplicationAdapter(){
         val phase=trial?.sample?.let{it.time*(3f+it.speed/180f)}?:enginePhase
         val output=VektarEngineLight.output(flightSpeed,phase,showEffects)
         current?.materials?.forEach{material->
-            if(material.id=="ENGINE"||material.id=="SIRAN_ENGINE"||material.id=="TARGON_ENGINE"||material.id=="ELIOR_ENGINE"||material.id=="ARKON_ENGINE"){
+            if(material.id=="ARKON_EXHAUST_RING"&&trial==null){
+                (material.get(ColorAttribute.Diffuse) as? ColorAttribute)?.color?.set(tint)
+                (material.get(ColorAttribute.Emissive) as? ColorAttribute)?.color?.set(tint)
+            }else if(material.id=="ENGINE"||material.id=="SIRAN_ENGINE"||material.id=="TARGON_ENGINE"||material.id=="ELIOR_ENGINE"||material.id=="ARKON_ENGINE"){
                 val diffuse=material.get(ColorAttribute.Diffuse) as? ColorAttribute
                 val emissive=material.get(ColorAttribute.Emissive) as? ColorAttribute
-                if(race==1||race==4){
+                if(trial==null&&engine!=EngineType.BASIC){
+                    fun hot(component:Float,mix:Float)=(component+(1f-component)*mix)*output
+                    diffuse?.color?.set(hot(tint.r,.28f),hot(tint.g,.28f),hot(tint.b,.28f),1f)
+                    emissive?.color?.set(hot(tint.r,.48f),hot(tint.g,.48f),hot(tint.b,.48f),1f)
+                }else if(race==1||race==4){
                     diffuse?.color?.set(.38f*output,.80f*output,output,1f)
                     emissive?.color?.set(.54f*output,.90f*output,output,1f)
                 }else if(race==2){
@@ -438,7 +453,8 @@ class SpaceScene:ApplicationAdapter(){
         if(transform!=null&&ship.nozzles.isNotEmpty()){
             glowPosition.set(0f,0f,ship.nozzles.map{it.z}.average().toFloat()-.12f*ship.radius).mul(transform)
             val intensity=if(showEffects)output*ship.radius*ship.radius*.45f else 0f
-            if(race==1||race==4)engineGlow.set(.025f,.55f,1f,glowPosition,intensity)
+            if(trial==null&&engine!=EngineType.BASIC)engineGlow.set(tint.r,tint.g,tint.b,glowPosition,intensity)
+            else if(race==1||race==4)engineGlow.set(.025f,.55f,1f,glowPosition,intensity)
             else if(race==2)engineGlow.set(1f,.50f,.06f,glowPosition,intensity)
             else if(race==3)engineGlow.set(.64f,.12f,1f,glowPosition,intensity)
             else engineGlow.set(1f,.055f,.025f,glowPosition,intensity)
@@ -501,9 +517,13 @@ class SpaceScene:ApplicationAdapter(){
         if(showEffects){
             val shipTransform=current?.transform
             if(shipTransform!=null){
-                if(exhausts.size!=ship.nozzles.size){
-                    val fx=exhaustModels.getOrPut(race){VektarExhaust.create(race==1||race==4,race==2,race==3)}
+                if(activeExhaustKey!=exhaustKey||exhausts.size!=ship.nozzles.size){
+                    val fx=exhaustModels.getOrPut(exhaustKey){
+                        VektarExhaust.create(race==1||race==4,race==2,race==3,
+                            tint=if(trial==null&&engine!=EngineType.BASIC)tint else null)
+                    }
                     exhausts=ship.nozzles.map{ModelInstance(fx)}
+                    activeExhaustKey=exhaustKey
                 }
                 val length=VektarExhaust.length(flightSpeed,phase)*ship.radius*.43f*(1f+if(trial==null)cruiseVisual*.75f else 0f)
                 modelBatch.begin(camera)

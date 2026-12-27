@@ -9,7 +9,7 @@ import kotlin.math.*
 class FlightStick(private val t:Theme,private val manual:()->Unit={},private val change:(FlightStickInput.Command)->Unit):View(t.c){
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private var sx=0f;private var sy=0f;private var pointer=-1
-    init{contentDescription="Джойстик: вверх и вниз — тангаж, влево и вправо — курс, диагонали К — крен";isClickable=true}
+    init{contentDescription="Джойстик: вверх и вниз — тангаж, влево и вправо — курс, серые диагональные стрелки — крен";isClickable=true}
     private fun centerX()=width/2f
     private fun radius()=min(width*.44f,height*.44f).coerceAtLeast(1f)
     override fun onDraw(c:Canvas){
@@ -26,15 +26,12 @@ class FlightStick(private val t:Theme,private val manual:()->Unit={},private val
         p.style=Paint.Style.FILL;p.shader=RadialGradient(dx,dy,r*.29f,intArrayOf(0xff527383.toInt(),0xff142632.toInt(),0xff060d12.toInt()),floatArrayOf(0f,.65f,1f),Shader.TileMode.CLAMP)
         c.drawCircle(dx,dy,r*.29f,p);p.shader=null
         p.style=Paint.Style.STROKE;p.color=gold;p.strokeWidth=t.dp(1).toFloat();c.drawCircle(dx,dy,r*.29f,p)
-        p.style=Paint.Style.FILL;p.color=gold
-        for(k in 0..3){c.save();c.rotate(k*90f,x,y);val arrow=Path().apply{moveTo(x,y-r*.80f);lineTo(x-r*.075f,y-r*.65f);lineTo(x+r*.075f,y-r*.65f);close()};c.drawPath(arrow,p);c.restore()}
-        // The four K markers are the bank sectors, not combined yaw/pitch.
-        p.textAlign=Paint.Align.CENTER;p.typeface=Typeface.DEFAULT_BOLD;p.textSize=r*.25f
-        p.color=0xff73b5d4.toInt()
-        for(a in listOf(45f,135f,225f,315f)){
-            val angle=a*PI.toFloat()/180f
-            val tx=x+sin(angle)*r*.77f;val ty=y-cos(angle)*r*.77f
-            c.drawText("К",tx,ty-(p.ascent()+p.descent())/2f,p)
+        p.style=Paint.Style.FILL
+        val arrow=Path().apply{moveTo(x,y-r*.80f);lineTo(x-r*.075f,y-r*.65f);lineTo(x+r*.075f,y-r*.65f);close()}
+        // The gray diagonal arrows still command bank only.
+        for(k in 0..7){
+            p.color=if(k%2==0)gold else 0xffa8b0b8.toInt()
+            c.save();c.rotate(k*45f,x,y);c.drawPath(arrow,p);c.restore()
         }
     }
     private fun update(x:Float,y:Float){
