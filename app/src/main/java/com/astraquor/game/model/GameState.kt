@@ -35,10 +35,7 @@ class GameState {
         restoreArmorPlate(type);armor=armor.coerceAtMost(maxArmor)
         log("Броня: "+type.label);return true
     }
-    fun upgradeArmor():Boolean{
-        if(battle||armorPlate==ArmorPlate.BASIC||upgrades[2]>=10||credits<500)return false
-        credits-=500;upgrades[2]++;return true
-    }
+    fun upgradeArmor():Boolean=upgradeModule(2,false)
     /** Resistance protects the armor layer only. Excess damage reaches the hull. */
     fun absorbArmor(damage:Int):Int{
         val incoming=damage.coerceAtLeast(0)
@@ -73,10 +70,7 @@ class GameState {
         restoreShieldGenerator(type)
         shield=shield.coerceAtMost(maxShield);recovery.reset();log("Генератор щита: "+type.label);return true
     }
-    fun upgradeShield():Boolean{
-        if(battle||shieldGenerator==ShieldGenerator.BASIC||upgrades[3]>=10||credits<500)return false
-        credits-=500;upgrades[3]++;return true
-    }
+    fun upgradeShield():Boolean=upgradeModule(3,false)
     fun advanceRecovery(dt:Float){recovery.advance(this,dt)}
     var energy = ReactorType.BASIC.capacity
     var reactor=ReactorType.BASIC
@@ -102,10 +96,7 @@ class GameState {
         restoreReactor(type);energy=energy.coerceAtMost(maxEnergy)
         log("Реактор: "+type.label);return true
     }
-    fun upgradeReactor():Boolean{
-        if(battle||reactor==ReactorType.BASIC||upgrades[4]>=10||credits<500)return false
-        credits-=500;upgrades[4]++;return true
-    }
+    fun upgradeReactor():Boolean=upgradeModule(4,false)
     val engineDemand get()=if(hp<=0)0f else (engine.energyDraw*kotlin.math.abs(motion.thrust)/100f*(if((manualCruise||autopilot.cruising||planetRoute.cruising))CruiseDrive.ENERGY_MULTIPLIER else 1f)+
         3f*maxOf(kotlin.math.abs(motion.yawInput),kotlin.math.abs(motion.pitchInput),kotlin.math.abs(motion.rollInput)).coerceIn(0f,1f))*(1f-crew.bonus(CrewSkill.ENGINE_EFFICIENCY)/100f)
     private fun protectedEnergy(forSystem:EnergyPriority):Int{
@@ -629,10 +620,7 @@ class GameState {
         if(type!=ScannerType.BASIC)scannerStock[type.ordinal]--
         restoreScanner(type);return true
     }
-    fun upgradeScanner():Boolean{
-        if(battle||scanner==ScannerType.BASIC||upgrades[6]>=10||credits<500)return false
-        credits-=500;upgrades[6]++;return true
-    }
+    fun upgradeScanner():Boolean=upgradeModule(6,false)
     fun changeSector(destination:String):Boolean{
         if(!canJumpTo(destination))return false
         if(repairDrone.active){repairDrone.recall();return false}
@@ -943,10 +931,7 @@ class GameState {
         if(type!=EngineType.BASIC)engineStock[type.ordinal]--
         restoreEngine(type);log("Двигатель: "+type.label);return true
     }
-    fun upgradeEngine():Boolean{
-        if(battle||engine==EngineType.BASIC||upgrades[5]>=10||credits<500)return false
-        credits-=500;upgrades[5]++;motion.profile=flightProfile;return true
-    }
+    fun upgradeEngine():Boolean=upgradeModule(5,false)
     var pose=motion.pose()
         private set
     var approachWarning:String?=null
@@ -1532,6 +1517,61 @@ class GameState {
     val stock = IntArray(Catalog.modules.size)
     val installed = BooleanArray(Catalog.modules.size)
     val upgrades = IntArray(Catalog.modules.size)
+    /** Upgrade the installed ship system, using either credits or freely available workshop stock. */
+    fun upgradeRecipe(index:Int):Map<CargoItem,Int>{
+        val tier=1+(upgrades.getOrElse(index){0}.coerceIn(0,9))/3
+        val base=when(index){
+            0->mapOf(CargoItem.STEEL to 2,CargoItem.CONTROL to 2)
+            1->mapOf(CargoItem.NICKEL_ALLOY to 2,CargoItem.CONTROL to 2)
+            2->mapOf(CargoItem.ARMOR_PANEL to 2,CargoItem.NICKEL_ALLOY to 1)
+            3->mapOf(CargoItem.CELL to 2,CargoItem.COBALT_ALLOY to 1)
+            4->mapOf(CargoItem.CELL to 2,CargoItem.CHIP to 10)
+            5->mapOf(CargoItem.MOTOR to 2,CargoItem.NICKEL_ALLOY to 1)
+            6->mapOf(CargoItem.CONTROL to 1,CargoItem.CHIP to 10)
+            9->mapOf(CargoItem.ARMOR_PANEL to 1,CargoItem.CONTROL to 1)
+            10->mapOf(CargoItem.CONTROL to 2,CargoItem.CHIP to 10)
+            else->emptyMap()
+        }
+        return base.mapValues{it.value*tier}
+    }
+    fun upgradeBlock(index:Int):String?{
+        if(index !in upgrades.indices||upgradeRecipe(index).isEmpty())return "Модернизация не предусмотрена"
+        if(battle||hp<=0)return "Модернизация доступна вне боя"
+        if(upgrades[index]>=10)return "Максимальный уровень"
+        val equipped=when(index){
+            0->turretSlots.any{it!=null}
+            2->armorPlate!=ArmorPlate.BASIC
+            3->shieldGenerator!=ShieldGenerator.BASIC
+            4->reactor!=ReactorType.BASIC
+            5->engine!=EngineType.BASIC
+            6->scanner!=ScannerType.BASIC
+            else->installed[index]
+        }
+        return if(!equipped)"Сначала установите модуль" else null
+    }
+    fun upgradeMaterials(index:Int):List<M7Workshop.MaterialAvailability>{
+        val reserved=workshop.reservationsFor(null,productionReservations())
+        return upgradeRecipe(index).map{(item,count)->
+            val held=reserved[item.ordinal].coerceAtLeast(0).toLong()
+            M7Workshop.MaterialAvailability(item,count.toLong(),(M7Workshop.stock(item,cargo,warehouse)-held).coerceAtLeast(0),held)
+        }
+    }
+    fun canUpgradeModule(index:Int,materials:Boolean):Boolean=upgradeBlock(index)==null&&
+        if(materials)upgradeMaterials(index).all{it.missing==0L} else credits>=500
+    fun upgradeModule(index:Int,materials:Boolean):Boolean{
+        if(!canUpgradeModule(index,materials))return false
+        if(materials){
+            // All ingredients were checked together before any inventory debit.
+            for((item,count) in upgradeRecipe(index))check(M7Workshop.consumePacked(item,count,cargo,warehouse))
+        }else credits-=500
+        upgrades[index]++
+        if(index==5)motion.profile=flightProfile
+        if(materials)refreshProductionPlan()
+        log("М7 · Модернизация: "+Catalog.modules[index]+" · ур. "+upgrades[index]+(if(materials)" · материалы" else " · 500 кр."))
+        return true
+    }
+    /** Permanent ship-level weapon calibration; NPC weapons are unaffected. */
+    fun upgradedWeaponDamage(base:Int,index:Int):Int=base*(100+upgrades.getOrElse(index){0}.coerceIn(0,10)*3)/100
     val queue = mutableListOf<Int>()
     val journal = mutableListOf("Полёт: командный центр готов")
     val claimed = BooleanArray(3)

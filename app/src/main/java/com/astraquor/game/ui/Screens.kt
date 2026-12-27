@@ -484,7 +484,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     /** Shared equipment browser. Only one preview and one detail panel are alive. */
     private fun <T> equipment(body:LinearLayout,page:String,types:List<T>,installed:Int,level:Int,
         label:(T)->String,price:(T)->Int,stock:(T)->Int,art:(T)->View,description:(T)->String,
-        live:String,upgradeLabel:String,upgrade:()->Boolean,buy:(T)->Boolean,sell:(T)->Boolean,equip:(T)->Boolean,
+        live:String,upgradeLabel:String,upgradeIndex:Int,buy:(T)->Boolean,sell:(T)->Boolean,equip:(T)->Boolean,
         comparison:((T,T)->List<EquipmentMetric>)?=null){
         val index=equipmentChoice[page]?.coerceIn(types.indices)?:installed
         val item=types[index]
@@ -552,7 +552,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             action("Купить · "+price(item),s.credits>=price(item),parent=trade){if(buy(item))update(page)else notice("Покупка недоступна")}
             action("Продать",stock(item)>0,parent=trade){if(sell(item))update(page)else notice("Продажа недоступна")}
         }
-        action("Улучшить · 500 кр.",!s.battle&&installed!=0&&level<10&&s.credits>=500){if(upgrade())update(page)}
+        status.addView(MaterialRequirementsUi.upgradeButton(t,s,upgradeIndex){update(page)},LinearLayout.LayoutParams(-1,t.compactHeight(33,27)).apply{bottomMargin=t.dp(2)})
         status.addView(t.text(upgradeLabel,10f,t.muted))
         split.addView(status,LinearLayout.LayoutParams(0,-1,if(comparison!=null)1.20f else 1.05f))
         body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
@@ -1185,8 +1185,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             row.addView(t.text(java.lang.String.format(java.util.Locale.ROOT,"%.1f",value).removeSuffix(".0")+unit,10f,t.white,true));detail.addView(row)
                             detail.addView(HudMeter(t,color,1000).apply{this.value=(value/limit.coerceAtLeast(.001)*1000).toInt().coerceIn(0,1000)},LinearLayout.LayoutParams(-1,t.dp(4)))
                         }
-                        metric("Урон",choice.damage.toDouble(),types.maxOf{it.damage.toDouble()},"",t.gold)
-                        metric("Урон/с",choice.damagePerSecond.toDouble(),types.maxOf{it.damagePerSecond.toDouble()},"",0xff70e5a8.toInt())
+                        metric("Урон (мод.)",s.upgradedWeaponDamage(choice.damage,0).toDouble(),types.maxOf{s.upgradedWeaponDamage(it.damage,0).toDouble()},"",t.gold)
+                        metric("Урон/с",s.upgradedWeaponDamage(choice.damage,0).toDouble()/choice.interval,types.maxOf{s.upgradedWeaponDamage(it.damage,0).toDouble()/it.interval},"",0xff70e5a8.toInt())
                         metric("Дальность",choice.range.toDouble()/1000,types.maxOf{it.range.toDouble()/1000}," км",t.shield)
                         metric("Цикл",choice.interval.toDouble(),types.maxOf{it.interval.toDouble()}," с",0xff54cba3.toInt())
                         metric("Энергия",choice.energy.toDouble(),types.maxOf{it.energy.toDouble()}," Э",0xffb99bef.toInt())
@@ -1207,6 +1207,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         action("Сравнить с текущей",current!=null){
                             current?.let{old->android.app.AlertDialog.Builder(t.c).setTitle("Сравнение "+mount.name).setMessage(old.label+" → "+choice.label+"\nУрон: "+old.damage+" → "+choice.damage+"\nДальность: "+old.range.toInt()+" → "+choice.range.toInt()+" м\nЦикл: "+old.interval+" → "+choice.interval+" с\nЭнергия: "+old.energy+" → "+choice.energy).setPositiveButton("ОК",null).show()}
                         }
+                        rig.addView(MaterialRequirementsUi.upgradeButton(t,s,0){update(page)},LinearLayout.LayoutParams(-1,0,1f).apply{topMargin=t.dp(2)})
                         action("Осмотр М7"){open("Ангар")}
                         content.addView(split,LinearLayout.LayoutParams(-1,0,1f))
                     }
@@ -1246,7 +1247,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val buy=t.goldButton("Купить "+choice.price){if(s.buyTurret(choice))update(page)}.apply{isEnabled=s.credits>=choice.price}
                 val equip=t.button("Установить"){if(s.equipTurret(slot,choice))update(page)}.apply{isEnabled=s.turretStock[choice.ordinal]>0&&current!=choice}
                 listOf(buy,equip).forEach{buttons.addView(it,LinearLayout.LayoutParams(0,t.compactHeight(32,26),1f))}
-                info.addView(buttons);split.addView(info,LinearLayout.LayoutParams(0,-1,1.35f))
+                info.addView(buttons);info.addView(MaterialRequirementsUi.upgradeButton(t,s,0){update(page)},LinearLayout.LayoutParams(-1,t.compactHeight(32,26)));split.addView(info,LinearLayout.LayoutParams(0,-1,1.35f))
                 body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
                 }
             }
@@ -1277,7 +1278,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     row.addView(t.text(amount.toString().removeSuffix(".0"),9f,t.white,true));detail.addView(row)
                     detail.addView(HudMeter(t,color,1000).apply{value=(amount/max.coerceAtLeast(1.0)*1000).toInt().coerceIn(0,1000)},LinearLayout.LayoutParams(-1,t.dp(3)))
                 }
-                metric("Урон",item.damage.toDouble(),types.maxOf{it.damage.toDouble()},t.orange)
+                metric("Урон (мод.)",s.upgradedWeaponDamage(item.damage,1).toDouble(),types.maxOf{s.upgradedWeaponDamage(it.damage,1).toDouble()},t.orange)
                 metric("Дальность, км",item.rangeMetres.toDouble()/1000,types.maxOf{it.rangeMetres.toDouble()}/1000,t.shield)
                 metric("Скорость, м/с",item.speedMetres.toDouble(),types.maxOf{it.speedMetres.toDouble()},0xff54cba3.toInt())
                 metric("Наведение",item.guidance.toDouble(),types.maxOf{it.guidance.toDouble()},0xffb99bef.toInt())
@@ -1305,6 +1306,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 add(if(s.autoMissiles)"Автозапуск: ВКЛ" else "Автозапуск: ВЫКЛ",s.autoMissiles){s.autoMissiles=!s.autoMissiles;update(page)}
                 if(!s.installed[1])add("Установить ПУ"){openModule(1)}
                 else add(if(item==current)"Загружена" else "Загрузить",item==current){if(item!=current&&s.selectMissile(item))update(page)}
+                launch.addView(MaterialRequirementsUi.upgradeButton(t,s,1){update(page)},LinearLayout.LayoutParams(-1,0,1f))
                 add("Производство"){open("Бортовой ИИ")}
                 add("В резерв · "+s.missilePacked(item)){if(s.transferMissiles(item,9999)>0)update(page)}
                 add("Торговля · "+item.price+" кр."){android.app.AlertDialog.Builder(t.c).setTitle(item.label).setItems(arrayOf("Купить 1","Купить 8","Продать 1")){_,n->when(n){0->s.buyMissile(item);1->s.buyMissile(item,8);else->s.sellMissile(item)};update(page)}.show()}
@@ -1318,7 +1320,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     {it.label},{it.price},{s.reactorStock[it.ordinal]},{ReactorPreview(t,it)},
                     {it.role+"\nЁмкость "+it.capacity+" Э\nВыработка "+it.generation+" Э/с"},
                     "Энергия "+s.energy+" / "+s.maxEnergy+" · "+s.energyRecoveryRate+" Э/с",
-                    "Выработка +10%",s::upgradeReactor,s::buyReactor,s::sellReactor,s::equipReactor)
+                    "Выработка +10%",4,s::buyReactor,s::sellReactor,s::equipReactor)
             }
             "Двигатели"->{
                 if(s.homeCampaign.blueprintUnlocked)t.addButton(body,"Дальний прыжок · "+LongRangeJumpDrive.TITLE+" · "+s.jumpRange+" переходов"){JumpDriveWorkshop.show(t,s){update(page)}}
@@ -1326,7 +1328,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     {it.label},{it.price},{s.engineStock[it.ordinal]},{EnginePreview(t,it)},
                     {it.role+"\nТяга: расход при 100% мощности без манёвра и круиза."},
                     "Скорость "+s.flightProfile.forward.toInt()+" м/с · поворот "+s.flightProfile.yaw.toInt()+"°/с",
-                    "Улучшить манёвренность",s::upgradeEngine,s::buyEngine,s::sellEngine,s::equipEngine,
+                    "Улучшить манёвренность",5,s::buyEngine,s::sellEngine,s::equipEngine,
                     comparison={a,b->EquipmentComparison.engines(s,a,b)})
             }
             "Бронепластины"->{
@@ -1334,7 +1336,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     {it.label},{it.price},{s.armorStock[it.ordinal]},{ArmorPlatePreview(t,it)},
                     {it.role+"\nЗамена не устраняет повреждения."},
                     "Броня "+s.armor+" / "+s.maxArmor+" · сопротивление "+s.armorResistanceFor(s.armorPlate)+"%",
-                    "Прочность +5%",s::upgradeArmor,s::buyArmor,s::sellArmor,s::equipArmor,
+                    "Прочность +5%",2,s::buyArmor,s::sellArmor,s::equipArmor,
                     comparison={a,b->EquipmentComparison.armor(s,a,b)})
             }
             "Генераторы щитов"->{
@@ -1342,7 +1344,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     {it.label},{it.price},{s.shieldStock[it.ordinal]},{ShieldGeneratorPreview(t,it)},
                     {ShieldGeneratorPreview.role(it)+"\nЗадержка — время до восстановления после попадания."},
                     "Щит "+s.shield+" / "+s.maxShield+" · "+s.shieldRecoveryRate+"/с",
-                    "Регенерация +10%",s::upgradeShield,s::buyShield,s::sellShield,s::equipShield,
+                    "Регенерация +10%",3,s::buyShield,s::sellShield,s::equipShield,
                     comparison={a,b->EquipmentComparison.shields(s,a,b)})
             }
             "Модули","Улучшения"->{
@@ -1394,6 +1396,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 fun refreshDetail(){
                     val i=selectedModule;val n=Catalog.modules[i]
                     info.removeAllViews()
+                    upgrade.background=t.buttonSurface(t.orange,true);upgrade.setTextColor(t.white)
                     info.addView(t.text("СЛОТ "+(i+1).toString().padStart(2,'0'),12f,t.muted,true))
                     info.addView(t.text(n,14f,t.cyan,true))
                     if(i==0){
@@ -1453,8 +1456,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     action.text=if(s.installed[i])"Снять модуль" else "Установить модуль"
                     action.background=t.buttonSurface(if(s.installed[i])0xffff9c36.toInt() else 0xff48e4a0.toInt())
                     action.isEnabled=s.installed[i]||s.stock[i]>0
-                    upgrade.text="Повысить уровень\n500 кр."
-                    upgrade.isEnabled=s.credits>=500&&s.installed[i]
+                    upgrade.text="Повысить уровень · "+s.upgrades[i].coerceIn(0,10)+"/10"
+                    MaterialRequirementsUi.style(t,upgrade,s.canUpgradeModule(i,false)||s.canUpgradeModule(i,true),true)
                 }
                 fun rebuildList(){
                     val visible=visibleModules()
@@ -1506,12 +1509,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     if(i==4){open("Реакторы");return@setOnClickListener}
                     if(i==5){open("Двигатели");return@setOnClickListener}
                     if(i==2){open("Бронепластины");return@setOnClickListener}
-                    if(s.credits>=500&&s.installed[i]){
-                        s.credits-=500;s.upgrades[i]++
-                        s.log("Торговля: улучшен "+Catalog.modules[i])
-                        changed()
-                        refreshListSelection();refreshDetail()
-                    }
+                    MaterialRequirementsUi.showUpgrade(t,s,i){changed();refreshListSelection();refreshDetail()}
                 }
                 rebuildList()
                 trackScroll("equipment:"+page,listScroll)
@@ -1927,8 +1925,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             else->"Материалы первой партии готовы"
                         }
                         step(item,"Изготовить",n.toString()+" "+item.unit,if(missing.isEmpty())green else t.gold,detail){
-                            val text=need.joinToString("\n"){r->r.item.label+" · "+r.available+" / "+r.required+" "+r.item.unit+(if(r.missing>0)" · не хватает "+r.missing else " · обеспечено")+(if(r.reserved>0)" · резерв "+r.reserved else "")}
-                            MissionUi.show(t,item.label,"Материалы первой партии",detail+"\n\n"+text)
+                            MaterialRequirementsUi.show(t,item,"Материалы первой партии",detail,need)
                         }
                     }
                     plan.withdraw.forEach{(item,n)->step(item,"Учтено в запасах",n.toString()+" "+item.unit,green)}
@@ -2181,7 +2178,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     {it.label},{it.price},{s.scannerStock[it.ordinal]},{ScannerPreview(t,it)},
                     {it.role+"\nЭнергия за скан: "+it.cost},
                     "Расход "+s.scanCost+" Э / скан",
-                    "Снизить расход",s::upgradeScanner,s::buyScanner,s::sellScanner,s::equipScanner)
+                    "Снизить расход",6,s::buyScanner,s::sellScanner,s::equipScanner)
             }
             "Дроны"->{
                 if(prefs.getBoolean("experimental",false)){

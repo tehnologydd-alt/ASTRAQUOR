@@ -112,7 +112,7 @@ class BattleDirector {
         }
         shotAudio(type,false)
         s.energy-=(type.energy*(100-s.crew.bonus(CrewSkill.WEAPON_EFFICIENCY))/100).coerceAtLeast(1)
-        volleys.add(Volley(Pulse(shot.targetId,false,false,tips,type),duration,type.damage*(if(s.installed[0])2 else 1)*(100+s.crew.bonus(CrewSkill.WEAPON_DAMAGE))/100))
+        volleys.add(Volley(Pulse(shot.targetId,false,false,tips,type),duration,s.upgradedWeaponDamage(type.damage,0)*(if(s.installed[0])2 else 1)*(100+s.crew.bonus(CrewSkill.WEAPON_DAMAGE))/100))
         lastAction=type.label+" • слот "+(shot.slot+1)
     }
     fun missileBlockReason(s:GameState):String?=when{
@@ -208,7 +208,7 @@ class BattleDirector {
         for(hit in missiles.advance(s,dt)){
             val c=s.trafficContacts.firstOrNull{it.id==hit.targetId}?:continue
             impact(hit.type.effect,1,if(c.shieldPoints>0)HitLayer.SHIELD else HitLayer.HULL,false,Vector3(ShipScale.fromMetres(c.position.x),ShipScale.fromMetres(c.position.y),ShipScale.fromMetres(c.position.z)))
-            if(s.damageTraffic(c.id,hit.type.damage))s.log("Сюжет: уничтожен "+c.name)
+            if(s.damageTraffic(c.id,s.upgradedWeaponDamage(hit.type.damage,1)))s.log("Сюжет: уничтожен "+c.name)
         }
         if(automatic&&s.autoMissiles&&autoMissileWait<=0f&&missileBlockReason(s)==null)action(s,1)
         cooldown[0]=(cooldown[0]-dt).coerceAtLeast(0f)
@@ -273,7 +273,7 @@ class BattleDirector {
             val layer=if(victim.shield>0)HitLayer.SHIELD else HitLayer.HULL
             impact(type.effect,if(type==MissileType.HEAVY)2 else 1,layer,false,Vector3(victim.x,victim.y,victim.z))
             if(type.jam)s.targeting.jam(id)
-            if(s.targeting.damage(id,type.damage,type.shieldBonus)){explosionAudio(victim.shipClass);s.kills++;s.log("Бой: уничтожен "+victim.name)}
+            if(s.targeting.damage(id,s.upgradedWeaponDamage(type.damage,1),type.shieldBonus)){explosionAudio(victim.shipClass);s.kills++;s.log("Бой: уничтожен "+victim.name)}
         }
         if(s.targeting.selected==null){missiles.cancelPending(s);npcMissiles.reset();s.battle=false;s.log("Бой: учебный бой завершён");return}
         for(hit in npcMissiles.advance(s.targeting.targets,s.pose,dt)){

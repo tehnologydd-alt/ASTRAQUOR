@@ -6,8 +6,7 @@ import com.astraquor.game.model.CrewMember
 import java.util.Locale
 import kotlin.math.min
 
-/** Original captain/AI cards retain their baked framing. Other portraits use
- * a matching angular frame with native, sharp Cyrillic personnel labels. */
+/** Uniform native frame for every crew portrait, including the original captain and AI. */
 internal class CrewPortraitCard(t:Theme,private val member:CrewMember):View(t.c){
     private val bitmap=CrewPortraits.load(t,member)
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -30,18 +29,20 @@ internal class CrewPortraitCard(t:Theme,private val member:CrewMember):View(t.c)
     override fun onDraw(c:Canvas){
         super.onDraw(c);if(width<=0||height<=0)return
         val b=bitmap?:return
-        if(member==CrewMember.CAPTAIN||member==CrewMember.ASTRA){
-            val scale=min(width.toFloat()/b.width,height.toFloat()/b.height)
-            val w=b.width*scale;val h=b.height*scale
-            dest.set((width-w)/2,(height-h)/2,(width+w)/2,(height+h)/2)
-            c.drawBitmap(b,null,dest,paint);return
-        }
         val scale=min(width/300f,height/400f)
         c.save();c.translate((width-300f*scale)/2,(height-400f*scale)/2);c.scale(scale,scale)
-        val w=b.width;val h=b.height
+        // Original captain/AI images include an old square frame. Use only
+        // its photographic interior, then apply the same portrait crop as everyone.
+        val legacy=member==CrewMember.CAPTAIN||member==CrewMember.ASTRA
+        val left=if(legacy)(b.width*.065f).toInt() else 0
+        val right=if(legacy)(b.width*.935f).toInt() else b.width
+        val top=if(legacy)(b.height*.135f).toInt() else 0
+        val bottom=if(legacy)(b.height*.87f).toInt() else b.height
+        val w=right-left;val h=bottom-top
         val cropWidth=min(w,(h*.75f).toInt()).coerceAtLeast(1)
-        val cropHeight=min(h,(w/ .75f).toInt()).coerceAtLeast(1)
-        source.set((w-cropWidth)/2,(h-cropHeight)/2,(w+cropWidth)/2,(h+cropHeight)/2)
+        val cropHeight=min(h,(w/.75f).toInt()).coerceAtLeast(1)
+        val x=left+(w-cropWidth)/2;val y=top+(h-cropHeight)/2
+        source.set(x,y,x+cropWidth,y+cropHeight)
         dest.set(5f,5f,295f,395f);c.drawBitmap(b,source,dest,paint)
         // Layered dark-metal rails with chamfered edges, like the original cards.
         polygon(c,0xff62727c.toInt(),0f,18f,18f,0f,282f,0f,300f,18f,300f,382f,282f,400f,18f,400f,0f,382f,0f,18f,5f,20f,5f,380f,20f,395f,280f,395f,295f,380f,295f,20f,280f,5f,20f,5f,5f,20f)

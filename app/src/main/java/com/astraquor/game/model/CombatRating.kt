@@ -55,7 +55,7 @@ object CombatRatings {
      * Reloading/selection does not change this score while the same ammo is available. */
     private fun playerMissileOutput(s:GameState):Double {
         if(!s.installed[1])return 0.0
-        val salvo=MissileType.values().maxOfOrNull{min(s.missileCells.size,s.missileTotal(it))*missileValue(it)}?:0.0
+        val salvo=MissileType.values().maxOfOrNull{min(s.missileCells.size,s.missileTotal(it))*(s.upgradedWeaponDamage(it.damage,1)+it.shieldBonus*.5)}?:0.0
         return salvo/WINDOW
     }
 
@@ -73,7 +73,7 @@ object CombatRatings {
     fun player(s:GameState):CombatRating {
         val guns=s.turretSlots.filterNotNull()
         val multiplier=if(s.installed[0])2 else 1 // actual BattleDirector damage module
-        val dps=guns.sumOf{gunOutput(it.damage*multiplier,it.interval,it.range.toDouble())}
+        val dps=guns.sumOf{gunOutput(s.upgradedWeaponDamage(it.damage,0)*multiplier,it.interval,it.range.toDouble())}
         val draw=guns.sumOf{it.energy/it.interval.toDouble()}
         val generation=s.energyRecoveryRate.toDouble()
         val output=poweredOutput(dps,draw,s.maxEnergy,generation,s.engine.energyDraw.toDouble())+
