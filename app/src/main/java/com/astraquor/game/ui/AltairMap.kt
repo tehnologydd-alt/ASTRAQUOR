@@ -409,12 +409,38 @@ object AltairMap {
         if(embedded!=null){
             val layerButton=button("Слои ▾"){}
             layerButton.setOnClickListener{
+                val layerPopup=PopupWindow(t.c)
+                val panel=t.column().apply{background=menuSurface(t,root=true);setPadding(t.dp(8),t.dp(6),t.dp(8),t.dp(6))}
+                val title=t.row().apply{gravity=Gravity.CENTER_VERTICAL}
+                title.addView(t.text("СЛОИ КАРТЫ",13f,t.gold,true),LinearLayout.LayoutParams(0,-2,1f))
+                title.addView(tabletButton(t,"×"){layerPopup.dismiss()},LinearLayout.LayoutParams(t.dp(32),t.dp(29)))
+                panel.addView(title)
                 val layers=MapLayer.values()
-                android.app.AlertDialog.Builder(t.c).setTitle("Слои карты").setMultiChoiceItems(
-                    layers.map{it.label}.toTypedArray(),BooleanArray(layers.size){layers[it] in map.layers}
-                ){_,index,enabled->
-                    if(enabled)map.layers.add(layers[index]) else map.layers.remove(layers[index]);map.invalidate()
-                }.setPositiveButton("Готово",null).show()
+                layers.toList().chunked(2).forEach{group->
+                    val row=t.row()
+                    group.forEach{layer->
+                        val enabled=layer in map.layers
+                        val toggle=tabletButton(t,(if(enabled)"✓  " else "○  ")+layer.label,enabled){}
+                        toggle.setOnClickListener{
+                            if(!map.layers.remove(layer))map.layers.add(layer)
+                            val on=layer in map.layers
+                            toggle.text=(if(on)"✓  " else "○  ")+layer.label
+                            toggle.background=t.buttonSurface(t.orange,on)
+                            toggle.setTextColor(if(on)t.gold else t.white)
+                            map.invalidate()
+                        }
+                        row.addView(toggle,LinearLayout.LayoutParams(0,t.compactHeight(38,32),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
+                    }
+                    if(group.size==1)row.addView(View(t.c),LinearLayout.LayoutParams(0,1,1f))
+                    panel.addView(row)
+                }
+                panel.addView(tabletButton(t,"Готово",true){layerPopup.dismiss()},LinearLayout.LayoutParams(-1,t.compactHeight(36,30)).apply{topMargin=t.dp(4)})
+                layerPopup.contentView=panel
+                layerPopup.width=minOf(t.dp(310),viewport.width().coerceAtLeast(t.dp(180)))
+                layerPopup.height=android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                layerPopup.isFocusable=true;layerPopup.isOutsideTouchable=true
+                layerPopup.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT));layerPopup.elevation=t.dp(10).toFloat()
+                layerPopup.showAtLocation(layerButton,Gravity.CENTER,0,0)
             }
             header.addView(layerButton,LinearLayout.LayoutParams(t.dp(55),buttonHeight))
         }else{

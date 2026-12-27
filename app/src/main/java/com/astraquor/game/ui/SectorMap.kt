@@ -15,6 +15,7 @@ class SectorMap(private val t:Theme,private var selected:String,private val curr
     private val owner:(String)->GalaxyOwner,private val jumpRange:Int=1,private val select:(String)->Unit):View(t.c){
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     private val systems=GalaxyCatalog.systems
+    private val badges=GalaxyOwner.values().associateWith{galaxyOwnerBadge(it)}
     private var zoom=1f
     private var offX=0f;private var offY=0f
     private var lastX=0f;private var lastY=0f
@@ -57,7 +58,7 @@ class SectorMap(private val t:Theme,private var selected:String,private val curr
         for(link in GalaxyCatalog.links){
             val active=link.a==origin||link.b==origin
             val marked=(link.a to link.b) in path
-            paint.color=if(marked)t.gold else if(active)t.cyan else 0x554b6d82
+            paint.color=if(marked)t.gold else if(active)t.shield else 0x554b6d82
             paint.strokeWidth=if(marked)t.dp(2).toFloat() else if(active)t.dp(2).toFloat() else 1f
             canvas.drawLine(px(systems[link.a]),py(systems[link.a]),px(systems[link.b]),py(systems[link.b]),paint)
         }
@@ -65,11 +66,21 @@ class SectorMap(private val t:Theme,private var selected:String,private val curr
         for(s in systems){
             val x=px(s);val y=py(s)
             if(x<0||y<0||x>width||y>height)continue
-            paint.style=Paint.Style.FILL;paint.color=owner(s.name).colour
-            canvas.drawCircle(x,y,if(s.id==origin)r*1.55f else r,paint)
+            val faction=owner(s.name)
+            val highlighted=s.id==origin||s.name==selected
+            val markerRadius=if(highlighted)r*1.55f else r
+            if(zoom>=1.6f||highlighted){
+                val size=(markerRadius*2.4f).toInt().coerceAtLeast(2)
+                val badge=badges.getValue(faction)
+                badge.setBounds((x-size/2f).toInt(),(y-size/2f).toInt(),(x+size/2f).toInt(),(y+size/2f).toInt())
+                badge.draw(canvas)
+            }else{
+                paint.style=Paint.Style.FILL;paint.color=faction.colour
+                canvas.drawCircle(x,y,markerRadius,paint)
+            }
             if(s.id in available||s.id==origin||s.name==selected){
                 paint.style=Paint.Style.STROKE;paint.strokeWidth=t.dp(1).toFloat()
-                paint.color=if(s.name==selected)t.gold else if(s.id==origin)0xff49e2a4.toInt() else t.cyan
+                paint.color=if(s.name==selected)t.gold else if(s.id==origin)0xff49e2a4.toInt() else t.shield
                 canvas.drawCircle(x,y,r*(if(s.name==selected||s.id==origin)2.2f else 1.65f),paint)
             }
             if(zoom>=2.25f||s.id==origin||s.name==selected){

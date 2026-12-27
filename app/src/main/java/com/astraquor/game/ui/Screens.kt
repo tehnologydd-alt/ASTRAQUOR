@@ -75,6 +75,11 @@ private class TabletGlyph(private val kind:String,private val color:Int):android
             "Журнал"->{rect(5f,3f,20f,21f);line(8f,3f,8f,21f);line(11f,8f,17f,8f);line(11f,12f,17f,12f);line(11f,16f,17f,16f)}
             "Фракции"->{circle(12f,5f,3f);circle(5f,18f,3f);circle(19f,18f,3f);line(10f,8f,6f,15f);line(14f,8f,18f,15f);line(8f,18f,16f,18f)}
             "Карта","Карта сектора"->{line(3f,5f,9f,3f,15f,6f,21f,4f,21f,19f,15f,21f,9f,18f,3f,20f,3f,5f);line(9f,3f,9f,18f);line(15f,6f,15f,21f)}
+            "Звезда"->{circle(12f,12f,4f);for(i in 0..7){val a=i*Math.PI/4;line(12f+7f*kotlin.math.cos(a).toFloat(),12f+7f*kotlin.math.sin(a).toFloat(),12f+10f*kotlin.math.cos(a).toFloat(),12f+10f*kotlin.math.sin(a).toFloat())}}
+            "Планета"->{circle(12f,12f,7f);c.save();c.rotate(-30f,12f,12f);c.drawOval(1f,9f,23f,15f,p);c.restore()}
+            "Станция"->{rect(8f,8f,16f,16f);rect(2f,9f,6f,15f);rect(18f,9f,22f,15f);line(6f,12f,8f,12f);line(16f,12f,18f,12f);line(12f,2f,12f,8f);line(12f,16f,12f,22f)}
+            "Туманность"->{c.drawOval(3f,7f,14f,17f,p);c.drawOval(10f,4f,21f,14f,p);circle(18f,18f,2f)}
+            "Система"->{circle(12f,12f,9f);circle(12f,12f,3f);circle(19f,6f,2f)}
             "Сканер"->{circle(12f,12f,9f);circle(12f,12f,5f);line(12f,12f,19f,5f)}
             "Задания"->{rect(5f,5f,19f,22f);rect(9f,2f,15f,7f);line(8f,14f,11f,17f,16f,11f)}
             "Грузовой трюм"->{line(12f,2f,21f,7f,21f,17f,12f,22f,3f,17f,3f,7f,12f,2f);line(3f,7f,12f,12f,21f,7f);line(12f,12f,12f,22f)}
@@ -2034,8 +2039,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
             }
             "Сканеры"->{
-                val top=t.row();top.addView(t.text("РАЗВЕДКА СЕКТОРА",11f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
-                smallAction(top,"Карта месторождений"){open("Сканер")};body.addView(top)
+                if(tablet==null)t.addButton(body,"Ресурсы"){open("Сканер")}
                 equipment(body,page,ScannerType.values().toList(),s.scanner.ordinal,s.upgrades[6],
                     {it.label},{it.price},{s.scannerStock[it.ordinal]},{ScannerPreview(t,it)},
                     {it.role+"\nЭнергия за скан: "+it.cost},
@@ -2184,10 +2188,36 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val details=detailPanel()
                 val current=t.text("",12f,t.muted,true)
                 val destination=t.text("",18f,t.cyan,true)
-                val status=t.text("",13f,t.muted)
+                val status=t.text("",11f,t.muted)
                 val confirm=t.goldButton("ПРЫЖОК"){}
                 details.addView(t.text("НАВИГАЦИЯ",11f,t.gold,true))
-                details.addView(current);details.addView(destination);details.addView(status)
+                details.addView(current)
+                val ownership=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL;background=menuSurface(t);setPadding(t.dp(4),t.dp(4),t.dp(4),t.dp(4))}
+                val emblem=ImageView(t.c)
+                ownership.addView(emblem,LinearLayout.LayoutParams(t.dp(38),t.dp(38)))
+                val systemText=t.column()
+                val ownerName=t.text("",11f,t.gold,true)
+                systemText.addView(destination);systemText.addView(ownerName)
+                ownership.addView(systemText,LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=t.dp(5)})
+                details.addView(ownership)
+                fun infoLine(kind:String):TextView=t.text("",11f,t.white).apply{
+                    val glyph=TabletGlyph(kind,t.gold);glyph.setBounds(0,0,t.dp(15),t.dp(15))
+                    setCompoundDrawables(glyph,null,null,null);compoundDrawablePadding=t.dp(5)
+                }
+                val systemType=infoLine("Система");val nebula=infoLine("Туманность")
+                details.addView(systemType);details.addView(nebula)
+                val metrics=t.row()
+                fun metric(kind:String,label:String):TextView{
+                    val card=t.column().apply{gravity=android.view.Gravity.CENTER;background=menuSurface(t);setPadding(t.dp(2),t.dp(3),t.dp(2),t.dp(3))}
+                    val glyph=TabletGlyph(kind,t.gold)
+                    card.addView(ImageView(t.c).apply{setImageDrawable(glyph);scaleType=ImageView.ScaleType.FIT_CENTER},LinearLayout.LayoutParams(t.dp(19),t.dp(19)))
+                    val value=t.text("",15f,t.white,true);card.addView(value)
+                    card.addView(t.text(label,9f,t.muted))
+                    metrics.addView(card,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(t.dp(1),t.dp(2),t.dp(1),t.dp(2))})
+                    return value
+                }
+                val stars=metric("Звезда","Звёзды");val planets=metric("Планета","Планеты");val stations=metric("Станция","Станции")
+                details.addView(metrics);details.addView(status)
                 details.addView(t.text(if(s.homeCampaign.driveInstalled)"«"+LongRangeJumpDrive.TITLE+"» · без ворот · до "+s.jumpRange+" переходов за прыжок"
                     else "Сверхсветовой двигатель · без ворот. Выберите соседнюю систему.",12f,t.muted))
                 details.addView(confirm,LinearLayout.LayoutParams(-1,t.dp(44)))
@@ -2198,10 +2228,14 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     val sky=GalaxyEnvironment.profile(target)
                     val route=GalaxyCatalog.route(s.sector,selected)
                     val jumps=(route.size-1).coerceAtLeast(0)
-                    status.text=s.galaxyOwnership.owner(selected).label+" · "+target.type.label+"\nТуманность: "+sky.style.title+"\nЗвёзд: "+target.objects.count{it.kind.stellar}+
-                        " · Планет: "+target.objects.count{!it.kind.stellar&&it.kind!=CelestialKind.MOON}+
-                        " · Станций: "+target.stations.size+
-                        "\n"+when{
+                    val faction=s.galaxyOwnership.owner(selected)
+                    emblem.setImageDrawable(galaxyOwnerBadge(faction));emblem.contentDescription="Владелец: "+faction.label
+                    ownerName.text=faction.label;ownerName.setTextColor(faction.colour)
+                    systemType.text=target.type.label;nebula.text=sky.style.title
+                    stars.text=target.objects.count{it.kind.stellar}.toString()
+                    planets.text=target.objects.count{!it.kind.stellar&&it.kind!=CelestialKind.MOON}.toString()
+                    stations.text=target.stations.size.toString()
+                    status.text=when{
                             selected==s.sector->"Вы находитесь здесь"
                             s.inJumpRange(selected)->if(jumps==1)"Один прыжок · доступно" else "Дальний прыжок · "+jumps+" переходов · доступно"
                             else->"Прыжков: "+((jumps+s.jumpRange-1)/s.jumpRange)+" · следующий: "+(route.getOrNull(s.jumpRange)?.name?:"—")
@@ -2215,7 +2249,13 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 smallAction(toolsRow,"−"){map.scaleBy(.8f)};smallAction(toolsRow,"Обзор"){map.reset()};smallAction(toolsRow,"+"){map.scaleBy(1.25f)}
                 mapPanel.addView(toolsRow)
                 val legend=t.row()
-                GalaxyOwner.values().forEach{owner->legend.addView(t.text("● "+owner.label,9f,owner.colour),LinearLayout.LayoutParams(0,-2,1f))}
+                GalaxyOwner.values().forEach{owner->
+                    legend.addView(t.text(owner.label,8.5f,owner.colour).apply{
+                        val badge=galaxyOwnerBadge(owner);badge.setBounds(0,0,t.dp(12),t.dp(12))
+                        setCompoundDrawables(badge,null,null,null);compoundDrawablePadding=t.dp(2);maxLines=1
+                        if(android.os.Build.VERSION.SDK_INT>=26)setAutoSizeTextTypeUniformWithConfiguration(6,9,1,android.util.TypedValue.COMPLEX_UNIT_SP)
+                    },LinearLayout.LayoutParams(0,t.dp(18),1f))
+                }
                 mapPanel.addView(legend)
                 mapPanel.addView(t.text("Бирюзовый контур — в дальности прыжка · оранжевый — маршрут",10f,t.muted))
                 split.addView(mapPanel,LinearLayout.LayoutParams(0,-1,3f).apply{rightMargin=t.dp(6)})
