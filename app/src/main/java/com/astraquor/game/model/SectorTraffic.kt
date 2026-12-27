@@ -47,6 +47,8 @@ data class TrafficContact(
     val squadId:Int?=null,val squadSize:Int=0,val squadRole:String="",val tacticalTarget:Int?=null,val squadLeader:Boolean=false,val withdrawing:Boolean=false,val jumpDestination:String="",val missileMask:Int=(1 shl (loadout?.missiles?.size?.coerceAtMost(4)?:0))-1
 ){
     val combatRating get()=loadout?.combatRating
+    val defenseFraction get()=loadout?.let{DefenseMeters.hullArmor(hullFraction*it.maxHull,it.maxHull,armorPoints,it.maxArmor)}?:hullFraction.coerceIn(0f,1f)
+    val shieldFraction get()=DefenseMeters.shield(shieldPoints,loadout?.maxShield?:0)
     fun distance(pose:FlightMotion.Pose)=position.distance(TrafficPoint(pose.x,pose.y,pose.z))
     val status get()=when{
         waiting->"Ожидание дока"

@@ -196,7 +196,7 @@ class AudioManager(private val context: Context) {
         Effect("ion", "anomalies", "Ионные облака", listOf("audio/anomalies/ion_discharge.ogg", "audio/anomalies/ion_shield_interference.ogg", "audio/anomalies/ion_storm_ambient.ogg")),
         Effect("crystal", "anomalies", "Получение кристалла", listOf("audio/anomalies/crystal_recovered.ogg")),
         Effect("relic", "anomalies", "Артефакты", listOf("audio/anomalies/relic_defense_charge.ogg", "audio/anomalies/relic_defense_pulse.ogg", "audio/anomalies/relic_idle.ogg", "audio/anomalies/relic_scan.ogg")),
-        Effect("menu", "interface", "Кнопки и меню", listOf("audio/interface/menu_open.ogg", "audio/interface/menu_close.ogg", "audio/interface/ui_click.ogg", "audio/interface/ui_confirm.ogg", "audio/interface/ui_cancel.ogg", "audio/interface/ui_error.ogg")),
+        Effect("menu", "interface", "Кнопки и меню", listOf("audio/interface/ui_click.ogg", "audio/interface/menu_close.ogg", "audio/interface/ui_confirm.ogg", "audio/interface/ui_cancel.ogg", "audio/interface/ui_error.ogg")),
         Effect("radar", "interface", "Радар", listOf("audio/interface/radar_ping.ogg")),
         Effect("enemy_radar", "interface", "Обнаружение противников", listOf("audio/interface/enemy_radar.ogg")),
         Effect("scanner", "interface", "Сканер", listOf("audio/interface/scanner_active.ogg", "audio/interface/scanner_complete.ogg")),
@@ -211,7 +211,7 @@ class AudioManager(private val context: Context) {
         Effect("battle_music", "music", "Боевая музыка", listOf("audio/music/battle.ogg"))
     )
     private val byPath = effects.flatMap { e -> e.paths.map { it to e } }.distinctBy{it.first}.toMap()
-    private val defaultEffects=mapOf("laser" to .59f,"plasma" to .59f,"pulse" to .59f,"kinetic" to .59f,"shield_light" to .08f,"shield_heavy" to .08f,"shield_break" to .08f,"hull" to .08f,"collision" to .37f,"explosion_s" to .08f,"explosion_m" to .13f,"explosion_l" to .21f,"reactor" to .42f,"mining" to .27f,"repair" to .11f,"scout" to .76f,"fighter" to .75f,"weld" to .8f,"dock" to .24f,"cargo" to .29f,"blackhole" to .34f,"wormhole" to .31f,"ion" to .25f,"relic" to .14f,"scanner" to .2f,"notification" to .24f)
+    private val defaultEffects=mapOf("laser" to .59f,"plasma" to .59f,"pulse" to .59f,"kinetic" to .59f,"shield_light" to .08f,"shield_heavy" to .08f,"shield_break" to .08f,"hull" to .08f,"collision" to .37f,"explosion_s" to .08f,"explosion_m" to .13f,"explosion_l" to .21f,"reactor" to .42f,"mining" to .27f,"repair" to .27f,"scout" to .76f,"fighter" to .75f,"weld" to .8f,"dock" to .24f,"cargo" to .29f,"blackhole" to .34f,"wormhole" to .31f,"ion" to .25f,"relic" to .14f,"scanner" to .2f,"notification" to .24f)
     private val defaultMuted=setOf("launch","return","target","cockpit")
     private val defaultLinked=setOf("laser","plasma","pulse","kinetic","shield_light","shield_heavy","shield_break","hull","m7","npc","acceleration","braking","cruise","jump")
     fun effectVolume(id:String)=prefs.getFloat("effect."+id,defaultEffects[id]?:1f).coerceIn(0f,1f)
@@ -301,7 +301,7 @@ class AudioManager(private val context: Context) {
     }
     fun playNotice(){play("audio/interface/menu_open.ogg","alerts",raw=true,effectOverride="ordinary_notice")}
     fun play(requestedPath: String, category: String, distance: Float = 0f, pan: Float = 0f, cockpit: Boolean = false, durationMs: Long = 0L, raw:Boolean=false,effectOverride:String?=null) {
-        val path = if(!raw&&requestedPath in setOf("audio/interface/menu_open.ogg","audio/interface/menu_close.ogg","audio/interface/ui_click.ogg","audio/interface/ui_confirm.ogg","audio/interface/ui_cancel.ogg")) "audio/interface/menu_open.ogg" else requestedPath
+        val path = if(!raw&&requestedPath in setOf("audio/interface/menu_open.ogg","audio/interface/menu_close.ogg","audio/interface/ui_click.ogg","audio/interface/ui_confirm.ogg","audio/interface/ui_cancel.ogg")) "audio/interface/ui_click.ogg" else requestedPath
         if (!active || released || !enabled) return
         fun baseGain()=if(effectOverride!=null){if(effectMuted(effectOverride))0f else volume(category)*effectVolume(effectOverride)}else pathVolume(path,category)
         val now = SystemClock.elapsedRealtime()

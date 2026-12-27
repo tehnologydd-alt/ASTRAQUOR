@@ -156,12 +156,17 @@ class FighterWing {
         val duration=if(w==Weapon.LASER).18f else (start.dst(end)/w.speed).coerceAtLeast(.15f)
         rounds.add(Round(nextShot++,w,t.id,t.training,start,end.cpy(),duration))
     }
-    fun interceptAttack(s:GameState,attacker:CombatTarget,damage:Int):Boolean{
+    fun interceptAttack(s:GameState,attacker:CombatTarget,damage:Int,muzzles:List<TurretRig.Muzzle> = emptyList()):Boolean{
         val from=localTarget(s,attacker)
         val c=craft.filter{it.wait<=0f&&it.phase in listOf(Phase.PATROL,Phase.REJOIN)&&it.pos.dst(from)<1400f&&it.pos.dst(from)<from.len()}
             .minByOrNull{it.pos.dst2(from)}?:return false
         if(!clear(from,c.pos,obstacles(s)))return false
-        hostile.add(HostileFire(nextShot++,from,c.pos.cpy()))
+        val muzzle=muzzles.firstOrNull()?.let{m->
+            val pose=s.pose
+            pose.rotation().conjugate().transform(Vector3(
+                m.x*ShipScale.WORLD_METRES-pose.x.toFloat(),m.y*ShipScale.WORLD_METRES-pose.y.toFloat(),m.z*ShipScale.WORLD_METRES-pose.z.toFloat()))
+        }?:from
+        hostile.add(HostileFire(nextShot++,muzzle,c.pos.cpy()))
         return damageFighter(s,c.id,damage)
     }
     fun damageFighter(s:GameState,id:Int,damage:Int):Boolean{

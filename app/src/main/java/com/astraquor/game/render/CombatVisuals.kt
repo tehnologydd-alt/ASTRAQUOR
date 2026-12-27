@@ -107,20 +107,42 @@ class CombatVisuals{
                 val npc=traffic.firstOrNull{it.id==p.targetId}
                 val enemyCenter=if(p.fixedTarget!=null)world(p.fixedTarget.x,p.fixedTarget.y,p.fixedTarget.z) else if(enemy!=null)world(enemy.x,enemy.y,enemy.z) else if(npc!=null)
                     world(ShipScale.fromMetres(npc.position.x),ShipScale.fromMetres(npc.position.y),ShipScale.fromMetres(npc.position.z)) else continue
-                val end=if(p.incoming)player(Vector3(0f,.55f,0f))else if(p.fixedTarget!=null)enemyCenter else contact(enemyCenter.cpy())
                 val type=p.type?:continue
-                // The distant visual-only magnification must apply to the
-                // emitted muzzle too, so it stays at the displayed barrel.
-                val mag=if(p.incoming&&enemy!=null)ShipScale.combatMagnification(
-                    enemyCenter.len()*ShipScale.sceneMetresPerUnit,
-                    enemyCenter.cpy().sub(cam.position).dot(cam.direction)*ShipScale.sceneMetresPerUnit,
-                    ShipScale.ship(enemy.faction,enemy.shipClass).lengthMeters.toFloat(),cam.fieldOfView)else 1f
+                val source=p.source
+                val sourceEnemy=source?.let{src->targets.firstOrNull{it.id==src.id}}
+                val sourceNpc=source?.let{src->traffic.firstOrNull{it.id==src.id}}
+                val sourceCenter=when{
+                    sourceEnemy!=null->Vector3(sourceEnemy.x,sourceEnemy.y,sourceEnemy.z)
+                    sourceNpc!=null->Vector3(ShipScale.fromMetres(sourceNpc.position.x),ShipScale.fromMetres(sourceNpc.position.y),ShipScale.fromMetres(sourceNpc.position.z))
+                    else->null
+                }
+                val sourceScene=sourceCenter?.let{world(it.x,it.y,it.z)}
+                // The source, not the victim, owns the muzzle and any visual magnification.
+                val mag=if(sourceEnemy!=null&&sourceScene!=null)ShipScale.combatMagnification(
+                    sourceScene.len()*ShipScale.sceneMetresPerUnit,
+                    sourceScene.cpy().sub(cam.position).dot(cam.direction)*ShipScale.sceneMetresPerUnit,
+                    ShipScale.ship(sourceEnemy.faction,sourceEnemy.shipClass).lengthMeters.toFloat(),cam.fieldOfView)else 1f
+                val end=if(p.incoming){
+                    // Incoming fire lands on the side of M7 facing the actual attacker.
+                    val d=(sourceScene?:enemyCenter).cpy()
+                    if(!local)inv.transform(d)
+                    if(d.len2()<.0001f)d.set(0f,0f,1f) else d.nor()
+                    val r=1f/sqrt(d.x*d.x/(2.35f*2.35f)+d.y*d.y/(1.55f*1.55f)+d.z*d.z/(7.5f*7.5f))
+                    player(d.scl(r))
+                }else if(p.fixedTarget!=null)enemyCenter else contact(enemyCenter.cpy())
                 val family=type.family
                 val t=p.progress.coerceIn(0f,1f)
                 val tier=1f+type.mount.ordinal*.27f
                 for(m in p.muzzles){
-                    val start=world(m.x,m.y,m.z)
-                    if(p.incoming)start.sub(enemyCenter).scl(mag).add(enemyCenter)
+                    val start=if(source!=null&&sourceCenter!=null&&type.family==WeaponFamily.LASER){
+                        // Reattach a sustained beam to the firing ship as it moves and turns.
+                        val yaw=sourceEnemy?.yaw?:sourceNpc?.yaw?:source.yaw
+                        val pitch=sourceNpc?.pitch?:0f
+                        val muzzle=Vector3(m.x-source.origin.x,m.y-source.origin.y,m.z-source.origin.z)
+                            .rotate(Vector3.Y,-source.yaw).rotate(Vector3.X,source.pitch)
+                            .scl(mag).rotate(Vector3.X,-pitch).rotate(Vector3.Y,yaw).add(sourceCenter)
+                        world(muzzle.x,muzzle.y,muzzle.z)
+                    }else world(m.x,m.y,m.z)
                     val v=start.cpy().lerp(end,t)
                     val u=px(v)
                     val rgb=family.color

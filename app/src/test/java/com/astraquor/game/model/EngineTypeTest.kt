@@ -21,6 +21,12 @@ class EngineTypeTest{
         b.battle=false; // Test fixture: encounter has already ended.
         assertTrue(b.equipEngine(EngineType.BASIC));assertEquals(1,b.engineStock[EngineType.MANEUVER.ordinal])
     }
+    @Test fun heavyExhaustIsOrangeNotYellow(){
+        val rgb=EngineType.HEAVY.exhaustRgb
+        assertEquals(255,(rgb shr 16) and 255)
+        assertTrue(((rgb shr 8) and 255) in 55..115)
+        assertTrue((rgb and 255)<25)
+    }
     @Test fun largerNpcShipsAreSlower(){
         val light=FleetMobility.forLength(80);val heavy=FleetMobility.forLength(950)
         assertTrue(light.speed>heavy.speed);assertTrue(light.turn>heavy.turn);assertTrue(light.orbit>heavy.orbit)

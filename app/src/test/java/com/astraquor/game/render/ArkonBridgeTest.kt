@@ -11,9 +11,9 @@ class ArkonBridgeTest{
         assertEquals(10,ArkonBridge.course(730))
     }
     @Test fun cameraLookIsBoundedAndReturnsToCenter(){
-        assertEquals(52f,ViewLook.drag(0f,-1000f,500f),.001f)
-        assertEquals(-52f,ViewLook.drag(0f,1000f,500f),.001f)
-        assertEquals(26f,ViewLook.drag(0f,-125f,500f),.001f)
+        assertEquals(-52f,ViewLook.drag(0f,-1000f,500f),.001f)
+        assertEquals(52f,ViewLook.drag(0f,1000f,500f),.001f)
+        assertEquals(-26f,ViewLook.drag(0f,-125f,500f),.001f)
         assertEquals(0f,ViewLook.clamp(Float.NaN),.001f)
         assertEquals(52f,ViewLook.clamp(90f),.001f)
         assertEquals(-52f,ViewLook.clamp(-90f),.001f)

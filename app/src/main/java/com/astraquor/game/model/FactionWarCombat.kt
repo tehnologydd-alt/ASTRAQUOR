@@ -99,7 +99,7 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
                 val stats=fit.weaponStats(type)
                 val old=rig.aims[i]
                 rig.waits[i]=(rig.waits[i]-dt).coerceAtLeast(0f)
-                val mount=m.copy(type=type)
+                val mount=m.copy(type=type,y=m.y+if(c.civilian).04f else 0f)
                 var selected:TrafficContact?=null
                 var distance=0.0
                 var desiredYaw=0f;var desiredPitch=0f
@@ -123,7 +123,7 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
                         TurretRig.Muzzle(v.x,v.y,v.z)
                     }
                     if(muzzles.isNotEmpty()){
-                        val pulse=BattleDirector.Pulse(selected.id,false,false,muzzles,type)
+                        val pulse=BattleDirector.Pulse(selected.id,false,false,muzzles,type).from(c)
                         volleys.add(Volley(sector,c.faction,selected.id,(stats.damage*TURRET_DAMAGE).toInt().coerceAtLeast(1),
                             pulse,duration(type,distance)))
                         rig.waits[i]=stats.interval

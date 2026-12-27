@@ -21,7 +21,7 @@ object VektarExhaust {
         return (.10f+thrust*1.28f)*(1f+.055f*sin(phase))
     }
     fun width(speed:Int)=.95f+.34f*speed.coerceIn(0,900)/900f
-    fun create(blue:Boolean=false,amber:Boolean=false,violet:Boolean=false,tint:Color?=null):Model{
+    fun create(blue:Boolean=false,amber:Boolean=false,violet:Boolean=false,tint:Color?=null,orangeCore:Boolean=false):Model{
         val b=ModelBuilder()
         b.begin()
         val material=Material("EXHAUST",ColorAttribute.createDiffuse(Color.WHITE),
@@ -42,8 +42,10 @@ object VektarExhaust {
                 val distance=abs(fraction)
                 val alpha=alphas[row]*(1f-distance).pow(1.5f)
                 val hot=(1f-distance*1.8f).coerceIn(0f,1f)*(1f-row/5f)
-                val color=if(tint!=null)Color(
-                    tint.r+(1f-tint.r)*hot*.82f,tint.g+(1f-tint.g)*hot*.82f,tint.b+(1f-tint.b)*hot*.82f,alpha)
+                val color=if(tint!=null){
+                    val mix=if(orangeCore) .28f else .82f
+                    Color(tint.r+(1f-tint.r)*hot*mix,tint.g+(1f-tint.g)*hot*mix,tint.b+(1f-tint.b)*hot*mix,alpha)
+                }
                     else if(blue)Color(.03f+.79f*hot,.46f+.49f*hot,1f,alpha) else if(amber)Color(1f,.42f+.52f*hot,.045f+.80f*hot,alpha) else if(violet)Color(.54f+.43f*hot,.08f+.84f*hot,1f,alpha) else Color(1f,.065f+.88f*hot,.03f+.79f*hot,alpha)
                 return MeshPartBuilder.VertexInfo().setPos(dx*lateral,dy*lateral,zs[row]).setCol(color)
             }

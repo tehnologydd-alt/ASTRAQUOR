@@ -9,7 +9,7 @@ import kotlin.math.*
 /** Defensive batteries on actual traffic vessels. Neutral targets are
  * never selected. A vessel servicing a station does not fire. */
 class TrafficDefense{
-    data class Shot(val targetId:Int,val type:TurretType,val muzzles:List<TurretRig.Muzzle>,val distance:Float,val damage:Int=type.damage)
+    data class Shot(val targetId:Int,val type:TurretType,val muzzles:List<TurretRig.Muzzle>,val distance:Float,val damage:Int=type.damage,val sourceId:Int=0)
     private data class Rig(val fit:NpcLoadout,val power:NpcPower,val waits:FloatArray,var aims:List<TurretRig.Aim>)
     private val rigs=mutableMapOf<Int,Rig>()
     val snapshot get()=rigs.mapValues{it.value.aims}
@@ -54,7 +54,7 @@ class TrafficDefense{
                         v.sub(centre).scl(worldScale).rotate(Vector3.X,-c.pitch).rotate(Vector3.Y,c.yaw).add(origin)
                         TurretRig.Muzzle(v.x,v.y,v.z)
                     }
-                    shots.add(Shot(enemy.id,type,muzzles,distance,stats.damage));rig.waits[i]=stats.interval
+                    shots.add(Shot(enemy.id,type,muzzles,distance,stats.damage,c.id));rig.waits[i]=stats.interval
                 }
                 TurretRig.Aim(yaw,pitch,aligned,if(aligned)enemy?.id else null,
                     if(fire).12f else (a.recoil-dt*1.8f).coerceAtLeast(0f))

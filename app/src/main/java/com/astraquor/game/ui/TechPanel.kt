@@ -114,12 +114,18 @@ class TacticalGlass(private val t:Theme):View(t.c){
             c.drawLine(x+sx*r,y+sy*r,x+sx*r,y+sy*(r-k),p)
         }
         val half=maxOf(r,t.dp(10).toFloat());val top=y+r+t.dp(3)
-        if(m.neutral&&m.hullFraction>=.999f)return
+        if(m.neutral&&m.hullFraction>=.999f&&(m.shieldFraction?:1f)>=.999f)return
         val fraction=m.hullFraction.coerceIn(0f,1f)
         p.style=Paint.Style.FILL;p.color=0xcc10221c.toInt()
         c.drawRect(x-half,top,x+half,top+t.dp(3),p)
-        p.color=if(fraction>.55f)0xff45ed82.toInt() else if(fraction>.25f)0xffffbe4e.toInt() else 0xffff5968.toInt()
+        p.color=0xff45ed82.toInt()
         c.drawRect(x-half,top,x-half+2*half*fraction,top+t.dp(3),p)
+        m.shieldFraction?.let{shield->
+            val sy=top+t.dp(4)
+            p.color=0xcc102b39.toInt();c.drawRect(x-half,sy,x+half,sy+t.dp(3),p)
+            p.color=0xff48cfff.toInt();c.drawRect(x-half,sy,x-half+2*half*shield.coerceIn(0f,1f),sy+t.dp(3),p)
+        }
+        p.color=0xff45ed82.toInt()
         if(fraction<.25f||chosen){p.textAlign=Paint.Align.CENTER;p.textSize=t.dp(8).toFloat();c.drawText(m.name,x,y-r-t.dp(3),p)}
     }
     /** One small, live card; no permanent labels or touch interception. */
@@ -127,7 +133,7 @@ class TacticalGlass(private val t:Theme):View(t.c){
         val margin=t.dp(4).toFloat()
         val cw=t.dp(124).toFloat().coerceAtMost(width-2*margin)
         val group=m.groupThreat
-        val ch=t.dp((if(m.neutral)41 else if(m.combatLevel!=null)45 else 34)+(if(group!=null)11 else 0)).toFloat()
+        val ch=t.dp((if(m.neutral)41 else if(m.combatLevel!=null)45 else 34)+(if(group!=null)11 else 0)+(if(!m.neutral&&m.shieldFraction!=null)5 else 0)).toFloat()
         if(cw<t.dp(100)||height<ch+2*margin)return
         val r=min(m.radiusX,m.radiusY).coerceIn(t.dp(7).toFloat(),t.dp(16).toFloat())
         val gap=t.dp(5).toFloat()
@@ -169,8 +175,13 @@ class TacticalGlass(private val t:Theme):View(t.c){
         group?.let{lastLine+=11;line(it.compactText,y+t.dp(lastLine),it.tier?.color?:color,true)}
         val bx=x+t.dp(4);val by=y+t.dp(lastLine+6);val bw=cw-t.dp(8)
         p.style=Paint.Style.FILL;p.color=0xff263742.toInt();c.drawRect(bx,by,bx+bw,by+t.dp(3),p)
-        p.color=if(hp>.55f)0xff45ed82.toInt() else if(hp>.25f)0xffffbe4e.toInt() else 0xffff5968.toInt()
+        p.color=0xff45ed82.toInt()
         c.drawRect(bx,by,bx+bw*hp,by+t.dp(3),p)
+        m.shieldFraction?.let{shield->
+            val sy=by+t.dp(4)
+            p.color=0xff263742.toInt();c.drawRect(bx,sy,bx+bw,sy+t.dp(3),p)
+            p.color=0xff48cfff.toInt();c.drawRect(bx,sy,bx+bw*shield.coerceIn(0f,1f),sy+t.dp(3),p)
+        }
         p.typeface=Typeface.DEFAULT;p.textAlign=Paint.Align.CENTER
     }
     override fun onDraw(c:Canvas){
@@ -180,9 +191,8 @@ class TacticalGlass(private val t:Theme):View(t.c){
         celestialMark?.let{drawWaypoint(c,it,true)}
         // No duplicate floating radar: the bridge console carries the
         // navigation display. Only the battle aim remains on the window.
-        if(battle||targetMarks.any{it.nonHostile}){
+        if(targetMarks.isNotEmpty()){
             for(m in targetMarks){
-                if(!battle&&!m.nonHostile)continue
                 if(m.x !in 0f..w||m.y !in 0f..h)continue
                 val chosen=!m.nonHostile&&m.id==selectedId
                 if(m.edge){

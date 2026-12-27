@@ -71,7 +71,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             val live=inspectionContact(id)
             if(live==null)glass.inspectedId=null
             else glass.inspectedMark=(visible.firstOrNull{it.id==id}?:live.copy(x=glass.width-t.dp(40).toFloat(),y=t.dp(88).toFloat(),edge=true)).copy(
-                metres=live.metres,hullFraction=live.hullFraction,combatLevel=live.combatLevel,groupThreat=live.groupThreat,unitName=if(live.neutral)live.unitName else visible.firstOrNull{it.id==id}?.unitName?:live.unitName)
+                metres=live.metres,hullFraction=live.hullFraction,shieldFraction=live.shieldFraction,combatLevel=live.combatLevel,groupThreat=live.groupThreat,unitName=if(live.neutral)live.unitName else visible.firstOrNull{it.id==id}?.unitName?:live.unitName)
         }else glass.inspectedMark=null
         glass.manualTarget=s.targeting.manualId!=null
     }
@@ -79,12 +79,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(id<1000){
             val e=if(s.battle)s.targeting.targets.firstOrNull{it.id==id&&it.hp>0} else null
             return e?.let{TargetMark(id,0f,0f,0f,0f,0f,name=it.name,metres=s.targeting.distance(it).toInt(),
-                hullFraction=it.hp.toFloat()/it.maxHp.coerceAtLeast(1),faction=it.faction,combatLevel=it.combatRating?.level,groupThreat=groupThreat(id))}
+                hullFraction=it.defenseFraction,shieldFraction=it.shieldFraction,faction=it.faction,combatLevel=it.combatRating?.level,groupThreat=groupThreat(id))}
         }
         if(id>=SectorTraffic.FIRST_ID){
             return s.trafficContacts.firstOrNull{it.id==id}?.let{contact->
                 TargetMark(id,0f,0f,0f,0f,0f,name=contact.name,metres=contact.distance(s.pose).toInt(),
-                    faction=contact.faction,unitName=contact.hull.size.name+" · "+contact.status+(contact.loadout?.let{" · Турели "+it.weapons.size}?:""),neutral=!s.storyHostile(contact.id)&&contact.id!=910000,allied=contact.id==910000&&!s.storyHostile(contact.id),hullFraction=contact.hullFraction,
+                    faction=contact.faction,unitName=contact.hull.size.name+" · "+contact.status+(contact.loadout?.let{" · Турели "+it.weapons.size}?:""),neutral=!s.storyHostile(contact.id)&&contact.id!=910000,allied=contact.id==910000&&!s.storyHostile(contact.id),hullFraction=contact.defenseFraction,shieldFraction=contact.shieldFraction,
                     combatLevel=if(s.shipIdentified(contact))contact.combatRating?.level else null,
                     groupThreat=if(ShipRadar.detects(contact.distance(s.pose)))groupThreat(id) else null)
             }

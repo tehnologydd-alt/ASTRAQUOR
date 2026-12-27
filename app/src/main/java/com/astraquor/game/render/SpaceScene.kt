@@ -385,8 +385,10 @@ class SpaceScene:ApplicationAdapter(){
                 val emissive=material.get(ColorAttribute.Emissive) as? ColorAttribute
                 if(trial==null){
                     fun hot(component:Float,mix:Float)=(component+(1f-component)*mix)*output
-                    diffuse?.color?.set(hot(tint.r,.28f),hot(tint.g,.28f),hot(tint.b,.28f),1f)
-                    emissive?.color?.set(hot(tint.r,.48f),hot(tint.g,.48f),hot(tint.b,.48f),1f)
+                    val diffuseMix=if(engine==EngineType.HEAVY).08f else .28f
+                    val emissiveMix=if(engine==EngineType.HEAVY).12f else .48f
+                    diffuse?.color?.set(hot(tint.r,diffuseMix),hot(tint.g,diffuseMix),hot(tint.b,diffuseMix),1f)
+                    emissive?.color?.set(hot(tint.r,emissiveMix),hot(tint.g,emissiveMix),hot(tint.b,emissiveMix),1f)
                 }else if(race==1||race==4){
                     diffuse?.color?.set(.38f*output,.80f*output,output,1f)
                     emissive?.color?.set(.54f*output,.90f*output,output,1f)
@@ -525,7 +527,7 @@ class SpaceScene:ApplicationAdapter(){
                 if(activeExhaustKey!=exhaustKey||exhausts.size!=ship.nozzles.size){
                     val fx=exhaustModels.getOrPut(exhaustKey){
                         VektarExhaust.create(race==1||race==4,race==2,race==3,
-                            tint=if(trial==null)tint else null)
+                            tint=if(trial==null)tint else null,orangeCore=trial==null&&engine==EngineType.HEAVY)
                     }
                     exhausts=ship.nozzles.map{ModelInstance(fx)}
                     activeExhaustKey=exhaustKey
@@ -853,7 +855,7 @@ class SpaceScene:ApplicationAdapter(){
             val radius=kotlin.math.abs(edge.x-projected.x).coerceIn(h*.009f,h*.028f)
             marks.add(TargetMark(contact.id,projected.x/w,1f-projected.y/h,radius/w,radius/h,delta.len2(),
                 name=contact.name,metres=distance.toInt(),faction=contact.faction,
-                unitName=contact.hull.size.name+" · "+contact.status,neutral=contact.id !in storyHostiles&&contact.id!=910000,allied=contact.id==910000&&contact.id !in storyHostiles,hullFraction=contact.hullFraction))
+                unitName=contact.hull.size.name+" · "+contact.status,neutral=contact.id !in storyHostiles&&contact.id!=910000,allied=contact.id==910000&&contact.id !in storyHostiles,hullFraction=contact.defenseFraction,shieldFraction=contact.shieldFraction))
         }
     }
     private fun renderEnemies(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean){
@@ -896,14 +898,14 @@ class SpaceScene:ApplicationAdapter(){
                         val edge=cam.project(position.cpy().mulAdd(right,ship.radius*scale*.8f),0f,0f,w,h)
                         val radius=kotlin.math.abs(edge.x-projected.x).coerceIn(h*.009f,h*.029f)
                         marks.add(com.astraquor.game.model.TargetMark(enemy.id,projected.x/w,1f-projected.y/h,radius/w,radius/h,delta.len2(),
-                            dx=bearing.x,dy=bearing.y,name=enemy.name,metres=metres,faction=enemy.faction,unitName=ship.name,hullFraction=(enemy.hp.toFloat()/enemy.maxHp.coerceAtLeast(1)).coerceIn(0f,1f)))
+                            dx=bearing.x,dy=bearing.y,name=enemy.name,metres=metres,faction=enemy.faction,unitName=ship.name,hullFraction=enemy.defenseFraction,shieldFraction=enemy.shieldFraction))
                         continue
                     }
                 }
                 // Even outside the frustum, behind the camera, or outside the
                 // bridge window, retain an actionable camera-relative bearing.
                 marks.add(com.astraquor.game.model.TargetMark(enemy.id,.5f,.5f,0f,0f,delta.len2(),
-                    edge=true,dx=bearing.x,dy=bearing.y,rear=bearing.rear,name=enemy.name,metres=metres,faction=enemy.faction,unitName=ship.name,hullFraction=(enemy.hp.toFloat()/enemy.maxHp.coerceAtLeast(1)).coerceIn(0f,1f)))
+                    edge=true,dx=bearing.x,dy=bearing.y,rear=bearing.rear,name=enemy.name,metres=metres,faction=enemy.faction,unitName=ship.name,hullFraction=enemy.defenseFraction,shieldFraction=enemy.shieldFraction))
             }
         }
         for(f in fighterFlights){

@@ -128,9 +128,8 @@ class MainActivity:AndroidApplication(){
                 val miningIds=mining.map{it.id}.toSet()
                 val repairIds=state.repairDrone.snapshots().map{it.flight.id}.toSet()
                 val fighterIds=state.fighters.snapshots().map{it.flight.id}.toSet()
-                if((miningIds-audioMiningIds).isNotEmpty())operation("mining_drone_loop")
+                if((miningIds-audioMiningIds).isNotEmpty()||(repairIds-audioRepairIds).isNotEmpty())operation("mining_drone_loop")
                 if((audioMiningIds-miningIds).isNotEmpty()&&delivered)operation("drone_return")
-                if((repairIds-audioRepairIds).isNotEmpty())operation("drone_launch")
                 if((fighterIds-audioFighterIds).isNotEmpty())operation(if(kotlin.random.Random.nextBoolean()) "fighter_launch" else "fighter_launch_alt")
                 if((audioFighterIds-fighterIds).isNotEmpty()&&serviced>0)operation("fighter_landing")
                 val scoutActive=state.scout.snapshot()!=null
@@ -147,7 +146,7 @@ class MainActivity:AndroidApplication(){
                 val droneChanged=state.droneRosters().map{it.consumeChange()}.any{it}
                 if((delivered||surveyed||repaired||manufactured||serviced>0||fighterChanged||droneChanged)&&!suppressSave)store.save(state)
                 if(state.convoyCampaign.nodeId!="contact")convoyDialogueShown=false
-                if(state.convoyCampaign.nodeId=="contact"&&!convoyDialogueShown){convoyDialogueShown=true;showConvoyDialogue();if(!suppressSave)store.save(state)}
+                if(state.convoyCampaign.nodeId=="contact"&&!convoyDialogueShown){convoyDialogueShown=true;audio.playNotice();showConvoyDialogue();if(!suppressSave)store.save(state)}
                 val storyResultBefore=state.storyCampaign.missionResult
                 val convoyWasEscorting=state.convoyCampaign.escorting
                 val convoyResultBefore=state.convoyCampaign.result
@@ -166,22 +165,23 @@ class MainActivity:AndroidApplication(){
                 if(!state.battle&&!state.docking.locked&&state.huntCampaign.needsBriefing&&!huntBriefingShown){showHuntBriefing()}
                 if(huntResultBefore.isEmpty()&&state.huntCampaign.result.isNotEmpty()){
                     if(!suppressSave)store.save(state)
-                    audio.playNotice()
+                    if(state.huntCampaign.paidReward<=0)audio.playNotice()
                     if(state.huntCampaign.paidReward>0)notifyReward(state.huntCampaign.result+"\nНачислено: "+state.huntCampaign.paidReward+" кр.\nТекущий баланс: "+state.credits+" кр.") else com.astraquor.game.ui.MissionUi.show(com.astraquor.game.ui.Theme(this@MainActivity),"Охота за M7","АСТРА",state.huntCampaign.result)
                 }
                 if(!convoyWasEscorting&&state.convoyCampaign.escorting){
                     state.storyCampaign.unread=true
                     if(!suppressSave)store.save(state)
+                    audio.playNotice()
                     android.app.AlertDialog.Builder(this@MainActivity).setTitle("АСТРА · Конвой освобождён").setMessage("Следовать за ведущим грузовым кораблём до станции?").setPositiveButton("Следовать"){_,_->state.convoyCampaign.leaderId?.let{state.startShipRoute(it)};changed()}.setNegativeButton("Позже",null).show()
                 }
                 if(convoyResultBefore.isEmpty()&&state.convoyCampaign.result.isNotEmpty()){
                     if(!suppressSave)store.save(state)
-                    if(state.convoyCampaign.result.startsWith("Конвой доставлен"))notifyReward(state.convoyCampaign.result) else android.widget.Toast.makeText(this@MainActivity,state.convoyCampaign.result,android.widget.Toast.LENGTH_LONG).show()
+                    if(state.convoyCampaign.result.startsWith("Конвой доставлен"))notifyReward(state.convoyCampaign.result) else {audio.playNotice();android.widget.Toast.makeText(this@MainActivity,state.convoyCampaign.result,android.widget.Toast.LENGTH_LONG).show()}
                 }
                 if(storyResultBefore.isEmpty()&&state.storyCampaign.missionResult.isNotEmpty()){
                     state.storyCampaign.unread=true
                     if(!suppressSave)store.save(state)
-                    if(state.storyCampaign.missionResult.endsWith(" cr"))notifyReward(state.storyCampaign.missionResult) else android.widget.Toast.makeText(this@MainActivity,state.storyCampaign.missionResult,android.widget.Toast.LENGTH_LONG).show()
+                    if(state.storyCampaign.missionResult.endsWith(" cr"))notifyReward(state.storyCampaign.missionResult) else {audio.playNotice();android.widget.Toast.makeText(this@MainActivity,state.storyCampaign.missionResult,android.widget.Toast.LENGTH_LONG).show()}
                 }
                 if(!state.battle&&!state.docking.locked&&state.storyCampaign.detect(state.sector,state.pose,state.trafficContacts)){
                     state.log("АСТРА: перехвачен сигнал · откройте Задания")

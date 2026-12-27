@@ -353,7 +353,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         }
         parent.addView(row)
     }
-    private fun notice(text:String){Toast.makeText(t.c,text,Toast.LENGTH_SHORT).show()}
+    private fun notice(text:String){audio?.playNotice();Toast.makeText(t.c,text,Toast.LENGTH_SHORT).show()}
     private fun update(page:String){changed();open(page)}
     private fun line(parent:LinearLayout,title:String,detail:String,buttons:List<Pair<String,()->Unit>> = emptyList()){
         val r=t.row().apply { background=t.panel(0xff102637.toInt()) }

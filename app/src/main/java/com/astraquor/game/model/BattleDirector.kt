@@ -10,7 +10,11 @@ class BattleDirector {
     private fun explosionAudio(shipClass:Int){audioEvent?.invoke("combat/"+when(shipClass){0,1->"explosion_small";2->"explosion_medium";3->"explosion_large";else->"explosion_xl"}+".ogg",true)}
     private fun shotAudio(type:TurretType, external:Boolean){ audioEvent?.invoke("weapons/"+type.name.lowercase().replace("impulse", "pulse")+".ogg",external) }
     data class Pulse(val targetId:Int,val incoming:Boolean,val missile:Boolean=false,
-        val muzzles:List<TurretRig.Muzzle> = emptyList(),val type:TurretType?=null,val progress:Float=0f,val fixedTarget:TurretRig.Muzzle?=null)
+        val muzzles:List<TurretRig.Muzzle> = emptyList(),val type:TurretType?=null,val progress:Float=0f,val fixedTarget:TurretRig.Muzzle?=null,val source:ShotSource?=null){
+        fun from(c:TrafficContact)=copy(source=ShotSource(c.id,TurretRig.Muzzle(ShipScale.fromMetres(c.position.x),ShipScale.fromMetres(c.position.y),ShipScale.fromMetres(c.position.z)),c.yaw,c.pitch))
+        fun from(c:CombatTarget)=copy(source=ShotSource(c.id,TurretRig.Muzzle(c.x,c.y,c.z),c.yaw,0f))
+    }
+    data class ShotSource(val id:Int,val origin:TurretRig.Muzzle,val yaw:Float,val pitch:Float)
     // Abstract game volleys: fixed world launch origins, normalized travel time and locked NPC ID.
     private data class Volley(val pulse:Pulse,val duration:Float,val damage:Int,var age:Float=0f)
     private val volleys=mutableListOf<Volley>()
@@ -23,6 +27,9 @@ class BattleDirector {
     val impacts get()=hitEffects.toList()
     fun advanceEffects(seconds:Float){
         val dt=seconds.coerceIn(0f,.1f)
+        for(i in flashes.lastIndex downTo 0){
+            val f=flashes[i];if(f.second<=dt)flashes.removeAt(i)else flashes[i]=f.first to f.second-dt
+        }
         for(i in hitEffects.lastIndex downTo 0){
             val h=hitEffects[i];val t=h.progress+dt/h.duration
             if(t>=1f)hitEffects.removeAt(i) else hitEffects[i]=h.copy(progress=t)
@@ -246,7 +253,8 @@ class BattleDirector {
                 WeaponFamily.IMPULSE->(.20f+shot.distance/18000f).coerceAtMost(.65f)
                 WeaponFamily.KINETIC->(.12f+shot.distance/23000f).coerceAtMost(.45f)
             }
-            volleys.add(Volley(Pulse(shot.targetId,false,false,shot.muzzles,shot.type),duration,shot.damage))
+            val shooter=s.trafficContacts.firstOrNull{it.id==shot.sourceId}?:continue
+            volleys.add(Volley(Pulse(shot.targetId,false,false,shot.muzzles,shot.type).from(shooter),duration,shot.damage))
         }
     }
     fun advanceStory(s:GameState,dt:Float){
@@ -274,12 +282,15 @@ class BattleDirector {
             if(s.hp<=0)break
             shotAudio(shot.type,true)
             val damage=shot.damage
+            val shooter=contacts.firstOrNull{it.id==shot.sourceId}?:continue
             if(shot.targetId!=player.id){
                 val fighter=defenders.firstOrNull{it.id==shot.targetId}?:continue
+                flashes.add(Pulse(fighter.id,false,muzzles=shot.muzzles,type=shot.type,fixedTarget=TurretRig.Muzzle(fighter.x,fighter.y,fighter.z)).from(shooter) to .26f)
                 if(s.fighters.damageDefender(s,fighter.id,damage))
                     impact(shot.type.family,shot.type.mount.ordinal,HitLayer.HULL,false,Vector3(fighter.x,fighter.y,fighter.z))
                 continue
             }
+            flashes.add(Pulse(shooter.id,true,muzzles=shot.muzzles,type=shot.type).from(shooter) to .26f)
             s.recovery.onDamage(s)
             val absorbed=minOf(s.shield,damage)
             s.shield-=absorbed
@@ -304,9 +315,7 @@ class BattleDirector {
         autoMissileWait=(autoMissileWait-dt).coerceAtLeast(0f)
         cooldown.indices.forEach{cooldown[it]=(cooldown[it]-dt).coerceAtLeast(0f)}
         evade=(evade-dt).coerceAtLeast(0f)
-        for(i in flashes.lastIndex downTo 0){
-            val f=flashes[i];if(f.second<=dt)flashes.removeAt(i)else flashes[i]=f.first to f.second-dt
-        }
+
         val incoming=s.targeting.advance(s.pose,dt,s.shipCollisionObstacles(includePlayer=true,includeCombat=false),s::onShipCollision)
         if(!s.battle)return
         military.advance(s.targeting.targets,s.pose,dt,s.trafficContacts)
@@ -362,13 +371,13 @@ class BattleDirector {
             pendingMilitary.remove(id)
             shotAudio(shot.type,true)
             if(shot.targetId>=SectorTraffic.FIRST_ID){
-                volleys.add(Volley(Pulse(shot.targetId,false,false,shot.muzzles,shot.type),.4f,shot.damage))
+                volleys.add(Volley(Pulse(shot.targetId,false,false,shot.muzzles,shot.type).from(attacker),.4f,shot.damage))
                 continue
             }
             if(automatic&&ready(5)&&kotlin.math.abs(s.speed)>80)action(s,5)
             var dmg=if(attacker.loadout!=null)(shot.damage*(if(evade>0f).25f else if(kotlin.math.abs(s.speed)>300).60f else 1f)).toInt() else if(evade>0f)80 else if(kotlin.math.abs(s.speed)>300)190 else 320
-            if(s.fighters.interceptAttack(s,attacker,dmg))continue
-            flashes.add(Pulse(id,true,muzzles=shot.muzzles,type=shot.type) to .26f)
+            if(s.fighters.interceptAttack(s,attacker,dmg,shot.muzzles))continue
+            flashes.add(Pulse(id,true,muzzles=shot.muzzles,type=shot.type).from(attacker) to .26f)
             val dir=attacker?.let{s.targeting.relative(it)}?:Vector3(0f,0f,1f)
             s.pose.rotation().conjugate().transform(dir)
             if(dir.len2()<.0001f)dir.set(0f,0f,1f) else dir.nor()

@@ -13,7 +13,7 @@ object ViewLook {
     }
     fun clamp(yaw:Float)=if(yaw.isFinite())yaw.coerceIn(-LIMIT,LIMIT) else 0f
     fun drag(yaw:Float,deltaX:Float,width:Float)=
-        if(width>0f)clamp(yaw-deltaX/width*(LIMIT*2f)) else clamp(yaw)
+        if(width>0f)clamp(yaw+deltaX/width*(LIMIT*2f)) else clamp(yaw)
     // Standard overview: low aft chase, matching the player-approved reference.
     const val CHASE_ELEVATION=10f
     const val MIN_ELEVATION=-50f

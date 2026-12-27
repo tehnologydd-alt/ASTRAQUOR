@@ -12,7 +12,7 @@ enum class EngineType(val label:String,val role:String,val price:Int,private val
     HEAVY("Тяговый","Плавный мощный разгон",46000,FlightProfile(680f,280f,155f,680f,16f,13f,20f,48f));
     /** Exhaust palette, matched to the installed engine's catalog art (RGB24). */
     val exhaustRgb get()=when(this){
-        BASIC->0x23bfff;BALANCED->0x3855ff;MANEUVER->0x22d9ca;CRUISE->0xa05aff;HEAVY->0xff941c
+        BASIC->0x23bfff;BALANCED->0x3855ff;MANEUVER->0x22d9ca;CRUISE->0xa05aff;HEAVY->0xff5808
     }
     val energyDraw get()=when(this){
         BASIC->8f;BALANCED->10f;MANEUVER->12f;CRUISE->16f;HEAVY->18f
