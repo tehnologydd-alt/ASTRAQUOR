@@ -477,7 +477,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     /** Shared equipment browser. Only one preview and one detail panel are alive. */
     private fun <T> equipment(body:LinearLayout,page:String,types:List<T>,installed:Int,level:Int,
         label:(T)->String,price:(T)->Int,stock:(T)->Int,art:(T)->View,description:(T)->String,
-        live:String,upgradeLabel:String,upgrade:()->Boolean,buy:(T)->Boolean,sell:(T)->Boolean,equip:(T)->Boolean){
+        live:String,upgradeLabel:String,upgrade:()->Boolean,buy:(T)->Boolean,sell:(T)->Boolean,equip:(T)->Boolean,
+        comparison:((T,T)->List<EquipmentMetric>)?=null){
         val index=equipmentChoice[page]?.coerceIn(types.indices)?:installed
         val item=types[index]
         val split=t.row().apply{gravity=android.view.Gravity.TOP}
@@ -499,25 +500,54 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         details.addView(art(item),LinearLayout.LayoutParams(-1,0,1f))
         details.addView(t.text(description(item),11f,t.white))
         details.addView(t.text("Цена "+price(item)+" кр. · запас "+stock(item),11f,t.gold,true))
-        split.addView(details,LinearLayout.LayoutParams(0,-1,1.45f).apply{rightMargin=t.dp(4)})
+        split.addView(details,LinearLayout.LayoutParams(0,-1,if(comparison!=null)1.30f else 1.45f).apply{rightMargin=t.dp(4)})
         val status=detailPanel()
         status.addView(t.text("ОСНАЩЕНИЕ М7",11f,t.gold,true))
         status.addView(t.text("Установлен: "+label(types[installed]),12f,0xff70e5a8.toInt(),true))
         status.addView(t.text("Уровень "+level.coerceIn(0,10)+"/10",11f,t.white))
         status.addView(HudMeter(t,t.gold,10).apply{value=level.coerceIn(0,10)},LinearLayout.LayoutParams(-1,t.dp(5)))
         status.addView(t.text(live,11f,t.white))
-        status.addView(View(t.c),LinearLayout.LayoutParams(-1,0,1f))
-        fun action(label:String,enabled:Boolean=true,primary:Boolean=false,run:()->Unit){
-            status.addView((if(primary)t.goldButton(label,run) else tabletButton(t,label,false,run)).apply{isEnabled=enabled;textSize=11f},LinearLayout.LayoutParams(-1,t.compactHeight(33,27)).apply{bottomMargin=t.dp(2)})
+        if(comparison!=null){
+            val metrics=comparison(types[installed],item)
+            val compare=t.column().apply{background=menuSurface(t);setPadding(t.dp(3),t.dp(2),t.dp(3),t.dp(2))}
+            compare.addView(t.text("СРАВНЕНИЕ",10f,t.gold,true))
+            fun cell(row:LinearLayout,value:String,weight:Float,color:Int,bold:Boolean=false,align:Int=android.view.Gravity.END){
+                val v=t.text(value,9f,color,bold).apply{
+                    gravity=align or android.view.Gravity.CENTER_VERTICAL;maxLines=1
+                    if(android.os.Build.VERSION.SDK_INT>=26)setAutoSizeTextTypeUniformWithConfiguration(7,10,1,android.util.TypedValue.COMPLEX_UNIT_SP)
+                }
+                row.addView(v,LinearLayout.LayoutParams(0,-1,weight))
+            }
+            fun metricRow(name:String,current:String,selected:String,delta:String,color:Int,heading:Boolean=false):LinearLayout=t.row().apply{
+                cell(this,name,1.45f,t.muted,heading,android.view.Gravity.START)
+                cell(this,current,1f,t.white,heading)
+                cell(this,selected,1f,if(heading)t.gold else color,true)
+                cell(this,delta,.85f,color,true)
+            }
+            compare.addView(metricRow("","Сейчас","Выбор","Δ",t.muted,true),LinearLayout.LayoutParams(-1,0,1f))
+            metrics.forEachIndexed{i,m->
+                val color=when(m.improvement){1->0xff70e5a8.toInt();-1->0xffff777d.toInt();else->t.muted}
+                val row=metricRow(m.label,m.display(m.current),m.display(m.selected),m.delta,color)
+                if(i%2==0)row.setBackgroundColor(0x33101a25)
+                compare.addView(row,LinearLayout.LayoutParams(-1,0,1f))
+            }
+            status.addView(compare,LinearLayout.LayoutParams(-1,0,1f).apply{topMargin=t.dp(3);bottomMargin=t.dp(4)})
+        }else status.addView(View(t.c),LinearLayout.LayoutParams(-1,0,1f))
+        fun action(label:String,enabled:Boolean=true,primary:Boolean=false,parent:LinearLayout=status,run:()->Unit){
+            val paired=parent!==status
+            val params=if(paired)LinearLayout.LayoutParams(0,t.compactHeight(33,27),1f) else LinearLayout.LayoutParams(-1,t.compactHeight(33,27))
+            params.bottomMargin=t.dp(2);if(paired)params.setMargins(t.dp(1),0,t.dp(1),t.dp(2))
+            parent.addView((if(primary)t.goldButton(label,run) else tabletButton(t,label,false,run)).apply{isEnabled=enabled;textSize=if(paired)10f else 11f},params)
         }
         action(if(index==installed)"Установлен" else "Установить",!s.battle&&index!=installed&&(price(item)==0||stock(item)>0),true){if(equip(item))update(page)else notice("Установка недоступна")}
         if(price(item)>0){
-            action("Купить · "+price(item),s.credits>=price(item)){if(buy(item))update(page)else notice("Покупка недоступна")}
-            action("Продать",stock(item)>0){if(sell(item))update(page)else notice("Продажа недоступна")}
+            val trade=if(comparison!=null)t.row().also{status.addView(it)} else status
+            action("Купить · "+price(item),s.credits>=price(item),parent=trade){if(buy(item))update(page)else notice("Покупка недоступна")}
+            action("Продать",stock(item)>0,parent=trade){if(sell(item))update(page)else notice("Продажа недоступна")}
         }
         action("Улучшить · 500 кр.",!s.battle&&installed!=0&&level<10&&s.credits>=500){if(upgrade())update(page)}
         status.addView(t.text(upgradeLabel,10f,t.muted))
-        split.addView(status,LinearLayout.LayoutParams(0,-1,1.05f))
+        split.addView(status,LinearLayout.LayoutParams(0,-1,if(comparison!=null)1.20f else 1.05f))
         body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
     }
     /** Fixed landscape workspace: only the ore list scrolls, never the map or actions. */
@@ -1287,23 +1317,26 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 if(s.homeCampaign.blueprintUnlocked)t.addButton(body,"Дальний прыжок · "+LongRangeJumpDrive.TITLE+" · "+s.jumpRange+" переходов"){JumpDriveWorkshop.show(t,s){update(page)}}
                 equipment(body,page,EngineType.values().toList(),s.engine.ordinal,s.upgrades[5],
                     {it.label},{it.price},{s.engineStock[it.ordinal]},{EnginePreview(t,it)},
-                    {val p=it.profile(0);it.role+"\nВперёд "+p.forward.toInt()+" · назад "+p.reverse.toInt()+" м/с\nРазгон "+p.acceleration.toInt()+" · торможение "+p.braking.toInt()+" м/с²\nПоворот "+p.yaw.toInt()+"°/с"},
+                    {it.role+"\nТяга: расход при 100% мощности без манёвра и круиза."},
                     "Скорость "+s.flightProfile.forward.toInt()+" м/с · поворот "+s.flightProfile.yaw.toInt()+"°/с",
-                    "Улучшить манёвренность",s::upgradeEngine,s::buyEngine,s::sellEngine,s::equipEngine)
+                    "Улучшить манёвренность",s::upgradeEngine,s::buyEngine,s::sellEngine,s::equipEngine,
+                    comparison={a,b->EquipmentComparison.engines(s,a,b)})
             }
             "Бронепластины"->{
                 equipment(body,page,ArmorPlate.values().toList(),s.armorPlate.ordinal,s.upgrades[2],
                     {it.label},{it.price},{s.armorStock[it.ordinal]},{ArmorPlatePreview(t,it)},
-                    {it.role+"\nПрочность "+it.capacity+"\nСопротивление "+it.resistance+"%\nЗамена не устраняет повреждения"},
-                    "Броня "+s.armor+" / "+s.maxArmor+" · сопротивление "+s.armorPlate.resistance+"%",
-                    "Прочность +5%",s::upgradeArmor,s::buyArmor,s::sellArmor,s::equipArmor)
+                    {it.role+"\nЗамена не устраняет повреждения."},
+                    "Броня "+s.armor+" / "+s.maxArmor+" · сопротивление "+s.armorResistanceFor(s.armorPlate)+"%",
+                    "Прочность +5%",s::upgradeArmor,s::buyArmor,s::sellArmor,s::equipArmor,
+                    comparison={a,b->EquipmentComparison.armor(s,a,b)})
             }
             "Генераторы щитов"->{
                 equipment(body,page,ShieldGenerator.values().toList(),s.shieldGenerator.ordinal,s.upgrades[3],
                     {it.label},{it.price},{s.shieldStock[it.ordinal]},{ShieldGeneratorPreview(t,it)},
-                    {ShieldGeneratorPreview.role(it)+"\nЁмкость "+it.capacity+" · регенерация "+it.recovery+"/с\nЗадержка "+it.delay.toInt()+" с\n"+it.pointsPerEnergy+" щита / 1 энергии"},
+                    {ShieldGeneratorPreview.role(it)+"\nЗадержка — время до восстановления после попадания."},
                     "Щит "+s.shield+" / "+s.maxShield+" · "+s.shieldRecoveryRate+"/с",
-                    "Регенерация +10%",s::upgradeShield,s::buyShield,s::sellShield,s::equipShield)
+                    "Регенерация +10%",s::upgradeShield,s::buyShield,s::sellShield,s::equipShield,
+                    comparison={a,b->EquipmentComparison.shields(s,a,b)})
             }
             "Модули","Улучшения"->{
                 val upgrading=page=="Улучшения"

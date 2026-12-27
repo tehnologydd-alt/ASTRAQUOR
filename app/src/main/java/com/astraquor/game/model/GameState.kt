@@ -15,7 +15,9 @@ class GameState {
     var armorPlate=ArmorPlate.BASIC
         private set
     val armorStock=IntArray(ArmorPlate.values().size)
-    val maxArmor get()=armorPlate.capacity*(100+if(armorPlate==ArmorPlate.BASIC)0 else upgrades[2].coerceIn(0,10)*5)/100
+    val maxArmor get()=armorCapacityFor(armorPlate)
+    fun armorCapacityFor(type:ArmorPlate)=type.capacity*(100+if(type==ArmorPlate.BASIC)0 else upgrades[2].coerceIn(0,10)*5)/100
+    fun armorResistanceFor(type:ArmorPlate)=(type.resistance+crew.bonus(CrewSkill.ARMOR_RESISTANCE)).coerceAtMost(99)
     fun restoreArmorPlate(type:ArmorPlate){armorPlate=type;installed[2]=type!=ArmorPlate.BASIC}
     fun buyArmor(type:ArmorPlate):Boolean{
         if(type==ArmorPlate.BASIC||credits<type.price||armorStock[type.ordinal]>=999)return false
@@ -41,7 +43,7 @@ class GameState {
     fun absorbArmor(damage:Int):Int{
         val incoming=damage.coerceAtLeast(0)
         if(armor<=0||incoming==0)return incoming
-        val wear=(100-armorPlate.resistance-crew.bonus(CrewSkill.ARMOR_RESISTANCE)).coerceAtLeast(1)
+        val wear=100-armorResistanceFor(armorPlate)
         val absorbed=minOf(incoming.toLong(),armor.toLong()*100/wear).toInt()
         armor-=(absorbed.toLong()*wear/100+if(absorbed.toLong()*wear%100==0L)0 else 1).toInt()
         return incoming-absorbed
@@ -51,8 +53,10 @@ class GameState {
         private set
     val shieldStock=IntArray(ShieldGenerator.values().size)
     val recovery=ShipRecovery()
-    val maxShield get()=shieldGenerator.capacity*(100+crew.bonus(CrewSkill.SHIELD))/100
-    val shieldRecoveryRate get()=shieldGenerator.recovery*(100+upgrades[3].coerceIn(0,10)*10)/100*(100+crew.bonus(CrewSkill.SHIELD_RECOVERY))/100
+    val maxShield get()=shieldCapacityFor(shieldGenerator)
+    val shieldRecoveryRate get()=shieldRecoveryFor(shieldGenerator)
+    fun shieldCapacityFor(type:ShieldGenerator)=type.capacity*(100+crew.bonus(CrewSkill.SHIELD))/100
+    fun shieldRecoveryFor(type:ShieldGenerator)=type.recovery*(100+upgrades[3].coerceIn(0,10)*10)/100*(100+crew.bonus(CrewSkill.SHIELD_RECOVERY))/100
     fun restoreShieldGenerator(type:ShieldGenerator){shieldGenerator=type;installed[3]=type!=ShieldGenerator.BASIC}
     fun buyShield(type:ShieldGenerator):Boolean{
         if(type==ShieldGenerator.BASIC||credits<type.price||shieldStock[type.ordinal]>=999)return false
@@ -672,7 +676,8 @@ class GameState {
     var engine=EngineType.BASIC
         private set
     val engineStock=IntArray(EngineType.values().size)
-    val flightProfile get()=engine.profile(upgrades[5]).let{p->
+    val flightProfile get()=flightProfileFor(engine)
+    fun flightProfileFor(type:EngineType)=type.profile(upgrades[5]).let{p->
         val speedFactor=1f+crew.bonus(CrewSkill.SPEED)/100f
         val turn=1f+crew.bonus(CrewSkill.MANEUVER)/100f
         p.copy(forward=p.forward*speedFactor,reverse=p.reverse*speedFactor,

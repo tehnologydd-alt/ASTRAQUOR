@@ -7,6 +7,7 @@ import kotlin.math.min
 
 /** Offline native equipment illustrations, with distinct geometry for each type. */
 class ShieldGeneratorPreview(private val t:Theme,private val type:ShieldGenerator):View(t.c){
+    private val artwork=EquipmentArt.load(t,"shield",type)
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private val path=Path()
     private val accent=when(type){
@@ -29,6 +30,7 @@ class ShieldGeneratorPreview(private val t:Theme,private val type:ShieldGenerato
     override fun onDraw(canvas:Canvas){
         super.onDraw(canvas)
         if(width<=0||height<=0)return
+        if(EquipmentArt.draw(canvas,width,height,artwork))return
         val scale=min(width/240f,height/150f)
         canvas.save();canvas.translate((width-240f*scale)/2,(height-150f*scale)/2);canvas.scale(scale,scale)
         fun fill(color:Int){p.shader=null;p.style=Paint.Style.FILL;p.color=color}

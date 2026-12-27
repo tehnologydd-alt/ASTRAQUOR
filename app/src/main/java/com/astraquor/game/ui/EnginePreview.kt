@@ -7,6 +7,7 @@ import kotlin.math.min
 
 /** Native offline equipment art; different engine assemblies, not generic icons. */
 class EnginePreview(t:Theme,private val type:EngineType):View(t.c){
+    private val artwork=EquipmentArt.load(t,"engine",type)
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private val path=Path()
     private val accent=when(type){
@@ -19,6 +20,7 @@ class EnginePreview(t:Theme,private val type:EngineType):View(t.c){
     init{contentDescription="Внешний вид двигателя: "+type.label}
     override fun onDraw(c:Canvas){
         super.onDraw(c);if(width<=0||height<=0)return
+        if(EquipmentArt.draw(c,width,height,artwork))return
         val s=min(width/240f,height/150f)
         c.save();c.translate((width-240*s)/2,(height-150*s)/2);c.scale(s,s)
         fun fill(color:Int){p.shader=null;p.style=Paint.Style.FILL;p.color=color}
