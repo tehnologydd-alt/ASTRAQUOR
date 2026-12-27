@@ -216,6 +216,7 @@ class SpaceScene:ApplicationAdapter(){
     private var cameraPitch=0f
     private var externalYaw=0f
     private var externalHeading:Float?=null
+    private var externalFollowPitch:Float?=null
     private var enginePhase=0f
     @Volatile var cruiseIntensity=0f
     @Volatile var wormholeIntensity=0f
@@ -413,16 +414,18 @@ class SpaceScene:ApplicationAdapter(){
             // below the optical center to keep the forward view clear.
             val flightPose=pose
             val attitude=flightPose.rotation()
-            // Orbit shares the sector's vertical and follows only the hull's
-            // azimuth. Pitch and bank remain visible on the real ship model.
-            val headingGoal=flightPose.heading.toFloat()
-            val cameraHeading=externalHeading?.let{ViewLook.approachOrbit(it,headingGoal,dt)}?:headingGoal
-            externalHeading=cameraHeading
+            // Follow the actual bow in heading and pitch. Keep the camera
+            // roll independent so the left/right hull bank remains visible.
+            val angles=com.astraquor.game.model.FlightAttitude.angles(attitude,flightPose.heading.toFloat())
+            val cameraHeading=externalHeading?.let{ViewLook.approachOrbit(it,angles.heading,dt)}?:angles.heading
+            val followPitch=externalFollowPitch?.let{ViewLook.approachFollowPitch(it,angles.pitch,dt)}?:angles.pitch
+            externalHeading=cameraHeading;externalFollowPitch=followPitch
+            val follow=ViewLook.followFrame(cameraHeading,followPitch)
             ViewLook.orbitOffset(camera.position,distance,externalYaw,externalElevation)
-            camera.position.rotate(Vector3.Y,-cameraHeading)
+            follow.transform(camera.position)
             ViewLook.orbitDirection(camera.direction,externalYaw,externalElevation,if(closeCombatView)2f else 3f)
-            camera.direction.rotate(Vector3.Y,-cameraHeading)
-            camera.up.set(0f,1f,0f)
+            follow.transform(camera.direction)
+            camera.up.set(0f,1f,0f);follow.transform(camera.up)
             camera.normalizeUp();camera.update()
             current?.transform?.idt()?.rotate(attitude)
             drawPlayerSpace(w,h,camera)

@@ -47,6 +47,18 @@ class ArkonBridgeTest{
         assertTrue(toHull.dot(up)<0f)
         assertEquals(.987688f,toHull.dot(direction),.0001f)
     }
+    @Test fun chaseCameraFollowsNoseButDoesNotCopyBank(){
+        val heading=123f;val pitch=38f
+        val frame=ViewLook.followFrame(heading,pitch)
+        val offset=frame.transform(ViewLook.orbitOffset(com.badlogic.gdx.math.Vector3(),10f,0f,10f))
+        for(bank in listOf(-32f,0f,32f)){
+            val hull=com.astraquor.game.model.FlightAttitude.rotation(heading,pitch,bank)
+            val bow=hull.transform(com.badlogic.gdx.math.Vector3(0f,0f,1f))
+            assertEquals(-.984808f,offset.cpy().nor().dot(bow),.0001f)
+        }
+        val a=com.astraquor.game.model.FlightAttitude.angles(frame)
+        assertEquals(heading,a.heading,.001f);assertEquals(pitch,a.pitch,.001f);assertEquals(0f,a.roll,.001f)
+    }
     @Test fun externalLookOrbitsSymmetrically(){
         val left=ViewLook.aftOffset(com.badlogic.gdx.math.Vector3(),10f,-52f)
         val right=ViewLook.aftOffset(com.badlogic.gdx.math.Vector3(),10f,52f)

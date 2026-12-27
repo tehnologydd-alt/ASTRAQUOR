@@ -10,6 +10,10 @@ object FlightAttitude {
     private const val RAD_TO_DEG=57.2957795f
     private const val DEG_TO_RAD=.0174532925f
     const val MAX_ROUTE_BANK=28f
+    const val MAX_MANUAL_BANK=32f
+
+    /** A horizontal stick command requests a bounded bank, not continuous barrel roll. */
+    fun manualBank(yaw:Float)= (yaw/.65f).coerceIn(-1f,1f)*MAX_MANUAL_BANK
     data class Angles(val heading:Float,val pitch:Float,val roll:Float)
     data class Controls(val yaw:Float,val pitch:Float,val roll:Float)
 

@@ -89,6 +89,21 @@ class FlightAttitudeTest{
             assertEquals(1f,displacement.dot(forward),.0001f)
         }
     }
+    @Test fun manualTurnsBankInBothDirectionsWithoutChangingPitch(){
+        for(direction in listOf(-1f,1f)){
+            val m=motion(0f,-12f,0f)
+            m.yawInput=direction*.65f
+            repeat(55){m.advance(.05f,autoLevel=true)}
+            val turning=m.pose()
+            assertTrue(FlightAttitude.wrap(turning.heading.toFloat())*direction>15f)
+            assertTrue(turning.roll*direction in 15f..35f)
+            assertEquals(-12,turning.pitch)
+            m.releaseSteering()
+            repeat(200){m.advance(.05f,autoLevel=true)}
+            assertEquals(0,m.pose().roll)
+            assertTrue(FlightAttitude.wrap(m.pose().heading.toFloat())*direction>15f)
+        }
+    }
     @Test fun routeBanksIntoBothDirectionsAndStraightensOnCourse(){
         val neutral=FlightMotion.Pose()
         val right=FlightAttitude.routeControls(neutral,-7000.0,1000.0,-8000.0,profile)

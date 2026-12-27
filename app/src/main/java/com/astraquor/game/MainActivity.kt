@@ -24,7 +24,6 @@ class MainActivity:AndroidApplication(){
     private val flightHandler=android.os.Handler(android.os.Looper.getMainLooper())
     private var lastFlightTick=0L
     private var audioMiningIds=emptySet<Int>()
-    private var audioRepairIds=emptySet<Int>()
     private var audioFighterIds=emptySet<Int>()
     private var audioScoutActive=false
     private var audioDrilling=false
@@ -126,9 +125,8 @@ class MainActivity:AndroidApplication(){
                 }
                 val mining=state.mining.snapshots()
                 val miningIds=mining.map{it.id}.toSet()
-                val repairIds=state.repairDrone.snapshots().map{it.flight.id}.toSet()
                 val fighterIds=state.fighters.snapshots().map{it.flight.id}.toSet()
-                if((miningIds-audioMiningIds).isNotEmpty()||(repairIds-audioRepairIds).isNotEmpty())operation("mining_drone_loop")
+                if((miningIds-audioMiningIds).isNotEmpty())operation("mining_drone_loop")
                 if((audioMiningIds-miningIds).isNotEmpty()&&delivered)operation("drone_return")
                 if((fighterIds-audioFighterIds).isNotEmpty())operation(if(kotlin.random.Random.nextBoolean()) "fighter_launch" else "fighter_launch_alt")
                 if((audioFighterIds-fighterIds).isNotEmpty()&&serviced>0)operation("fighter_landing")
@@ -139,8 +137,7 @@ class MainActivity:AndroidApplication(){
                 val drilling=mining.any{it.drilling}
                 
                 if(delivered)operation("cargo_transfer")
-                if(repaired)operation("repair_complete")
-                audioMiningIds=miningIds;audioRepairIds=repairIds;audioFighterIds=fighterIds
+                audioMiningIds=miningIds;audioFighterIds=fighterIds
                 audioScoutActive=scoutActive;audioDrilling=drilling
                 val fighterChanged=state.fighters.consumeRosterChange()
                 val droneChanged=state.droneRosters().map{it.consumeChange()}.any{it}

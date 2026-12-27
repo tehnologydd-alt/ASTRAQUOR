@@ -42,6 +42,13 @@ object ViewLook {
         val depression=(elevation(pitch)-framing)*PI.toFloat()/180f
         return out.set(-sin(angle)*cos(depression),-sin(depression),cos(angle)*cos(depression))
     }
+    /** Chase follows bow heading and elevation, but stays independent of hull bank. */
+    fun followFrame(heading:Float,pitch:Float)=
+        com.astraquor.game.model.FlightAttitude.rotation(heading,pitch.coerceIn(-90f,90f),0f)
+    fun approachFollowPitch(current:Float,target:Float,dt:Float):Float{
+        val goal=target.coerceIn(-90f,90f)
+        return if(abs(goal-current)<.04f)goal else current+(goal-current)*(1f-exp(-15f*dt.coerceIn(0f,.1f)))
+    }
     /** Magnification changes focal length, not the camera-to-ship distance. */
     fun opticalFov(base:Float,zoom:Float):Float{
         val factor=if(zoom.isFinite())zoom.coerceIn(.45f,1.65f) else 1f

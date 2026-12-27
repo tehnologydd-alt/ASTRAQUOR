@@ -8,6 +8,7 @@ import kotlin.math.*
 class FlightMotion {
     var profile=FlightProfile.LEGACY
     private var yawRate=0f;private var pitchRate=0f;private var rollRate=0f
+    private var courseTurn=false
     data class Pose(val qx:Float=0f,val qy:Float=0f,val qz:Float=0f,val qw:Float=1f,
         val x:Double=0.0,val y:Double=0.0,val z:Double=0.0,val heading:Int=0,
         val pitch:Int=0,val roll:Int=0,val speed:Int=0,val thrust:Int=0){
@@ -30,7 +31,7 @@ class FlightMotion {
         q.set(p.qx,p.qy,p.qz,p.qw).nor()
         lastHeading=FlightAttitude.wrap(p.heading.toFloat())
         x=p.x;y=p.y;z=p.z;velocity=0f;thrust=0;braking=false
-        releaseSteering();yawRate=0f;pitchRate=0f;rollRate=0f
+        releaseSteering();yawRate=0f;pitchRate=0f;rollRate=0f;courseTurn=false
         return pose()
     }
     /** Adopt a speed-limited station-controlled pose without carrying
@@ -48,10 +49,23 @@ class FlightMotion {
             return current+(target-current).coerceIn(-step,step)
         }
         val yaw=axis(yawInput);val pitch=axis(pitchInput);val roll=axis(rollInput)
+        // A horizontal pilot turn changes course and banks the hull into that
+        // turn. It is independent of camera position. Explicit pitch/roll
+        // commands and automatic route control retain their own local axes.
+        val coordinated=autoLevel&&pitch==0f&&roll==0f&&(yaw!=0f||(courseTurn&&abs(yawRate)>.001f))
+        courseTurn=coordinated
         yawRate=approach(yawRate,yaw*profile.yaw)
         pitchRate=approach(pitchRate,pitch*profile.pitch)
-        rollRate=approach(rollRate,roll*profile.roll)
-        q.mul(delta.setFromAxis(0f,1f,0f,-yawRate*dt))
+        val desiredRollRate=if(coordinated){
+            val error=FlightAttitude.wrap(FlightAttitude.manualBank(yaw)-attitude().roll)
+            (error*2.4f).coerceIn(-profile.roll,profile.roll)
+        }else roll*profile.roll
+        rollRate=approach(rollRate,desiredRollRate)
+        if(coordinated){
+            // Turn around sector-up, preserving the nose's elevation even
+            // when already banked. Roll is always around the ship's own bow.
+            q.mulLeft(delta.setFromAxis(0f,1f,0f,-yawRate*dt))
+        }else q.mul(delta.setFromAxis(0f,1f,0f,-yawRate*dt))
         q.mul(delta.setFromAxis(1f,0f,0f,-pitchRate*dt))
         q.mul(delta.setFromAxis(0f,0f,1f,rollRate*dt)).nor()
         // Respect active steering and finish rotational braking first.
