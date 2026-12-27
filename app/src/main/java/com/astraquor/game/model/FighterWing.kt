@@ -40,8 +40,8 @@ class FighterWing {
         const val MISSILE_INTERVAL=6f
         const val OPERATING_RADIUS=12000f
         private const val DEFENDER_ID=-1000
-        val launchSizes=listOf(2,4,8)
-        fun validLaunchCount(requested:Int,available:Int)=requested>0&&requested<=available&&(requested in launchSizes||requested==available)
+        val launchSizes=listOf(1,2,4,8)
+        fun validLaunchCount(requested:Int,available:Int)=requested>0&&requested<=available
     }
     private val craft=mutableListOf<Craft>()
     private val rounds=mutableListOf<Round>()
@@ -114,7 +114,7 @@ class FighterWing {
             if(!path.zipWithNext().all{(p,q)->clear(p,q,rocks)})return false
             val lengths=FloatArray(path.size)
             for(k in 1 until path.size)lengths[k]=lengths[k-1]+path[k].dst(path[k-1])
-            added.add(Craft(kind.ordinal*100+slotId,kind,path,lengths,if(slot==3)2.2f else slot*.32f))
+            added.add(Craft(kind.ordinal*100+slotId,kind,path,lengths,(if(slot==3)2.2f else slot*.32f)/(1f+s.crew.bonus(CrewSkill.FIGHTER_LAUNCH)/100f)))
         }
         sector=s.sector;craft.addAll(added);return true
     }
@@ -167,7 +167,9 @@ class FighterWing {
     fun damageFighter(s:GameState,id:Int,damage:Int):Boolean{
         val c=craft.firstOrNull{it.id==id}?:return false
         val index=id%100
-        val left=(hull(c.kind,index)-damage.coerceAtLeast(0)).coerceAtLeast(0)
+        val protection=100+s.crew.bonus(CrewSkill.FIGHTER_HULL)
+        val incoming=(damage.coerceAtLeast(0).toLong()*(100-s.crew.bonus(CrewSkill.FIGHTER_SHIELD))/protection).toInt()
+        val left=(hull(c.kind,index)-incoming).coerceAtLeast(0)
         if(left==hull(c.kind,index))return false
         restoreHull(c.kind,index,left);rosterDirty=true
         if(left==0){craft.remove(c);s.log(c.kind.label+"-"+(index+1)+": уничтожен")}
@@ -224,7 +226,9 @@ class FighterWing {
             }
             if(target==null){shots.remove();continue}
             r.hit=true
-            val destroyed=if(target.training)s.targeting.damage(target.id,r.weapon.damage) else s.damageTraffic(target.id,r.weapon.damage)
+            val damage=r.weapon.damage*(100+s.crew.bonus(CrewSkill.FIGHTER_DAMAGE))/100
+            val destroyed=if(target.training)s.targeting.damage(target.id,damage) else s.damageTraffic(target.id,damage)
+            s.crew.award(CrewMember.WALD,if(destroyed)25L else 2L)
             if(destroyed){s.kills++;s.log("Палубная группа: уничтожен "+target.name)}
         }
         if(!active)return
@@ -234,11 +238,11 @@ class FighterWing {
             if(c.wait>0f){c.wait-=dt;continue}
             val total=c.lengths.last()
             when(c.phase){
-                Phase.LAUNCH->{c.d=(c.d+c.kind.deckSpeed*dt).coerceAtMost(total);follow(c,true);if(c.d>=total)c.phase=Phase.PATROL}
+                Phase.LAUNCH->{c.d=(c.d+c.kind.deckSpeed*dt*(1f+s.crew.bonus(CrewSkill.FIGHTER_LAUNCH)/100f)).coerceAtMost(total);follow(c,true);if(c.d>=total)c.phase=Phase.PATROL}
                 Phase.REJOIN->{
                     val goal=c.path.last();val d=goal.cpy().sub(c.pos)
                     if(d.len2()>.01f)c.dir.lerp(d.nor(),(dt*4f).coerceAtMost(1f)).nor()
-                    if(move(c,goal,dt,rocks)){c.pos.set(goal);c.d=total;c.phase=Phase.RETURN}
+                    if(move(c,goal,dt*(1f+s.crew.bonus(CrewSkill.FIGHTER_SPEED)/100f),rocks)){c.pos.set(goal);c.d=total;c.phase=Phase.RETURN}
                 }
                 Phase.RETURN->{c.d=(c.d-c.kind.deckSpeed*dt).coerceAtLeast(0f);follow(c,false);if(c.d<=0f)iterator.remove()}
                 Phase.PATROL->{
@@ -252,7 +256,7 @@ class FighterWing {
                         val angle=c.orbit
                         val goal=end.cpy().add(cos(angle)*r,sin(angle*1.4f+c.id)*r*.42f,sin(angle)*r)
                         if(goal.len()<650f)goal.nor().scl(650f)
-                        move(c,goal,dt,rocks)
+                        move(c,goal,dt*(1f+s.crew.bonus(CrewSkill.FIGHTER_SPEED)/100f),rocks)
                         val delta=end.cpy().sub(c.pos)
                         val distance=delta.len()
                         if(distance>.01f)c.dir.lerp(delta.nor(),(dt*c.kind.tracking).coerceAtMost(1f)).nor()
@@ -269,7 +273,7 @@ class FighterWing {
                     }else{
                         val goal=c.path.last()
                         val d=goal.cpy().sub(c.pos)
-                        if(d.len2()>1f){c.dir.lerp(d.nor(),(dt*c.kind.tracking).coerceAtMost(1f)).nor();move(c,goal,dt,rocks)}
+                        if(d.len2()>1f){c.dir.lerp(d.nor(),(dt*c.kind.tracking).coerceAtMost(1f)).nor();move(c,goal,dt*(1f+s.crew.bonus(CrewSkill.FIGHTER_SPEED)/100f),rocks)}
                     }
                 }
             }

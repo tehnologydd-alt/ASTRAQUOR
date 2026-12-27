@@ -96,6 +96,39 @@ object AltairMap {
         MapKind.SHIPYARD->"Верфь";MapKind.REFINERY->"Промышленная станция";MapKind.TRADE->"Торговая станция";MapKind.BASE->"Военная база"
         MapKind.DEPOSIT->"Месторождение";MapKind.MILITARY->"Военный корабль";MapKind.TRANSPORT->"Транспорт";MapKind.MINER->"Добывающий корабль";MapKind.DRONE->"Палубный аппарат";MapKind.UNKNOWN->"Сигнатура";MapKind.ANOMALY->"Космическая аномалия"
     }
+    /** A contact silhouette mirrors the tactical map symbol, not an unrelated image. */
+    private class ContactGlyph(t:Theme,private val kind:MapKind?,private val colour:Int):View(t.c){
+        private val p=Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(c:Canvas){
+            val scale=min(width,height)/40f
+            if(scale<=0)return
+            c.save();c.translate(width/2f,height/2f);c.scale(scale,scale)
+            p.style=Paint.Style.FILL;p.color=0xff091822.toInt();c.drawRoundRect(-19f,-19f,19f,19f,5f,5f,p)
+            p.style=Paint.Style.STROKE;p.strokeWidth=1.2f;p.color=colour
+            c.drawRoundRect(-18.5f,-18.5f,18.5f,18.5f,5f,5f,p)
+            when(kind){
+                MapKind.PLANET,MapKind.STAR,MapKind.MOON->{
+                    p.style=Paint.Style.FILL;p.shader=RadialGradient(-4f,-5f,19f,intArrayOf(0xffeeeeee.toInt(),colour,0xff142432.toInt()),floatArrayOf(0f,.45f,1f),Shader.TileMode.CLAMP)
+                    c.drawCircle(0f,0f,12f,p);p.shader=null
+                    if(kind==MapKind.STAR){p.style=Paint.Style.STROKE;p.color=colour;c.drawCircle(0f,0f,15f,p)}
+                }
+                MapKind.PLAYER,MapKind.MILITARY->{
+                    val path=Path().apply{moveTo(0f,-14f);lineTo(12f,11f);lineTo(0f,6f);lineTo(-12f,11f);close()}
+                    p.style=Paint.Style.FILL;p.color=colour;c.drawPath(path,p)
+                }
+                MapKind.SHIPYARD,MapKind.REFINERY,MapKind.TRADE,MapKind.BASE->{
+                    p.strokeWidth=2f;c.drawRect(-11f,-11f,11f,11f,p);c.drawRect(-5f,-5f,5f,5f,p)
+                    c.drawLine(-16f,0f,-11f,0f,p);c.drawLine(11f,0f,16f,0f,p)
+                }
+                MapKind.TRANSPORT->{p.strokeWidth=2f;c.drawRoundRect(-11f,-6f,11f,6f,2f,2f,p);c.drawLine(-5f,-6f,-5f,6f,p);c.drawLine(5f,-6f,5f,6f,p)}
+                MapKind.MINER,MapKind.DRONE,MapKind.DEPOSIT->{val path=Path().apply{moveTo(0f,-12f);lineTo(12f,0f);lineTo(0f,12f);lineTo(-12f,0f);close()};p.strokeWidth=2f;c.drawPath(path,p)}
+                MapKind.ANOMALY->{p.strokeWidth=2f;c.drawCircle(0f,0f,10f,p);c.drawOval(-15f,-5f,15f,5f,p)}
+                MapKind.UNKNOWN->{p.style=Paint.Style.FILL;p.textSize=24f;p.textAlign=Paint.Align.CENTER;c.drawText("?",0f,-(p.ascent()+p.descent())/2,p);p.textAlign=Paint.Align.LEFT}
+                null->{c.drawCircle(0f,0f,13f,p);c.drawCircle(0f,0f,7f,p);c.drawLine(0f,0f,10f,-10f,p)}
+            }
+            c.restore()
+        }
+    }
     private class MapView(val t:Theme,val s:GameState,val onSelect:(String?)->Unit):View(t.c){
         var entries:List<Entry> = emptyList()
         var selected:String?=null
@@ -117,6 +150,7 @@ object AltairMap {
             return PointF((width/2.0+offX+q.x*scale()).toFloat(),(height/2.0+offY+q.y*scale()).toFloat())
         }
         private fun visible(e:Entry)=TacticalSectorMap.visible(e.kind,e.relation,layers)
+        fun visibleEntries()=entries.filter(::visible)
         fun reset(){
             centre=TrafficPoint(0.0,0.0,0.0)
             span=maxOf(s.currentSystem.overviewRadius,player(s).length()*1.1)
@@ -159,7 +193,6 @@ object AltairMap {
                 line(c,project(TrafficPoint(gx-n*step,centre.y,z)),project(TrafficPoint(gx+n*step,centre.y,z)),0xff213343.toInt(),.55f)
             }
             label(c,"Сетка "+km(step),d(7f),d(15f),0xff8295a4.toInt(),9f)
-            label(c,if(spatial)"3D  X / Y / Z" else "2D  X / Z",d(7f),d(28f),0xff8295a4.toInt(),9f)
         }
         private fun radius(e:Entry):Float=d(when(e.kind){
             MapKind.PLAYER->9f;MapKind.STAR->9f;MapKind.PLANET->6f;MapKind.MOON->3.5f
@@ -228,7 +261,7 @@ object AltairMap {
                 }
             }
             p.style=Paint.Style.FILL
-            label(c,"РАДАР · "+km(range),d(7f),d(41f),cyan,9f)
+            label(c,"Радар · "+km(range),d(7f),d(28f),cyan,9f)
         }
         override fun onDraw(c:Canvas){
             super.onDraw(c);c.drawColor(0xff07111b.toInt());grid(c)
@@ -251,7 +284,8 @@ object AltairMap {
             val route=if(s.docking.locked&&!s.docking.docked)s.docking.port?.approach else if(s.shipApproach.active)s.shipApproach.targetPoint else if(s.planetRoute.active)s.planetRoute.target?.let(::point) else if(s.autopilot.active)s.navigationContact?.let{TrafficPoint(it.x,it.y,it.z)} else null
             route?.let{line(c,own,project(it),green,1.5f)}
             if(current!=null&&visible(current)&&current.kind!=MapKind.PLAYER&&current.point!=route)line(c,own,project(current.point),0xffab792f.toInt(),1f,true)
-            val labels=mutableListOf<RectF>()
+            val labels=mutableListOf(RectF(0f,0f,d(115f),d(33f)))
+            val markers=mutableListOf<Triple<Entry,PointF,Float>>()
             // Draw large bodies first, moving objects next, then player and selected object.
             val ordered=present.sortedBy{when{it.key==selected->3;it.kind==MapKind.PLAYER->2;it.targetId!=null||it.kind==MapKind.UNKNOWN->1;else->0}}
             for(e in ordered){
@@ -265,22 +299,27 @@ object AltairMap {
                 if(e.key==selected){
                     p.color=orange;p.style=Paint.Style.STROKE;p.strokeWidth=d(1.4f);c.drawCircle(q.x,q.y,r+d(5f),p);p.style=Paint.Style.FILL
                 }
-                if(e.kind==MapKind.PLAYER||e.key==selected||e.kind.station||e.body!=null||span/zoom<=21_000.0&&e.kind==MapKind.DEPOSIT){
-                    val name=if(e.kind==MapKind.PLAYER)"М7" else e.name
-                    p.textSize=d(9f);val tw=p.measureText(name)
-                    val lx=(q.x+r+d(4f)).coerceAtMost((width-tw-d(4f)).coerceAtLeast(d(2f)))
-                    val ly=(q.y-r-d(3f)).coerceIn(d(12f),(height-d(3f)).coerceAtLeast(d(12f)))
-                    val rect=RectF(lx-d(2f),ly-d(10f),lx+tw+d(2f),ly+d(2f))
-                    if(e.key==selected||e.kind==MapKind.PLAYER||labels.none{RectF.intersects(it,rect)}){
-                        label(c,name,lx,ly,if(e.key==selected)orange else e.colour,9f);labels.add(rect)
-                    }
+                markers.add(Triple(e,q,r))
+            }
+            // The selected track and M7 reserve label space first. Draw text after all symbols,
+            // so nearby station/ore markers cannot paint over the readable labels.
+            val priority=markers.sortedByDescending{(e,_,_)->when{e.key==selected->4;e.kind==MapKind.PLAYER->3;e.kind.station->2;e.body!=null->1;else->0}}
+            for((e,q,r) in priority){
+                if(!(e.kind==MapKind.PLAYER||e.key==selected||e.kind.station||e.body!=null||span/zoom<=60_000.0&&e.kind==MapKind.DEPOSIT))continue
+                val name=if(e.kind==MapKind.PLAYER)"М7" else e.name
+                p.textSize=d(9f)
+                val tw=p.measureText(name)
+                val gap=r+d(if(e.key==selected)7f else 4f)
+                val positions=listOf(q.x+gap to q.y-gap,q.x-tw-gap to q.y-gap,q.x+gap to q.y+gap+d(6f),q.x-tw-gap to q.y+gap+d(6f),q.x-tw/2 to q.y-gap-d(4f))
+                val pos=positions.firstOrNull{(x,y)->
+                    val rect=RectF(x-d(2f),y-d(10f),x+tw+d(2f),y+d(2f))
+                    rect.left>=d(2f)&&rect.right<=width-d(2f)&&rect.top>=d(2f)&&rect.bottom<=height-d(2f)&&
+                        labels.none{RectF.intersects(it,rect)}&&markers.none{(other,pnt,rad)->other.key!=e.key&&RectF.intersects(RectF(pnt.x-rad,pnt.y-rad,pnt.x+rad,pnt.y+rad),rect)}
                 }
-                if(e.station!=null&&s.currentSystem.stationKind(e.station)==StationKind.SHIPYARD&&MapLayer.ECONOMY in layers){
-                    val orders=s.replacementOrders(s.sector,e.station)
-                    val legacy=s.sector=="Альтаир-7"
-                    val building=orders.count{it.phase==ReplacementPhase.HULL||it.phase==ReplacementPhase.SYSTEMS}+(if(legacy)s.altairWorld.shipyard.building else 0)
-                    val waiting=orders.count{it.phase==ReplacementPhase.WAITING}+(if(legacy)s.altairWorld.shipyard.waiting else 0)
-                    label(c,"Строится $building / ожидает $waiting",q.x+r+d(4f),q.y+d(13f),ochre,8f)
+                if(pos!=null){
+                    val (x,y)=pos
+                    label(c,name,x,y,if(e.key==selected)orange else e.colour,9f)
+                    labels.add(RectF(x-d(2f),y-d(10f),x+tw+d(2f),y+d(2f)))
                 }
             }
         }
@@ -327,42 +366,95 @@ object AltairMap {
     }
 
     fun show(t:Theme,anchor:View,s:GameState,changed:()->Unit,sectors:()->Unit,
-             resume:()->Unit={},inspect:(Int)->Unit={}){
+             resume:()->Unit={},inspect:(Int)->Unit={},embedded:LinearLayout?=null){
         val popup=PopupWindow(t.c)
-        val frame=t.column().apply{background=t.activePanel(0xff091522.toInt(),t.orange);setPadding(t.dp(7),t.dp(5),t.dp(7),t.dp(5))}
+        val frame=t.column().apply{background=if(embedded!=null)menuSurface(t) else t.activePanel(0xff091522.toInt(),t.orange);setPadding(t.dp(7),t.dp(5),t.dp(7),t.dp(5))}
         val viewport=Rect();anchor.getWindowVisibleDisplayFrame(viewport)
         val small=t.shortScreen
-        val buttonHeight=t.dp(if(small)26 else 32)
+        val buttonHeight=t.dp(if(small)25 else 30)
         fun button(name:String,action:()->Unit)=t.button(name,action).apply{textSize=if(small)9f else 10.5f;setPadding(t.dp(2),0,t.dp(2),0)}
         fun rowButton(row:LinearLayout,b:Button,weight:Float=1f){row.addView(b,LinearLayout.LayoutParams(0,buttonHeight,weight).apply{setMargins(t.dp(1),t.dp(1),t.dp(1),t.dp(1))})}
         var chosen=s.docking.port?.station?.let{"station:$it"}?:s.planetRoute.target?.let{b->
             val i=s.currentSystem.stations.indexOf(b);if(i>=0)"station:$i" else "body:${s.currentSystem.bodies.indexOf(b)}"
         }?:s.navigationContact?.let{"ore:${it.id}"}
         val header=t.row()
-        header.addView(t.text(s.sector.uppercase()+"  /  "+s.galaxyOwnership.owner(s.sector).label.uppercase(),if(small)11f else 13f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
+        var refreshCard:()->Unit={}
+        header.addView(t.text((if(embedded==null)s.sector+" · " else "")+s.galaxyOwnership.owner(s.sector).label,11f,t.gold,true).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END},LinearLayout.LayoutParams(0,-2,1f))
         val map=MapView(t,s){next->
             if(next==null&&chosen==s.navigationContact?.let{"ore:${it.id}"}&&s.clearResourceSelection())changed()
-            chosen=next
+            chosen=next;refreshCard()
         }
-        val mode=button("2D / 3D"){map.toggleMode()}
-        header.addView(mode,LinearLayout.LayoutParams(t.dp(64),buttonHeight))
+        val mode=button("2D"){map.toggleMode();refreshCard()}
+        header.addView(mode,LinearLayout.LayoutParams(t.dp(38),buttonHeight))
         header.addView(button("М7"){map.focusPlayer()},LinearLayout.LayoutParams(t.dp(36),buttonHeight))
-        header.addView(button("Обзор"){map.reset()},LinearLayout.LayoutParams(t.dp(52),buttonHeight))
+        header.addView(button("Обзор"){map.reset()},LinearLayout.LayoutParams(t.dp(50),buttonHeight))
         header.addView(button("−"){map.magnify(1/1.5)},LinearLayout.LayoutParams(t.dp(30),buttonHeight))
         header.addView(button("+"){map.magnify(1.5)},LinearLayout.LayoutParams(t.dp(30),buttonHeight))
-        header.addView(button("×"){popup.dismiss()},LinearLayout.LayoutParams(t.dp(30),buttonHeight))
+        val picker=button("Объекты ▾"){}
+        picker.setOnClickListener{
+            val objects=map.visibleEntries().sortedBy{it.point.distance(player(s))}
+            val items=objects.map{e->NeonPopup.Entry(e.name+" · "+km(e.point.distance(player(s)))){
+                chosen=e.key;map.selected=e.key;map.focus(e.point);refreshCard()
+            }}.toMutableList()
+            if(chosen!=null)items.add(0,NeonPopup.Entry("Снять выделение"){
+                if(chosen==s.navigationContact?.let{"ore:${it.id}"}&&s.clearResourceSelection())changed()
+                chosen=null;map.selected=null;refreshCard()
+            })
+            if(items.isNotEmpty())NeonPopup.show(t,picker,"ОБЪЕКТЫ КАРТЫ",items,2)
+        }
+        header.addView(picker,LinearLayout.LayoutParams(t.dp(71),buttonHeight))
+        if(embedded==null)header.addView(button("×"){popup.dismiss()},LinearLayout.LayoutParams(t.dp(30),buttonHeight))
         frame.addView(header)
         val filters=t.row()
-        for(layer in MapLayer.values()){
-            val b=button(layer.label){}
-            b.background=t.buttonSurface(t.orange,true)
-            b.setOnClickListener{
-                if(!map.layers.remove(layer))map.layers.add(layer)
-                b.background=t.buttonSurface(t.orange,layer in map.layers);map.invalidate()
+        if(embedded!=null){
+            val layerButton=button("Слои ▾"){}
+            layerButton.setOnClickListener{
+                val layerPopup=PopupWindow(t.c)
+                val panel=t.column().apply{background=menuSurface(t,root=true);setPadding(t.dp(8),t.dp(6),t.dp(8),t.dp(6))}
+                val title=t.row().apply{gravity=Gravity.CENTER_VERTICAL}
+                title.addView(t.text("СЛОИ КАРТЫ",13f,t.gold,true),LinearLayout.LayoutParams(0,-2,1f))
+                title.addView(tabletButton(t,"×"){layerPopup.dismiss()},LinearLayout.LayoutParams(t.dp(32),t.dp(29)))
+                panel.addView(title)
+                val layers=MapLayer.values()
+                layers.toList().chunked(2).forEach{group->
+                    val row=t.row()
+                    group.forEach{layer->
+                        val enabled=layer in map.layers
+                        val toggle=tabletButton(t,(if(enabled)"✓  " else "○  ")+layer.label,enabled){}
+                        toggle.setOnClickListener{
+                            if(!map.layers.remove(layer))map.layers.add(layer)
+                            val on=layer in map.layers
+                            toggle.text=(if(on)"✓  " else "○  ")+layer.label
+                            toggle.background=t.buttonSurface(t.orange,on)
+                            toggle.setTextColor(if(on)t.gold else t.white)
+                            map.invalidate()
+                        }
+                        row.addView(toggle,LinearLayout.LayoutParams(0,t.compactHeight(38,32),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
+                    }
+                    if(group.size==1)row.addView(View(t.c),LinearLayout.LayoutParams(0,1,1f))
+                    panel.addView(row)
+                }
+                panel.addView(tabletButton(t,"Готово",true){layerPopup.dismiss()},LinearLayout.LayoutParams(-1,t.compactHeight(36,30)).apply{topMargin=t.dp(4)})
+                layerPopup.contentView=panel
+                layerPopup.width=minOf(t.dp(310),viewport.width().coerceAtLeast(t.dp(180)))
+                layerPopup.height=android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                layerPopup.isFocusable=true;layerPopup.isOutsideTouchable=true
+                layerPopup.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT));layerPopup.elevation=t.dp(10).toFloat()
+                layerPopup.showAtLocation(layerButton,Gravity.CENTER,0,0)
             }
-            rowButton(filters,b)
+            header.addView(layerButton,LinearLayout.LayoutParams(t.dp(55),buttonHeight))
+        }else{
+            for(layer in MapLayer.values()){
+                val b=button(layer.label){}
+                b.background=t.buttonSurface(t.orange,true)
+                b.setOnClickListener{
+                    if(!map.layers.remove(layer))map.layers.add(layer)
+                    b.background=t.buttonSurface(t.orange,layer in map.layers);map.invalidate()
+                }
+                rowButton(filters,b)
+            }
+            frame.addView(filters)
         }
-        frame.addView(filters)
         val split=t.row().apply{gravity=Gravity.TOP}
         val mapBox=t.column()
         mapBox.addView(map,LinearLayout.LayoutParams(-1,0,1f))
@@ -371,17 +463,26 @@ object AltairMap {
             legend.addView(t.text(label,if(small)8f else 9f,if(color==unknown)0xffa0a5ab.toInt() else color,true),LinearLayout.LayoutParams(0,-2,1f))
         }
         mapBox.addView(legend)
-        split.addView(mapBox,LinearLayout.LayoutParams(0,-1,3.1f).apply{rightMargin=t.dp(5)})
+        split.addView(mapBox,LinearLayout.LayoutParams(0,-1,2.25f).apply{rightMargin=t.dp(5)})
         val card=t.column().apply{background=t.panel(0xff0b141c.toInt(),0xff3a535d.toInt());setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
-        val title=t.text("ОБЪЕКТ",if(small)11f else 13f,t.orange,true)
-        val factionLine=t.text("",if(small)9f else 10f,t.white,true)
-        val details=t.text("",if(small)9.5f else 11f,t.white)
-        val status=t.text("",9f,t.gold,true)
-        val scroll=ScrollView(t.c).apply{addView(details);isFillViewport=true}
-        card.addView(title)
-        card.addView(factionLine)
-        card.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        val identity=t.row()
+        val glyph=FrameLayout(t.c)
+        identity.addView(glyph,LinearLayout.LayoutParams(t.dp(37),t.dp(37)).apply{rightMargin=t.dp(3)})
+        val names=t.column()
+        val title=t.text("Выберите объект",13f,t.white,true).apply{maxLines=2}
+        val typeLine=t.text("",9.5f,t.muted).apply{maxLines=2}
+        val factionLine=t.text("",9.5f,t.white,true).apply{maxLines=1}
+        names.addView(title);names.addView(typeLine);names.addView(factionLine)
+        identity.addView(names,LinearLayout.LayoutParams(0,-2,1f))
+        card.addView(identity)
+        val overview=t.column()
+        val scroll=ScrollView(t.c).apply{addView(overview);isFillViewport=false;isVerticalScrollBarEnabled=true}
+        card.addView(scroll,LinearLayout.LayoutParams(-1,0,1f).apply{topMargin=t.dp(3)})
+        val status=t.text("",9.5f,t.gold,true).apply{maxLines=2;visibility=View.GONE}
         card.addView(status)
+        var fullText=""
+        var quickSignature=""
+        var glyphSignature=""
         fun entry()=map.entries.firstOrNull{it.key==chosen}
         fun destination():RouteBookmark?{
             val e=entry()?:return null
@@ -393,7 +494,7 @@ object AltairMap {
             return ref?.takeIf{it.valid}
         }
         fun finish(){changed();popup.dismiss();resume()}
-        val route=button("АВТОПИЛОТ"){
+        val route=t.goldButton("Лететь к цели"){
             val e=entry()
             val shipId=e?.routeShipId
             val started=if(shipId!=null){
@@ -402,12 +503,12 @@ object AltairMap {
             }else destination()?.let{s.startRoute(it)}==true
             if(started)finish()else status.text="Маршрут недоступен"
         }
-        val bookmark=button("☆ В ЗАКЛАДКИ"){
+        val bookmark=button("☆"){
             destination()?.let{ref->
                 if(s.toggleBookmark(ref)){changed();status.text=if(ref in s.routeBookmarks)"Маршрут сохранён" else "Закладка удалена"}
             }
         }
-        val action=button("ВЫБРАТЬ ЦЕЛЬ"){
+        val action=button("Выбрать цель"){
             val e=entry()
             when{
                 e?.site!=null->{if(e.site.kind==ResearchKind.WORMHOLE&&s.research.complete(e.site)){
@@ -425,30 +526,50 @@ object AltairMap {
                 }
             }
         }
-        card.addView(route,LinearLayout.LayoutParams(-1,buttonHeight))
-        card.addView(action,LinearLayout.LayoutParams(-1,buttonHeight))
-        card.addView(bookmark,LinearLayout.LayoutParams(-1,buttonHeight))
-        split.addView(card,LinearLayout.LayoutParams(0,-1,1.5f))
+        identity.addView(bookmark,LinearLayout.LayoutParams(t.dp(31),buttonHeight))
+        route.textSize=11f;route.maxLines=2
+        card.addView(route,LinearLayout.LayoutParams(-1,buttonHeight).apply{topMargin=t.dp(2)})
+        val secondary=t.row()
+        rowButton(secondary,action,1.2f)
+        val detailsButton=button("Подробнее"){
+            val e=entry()
+            if(e!=null)MissionUi.show(t,e.name,kindLabel(e.kind),fullText)
+        }
+        rowButton(secondary,detailsButton,.85f)
+        card.addView(secondary)
+        split.addView(card,LinearLayout.LayoutParams(0,-1,1.2f))
         frame.addView(split,LinearLayout.LayoutParams(-1,0,1f))
 
         val footer=t.row()
         val summary=t.text("",if(small)8.5f else 10f,t.muted)
         footer.addView(summary,LinearLayout.LayoutParams(0,-2,2.2f))
-        rowButton(footer,button("Отмена АП"){if(!s.abortDock())s.cancelAutopilot();finish()},1.05f)
-        if(s.currentSystem.stations.indices.any{s.currentSystem.stationKind(it)==StationKind.SHIPYARD})
-            rowButton(footer,button("Верфь"){ShipyardView.show(t,frame,s)},.8f)
-        if(s.sector=="Альтаир-7")rowButton(footer,button("Сервис NPC"){NpcMaintenanceView.show(t,frame,s,entry()?.station)},1f)
-        rowButton(footer,button("Архив"){ResearchArchiveView.show(t,s,changed)},.85f)
-        rowButton(footer,button("Скан"){if(s.scan()){changed();status.text="Сканирование завершено · сигнатур "+s.research.known(s.currentSystem).size}else status.text="Сканирование недоступно"},.75f)
-        rowButton(footer,button("Закладки"){RouteBookmarksView.show(t,frame,s,changed){popup.dismiss();resume()}},1.0f)
-        rowButton(footer,button("Секторы"){popup.dismiss();sectors()},.9f)
+        val cancel=button("Отмена АП"){if(!s.abortDock())s.cancelAutopilot();finish()}
+        rowButton(footer,cancel,1.05f)
+        val scan=t.goldButton("Скан · "+s.scanCost+" Э"){
+            if(s.scan()){changed();status.text="Сканирование завершено · сигнатур "+s.research.known(s.currentSystem).size}else status.text="Сканирование недоступно"
+        }.apply{textSize=11f}
+        rowButton(footer,scan,1.2f)
+        val more=button("Ещё ▾"){}
+        more.setOnClickListener{
+            val items=mutableListOf(
+                NeonPopup.Entry("Архив исследований"){ResearchArchiveView.show(t,s,changed)},
+                NeonPopup.Entry("Закладки маршрутов"){RouteBookmarksView.show(t,frame,s,changed){popup.dismiss();resume()}}
+            )
+            if(s.currentSystem.stations.indices.any{s.currentSystem.stationKind(it)==StationKind.SHIPYARD})
+                items.add(NeonPopup.Entry("Верфь"){ShipyardView.show(t,frame,s)})
+            if(s.sector=="Альтаир-7")items.add(NeonPopup.Entry("Сервис NPC"){NpcMaintenanceView.show(t,frame,s,entry()?.station)})
+            NeonPopup.show(t,more,"НАВИГАЦИЯ",items,2)
+        }
+        rowButton(footer,more,.85f)
+        if(embedded==null)rowButton(footer,button("Галактика"){popup.dismiss();sectors()},.9f)
         frame.addView(footer)
         var lastChosen:String?=null
         fun refresh(){
             map.entries=snapshot(s);map.selected=chosen
             if(lastChosen!=chosen){lastChosen=chosen;status.text="";scroll.scrollTo(0,0)}
             val e=entry()
-            title.text=e?.name?:if(chosen==null)"КАРТА СЕКТОРА" else "КОНТАКТ ПОТЕРЯН"
+            title.text=e?.name?:if(chosen==null)"Выберите объект" else "Контакт потерян"
+            typeLine.text=e?.let{listOfNotNull(kindLabel(it.kind),it.size?.name,it.relation?.label).joinToString(" · ")}?:"Карта и разведка сектора"
             title.setTextColor(if(e!=null&&e.kind!=MapKind.UNKNOWN)e.colour else t.orange)
             val faction=when{
                 e?.station!=null->s.currentSystem.stationFaction?.let{Catalog.factions.getOrNull(it)}
@@ -537,31 +658,110 @@ object AltairMap {
                     }
                 }
             }
-            if(details.text.toString()!=text){val y=scroll.scrollY;details.text=text;scroll.post{scroll.scrollTo(0,y)}}
+            fullText=text
+            val iconKey=(e?.kind?.name?:"radar")+":"+(e?.deposit?.mineralType?:-1)+":"+(e?.colour?:cyan)
+            if(glyphSignature!=iconKey){
+                glyphSignature=iconKey;glyph.removeAllViews()
+                val item=e?.deposit?.let{CargoItem.values().getOrNull(it.mineralType)}
+                glyph.addView(if(item!=null)MaterialGlyph(t,item) else ContactGlyph(t,e?.kind,e?.colour?:cyan),FrameLayout.LayoutParams(-1,-1))
+            }
+            val signature=(e?.key?:"none")+":"+text+":"+s.scanCost+":"+s.survey.known(s.sector).size+":"+s.hp
+            if(signature!=quickSignature){
+                quickSignature=signature
+                val y=scroll.scrollY
+                overview.removeAllViews()
+                fun metric(label:String,value:String,color:Int=t.white){
+                    val r=t.row()
+                    r.addView(t.text(label,10f,t.muted),LinearLayout.LayoutParams(0,-2,1f))
+                    r.addView(t.text(value,11f,color,true))
+                    overview.addView(r,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(2)})
+                }
+                if(e==null){
+                    overview.addView(t.text("Коснитесь метки на карте или выберите объект из списка.",10.5f,t.white))
+                    metric("Радар",km(ShipRadar.RANGE_METRES),cyan)
+                    metric("Сканер",km(TacticalSectorMap.identificationRange(s.scanner.resolution)),cyan)
+                    metric("Месторождения",s.survey.known(s.sector).size.toString(),resource)
+                    metric("Аномалии",s.research.known(s.currentSystem).size.toString(),violet)
+                }else{
+                    val body=e.body
+                    val celestial=body!=null&&e.station==null
+                    val distance=if(body!=null&&celestial)body.surfaceDistance(s.pose) else e.point.distance(player(s))
+                    if(e.kind==MapKind.PLAYER)metric("Корпус",(s.hp*100/24800).toString()+"%",green)
+                    else metric(if(celestial)"До поверхности" else "Дистанция",km(distance),cyan)
+                    e.deposit?.let{dep->
+                        val ores=CargoItem.values().take(6).filter{dep.remaining[it.ordinal]>0}
+                        if(dep.depleted||ores.isEmpty())overview.addView(t.text("Запасы истощены",11f,t.muted,true))
+                        else{
+                            overview.addView(t.text("РЕСУРСЫ",10f,t.gold,true))
+                            resourceTiles(t,overview,ores.map{it to (s.survey.quantityText(s.sector,dep.remaining[it.ordinal])+" т")})
+                        }
+                    }
+                    e.hull?.let{h->
+                        val hp=(h*100).roundToInt().coerceIn(0,100)
+                        metric("Корпус",hp.toString()+"%",green)
+                        overview.addView(HudMeter(t,green,100).apply{value=hp},LinearLayout.LayoutParams(-1,t.dp(5)).apply{bottomMargin=t.dp(3)})
+                    }
+                    e.traffic?.let{ship->
+                        if(s.scoutReported(ship.id)&&!ShipRadar.detects(ship.distance(s.pose)))metric("Источник","Разведчик",cyan)
+                        metric("Груз",CargoHold.massText(ship.freightKg))
+                        ship.loadout?.let{metric("Щит",ship.shieldPoints.toString(),cyan)}
+                        overview.addView(t.text(ship.status,10f,t.muted).apply{maxLines=2})
+                    }
+                    e.combat?.let{metric("Щит",it.shield.toString(),cyan)}
+                    e.station?.let{i->
+                        val compatible=s.stationPorts(i).filter{com.astraquor.game.render.PlayerDockGeometry.accepts(it)}
+                        val available=compatible.count{it.key!=s.docking.port?.key&&s.canReserveTrafficPort(it)}
+                        metric("Доки М7",available.toString()+" / "+compatible.size,if(available>0)green else t.muted)
+                        overview.addView(t.text(s.currentSystem.stationKind(i).purpose,10.5f,t.muted).apply{maxLines=3})
+                    }
+                    if(celestial&&body!=null)metric("Диаметр",km(body.radius*2))
+                    e.site?.let{overview.addView(t.text(s.researchStatus(it),10.5f,violet,true).apply{maxLines=3})}
+                    if(e.kind==MapKind.UNKNOWN)overview.addView(t.text("Не опознано · приблизьтесь или просканируйте",10.5f,t.muted))
+                }
+                scroll.post{scroll.scrollTo(0,y)}
+            }
+            status.visibility=if(status.text.isEmpty())View.GONE else View.VISIBLE
             val ref=destination()
             val shipId=e?.routeShipId
             val tracking=shipId!=null&&s.shipApproach.active&&s.shipApproach.targetId==shipId
-            route.text=when{tracking->"ОТМЕНА СБЛИЖЕНИЯ";shipId!=null&&e?.kind==MapKind.UNKNOWN->"ЛЕТЕТЬ К КОНТАКТУ";shipId!=null->"ЛЕТЕТЬ К КОРАБЛЮ";else->"АВТОПИЛОТ"}
+            route.text=when{tracking->"Отменить сближение";shipId!=null&&e?.kind==MapKind.UNKNOWN->"Лететь к контакту";shipId!=null->"Лететь к кораблю";else->"Лететь к цели"}
+            route.visibility=if(ref!=null||shipId!=null)View.VISIBLE else View.GONE
             route.isEnabled=tracking||if(shipId!=null)s.canStartShipRoute(shipId) else ref?.let{s.canStartRoute(it)}==true
             bookmark.isEnabled=ref!=null
-            bookmark.text=if(ref!=null&&ref in s.routeBookmarks)"★ УДАЛИТЬ" else "☆ В ЗАКЛАДКИ"
+            bookmark.text=if(ref!=null&&ref in s.routeBookmarks)"★" else "☆"
+            bookmark.contentDescription=if(ref!=null&&ref in s.routeBookmarks)"Удалить закладку" else "Добавить закладку"
+            bookmark.visibility=if(ref!=null)View.VISIBLE else View.GONE
             action.text=when{
                 e?.site!=null->if(s.research.complete(e.site)&&e.site.kind==ResearchKind.WORMHOLE)"ПРОСТРАНСТВЕННЫЙ ПЕРЕХОД" else if(s.research.complete(e.site))"ИЗУЧЕНО" else if(s.relicDecoder.target==e.site)"РАСШИФРОВКА · "+s.relicDecoder.percent+"%" else "ИССЛЕДОВАТЬ"
                 e?.station!=null&&s.dockedStation==e.station->"СТАНЦИЯ"
                 e?.station!=null&&s.docking.locked&&s.docking.port?.station==e.station->"ПРОДОЛЖИТЬ / ПАУЗА"
                 e?.station!=null->"АВТОСТЫКОВКА"
-                e?.deposit!=null&&s.navigationContact?.id==e.deposit.id->"СНЯТЬ ЦЕЛЬ"
-                e?.deposit!=null->"ОТМЕТИТЬ ЦЕЛЬ"
-                else->"ВЫБРАТЬ ЦЕЛЬ"
+                e?.deposit!=null&&s.navigationContact?.id==e.deposit.id->"Снять отметку"
+                e?.deposit!=null->"Отметить цель"
+                else->"Выбрать цель"
             }
             action.isEnabled=e!=null&&(e.site?.let{s.canStudy(it)||s.canEnterWormhole(it)}==true||e.targetId!=null||e.deposit!=null&&(s.navigationContact?.id==e.deposit.id||!s.docking.locked&&!s.battle&&!s.mining.active)||e.station!=null&&(!s.docking.locked||s.docking.port?.station==e.station))
+            action.visibility=if(e!=null&&(e.site!=null||e.station!=null||e.deposit!=null||e.targetId!=null))View.VISIBLE else View.GONE
+            secondary.visibility=if(e!=null)View.VISIBLE else View.GONE
+            scan.text="Скан · "+s.scanCost+" Э"
+            scan.isEnabled=!s.battle&&s.hp>0&&s.energy>=s.scanCost
+            cancel.visibility=if(s.docking.locked||s.shipApproach.active||s.planetRoute.active||s.autopilot.active)View.VISIBLE else View.GONE
             val traffic=map.entries.count{it.targetId!=null||it.kind==MapKind.UNKNOWN}
             summary.text="Контакты: "+traffic+" · ? "+map.entries.count{it.kind==MapKind.UNKNOWN}+"   "+if(s.docking.locked)s.docking.phase.label else if(s.shipApproach.active)s.shipApproach.status else if(s.planetRoute.active)s.planetRoute.status else if(s.autopilot.active)s.autopilot.status else ""
-            mode.text=if(map.spatial)"3D • 2D" else "2D • 3D"
+            mode.text=if(map.spatial)"3D" else "2D"
             map.invalidate()
         }
-        map.reset();if(s.currentSystem.stations.isNotEmpty())map.focusLocal();refresh()
-        val tick=object:Runnable{override fun run(){if(popup.isShowing){refresh();frame.postDelayed(this,300L)}}}
+        refreshCard={refresh()}
+        map.reset();map.focusPlayer();refresh()
+        val tick=object:Runnable{override fun run(){if(popup.isShowing||(embedded!=null&&frame.isAttachedToWindow)){refresh();frame.postDelayed(this,300L)}}}
+        if(embedded!=null){
+            frame.addOnAttachStateChangeListener(object:View.OnAttachStateChangeListener{
+                override fun onViewAttachedToWindow(v:View){frame.removeCallbacks(tick);frame.post(tick)}
+                override fun onViewDetachedFromWindow(v:View){frame.removeCallbacks(tick)}
+            })
+            embedded.addView(frame,LinearLayout.LayoutParams(-1,0,1f))
+            return
+        }
         popup.contentView=frame;popup.width=(viewport.width()-t.dp(12)).coerceAtLeast(t.dp(200));popup.height=(viewport.height()-t.dp(12)).coerceAtLeast(t.dp(180))
         popup.isFocusable=true;popup.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT));popup.elevation=t.dp(10).toFloat()
         popup.setOnDismissListener{frame.removeCallbacks(tick)}

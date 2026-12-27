@@ -7,9 +7,22 @@ import kotlin.math.min
 
 class ScannerPreview(t:Theme,private val type:ScannerType):View(t.c){
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
+    private val artwork=images[type]?:runCatching{
+        t.c.assets.open("art/scanner_"+type.name.lowercase(java.util.Locale.ROOT)+".webp").use{BitmapFactory.decodeStream(it)}
+    }.getOrNull()?.also{images[type]=it}
+    private companion object{val images=mutableMapOf<ScannerType,Bitmap>()}
+    private val imagePaint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     init{contentDescription="Сканер: "+type.label}
     override fun onDraw(c:Canvas){
         super.onDraw(c);if(width<=0||height<=0)return
+        artwork?.let{bitmap->
+            p.style=Paint.Style.FILL;p.color=0xff091723.toInt()
+            c.drawRoundRect(0f,0f,width.toFloat(),height.toFloat(),8f,8f,p)
+            val scale=min(width.toFloat()/bitmap.width,height.toFloat()/bitmap.height)
+            val w=bitmap.width*scale;val h=bitmap.height*scale
+            c.drawBitmap(bitmap,null,RectF((width-w)/2,(height-h)/2,(width+w)/2,(height+h)/2),imagePaint)
+            return
+        }
         val s=min(width/240f,height/150f);c.save();c.translate((width-240*s)/2,(height-150*s)/2);c.scale(s,s)
         fun fill(color:Int){p.style=Paint.Style.FILL;p.color=color}
         val accent=when(type){ScannerType.BASIC->0xff55c7ff.toInt();ScannerType.DETAILED->0xff6ed9b4.toInt();ScannerType.PRECISE->0xffb39bff.toInt()}

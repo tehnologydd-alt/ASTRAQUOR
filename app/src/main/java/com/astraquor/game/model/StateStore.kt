@@ -42,7 +42,8 @@ class StateStore(private val context: Context,private val namespace:String="astr
         sound=p.getBoolean("sound",true); effects=p.getBoolean("effects",true); compact=p.getBoolean("compact",false)
         external=p.getBoolean("external",external); volume=p.getInt("volume",50); quality=p.getString("quality",quality) ?: quality
         mined=p.getInt("mined",0); scanned=p.getBoolean("scanned",false); kills=p.getInt("kills",0)
-        hp=p.getInt("hp",hp).coerceIn(0,24800)
+        crew.restore(p.getString("m7_crew_v1",null))
+        hp=p.getInt("hp",hp).coerceIn(0,maxHull)
         fun coordinate(key:String)=Double.fromBits(p.getLong(key,0L)).takeIf{it.isFinite()}?:0.0
         restoreFlight(FlightMotion.Pose(
             qx=p.getFloat("pose_qx",0f),qy=p.getFloat("pose_qy",0f),qz=p.getFloat("pose_qz",0f),qw=p.getFloat("pose_qw",1f),
@@ -75,7 +76,10 @@ class StateStore(private val context: Context,private val namespace:String="astr
         automaticManufacturing=p.getBoolean("m7_automatic_manufacturing_v1",false)
         setJumpDrivePreparation(p.getBoolean("m7_prepare_jump_drive_v1",false))
         workshop.restore(p.getString("m7_workshop_line_v1",null))
-        ProductionPlanner.targets.forEach{item->productionGoals[item.ordinal]=p.getInt("production_goal_"+item.name,0).coerceIn(0,ProductionPlanner.MAX_TARGET)}
+        ProductionPlanner.targets.forEach{item->
+            productionGoals[item.ordinal]=p.getInt("production_goal_"+item.name,0).coerceIn(0,ProductionPlanner.MAX_TARGET)
+            productionPriorities[item.ordinal]=p.getInt("production_priority_"+item.name,3).coerceIn(1,5)
+        }
         refreshProductionPlan()
         scannerStock.indices.forEach{i->scannerStock[i]=p.getInt("scanner_stock_"+i,0).coerceIn(0,999)}
         val savedScanner=if(p.contains("scanner_type"))ScannerType.fromId(p.getInt("scanner_type",0))
@@ -117,6 +121,13 @@ class StateStore(private val context: Context,private val namespace:String="astr
             else if(installed[3])ShieldGenerator.BALANCED else ShieldGenerator.BASIC
         if(!p.contains("shield_generator"))shieldStock[ShieldGenerator.BALANCED.ordinal]=stock[3].coerceIn(0,999)
         stock[3]=0;restoreShieldGenerator(savedGenerator)
+        if(!p.getBoolean("physical_basic_equipment_v1",false)){
+            if(armorPlate!=ArmorPlate.BASIC&&armorStock[0]==0)armorStock[0]=1
+            if(shieldGenerator!=ShieldGenerator.BASIC&&shieldStock[0]==0)shieldStock[0]=1
+            if(reactor!=ReactorType.BASIC&&reactorStock[0]==0)reactorStock[0]=1
+            if(engine!=EngineType.BASIC&&engineStock[0]==0)engineStock[0]=1
+            if(scanner!=ScannerType.BASIC&&scannerStock[0]==0)scannerStock[0]=1
+        }
         shield=p.getInt("shield",shield).coerceIn(0,maxShield)
         recovery.restoreDelay(p.getFloat("shield_delay",0f))
         turretSlots.indices.forEach{i->
@@ -129,6 +140,10 @@ class StateStore(private val context: Context,private val namespace:String="astr
         selectedMissile=MissileType.fromId(p.getInt("missile_selected",MissileType.STANDARD.ordinal))?:MissileType.STANDARD
         missileSalvo=p.getBoolean("missile_salvo",false);autoMissiles=p.getBoolean("missile_auto",false)
         combat.turrets.configure(turretSlots)
+        MountClass.values().forEach{group->
+            val role=TurretRig.Role.values().getOrNull(p.getInt("turret_role_"+group.name,TurretRig.Role.ALL.ordinal))?:TurretRig.Role.ALL
+            combat.turrets.setRole(group,role)
+        }
         claimed.indices.forEach { claimed[it]=p.getBoolean("claimed"+it,false) }
         p.getString("journal",null)?.let { journal.clear(); journal.addAll(it.split("\n").take(100)) }
         restoreWorld(p.getString("altair_economy_v1",null),p.getString("altair_traffic_v1",null))
@@ -155,8 +170,12 @@ class StateStore(private val context: Context,private val namespace:String="astr
         s.droneRosters().forEachIndexed{k,r->for(i in 0 until r.count)e.putInt("drone_hull_"+k+"_"+i,r[i])}
         e.putBoolean("cargo_schema_2",true).putBoolean("cargo_automatic",s.automaticCargo)
             .putBoolean("m7_automatic_manufacturing_v1",s.automaticManufacturing).putBoolean("m7_prepare_jump_drive_v1",s.prepareJumpDrive)
+            .putString("m7_crew_v1",s.crew.encode())
             .putString("m7_workshop_line_v1",s.workshop.encode())
-        ProductionPlanner.targets.forEach{item->e.putInt("production_goal_"+item.name,s.productionGoals[item.ordinal])}
+        ProductionPlanner.targets.forEach{item->
+            e.putInt("production_goal_"+item.name,s.productionGoals[item.ordinal])
+            e.putInt("production_priority_"+item.name,s.productionPriorities[item.ordinal])
+        }
         CargoItem.values().forEach{item->e.putInt("cargo_item_"+item.name,s.cargo[item.ordinal]).putInt("warehouse_item_"+item.name,s.warehouse[item.ordinal])}
         CargoGroup.values().forEach{group->e.putInt("cargo_share_"+group.name,s.cargoHold.share(group))}
         s.stock.indices.forEach { e.putInt("stock"+it,s.stock[it]).putBoolean("installed"+it,s.installed[it]).putInt("upgrade"+it,s.upgrades[it]) }
@@ -177,6 +196,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
             .putString("story_dialogue_v1",s.storyCampaign.nodeId)
             .putBoolean("home_route_decoded_v1",s.homeCampaign.completed)
             .putBoolean("home_jump_drive_installed_v1",s.homeCampaign.driveInstalled)
+        e.putBoolean("physical_basic_equipment_v1",true)
         e.putInt("scanner_type",s.scanner.ordinal)
         s.scannerStock.indices.forEach{i->e.putInt("scanner_stock_"+i,s.scannerStock[i])}
         e.putLong("survey_active_time_v1",s.survey.activeSeconds.toBits())
@@ -203,6 +223,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         s.shieldStock.indices.forEach{i->e.putInt("shield_stock_"+i,s.shieldStock[i])}
         s.turretSlots.forEachIndexed{i,type->e.putInt("turret_slot_"+i,type?.ordinal?:-1)}
         s.turretStock.indices.forEach{i->e.putInt("turret_stock_"+i,s.turretStock[i])}
+        MountClass.values().forEach{group->e.putInt("turret_role_"+group.name,s.combat.turrets.role(group).ordinal)}
         s.missileCells.forEachIndexed{i,type->e.putInt("missile_cell_"+i,type?.ordinal?:-1)}
         s.missileStock.indices.forEach{i->e.putInt("missile_stock_"+i,s.missileStock[i])}
         e.putInt("missile_selected",s.selectedMissile.ordinal).putBoolean("missile_salvo",s.missileSalvo).putBoolean("missile_auto",s.autoMissiles)
@@ -223,4 +244,5 @@ class StateStore(private val context: Context,private val namespace:String="astr
         return if(immediate)e.commit() else {e.apply();true}
     }
 }
+
 

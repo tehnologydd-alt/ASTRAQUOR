@@ -10,7 +10,33 @@ class TurretRig(private val mounts:List<VektarFleet.Hardpoint> = ArkonM7.flightH
     data class Aim(val yaw:Float=0f,val pitch:Float=0f,val aligned:Boolean=false,
         val targetId:Int?=null,val recoil:Float=0f)
     data class Muzzle(val x:Float,val y:Float,val z:Float)
-    data class Candidate(val id:Int,val local:Vector3,val distance:Float)
+    enum class TargetKind { MISSILE,FIGHTER,SHIP }
+    enum class Role(val label:String){
+        ALL("Все цели"),DEFENSE("ПВО"),MISSILES("Ракеты"),FIGHTERS("Истребители"),SHIPS("Крупные"),OFF("Выкл.")
+    }
+    data class Candidate(val id:Int,val local:Vector3,val distance:Float,val kind:TargetKind=TargetKind.SHIP)
+    // Class assignments survive battle resets, loadout changes and saving.
+    private val roles=MutableList(MountClass.values().size){Role.ALL}
+    fun role(group:MountClass)=roles[group.ordinal]
+    fun setRole(group:MountClass,role:Role){
+        if(roles[group.ordinal]==role)return
+        roles[group.ordinal]=role
+        angles=angles.mapIndexed{i,a->if(WeaponLayout.classes.getOrNull(i)==group)a.copy(aligned=false,targetId=null) else a}
+    }
+    fun recommendRoles(){
+        setRole(MountClass.S,Role.DEFENSE)
+        setRole(MountClass.M,Role.ALL)
+        setRole(MountClass.L,Role.SHIPS)
+    }
+    fun resetRoles(){MountClass.values().forEach{setRole(it,Role.ALL)}}
+    private fun accepts(role:Role,kind:TargetKind)=when(role){
+        Role.ALL->true
+        Role.DEFENSE->kind==TargetKind.MISSILE||kind==TargetKind.FIGHTER
+        Role.MISSILES->kind==TargetKind.MISSILE
+        Role.FIGHTERS->kind==TargetKind.FIGHTER
+        Role.SHIPS->kind==TargetKind.SHIP
+        Role.OFF->false
+    }
     data class Shot(val slot:Int,val targetId:Int,val type:TurretType,val muzzles:List<Muzzle>)
     var loadout:List<TurretType?> = WeaponLayout.defaults
         private set
@@ -20,6 +46,10 @@ class TurretRig(private val mounts:List<VektarFleet.Hardpoint> = ArkonM7.flightH
     private val recharge=FloatArray(mounts.size)
     val snapshot get()=angles
     val cooldowns get()=recharge.toList()
+    var trackingBonus=0
+    var reloadBonus=0
+    var rangeBonus=0
+    var efficiencyBonus=0
     var targetId:Int?=null
         private set
     private var next=0
@@ -41,14 +71,24 @@ class TurretRig(private val mounts:List<VektarFleet.Hardpoint> = ArkonM7.flightH
         angles=mounts.mapIndexed{i,m->
             val old=angles[i]
             val type=loadout.getOrNull(i)?:return@mapIndexed Aim()
-            val allowed=candidates.filter{(focus==null||it.id==focus)&&it.distance<=type.range&&elevation(delta(m,it)) in MIN_PITCH..MAX_PITCH}
-            val chosen=if(allowed.isEmpty())null else allowed[i%allowed.size]
+            val groupRole=role(type.mount)
+            val allowed=candidates.filter{accepts(groupRole,it.kind)&&it.distance<=type.range*(1f+rangeBonus/100f)&&elevation(delta(m,it)) in MIN_PITCH..MAX_PITCH}
+            val incoming=allowed.filter{it.kind==TargetKind.MISSILE}
+            val focused=allowed.filter{it.id==focus}
+            val chosen=when{
+                incoming.isNotEmpty()->incoming.minByOrNull{it.distance}
+                focus!=null&&focused.isNotEmpty()->focused.first()
+                // A specialist group can defend against a different class than the selected target.
+                groupRole==Role.ALL&&focus!=null->null
+                allowed.isNotEmpty()->allowed[i%allowed.size]
+                else->null
+            }
             val d=chosen?.let{delta(m,it)}
             val desiredYaw=if(d==null)0f else atan2(d.x,d.z)*RAD
             val rawPitch=if(d==null)0f else elevation(d)
             val desiredPitch=rawPitch.coerceIn(MIN_PITCH,MAX_PITCH)
-            val yaw=wrap(old.yaw+wrap(desiredYaw-old.yaw).coerceIn(-type.slew*dt,type.slew*dt))
-            val pitch=old.pitch+(desiredPitch-old.pitch).coerceIn(-65f*dt,65f*dt)
+            val yaw=wrap(old.yaw+wrap(desiredYaw-old.yaw).coerceIn(-type.slew*dt*(1f+trackingBonus/100f),type.slew*dt*(1f+trackingBonus/100f)))
+            val pitch=old.pitch+(desiredPitch-old.pitch).coerceIn(-65f*dt*(1f+trackingBonus/100f),65f*dt*(1f+trackingBonus/100f))
             Aim(yaw,pitch,d!=null&&abs(wrap(desiredYaw-yaw))<=3f&&abs(rawPitch-pitch)<=3f,
                 chosen?.id,(old.recoil-dt*1.8f).coerceAtLeast(0f))
         }
@@ -57,7 +97,7 @@ class TurretRig(private val mounts:List<VektarFleet.Hardpoint> = ArkonM7.flightH
     fun canFire(slot:Int,id:Int,distance:Float,energy:Int):Boolean{
         val type=loadout.getOrNull(slot)?:return false
         val a=angles[slot]
-        return a.targetId==id&&a.aligned&&recharge[slot]<=0f&&distance<=type.range&&energy>=type.energy
+        return a.targetId==id&&a.aligned&&recharge[slot]<=0f&&distance<=type.range*(1f+rangeBonus/100f)&&energy>=(type.energy*(100-efficiencyBonus)/100).coerceAtLeast(1)
     }
     fun canFireAt(id:Int,distance:Float,energy:Int)=mounts.indices.any{canFire(it,id,distance,energy)}
     fun fireSlot(slot:Int,id:Int,distance:Float,energy:Int):Shot?{
@@ -70,7 +110,7 @@ class TurretRig(private val mounts:List<VektarFleet.Hardpoint> = ArkonM7.flightH
                 .add(m.x,m.y+PIVOT,m.z)
             Muzzle(pos.x,pos.y,pos.z)
         }
-        recharge[slot]=type.interval
+        recharge[slot]=type.interval/(1f+reloadBonus/100f)
         val kick=when(type.family){WeaponFamily.KINETIC->.20f;WeaponFamily.IMPULSE->.075f;else->0f}
         angles=angles.mapIndexed{i,old->if(i==slot)old.copy(recoil=kick) else old}
         lastFired=type
@@ -94,3 +134,4 @@ class TurretRig(private val mounts:List<VektarFleet.Hardpoint> = ArkonM7.flightH
         fun wrap(a:Float)=((a+180f)%360f+360f)%360f-180f
     }
 }
+

@@ -77,7 +77,6 @@ class NeonMenu(private val t:Theme,private val s:GameState,private val open:(Str
         action(rail,"Дроны","fleet"){open("Дроны")}
         action(rail,"Производство","tasks"){open("Бортовой ИИ")}
         action(rail,"Склад","box"){open("Склад")}
-        action(rail,"Магазин","cart"){open("Магазин")}
         action(rail,"Фракции","fleet"){open("Фракции")}
         action(rail,"Модули","gear"){open("Модули")}
         action(rail,"Экипаж","fleet"){open("Экипаж")}
@@ -115,7 +114,7 @@ class NeonMenu(private val t:Theme,private val s:GameState,private val open:(Str
         if(test)ai.addView(t.text("ТЕСТОВЫЙ РЕЖИМ",10f,t.gold,true))
         workspace.addView(aiScroll,LinearLayout.LayoutParams(0,-1,1.2f))
         layout.addView(workspace,LinearLayout.LayoutParams(-1,0,1f).apply{topMargin=t.dp(4);bottomMargin=t.dp(4)})
-        footer(layout,listOf("Карта","Сканер","Ангар","Инвентарь","Настройки"))
+        footer(layout,listOf("Карта","Ангар","Инвентарь","Настройки"))
         return root
     }
 }

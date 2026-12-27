@@ -12,7 +12,7 @@ class ScoutRecon{
     private val ships=mutableSetOf<Int>()
 
     fun record(current:String,origin:TrafficPoint,contacts:List<TrafficContact>):Int{
-        clear()
+        if(sector!=current)clear()
         sector=current;remaining=REPORT_SECONDS
         contacts.filter{it.hullFraction>0f&&it.position.distance(origin)<=RANGE_METRES}
             .forEach{ships.add(it.id)}

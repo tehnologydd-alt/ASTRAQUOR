@@ -10,7 +10,7 @@ object CruiseDrive{
     const val ENERGY_MULTIPLIER=3f
     const val MIN_DISTANCE=8000.0
     const val EXIT_DISTANCE=2500.0
-    fun boostProfile(base:FlightProfile)=base.copy(forward=base.forward*SPEED_MULTIPLIER,
+    fun boostProfile(base:FlightProfile,bonus:Int=0)=base.copy(forward=base.forward*SPEED_MULTIPLIER*(1f+bonus/100f),
         acceleration=base.acceleration*ACCEL_MULTIPLIER,braking=base.braking*BRAKE_MULTIPLIER)
     fun exitProfile(base:FlightProfile,speed:Int)=if(speed>base.forward*1.02f)
         base.copy(acceleration=base.acceleration*ACCEL_MULTIPLIER,braking=base.braking*BRAKE_MULTIPLIER)

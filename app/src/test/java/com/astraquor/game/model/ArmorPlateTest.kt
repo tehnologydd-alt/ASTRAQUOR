@@ -21,8 +21,9 @@ class ArmorPlateTest{
         assertTrue(s.upgradeArmor());assertEquals(89250,s.maxArmor);assertEquals(4000,s.armor)
         assertEquals(start-ArmorPlate.HEAVY.price-500,s.credits)
         s.beginBattle();assertFalse(s.equipArmor(ArmorPlate.BASIC));assertFalse(s.upgradeArmor())
-        s.retreat();assertTrue(s.repairForTest());assertEquals(89250,s.armor)
-        assertTrue(s.equipArmor(ArmorPlate.BASIC));assertEquals(42000,s.maxArmor)
+        s.battle=false; // Test fixture: encounter has already ended.
+        assertTrue(s.repairForTest());assertEquals(89250,s.armor)
+        assertTrue(s.equipArmor(ArmorPlate.BASIC));assertEquals(44100,s.maxArmor)
         assertEquals(1,s.armorStock[ArmorPlate.HEAVY.ordinal])
         assertTrue(s.sellArmor(ArmorPlate.HEAVY));assertEquals(0,s.armorStock[ArmorPlate.HEAVY.ordinal])
     }

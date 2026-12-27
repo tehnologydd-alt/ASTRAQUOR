@@ -28,6 +28,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var bigStick:FlightStick
     private lateinit var autoTarget:Button
     private lateinit var clearOreTarget:Button
+    private lateinit var miningModeButton:Button
     private lateinit var miningButton:Button
     private lateinit var miningStatus:TextView
     private lateinit var miningStrip:LinearLayout
@@ -96,7 +97,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         return when(id){
             in 1000..1999->s.fighters.snapshots().firstOrNull{1000+it.flight.id==id}?.let{drone(it.flight,it.kind.label+"-"+(it.flight.id%100+1),it.hull,it.maxHull)}
             in 2000..2099->s.mining.snapshots().firstOrNull{2000+it.id==id}?.let{drone(it,"Добыча-"+(it.id+1))}
-            2100->s.scout.snapshot()?.let{drone(it,"Разведчик")}
+            in 2100..2199->s.scout.snapshots().firstOrNull{2100+it.id==id}?.let{drone(it,"Разведчик-"+(it.id+1))}
             in 2200..2299->s.repairDrone.snapshots().firstOrNull{2200+it.flight.id==id}?.let{drone(it.flight,"Ремонт-"+(it.flight.id+1))}
             else->null
         }
@@ -132,6 +133,17 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val id=glass.inspectedId
         glass.inspectedId=null
         if(id!=null&&id<1000&&s.targeting.manualId==id){s.targeting.auto();changed()}
+    }
+    private var asteroidSector=""
+    private var asteroidHits:List<TargetMark> = emptyList()
+    fun updateAsteroidMarks(value:List<TargetMark>){
+        if(!::glass.isInitialized)return
+        if(asteroidSector!=s.sector){asteroidSector=s.sector;asteroidHits=emptyList();return}
+        if(s.battle||s.survey.resolution(s.sector)==0){asteroidHits=emptyList();return}
+        val known=s.survey.known(s.sector).map{it.id}.toSet()
+        val origin=IntArray(2);val rootOrigin=IntArray(2)
+        glass.getLocationInWindow(origin);hudRoot.getLocationInWindow(rootOrigin)
+        asteroidHits=value.filter{it.id in known}.map{m->m.copy(x=m.x*hudRoot.width-origin[0]+rootOrigin[0],y=m.y*hudRoot.height-origin[1]+rootOrigin[1],radiusX=m.radiusX*hudRoot.width,radiusY=m.radiusY*hudRoot.height)}
     }
     private var resourceEdge=false
     fun updateResourceMark(value:WaypointProjection?){
@@ -215,24 +227,40 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var navigationPanel:LinearLayout
     private lateinit var navigationBody:LinearLayout
     private lateinit var targetContent:LinearLayout
+    private lateinit var targetOreGrid:LinearLayout
+    private val targetOreCells=mutableListOf<Pair<View,TextView>>()
+    private lateinit var targetLocation:Button
+    private var targetCoordinatesOpen=false
+    private lateinit var miniRadar:FlightMiniRadar
     private lateinit var tabText:TextView
+    private lateinit var tabSubtext:TextView
+    private lateinit var tabCard:LinearLayout
     private lateinit var taskCards:LinearLayout
     private lateinit var taskScroll:ScrollView
     private var taskSignature=""
+    private var taskPage=0
+    private lateinit var taskPager:LinearLayout
+    private lateinit var taskPageLabel:TextView
+    private lateinit var taskPrev:Button
+    private lateinit var taskNext:Button
+    private lateinit var cruiseHint:TextView
+    private lateinit var scannerSummary:TextView
+    private lateinit var scannerOreGrid:LinearLayout
+    private val scannerOreCells=mutableListOf<Pair<LinearLayout,TextView>>()
     private lateinit var tabAction:Button
     private lateinit var routeAuto:Button
     private lateinit var bookmarkRoutes:Button
     private lateinit var cruiseToggle:Button
     private lateinit var manualCruiseButton:Button
-    private fun toggleFlightAuto(){releaseCameraControls();if(s.docking.docked){StationServices.show(t,hudRoot,s,changed);return};s.toggleAutopilot();changed()}
-    private fun autoButton(b:Button){
+    private fun toggleFlightAuto(){releaseCameraControls();if(s.docking.docked){StationServices.show(t.forMenu(),hudRoot,s,changed);return};s.toggleAutopilot();changed()}
+    private fun autoButton(b:Button,inactiveLabel:String="АВТОПИЛОТ"){
         if(s.docking.locked){
             val label=if(s.docking.docked)"СТАНЦИЯ" else if(s.docking.paused)"ПРОДОЛЖИТЬ" else "ПАУЗА СТЫКОВКИ"
             if(b.text.toString()!=label){b.text=label;b.background=controlPanel(green,true);b.setTextColor(green)}
             b.isEnabled=true;b.contentDescription=s.docking.status;return
         }
         val active=s.autopilot.active||s.planetRoute.active||s.shipApproach.active
-        val label=if(active)"АВТОПИЛОТ ✓" else "АВТОПИЛОТ"
+        val label=if(active)"АВТОПИЛОТ ✓" else inactiveLabel
         if(b.text.toString()!=label){b.text=label;b.background=controlPanel(if(active)green else 0xff56707d.toInt(),active);b.setTextColor(if(active)green else t.white)}
         b.isEnabled=active||s.canStartAutopilot
         b.contentDescription=if(s.shipApproach.active)s.shipApproach.status else if(s.planetRoute.active)s.planetRoute.status else s.autopilot.status
@@ -308,12 +336,16 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         navigationTabs.forEachIndexed{i,b->b.active=i==selected}
         if(selected>=0){
             navHeading.text=listOf("ЦЕЛЬ","ЗАДАНИЯ","МАРШРУТ","ПЕРЕХОД")[selected]
+            val sw=t.c.resources.configuration.screenWidthDp
+            val desired=t.dp(if(selected==0)(sw*.25f).toInt().coerceIn(162,235) else (sw*.255f).toInt().coerceIn(162,235))
+            if(navigationPanel.layoutParams.width!=desired){navigationPanel.layoutParams.width=desired;navigationPanel.requestLayout()}
             targetContent.visibility=if(selected==0)View.VISIBLE else View.GONE
             navigationBody.visibility=if(selected==0)View.GONE else View.VISIBLE
             tabAction.text=when(selected){1->"Главная миссия";2->"Карта месторождений";3->"Карта системы";else->""}
             bookmarkRoutes.visibility=if(selected==2)View.VISIBLE else View.GONE
             routeAuto.visibility=if(selected==2)View.VISIBLE else View.GONE
             cruiseToggle.visibility=if(selected==2)View.VISIBLE else View.GONE
+            cruiseHint.visibility=cruiseToggle.visibility
             refreshNavigationTab()
             refreshMiningControls()
         }
@@ -323,9 +355,15 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val wasOpen=scannerOpen
         scannerOpen=!scannerOpen
         scannerTab.active=scannerOpen
-        if(scannerOpen)refreshScanner()
+        if(scannerOpen){
+            // Keep compass graphics behind the expanded scanner, not over its buttons.
+            scannerPanel.bringToFront()
+            scannerTab.bringToFront()
+            refreshScanner()
+        }
         reveal(scannerPanel,scannerOpen,false,wasOpen)
         refreshCelestialCard()
+        refreshMiniRadar()
     }
     private fun closeEdgePanels():Boolean{
         val hadOpen=navigationTab>=0||scannerOpen
@@ -346,19 +384,36 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val item=contacts.firstOrNull{it.deposit.id==scannerCandidate}
         scannerMap.update(s.pose,contacts,s.navigationContact?.id)
         scannerMap.preview(item?.deposit?.id)
-        val text="СКАНЕР · "+contacts.size+" рудн. · "+s.research.known(s.currentSystem).size+" аном."
+        val text="СКАНЕР · "+s.sector+" · "+contacts.size+" рудн. · "+s.research.known(s.currentSystem).size+" аном."
         if(scannerStatus.text.toString()!=text)scannerStatus.text=text
-        val detail=if(item==null)"Выберите контакт на карте или в списке" else item.deposit.name+" · "+item.distance.toInt()+" м"+(if(item.deposit.depleted)" · истощён" else if(item.useful>0)" · приоритет ИИ" else "")
+        val detail=if(item==null)"Выберите месторождение" else item.deposit.name+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",item.distance/1000.0)
+        val summary=if(item==null)"Коснитесь метки на карте" else if(item.deposit.depleted)"Месторождение истощено" else if(item.useful>0)"Приоритет ИИ · запасы" else "Запасы по сканеру"
+        if(scannerSummary.text.toString()!=summary)scannerSummary.text=summary
+        scannerSummary.setTextColor(if(item?.deposit?.depleted==true)t.muted else t.cyan)
+        val abbreviations=listOf("Fe","Ni","Co","Cu","Si","Aq")
+        scannerOreCells.forEachIndexed{i,(cell,label)->
+            val n=item?.deposit?.remaining?.getOrNull(i)?:0
+            cell.visibility=if(n>0)View.VISIBLE else View.GONE
+            if(n>0){
+                val amount=abbreviations[i]+" "+s.survey.quantityText(s.sector,n)+" т"
+                if(label.text.toString()!=amount)label.text=amount
+                cell.contentDescription=CargoItem.values()[i].label+" · "+amount
+            }
+        }
+        for(i in 0 until scannerOreGrid.childCount){
+            val row=scannerOreGrid.getChildAt(i) as LinearLayout
+            row.visibility=if((0 until row.childCount).any{row.getChildAt(it).visibility==View.VISIBLE})View.VISIBLE else View.GONE
+        }
         if(scannerDetail.text.toString()!=detail)scannerDetail.text=detail
-        scannerChoice.text=item?.deposit?.name?.plus(" ▾")?:"Цель ▾"
+        scannerChoice.text="Список ▾"
         scannerChoice.isEnabled=contacts.isNotEmpty()
         val active=item!=null&&item.deposit.id==s.navigationContact?.id
-        scannerRoute.text=if(active)"Снять цель" else "Маршрут"
+        scannerRoute.text=if(active)"Снять" else "Назначить"
         scannerRoute.isEnabled=active||item!=null&&!s.battle&&!s.docking.locked&&!s.mining.active
         scannerAction.text="Скан · "+s.scanCost+" Э"
         scannerAction.isEnabled=!s.battle&&s.hp>0&&s.energy>=s.scanCost
         if(::scoutAction.isInitialized){
-            scoutAction.text=if(s.scout.active)"Отзыв · "+s.scout.phase.label else "Разведчик · "+ScoutDrone.COST+" Э"
+            scoutAction.text=if(s.scout.active)"Отозвать · "+s.scout.phase.label else "Разведка "+minOf(s.scout.integrity.available,s.energy/ScoutDrone.COST)+" · "+(minOf(s.scout.integrity.available,s.energy/ScoutDrone.COST)*ScoutDrone.COST)+" Э"
             scoutAction.isEnabled=s.scout.active||s.canLaunchScout
         }
     }
@@ -382,8 +437,21 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val key=signature+"|"+s.falseWarCampaign.nodeId+"|"+s.falseWarCampaign.available+"|"+s.sector+"|"+s.deadCampaign.nodeId+"|"+s.deadCampaign.available+"|"+s.huntCampaign.nodeId+"|"+s.convoyCampaign.nodeId+"|"+s.storyCampaign.nodeId+"|"+convoyFollowId()+"|"+s.dockedStation
         if(key==taskSignature&&taskCards.childCount>0)return
         taskSignature=key;taskCards.removeAllViews()
-        fun card(title:String,status:String,actions:List<Pair<String,()->Unit>>){
-            val block=MissionUi.card(t,title,status,actions)
+        fun card(title:String,status:String,actions:List<Pair<String,()->Unit>>,progress:Int?=null){
+            val block=t.column().apply{
+                background=controlPanel(0xff45606d.toInt())
+                setPadding(t.dp(6),t.dp(4),t.dp(6),t.dp(4))
+            }
+            block.addView(t.text(title,10.5f,t.gold,true).apply{maxLines=2})
+            block.addView(t.text(status,9f,t.white).apply{maxLines=3})
+            if(progress!=null)block.addView(HudMeter(t,green,HomeCampaign.REQUIRED).apply{value=progress},LinearLayout.LayoutParams(-1,t.dp(5)).apply{topMargin=t.dp(3);bottomMargin=t.dp(3)})
+            actions.chunked(2).forEach{pair->
+                val row=t.row()
+                pair.forEach{(label,action)->
+                    row.addView(hudButton(label,""){action()}.apply{textSize=8.5f;maxLines=1},LinearLayout.LayoutParams(0,t.dp(23),1f))
+                }
+                block.addView(row)
+            }
             taskCards.addView(block,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(4)})
         }
         val war=s.falseWarCampaign
@@ -413,8 +481,19 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             card("Сигнал из пустоты",story.current.outcome.ifEmpty{"Входящая связь"},actions)
         }
         val home=s.homeCampaign
-        if(home.progress<HomeCampaign.REQUIRED)card(HomeCampaign.TITLE+" · "+home.progress+"/"+HomeCampaign.REQUIRED,home.status,listOf("МИССИЯ" to {missionDialog(HomeCampaign.TITLE,"Исследуйте аномалии и соберите "+HomeCampaign.REQUIRED+" кристаллов для определения координат Земли.\nСобрано: "+home.progress+"/"+HomeCampaign.REQUIRED+"\n"+home.status)}))
+        if(home.progress<HomeCampaign.REQUIRED)card(HomeCampaign.TITLE+" · "+home.progress+"/"+HomeCampaign.REQUIRED,home.status,listOf("МИССИЯ" to {missionDialog(HomeCampaign.TITLE,"Исследуйте аномалии и соберите "+HomeCampaign.REQUIRED+" кристаллов для определения координат Земли.\nСобрано: "+home.progress+"/"+HomeCampaign.REQUIRED+"\n"+home.status)}),home.progress)
         if(taskCards.childCount==0)taskCards.addView(t.text("Нет активных заданий",10f,t.white))
+        showTaskPage()
+    }
+    private fun showTaskPage(){
+        val count=taskCards.childCount
+        taskPage=taskPage.coerceIn(0,(count-1).coerceAtLeast(0))
+        for(i in 0 until count)taskCards.getChildAt(i).visibility=if(i==taskPage)View.VISIBLE else View.GONE
+        taskPager.visibility=if(count>1&&navigationTab==1)View.VISIBLE else View.GONE
+        taskPageLabel.text="${taskPage+1} / $count"
+        taskPrev.isEnabled=taskPage>0
+        taskNext.isEnabled=taskPage<count-1
+        taskScroll.scrollTo(0,0)
     }
     private fun refreshNavigationTab(){
         if(navigationTab<=0||!::tabText.isInitialized)return
@@ -438,24 +517,31 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 if(s.shipApproach.targetId!=null)shipRouteText()
                 else if(body!=null)body.name+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",AltairSystem.navigationDistance(body,s.pose)/1000.0)+"\n"+s.planetRoute.status
                 else if(d==null)"Маршрут не выбран\nВыберите объект или закладку"
-                else d.name+" · "+d.bearing(s.pose).distance.toInt()+" м\nX "+d.x.toInt()+" · Y "+d.y.toInt()+"\nZ "+d.z.toInt()+" м\n"+(if(s.autopilot.active||s.autopilot.status!="ВЫКЛ")s.autopilot.status else if(d.readyForDrones(s.pose))"Зона добычи" else "Ручной полёт")
+                else d.name+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",d.bearing(s.pose).distance/1000.0)+"\n"+(if(s.autopilot.active||s.autopilot.status!="ВЫКЛ")s.autopilot.status else if(s.canLaunchDrones)"Дроны готовы к отправке" else (s.droneLaunchBlock(CargoItem.MINING_DRONE)?:"Ручной полёт"))
             }
-            3->s.sector+" · "+s.galaxyOwnership.owner(s.sector).label+"\n"+(s.planetRoute.target?.let{it.name+" · "+s.planetRoute.status+"\n"}?:"")+s.currentSystem.bodies.filter{!it.name.startsWith("Спутник")&&s.knownBody(it)}.joinToString("\n"){it.name+" · "+(AltairSystem.navigationDistance(it,s.pose)/1000).toLong()+" км"}+"\nСоседние: "+GalaxyCatalog.neighbours(s.sector).size
+            3->s.sector+" · "+s.galaxyOwnership.owner(s.sector).label+"\n"+(s.planetRoute.target?.let{"Цель: "+it.name+" · "+s.planetRoute.status+"\n"}?:"")+"Соседних систем: "+GalaxyCatalog.neighbours(s.sector).size+" · объектов: "+s.currentSystem.bodies.count{s.knownBody(it)}+"\nВыберите систему на карте для прыжка."
             else->""
         }
-        tabText.visibility=if(navigationTab==1)View.GONE else View.VISIBLE
+        tabCard.visibility=if(navigationTab==1)View.GONE else View.VISIBLE
         taskCards.visibility=if(navigationTab==1)View.VISIBLE else View.GONE
-        val height=t.dp(if(navigationTab==1)128 else 66)
-        if(taskScroll.layoutParams.height!=height){taskScroll.layoutParams.height=height;taskScroll.requestLayout()}
-        if(navigationTab==1)refreshTaskCards(value) else if(tabText.text.toString()!=value)tabText.text=value
+        taskPager.visibility=if(navigationTab==1&&taskCards.childCount>1)View.VISIBLE else View.GONE
+        if(navigationTab==1)refreshTaskCards(value) else{
+            val title=value.substringBefore('\n')
+            val details=value.substringAfter('\n',"")
+            if(tabText.text.toString()!=title)tabText.text=title
+            if(tabSubtext.text.toString()!=details)tabSubtext.text=details
+            tabSubtext.setTextColor(if(navigationTab==2&&(s.autopilot.active||s.shipApproach.active||s.planetRoute.active))green else t.white)
+        }
         if(::storyRouteButton.isInitialized){val convoy=convoyFollowId();storyRouteButton.text=if(convoy!=null)"Следовать за конвоем" else "Лететь к цели";storyRouteButton.visibility=View.GONE}
         if(navigationTab==1)tabAction.text=if(s.storyCampaign.discovered)"Сюжетные задания" else "Главная миссия"
         if(navigationTab==2&&::routeAuto.isInitialized){
             autoButton(routeAuto)
             bookmarkRoutes.text="★ Закладки (${s.routeBookmarks.all.size})"
-            val label=if(s.cruiseEnabled)"АВТО ×8 ✓" else "АВТО ×8 ВЫКЛ"
+            val label=if(s.cruiseEnabled)"Автокруиз ✓" else "Автокруиз выкл."
             if(cruiseToggle.text.toString()!=label){cruiseToggle.text=label;cruiseToggle.background=controlPanel(if(s.cruiseEnabled)orange else 0xff56707d.toInt(),s.cruiseEnabled)}
             cruiseToggle.isEnabled=!s.battle
+            val hint=if(s.cruiseEnabled)"Автокруиз: до ×8 на дальних участках." else "Автокруиз выключен · обычная скорость."
+            if(cruiseHint.text.toString()!=hint)cruiseHint.text=hint
         }
     }
     private lateinit var targetBar:ProgressBar
@@ -484,6 +570,179 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             val icon=HudGlyph(glyph,color,t.dp(16));icon.setBounds(0,0,t.dp(16),t.dp(16))
             setCompoundDrawables(icon,null,null,null);compoundDrawablePadding=t.dp(3)
         }
+    }
+    private fun showTurretPopup(anchor:View){
+        val popup=PopupWindow(t.c)
+        val frame=t.column().apply{
+            background=t.activePanel(0xff0a131e.toInt(),t.orange)
+            setPadding(t.dp(6),t.dp(4),t.dp(6),t.dp(5))
+        }
+        val heading=t.row().apply{gravity=Gravity.CENTER_VERTICAL}
+        heading.addView(t.text("ОГОНЬ · НАЗНАЧЕНИЕ ТУРЕЛЕЙ",12f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
+        heading.addView(t.button("×"){popup.dismiss()},LinearLayout.LayoutParams(t.dp(28),t.dp(25)))
+        frame.addView(heading)
+        val rig=s.combat.turrets
+        val roles=TurretRig.Role.values()
+        val body=t.column()
+        val buttons=mutableListOf<Triple<MountClass,TurretRig.Role,Button>>()
+        fun update(){
+            buttons.forEach{(group,role,b)->
+                val active=rig.role(group)==role
+                b.text=(if(active)"✓ " else "")+role.label
+                b.background=controlPanel(if(active)green else 0xff45606d.toInt(),active)
+                b.setTextColor(if(active)green else t.white)
+            }
+        }
+        for(group in MountClass.values()){
+            val count=s.turretSlots.count{it?.mount==group}
+            val total=WeaponLayout.classes.count{it==group}
+            val row=t.row().apply{gravity=Gravity.CENTER_VERTICAL}
+            val caption=t.text(group.name+"  "+count+"/"+total,11f,t.orange,true).apply{gravity=Gravity.CENTER;maxLines=1}
+            row.addView(caption,LinearLayout.LayoutParams(t.dp(43),-2))
+            roles.forEach{role->
+                val button=t.button(role.label){rig.setRole(group,role);update();changed()}.apply{
+                    textSize=9f;maxLines=2;setPadding(t.dp(2),0,t.dp(2),0)
+                }
+                buttons.add(Triple(group,role,button))
+                row.addView(button,LinearLayout.LayoutParams(0,t.dp(35),1f).apply{setMargins(t.dp(1),t.dp(2),t.dp(1),t.dp(2))})
+            }
+            body.addView(row)
+        }
+        body.addView(t.text("ПВО: сначала ракеты, затем истребители/разведчики. Корабли: корветы и крупнее.",9f,t.muted).apply{maxLines=2})
+        body.addView(t.text("Автоогонь выполняет назначения; ручной огонь — по выбранной цели.",9f,t.muted).apply{maxLines=2})
+        val footer=t.row()
+        val recommend=t.button("Рекомендуемые S · M · L"){rig.recommendRoles();update();changed()}.apply{textSize=10f;maxLines=2}
+        footer.addView(recommend,LinearLayout.LayoutParams(0,t.dp(34),1f).apply{rightMargin=t.dp(3)})
+        val manual=t.button("Огонь по цели"){if(s.combat.action(s,0)){changed();popup.dismiss()}}.apply{textSize=10f}
+        footer.addView(manual,LinearLayout.LayoutParams(0,t.dp(34),1f))
+        body.addView(footer)
+        val viewport=android.graphics.Rect();anchor.getWindowVisibleDisplayFrame(viewport)
+        val contentHeight=minOf(t.dp(215),(viewport.height()-t.dp(40)).coerceAtLeast(t.dp(70)))
+        frame.addView(ScrollView(t.c).apply{addView(body);isVerticalScrollBarEnabled=false},LinearLayout.LayoutParams(-1,contentHeight))
+        popup.contentView=frame
+        popup.width=minOf(t.dp(520),viewport.width().coerceAtLeast(t.dp(180)))
+        popup.height=-2;popup.isFocusable=true;popup.isOutsideTouchable=true
+        popup.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        popup.elevation=t.dp(10).toFloat()
+        val tick=object:Runnable{
+            override fun run(){
+                if(!popup.isShowing)return
+                if(!anchor.isAttachedToWindow){popup.dismiss();return}
+                val ready=s.combat.canFire(s)
+                manual.isEnabled=ready
+                manual.text=if(ready)"Огонь по цели" else "Нет готового выстрела"
+                frame.postDelayed(this,200L)
+            }
+        }
+        popup.setOnDismissListener{frame.removeCallbacks(tick)}
+        update()
+        val loc=IntArray(2);anchor.getLocationOnScreen(loc)
+        val left=(loc[0]+anchor.width/2-popup.width/2).coerceIn(viewport.left,(viewport.right-popup.width).coerceAtLeast(viewport.left))
+        val top=(loc[1]-contentHeight-t.dp(39)).coerceIn(viewport.top,(viewport.bottom-contentHeight-t.dp(39)).coerceAtLeast(viewport.top))
+        popup.showAtLocation(anchor,Gravity.TOP or Gravity.LEFT,left,top)
+        frame.post(tick)
+    }
+    private fun showSystemsPopup(anchor:View){
+        val popup=PopupWindow(t.c)
+        val frame=t.column().apply{
+            background=t.activePanel(0xff0a131e.toInt(),t.orange)
+            setPadding(t.dp(6),t.dp(4),t.dp(6),t.dp(5))
+        }
+        val heading=t.row()
+        heading.addView(t.text("СИСТЕМЫ М7 · ЭНЕРГИЯ",12f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
+        heading.addView(t.button("×"){popup.dismiss()},LinearLayout.LayoutParams(t.dp(28),t.dp(25)))
+        frame.addView(heading)
+        val body=t.column()
+        val reserve=t.text("",10f,t.white,true).apply{maxLines=2}
+        body.addView(reserve)
+        val energyMeter=HudMeter(t,t.cyan,s.maxEnergy)
+        body.addView(energyMeter,LinearLayout.LayoutParams(-1,t.dp(5)).apply{bottomMargin=t.dp(3)})
+        body.addView(t.text("ПРИОРИТЕТ · РЕЗЕРВ, НЕ ПРИБАВКА К МОЩНОСТИ",8f,t.muted,true))
+        val priorities=mutableListOf<Pair<EnergyPriority,Button>>()
+        EnergyPriority.values().toList().chunked(2).forEach{group->
+            val row=t.row()
+            group.forEach{p->
+                val b=t.button(p.label){
+                    s.energyPriority=p
+                    changed()
+                }.apply{textSize=9f;maxLines=3;setPadding(t.dp(3),0,t.dp(3),0)}
+                priorities.add(p to b)
+                row.addView(b,LinearLayout.LayoutParams(0,t.dp(42),1f).apply{setMargins(t.dp(1),t.dp(1),t.dp(1),t.dp(1))})
+            }
+            body.addView(row)
+        }
+        body.addView(t.text("БОЕВЫЕ СПОСОБНОСТИ",9f,t.orange,true))
+        val actions=mutableListOf<Triple<Int,TextView,Button>>()
+        listOf(3,4,5).forEach{i->
+            val row=t.row().apply{gravity=Gravity.CENTER_VERTICAL}
+            val info=t.text("",9f,t.white).apply{maxLines=3;setPadding(t.dp(4),0,t.dp(2),0)}
+            val action=t.button("Пуск"){if(s.combat.action(s,i))changed()}.apply{textSize=9f;maxLines=1}
+            row.addView(info,LinearLayout.LayoutParams(0,-2,1f))
+            row.addView(action,LinearLayout.LayoutParams(t.dp(83),t.dp(31)))
+            body.addView(row)
+            actions.add(Triple(i,info,action))
+        }
+        val viewport=android.graphics.Rect();anchor.getWindowVisibleDisplayFrame(viewport)
+        val scrolling=ScrollView(t.c).apply{addView(body);isVerticalScrollBarEnabled=false}
+        val height=minOf(t.dp(246), (viewport.height()-t.dp(42)).coerceAtLeast(t.dp(90)))
+        frame.addView(scrolling,LinearLayout.LayoutParams(-1,height))
+        popup.contentView=frame
+        popup.width=minOf(t.dp(370),viewport.width().coerceAtLeast(t.dp(180)))
+        popup.height=-2;popup.isFocusable=true;popup.isOutsideTouchable=true
+        popup.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        popup.elevation=t.dp(10).toFloat()
+        fun refresh(){
+            val protected=minOf(s.energy,s.currentEnergyReserve)
+            val remaining=(s.energy-protected).coerceAtLeast(0)
+            val text="Энергия: "+s.energy+" / "+s.maxEnergy+" Э  ·  +"+s.energyRecoveryRate+" Э/с\nРезерв: "+protected+" Э  ·  Остальным: "+remaining+" Э"
+            if(reserve.text.toString()!=text)reserve.text=text
+            energyMeter.maximum=s.maxEnergy;energyMeter.value=s.energy
+            priorities.forEach{(p,b)->
+                val active=s.energyPriority==p
+                val desc=when(p){
+                    EnergyPriority.BALANCED->"Без резерва"
+                    EnergyPriority.SHIELDS->"Восстановление щитов"
+                    EnergyPriority.WEAPONS->"Огонь турелей"
+                    EnergyPriority.ENGINES->"Тяга и манёвр"
+                }
+                val amount=if(p==EnergyPriority.BALANCED)"0 Э" else if(s.priorityReserve(p)>0)"Резерв "+s.priorityReserve(p)+" Э" else "До "+(s.maxEnergy/4)+" Э · ожидание"
+                val label=(if(active)"✓ " else "")+p.label+" · "+amount+"\n"+desc
+                if(b.text.toString()!=label){
+                    b.text=label;b.background=controlPanel(if(active)green else 0xff45606d.toInt(),active)
+                    b.setTextColor(if(active)green else t.white)
+                }
+            }
+            actions.forEach{(i,info,b)->
+                val effect=when(i){
+                    3->"+"+s.combat.repairAmount(s)+" корпуса · 120 Э"
+                    4->"Подавление "+s.combat.empDuration(s)+" с · 85 Э"
+                    else->"−75% урона 2 с · 55 Э"
+                }
+                val block=s.combat.systemBlock(s,i)
+                val cooldown=s.combat.systemCooldown(i)
+                val label=Catalog.abilities[i]+" · "+effect+"\n"+(if(cooldown>0f)"Осталось "+kotlin.math.ceil(cooldown).toInt()+" с" else block?:"Готово")
+                if(info.text.toString()!=label)info.text=label
+                val enabled=block==null
+                b.isEnabled=enabled
+                b.text=if(enabled)"Готово · Пуск" else if(cooldown>0f)"Ждать" else "Недоступно"
+                info.setTextColor(if(enabled)green else t.muted)
+            }
+        }
+        val tick=object:Runnable{
+            override fun run(){
+                if(!popup.isShowing)return
+                if(!anchor.isAttachedToWindow){popup.dismiss();return}
+                refresh()
+                frame.postDelayed(this,250L)
+            }
+        }
+        popup.setOnDismissListener{frame.removeCallbacks(tick)}
+        refresh()
+        val loc=IntArray(2);anchor.getLocationOnScreen(loc)
+        val left=(loc[0]+anchor.width/2-popup.width/2).coerceIn(viewport.left,(viewport.right-popup.width).coerceAtLeast(viewport.left))
+        val top=(loc[1]-height-t.dp(39)).coerceIn(viewport.top,(viewport.bottom-height-t.dp(39)).coerceAtLeast(viewport.top))
+        popup.showAtLocation(anchor,Gravity.TOP or Gravity.LEFT,left,top)
+        frame.post(tick)
     }
     private fun combatIcon(button:Button,glyph:String,color:Int=t.white):Button{
         val size=t.dp(if(shortScreen)11 else 13)
@@ -544,8 +803,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val top=t.row().apply { background=edgePanel();setPadding(t.dp(3),t.dp(2),t.dp(3),t.dp(2)) }
         val menu=hudButton("☰",""){}.apply{contentDescription="Выпадающее меню"}
         menu.setOnClickListener{
-            val names=listOf("Главное меню","Ангар","Модули","Вооружение","Фракции","Магазин","Задания","Инвентарь","Грузовой трюм","Бортовой ИИ","Карта","Сканер","Дроны","Настройки")
-            val items=names.map{n->NeonPopup.Entry(if(n=="Главное меню")"Командный центр" else if(n=="Дроны")"Палубная группа" else n,t.navGlyph(n)){open(n)}}.toMutableList()
+            val names=listOf("Главное меню","Ангар","Модули","Вооружение","Фракции","Задания","Инвентарь","Грузовой трюм","Бортовой ИИ","Карта сектора","Дроны","Настройки")
+            val items=names.map{n->NeonPopup.Entry(if(n=="Главное меню")"Командный центр" else if(n=="Дроны")"Палубная группа" else if(n=="Карта сектора")"Карта" else n,t.navGlyph(n)){open(n)}}.toMutableList()
             if(!s.battle)items.add(NeonPopup.Entry("Учебная атака","battle"){s.beginBattle();changed()})
             NeonPopup.show(t,menu,"КОМАНДНОЕ МЕНЮ",items,2)
         }
@@ -620,7 +879,16 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                         val oreHit=glass.resourceMark?.let{m->
                             kotlin.math.abs(event.x-m.x)<=t.dp(58)&&event.y>=m.y-t.dp(18)&&event.y<=m.y+t.dp(36)
                         }==true
-                        if(oreHit&&!s.battle&&s.navigationContact!=null){clearOreSelection()}
+                        val asteroidHit=if(!s.battle&&asteroidSector==s.sector)Targeting.inspect(asteroidHits,event.x,event.y,t.dp(5).toFloat()) else null
+                        if(asteroidHit!=null&&hit==null&&(bodyHit==null||asteroidHit.distance<bodyHit.distance)){
+                            if(s.markResourceTarget(asteroidHit.id)){
+                                clearInspection();clearCelestialSelection()
+                                scannerCandidate=asteroidHit.id;scannerRouteId=asteroidHit.id
+                                if(scannerOpen)toggleScanner()
+                                if(navigationTab!=2)selectNavigationTab(2) else{refreshNavigationTab();refreshMiningControls()}
+                                changed()
+                            }
+                        }else if(oreHit&&!s.battle&&s.navigationContact!=null){clearOreSelection()}
                         else if(hit!=null&&inspectionContact(hit.id)!=null){
                             clearCelestialSelection()
                             val previous=glass.inspectedId
@@ -660,37 +928,78 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             val b=FlightEdgeTab(t,label,true){selectNavigationTab(i)}
             navigationTabs.add(b);tabs.addView(b,LinearLayout.LayoutParams(-1,t.dp(tabHeight)).apply{bottomMargin=t.dp(1)})
         }
-        targetContent=t.row().apply{gravity=Gravity.TOP}
-        val telemetry=t.column().apply{setPadding(t.dp(2),0,t.dp(3),0)}
-        flight=t.text("",9f,t.white,false).apply{includeFontPadding=false}
-        telemetry.addView(flight)
-        // Speed and attitude share the lower-right instrument cluster.
-        targetContent.addView(telemetry,LinearLayout.LayoutParams(0,-2,1.12f))
-        targetContent.addView(View(t.c).apply{setBackgroundColor(0xff35414a.toInt())},LinearLayout.LayoutParams(t.dp(1),t.dp(77)).apply{setMargins(t.dp(2),0,t.dp(2),0)})
-        val target=t.column().apply{setPadding(t.dp(3),0,t.dp(1),0)}
-        targetLabel=t.text("Цель: —",10f,t.orange,true).apply{includeFontPadding=false}
-        target.addView(targetLabel)
+        // Only the contents of the existing left target drawer change.
+        targetContent=t.column()
+        targetLabel=t.text("Цель: —",11f,t.orange,true).apply{includeFontPadding=false}
+        targetContent.addView(targetLabel)
         targetBar=ProgressBar(t.c,null,android.R.attr.progressBarStyleHorizontal).apply{max=16500;progressTintList=android.content.res.ColorStateList.valueOf(0xffff777b.toInt())}
-        target.addView(targetBar,LinearLayout.LayoutParams(-1,t.dp(3)))
-        autoTarget=hudButton("АВТОЦЕЛЬ",""){if(s.battle){glass.inspectedId=null;s.targeting.auto();changed()}else toggleFlightAuto()}.apply{textSize=9f;maxLines=1}
-        target.addView(autoTarget,LinearLayout.LayoutParams(-1,t.dp(24)).apply{topMargin=t.dp(3)})
-        clearOreTarget=hudButton("СНЯТЬ ЦЕЛЬ",""){clearOreSelection()}.apply{textSize=9f;maxLines=1;visibility=View.GONE}
-        target.addView(clearOreTarget,LinearLayout.LayoutParams(-1,t.dp(24)).apply{topMargin=t.dp(2)})
-        targetContent.addView(target,LinearLayout.LayoutParams(0,-2,1f))
+        targetContent.addView(targetBar,LinearLayout.LayoutParams(-1,t.dp(3)))
+        targetOreGrid=t.column().apply{visibility=View.GONE}
+        repeat(2){rowIndex->
+            val row=t.row()
+            repeat(3){col->
+                val cell=t.column().apply{gravity=Gravity.CENTER;setPadding(t.dp(1),t.dp(2),t.dp(1),t.dp(2))}
+                val ore=CargoItem.values()[rowIndex*3+col]
+                cell.addView(MaterialGlyph(t,ore),LinearLayout.LayoutParams(t.dp(24),t.dp(24)))
+                val label=t.text("",8.5f,t.white,true).apply{gravity=Gravity.CENTER;maxLines=2;includeFontPadding=false}
+                cell.addView(label,LinearLayout.LayoutParams(-1,-2))
+                cell.contentDescription=ore.label
+                targetOreCells.add(cell to label)
+                row.addView(cell,LinearLayout.LayoutParams(0,-2,1f))
+            }
+            targetOreGrid.addView(row)
+        }
+        targetContent.addView(targetOreGrid)
+        val targetActions=t.row()
+        autoTarget=hudButton("ЛЕТЕТЬ К ЦЕЛИ",""){if(s.battle){glass.inspectedId=null;s.targeting.auto();changed()}else toggleFlightAuto()}.apply{textSize=9f;maxLines=1}
+        targetActions.addView(autoTarget,LinearLayout.LayoutParams(0,t.dp(27),1f))
+        clearOreTarget=hudButton("СНЯТЬ ЦЕЛЬ",""){clearOreSelection()}.apply{textSize=8.5f;maxLines=1;visibility=View.GONE}
+        targetActions.addView(clearOreTarget,LinearLayout.LayoutParams(0,t.dp(27),.8f).apply{leftMargin=t.dp(2)})
+        targetContent.addView(targetActions)
+        targetLocation=hudButton("Координаты ▾",""){
+            targetCoordinatesOpen=!targetCoordinatesOpen
+            flight.visibility=if(targetCoordinatesOpen)View.VISIBLE else View.GONE
+            refreshFlight()
+        }.apply{textSize=8.5f;maxLines=2;gravity=Gravity.CENTER_VERTICAL}
+        targetContent.addView(targetLocation,LinearLayout.LayoutParams(-1,t.dp(27)).apply{topMargin=t.dp(2)})
+        flight=t.text("",9f,t.white,false).apply{includeFontPadding=false;visibility=View.GONE}
+        targetContent.addView(flight)
         navigationPanel.addView(targetContent)
-        miningStatus=t.text("",9f,t.gold,true).apply{maxLines=2;visibility=View.GONE}
+        miningStatus=t.text("",9f,t.gold,true).apply{maxLines=Int.MAX_VALUE;visibility=View.GONE}
         navigationPanel.addView(miningStatus)
-        miningButton=hudButton("ВЫПУСТИТЬ ДРОНЫ",""){if(s.toggleMining())changed()}.apply{textSize=9f;maxLines=1;visibility=View.GONE}
-        navigationPanel.addView(miningButton,LinearLayout.LayoutParams(-1,t.dp(24)))
+        val mineActions=t.row()
+        miningModeButton=hudButton("РЕЖИМ ДОБЫЧИ",""){chooseMiningMode()}.apply{textSize=8.5f;maxLines=2;visibility=View.GONE}
+        mineActions.addView(miningModeButton,LinearLayout.LayoutParams(0,t.dp(28),.9f))
+        miningButton=hudButton("ВЫПУСТИТЬ ДРОНЫ",""){if(s.toggleMining())changed()}.apply{textSize=9f;maxLines=2;visibility=View.GONE}
+        mineActions.addView(miningButton,LinearLayout.LayoutParams(0,t.dp(28),1f).apply{leftMargin=t.dp(2)})
+        navigationPanel.addView(mineActions)
         navigationBody=t.column()
-        tabText=t.text("",9.5f,t.white).apply{includeFontPadding=false}
+        tabCard=t.column().apply{
+            background=controlPanel(0xff45606d.toInt())
+            setPadding(t.dp(6),t.dp(5),t.dp(6),t.dp(5))
+        }
+        tabText=t.text("",11f,t.gold,true).apply{includeFontPadding=false;maxLines=2}
+        tabSubtext=t.text("",9f,t.white).apply{maxLines=4}
+        tabCard.addView(tabText);tabCard.addView(tabSubtext)
         taskCards=t.column()
-        val scrollContent=t.column();scrollContent.addView(tabText);scrollContent.addView(taskCards)
-        taskScroll=ScrollView(t.c).apply{addView(scrollContent);isVerticalScrollBarEnabled=false}
-        navigationBody.addView(taskScroll,LinearLayout.LayoutParams(-1,t.dp(if(shortScreen)66 else 86)))
+        val scrollContent=t.column();scrollContent.addView(tabCard);scrollContent.addView(taskCards)
+        taskScroll=object:ScrollView(t.c){
+            override fun onMeasure(w:Int,h:Int){
+                super.onMeasure(w,View.MeasureSpec.makeMeasureSpec(t.dp(if(shortScreen)91 else 116),View.MeasureSpec.AT_MOST))
+            }
+        }.apply{addView(scrollContent);isVerticalScrollBarEnabled=false}
+        navigationBody.addView(taskScroll,LinearLayout.LayoutParams(-1,-2))
+        taskPager=t.row().apply{gravity=Gravity.CENTER_VERTICAL;visibility=View.GONE}
+        taskPrev=hudButton("‹",""){taskPage--;showTaskPage()}.apply{textSize=12f}
+        taskNext=hudButton("›",""){taskPage++;showTaskPage()}.apply{textSize=12f}
+        taskPageLabel=t.text("",9f,t.muted,true).apply{gravity=Gravity.CENTER}
+        taskPager.addView(taskPrev,LinearLayout.LayoutParams(t.dp(32),t.dp(23)))
+        taskPager.addView(taskPageLabel,LinearLayout.LayoutParams(0,-2,1f))
+        taskPager.addView(taskNext,LinearLayout.LayoutParams(t.dp(32),t.dp(23)))
+        navigationBody.addView(taskPager)
         tabAction=hudButton("Открыть",""){
             if(!s.wormhole.active&&navigationTab==3){
-                releaseCameraControls();AltairMap.show(t,tabAction,s,changed,{open("Карта")},inspect=::inspectMapContact)
+                releaseCameraControls();AltairMap.show(t.forMenu(),tabAction,s,changed,{open("Карта")},inspect=::inspectMapContact)
             }else open(when(navigationTab){1->"Задания";2->"Сканер";else->"Карта"})
         }.apply{textSize=9f}
         navigationBody.addView(tabAction,LinearLayout.LayoutParams(-1,t.dp(24)))
@@ -699,9 +1008,11 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         routeAuto=hudButton("АВТОПИЛОТ",""){toggleFlightAuto()}.apply{textSize=9f;visibility=View.GONE}
         val autoRow=t.row()
         autoRow.addView(routeAuto,LinearLayout.LayoutParams(0,t.dp(24),1f))
-        cruiseToggle=hudButton("АВТО ×8",""){s.cruiseEnabled=!s.cruiseEnabled;changed()}.apply{textSize=8.5f;maxLines=1;visibility=View.GONE}
+        cruiseToggle=hudButton("Автокруиз",""){s.cruiseEnabled=!s.cruiseEnabled;changed()}.apply{textSize=8.5f;maxLines=1;visibility=View.GONE}
         autoRow.addView(cruiseToggle,LinearLayout.LayoutParams(0,t.dp(24),1f))
         navigationBody.addView(autoRow)
+        cruiseHint=t.text("",8.5f,t.muted).apply{maxLines=2;visibility=View.GONE}
+        navigationBody.addView(cruiseHint)
         bookmarkRoutes=hudButton("★ Закладки",""){
             releaseCameraControls();RouteBookmarksView.show(t,bookmarkRoutes,s,changed)
         }.apply{textSize=9f;visibility=View.GONE}
@@ -722,13 +1033,42 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         scaleButton("+"){scannerMap.zoom(true)}
         scannerFocus=scaleButton("Сектор",2f){scannerMap.toggleFocus();scannerFocus.text=if(scannerMap.sectorFocus)"Сектор" else "М7"}
         scaleButton("Авто",1.5f){scannerMap.resetZoom()}
-        scannerPanel.addView(scale)
         val sh=t.c.resources.configuration.screenHeightDp
-        val available=sh-(18+compactHeight+8)-controlLayout.drawerReserve-20
-        val mapHeight=(available-116).coerceIn(40,150)
-        scannerPanel.addView(scannerMap,LinearLayout.LayoutParams(-1,t.dp(mapHeight)))
+        val available=(sh-(18+compactHeight+8)-controlLayout.throttleHeight-controlLayout.edge-5).coerceAtLeast(96)
+        val previousBodyHeight=(available-47).coerceAtLeast(52)
+        // Double the actual circular map's viewport, not its world-space range.
+        // Stop above the bottom instrument switches and keep the throttle exposed.
+        val driveReserve=5+controlLayout.instrumentHeight+4+(if(shortScreen)31 else 35)+5
+        val maxScannerBody=(sh-(18+compactHeight+8)-driveReserve-47).coerceAtLeast(52)
+        val bodyHeight=(23+2*(previousBodyHeight-23)).coerceAtMost(maxScannerBody)
+        val scannerBody=t.row()
+        val scannerMapColumn=t.column()
+        scannerMapColumn.addView(scale)
+        scannerMapColumn.addView(scannerMap,LinearLayout.LayoutParams(-1,0,1f))
+        scannerBody.addView(scannerMapColumn,LinearLayout.LayoutParams(0,-1,1.35f))
+        val scannerRight=t.column().apply{setPadding(t.dp(4),0,0,0)}
+        val scannerReadings=t.column()
+        val readingScroll=ScrollView(t.c).apply{isVerticalScrollBarEnabled=false;addView(scannerReadings)}
+        scannerRight.addView(readingScroll,LinearLayout.LayoutParams(-1,0,1f))
         scannerDetail=t.text("Выберите контакт",9f,t.gold,true).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
-        scannerPanel.addView(scannerDetail)
+        scannerReadings.addView(scannerDetail)
+        scannerSummary=t.text("",8.5f,t.muted).apply{maxLines=2;includeFontPadding=false}
+        scannerReadings.addView(scannerSummary)
+        scannerOreGrid=t.column()
+        repeat(2){r->
+            val row=t.row()
+            repeat(3){c->
+                val ore=CargoItem.values()[r*3+c]
+                val cell=t.column().apply{gravity=Gravity.CENTER}
+                cell.addView(MaterialGlyph(t,ore),LinearLayout.LayoutParams(t.dp(18),t.dp(18)))
+                val label=t.text("",8f,t.white,true).apply{gravity=Gravity.CENTER;maxLines=2;includeFontPadding=false}
+                cell.addView(label,LinearLayout.LayoutParams(-1,-2))
+                scannerOreCells.add(cell to label)
+                row.addView(cell,LinearLayout.LayoutParams(0,-2,1f))
+            }
+            scannerOreGrid.addView(row)
+        }
+        scannerReadings.addView(scannerOreGrid)
         val routeRow=t.row()
         scannerChoice=hudButton("Цель ▾",""){}.apply{textSize=9f;maxLines=1}
         scannerChoice.setOnClickListener{
@@ -745,14 +1085,16 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             }
         }.apply{textSize=9f;maxLines=1}
         routeRow.addView(scannerRoute,LinearLayout.LayoutParams(0,t.dp(24),1.4f))
-        scannerPanel.addView(routeRow)
+        scannerRight.addView(routeRow)
+        scannerBody.addView(scannerRight,LinearLayout.LayoutParams(0,-1,1f))
+        scannerPanel.addView(scannerBody,LinearLayout.LayoutParams(-1,t.dp(bodyHeight)))
         val scannerButtons=t.row()
         scannerAction=hudButton("Скан",""){if(s.scan())changed()}.apply{textSize=9f;maxLines=1}
         scannerButtons.addView(scannerAction,LinearLayout.LayoutParams(0,t.dp(24),1.5f))
         scannerButtons.addView(hudButton("Карта",""){open("Сканер")}.apply{textSize=9f},LinearLayout.LayoutParams(0,t.dp(24),1f))
-        scannerPanel.addView(scannerButtons)
         scoutAction=hudButton("Разведчик",""){if(s.toggleScout())changed()}.apply{textSize=9f;maxLines=1}
-        scannerPanel.addView(scoutAction,LinearLayout.LayoutParams(-1,t.dp(24)))
+        scannerButtons.addView(scoutAction,LinearLayout.LayoutParams(0,t.dp(24),2f))
+        scannerPanel.addView(scannerButtons)
         scannerTab=FlightEdgeTab(t,"СКАНЕР",false){toggleScanner()}
         root.addView(mid,LinearLayout.LayoutParams(-1,0,1f))
         val bottom=t.column().apply { setPadding(t.dp(2),0,t.dp(2),t.dp(2)) }
@@ -810,7 +1152,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         })
         val compassWidth=(t.c.resources.configuration.screenWidthDp*.45f).toInt()
         val screenWidth=t.c.resources.configuration.screenWidthDp
-        val navWidth=(screenWidth*.215f).toInt().coerceIn(138,210)
+        val navWidth=(screenWidth*.25f).toInt().coerceIn(162,235)
         val railWidth=t.dp(27)
         val panelTop=t.dp(18+compactHeight+8)
         hudRoot.addView(navigationPanel,FrameLayout.LayoutParams(t.dp(navWidth),-2,Gravity.TOP or Gravity.LEFT).apply{leftMargin=railWidth+t.dp(2);topMargin=panelTop})
@@ -847,8 +1189,19 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             refreshCelestialCard()
         }.apply{visibility=View.GONE;textSize=10f}
         celestialCard.addView(celestialResearch,LinearLayout.LayoutParams(-1,t.dp(30)))
+        // A passive, frameless radar overlay; it never intercepts flight gestures.
+        val radarAvailable=screenHeight-(18+compactHeight+8)-controlLayout.drawerReserve-12
+        val radarHeight=radarAvailable.coerceIn(68,168)
+        val radarWidth=(screenWidth*.205f).toInt().coerceIn(108,190)
+        miniRadar=FlightMiniRadar(t,s)
+        hudRoot.addView(miniRadar,FrameLayout.LayoutParams(t.dp(radarWidth),t.dp(radarHeight),Gravity.TOP or Gravity.RIGHT).apply{
+            topMargin=panelTop;rightMargin=railWidth+t.dp(3)
+        })
         hudRoot.addView(celestialCard,FrameLayout.LayoutParams(t.dp((screenWidth*.24f).toInt().coerceIn(145,220)),-2,Gravity.TOP or Gravity.RIGHT).apply{rightMargin=railWidth+t.dp(2);topMargin=panelTop})
-        hudRoot.addView(scannerPanel,FrameLayout.LayoutParams(t.dp((screenWidth*.25f).toInt().coerceIn(155,235)),-2,Gravity.TOP or Gravity.RIGHT).apply{rightMargin=railWidth+t.dp(2);topMargin=panelTop})
+        hudRoot.addView(scannerPanel,FrameLayout.LayoutParams(t.dp((screenWidth*.40f).toInt().coerceIn(238,400)),-2,Gravity.TOP or Gravity.RIGHT).apply{
+            rightMargin=maxOf(railWidth+t.dp(2),t.dp(controlLayout.throttleWidth+controlLayout.edge+4))
+            topMargin=panelTop
+        })
         hudRoot.addView(tabs,FrameLayout.LayoutParams(railWidth,-2,Gravity.TOP or Gravity.LEFT).apply{topMargin=panelTop})
         hudRoot.addView(scannerTab,FrameLayout.LayoutParams(railWidth,t.dp((tabHeight*1.8f).toInt()),Gravity.TOP or Gravity.RIGHT).apply{topMargin=panelTop})
         hudRoot.addView(compass,FrameLayout.LayoutParams(t.dp(compassWidth),t.dp(30),Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{topMargin=t.dp(18+compactHeight+4+25)})
@@ -937,7 +1290,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             run{
                 battleToggle=combatIcon(hudButton("АВТОБОЙ","",green){s.combat.automatic=!s.combat.automatic;changed()},"play",green)
                 row.addView(battleToggle,LinearLayout.LayoutParams(0,t.dp(controlHeight),1.05f))
-                fire=combatIcon(hudButton("ОГОНЬ","",0xffff7885.toInt()){s.combat.action(s,0);changed()},"crosshair")
+                fire=combatIcon(hudButton("ОГОНЬ ▾","",0xffff7885.toInt()){},"crosshair")
+                fire!!.setOnClickListener{showTurretPopup(fire!!)}
+                fire!!.setOnLongClickListener{if(s.combat.action(s,0))changed();true}
                 row.addView(fire,LinearLayout.LayoutParams(0,t.dp(controlHeight),.82f))
                 missileSelect=combatIcon(hudButton("ТИП ▾","",t.cyan){},"rocket")
                 missileSelect!!.setOnClickListener{
@@ -958,13 +1313,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 actionStatus=null
                 pendingDots=dots
                 val abilities=combatIcon(hudButton("СИСТЕМЫ","",t.cyan){},"gear")
-                abilities.setOnClickListener{
-                    val items=EnergyPriority.values().map{priority->NeonPopup.Entry((if(s.energyPriority==priority)"● " else "")+priority.label,"bolt"){s.energyPriority=priority;changed()}}.toMutableList()
-                    listOf(3,4,5).forEach{i->items.add(NeonPopup.Entry(Catalog.abilities[i],"gear"){s.combat.action(s,i);changed()})}
-                    NeonPopup.show(t,abilities,"СИСТЕМЫ · ПРИОРИТЕТ ЭНЕРГИИ",items,2)
-                }
+                abilities.setOnClickListener{showSystemsPopup(abilities)}
                 row.addView(abilities,LinearLayout.LayoutParams(0,t.dp(controlHeight),.84f))
-                retreatButton=combatIcon(hudButton("ОТХОД","",orange){if(s.battle){s.retreat();changed()}},"return")
+                retreatButton=combatIcon(hudButton("ОТХОД","",orange){if(s.canRetreat){releaseCameraControls();s.retreat();changed()}},"return")
                 row.addView(retreatButton,LinearLayout.LayoutParams(0,t.dp(controlHeight),.8f))
             }
             val combat=t.column().apply{background=glassPanel();setPadding(t.dp(4),t.dp(2),t.dp(4),t.dp(3));gravity=Gravity.CENTER_HORIZONTAL}
@@ -1007,15 +1358,120 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             }
         }
     }
+    private fun miningPopup(title:String,build:(android.app.Dialog,LinearLayout,LinearLayout)->Unit){
+        val dialog=android.app.Dialog(t.c)
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        val root=t.column().apply{background=t.panel(0xff090f16.toInt(),t.orange);setPadding(t.dp(12),t.dp(8),t.dp(12),t.dp(8))}
+        root.addView(t.text(title.uppercase(),14f,t.orange,true))
+        val content=t.column()
+        val scroll=android.widget.ScrollView(t.c).apply{addView(content);isFillViewport=false}
+        root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        val footer=t.row()
+        root.addView(footer,LinearLayout.LayoutParams(-1,t.dp(32)))
+        build(dialog,content,footer)
+        dialog.setContentView(root)
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        dialog.show()
+        val dm=t.c.resources.displayMetrics
+        dialog.window?.setLayout(minOf(t.dp(420),(dm.widthPixels*.76f).toInt()),minOf(t.dp(290),(dm.heightPixels*.86f).toInt()))
+        dialog.window?.decorView?.systemUiVisibility=5894
+    }
+    private fun chooseMiningMode(){
+        miningPopup("Режим добычи"){dialog,content,footer->
+            MiningFleet.Mode.values().forEach{mode->
+                val description=when(mode){
+                    MiningFleet.Mode.ALL->"Смешанная добыча всех ресурсов"
+                    MiningFleet.Mode.SELECTED->"Ручной выбор состава груза"
+                    MiningFleet.Mode.AUTO->"По потребностям производства"
+                }
+                val row=t.column().apply{
+                    background=if(s.mining.mode==mode)t.activePanel() else t.panel()
+                    setPadding(t.dp(8),t.dp(4),t.dp(8),t.dp(4))
+                    isClickable=true
+                    setOnClickListener{
+                        dialog.dismiss()
+                        if(mode==MiningFleet.Mode.SELECTED)chooseMiningResources()
+                        else{s.mining.mode=mode;changed();refreshMiningControls()}
+                    }
+                }
+                row.addView(t.text((if(s.mining.mode==mode)"●  " else "○  ")+mode.label,12f,t.orange,true))
+                row.addView(t.text(description,10f,t.muted))
+                content.addView(row,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(3)})
+            }
+            footer.addView(t.button("ЗАКРЫТЬ"){dialog.dismiss()},LinearLayout.LayoutParams(-1,-1))
+        }
+    }
+    private fun chooseMiningResources(){
+        val deposit=s.navigationContact?:return
+        val ores=CargoItem.values().take(6).filter{deposit.remaining[it.ordinal]>0}
+        if(ores.isEmpty())return
+        val checked=ores.filter{it in s.mining.selected}.toMutableSet()
+        miningPopup("Ресурсы · M-"+deposit.id){dialog,content,footer->
+            val apply=t.button("ПРИМЕНИТЬ"){
+                if(checked.isNotEmpty()){
+                    s.mining.selected.clear();s.mining.selected.addAll(checked)
+                    s.mining.mode=MiningFleet.Mode.SELECTED
+                    dialog.dismiss();changed();refreshMiningControls()
+                }
+            }.apply{isEnabled=checked.isNotEmpty()}
+            ores.forEach{ore->
+                val row=t.row().apply{setPadding(t.dp(6),0,t.dp(6),0)}
+                val mark=t.text("",14f,t.orange,true)
+                fun refresh(){mark.text=if(ore in checked)"✓" else "□";row.background=if(ore in checked)t.activePanel() else t.panel();apply.isEnabled=checked.isNotEmpty()}
+                row.addView(mark,LinearLayout.LayoutParams(t.dp(24),-2))
+                row.addView(MaterialGlyph(t,ore),LinearLayout.LayoutParams(t.dp(26),t.dp(26)).apply{rightMargin=t.dp(6)})
+                row.addView(t.text(ore.label,11f,t.white),LinearLayout.LayoutParams(0,-2,1f))
+                row.addView(t.text(deposit.remaining[ore.ordinal].toString()+" т",11f,t.gold,true))
+                row.setOnClickListener{if(!checked.add(ore))checked.remove(ore);refresh()}
+                refresh()
+                content.addView(row,LinearLayout.LayoutParams(-1,t.dp(30)).apply{topMargin=t.dp(2)})
+            }
+            footer.addView(t.button("ОТМЕНА"){dialog.dismiss()},LinearLayout.LayoutParams(0,-1,1f))
+            footer.addView(apply,LinearLayout.LayoutParams(0,-1,1f))
+        }
+    }
+    private fun refreshTargetOres(){
+        val deposit=if(s.battle)null else s.navigationContact
+        val hasOre=deposit!=null&&deposit.remaining.any{it>0}&&s.survey.resolution(s.sector)>0
+        targetOreGrid.visibility=if(hasOre)View.VISIBLE else View.GONE
+        val abbreviations=listOf("Fe","Ni","Co","Cu","Si","Aq")
+        targetOreCells.forEachIndexed{i,(cell,label)->
+            val n=deposit?.remaining?.getOrNull(i)?:0
+            cell.visibility=if(hasOre&&n>0)View.VISIBLE else View.GONE
+            if(hasOre&&n>0){
+                val value=abbreviations[i]+" "+s.survey.quantityText(s.sector,n)+" т"
+                if(label.text.toString()!=value)label.text=value
+                cell.contentDescription=CargoItem.values()[i].label+" · "+value
+            }
+        }
+        for(i in 0 until targetOreGrid.childCount){
+            val row=targetOreGrid.getChildAt(i) as LinearLayout
+            row.visibility=if((0 until row.childCount).any{row.getChildAt(it).visibility==View.VISIBLE})View.VISIBLE else View.GONE
+        }
+    }
+    private fun refreshMiniRadar(){
+        if(!::miniRadar.isInitialized)return
+        val show=!scannerOpen&&(!::celestialCard.isInitialized||celestialCard.visibility!=View.VISIBLE)
+        miniRadar.visibility=if(show)View.VISIBLE else View.GONE
+        if(show)miniRadar.refresh()
+    }
     private fun refreshMiningControls(){
         if(!::miningButton.isInitialized)return
         val visible=(navigationTab==0||navigationTab==2)&&!s.battle&&(s.navigationContact!=null||s.mining.active)
         miningButton.visibility=if(visible)View.VISIBLE else View.GONE
+        miningModeButton.visibility=miningButton.visibility
+        miningModeButton.text=s.mining.mode.label
         miningStatus.visibility=if(visible)View.VISIBLE else View.GONE
-        val label=if(s.mining.active)"ОТОЗВАТЬ ДРОНЫ" else "ВЫПУСТИТЬ ДРОНЫ"
+        val label=if(s.mining.active)"ОТОЗВАТЬ" else "ДОБЫВАТЬ"
         if(miningButton.text.toString()!=label)miningButton.text=label
         miningButton.isEnabled=s.mining.active||s.canLaunchDrones
-        val info=if(s.mining.active||s.mining.delivered>0)s.mining.status else if(s.canLaunchDrones)"4 дрона · готовы" else "Дроны: нужна зона добычи"
+        if(miningButton.isSelected!=miningButton.isEnabled){
+            miningButton.isSelected=miningButton.isEnabled
+            miningButton.background=controlPanel(if(miningButton.isEnabled)green else 0xff45606d.toInt(),miningButton.isEnabled)
+            miningButton.setTextColor(if(miningButton.isEnabled)green else t.muted)
+        }
+        val info=if(s.mining.active)s.mining.status else if(s.canLaunchDrones)s.mining.integrity.available.toString()+" дронов · готовы к отправке" else (s.droneLaunchBlock(CargoItem.MINING_DRONE)?:"Вылет недоступен")
+        miningStatus.setTextColor(if(s.canLaunchDrones||s.mining.active)green else t.muted)
         if(miningStatus.text.toString()!=info)miningStatus.text=info
     }
     fun refreshFlight(){
@@ -1066,8 +1522,16 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             }
         }
         val q=s.pose
-        val value=s.sector+"\nX "+q.x.toLong()+"\nY "+q.y.toLong()+"\nZ "+q.z.toLong()+" м"
-        if(flight.text.toString()!=value)flight.text=value
+        if(::targetLocation.isInitialized){
+            val location="Система "+s.sector+" · Координаты "+if(targetCoordinatesOpen)"▲" else "▾"
+            if(targetLocation.text.toString()!=location)targetLocation.text=location
+            targetLocation.contentDescription="Система "+s.sector+" · Координаты "+if(targetCoordinatesOpen)"скрыть" else "показать"
+            if(targetCoordinatesOpen){
+                val value="X "+q.x.toLong()+" м · Y "+q.y.toLong()+" м\nZ "+q.z.toLong()+" м"
+                if(flight.text.toString()!=value)flight.text=value
+            }
+        }
+        refreshMiniRadar()
         if(::readout.isInitialized)readout.update(s.speed,q.pitch,q.roll)
         if(compass.heading!=s.heading)compass.heading=s.heading
         val thrust=s.motion.thrust
@@ -1122,8 +1586,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val targetText=if(!s.battle&&s.shipApproach.targetId!=null)shipRouteText() else if(celestial!=null)celestial.name+"\n"+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",AltairSystem.navigationDistance(celestial,s.pose)/1000.0)+"\n"+s.planetRoute.status else if(waypoint!=null&&bearing!=null){
             val turn=if(kotlin.math.abs(bearing.yaw)<3f)"↑" else if(bearing.yaw>0f)"→" else "←"
             val vertical=if(bearing.pitch>3f)" ↑" else if(bearing.pitch < -3f)" ↓" else ""
-            waypoint.name+"\n"+turn+" "+kotlin.math.abs(bearing.yaw).toInt()+"°"+vertical+" "+kotlin.math.abs(bearing.pitch).toInt()+"°\n"+bearing.distance.toInt()+" м"+(if(waypoint.depleted)" · ИСТОЩЁН" else if(waypoint.readyForDrones(s.pose))" · ЗОНА ДОБЫЧИ" else "")
-        }else if(target==null)"Цель: —\nНет контактов\n—" else target.name+"\n"+(if(s.targeting.manualId!=null)"РУЧНОЙ" else "АВТО")+" • "+target.hp+"\n"+(s.targeting.distance(target).toInt())+" м"+(target.combatRating?.let{" · Ур. "+it.level}?:"")
+            "Астероид "+waypoint.name+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",bearing.distance/1000.0)+"\n"+turn+" "+kotlin.math.abs(bearing.yaw).toInt()+"°"+vertical+" "+kotlin.math.abs(bearing.pitch).toInt()+"°"+(if(waypoint.depleted)" · ИСТОЩЁН" else if(waypoint.readyForDrones(s.pose))" · ЗОНА ДОБЫЧИ" else "")
+        }else if(target==null)"Цель не выбрана" else target.name+"\n"+(if(s.targeting.manualId!=null)"РУЧНОЙ" else "АВТО")+" • "+target.hp+"\n"+(s.targeting.distance(target).toInt())+" м"+(target.combatRating?.let{" · Ур. "+it.level}?:"")
         val navText=if(s.docking.locked)s.docking.stationName+"\n"+s.docking.port?.label+" · "+s.docking.status else if(!s.battle&&s.approachWarning!=null)targetText+"\n"+s.approachWarning else if(!s.battle&&s.shipApproach.targetId==null&&celestial==null&&waypoint!=null&&s.autopilot.status!="ВЫКЛ")targetText+"\n"+s.autopilot.status else targetText
         if(targetLabel.text.toString()!=navText)targetLabel.text=navText
         targetLabel.setTextColor(if(s.battle)0xffff777b.toInt() else if(s.approachWarning!=null)t.gold else t.orange)
@@ -1137,7 +1601,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             if(autoTarget.text.toString()!=label){autoTarget.text=label;autoTarget.background=controlPanel(0xff56707d.toInt());autoTarget.setTextColor(t.white)}
             autoTarget.isEnabled=s.targeting.manualId!=null
             autoTarget.contentDescription="Автоматический выбор боевой цели"
-        }else autoButton(autoTarget)
+        }else autoButton(autoTarget,"ЛЕТЕТЬ К ЦЕЛИ")
+        refreshTargetOres()
         bigStick.visibility=View.VISIBLE
         bigStick.isEnabled=!s.wormhole.active&&!s.docking.locked;thrustSlider.isEnabled=!s.wormhole.active&&!s.docking.locked
         if(s.navigationContact==null)updateResourceMark(null)
@@ -1145,7 +1610,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         else glass.selectedId=target?.id
         camera.text=if(s.external)"КАМЕРА ▾" else "МОСТИК ▾"
         camera.isEnabled=true
-        val modeText=if(s.wormhole.active)s.wormhole.status else if(s.docking.locked)s.docking.status else if(s.battle)"КОНТАКТ" else if(s.manualCruise)"РУЧНОЙ · КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else if(s.shipApproach.active)"АВТО · "+s.shipApproach.status else if(s.planetRoute.active)"АВТО · "+s.planetRoute.status else if(s.mining.active)"ДОБЫЧА · "+s.mining.airborne+"/"+MiningFleet.COUNT else if(s.autopilot.active)if(s.autopilot.phase==ResourceAutopilot.Phase.FAST)"КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else "АВТО · "+s.autopilot.phase.label else if(s.speed>s.flightProfile.forward*1.02f)"ВЫХОД ИЗ КРУИЗА" else if(s.autopilot.phase==ResourceAutopilot.Phase.ARRIVED)"ЗОНА ДОБЫЧИ" else "СВОБОДНЫЙ ПОЛЁТ"
+        val modeText=if(s.wormhole.active)s.wormhole.status else if(s.docking.locked)s.docking.status else if(s.retreatActive)s.retreatStatus else if(s.battle)"КОНТАКТ" else if(s.manualCruise)"РУЧНОЙ · КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else if(s.shipApproach.active)"АВТО · "+s.shipApproach.status else if(s.planetRoute.active)"АВТО · "+s.planetRoute.status else if(s.mining.active)"ДОБЫЧА · "+s.mining.airborne+"/"+MiningFleet.COUNT else if(s.autopilot.active)if(s.autopilot.phase==ResourceAutopilot.Phase.FAST)"КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else "АВТО · "+s.autopilot.phase.label else if(s.speed>s.flightProfile.forward*1.02f)"ВЫХОД ИЗ КРУИЗА" else if(s.autopilot.phase==ResourceAutopilot.Phase.ARRIVED)"ЗОНА ДОБЫЧИ" else "СВОБОДНЫЙ ПОЛЁТ"
         val alertActive=alert!=null&&!s.wormhole.active&&!s.docking.locked
         modeLabel.text=if(alertActive&&alert!=null){
             val warning="УГР. "+alert.rankText+" · "+alert.countText
@@ -1169,7 +1634,15 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(!controlsBuilt){rebuildActions();refreshFlight()}
         thrustSlider.setCommand(s.motion.thrust)
         run{
-            retreatButton?.isEnabled=s.battle
+            retreatButton?.isEnabled=s.canRetreat
+            retreatButton?.let{b->
+                val label=if(s.retreatActive)"ОТМЕНА" else "ОТХОД"
+                if(b.text.toString()!=label){
+                    b.text=label;b.background=controlPanel(if(s.retreatActive)orange else 0xff56707d.toInt(),s.retreatActive)
+                    b.setTextColor(if(s.retreatActive)orange else t.white)
+                }
+                b.contentDescription=if(s.retreatActive)"Отменить аварийный отход · "+s.retreatStatus else "Аварийный отход от противников"
+            }
             val autoActive=s.combat.automatic
             battleToggle?.isEnabled=!s.wormhole.active
             battleToggle?.text=if(autoActive)"АВТООГОНЬ ✓" else "АВТООГОНЬ"
@@ -1179,10 +1652,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 battleToggle?.background=if(autoActive)controlPanel(green,true) else controlPanel(0xff56707d.toInt())
                 battleToggle?.setTextColor(if(autoActive)green else t.white)
             }
-            val aligned=target?.let{s.combat.turrets.alignedFor(it.id)}==true
-            fire?.text=if(!s.battle||aligned)"ОГОНЬ" else "НАВОД."
+            fire?.text="ОГОНЬ ▾"
             s.combat.storyFocus=glass.inspectedId?.takeIf{s.storyHostile(it)}
-            fire?.isEnabled=(!s.battle||aligned)&&s.combat.canFire(s)
+            fire?.isEnabled=true
+            fire?.contentDescription="Настройка турелей S, M, L; удержание — ручной выстрел"
             missileLaunch?.isEnabled=s.combat.missileBlockReason(s)==null
             val ammo=s.missileTotal(s.selectedMissile)
             missileSelect?.text=s.selectedMissile.label.take(5).uppercase()+" ▾"
@@ -1194,4 +1667,134 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     }
 }
 
+
+
+
+/** The HUD radar draws only strokes and marks onto the flight surface. It is
+ * read-only: the existing scan, combat recognition and input rules are untouched. */
+private class FlightMiniRadar(t:Theme,private val s:GameState):View(t.c){
+    private data class Blip(val x:Float,val y:Float,val kind:MapRelation?,val selected:Boolean=false)
+    private val ink=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val d=resources.displayMetrics.density
+    private val cyan=0xff55d9ed.toInt()
+    private val green=0xff48e4a0.toInt()
+    private val red=0xffff777b.toInt()
+    private val gray=0xffc0c9cf.toInt()
+    private val amber=0xffffb64f.toInt()
+    private var points=emptyList<Blip>()
+    private var range=20_000.0
+    private var nextRefresh=0L
+    init{isClickable=false;isFocusable=false;setBackgroundColor(android.graphics.Color.TRANSPARENT)}
+    fun refresh(){
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(now<nextRefresh)return
+        nextRefresh=now+100L
+        val p=s.pose
+        // The model's existing scientific scanner ranges are 20/35/50 km.
+        // Contacts beyond passive identification remain unknown, even if detected here.
+        range=s.crewScanRange.coerceAtLeast(1.0)
+        val heading=p.heading*kotlin.math.PI/180.0
+        val cos=kotlin.math.cos(heading);val sin=kotlin.math.sin(heading)
+        val next=mutableListOf<Blip>()
+        fun add(dx:Double,dy:Double,dz:Double,relation:MapRelation?,selected:Boolean=false){
+            val distance=kotlin.math.sqrt(dx*dx+dy*dy+dz*dz)
+            if(!ShipRadar.detects(distance,range))return
+            val x=((dx*cos-dz*sin)/range).toFloat()
+            val y=(-(dx*sin+dz*cos)/range).toFloat()
+            next.add(Blip(x,y,relation,selected))
+        }
+        for(c in s.trafficContacts){
+            if(c.hullFraction<=0f||c.phase==TrafficPhase.SERVICE)continue
+            val relation=when{
+                !s.shipIdentified(c)&&!s.storyCampaign.owns(c.id)&&!s.deadCampaign.owns(c.id)->MapRelation.UNKNOWN
+                s.storyHostile(c.id)->MapRelation.HOSTILE
+                c.id==910000->MapRelation.ALLIED
+                else->MapRelation.NEUTRAL
+            }
+            add(c.position.x-p.x,c.position.y-p.y,c.position.z-p.z,relation,s.shipApproach.targetId==c.id)
+        }
+        if(s.battle)for(c in s.targeting.targets){
+            if(c.hp<=0)continue
+            val scale=com.astraquor.game.render.ShipScale.WORLD_METRES.toDouble()
+            val relation=if(ShipRadar.detects(s.targeting.distance(c).toDouble(),s.crewRadarRange))MapRelation.HOSTILE else MapRelation.UNKNOWN
+            add(c.x*scale-p.x,c.y*scale-p.y,c.z*scale-p.z,relation,s.targeting.selected?.id==c.id)
+        }
+        fun drone(value:MiningDroneSnapshot,hull:Int=value.hull){
+            if(hull<=0)return
+            val v=p.rotation().transform(com.badlogic.gdx.math.Vector3(value.x,value.y,value.z))
+            add(v.x.toDouble(),v.y.toDouble(),v.z.toDouble(),MapRelation.ALLIED)
+        }
+        s.mining.snapshots().forEach{drone(it)}
+        s.scout.snapshot()?.let{drone(it)}
+        s.repairDrone.snapshots().forEach{drone(it.flight)}
+        s.fighters.snapshots().forEach{drone(it.flight,it.hull)}
+        // Geological discovery remains controlled by the existing survey.
+        for(deposit in s.survey.known(s.sector)){
+            if(deposit.depleted)continue
+            add(deposit.x-p.x,deposit.y-p.y,deposit.z-p.z,null,s.navigationContact?.id==deposit.id)
+        }
+        points=next
+        val description="Радар "+(range/1000).toInt()+" км · Союзники "+points.count{it.kind==MapRelation.ALLIED}+
+            " · Враги "+points.count{it.kind==MapRelation.HOSTILE}+" · Нейтральные "+points.count{it.kind==MapRelation.NEUTRAL}+
+            " · Неопознанные "+points.count{it.kind==MapRelation.UNKNOWN}
+        if(contentDescription!=description)contentDescription=description
+        invalidate()
+    }
+    override fun onDraw(canvas:android.graphics.Canvas){
+        super.onDraw(canvas)
+        val w=width.toFloat();val h=height.toFloat()
+        val cx=w/2f;val cy=(h-10*d)/2f
+        val radius=minOf(w/2f-5*d,(h-30*d)/2f)
+        if(radius<8*d)return
+        fun stroke(color:Int,width:Float=0.8f){ink.color=color;ink.style=android.graphics.Paint.Style.STROKE;ink.strokeWidth=width*d}
+        fun fill(color:Int){ink.color=color;ink.style=android.graphics.Paint.Style.FILL}
+        fun label(text:String,x:Float,y:Float,color:Int,size:Float=8.5f){
+            fill(color);ink.textSize=size*d;ink.textAlign=android.graphics.Paint.Align.CENTER
+            ink.setShadowLayer(1.5f*d,0f,0f,0xff000000.toInt())
+            canvas.drawText(text,x,y,ink);ink.clearShadowLayer()
+        }
+        fun triangle(x:Float,y:Float,r:Float,color:Int){
+            fill(color)
+            val path=android.graphics.Path().apply{moveTo(x,y-r);lineTo(x+r*.8f,y+r*.65f);lineTo(x-r*.8f,y+r*.65f);close()}
+            canvas.drawPath(path,ink)
+        }
+        fun diamond(x:Float,y:Float,r:Float,color:Int){
+            stroke(color,1f)
+            val path=android.graphics.Path().apply{moveTo(x,y-r);lineTo(x+r,y);lineTo(x,y+r);lineTo(x-r,y);close()}
+            canvas.drawPath(path,ink)
+        }
+        stroke(0x8846a6c8.toInt())
+        listOf(.25f,.5f,1f).forEach{canvas.drawCircle(cx,cy,radius*it,ink)}
+        stroke(0x553caac7)
+        canvas.drawLine(cx-radius,cy,cx+radius,cy,ink);canvas.drawLine(cx,cy-radius,cx,cy+radius,ink)
+        val km=range/1000.0
+        val kmText=java.lang.String.format(java.util.Locale.ROOT,"%.1f",km).removeSuffix(".0").replace('.',',')
+        label(kmText+" км",cx,cy-radius-3*d,gray)
+        if(radius>=38*d){
+            for(part in listOf(.25f,.5f)){
+                val ticks=java.lang.String.format(java.util.Locale.ROOT,"%.1f",km*part).removeSuffix(".0").replace('.',',')
+                label(ticks,cx+radius*part,cy-2*d,gray,7f)
+            }
+        }
+        for(b in points.sortedBy{it.selected}){
+            val x=cx+b.x*radius;val y=cy+b.y*radius
+            when(b.kind){
+                MapRelation.ALLIED->{fill(green);canvas.drawCircle(x,y,2.8f*d,ink)}
+                MapRelation.HOSTILE->triangle(x,y,3.8f*d,red)
+                MapRelation.NEUTRAL->diamond(x,y,2.7f*d,gray)
+                MapRelation.UNKNOWN->label("?",x,y+2.5f*d,gray,10f)
+                null->diamond(x,y,3*d,if(b.selected)amber else 0x9944d6bf.toInt())
+            }
+            if(b.selected){stroke(amber,1.2f);canvas.drawCircle(x,y,5.8f*d,ink)}
+        }
+        triangle(cx,cy,5*d,cyan)
+        label("М7",cx,cy+12*d,cyan,8.5f)
+        val counts=listOf("Свои "+points.count{it.kind==MapRelation.ALLIED} to green,
+            "Враги "+points.count{it.kind==MapRelation.HOSTILE} to red,
+            "Н "+points.count{it.kind==MapRelation.NEUTRAL} to gray,
+            "? "+points.count{it.kind==MapRelation.UNKNOWN} to gray)
+        val slots=w/4
+        counts.forEachIndexed{i,(text,color)->label(text,slots*(i+.5f),h-3*d,color,if(w/d>=150)8.5f else 7f)}
+    }
+}
 

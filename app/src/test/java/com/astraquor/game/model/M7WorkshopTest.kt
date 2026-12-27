@@ -94,10 +94,10 @@ class M7WorkshopTest{
         recipe.inputs.forEach{(item,n)->s.warehouse[item.ordinal]=n}
         assertEquals(1,s.manufacture(PROBE,1))
         assertEquals(0L,stock(s,PROBE));finish(s)
-        assertEquals(0,s.scout.integrity.available)
+        assertEquals(3,s.scout.integrity.available)
         s.battle=true;assertEquals(0,s.replenishHangar(PROBE));s.battle=false
         assertEquals(1,s.replenishHangar(PROBE,9))
-        assertEquals(1,s.scout.integrity.available)
+        assertEquals(4,s.scout.integrity.available)
         assertEquals(0L,stock(s,PROBE))
         val k=FighterWing.Kind.LIGHT
         s.fighters.restoreHull(k,0,0);s.fighters.restoreHull(k,1,k.maxHull-100)

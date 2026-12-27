@@ -135,7 +135,7 @@ class MainActivity:AndroidApplication(){
                 val scoutActive=state.scout.snapshot()!=null
                 audio.updateDroneAudio(miningIds.isNotEmpty(),repairIds.isNotEmpty(),scoutActive,mining.any{it.drilling})
                 if(scoutActive&&!audioScoutActive)operation("drone_launch")
-                if(!scoutActive&&audioScoutActive&&surveyed)operation("drone_return")
+                if(!scoutActive&&audioScoutActive)operation("drone_return")
                 val drilling=mining.any{it.drilling}
                 
                 if(delivered)operation("cargo_transfer")
@@ -221,7 +221,19 @@ class MainActivity:AndroidApplication(){
                 }
                 hud.updateTargetMarks(scene.targetMarks)
                 hud.updateResourceMark(scene.resourceMark)
+                hud.updateAsteroidMarks(scene.asteroidMarks)
                 hud.updateCelestialMarks(scene.celestialMarks)
+            }else if(activePage!=null&&gameSessionActive&&!loadingFlight){
+                // Ship systems continue in command menus; flight and combat simulation remain paused.
+                val delivered=state.advanceMining(dt.coerceIn(0f,0.25f))
+                val surveyed=state.advanceScout(dt)
+                val manufactured=state.advanceWorkshopInMenu(dt)
+                val rosterChanged=state.mining.integrity.consumeChange() or state.scout.integrity.consumeChange()
+                if(delivered)audio.play("audio/operations/cargo_transfer.ogg","environment")
+                if((delivered||surveyed||manufactured||rosterChanged||now-lastWorldSave>=15_000L)&&!suppressSave){
+                    lastWorldSave=now
+                    store.save(state)
+                }
             }
             flightHandler.postDelayed(this,33L)
         }
@@ -232,6 +244,7 @@ class MainActivity:AndroidApplication(){
     private var activePage:String?=null
     private var suppressSave=false
     private var fromFlight=false
+    private var gameSessionActive=false
     private val testMode get()=intent.getBooleanExtra("astraquor_test",false)
     private val pageHistory=mutableListOf<String>()
     override fun onCreate(savedInstanceState:Bundle?){
@@ -265,7 +278,7 @@ class MainActivity:AndroidApplication(){
         root.addView(overlay,FrameLayout.LayoutParams(-1,-1))
         hud=Hud(theme,state,::openPage,::changed){yaw,elevation,close,zoom->scene.lookYaw=yaw;scene.lookElevation=elevation;scene.closeCombatView=close;scene.lookZoom=zoom}
         overlay.addView(hud.build(),FrameLayout.LayoutParams(-1,-1))
-        screens=Screens(theme,state,::openPage,::backPage,::changed,::closePage,
+        screens=Screens(theme.forMenu(),state,::openPage,::backPage,::changed,::closePage,
             {store.saveCheckpoint(state)},{store.hasSave()},{store.hasCheckpoint()},::loadCheckpoint,::toggleTest,testMode,hud::inspectMapContact,hud::inspectTestAnomaly,hud::inspectTestStation,audio)
         setContentView(root)
         syncScene();hud.refresh()
@@ -315,7 +328,11 @@ class MainActivity:AndroidApplication(){
         if(isFinishing||isDestroyed)return
         val node=state.storyCampaign.current
         if(node.choices.isEmpty())return
-        com.astraquor.game.ui.MissionUi.dialogue(com.astraquor.game.ui.Theme(this),"Входящая связь",node){index->
+        com.astraquor.game.ui.MissionUi.dialogue(com.astraquor.game.ui.Theme(this),"Входящая связь",node,when(node.speaker){
+            "Командир разведчика"->"mission_portraits/scout_${state.storyCampaign.scoutFaction}.webp"
+            "Командир перехватчиков"->"mission_portraits/interceptor_${state.storyCampaign.interceptorFaction}.webp"
+            else->null
+        }){index->
             if(state.storyCampaign.choose(index)){if(!suppressSave)store.save(state);hud.refresh();if(state.storyCampaign.current.choices.isNotEmpty())showStoryDialogue() else if(state.storyCampaign.nodeId in listOf("protect","contract"))showStoryFollowPrompt()}
         }
     }
@@ -323,6 +340,7 @@ class MainActivity:AndroidApplication(){
         com.astraquor.game.ui.MissionUi.show(com.astraquor.game.ui.Theme(this),"Сопровождение","АСТРА",state.storyCampaign.current.text+"\n\nСледовать за кораблём?",listOf("Следовать" to {if(state.startShipRoute(910000)){hud.refresh();if(!suppressSave)store.save(state)}else android.widget.Toast.makeText(this,"Автопилот сейчас недоступен",android.widget.Toast.LENGTH_SHORT).show()}),"Позже")
     }
     private fun openPage(page:String){
+        if(page=="Магазин"){openPage("Главное меню");return}
         audio.play("audio/interface/menu_open.ogg","interface")
         if(state.wormhole.active)return
         if(activePage==null)fromFlight=true
@@ -333,6 +351,7 @@ class MainActivity:AndroidApplication(){
         showPage(page)
     }
     private fun showPage(page:String){
+        if(page=="Магазин"){showPage("Главное меню");return}
         audio.stopEnergy()
         audioPreviousShield=null
         audio.stopEngine()
@@ -340,12 +359,14 @@ class MainActivity:AndroidApplication(){
         screens.rememberScrolls()
         if(overlay.childCount>1)overlay.removeViewAt(1)
         activePage=page
+        if(page=="Титульный экран")gameSessionActive=false
+        else if(page=="Главное меню"||testMode&&page=="Полигон")gameSessionActive=true
         scene.trafficActive=false
         val theme=Theme(this)
         scene.deckGallery.stop()
         if(page=="Палубная группа"){
             scene.fleetTrial.stop();scene.deckGallery.start()
-            overlay.addView(DeckGalleryView(theme,scene.deckGallery,::backPage,{openPage("Ангарные отсеки")},{openPage("Дроны")}),FrameLayout.LayoutParams(-1,-1))
+            overlay.addView(DeckGalleryView(theme.forMenu(),scene.deckGallery,::backPage,{openPage("Ангарные отсеки")},{openPage("Дроны")}),FrameLayout.LayoutParams(-1,-1))
         }else if(page.startsWith("Тест гражданского флота ")){
             val race=page.substringAfterLast(' ').toIntOrNull()?.coerceIn(0,3)?:0
             scene.fleetTrial.start(race,true)
@@ -355,8 +376,7 @@ class MainActivity:AndroidApplication(){
             overlay.addView(FleetTrialView(theme,scene.fleetTrial,::backPage),FrameLayout.LayoutParams(-1,-1))
         }else{
             scene.fleetTrial.stop()
-            val margin=theme.dp(8)
-            overlay.addView(screens.build(page),FrameLayout.LayoutParams(-1,-1).apply{setMargins(margin,margin,margin,margin)})
+            overlay.addView(screens.build(page),FrameLayout.LayoutParams(-1,-1))
         }
         overlay.getChildAt(0).visibility=View.INVISIBLE
     }
@@ -373,6 +393,7 @@ class MainActivity:AndroidApplication(){
         if(overlay.childCount>1)overlay.removeViewAt(1)
         overlay.getChildAt(0).visibility=View.INVISIBLE
         activePage=null
+        gameSessionActive=true
         scene.trafficActive=true
         syncScene()
         loadingFlight=true
@@ -399,14 +420,14 @@ class MainActivity:AndroidApplication(){
     }
     private fun syncScene(){
         scene.faction=state.faction;scene.shipClass=state.shipClass
-        scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects
+        scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects;scene.playerEngine=state.engine
         scene.pose=state.pose
         scene.sector=state.sector
         scene.trafficContacts=state.trafficContacts
         scene.storyHostiles=state.trafficContacts.filter{state.storyHostile(it.id)}.map{it.id}.toSet()
         scene.stationSignals=state.stationSignals
         scene.miningDrones=state.mining.snapshots()
-        scene.scoutDrone=state.scout.snapshot()
+        scene.scoutDrones=state.scout.snapshots()
         scene.repairFlights=state.repairDrone.snapshots()
         scene.fighterFlights=state.fighters.snapshots()
         scene.fighterShots=state.fighters.shots()

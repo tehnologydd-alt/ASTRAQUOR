@@ -3,6 +3,7 @@ package com.astraquor.game.ui
 import android.graphics.*
 import android.view.View
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import com.astraquor.game.model.*
 import kotlin.math.*
 
@@ -83,7 +84,10 @@ class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var c
             points.add(Triple(d.id,dx,dy))
             val active=d.id==selected;val previewed=d.id==candidate
             val dot=if(d.depleted)0xff50606a.toInt() else if(active||previewed||contact.useful>0)0xffffa733.toInt() else 0xff36d2c6.toInt()
-            color(dot);c.drawCircle(dx,dy,if(active||previewed)3.4f*density else 2.2f*density,p)
+            color(dot)
+            val r=if(active||previewed)4.8f*density else 3.4f*density
+            val symbol=Path().apply{moveTo(dx,dy-r);lineTo(dx+r,dy);lineTo(dx,dy+r);lineTo(dx-r,dy);close()}
+            c.drawPath(symbol,p)
             if(active||previewed){p.style=Paint.Style.STROKE;p.strokeWidth=density;p.color=dot;c.drawCircle(dx,dy,6*density,p)}
             p.style=Paint.Style.FILL;p.textSize=8*density;p.color=dot
             val label=d.name
@@ -111,12 +115,21 @@ class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var c
     }
     override fun performClick():Boolean{super.performClick();return true}
     private var downX=0f;private var downY=0f
+    private var scaledGesture=false
+    private val scaleDetector=ScaleGestureDetector(context,object:ScaleGestureDetector.SimpleOnScaleGestureListener(){
+        override fun onScale(detector:ScaleGestureDetector):Boolean{
+            manualRange=(range()/detector.scaleFactor.toDouble()).coerceIn(1000.0,maxOf(levels.last(),autoRange()*2))
+            scaledGesture=true;invalidate();return true
+        }
+    })
     override fun onTouchEvent(event:MotionEvent):Boolean{
+        scaleDetector.onTouchEvent(event)
         when(event.actionMasked){
-            MotionEvent.ACTION_DOWN->{downX=event.x;downY=event.y;parent?.requestDisallowInterceptTouchEvent(true);return true}
+            MotionEvent.ACTION_DOWN->{scaledGesture=false;downX=event.x;downY=event.y;parent?.requestDisallowInterceptTouchEvent(true);return true}
+            MotionEvent.ACTION_POINTER_DOWN->{scaledGesture=true;return true}
             MotionEvent.ACTION_UP->{
                 parent?.requestDisallowInterceptTouchEvent(false)
-                if(hypot(event.x-downX,event.y-downY)>10*density)return true
+                if(scaledGesture||hypot(event.x-downX,event.y-downY)>10*density)return true
                 performClick()
                 val point=points.minByOrNull{hypot(it.second-event.x,it.third-event.y)}
                 val hit=point?.takeIf{hypot(it.second-event.x,it.third-event.y)<15*density}?.first

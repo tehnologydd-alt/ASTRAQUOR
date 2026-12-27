@@ -10,7 +10,8 @@ class DroneHullTest{
         s.mining.reset()
         assertEquals(600,s.mining.integrity[0])
         s.scout.damage(1000)
-        assertFalse(s.canLaunchScout)
+        assertEquals(3,s.scout.integrity.available)
+        assertTrue(s.canLaunchScout)
         s.newGame()
         assertEquals(650,s.scout.integrity[0])
     }

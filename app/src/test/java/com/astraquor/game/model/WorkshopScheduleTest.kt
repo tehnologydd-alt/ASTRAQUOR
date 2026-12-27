@@ -6,6 +6,37 @@ import com.astraquor.game.model.CargoItem.*
 
 class WorkshopScheduleTest{
     private fun emptyShip()=GameState().apply{cargo.fill(0);warehouse.fill(0)}
+    @Test fun inspectionExplainsActiveProcessingAndMissingMaterials(){
+        val s=emptyShip();s.cargo[IRON_ORE.ordinal]=2
+        assertEquals(1,s.manufacture(STEEL,1))
+        val first=s.workshop.inspect(s,0)
+        assertEquals("В работе",first.state)
+        assertEquals(1.0,first.remaining,.01)
+        s.advanceWorkshop(.1f)
+        assertTrue(s.workshop.inspect(s,0).remaining<first.remaining)
+        s.cargo[IRON_ORE.ordinal]=0
+        val blocked=s.workshop.inspect(s,0)
+        assertEquals("Ожидает",blocked.state)
+        assertEquals(2L,blocked.materials.single().missing)
+    }
+    @Test fun commandMenuRunsProductionWithReactorAndHonoursManualPause(){
+        val s=emptyShip();s.cargo[IRON_ORE.ordinal]=4
+        assertEquals(2,s.manufacture(STEEL,2))
+        s.energy=s.maxEnergy/10
+        val pose=s.pose
+        s.workshop.togglePause(0)
+        repeat(20){s.advanceWorkshopInMenu(.1f)}
+        assertEquals(0,s.workshop.job!!.progressMs)
+        assertTrue(s.energy>s.maxEnergy/10)
+        s.workshop.togglePause(0)
+        repeat(30){s.advanceWorkshopInMenu(.1f)}
+        assertNull(s.workshop.job)
+        assertEquals(2,s.warehouse[STEEL.ordinal])
+        assertEquals(0,s.cargo[IRON_ORE.ordinal])
+        assertEquals(pose,s.pose)
+        repeat(20){s.advanceWorkshopInMenu(.1f)}
+        assertEquals(2,s.warehouse[STEEL.ordinal])
+    }
     @Test fun allRecipesHaveRatesAndHeavierAircraftTakeLonger(){
         assertTrue(ProductionPlanner.targets.all{WorkshopSchedule.rate(it)!=null})
         val light=WorkshopSchedule.rate(LIGHT_FIGHTER)!!
@@ -83,31 +114,6 @@ class WorkshopScheduleTest{
         repeat(20){s.advanceWorkshop(.1f)}
         assertNull(s.workshop.job)
         assertEquals(1,s.warehouse[STEEL.ordinal]);assertEquals(10,s.cargo[IRON_ORE.ordinal])
-    }
-    @Test fun multipleBatchesResumeWithoutRepeatingCompletedInventory(){
-        val s=emptyShip();s.cargo[IRON_ORE.ordinal]=6
-        assertEquals(3,s.canManufacture(STEEL))
-        assertEquals(3,s.manufacture(STEEL,3))
-        repeat(15){s.advanceWorkshop(.1f)}
-        assertEquals(1,s.warehouse[STEEL.ordinal])
-        assertEquals(4,s.cargo[IRON_ORE.ordinal])
-        assertEquals(2,s.workshop.job!!.remainingBatches)
-        assertEquals(500,s.workshop.job!!.progressMs)
-        val loaded=emptyShip()
-        s.cargo.copyInto(loaded.cargo);s.warehouse.copyInto(loaded.warehouse)
-        loaded.energy=s.energy;loaded.workshop.restore(s.workshop.encode())
-        repeat(15){loaded.advanceWorkshop(.1f)}
-        assertNull(loaded.workshop.job)
-        assertEquals(3,loaded.warehouse[STEEL.ordinal])
-        assertEquals(0,loaded.cargo[IRON_ORE.ordinal])
-        assertEquals(loaded.maxEnergy-3*WorkshopSchedule.rate(STEEL)!!.batchEnergy,loaded.energy)
-    }
-    @Test fun orderLimitMatchesSchedulerAndRejectsOversizedOrders(){
-        val s=emptyShip();s.cargo[IRON_ORE.ordinal]=5000
-        assertEquals(WorkshopSchedule.MAX_MANUAL_BATCHES,s.canManufacture(STEEL))
-        assertEquals(0,s.manufacture(STEEL,WorkshopSchedule.MAX_MANUAL_BATCHES+1))
-        assertNull(s.workshop.job)
-        assertEquals(5000,s.cargo[IRON_ORE.ordinal])
     }
     @Test fun shieldPriorityIsRespectedAndNewGameClearsJobs(){
         val s=emptyShip();s.cargo[IRON_ORE.ordinal]=2

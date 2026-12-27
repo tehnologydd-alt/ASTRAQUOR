@@ -105,9 +105,9 @@ class CombatVisuals{
             for(p in pulses){
                 val enemy=targets.firstOrNull{it.id==p.targetId}
                 val npc=traffic.firstOrNull{it.id==p.targetId}
-                val enemyCenter=if(enemy!=null)world(enemy.x,enemy.y,enemy.z) else if(npc!=null)
+                val enemyCenter=if(p.fixedTarget!=null)world(p.fixedTarget.x,p.fixedTarget.y,p.fixedTarget.z) else if(enemy!=null)world(enemy.x,enemy.y,enemy.z) else if(npc!=null)
                     world(ShipScale.fromMetres(npc.position.x),ShipScale.fromMetres(npc.position.y),ShipScale.fromMetres(npc.position.z)) else continue
-                val end=if(p.incoming)player(Vector3(0f,.55f,0f))else contact(enemyCenter.cpy())
+                val end=if(p.incoming)player(Vector3(0f,.55f,0f))else if(p.fixedTarget!=null)enemyCenter else contact(enemyCenter.cpy())
                 val type=p.type?:continue
                 // The distant visual-only magnification must apply to the
                 // emitted muzzle too, so it stays at the displayed barrel.
@@ -611,3 +611,4 @@ class CombatVisuals{
     }
     fun dispose(){mesh.dispose()}
 }
+

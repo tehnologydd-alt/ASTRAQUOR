@@ -54,7 +54,13 @@ class ArkonBridgeTest{
     }
     @Test fun captainEyeBehindViewport(){
         assertTrue(ArkonBridge.EYE_Z<ArkonBridge.WINDOW_Z)
-        assertTrue(ArkonBridge.EYE_Y in 1.8f..2.5f)
+        // Captain is standing on the raised observation deck, not sitting at the old console.
+        assertTrue(ArkonBridge.EYE_Y in 3.0f..3.5f)
+        assertTrue(ArkonBridge.HULL_EYE_Z in -1.1f..-.85f)
+        assertTrue(ArkonBridge.HULL_EYE_Y in 1.8f..2.1f)
+        assertTrue(ArkonBridge.throughWindow(com.badlogic.gdx.math.Vector3(0f,0f,1f)))
+        assertFalse(ArkonBridge.throughWindow(com.badlogic.gdx.math.Vector3(0f,0f,-1f)))
         assertTrue(ArkonBridge.FOV in 45f..70f)
     }
 }
+

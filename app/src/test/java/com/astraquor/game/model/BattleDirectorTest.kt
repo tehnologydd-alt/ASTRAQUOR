@@ -57,6 +57,7 @@ class BattleDirectorTest{
         repeat(12){s.combat.advance(s,.1f)}
         assertEquals(33000-damage,s.enemyHp)
         assertEquals(33000,s.targeting.targets.first{it.id==1}.hp)
-        s.retreat();assertFalse(s.combat.action(s,0))
+        s.retreat();assertTrue(s.retreatActive);assertTrue(s.battle)
+        s.retreat();assertFalse(s.retreatActive);assertTrue(s.battle)
     }
 }

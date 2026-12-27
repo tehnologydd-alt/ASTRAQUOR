@@ -13,7 +13,7 @@ import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
 
 /** Opaque, depth-tested software viewport. Shares geometry with flight view. */
-class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null,private val stationPreview:Boolean=false):View(t.c){
+class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null,private val stationPreview:Boolean=false,private val staticImage:Boolean=false):View(t.c){
     private val arkon=faction==4
     private val civilian=custom!=null&&faction in 0..3&&!stationPreview
     private val ship=custom?:if(arkon)com.astraquor.game.render.ArkonM7.ship else com.astraquor.game.render.RaceFleet.ships(faction)[index.coerceIn(0,5)]
@@ -52,7 +52,7 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null,
         val n=f.normal()
         Prepared(f,n,VektarMetal.applies(f.surface),VektarMetal.uv(f.a,n),VektarMetal.uv(f.b,n),VektarMetal.uv(f.c,n))
     }
-    init{contentDescription="3D-модель: "+ship.name+". Перетаскивайте для вращения.";isClickable=true}
+    init{contentDescription=if(staticImage)"Изображение: "+ship.name else "3D-модель: "+ship.name+". Перетаскивайте для вращения.";isClickable=!staticImage}
     private fun rebuild(target:ShipDepthBuffer){
         val w=target.width.toFloat();val h=target.height.toFloat()
         target.clear(0xff071421.toInt(),true)
@@ -153,6 +153,7 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null,
         super.onDetachedFromWindow()
     }
     override fun onTouchEvent(event:MotionEvent):Boolean{
+        if(staticImage)return false
         when(event.actionMasked){
             MotionEvent.ACTION_DOWN->{lastX=event.x;lastY=event.y;moved=false;parent.requestDisallowInterceptTouchEvent(true);return true}
             MotionEvent.ACTION_MOVE->{

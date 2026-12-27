@@ -10,7 +10,7 @@ class BattleDirector {
     private fun explosionAudio(shipClass:Int){audioEvent?.invoke("combat/"+when(shipClass){0,1->"explosion_small";2->"explosion_medium";3->"explosion_large";else->"explosion_xl"}+".ogg",true)}
     private fun shotAudio(type:TurretType, external:Boolean){ audioEvent?.invoke("weapons/"+type.name.lowercase().replace("impulse", "pulse")+".ogg",external) }
     data class Pulse(val targetId:Int,val incoming:Boolean,val missile:Boolean=false,
-        val muzzles:List<TurretRig.Muzzle> = emptyList(),val type:TurretType?=null,val progress:Float=0f)
+        val muzzles:List<TurretRig.Muzzle> = emptyList(),val type:TurretType?=null,val progress:Float=0f,val fixedTarget:TurretRig.Muzzle?=null)
     // Abstract game volleys: fixed world launch origins, normalized travel time and locked NPC ID.
     private data class Volley(val pulse:Pulse,val duration:Float,val damage:Int,var age:Float=0f)
     private val volleys=mutableListOf<Volley>()
@@ -80,23 +80,49 @@ class BattleDirector {
         automatic=true;lastAction="Построение";turrets.reset();military.reset();pendingMilitary.clear();missiles.reset();npcMissiles.reset()
     }
     fun ready(i:Int)=i in cooldown.indices&&cooldown[i]<=0f
+    fun systemCooldown(i:Int)=cooldown.getOrElse(i){0f}
+    fun repairAmount(s:GameState)=700*(100+s.upgrades[9].coerceIn(0,10)*5)/100
+    fun empDuration(s:GameState)=4f*(1f+s.upgrades[10].coerceIn(0,10)*.05f)
+    fun systemBlock(s:GameState,i:Int):String?{
+        if(i !in 3..5)return "Неизвестная функция"
+        if(!s.battle||s.hp<=0)return "Доступно в бою"
+        if(!ready(i))return "Перезарядка"
+        val target=s.targeting.selected?:return "Нет цели"
+        val cost=when(i){3->120;4->85;else->55}
+        if(s.availableEnergy(if(i==5)EnergyPriority.ENGINES else EnergyPriority.WEAPONS)<cost)return "Недостаточно энергии"
+        return when(i){
+            3->if(!s.installed[9])"Нет ремонтного модуля" else if(s.hp>=s.maxHull)"Корпус восстановлен" else null
+            4->if(!s.installed[10])"Нет модуля ЭМИ" else if(s.targeting.distance(target)>4200f)"Цель вне дальности" else null
+            else->null
+        }
+    }
     var storyFocus:Int?=null
     private fun storyTarget(s:GameState)=s.trafficContacts.firstOrNull{it.id==storyFocus&&s.storyHostile(it.id)&&it.hullFraction>0f}
+    private fun syncCrew(s:GameState){
+        turrets.trackingBonus=s.crew.bonus(CrewSkill.TURRET_TRACKING)
+        turrets.reloadBonus=s.crew.bonus(CrewSkill.RELOAD)
+        turrets.rangeBonus=s.crew.bonus(CrewSkill.WEAPON_RANGE)
+        turrets.efficiencyBonus=s.crew.bonus(CrewSkill.WEAPON_EFFICIENCY)
+    }
     fun canFire(s:GameState):Boolean{
+        syncCrew(s)
         if(!s.battle){val target=storyTarget(s)?:return false;return ready(0)&&turrets.canFireAt(target.id,target.distance(s.pose).toFloat(),s.weaponEnergy)}
         val target=s.targeting.selected?:return false
         return s.battle&&ready(0)&&turrets.canFireAt(target.id,s.targeting.distance(target),s.weaponEnergy)
     }
-    private fun launch(s:GameState,shot:TurretRig.Shot,distance:Float){
-        val type=shot.type
+    private fun worldMuzzles(s:GameState,shot:TurretRig.Shot):List<TurretRig.Muzzle>{
         val pose=s.pose
         val q=pose.rotation()
         val scale=com.astraquor.game.render.ShipScale
         val origin=com.badlogic.gdx.math.Vector3(scale.fromMetres(pose.x),scale.fromMetres(pose.y),scale.fromMetres(pose.z))
-        val tips=shot.muzzles.map{
+        return shot.muzzles.map{
             val v=com.badlogic.gdx.math.Vector3(it.x,it.y,it.z).scl(scale.sceneToWorld)
             q.transform(v);v.add(origin);TurretRig.Muzzle(v.x,v.y,v.z)
         }
+    }
+    private fun launch(s:GameState,shot:TurretRig.Shot,distance:Float){
+        val type=shot.type
+        val tips=worldMuzzles(s,shot)
         val duration=when(type.family){
             WeaponFamily.LASER->.32f
             WeaponFamily.IMPULSE->(.20f+distance/18000f).coerceAtMost(.65f)
@@ -104,9 +130,36 @@ class BattleDirector {
             WeaponFamily.KINETIC->(.12f+distance/23000f).coerceAtMost(.45f)
         }
         shotAudio(type,false)
-        s.energy-=type.energy
-        volleys.add(Volley(Pulse(shot.targetId,false,false,tips,type),duration,type.damage*(if(s.installed[0])2 else 1)))
+        s.energy-=(type.energy*(100-s.crew.bonus(CrewSkill.WEAPON_EFFICIENCY))/100).coerceAtLeast(1)
+        volleys.add(Volley(Pulse(shot.targetId,false,false,tips,type),duration,s.upgradedWeaponDamage(type.damage,0)*(if(s.installed[0])2 else 1)*(100+s.crew.bonus(CrewSkill.WEAPON_DAMAGE))/100))
         lastAction=type.label+" • слот "+(shot.slot+1)
+    }
+    private fun shipKind(shipClass:Int,civilian:Boolean=false)=
+        if(!civilian&&shipClass<=1)TurretRig.TargetKind.FIGHTER else TurretRig.TargetKind.SHIP
+    private fun missileCandidates(s:GameState):List<TurretRig.Candidate>{
+        if(!automatic&&!s.retreatActive)return emptyList()
+        val pose=s.pose
+        val origin=Vector3(ShipScale.fromMetres(pose.x),ShipScale.fromMetres(pose.y),ShipScale.fromMetres(pose.z))
+        val q=pose.rotation().conjugate()
+        return npcMissiles.projectiles.map{m->
+            val delta=Vector3(m.x,m.y,m.z).sub(origin)
+            val distance=delta.len()*ShipScale.WORLD_METRES
+            q.transform(delta)
+            TurretRig.Candidate(m.id,delta.scl(ShipScale.worldToScene),distance,TurretRig.TargetKind.MISSILE)
+        }
+    }
+    private fun intercept(s:GameState,slot:Int,id:Int,distance:Float):Boolean{
+        val missile=npcMissiles.projectiles.firstOrNull{it.id==id}?:return false
+        val shot=turrets.fireSlot(slot,id,distance,s.weaponEnergy)?:return false
+        if(!npcMissiles.intercept(id))return false
+        val type=shot.type
+        s.energy-=(type.energy*(100-s.crew.bonus(CrewSkill.WEAPON_EFFICIENCY))/100).coerceAtLeast(1)
+        shotAudio(type,false)
+        flashes.add(Pulse(id,false,false,worldMuzzles(s,shot),type,
+            fixedTarget=TurretRig.Muzzle(missile.x,missile.y,missile.z)) to .26f)
+        lastAction="ПВО · ракета перехвачена"
+        s.log("ПВО: перехват ракеты · "+type.label)
+        return true
     }
     fun missileBlockReason(s:GameState):String?=when{
         s.hp<=0||(!s.battle&&storyTarget(s)==null)->"Нет активного боя"
@@ -145,8 +198,8 @@ class BattleDirector {
         val cost=when(i){3->120;4->85;5->55;else->return false}
         if(s.availableEnergy(if(i==5)EnergyPriority.ENGINES else EnergyPriority.WEAPONS)<cost)return false
         when(i){
-            3->{if(!s.installed[9]||s.hp>=24800)return false;s.hp=(s.hp+700).coerceAtMost(24800)}
-            4->{if(!s.installed[10]||distance>4200f)return false;s.targeting.jam(target.id)}
+            3->{if(!s.installed[9]||s.hp>=24800)return false;s.hp=(s.hp+repairAmount(s)).coerceAtMost(s.maxHull)}
+            4->{if(!s.installed[10]||distance>4200f)return false;s.targeting.jam(target.id,empDuration(s))}
             5->{evade=2f}
         }
         s.energy-=cost
@@ -166,7 +219,9 @@ class BattleDirector {
                     val type=v.pulse.type
                     if(type!=null)impact(type.family,type.mount.ordinal,if(contact.shieldPoints>0)HitLayer.SHIELD else HitLayer.HULL,false,
                         Vector3(ShipScale.fromMetres(contact.position.x),ShipScale.fromMetres(contact.position.y),ShipScale.fromMetres(contact.position.z)))
-                    if(s.damageTraffic(contact.id,v.damage))s.log("Флот NPC: потерян "+contact.name)
+                    val destroyed=s.damageTraffic(contact.id,v.damage)
+                    if(type!=null)s.crew.award(CrewMember.VOSS,if(destroyed)25L else 2L)
+                    if(destroyed)s.log("Флот NPC: потерян "+contact.name)
                     iterator.remove()
                 }
                 continue
@@ -199,9 +254,9 @@ class BattleDirector {
         for(hit in missiles.advance(s,dt)){
             val c=s.trafficContacts.firstOrNull{it.id==hit.targetId}?:continue
             impact(hit.type.effect,1,if(c.shieldPoints>0)HitLayer.SHIELD else HitLayer.HULL,false,Vector3(ShipScale.fromMetres(c.position.x),ShipScale.fromMetres(c.position.y),ShipScale.fromMetres(c.position.z)))
-            if(s.damageTraffic(c.id,hit.type.damage))s.log("Сюжет: уничтожен "+c.name)
+            if(s.damageTraffic(c.id,s.upgradedWeaponDamage(hit.type.damage,1)))s.log("Сюжет: уничтожен "+c.name)
         }
-        if(automatic&&s.autoMissiles&&autoMissileWait<=0f&&missileBlockReason(s)==null)action(s,1)
+        if(automatic&&!s.retreatActive&&s.autoMissiles&&autoMissileWait<=0f&&missileBlockReason(s)==null)action(s,1)
         cooldown[0]=(cooldown[0]-dt).coerceAtLeast(0f)
         advanceVolleys(s,dt)
         val q=s.pose.rotation().conjugate()
@@ -209,8 +264,9 @@ class BattleDirector {
         val candidates=contacts.map{
             val local=Vector3((it.position.x-s.pose.x).toFloat(),(it.position.y-s.pose.y).toFloat(),(it.position.z-s.pose.z).toFloat()).scl(1f/ShipScale.sceneMetresPerUnit)
             q.transform(local)
-            TurretRig.Candidate(it.id,local,it.distance(s.pose).toFloat())
+            TurretRig.Candidate(it.id,local,it.distance(s.pose).toFloat(),shipKind(it.modelIndex,it.civilian))
         }
+        syncCrew(s)
         turrets.advanceAssigned(candidates,storyTarget(s)?.id,dt)
         val player=CombatTarget(-1,"M7",ShipScale.fromMetres(s.pose.x),ShipScale.fromMetres(s.pose.y),ShipScale.fromMetres(s.pose.z),hp=s.hp,faction=-1)
         val defenders=s.fighters.attackableTargets(s)
@@ -234,7 +290,7 @@ class BattleDirector {
             s.hp=(s.hp-s.absorbArmor(damage-absorbed)).coerceAtLeast(0)
             if(s.hp==0){s.stopFlight();s.log("Сюжет: M7 потерял боеспособность")}
         }
-        if(!automatic||s.hp<=0)return
+        if((!automatic&&!s.retreatActive)||s.hp<=0)return
         for(i in turrets.snapshot.indices){
             val id=turrets.snapshot[i].targetId?:continue
             val candidate=candidates.firstOrNull{it.id==id}?:continue
@@ -263,9 +319,26 @@ class BattleDirector {
             val layer=if(victim.shield>0)HitLayer.SHIELD else HitLayer.HULL
             impact(type.effect,if(type==MissileType.HEAVY)2 else 1,layer,false,Vector3(victim.x,victim.y,victim.z))
             if(type.jam)s.targeting.jam(id)
-            if(s.targeting.damage(id,type.damage,type.shieldBonus)){explosionAudio(victim.shipClass);s.kills++;s.log("Бой: уничтожен "+victim.name)}
+            if(s.targeting.damage(id,s.upgradedWeaponDamage(type.damage,1),type.shieldBonus)){explosionAudio(victim.shipClass);s.kills++;s.log("Бой: уничтожен "+victim.name)}
         }
         if(s.targeting.selected==null){missiles.cancelPending(s);npcMissiles.reset();s.battle=false;s.log("Бой: учебный бой завершён");return}
+        val target=s.targeting.selected
+        val focus=if(!automatic)target?.id else s.targeting.manualId
+        val q=s.pose.rotation().conjugate()
+        val candidates=s.targeting.targets.filter{it.hp>0}.sortedBy{it.id}.map{
+            val local=s.targeting.relative(it).scl(com.astraquor.game.render.ShipScale.worldToScene)
+            q.transform(local);TurretRig.Candidate(it.id,local,s.targeting.distance(it),shipKind(it.shipClass))
+        }
+        syncCrew(s)
+        val approaching=missileCandidates(s)
+        turrets.advanceAssigned(candidates+approaching,focus,dt)
+        if(automatic||s.retreatActive){
+            for(i in turrets.snapshot.indices){
+                val id=turrets.snapshot[i].targetId?:continue
+                val candidate=approaching.firstOrNull{it.id==id}?:continue
+                intercept(s,i,id,candidate.distance)
+            }
+        }
         for(hit in npcMissiles.advance(s.targeting.targets,s.pose,dt)){
             var damage=hit.type.damage
             val dir=hit.from
@@ -278,14 +351,6 @@ class BattleDirector {
             s.hp=(s.hp-s.absorbArmor(damage)).coerceAtLeast(0)
             if(s.hp==0){missiles.cancelPending(s);npcMissiles.reset();s.battle=false;s.stopFlight();s.log("Бой: корабль потерял боеспособность");return}
         }
-        val target=s.targeting.selected
-        val focus=if(!automatic)target?.id else s.targeting.manualId
-        val q=s.pose.rotation().conjugate()
-        val candidates=s.targeting.targets.filter{it.hp>0}.sortedBy{it.id}.map{
-            val local=s.targeting.relative(it).scl(com.astraquor.game.render.ShipScale.worldToScene)
-            q.transform(local);TurretRig.Candidate(it.id,local,s.targeting.distance(it))
-        }
-        turrets.advanceAssigned(candidates,focus,dt)
         if(age<2f)return
         advanceTrafficDefense(s,dt)
         // An attack opportunity is fulfilled only by a real, aligned,
@@ -315,9 +380,11 @@ class BattleDirector {
             s.hp=(s.hp-dmg).coerceAtLeast(0)
             if(s.hp==0){missiles.cancelPending(s);npcMissiles.reset();s.battle=false;s.stopFlight();s.log("Бой: корабль потерял боеспособность");return}
         }
-        if(automatic){
-            if(s.hp<18000)action(s,3)
-            action(s,4);if(s.autoMissiles&&autoMissileWait<=0f&&missileBlockReason(s)==null)action(s,1)
+        if(automatic||s.retreatActive){
+            if(automatic&&!s.retreatActive){
+                if(s.hp<18000)action(s,3)
+                action(s,4);if(s.autoMissiles&&autoMissileWait<=0f&&missileBlockReason(s)==null)action(s,1)
+            }
             // Rotate the first considered slot to avoid starving later mounts at low energy.
             val first=(age*10f).toInt()%turrets.snapshot.size
             for(k in turrets.snapshot.indices){
@@ -331,3 +398,4 @@ class BattleDirector {
         }
     }
 }
+

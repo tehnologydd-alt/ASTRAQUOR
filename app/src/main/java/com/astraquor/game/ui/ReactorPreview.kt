@@ -7,6 +7,7 @@ import kotlin.math.min
 
 /** Native offline mini-renders for the power module catalogue. */
 class ReactorPreview(t:Theme,private val type:ReactorType):View(t.c){
+    private val artwork=EquipmentArt.load(t,"reactor",type)
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private val path=Path()
     private val accent=when(type){
@@ -18,7 +19,8 @@ class ReactorPreview(t:Theme,private val type:ReactorType):View(t.c){
     }
     init{contentDescription="Внешний вид реактора: "+type.label}
     override fun onDraw(c:Canvas){
-        super.onDraw(c);if(width<=0||height<=0)return
+        super.onDraw(c);if(EquipmentArt.draw(c,width,height,artwork))return
+        if(width<=0||height<=0)return
         val s=min(width/240f,height/150f)
         c.save();c.translate((width-240*s)/2,(height-150*s)/2);c.scale(s,s)
         fun fill(color:Int){p.shader=null;p.style=Paint.Style.FILL;p.color=color}

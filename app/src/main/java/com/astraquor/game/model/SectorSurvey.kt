@@ -24,6 +24,10 @@ class Deposit(val id:Int,val name:String,val x:Double,val y:Double,val z:Double,
     val safetyRadius get()=radiusMetres+AsteroidApproach.SHIP_CLEARANCE
     val droneRange get()=safetyRadius+1000f
     fun surfaceDistance(p:FlightMotion.Pose)=(bearing(p).distance-radiusMetres).coerceAtLeast(0.0)
+    fun canDispatchDrones(p:FlightMotion.Pose):Boolean{
+        val distance=bearing(p).distance
+        return !depleted&&distance.isFinite()&&distance>=safetyRadius-1&&p.speed==0
+    }
     fun readyForDrones(p:FlightMotion.Pose):Boolean{
         val distance=bearing(p).distance
         return !depleted&&distance>=safetyRadius-1&&distance<=droneRange&&abs(p.speed)<=10

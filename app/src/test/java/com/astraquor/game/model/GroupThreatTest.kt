@@ -93,7 +93,8 @@ class GroupThreatTest{
         s.beginBattle()
         val dummy=s.observedThreatGroups().single()
         assertEquals(3,dummy.observedCount);assertNull(dummy.tier)
-        s.retreat()
+        s.battle=false; // Test fixture: encounter has already ended.
+        
         s.beginBattle(individual=true)
         val fitted=s.observedThreatGroups().single()
         assertEquals(3,fitted.ratedCount);assertNotNull(fitted.tier)

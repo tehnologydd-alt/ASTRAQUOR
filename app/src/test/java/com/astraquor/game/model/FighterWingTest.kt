@@ -4,7 +4,8 @@ import org.junit.Test
 class FighterWingTest{
     @Test fun launchCountsAndIndependentClasses(){
         val s=GameState()
-        assertFalse(s.toggleFighters(FighterWing.Kind.LIGHT,3))
+        assertFalse(s.toggleFighters(FighterWing.Kind.LIGHT,0))
+        assertTrue(FighterWing.validLaunchCount(3,8))
         assertTrue(s.toggleFighters(FighterWing.Kind.LIGHT,4))
         assertTrue(s.toggleFighters(FighterWing.Kind.HEAVY,8))
         assertEquals(4,s.fighters.airborne(FighterWing.Kind.LIGHT))
