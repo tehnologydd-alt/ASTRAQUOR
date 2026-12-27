@@ -571,6 +571,108 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             setCompoundDrawables(icon,null,null,null);compoundDrawablePadding=t.dp(3)
         }
     }
+    private fun showSystemsPopup(anchor:View){
+        val popup=PopupWindow(t.c)
+        val frame=t.column().apply{
+            background=t.activePanel(0xff0a131e.toInt(),t.orange)
+            setPadding(t.dp(6),t.dp(4),t.dp(6),t.dp(5))
+        }
+        val heading=t.row()
+        heading.addView(t.text("СИСТЕМЫ М7 · ЭНЕРГИЯ",12f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
+        heading.addView(t.button("×"){popup.dismiss()},LinearLayout.LayoutParams(t.dp(28),t.dp(25)))
+        frame.addView(heading)
+        val body=t.column()
+        val reserve=t.text("",10f,t.white,true).apply{maxLines=2}
+        body.addView(reserve)
+        val energyMeter=HudMeter(t,t.cyan,s.maxEnergy)
+        body.addView(energyMeter,LinearLayout.LayoutParams(-1,t.dp(5)).apply{bottomMargin=t.dp(3)})
+        body.addView(t.text("ПРИОРИТЕТ · РЕЗЕРВ, НЕ ПРИБАВКА К МОЩНОСТИ",8f,t.muted,true))
+        val priorities=mutableListOf<Pair<EnergyPriority,Button>>()
+        EnergyPriority.values().toList().chunked(2).forEach{group->
+            val row=t.row()
+            group.forEach{p->
+                val b=t.button(p.label){
+                    s.energyPriority=p
+                    changed()
+                }.apply{textSize=9f;maxLines=3;setPadding(t.dp(3),0,t.dp(3),0)}
+                priorities.add(p to b)
+                row.addView(b,LinearLayout.LayoutParams(0,t.dp(42),1f).apply{setMargins(t.dp(1),t.dp(1),t.dp(1),t.dp(1))})
+            }
+            body.addView(row)
+        }
+        body.addView(t.text("БОЕВЫЕ СПОСОБНОСТИ",9f,t.orange,true))
+        val actions=mutableListOf<Triple<Int,TextView,Button>>()
+        listOf(3,4,5).forEach{i->
+            val row=t.row().apply{gravity=Gravity.CENTER_VERTICAL}
+            val info=t.text("",9f,t.white).apply{maxLines=3;setPadding(t.dp(4),0,t.dp(2),0)}
+            val action=t.button("Пуск"){if(s.combat.action(s,i))changed()}.apply{textSize=9f;maxLines=1}
+            row.addView(info,LinearLayout.LayoutParams(0,-2,1f))
+            row.addView(action,LinearLayout.LayoutParams(t.dp(83),t.dp(31)))
+            body.addView(row)
+            actions.add(Triple(i,info,action))
+        }
+        val viewport=android.graphics.Rect();anchor.getWindowVisibleDisplayFrame(viewport)
+        val scrolling=ScrollView(t.c).apply{addView(body);isVerticalScrollBarEnabled=false}
+        val height=minOf(t.dp(246), (viewport.height()-t.dp(42)).coerceAtLeast(t.dp(90)))
+        frame.addView(scrolling,LinearLayout.LayoutParams(-1,height))
+        popup.contentView=frame
+        popup.width=minOf(t.dp(370),viewport.width().coerceAtLeast(t.dp(180)))
+        popup.height=-2;popup.isFocusable=true;popup.isOutsideTouchable=true
+        popup.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        popup.elevation=t.dp(10).toFloat()
+        fun refresh(){
+            val protected=minOf(s.energy,s.currentEnergyReserve)
+            val remaining=(s.energy-protected).coerceAtLeast(0)
+            val text="Энергия: "+s.energy+" / "+s.maxEnergy+" Э  ·  +"+s.energyRecoveryRate+" Э/с\nРезерв: "+protected+" Э  ·  Остальным: "+remaining+" Э"
+            if(reserve.text.toString()!=text)reserve.text=text
+            energyMeter.maximum=s.maxEnergy;energyMeter.value=s.energy
+            priorities.forEach{(p,b)->
+                val active=s.energyPriority==p
+                val desc=when(p){
+                    EnergyPriority.BALANCED->"Без резерва"
+                    EnergyPriority.SHIELDS->"Восстановление щитов"
+                    EnergyPriority.WEAPONS->"Огонь турелей"
+                    EnergyPriority.ENGINES->"Тяга и манёвр"
+                }
+                val amount=if(p==EnergyPriority.BALANCED)"0 Э" else if(s.priorityReserve(p)>0)"Резерв "+s.priorityReserve(p)+" Э" else "До "+(s.maxEnergy/4)+" Э · ожидание"
+                val label=(if(active)"✓ " else "")+p.label+" · "+amount+"\n"+desc
+                if(b.text.toString()!=label){
+                    b.text=label;b.background=controlPanel(if(active)green else 0xff45606d.toInt(),active)
+                    b.setTextColor(if(active)green else t.white)
+                }
+            }
+            actions.forEach{(i,info,b)->
+                val effect=when(i){
+                    3->"+700 корпуса · 120 Э"
+                    4->"Подавление 4 с · 85 Э"
+                    else->"−75% урона 2 с · 55 Э"
+                }
+                val block=s.combat.systemBlock(s,i)
+                val cooldown=s.combat.systemCooldown(i)
+                val label=Catalog.abilities[i]+" · "+effect+"\n"+(if(cooldown>0f)"Осталось "+kotlin.math.ceil(cooldown).toInt()+" с" else block?:"Готово")
+                if(info.text.toString()!=label)info.text=label
+                val enabled=block==null
+                b.isEnabled=enabled
+                b.text=if(enabled)"Готово · Пуск" else if(cooldown>0f)"Ждать" else "Недоступно"
+                info.setTextColor(if(enabled)green else t.muted)
+            }
+        }
+        val tick=object:Runnable{
+            override fun run(){
+                if(!popup.isShowing)return
+                if(!anchor.isAttachedToWindow){popup.dismiss();return}
+                refresh()
+                frame.postDelayed(this,250L)
+            }
+        }
+        popup.setOnDismissListener{frame.removeCallbacks(tick)}
+        refresh()
+        val loc=IntArray(2);anchor.getLocationOnScreen(loc)
+        val left=(loc[0]+anchor.width/2-popup.width/2).coerceIn(viewport.left,(viewport.right-popup.width).coerceAtLeast(viewport.left))
+        val top=(loc[1]-height-t.dp(39)).coerceIn(viewport.top,(viewport.bottom-height-t.dp(39)).coerceAtLeast(viewport.top))
+        popup.showAtLocation(anchor,Gravity.TOP or Gravity.LEFT,left,top)
+        frame.post(tick)
+    }
     private fun combatIcon(button:Button,glyph:String,color:Int=t.white):Button{
         val size=t.dp(if(shortScreen)11 else 13)
         val icon=HudGlyph(glyph,color,size).apply{setBounds(0,0,size,size)}
@@ -1138,13 +1240,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 actionStatus=null
                 pendingDots=dots
                 val abilities=combatIcon(hudButton("СИСТЕМЫ","",t.cyan){},"gear")
-                abilities.setOnClickListener{
-                    val items=EnergyPriority.values().map{priority->NeonPopup.Entry((if(s.energyPriority==priority)"● " else "")+priority.label,"bolt"){s.energyPriority=priority;changed()}}.toMutableList()
-                    listOf(3,4,5).forEach{i->items.add(NeonPopup.Entry(Catalog.abilities[i],"gear"){s.combat.action(s,i);changed()})}
-                    NeonPopup.show(t,abilities,"СИСТЕМЫ · ПРИОРИТЕТ ЭНЕРГИИ",items,2)
-                }
+                abilities.setOnClickListener{showSystemsPopup(abilities)}
                 row.addView(abilities,LinearLayout.LayoutParams(0,t.dp(controlHeight),.84f))
-                retreatButton=combatIcon(hudButton("ОТХОД","",orange){if(s.battle){s.retreat();changed()}},"return")
+                retreatButton=combatIcon(hudButton("ОТХОД","",orange){if(s.canRetreat){releaseCameraControls();s.retreat();changed()}},"return")
                 row.addView(retreatButton,LinearLayout.LayoutParams(0,t.dp(controlHeight),.8f))
             }
             val combat=t.column().apply{background=glassPanel();setPadding(t.dp(4),t.dp(2),t.dp(4),t.dp(3));gravity=Gravity.CENTER_HORIZONTAL}
@@ -1439,7 +1537,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         else glass.selectedId=target?.id
         camera.text=if(s.external)"КАМЕРА ▾" else "МОСТИК ▾"
         camera.isEnabled=true
-        val modeText=if(s.wormhole.active)s.wormhole.status else if(s.docking.locked)s.docking.status else if(s.battle)"КОНТАКТ" else if(s.manualCruise)"РУЧНОЙ · КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else if(s.shipApproach.active)"АВТО · "+s.shipApproach.status else if(s.planetRoute.active)"АВТО · "+s.planetRoute.status else if(s.mining.active)"ДОБЫЧА · "+s.mining.airborne+"/"+MiningFleet.COUNT else if(s.autopilot.active)if(s.autopilot.phase==ResourceAutopilot.Phase.FAST)"КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else "АВТО · "+s.autopilot.phase.label else if(s.speed>s.flightProfile.forward*1.02f)"ВЫХОД ИЗ КРУИЗА" else if(s.autopilot.phase==ResourceAutopilot.Phase.ARRIVED)"ЗОНА ДОБЫЧИ" else "СВОБОДНЫЙ ПОЛЁТ"
+        val modeText=if(s.wormhole.active)s.wormhole.status else if(s.docking.locked)s.docking.status else if(s.retreatActive)s.retreatStatus else if(s.battle)"КОНТАКТ" else if(s.manualCruise)"РУЧНОЙ · КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else if(s.shipApproach.active)"АВТО · "+s.shipApproach.status else if(s.planetRoute.active)"АВТО · "+s.planetRoute.status else if(s.mining.active)"ДОБЫЧА · "+s.mining.airborne+"/"+MiningFleet.COUNT else if(s.autopilot.active)if(s.autopilot.phase==ResourceAutopilot.Phase.FAST)"КРУИЗ ×"+java.lang.String.format(java.util.Locale.ROOT,"%.1f",s.speed.toFloat()/s.flightProfile.forward.coerceAtLeast(1f)) else "АВТО · "+s.autopilot.phase.label else if(s.speed>s.flightProfile.forward*1.02f)"ВЫХОД ИЗ КРУИЗА" else if(s.autopilot.phase==ResourceAutopilot.Phase.ARRIVED)"ЗОНА ДОБЫЧИ" else "СВОБОДНЫЙ ПОЛЁТ"
         val alertActive=alert!=null&&!s.wormhole.active&&!s.docking.locked
         modeLabel.text=if(alertActive&&alert!=null){
             val warning="УГР. "+alert.rankText+" · "+alert.countText
@@ -1463,7 +1561,15 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(!controlsBuilt){rebuildActions();refreshFlight()}
         thrustSlider.setCommand(s.motion.thrust)
         run{
-            retreatButton?.isEnabled=s.battle
+            retreatButton?.isEnabled=s.canRetreat
+            retreatButton?.let{b->
+                val label=if(s.retreatActive)"ОТМЕНА" else "ОТХОД"
+                if(b.text.toString()!=label){
+                    b.text=label;b.background=controlPanel(if(s.retreatActive)orange else 0xff56707d.toInt(),s.retreatActive)
+                    b.setTextColor(if(s.retreatActive)orange else t.white)
+                }
+                b.contentDescription=if(s.retreatActive)"Отменить аварийный отход · "+s.retreatStatus else "Аварийный отход от противников"
+            }
             val autoActive=s.combat.automatic
             battleToggle?.isEnabled=!s.wormhole.active
             battleToggle?.text=if(autoActive)"АВТООГОНЬ ✓" else "АВТООГОНЬ"

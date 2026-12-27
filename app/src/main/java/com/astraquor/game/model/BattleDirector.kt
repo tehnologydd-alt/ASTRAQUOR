@@ -80,6 +80,20 @@ class BattleDirector {
         automatic=true;lastAction="Построение";turrets.reset();military.reset();pendingMilitary.clear();missiles.reset();npcMissiles.reset()
     }
     fun ready(i:Int)=i in cooldown.indices&&cooldown[i]<=0f
+    fun systemCooldown(i:Int)=cooldown.getOrElse(i){0f}
+    fun systemBlock(s:GameState,i:Int):String?{
+        if(i !in 3..5)return "Неизвестная функция"
+        if(!s.battle||s.hp<=0)return "Доступно в бою"
+        if(!ready(i))return "Перезарядка"
+        val target=s.targeting.selected?:return "Нет цели"
+        val cost=when(i){3->120;4->85;else->55}
+        if(s.availableEnergy(if(i==5)EnergyPriority.ENGINES else EnergyPriority.WEAPONS)<cost)return "Недостаточно энергии"
+        return when(i){
+            3->if(!s.installed[9])"Нет ремонтного модуля" else if(s.hp>=24800)"Корпус восстановлен" else null
+            4->if(!s.installed[10])"Нет вычислительного модуля" else if(s.targeting.distance(target)>4200f)"Цель вне дальности" else null
+            else->null
+        }
+    }
     var storyFocus:Int?=null
     private fun storyTarget(s:GameState)=s.trafficContacts.firstOrNull{it.id==storyFocus&&s.storyHostile(it.id)&&it.hullFraction>0f}
     private fun syncCrew(s:GameState){
@@ -210,7 +224,7 @@ class BattleDirector {
             impact(hit.type.effect,1,if(c.shieldPoints>0)HitLayer.SHIELD else HitLayer.HULL,false,Vector3(ShipScale.fromMetres(c.position.x),ShipScale.fromMetres(c.position.y),ShipScale.fromMetres(c.position.z)))
             if(s.damageTraffic(c.id,s.upgradedWeaponDamage(hit.type.damage,1)))s.log("Сюжет: уничтожен "+c.name)
         }
-        if(automatic&&s.autoMissiles&&autoMissileWait<=0f&&missileBlockReason(s)==null)action(s,1)
+        if(automatic&&!s.retreatActive&&s.autoMissiles&&autoMissileWait<=0f&&missileBlockReason(s)==null)action(s,1)
         cooldown[0]=(cooldown[0]-dt).coerceAtLeast(0f)
         advanceVolleys(s,dt)
         val q=s.pose.rotation().conjugate()
@@ -244,7 +258,7 @@ class BattleDirector {
             s.hp=(s.hp-s.absorbArmor(damage-absorbed)).coerceAtLeast(0)
             if(s.hp==0){s.stopFlight();s.log("Сюжет: M7 потерял боеспособность")}
         }
-        if(!automatic||s.hp<=0)return
+        if((!automatic&&!s.retreatActive)||s.hp<=0)return
         for(i in turrets.snapshot.indices){
             val id=turrets.snapshot[i].targetId?:continue
             val candidate=candidates.firstOrNull{it.id==id}?:continue
@@ -326,9 +340,11 @@ class BattleDirector {
             s.hp=(s.hp-dmg).coerceAtLeast(0)
             if(s.hp==0){missiles.cancelPending(s);npcMissiles.reset();s.battle=false;s.stopFlight();s.log("Бой: корабль потерял боеспособность");return}
         }
-        if(automatic){
-            if(s.hp<18000)action(s,3)
-            action(s,4);if(s.autoMissiles&&autoMissileWait<=0f&&missileBlockReason(s)==null)action(s,1)
+        if(automatic||s.retreatActive){
+            if(automatic&&!s.retreatActive){
+                if(s.hp<18000)action(s,3)
+                action(s,4);if(s.autoMissiles&&autoMissileWait<=0f&&missileBlockReason(s)==null)action(s,1)
+            }
             // Rotate the first considered slot to avoid starving later mounts at low energy.
             val first=(age*10f).toInt()%turrets.snapshot.size
             for(k in turrets.snapshot.indices){
