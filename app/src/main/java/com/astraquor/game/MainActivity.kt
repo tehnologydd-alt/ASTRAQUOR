@@ -223,13 +223,14 @@ class MainActivity:AndroidApplication(){
                 hud.updateResourceMark(scene.resourceMark)
                 hud.updateAsteroidMarks(scene.asteroidMarks)
                 hud.updateCelestialMarks(scene.celestialMarks)
-            }else if(activePage!=null&&fromFlight&&activePage!="Титульный экран"&&!loadingFlight&&(state.mining.active||state.scout.active)){
-                // Continue the same mining state machine while ship menus cover the flight HUD.
+            }else if(activePage!=null&&gameSessionActive&&!loadingFlight){
+                // Ship systems continue in command menus; flight and combat simulation remain paused.
                 val delivered=state.advanceMining(dt.coerceIn(0f,0.25f))
                 val surveyed=state.advanceScout(dt)
+                val manufactured=state.advanceWorkshopInMenu(dt)
                 val rosterChanged=state.mining.integrity.consumeChange() or state.scout.integrity.consumeChange()
                 if(delivered)audio.play("audio/operations/cargo_transfer.ogg","environment")
-                if((delivered||surveyed||rosterChanged||now-lastWorldSave>=15_000L)&&!suppressSave){
+                if((delivered||surveyed||manufactured||rosterChanged||now-lastWorldSave>=15_000L)&&!suppressSave){
                     lastWorldSave=now
                     store.save(state)
                 }
@@ -243,6 +244,7 @@ class MainActivity:AndroidApplication(){
     private var activePage:String?=null
     private var suppressSave=false
     private var fromFlight=false
+    private var gameSessionActive=false
     private val testMode get()=intent.getBooleanExtra("astraquor_test",false)
     private val pageHistory=mutableListOf<String>()
     override fun onCreate(savedInstanceState:Bundle?){
@@ -357,6 +359,8 @@ class MainActivity:AndroidApplication(){
         screens.rememberScrolls()
         if(overlay.childCount>1)overlay.removeViewAt(1)
         activePage=page
+        if(page=="Титульный экран")gameSessionActive=false
+        else if(page=="Главное меню"||testMode&&page=="Полигон")gameSessionActive=true
         scene.trafficActive=false
         val theme=Theme(this)
         scene.deckGallery.stop()
@@ -389,6 +393,7 @@ class MainActivity:AndroidApplication(){
         if(overlay.childCount>1)overlay.removeViewAt(1)
         overlay.getChildAt(0).visibility=View.INVISIBLE
         activePage=null
+        gameSessionActive=true
         scene.trafficActive=true
         syncScene()
         loadingFlight=true

@@ -88,7 +88,7 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
         }
     }
     fun hasReadyPlan(s:GameState)=!paused&&nextPlanned(s)!=null
-    fun inspect(s:GameState,menuPaused:Boolean=true):WorkshopInspection{
+    fun inspect(s:GameState):WorkshopInspection{
         val j=job
         val reserved=s.workshop.reservationsFor(this,s.productionReservations())
         val plan=s.productionPlan()
@@ -110,8 +110,8 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
             s.workshopAvailableEnergy<=0->"Недостаточно свободной энергии"
             else->null
         }
-        val reason=blocked?:if(menuPaused)"Обработка продолжится после возврата в полёт" else if(j==null)"Готова к запуску партии" else "Обработка партии"
-        val state=when{paused->"Пауза";item==null->"Свободна";blocked!=null->"Ожидает";menuPaused->"Пауза в меню";j==null->"Готова";else->"В работе"}
+        val reason=blocked?:if(j==null)"Готова к запуску партии" else "Обработка партии"
+        val state=when{paused->"Пауза";item==null->"Свободна";blocked!=null->"Ожидает";j==null->"Готова";else->"В работе"}
         val rate=item?.let{WorkshopSchedule.rate(it)}
         val bonus=if(item==null)0 else s.crew.bonus(if(item.group==CargoGroup.REFINED)CrewSkill.REFINING else CrewSkill.MANUFACTURING)
         val factor=1000.0*(100+bonus)/100
@@ -243,7 +243,7 @@ class WorkshopComplex{
         }
         return reserved
     }
-    fun inspect(s:GameState,index:Int,menuPaused:Boolean=true)=lines[index].inspect(s,menuPaused)
+    fun inspect(s:GameState,index:Int)=lines[index].inspect(s)
     fun isPaused(index:Int)=lines[index].paused
     fun togglePause(index:Int){lines[index].togglePause()}
     fun toggleAllPause(){val pause=lines.any{!it.paused};lines.filter{it.paused!=pause}.forEach{it.togglePause()}}

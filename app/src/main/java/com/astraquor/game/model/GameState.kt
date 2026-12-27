@@ -1420,6 +1420,13 @@ class GameState {
         log("М7 · Производство: "+item.label+" × "+made)
         refreshProductionPlan()
     }
+    /** The active game session keeps the reactor and industrial lines running
+     * behind the command interface, without advancing flight or combat. */
+    fun advanceWorkshopInMenu(dt:Float):Boolean{
+        if(!workshopReady||!dt.isFinite()||dt<=0f)return false
+        advanceRecovery(dt)
+        return advanceWorkshop(dt)
+    }
     fun advanceWorkshop(dt:Float):Boolean{
         var moved=false
         if(automaticManufacturing)MissileType.values().forEach{type->

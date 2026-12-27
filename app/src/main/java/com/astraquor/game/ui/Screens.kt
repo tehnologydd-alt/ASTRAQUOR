@@ -1685,40 +1685,67 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 recyclingChoice=null
             }
             "Производственные линии"->{
-                val jobs=s.workshop.jobs
                 val header=t.row()
-                header.addView(t.text("ЛИНИИ · "+s.workshop.activeLineCount+" / 4 с заказами",12f,t.gold,true),LinearLayout.LayoutParams(0,-2,1f))
-                header.addView(t.text("Запрос в полёте: "+s.workshop.requestedEnergyPerSecond+" Э/с",11f,t.white,true))
+                val countLabel=t.text("",12f,t.gold,true)
+                val energyLabel=t.text("",11f,t.white,true)
+                header.addView(countLabel,LinearLayout.LayoutParams(0,-2,1f))
+                header.addView(energyLabel)
                 body.addView(header)
                 val labels=listOf("Переработка №1","Переработка №2","Компонентный цех","Сборочный цех")
-                val green=0xff70e5a8.toInt()
+                val refreshLines=mutableListOf<()->Unit>()
                 for(rowIndex in 0..1){
                     val pair=t.row().apply{gravity=android.view.Gravity.TOP}
                     for(i in rowIndex*2..rowIndex*2+1){
-                        val job=jobs[i]
                         val paused=s.workshop.isPaused(i)
-                        val inspection=s.workshop.inspect(s,i)
                         val panel=detailPanel()
                         val heading=t.row()
                         heading.addView(t.text("Л"+(i+1)+" · "+labels[i],11f,t.gold,true).apply{maxLines=1},LinearLayout.LayoutParams(0,-2,1f))
-                        heading.addView(t.text(inspection.state,10f,if(inspection.state=="Готова")green else t.gold,true))
+                        val stateLabel=t.text("",10f,t.gold,true)
+                        heading.addView(stateLabel)
                         panel.addView(heading)
                         val itemRow=t.row()
-                        if(job!=null)itemRow.addView(MaterialGlyph(t,job.item),LinearLayout.LayoutParams(t.dp(30),t.dp(30)))
+                        val art=FrameLayout(t.c)
+                        itemRow.addView(art,LinearLayout.LayoutParams(t.dp(30),t.dp(30)))
                         val itemInfo=t.column()
-                        itemInfo.addView(t.text(inspection.item?.label?:"Ожидание заказа",11.5f,t.white,true).apply{maxLines=2})
-                        itemInfo.addView(t.text(if(job==null)inspection.reason else "Готово "+job.percent+"% · осталось "+WorkshopLineUi.time(inspection.remaining),10f,t.muted).apply{maxLines=2})
+                        val itemLabel=t.text("",11.5f,t.white,true).apply{maxLines=2}
+                        val detail=t.text("",10f,t.muted).apply{maxLines=2}
+                        itemInfo.addView(itemLabel);itemInfo.addView(detail)
                         itemRow.addView(itemInfo,LinearLayout.LayoutParams(0,-2,1f))
                         panel.addView(itemRow,LinearLayout.LayoutParams(-1,0,1f))
-                        panel.addView(HudMeter(t,if(paused)t.muted else t.orange,100).apply{value=job?.percent?:0},LinearLayout.LayoutParams(-1,t.dp(5)).apply{bottomMargin=t.dp(2)})
+                        val meter=HudMeter(t,if(paused)t.muted else t.orange,100)
+                        panel.addView(meter,LinearLayout.LayoutParams(-1,t.dp(5)).apply{bottomMargin=t.dp(2)})
                         val actions=t.row()
                         actions.addView(tabletButton(t,if(paused)"Продолжить" else "Пауза",paused){s.workshop.togglePause(i);update(page)},LinearLayout.LayoutParams(0,t.compactHeight(28,24),1f))
                         actions.addView(tabletButton(t,"Детали"){WorkshopLineUi.show(t,s,i,labels[i])},LinearLayout.LayoutParams(0,t.compactHeight(28,24),.8f).apply{leftMargin=t.dp(2)})
                         panel.addView(actions)
                         pair.addView(panel,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})
+                        var lastItem:CargoItem?=null
+                        refreshLines.add{
+                            val job=s.workshop.jobs[i]
+                            val inspection=s.workshop.inspect(s,i)
+                            val item=inspection.item
+                            stateLabel.text=inspection.state
+                            stateLabel.setTextColor(WorkshopLineUi.color(t,inspection.state))
+                            itemLabel.text=item?.label?:"Ожидание заказа"
+                            if(lastItem!=item){
+                                lastItem=item;art.removeAllViews()
+                                if(item!=null)art.addView(MaterialGlyph(t,item),FrameLayout.LayoutParams(-1,-1))
+                            }
+                            art.visibility=if(item==null)View.GONE else View.VISIBLE
+                            detail.text=if(job==null||inspection.state!="В работе")inspection.reason else "Готово "+job.percent+"% · осталось "+WorkshopLineUi.time(inspection.remaining)
+                            meter.value=job?.percent?:0
+                        }
                     }
                     body.addView(pair,LinearLayout.LayoutParams(-1,0,1f))
                 }
+                fun refreshLineCards(){
+                    val jobs=s.workshop.jobs.count{it!=null}
+                    countLabel.text="ЛИНИИ · "+jobs+" / 4 с заказами"
+                    energyLabel.text="Запрос: "+s.workshop.requestedEnergyPerSecond+" Э/с · энергия "+s.energy+" Э"
+                    refreshLines.forEach{it()}
+                }
+                refreshLineCards()
+                WorkshopLineUi.watch(body,::refreshLineCards)
                 val controls=t.row()
                 controls.addView(tabletButton(t,if(s.automaticManufacturing)"● Автозавод" else "○ Автозавод",s.automaticManufacturing){
                     s.automaticManufacturing=!s.automaticManufacturing;s.workshop.wake();update(page)
@@ -1726,7 +1753,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 controls.addView(tabletButton(t,"Пауза / пуск всех"){s.workshop.toggleAllPause();update(page)},LinearLayout.LayoutParams(0,t.compactHeight(32,27),1f).apply{rightMargin=t.dp(2)})
                 controls.addView(tabletButton(t,"Стоп производства"){s.stopProduction();update(page)},LinearLayout.LayoutParams(0,t.compactHeight(32,27),1f))
                 body.addView(controls)
-                body.addView(t.text("Производство выполняется в полёте вне боя; в меню — на паузе.",9.5f,t.muted).apply{maxLines=2})
+                body.addView(t.text("Производство работает и в меню. Остановка: бой, ручная пауза или нехватка ресурсов.",9.5f,t.muted).apply{maxLines=2})
             }
             "Бортовой ИИ"->{
                 if(productionFilter==4){
@@ -1784,7 +1811,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 batchRow.addView(batchInput,LinearLayout.LayoutParams(0,-2,1f).apply{rightMargin=t.dp(3)})
                 val batchButton=tabletButton(t,"Изготовить"){
                     val queued=s.manufacture(selected,batchInput.value)
-                    if(queued>0){notice("Заказ принят: "+queued+" "+selected.unit+" · продолжите полёт");update(page)}
+                    if(queued>0){notice("Заказ принят: "+queued+" "+selected.unit+" · выполняется автоматически");update(page)}
                     else notice("Проверьте доступные материалы и состояние линии")
                 }
                 batchRow.addView(batchButton,LinearLayout.LayoutParams(0,t.compactHeight(32,28),1f))
@@ -1820,7 +1847,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         !s.workshop.freeLine(selected)->"Подходящая линия занята"
                         !M7Workshop.outputSpaceAvailable(selected,s.warehouse)->"Недостаточно места на складе"
                         available<count->"Доступно партий: "+available
-                        else->"Материалы обеспечены · заказ выполняется в полёте"
+                        else->"Материалы обеспечены · можно запустить производство"
                     }
                     batchStatus.setTextColor(if(batchButton.isEnabled)0xff70e5a8.toInt() else 0xffff777d.toInt())
                 }
@@ -1856,6 +1883,15 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
                 productionPager(catalog,"catalog",entries,t.compactHeight(37,32),"Нет чертежей этой категории")
                 refreshEditor()
+                var inventorySignature=listOf(s.cargo.contentHashCode(),s.warehouse.contentHashCode(),s.workshop.jobs.map{it?.item}.hashCode(),s.workshopReady.hashCode())
+                WorkshopLineUi.watch(editor){
+                    val signature=listOf(s.cargo.contentHashCode(),s.warehouse.contentHashCode(),s.workshop.jobs.map{it?.item}.hashCode(),s.workshopReady.hashCode())
+                    if(inventorySignature!=signature){
+                        inventorySignature=signature
+                        inventory.text="В наличии: "+s.productionQuantity(selected)+" "+selected.unit+"  ·  Цель: "+s.productionGoals[selected.ordinal]+" "+selected.unit
+                        refreshRecipe()
+                    }
+                }
                 split.addView(catalog,LinearLayout.LayoutParams(0,-1,1.05f).apply{rightMargin=t.dp(4)})
                 split.addView(editor,LinearLayout.LayoutParams(0,-1,1.4f))
                 body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
@@ -1956,7 +1992,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 cost.addView(t.text(if(complete)"Запас достигнут · расход ресурсов не требуется" else if(!plan.fitsAllStages(s.cargoHold))"Потребуется производство партиями" else "Без учёта добычи, перелётов и пауз",9.5f,t.muted))
                 foot.addView(cost,LinearLayout.LayoutParams(0,-2,1f))
                 val planButton=t.goldButton(when{complete->"Цели обеспечены";noGoals->"Нет целей";!ready&&plan.raw.isNotEmpty()->"Ожидание сырья";!ready->"Нет готовых партий";else->"Запустить план"}){
-                    if(s.startProductionPlan())notice("План запущен · продолжите полёт")
+                    if(s.startProductionPlan())notice("План запущен · выполняется автоматически")
                     else notice(planState)
                     update(page)
                 }.apply{isEnabled=ready&&!complete&&!noGoals}
