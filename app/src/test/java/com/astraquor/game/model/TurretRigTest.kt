@@ -1,5 +1,6 @@
 package com.astraquor.game.model
 import com.astraquor.game.render.ArkonM7
+import com.astraquor.game.render.VektarFleet
 import com.badlogic.gdx.math.Vector3
 import org.junit.Assert.*
 import org.junit.Test
@@ -56,6 +57,25 @@ class TurretRigTest{
         repeat(30){r.advanceAssigned(candidates,unreachable.id,.1f,allowFallback=true)}
         assertFalse(r.alignedFor(near.id))
         assertNull(r.fireAt(near.id,near.distance,10000))
+    }
+    @Test fun occludedMountSelectsAnotherContactIndependently(){
+        val wall=listOf(
+            VektarFleet.Face(Vector3(-1.5f,-3f,4f),Vector3(1.5f,-3f,4f),Vector3(1.5f,3f,4f),VektarFleet.Surface.HULL),
+            VektarFleet.Face(Vector3(-1.5f,-3f,4f),Vector3(1.5f,3f,4f),Vector3(-1.5f,3f,4f),VektarFleet.Surface.HULL))
+        val hull=VektarFleet.Ship("test",10,wall,10f,emptyList())
+        val mounts=listOf(VektarFleet.Hardpoint("a",0f,0f,0f,.5f),
+            VektarFleet.Hardpoint("b",8f,0f,0f,.5f))
+        val r=TurretRig(mounts,hull)
+        val primary=TurretRig.Candidate(1,Vector3(0f,.12f,30f),2000f)
+        val alternate=TurretRig.Candidate(2,Vector3(-30f,.12f,0f),2000f)
+        repeat(40){r.advanceAssigned(listOf(primary,alternate),primary.id,.1f,allowFallback=true)}
+        assertEquals(alternate.id,r.snapshot[0].targetId)
+        assertEquals(primary.id,r.snapshot[1].targetId)
+        assertNotNull(r.fireSlot(0,alternate.id,alternate.distance,10000))
+        assertNotNull(r.fireSlot(1,primary.id,primary.distance,10000))
+        repeat(40){r.advanceAssigned(listOf(primary),primary.id,.1f,allowFallback=true)}
+        assertNull(r.snapshot[0].targetId)
+        assertNull(r.fireSlot(0,primary.id,primary.distance,10000))
     }
     @Test fun depressionLimit(){
         val r=TurretRig()

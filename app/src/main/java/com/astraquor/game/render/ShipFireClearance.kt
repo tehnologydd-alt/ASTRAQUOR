@@ -87,13 +87,21 @@ internal object ShipFireClearance {
         Mesh(ArkonM7.head(type).faces) to Mesh(ArkonM7.guns(type).faces)
     }
 
+    /** Test the intended bearing before committing a mount to a target.
+     * Neighbors retain their current articulation; the final shot is checked again. */
+    fun clearAtBearing(ship:VektarFleet.Ship,slot:Int,mounts:List<VektarFleet.Hardpoint>,
+        aims:List<TurretRig.Aim>,target:Vector3,yaw:Float,pitch:Float,civilianIndex:Int?=null):Boolean {
+        val bearing=TurretRig.Aim(yaw,pitch)
+        return clear(ship,slot,mounts,aims,target,MilitaryArmament.muzzleLocal(mounts[slot],yaw,pitch),civilianIndex,bearing)
+    }
+
     /** Check every barrel, including the part from its pivot to its muzzle.
      * Only the firing assembly itself is excluded; its fixed mount and every
      * other installed, currently articulated weapon remain obstructions. */
     fun clear(ship:VektarFleet.Ship,slot:Int,mounts:List<VektarFleet.Hardpoint>,
-        aims:List<TurretRig.Aim>,target:Vector3,tips:List<Vector3>,civilianIndex:Int?=null):Boolean{
+        aims:List<TurretRig.Aim>,target:Vector3,tips:List<Vector3>,civilianIndex:Int?=null,bearing:TurretRig.Aim=aims[slot]):Boolean{
         if(tips.isEmpty())return false
-        val m=mounts[slot];val a=aims[slot];val type=m.type?:return false
+        val m=mounts[slot];val a=bearing;val type=m.type?:return false
         val body=hull(ship,civilianIndex)
         val neighbors=mounts.indices.filter{it!=slot&&mounts[it].type!=null}
         fun blocked(from:Vector3,to:Vector3):Boolean{

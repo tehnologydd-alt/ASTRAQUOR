@@ -12,7 +12,7 @@ import kotlin.math.*
 class MilitaryTurrets {
     data class Shot(val type:TurretType,val muzzles:List<TurretRig.Muzzle>,val targetId:Int=0,val damage:Int=type.damage)
     private data class Rig(val ship:VektarFleet.Ship,var aims:List<TurretRig.Aim>,
-        val cooldown:FloatArray,var next:Int=0,var targetLocal:Vector3?=null)
+        val cooldown:FloatArray,var next:Int=0,var targets:Map<Int,Vector3> = emptyMap())
     private val rigs=mutableMapOf<Int,Rig>()
     val snapshot:Map<Int,List<TurretRig.Aim>> get()=rigs.mapValues{it.value.aims}
     fun reset(){rigs.clear()}
@@ -27,40 +27,45 @@ class MilitaryTurrets {
                 FloatArray(ship.hardpoints.size)).also{rigs[enemy.id]=it}
             val worldScale=ShipScale.visualScale(ship)*ShipScale.sceneToWorld
             val origin=Vector3(enemy.x,enemy.y,enemy.z)
-            val playerDistance=origin.dst2(player)
-            // Training hostiles may target a closer hostile-faction traffic
-            // vessel in open space. Docked ships remain outside this encounter.
-            val victim=traffic.asSequence()
+            // Keep the nearest eligible ship as the preferred contact, but
+            // retain other hostile contacts for individually obstructed mounts.
+            val candidates=(listOf(0 to player)+traffic.asSequence()
                 .filter{it.faction!=enemy.faction&&(it.phase==TrafficPhase.TRANSIT||it.phase==TrafficPhase.MINING)&&it.hullFraction>0f}
-                .map{it to Vector3(ShipScale.fromMetres(it.position.x),ShipScale.fromMetres(it.position.y),ShipScale.fromMetres(it.position.z))}
-                .filter{origin.dst2(it.second)<playerDistance&&origin.dst(it.second)*ShipScale.WORLD_METRES<=6500f}
-                .minByOrNull{origin.dst2(it.second)}
-            val targetId=victim?.first?.id?:0
-            val delta=(victim?.second?:player).cpy().sub(origin)
-            val distance=delta.len()*ShipScale.WORLD_METRES
-            val local=delta.rotate(Vector3.Y,-enemy.yaw).rotate(Vector3.X,enemy.pitch).scl(1f/worldScale)
-            rig.targetLocal=local
+                .map{it.id to Vector3(ShipScale.fromMetres(it.position.x),ShipScale.fromMetres(it.position.y),ShipScale.fromMetres(it.position.z))}
+                .filter{origin.dst(it.second)*ShipScale.WORLD_METRES<=6500f}.toList())
+                .map{(id,point)->
+                    val delta=point.cpy().sub(origin)
+                    val distance=delta.len()*ShipScale.WORLD_METRES
+                    TurretRig.Candidate(id,delta.rotate(Vector3.Y,-enemy.yaw).rotate(Vector3.X,enemy.pitch).scl(1f/worldScale),distance)
+                }.sortedBy{it.distance}
+            rig.targets=candidates.associate{it.id to it.local}
+            val installed=ship.hardpoints.map{p->p.copy(type=if(enemy.loadout!=null)enemy.loadout.weapon(p.id) else p.type)}
             rig.aims=ship.hardpoints.mapIndexed{i,m->
                 val type=(if(enemy.loadout!=null)enemy.loadout.weapon(m.id) else m.type)?:return@mapIndexed TurretRig.Aim()
                 val stats=enemy.loadout?.weaponStats(type)?:FactionArmament.base(type)
                 rig.cooldown[i]=(rig.cooldown[i]-dt).coerceAtLeast(0f)
                 val old=rig.aims[i]
-                val direction=local.cpy().sub(m.x,m.y,m.z)
-                if(m.inverted){direction.x=-direction.x;direction.y=-direction.y}
-                val yawGoal=atan2(direction.x,direction.z)*180f/PI.toFloat()
-                val rawPitch=atan2(direction.y,sqrt(direction.x*direction.x+direction.z*direction.z))*180f/PI.toFloat()
-                // Horizontal sweep was tested with clearance. A tiny depression
-                // allowance handles distant level targets without crossing armor.
-                val pitchGoal=rawPitch.coerceIn(-.5f,75f)
+                var selected:TurretRig.Candidate?=null
+                var yawGoal=0f;var pitchGoal=0f
+                for(c in candidates){
+                    if(c.distance>minOf(stats.range,enemy.loadout?.detectionRange?:stats.range))continue
+                    val direction=c.local.cpy().sub(m.x,m.y,m.z)
+                    if(m.inverted){direction.x=-direction.x;direction.y=-direction.y}
+                    val pitch=atan2(direction.y,hypot(direction.x,direction.z))*180f/PI.toFloat()
+                    if(pitch !in -.5f..75f)continue
+                    val yaw=atan2(direction.x,direction.z)*180f/PI.toFloat()
+                    if(!ShipFireClearance.clearAtBearing(ship,i,installed,rig.aims,c.local,yaw,pitch))continue
+                    selected=c;yawGoal=yaw;pitchGoal=pitch;break
+                }
                 val yaw=TurretRig.wrap(old.yaw+TurretRig.wrap(yawGoal-old.yaw).coerceIn(-stats.slew*dt,stats.slew*dt))
                 val pitch=old.pitch+(pitchGoal-old.pitch).coerceIn(-65f*dt,65f*dt)
-                val aligned=rawPitch in -.5f..75f&&distance<=minOf(stats.range,enemy.loadout?.detectionRange?:stats.range)&&
-                    abs(TurretRig.wrap(yawGoal-yaw))<=3f&&abs(rawPitch-pitch)<=3f
-                TurretRig.Aim(yaw,pitch,aligned,if(aligned)targetId else null,(old.recoil-dt*1.8f).coerceAtLeast(0f))
+                val aligned=selected!=null&&abs(TurretRig.wrap(yawGoal-yaw))<=3f&&abs(pitchGoal-pitch)<=3f
+                TurretRig.Aim(yaw,pitch,aligned,selected?.id,(old.recoil-dt*1.8f).coerceAtLeast(0f))
             }
         }
     }
-    fun fire(enemy:CombatTarget,spend:(Float)->Boolean={true}):Shot?{
+    fun fire(enemy:CombatTarget,spend:(Float)->Boolean={true}):Shot?=fireExcept(enemy,emptySet(),spend)
+    fun fireExcept(enemy:CombatTarget,excludedTargets:Set<Int>,spend:(Float)->Boolean):Shot?{
         val rig=rigs[enemy.id]?:return null
         val count=rig.aims.size
         if(count==0)return null
@@ -71,7 +76,9 @@ class MilitaryTurrets {
             val stats=enemy.loadout?.weaponStats(type)?:FactionArmament.base(type)
             val a=rig.aims[i]
             if(!a.aligned||rig.cooldown[i]>0f)continue
-            val target=rig.targetLocal?:continue
+            val targetId=a.targetId?:continue
+            if(targetId in excludedTargets)continue
+            val target=rig.targets[targetId]?:continue
             val installed=rig.ship.hardpoints.map{p->p.copy(type=if(enemy.loadout!=null)enemy.loadout.weapon(p.id) else p.type)}
             val tips=MilitaryArmament.muzzleLocal(installed[i],a.yaw,a.pitch)
             if(!ShipFireClearance.clear(rig.ship,i,installed,rig.aims,target,tips))continue
@@ -84,7 +91,7 @@ class MilitaryTurrets {
             rig.cooldown[i]=stats.interval
             rig.next=(i+1)%count
             rig.aims=rig.aims.mapIndexed{j,old->if(j==i)old.copy(recoil=if(type.family==WeaponFamily.KINETIC).20f else .06f)else old}
-            return Shot(type,muzzles,a.targetId?:0,stats.damage)
+            return Shot(type,muzzles,targetId,stats.damage)
         }
         return null
     }

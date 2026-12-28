@@ -8,7 +8,7 @@ import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
 
 /** Game-local mount articulation, independent target locks and recharge timers. */
-class TurretRig(private val mounts:List<VektarFleet.Hardpoint> = ArkonM7.flightHull.hardpoints){
+class TurretRig(private val mounts:List<VektarFleet.Hardpoint> = ArkonM7.flightHull.hardpoints, private val hull:VektarFleet.Ship=ArkonM7.flightHull){
     data class Aim(val yaw:Float=0f,val pitch:Float=0f,val aligned:Boolean=false,
         val targetId:Int?=null,val recoil:Float=0f)
     data class Muzzle(val x:Float,val y:Float,val z:Float)
@@ -71,23 +71,22 @@ class TurretRig(private val mounts:List<VektarFleet.Hardpoint> = ArkonM7.flightH
         targetId=focus
         val dt=seconds.coerceIn(0f,.1f)
         for(i in recharge.indices)recharge[i]=(recharge[i]-dt).coerceAtLeast(0f)
+        val installed=mounts.mapIndexed{i,m->m.copy(y=m.y+PIVOT,type=loadout.getOrNull(i))}
         angles=mounts.mapIndexed{i,m->
             val old=angles[i]
             localTargets[i]=null
             val type=loadout.getOrNull(i)?:return@mapIndexed Aim()
             val groupRole=role(type.mount)
             val allowed=candidates.filter{accepts(groupRole,it.kind)&&it.distance<=type.range*(1f+rangeBonus/100f)&&elevation(delta(m,it)) in MIN_PITCH..MAX_PITCH}
-            val incoming=allowed.filter{it.kind==TargetKind.MISSILE}
-            val focused=allowed.filter{it.id==focus}
-            val chosen=when{
-                incoming.isNotEmpty()->incoming.minByOrNull{it.distance}
-                focus!=null&&focused.isNotEmpty()->focused.first()
-                // A specialist group can defend against a different class than the selected target.
-                groupRole==Role.ALL&&focus!=null&&!allowFallback->null
-                // Hold a usable lock across changing contact order; automatic slots
-                // must not go idle merely because the selected ship is out of arc/range.
-                allowed.isNotEmpty()->allowed.firstOrNull{it.id==old.targetId}?:allowed[i%allowed.size]
-                else->null
+            // Rank eligible contacts independently for this mount. Test the
+            // prospective bearing rather than the current, still slewing angle.
+            val preferred=allowed.filter{it.kind==TargetKind.MISSILE}.sortedBy{it.distance}+
+                allowed.filter{it.id==focus}
+            val alternatives=if(groupRole==Role.ALL&&focus!=null&&!allowFallback)emptyList()
+                else allowed.filter{it.id==old.targetId}+List(allowed.size){allowed[(i+it)%allowed.size]}
+            val chosen=(preferred+alternatives).distinctBy{it.id}.firstOrNull{c->
+                val bearing=delta(m,c)
+                ShipFireClearance.clearAtBearing(hull,i,installed,angles,c.local,atan2(bearing.x,bearing.z)*RAD,elevation(bearing))
             }
             localTargets[i]=chosen?.local?.cpy()
             val d=chosen?.let{delta(m,it)}
@@ -108,7 +107,7 @@ class TurretRig(private val mounts:List<VektarFleet.Hardpoint> = ArkonM7.flightH
         val target=localTargets[slot]?:return false
         val installed=mounts.mapIndexed{i,m->m.copy(y=m.y+PIVOT,type=loadout.getOrNull(i))}
         val tips=MilitaryArmament.muzzleLocal(installed[slot],a.yaw,a.pitch)
-        return ShipFireClearance.clear(ArkonM7.flightHull,slot,installed,angles,target,tips)
+        return ShipFireClearance.clear(hull,slot,installed,angles,target,tips)
     }
     fun canFireAt(id:Int,distance:Float,energy:Int)=mounts.indices.any{canFire(it,id,distance,energy)}
     fun fireSlot(slot:Int,id:Int,distance:Float,energy:Int):Shot?{

@@ -384,27 +384,33 @@ class BattleDirector {
         for(id in pendingMilitary.keys.toList()){
             val attacker=s.targeting.targets.firstOrNull{it.id==id&&it.hp>0}
             if(attacker==null||age>pendingMilitary.getValue(id)){pendingMilitary.remove(id);continue}
-            val shot=military.fire(attacker){cost->s.targeting.spendEnergy(id,cost)}?:continue
-            pendingMilitary.remove(id)
-            shotAudio(shot.type,true)
-            if(shot.targetId>=SectorTraffic.FIRST_ID){
-                volleys.add(Volley(Pulse(shot.targetId,false,false,shot.muzzles,shot.type).from(attacker),.4f,shot.damage))
-                continue
+            // An encounter opportunity can service distinct independent locks
+            // without multiplying the scripted damage against the same victim.
+            val firedTargets=mutableSetOf<Int>()
+            while(true){
+                val shot=military.fireExcept(attacker,firedTargets){cost->s.targeting.spendEnergy(id,cost)}?:break
+                firedTargets.add(shot.targetId)
+                pendingMilitary.remove(id)
+                shotAudio(shot.type,true)
+                if(shot.targetId>=SectorTraffic.FIRST_ID){
+                    volleys.add(Volley(Pulse(shot.targetId,false,false,shot.muzzles,shot.type).from(attacker),.4f,shot.damage))
+                    continue
+                }
+                if(automatic&&ready(5)&&kotlin.math.abs(s.speed)>80)action(s,5)
+                var dmg=if(attacker.loadout!=null)(shot.damage*(if(evade>0f).25f else if(kotlin.math.abs(s.speed)>300).60f else 1f)).toInt() else if(evade>0f)80 else if(kotlin.math.abs(s.speed)>300)190 else 320
+                if(s.fighters.interceptAttack(s,attacker,dmg,shot.muzzles))continue
+                val dir=attacker?.let{s.targeting.relative(it)}?:Vector3(0f,0f,1f)
+                s.pose.rotation().conjugate().transform(dir)
+                if(dir.len2()<.0001f)dir.set(0f,0f,1f) else dir.nor()
+                s.recovery.onDamage(s)
+                val a=minOf(s.shield,dmg);s.shield-=a;dmg-=a
+                if(a>0)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.SHIELD,true,dir)
+                val contact=s.applyHullImpact(dmg,dir)
+                if(dmg>0)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.HULL,true,dir,contact)
+                val shieldPoint=if(contact==null&&a>0)TurretRig.Muzzle(dir.x*com.astraquor.game.render.ShieldField.X,dir.y*com.astraquor.game.render.ShieldField.Y,dir.z*com.astraquor.game.render.ShieldField.Z) else null
+                flashes.add(Pulse(id,true,muzzles=shot.muzzles,type=shot.type,hullContact=contact,shieldContact=shieldPoint).from(attacker) to .26f)
+                if(s.hp==0){missiles.cancelPending(s);npcMissiles.reset();s.battle=false;s.stopFlight();s.log("Бой: корабль потерял боеспособность");return}
             }
-            if(automatic&&ready(5)&&kotlin.math.abs(s.speed)>80)action(s,5)
-            var dmg=if(attacker.loadout!=null)(shot.damage*(if(evade>0f).25f else if(kotlin.math.abs(s.speed)>300).60f else 1f)).toInt() else if(evade>0f)80 else if(kotlin.math.abs(s.speed)>300)190 else 320
-            if(s.fighters.interceptAttack(s,attacker,dmg,shot.muzzles))continue
-            val dir=attacker?.let{s.targeting.relative(it)}?:Vector3(0f,0f,1f)
-            s.pose.rotation().conjugate().transform(dir)
-            if(dir.len2()<.0001f)dir.set(0f,0f,1f) else dir.nor()
-            s.recovery.onDamage(s)
-            val a=minOf(s.shield,dmg);s.shield-=a;dmg-=a
-            if(a>0)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.SHIELD,true,dir)
-            val contact=s.applyHullImpact(dmg,dir)
-            if(dmg>0)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.HULL,true,dir,contact)
-            val shieldPoint=if(contact==null&&a>0)TurretRig.Muzzle(dir.x*com.astraquor.game.render.ShieldField.X,dir.y*com.astraquor.game.render.ShieldField.Y,dir.z*com.astraquor.game.render.ShieldField.Z) else null
-            flashes.add(Pulse(id,true,muzzles=shot.muzzles,type=shot.type,hullContact=contact,shieldContact=shieldPoint).from(attacker) to .26f)
-            if(s.hp==0){missiles.cancelPending(s);npcMissiles.reset();s.battle=false;s.stopFlight();s.log("Бой: корабль потерял боеспособность");return}
         }
         if(automatic||s.retreatActive){
             if(automatic&&!s.retreatActive){

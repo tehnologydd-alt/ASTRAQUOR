@@ -110,8 +110,9 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
                     if(m.inverted){dir.x=-dir.x;dir.y=-dir.y}
                     val pitch=atan2(dir.y,hypot(dir.x,dir.z))*180f/PI.toFloat()
                     if(pitch !in PITCH_MIN..PITCH_MAX)continue
-                    selected=enemy;desiredPitch=pitch
-                    desiredYaw=atan2(dir.x,dir.z)*180f/PI.toFloat()
+                    val yaw=atan2(dir.x,dir.z)*180f/PI.toFloat()
+                    if(!ShipFireClearance.clearAtBearing(model,i,installed,rig.aims,local,yaw,pitch,if(c.civilian)c.modelIndex else null))continue
+                    selected=enemy;desiredPitch=pitch;desiredYaw=yaw
                     break
                 }
                 val yaw=TurretRig.wrap(old.yaw+TurretRig.wrap(desiredYaw-old.yaw).coerceIn(-stats.slew*dt,stats.slew*dt))
