@@ -21,7 +21,6 @@ class RepairDrone{
         private const val SWEEP_SAMPLES=128
         const val HULL_POINTS=120
         const val ARMOR_POINTS=180
-        const val MAX_CYCLES=30
         // The approved mesh is normalized to a 5.6 m span.
         fun toolOffset()=Vector3(1.17f,-.44f,2.94f).scl(5.6f/5.63f)
         fun repairStep(s:GameState):Int{
@@ -55,7 +54,6 @@ class RepairDrone{
         var workDistance=0f
         var returningForward=false
         var timer=WORK_SECONDS
-        var cycles=0
     }
     private val crew=mutableListOf<Craft>()
     private val sweepCache=mutableMapOf<Triple<Int,Int,Boolean>,Sweep>()
@@ -118,7 +116,7 @@ class RepairDrone{
         return Sweep(loop,lengths).also{sweepCache[key]=it}
     }
     fun start(s:GameState):Boolean{
-        if(active||integrity.available==0||s.pose.speed!=0||s.hp<=0||s.battle||s.hp>=s.maxHull&&s.armor>=s.maxArmor)return false
+        if(active||integrity.available==0||s.pose.speed!=0||!needsWork(s))return false
         val unit=ShipScale.sceneMetresPerUnit
         val inv=s.pose.rotation().conjugate()
         val rocks=s.survey.all(s.sector).map{r->inv.transform(Vector3((r.x-s.pose.x).toFloat(),(r.y-s.pose.y).toFloat(),(r.z-s.pose.z).toFloat())) to (r.radiusMetres+10f)}
@@ -166,10 +164,12 @@ class RepairDrone{
     }
     fun recall(){crew.forEach(::returnCraft)}
     fun reset(){crew.clear();sector="";restored=0}
+    private fun needsWork(s:GameState)=!s.battle&&s.hp>0&&
+        (s.hp<s.maxHull||s.armor<s.maxArmor)&&s.warehouse[CargoItem.ARMOR_PANEL.ordinal]>0
     fun advance(s:GameState,seconds:Float):Boolean{
         if(!active)return false
         if(s.hp<=0||s.sector!=sector){reset();return false}
-        if(s.battle||s.warehouse[CargoItem.ARMOR_PANEL.ordinal]<=0||s.hp>=s.maxHull&&s.armor>=s.maxArmor)recall()
+        if(!needsWork(s))recall()
         val dt=seconds.coerceIn(0f,.1f)
         var changed=false
         for(c in crew)when(c.phase){
@@ -182,9 +182,10 @@ class RepairDrone{
                 c.timer-=dt
                 if(c.timer<=0f){
                     val points=repairStep(s)
-                    restored+=points;c.cycles++;c.timer=WORK_SECONDS
+                    restored+=points;c.timer=WORK_SECONDS
                     if(points>0)changed=true
-                    if(points==0||c.cycles>=MAX_CYCLES)returnCraft(c)
+                    // The timer is only the interval between repairs, never a sortie limit.
+                    if(!needsWork(s))returnCraft(c)
                 }
             }
             Phase.RETURN->{
@@ -200,7 +201,7 @@ class RepairDrone{
             }
             Phase.DOCKED->Unit
         }
-        if(s.hp>=s.maxHull&&s.armor>=s.maxArmor)recall()
+        if(!needsWork(s))recall()
         if(!active)s.log("Ремонтная бригада в ангаре · восстановлено "+restored)
         return changed
     }

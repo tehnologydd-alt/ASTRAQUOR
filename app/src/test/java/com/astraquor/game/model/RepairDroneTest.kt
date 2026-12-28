@@ -77,4 +77,45 @@ class RepairDroneTest{
         assertFalse(crew.active)
         assertEquals(hp,s.hp)
     }
+    @Test fun repairsBeyondOldThirtyCycleLimitUntilHullAndArmorAreFull(){
+        val s=GameState()
+        val material=CargoItem.ARMOR_PANEL.ordinal
+        s.warehouse[material]=1000
+        s.hp=1
+        s.armor=0
+        s.energy=0
+        assertTrue(s.toggleRepairDrone())
+        val crew=s.repairDrone
+        // The old limit was 30 x 2 seconds for each craft.
+        repeat(850){crew.advance(s,.1f)}
+        assertEquals(4,crew.working)
+        assertTrue(s.hp<s.maxHull||s.armor<s.maxArmor)
+        assertTrue(s.warehouse[material]>0)
+        val hp=s.hp
+        val armor=s.armor
+        repeat(30){crew.advance(s,.1f)}
+        assertTrue(s.hp>hp||s.armor>armor)
+        repeat(6000){crew.advance(s,.1f)}
+        assertEquals(s.maxHull,s.hp)
+        assertEquals(s.maxArmor,s.armor)
+        assertFalse(crew.active)
+        assertTrue(s.warehouse[material]>0)
+        assertEquals(0,s.energy)
+    }
+    @Test fun emptyRepairMaterialReturnsAllDronesEvenIfDamageRemains(){
+        val s=GameState()
+        val material=CargoItem.ARMOR_PANEL.ordinal
+        s.warehouse[material]=3
+        s.hp=s.maxHull-2000
+        val initial=s.hp
+        assertTrue(s.toggleRepairDrone())
+        repeat(1000){s.repairDrone.advance(s,.1f)}
+        assertEquals(0,s.warehouse[material])
+        assertTrue(s.hp>initial&&s.hp<s.maxHull)
+        assertFalse(s.repairDrone.active)
+        assertEquals(0,s.repairDrone.working)
+        val hp=s.hp
+        repeat(100){s.repairDrone.advance(s,.1f)}
+        assertEquals(hp,s.hp)
+    }
 }
