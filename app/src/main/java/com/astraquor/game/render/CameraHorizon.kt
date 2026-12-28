@@ -1,6 +1,5 @@
 package com.astraquor.game.render
 
-import com.badlogic.gdx.math.Quaternion
 import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
 
@@ -15,7 +14,8 @@ class CameraHorizon {
     private val desired=Vector3()
     private val transported=Vector3()
     private val cross=Vector3()
-    private val rotation=Quaternion()
+    private val axis=Vector3()
+    private val tangent=Vector3()
     private var ready=false
     private var recovering=false
     fun reset(){ready=false;recovering=false}
@@ -32,8 +32,15 @@ class CameraHorizon {
             ready=true
         }else{
             transported.set(previousUp)
-            if(previousDirection.dot(direction)>-.9999f){
-                rotation.setFromCross(previousDirection,direction).transform(transported)
+            // Shortest-arc parallel transport with instance-local scratch only.
+            // libGDX Quaternion.transform uses shared temporaries, and Vector3.rotate
+            // uses a shared matrix; the simulation can overwrite either mid-frame.
+            val alignment=previousDirection.dot(direction).coerceIn(-1f,1f)
+            if(alignment>-.9999f){
+                axis.set(previousDirection).crs(direction)
+                cross.set(axis).crs(transported)
+                tangent.set(axis).crs(cross)
+                transported.add(cross).mulAdd(tangent,1f/(1f+alignment))
             }
             transported.mulAdd(direction,-transported.dot(direction))
             if(transported.len2()<.000001f)transported.set(if(horizontal>.0001f)desired else Vector3.Z)
@@ -49,7 +56,15 @@ class CameraHorizon {
                     val error=atan2(sin,cos)*57.2957795f
                     val limit=90f*dt.coerceIn(0f,.1f)
                     if(abs(error)<=limit){out.set(desired);recovering=false}
-                    else out.rotate(direction,error.coerceIn(-limit,limit)).nor()
+                    else{
+                        // Rodrigues rotation about the optical axis, without shared matrices.
+                        val step=error.coerceIn(-limit,limit)*PI.toFloat()/180f
+                        val c=cos(step)
+                        val s=sin(step)
+                        cross.set(direction).crs(out)
+                        val along=direction.dot(out)*(1f-c)
+                        out.scl(c).mulAdd(cross,s).mulAdd(direction,along).nor()
+                    }
                 }
             }
         }
