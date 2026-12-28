@@ -18,10 +18,17 @@ object CameraDiagnosticDialog {
                         put("type","metadata");put("device",android.os.Build.MODEL);put("android",android.os.Build.VERSION.RELEASE)
                         put("version",context.packageManager.getPackageInfo(context.packageName,0).versionName)
                     }.toString()
-                    val report=(listOf(header)+rows).joinToString("\n")
-                    val intent=Intent(Intent.ACTION_SEND).apply{type="text/plain";putExtra(Intent.EXTRA_TEXT,report.take(180000))}
-                    context.startActivity(Intent.createChooser(intent,"Отправить диагностику"))
-                    if(report.length>180000)Toast.makeText(context,"Текст ограничен; экспорт файла будет добавлен отдельно",Toast.LENGTH_LONG).show()
+                    try{
+                        val file=java.io.File(context.cacheDir,"camera-diagnostics.jsonl")
+                        file.bufferedWriter().use{out->out.appendLine(header);rows.forEach{out.appendLine(it)}}
+                        val uri=android.net.Uri.parse("content://"+context.packageName+".camera-diagnostics/camera-diagnostics.jsonl")
+                        val intent=Intent(Intent.ACTION_SEND).apply{
+                            type="application/octet-stream";putExtra(Intent.EXTRA_STREAM,uri)
+                            clipData=android.content.ClipData.newRawUri("Camera diagnostics",uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(Intent.createChooser(intent,"Отправить диагностику"))
+                    }catch(e:Exception){Toast.makeText(context,"Ошибка экспорта: "+e.message,Toast.LENGTH_LONG).show()}
                 }
                 3->CameraDiagnostics.clear()
             }
