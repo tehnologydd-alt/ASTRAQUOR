@@ -1358,6 +1358,11 @@ class SpaceScene:ApplicationAdapter(){
             put("look",org.json.JSONArray(listOf(lookYaw,lookElevation,lookZoom)))
             put("orbit",org.json.JSONArray(listOf(externalYaw,externalElevation,externalDistanceFactor,externalOpticalZoom)))
             put("follow",org.json.JSONArray(listOf(externalHeading,externalFollowPitch)))
+            val targetAngles=com.astraquor.game.model.FlightAttitude.angles(frame.rotation(),frame.heading.toFloat())
+            put("followTarget",org.json.JSONArray(listOf(targetAngles.heading,targetAngles.pitch)))
+            put("followError",org.json.JSONArray(listOf(
+                externalHeading?.let{ViewLook.wrap(targetAngles.heading-it)},
+                externalFollowPitch?.let{targetAngles.pitch-it})))
             put("turning",hullTurning);put("pitching",hullPitching);put("fov",cam.fieldOfView.toDouble())
         }.toString())
     }
