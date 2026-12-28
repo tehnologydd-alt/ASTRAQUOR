@@ -39,6 +39,8 @@ internal class MilitaryPatrols(
         var withdrawing=false
         var escapePoint:TrafficPoint?=null
         var raidPosition:TrafficPoint?=null
+        val attackPass=FighterPass()
+        var attackTarget:Int?=null
         var raidVelocity=TrafficPoint(0.0,0.0,0.0)
         fun clear(){
             phase=if(health.alive)Phase.IDLE else Phase.LOST
@@ -299,7 +301,7 @@ internal class MilitaryPatrols(
         s.escapePoint=CombatManeuvers.escape(before,enemyTargets(s).minByOrNull{it.position.distance(before.position)})
     }
     internal fun patrolSectors()=ships.values.filter{it.phase==Phase.PATROL}.map{it.route[it.step].name}.toSet()
-    private fun clearRaid(s:Ship){s.escapePoint=null;s.raidPosition=null;s.raidVelocity=TrafficPoint(0.0,0.0,0.0)}
+    private fun clearRaid(s:Ship){s.attackPass.reset();s.attackTarget=null;s.escapePoint=null;s.raidPosition=null;s.raidVelocity=TrafficPoint(0.0,0.0,0.0)}
     private fun contact(s:Ship,time:Double=s.clock):TrafficContact?{
         val h=s.health
         val base=if(s.phase==Phase.PATROL){
@@ -441,7 +443,14 @@ internal class MilitaryPatrols(
                 }
                 val tactical=order(s)
                 if(tactical!=null){
-                    val position=SquadTactics.step(before.position,tactical,dt)
+                    val enemy=if(s.model==0&&tactical.target!=null)enemyTargets(s).firstOrNull{it.id==tactical.target} else null
+                    val flightOrder=if(enemy!=null){
+                        if(s.attackTarget!=enemy.id){s.attackTarget=enemy.id;s.attackPass.reset()}
+                        val safe=maxOf(850.0,enemy.hull.length*.5+s.hull.length*.5+450.0)
+                        val leg=s.attackPass.leg(before.position,enemy.position,safe,4000.0,s.id)
+                        tactical.copy(waypoint=leg.goal,speed=s.health.fit.cruiseSpeed.toDouble())
+                    }else tactical
+                    val position=SquadTactics.step(before.position,flightOrder,dt)
                     val move=position-before.position
                     val after=before.copy(position=position,velocity=move*(1.0/dt))
                     val hit=if(system(s)?.name==active&&impact!=null&&move.length()>.001)
@@ -456,9 +465,14 @@ internal class MilitaryPatrols(
                 val target=enemyTargets(s).minByOrNull{it.position.distance(before.position)}
                 if(target!=null||s.raidPosition!=null){
                     val current=before.position
-                    val delta=target?.position?.minus(current)
+                    val passGoal=if(s.model==0&&target!=null){
+                        if(s.attackTarget!=target.id){s.attackTarget=target.id;s.attackPass.reset()}
+                        s.attackPass.leg(current,target.position,maxOf(850.0,target.hull.length*.5+s.hull.length*.5+450.0),4000.0,s.id).goal
+                    }else null
+                    val delta=(passGoal?:target?.position)?.minus(current)
                     val distance=delta?.length()?:0.0
-                    val move=if(delta!=null&&distance>1700.0)delta.unit()*minOf(distance-1700.0,s.health.fit.cruiseSpeed*dt)
+                    val gap=if(passGoal!=null)0.0 else 1700.0
+                    val move=if(delta!=null&&distance>gap)delta.unit()*minOf(distance-gap,s.health.fit.cruiseSpeed*dt)
                         else TrafficPoint(0.0,0.0,0.0)
                     val after=before.copy(position=current+move,velocity=move*(1.0/dt))
                     if(system(s)?.name==active&&impact!=null&&move.length()>.001){
@@ -653,3 +667,4 @@ internal class MilitaryPatrols(
         return true
     }
 }
+

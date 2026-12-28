@@ -425,9 +425,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     }
     private fun convoyFollowId():Int?=s.convoyCampaign.leaderId?.takeIf{s.convoyCampaign.escorting&&s.convoyCampaign.result.isEmpty()&&s.trafficContacts.any{c->c.id==it}}
     private lateinit var storyRouteButton:Button
-    private fun taskDialog(title:String,node:StoryCampaign.Node,choose:(Int)->Boolean){
+    private fun taskDialog(title:String,node:()->StoryCampaign.Node,choose:(Int)->Boolean){
         releaseCameraControls()
-        MissionUi.dialogue(t,title,node){i->if(choose(i)){changed();taskSignature="";refreshNavigationTab()}}
+        MissionUi.dialogue(t,title,node){i->choose(i).also{if(it){changed();taskSignature="";refreshNavigationTab()}}}
     }
     private fun missionDialog(title:String,description:String){
         releaseCameraControls()
@@ -457,26 +457,26 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val war=s.falseWarCampaign
         if(war.available&&!war.completed){
             val title=com.astraquor.game.model.FalseWarCampaign.TITLE
-            card(title,war.current.outcome.ifEmpty{"Входящая связь"}+" · "+war.sector,listOf("СВЯЗЬ" to {taskDialog(title,war.current){war.choose(it)}},"МИССИЯ" to {missionDialog(title,war.current.text+"\nСистема: "+war.sector)})+if(s.sector==war.sector&&war.nodeId=="search")listOf("ЛЕТЕТЬ К" to {if(s.startShipRoute(950000))changed()}) else emptyList())
+            card(title,war.current.outcome.ifEmpty{"Входящая связь"}+" · "+war.sector,listOf("СВЯЗЬ" to {taskDialog(title,{war.current}){war.choose(it)}},"МИССИЯ" to {missionDialog(title,war.current.text+"\nСистема: "+war.sector)})+if(s.sector==war.sector&&war.nodeId=="search")listOf("ЛЕТЕТЬ К" to {if(s.startShipRoute(950000))changed()}) else emptyList())
         }
         val dead=s.deadCampaign
         if(dead.available&&!dead.completed){
-            card(com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.current.outcome.ifEmpty{"Входящая связь"}+" · "+dead.sector,listOf("СВЯЗЬ" to {taskDialog(com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.current){dead.choose(it)}},"МИССИЯ" to {missionDialog(com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.current.text+"\nСистема: "+dead.sector+"\nКоординаты: "+dead.target.x.toInt()+", "+dead.target.y.toInt()+", "+dead.target.z.toInt()+" м\nДальность обследования: 5 км")})+if(s.sector==dead.sector&&dead.nodeId in listOf("search","archive"))listOf("ЛЕТЕТЬ К" to {if(s.startShipRoute(dead.targetId))changed()}) else emptyList())
+            card(com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.current.outcome.ifEmpty{"Входящая связь"}+" · "+dead.sector,listOf("СВЯЗЬ" to {taskDialog(com.astraquor.game.model.DeadSystemCampaign.TITLE,{dead.current}){dead.choose(it)}},"МИССИЯ" to {missionDialog(com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.current.text+"\nСистема: "+dead.sector+"\nКоординаты: "+dead.target.x.toInt()+", "+dead.target.y.toInt()+", "+dead.target.z.toInt()+" м\nДальность обследования: 5 км")})+if(s.sector==dead.sector&&dead.nodeId in listOf("search","archive"))listOf("ЛЕТЕТЬ К" to {if(s.startShipRoute(dead.targetId))changed()}) else emptyList())
         }
         val hunt=s.huntCampaign
         if(hunt.available&&hunt.result.isEmpty()){
             val status=hunt.current.outcome.ifEmpty{"Входящая связь"}
-            card(HuntCampaign.TITLE,status,listOf("СВЯЗЬ" to {if(hunt.needsBriefing){MissionUi.show(t,HuntCampaign.TITLE,hunt.current.speaker,hunt.current.text+"\nКомандный корабль и три перехватчика прибудут через 25 секунд после подтверждения.",listOf("Подтвердить" to {hunt.acknowledgeBriefing();changed()}),"Позже")}else taskDialog(HuntCampaign.TITLE,hunt.current){hunt.choose(it)}},"МИССИЯ" to {missionDialog(HuntCampaign.TITLE,status+"\n"+hunt.current.text+if(hunt.nodeId=="ally")"\nСистема защиты: "+hunt.protectionSector else "")}))
+            card(HuntCampaign.TITLE,status,listOf("СВЯЗЬ" to {if(hunt.needsBriefing){MissionUi.show(t,HuntCampaign.TITLE,hunt.current.speaker,hunt.current.text+"\nКомандный корабль и три перехватчика прибудут через 25 секунд после подтверждения.",listOf("Подтвердить" to {hunt.acknowledgeBriefing();changed()}),"Позже")}else taskDialog(HuntCampaign.TITLE,{hunt.current}){hunt.choose(it)}},"МИССИЯ" to {missionDialog(HuntCampaign.TITLE,status+"\n"+hunt.current.text+if(hunt.nodeId=="ally")"\nСистема защиты: "+hunt.protectionSector else "")}))
         }
         val convoy=s.convoyCampaign
         if(convoy.result.isEmpty()&&convoy.nodeId!="start"){
-            val actions=mutableListOf<Pair<String,()->Unit>>("СВЯЗЬ" to {taskDialog(ConvoyCampaign.TITLE,convoy.current){i->convoy.choose(i).also{if(it)convoy.beginSearch(s.sector,s.pose)}}},"МИССИЯ" to {missionDialog(ConvoyCampaign.TITLE,convoy.current.text+"\nСистема: "+convoy.sector)})
+            val actions=mutableListOf<Pair<String,()->Unit>>("СВЯЗЬ" to {taskDialog(ConvoyCampaign.TITLE,{convoy.current}){i->convoy.choose(i).also{if(it)convoy.beginSearch(s.sector,s.pose)}}},"МИССИЯ" to {missionDialog(ConvoyCampaign.TITLE,convoy.current.text+"\nСистема: "+convoy.sector)})
             convoyFollowId()?.let{id->actions.add("СЛЕДОВАТЬ" to {if(s.startShipRoute(id)){inspectMapContact(id);changed()}})}
             card(ConvoyCampaign.TITLE,if(convoy.escorting)"Сопровождение до станции" else convoy.current.outcome.ifEmpty{"Входящая связь"},actions)
         }
         val story=s.storyCampaign
         if(story.discovered&&story.missionResult.isEmpty()){
-            val actions=mutableListOf<Pair<String,()->Unit>>("СВЯЗЬ" to {taskDialog("Сигнал из пустоты",story.current){story.choose(it)}},"МИССИЯ" to {missionDialog("Сигнал из пустоты",story.current.text+"\nСистема: "+story.encounterSector)})
+            val actions=mutableListOf<Pair<String,()->Unit>>("СВЯЗЬ" to {taskDialog("Сигнал из пустоты",{story.current}){story.choose(it)}},"МИССИЯ" to {missionDialog("Сигнал из пустоты",story.current.text+"\nСистема: "+story.encounterSector)})
             if(s.trafficContacts.any{it.id==910000})actions.add("СЛЕДОВАТЬ" to {if(s.startShipRoute(910000)){inspectMapContact(910000);changed()}})
             card("Сигнал из пустоты",story.current.outcome.ifEmpty{"Входящая связь"},actions)
         }
@@ -1800,4 +1800,5 @@ private class FlightMiniRadar(t:Theme,private val s:GameState):View(t.c){
         counts.forEachIndexed{i,(text,color)->label(text,slots*(i+.5f),h-3*d,color,if(w/d>=150)8.5f else 7f)}
     }
 }
+
 

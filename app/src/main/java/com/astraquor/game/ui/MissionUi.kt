@@ -19,10 +19,9 @@ object MissionUi {
         if(actions.isNotEmpty())block.addView(row)
         return block
     }
-    fun show(theme:Theme,title:String,subtitle:String,message:String,actions:List<Pair<String,()->Unit>> = emptyList(),close:String="Закрыть",mandatory:Boolean=false,onDismiss:(()->Unit)?=null,portraitAsset:String?=null):Dialog{
+    fun show(theme:Theme,title:String,subtitle:String,message:String,actions:List<Pair<String,()->Unit>> = emptyList(),close:String="Закрыть",mandatory:Boolean=false,onDismiss:(()->Unit)?=null,portraitAsset:String?=null,reuse:Dialog?=null,keepActions:Boolean=false):Dialog{
         val t=theme.forMenu()
-        val dialog=Dialog(t.c)
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val dialog=reuse?:Dialog(t.c).apply{requestWindowFeature(Window.FEATURE_NO_TITLE)}
         val root=t.column().apply{background=menuSurface(t,root=true);setPadding(t.dp(12),t.dp(10),t.dp(12),t.dp(10))}
         root.addView(t.text(title,17f,t.white,true))
         if(subtitle.isNotEmpty())root.addView(t.text(subtitle,13f,t.gold,true))
@@ -38,21 +37,39 @@ object MissionUi {
         if(bitmap!=null)header.addView(android.widget.ImageView(t.c).apply{setImageBitmap(bitmap);scaleType=android.widget.ImageView.ScaleType.FIT_CENTER;contentDescription=subtitle},LinearLayout.LayoutParams(t.dp(100),t.dp(100)))
         header.addView(t.text(message,13f,t.white),LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=t.dp(6)})
         content.addView(header)
-        actions.forEach{(label,action)->content.addView(tabletButton(t,label){dialog.dismiss();action()},LinearLayout.LayoutParams(-1,t.dp(34)).apply{topMargin=t.dp(4)})}
+        actions.forEach{(label,action)->content.addView(tabletButton(t,label){if(!keepActions)dialog.dismiss();action()},LinearLayout.LayoutParams(-1,t.dp(34)).apply{topMargin=t.dp(4)})}
         val scroll=ScrollView(t.c).apply{addView(content);isFillViewport=false}
         root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         root.addView(t.goldButton(close){dialog.dismiss()},LinearLayout.LayoutParams(-1,t.dp(34)))
         dialog.setContentView(root)
-        dialog.setCancelable(!mandatory)
-        dialog.setCanceledOnTouchOutside(!mandatory)
+        dialog.setCancelable(!mandatory&&close!="Позже")
+        dialog.setCanceledOnTouchOutside(!mandatory&&close!="Позже")
         if(onDismiss!=null)dialog.setOnDismissListener{onDismiss()}
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        dialog.show()
+        if(!dialog.isShowing)dialog.show()
         val dm=t.c.resources.displayMetrics
         dialog.window?.setLayout(minOf(t.dp(440),(dm.widthPixels*.82f).toInt()),minOf(t.dp(310),(dm.heightPixels*.88f).toInt()))
+        if(close=="Позже")activeDialogue=java.lang.ref.WeakReference(dialog)
         return dialog
     }
-    fun dialogue(t:Theme,title:String,node:StoryCampaign.Node,portraitAsset:String?=null,choose:(Int)->Unit){
-        show(t,title,node.speaker,node.text,node.choices.mapIndexed{i,c->c.text to {choose(i)}},"Позже",portraitAsset=portraitAsset)
+    private var activeDialogue:java.lang.ref.WeakReference<Dialog>?=null
+    val dialogueOpen get()=activeDialogue?.get()?.isShowing==true
+    /** Keep the same modal window throughout the conversation. Only the
+     * player's explicit Later/OK button (or terminal follow-up) dismisses it. */
+    fun dialogue(t:Theme,title:String,current:()->StoryCampaign.Node,
+        portrait:(StoryCampaign.Node)->String?={null},terminal:(()->Unit)?=null,choose:(Int)->Boolean){
+        if(dialogueOpen)return
+        var window:Dialog?=null
+        fun render(){
+            val node=current()
+            val actions=node.choices.mapIndexed{i,c->c.text to {if(choose(i))render();Unit}}
+                .toMutableList()
+            if(node.choices.isEmpty()&&terminal!=null)actions.add("Продолжить" to {window?.dismiss();terminal();Unit})
+            window=show(t,title,node.speaker,node.text,actions,
+                if(node.choices.isEmpty()&&terminal==null)"ОК" else "Позже",
+                mandatory=true,portraitAsset=portrait(node),reuse=window,keepActions=true)
+            activeDialogue=java.lang.ref.WeakReference(window!!)
+        }
+        render()
     }
 }

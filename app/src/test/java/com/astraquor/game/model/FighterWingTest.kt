@@ -111,4 +111,49 @@ class FighterWingTest{
         val dx=b.x-a.x;val dy=b.y-a.y;val dz=b.z-a.z
         assertTrue(dx*dx+dy*dy+dz*dz>10000f)
     }
+    @Test fun patrolFliesAboutTenKilometresInAGroup(){
+        val s=GameState()
+        assertTrue(s.toggleFighters(FighterWing.Kind.LIGHT,4))
+        repeat(380){s.fighters.advance(s,.1f)}
+        val a=s.fighters.snapshots().map{it.flight}
+        assertEquals(4,a.size)
+        for(f in a){
+            val radius=kotlin.math.sqrt(f.x*f.x+f.y*f.y+f.z*f.z)
+            assertTrue("patrol radius: "+radius,radius in 8000f..11000f)
+        }
+        repeat(30){s.fighters.advance(s,.1f)}
+        val b=s.fighters.snapshots().map{it.flight}
+        for((first,last) in a.zip(b)){
+            val moved=TrafficPoint((first.x-last.x).toDouble(),(first.y-last.y).toDouble(),(first.z-last.z).toDouble()).length()
+            assertTrue(moved>500.0)
+        }
+    }
+    @Test fun passWithdrawsAndReengagesInsteadOfOrbiting(){
+        val run=FighterPass()
+        val target=TrafficPoint(0.0,0.0,0.0)
+        var p=TrafficPoint(0.0,0.0,-8000.0)
+        var previous=true
+        var departures=0
+        var reentries=0
+        var furthest=0.0
+        repeat(1800){
+            val leg=run.leg(p,target,850.0,4000.0)
+            if(previous&&!leg.attacking)departures++
+            if(!previous&&leg.attacking)reentries++
+            previous=leg.attacking
+            if(!leg.attacking)furthest=maxOf(furthest,p.distance(target))
+            val d=leg.goal-p
+            p+=d.unit()*minOf(d.length(),80.0)
+        }
+        assertTrue(departures>=2&&reentries>=2)
+        assertTrue(furthest>3500.0)
+    }
+    @Test fun pairSlotsAndDistanceSound(){
+        assertEquals(listOf(0,0,1,1,2), (0..4).map{fighterPairTarget(it,3)})
+        assertTrue(fighterPatrolPoint(0.0,0).distance(fighterPatrolPoint(0.0,3))<800.0)
+        assertTrue(fighterEngineGain(0f)>fighterEngineGain(2000f))
+        assertTrue(fighterEngineGain(2000f)>fighterEngineGain(10000f))
+        assertTrue(fighterEngineGain(10000f)>0f)
+    }
 }
+

@@ -2183,14 +2183,14 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 if(s.falseWarCampaign.available){
                     val war=s.falseWarCampaign
                     val title=com.astraquor.game.model.FalseWarCampaign.TITLE
-                    body.addView(MissionUi.card(t,title,war.result.ifEmpty{war.current.outcome.ifEmpty{"Входящая связь"}}+" · "+war.sector,listOf("СВЯЗЬ" to {MissionUi.dialogue(t,title,war.current){i->if(war.choose(i))update(page)}},"МИССИЯ" to {MissionUi.show(t,title,"Условия",war.current.text+"\nСистема: "+war.sector)}),false))
+                    body.addView(MissionUi.card(t,title,war.result.ifEmpty{war.current.outcome.ifEmpty{"Входящая связь"}}+" · "+war.sector,listOf("СВЯЗЬ" to {MissionUi.dialogue(t,title,{war.current}){i->war.choose(i).also{if(it)update(page)}}},"МИССИЯ" to {MissionUi.show(t,title,"Условия",war.current.text+"\nСистема: "+war.sector)}),false))
                 }
                     }
                     5->{
                 if(s.deadCampaign.available){
                     val dead=s.deadCampaign
                     if(dead.echoUnlocked)body.addView(t.text(com.astraquor.game.model.DeadSystemCampaign.REWARD,14f,t.gold,true))
-                    body.addView(MissionUi.card(t,com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.result.ifEmpty{dead.current.outcome.ifEmpty{"Входящая связь"}}+" · "+dead.sector,listOf("СВЯЗЬ" to {MissionUi.dialogue(t,com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.current){i->if(dead.choose(i))update(page)}},"МИССИЯ" to {MissionUi.show(t,com.astraquor.game.model.DeadSystemCampaign.TITLE,"Условия",dead.current.text+"\nСистема: "+dead.sector+"\nКоординаты: "+dead.target.x.toInt()+", "+dead.target.y.toInt()+", "+dead.target.z.toInt()+" м")}),false))
+                    body.addView(MissionUi.card(t,com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.result.ifEmpty{dead.current.outcome.ifEmpty{"Входящая связь"}}+" · "+dead.sector,listOf("СВЯЗЬ" to {MissionUi.dialogue(t,com.astraquor.game.model.DeadSystemCampaign.TITLE,{dead.current}){i->dead.choose(i).also{if(it)update(page)}}},"МИССИЯ" to {MissionUi.show(t,com.astraquor.game.model.DeadSystemCampaign.TITLE,"Условия",dead.current.text+"\nСистема: "+dead.sector+"\nКоординаты: "+dead.target.x.toInt()+", "+dead.target.y.toInt()+", "+dead.target.z.toInt()+" м")}),false))
                 }
                     }
                     6->{
@@ -2724,3 +2724,4 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
         return root
     }
 }
+

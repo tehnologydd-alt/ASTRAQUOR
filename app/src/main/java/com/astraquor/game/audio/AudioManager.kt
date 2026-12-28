@@ -114,6 +114,14 @@ class AudioManager(private val context: Context) {
         // Repair craft use the same flight sample as miners, but a separate mixer channel.
         energyLoop("audio/operations/mining_drone_loop.ogg",if(repair&&active&&enabled&&!released&&!effectMuted("repair"))volume("drones")*effectVolume("repair")*.35f else 0f,"repair-flight")
     }
+    fun updateFighterAudio(distances:List<Float>){
+        // One continuous mixed flight channel, weighted by all airborne craft.
+        val gain=if(active&&enabled&&!released&&!effectMuted("fighter")){
+            val power=distances.sumOf{val v=com.astraquor.game.model.fighterEngineGain(it);(v*v).toDouble()}
+            (kotlin.math.sqrt(power).toFloat()*.52f).coerceAtMost(1f)*volume("drones")*effectVolume("fighter")
+        }else 0f
+        energyLoop("audio/operations/fighter_launch.ogg",gain,"fighter-flight")
+    }
     fun stopEnergy() {
         stopStationMotion()
         energyLoops.values.forEach { it.release() }
@@ -381,3 +389,4 @@ class AudioManager(private val context: Context) {
         pool.release()
     }
 }
+

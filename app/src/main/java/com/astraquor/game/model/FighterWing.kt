@@ -32,7 +32,7 @@ class FighterWing {
     private class Craft(val id:Int,val kind:Kind,val path:List<Vector3>,val lengths:FloatArray,val delay:Float){
         var phase=Phase.LAUNCH;var d=0f;var wait=delay;var fire=0f;var missile=1.2f;var missiles=if(kind==Kind.HEAVY)HEAVY_MISSILES else 0
         val pos=path.first().cpy();val dir=Vector3.Z.cpy()
-        var orbit=id*.83f;var targetId:Int?=null
+        var targetId:Int?=null
     }
     companion object {
         const val COUNT_PER_KIND=8
@@ -45,6 +45,11 @@ class FighterWing {
     }
     private val craft=mutableListOf<Craft>()
     private val rounds=mutableListOf<Round>()
+    private data class PairRun(val targetId:Int,val pass:FighterPass=FighterPass())
+    private val pairRuns=mutableMapOf<Int,PairRun>()
+    private val patrolAngles=DoubleArray(Kind.values().size){it*Math.PI}
+    private fun point(v:Vector3)=TrafficPoint(v.x.toDouble(),v.y.toDouble(),v.z.toDouble())
+    private fun vector(p:TrafficPoint)=Vector3(p.x.toFloat(),p.y.toFloat(),p.z.toFloat())
     private data class HostileFire(val id:Int,val start:Vector3,val end:Vector3,var age:Float=0f)
     private val hostile=mutableListOf<HostileFire>()
     private val hulls=Array(Kind.values().size){k->IntArray(COUNT_PER_KIND){Kind.values()[k].maxHull}}
@@ -81,7 +86,7 @@ class FighterWing {
         craft.any{it.kind==kind&&it.phase==Phase.LAUNCH}->"Вылет"
         else->"Патруль / бой"
     }
-    fun reset(){craft.clear();rounds.clear();hostile.clear();sector=""}
+    fun reset(){craft.clear();rounds.clear();hostile.clear();pairRuns.clear();patrolAngles.fill(0.0);patrolAngles[Kind.HEAVY.ordinal]=Math.PI;sector=""}
     fun recall(kind:Kind?=null){craft.filter{kind==null||it.kind==kind}.forEach{c->
         if(c.phase==Phase.PATROL)c.phase=Phase.REJOIN else if(c.phase==Phase.LAUNCH)c.phase=Phase.RETURN
         c.wait=0f
@@ -237,6 +242,24 @@ class FighterWing {
             if(destroyed){s.kills++;s.log("Палубная группа: уничтожен "+target.name)}
         }
         if(!active)return
+        val formation=craft.filter{it.phase==Phase.PATROL&&it.wait<=0f}.groupBy{it.kind}
+        val assignments=mutableMapOf<Int,Triple<Enemy,FighterPass.Leg,Int>>()
+        val activeLeaders=mutableSetOf<Int>()
+        val patrolGoals=mutableMapOf<Int,Vector3>()
+        for((kind,members) in formation){
+            val group=members.sortedBy{it.id}
+            patrolAngles[kind.ordinal]=(patrolAngles[kind.ordinal]+dt*kind.speed*.82/10000.0)%(2*Math.PI)
+            group.forEachIndexed{i,c->patrolGoals[c.id]=vector(fighterPatrolPoint(patrolAngles[kind.ordinal],i))}
+            for((index,pair) in group.chunked(2).withIndex()){
+                val lead=pair.first()
+                val target=live.getOrNull((fighterPairTarget(index*2,live.size)+kind.ordinal)%live.size.coerceAtLeast(1))?:continue
+                activeLeaders.add(lead.id)
+                val run=pairRuns[lead.id]?.takeIf{it.targetId==target.id}?:PairRun(target.id).also{pairRuns[lead.id]=it}
+                val leg=run.pass.leg(point(lead.pos),point(target.position),800.0,4000.0,index)
+                pair.forEachIndexed{slot,c->assignments[c.id]=Triple(target,leg,slot)}
+            }
+        }
+        pairRuns.keys.retainAll(activeLeaders)
         val iterator=craft.iterator()
         while(iterator.hasNext()){
             val c=iterator.next()
@@ -251,34 +274,32 @@ class FighterWing {
                 }
                 Phase.RETURN->{c.d=(c.d-c.kind.deckSpeed*dt).coerceAtLeast(0f);follow(c,false);if(c.d<=0f)iterator.remove()}
                 Phase.PATROL->{
-                    val target=live.firstOrNull{it.id==c.targetId}?:live.getOrNull(if(live.isEmpty())0 else (c.id%100+c.kind.ordinal)%live.size)
+                    val assignment=assignments[c.id]
+                    val target=assignment?.first
                     c.targetId=target?.id
                     c.fire=(c.fire-dt).coerceAtLeast(0f);c.missile=(c.missile-dt).coerceAtLeast(0f)
-                    if(target!=null){
+                    val before=c.pos.cpy()
+                    val leg=assignment?.second
+                    val goal=if(leg!=null){
+                        val slot=assignment!!.third
+                        vector(leg.goal+leg.right*(slot*260.0)-leg.forward*(slot*320.0))
+                    }else patrolGoals[c.id]?:c.path.last()
+                    move(c,goal,dt*(1f+s.crew.bonus(CrewSkill.FIGHTER_SPEED)/100f),rocks)
+                    val travelled=c.pos.cpy().sub(before)
+                    if(travelled.len2()>.01f)c.dir.lerp(travelled.nor(),(dt*c.kind.tracking).coerceAtMost(1f)).nor()
+                    if(target!=null&&leg?.attacking==true){
                         val end=target.position
-                        c.orbit=(c.orbit+dt*c.kind.orbitRate)%6.283185f
-                        val r=c.kind.orbitRadius
-                        val angle=c.orbit
-                        val goal=end.cpy().add(cos(angle)*r,sin(angle*1.4f+c.id)*r*.42f,sin(angle)*r)
-                        if(goal.len()<650f)goal.nor().scl(650f)
-                        move(c,goal,dt*(1f+s.crew.bonus(CrewSkill.FIGHTER_SPEED)/100f),rocks)
                         val delta=end.cpy().sub(c.pos)
                         val distance=delta.len()
-                        if(distance>.01f)c.dir.lerp(delta.nor(),(dt*c.kind.tracking).coerceAtMost(1f)).nor()
-                        if(c.dir.dot(delta)>.83f&&clear(c.pos,end,rocks+listOf(Vector3() to 520f))){
+                        if(distance>1f&&c.dir.dot(delta.nor())>.83f&&clear(c.pos,end,rocks+listOf(Vector3() to 520f))){
                             val w=c.kind.gun
                             if(distance<=w.range&&c.fire<=0f){
-                                c.fire=c.kind.gunInterval
-                                shoot(c,w,target,end)
+                                c.fire=c.kind.gunInterval;shoot(c,w,target,end)
                             }
                             if(c.kind==Kind.HEAVY&&c.missiles>0&&distance<=Weapon.MISSILE.range&&c.missile<=0f){
                                 c.missiles--;c.missile=MISSILE_INTERVAL;shoot(c,Weapon.MISSILE,target,end)
                             }
                         }
-                    }else{
-                        val goal=c.path.last()
-                        val d=goal.cpy().sub(c.pos)
-                        if(d.len2()>1f){c.dir.lerp(d.nor(),(dt*c.kind.tracking).coerceAtMost(1f)).nor();move(c,goal,dt*(1f+s.crew.bonus(CrewSkill.FIGHTER_SPEED)/100f),rocks)}
                     }
                 }
             }
@@ -320,3 +341,4 @@ internal class FighterMissileFlight(start:Vector3,end:Vector3){
         }
     }
 }
+

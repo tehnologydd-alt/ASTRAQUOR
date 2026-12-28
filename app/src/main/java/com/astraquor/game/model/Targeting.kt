@@ -25,6 +25,7 @@ class Targeting {
     private var elapsed=0f
     private var spawnRotation=com.badlogic.gdx.math.Quaternion()
     private var encounterSerial=0
+    private val fighterPasses=mutableMapOf<Int,FighterPass>()
     private val flightSpeeds=mutableMapOf<Int,Float>()
     private val attackTimers=mutableMapOf<Int,Float>()
     private val jammed=mutableMapOf<Int,Float>()
@@ -57,7 +58,7 @@ class Targeting {
             val v=Vector3(t.x,t.y,t.z);spawnRotation.transform(v);v.add(player)
             t.copy(x=v.x,y=v.y,z=v.z)
         }
-        elapsed=0f;manualId=null;attackTimers.clear();jammed.clear();flightSpeeds.clear()
+        elapsed=0f;manualId=null;attackTimers.clear();jammed.clear();flightSpeeds.clear();fighterPasses.clear()
     }
     /** Begin in formation, then use distinct orbital slots around M7.
      * Speed-limited pursuit, vertical offsets and a minimum standoff. */
@@ -78,18 +79,23 @@ class Targeting {
             val desired=Vector3(sin(angle)*28f,3f+sin(angle*1.7f+t.id)*8f,cos(angle)*28f)
             spawnRotation.transform(desired);desired.add(player)
             val pos=Vector3(t.x,t.y,t.z)
+            val isFighter=t.shipClass==0
+            fun metres(v:Vector3)=TrafficPoint(v.x.toDouble()*ShipScale.WORLD_METRES,v.y.toDouble()*ShipScale.WORLD_METRES,v.z.toDouble()*ShipScale.WORLD_METRES)
+            val leg=if(isFighter)fighterPasses.getOrPut(t.id){FighterPass()}.leg(metres(pos),metres(player),1200.0,4600.0,t.id) else null
+            if(leg!=null)desired.set(ShipScale.fromMetres(leg.goal.x),ShipScale.fromMetres(leg.goal.y),ShipScale.fromMetres(leg.goal.z))
             val step=desired.sub(pos);val len=step.len()
             val acceleration=90f*(fit?.accelerationFactor?:factionDrive.acceleration)
             val speed=((flightSpeeds[t.id]?:0f)+acceleration*dt).coerceAtMost(mobility.speed)
             flightSpeeds[t.id]=speed
             if(len>.001f)pos.mulAdd(step, min(1f,(speed/ShipScale.WORLD_METRES)*dt/len))
             val toPlayer=player.cpy().sub(pos)
-            val desiredYaw=atan2(toPlayer.x,toPlayer.z)*180f/PI.toFloat()
+            val direction=if(isFighter)step else toPlayer
+            val desiredYaw=atan2(direction.x,direction.z)*180f/PI.toFloat()
             val turn=((desiredYaw-t.yaw+540f)%360f)-180f
             val yaw=t.yaw+turn.coerceIn(-mobility.turn*dt,mobility.turn*dt)
             val jam=(jammed[t.id]?:0f)-dt;jammed[t.id]=jam.coerceAtLeast(0f)
             val timer=(attackTimers[t.id]?: (1f+t.id*.65f))-dt
-            if(timer<=0f&&jam<=0f&&toPlayer.len()< (fit?.detectionRange?.div(ShipScale.WORLD_METRES)?:43f)){
+            if(timer<=0f&&jam<=0f&&(leg==null||leg.attacking)&&toPlayer.len()< (fit?.detectionRange?.div(ShipScale.WORLD_METRES)?:43f)){
                 attacks.add(t.id);attackTimers[t.id]=3.2f+t.id*.25f
             }else attackTimers[t.id]=timer.coerceAtLeast(0f)
             var updated=t.copy(x=pos.x,y=pos.y,z=pos.z,yaw=yaw)
@@ -167,3 +173,4 @@ class Targeting {
         }.minWithOrNull(compareBy<TargetMark>{it.distance}.thenBy{it.id})?.id
     }
 }
+

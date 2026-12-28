@@ -171,7 +171,9 @@ class GameState {
     val localStationMarket:StationEconomy? get()=marketFor(sector)
     private fun localTraffic(name:String=sector):List<TrafficContact> =
         if(name=="Альтаир-7")altairWorld.contacts else factionWorld(name)?.contacts.orEmpty()
-    val trafficContacts:List<TrafficContact> get()=localTraffic()+interstellar.contacts(sector)+militaryPatrols.contacts(sector)+alliedMining.contacts(sector)+storyCampaign.contacts(sector)+convoyCampaign.contacts(sector)+huntCampaign.contacts(sector)+deadCampaign.contacts(sector)+falseWarCampaign.contacts(sector)
+    private val scriptedFighters=NpcFighterSorties()
+    private fun rawScriptedContacts(name:String)=storyCampaign.contacts(name)+convoyCampaign.contacts(name)+huntCampaign.contacts(name)
+    val trafficContacts:List<TrafficContact> get()=localTraffic()+interstellar.contacts(sector)+militaryPatrols.contacts(sector)+alliedMining.contacts(sector)+scriptedFighters.contacts(rawScriptedContacts(sector))+deadCampaign.contacts(sector)+falseWarCampaign.contacts(sector)
     fun damageTraffic(id:Int,amount:Int):Boolean=damageTrafficAt(sector,id,amount)
     private fun damageTrafficAt(name:String,id:Int,amount:Int):Boolean{
         if(id==950000||deadCampaign.owns(id))return false
@@ -392,7 +394,7 @@ class GameState {
             knownWarContacts(name)
         },::damageTrafficAt,{victim,attacker->diplomaticDirector.loss(victim,attacker)},
             {victim,attacker,value->diplomaticDirector.loss(victim,attacker,value)},::launchWarMissile)
-        storyCombat.advance(time,sector,{if(storyCampaign.contacts(sector).isNotEmpty())setOf(sector) else emptySet()},storyCampaign::contacts,::damageTrafficAt,{_,_->},launch={name,id,cell->if(name==storyCampaign.encounterSector)storyCampaign.launchMissile(id,cell) else null})
+        storyCombat.advance(time,sector,{if(storyCampaign.contacts(sector).isNotEmpty())setOf(sector) else emptySet()},{name->scriptedFighters.contacts(storyCampaign.contacts(name))},::damageTrafficAt,{_,_->},launch={name,id,cell->if(name==storyCampaign.encounterSector)storyCampaign.launchMissile(id,cell) else null})
         val storyBefore=storyCampaign.missionResult
         if(storyCampaign.discovered&&storyCampaign.encounterSector==sector&&storyBefore.isEmpty()){
             val player=TrafficPoint(pose.x,pose.y,pose.z)
@@ -414,6 +416,7 @@ class GameState {
         if(!deadCampaign.available&&huntCampaign.result.isNotEmpty()){deadCampaign.unlock(sector);if(deadCampaign.available){storyCampaign.unread=true;log("АСТРА: неизвестный сигнал · "+deadCampaign.sector)}}
         if(deadCampaign.completed&&!falseWarCampaign.available){falseWarCampaign.unlock(sector,diplomacy);storyCampaign.unread=true;log("АСТРА: дипломатический инцидент")}
         if(falseWarCampaign.completed&&!falseWarCampaign.settled){val reward=falseWarCampaign.settle(diplomacy);credits+=reward;storyCampaign.unread=true;log("Сюжет: "+falseWarCampaign.result+" · Награда: "+reward+" кр.")}
+        scriptedFighters.advance(sector,rawScriptedContacts(sector),TrafficPoint(pose.x,pose.y,pose.z),time,::storyHostile)
         production.advance(time)
         val operations=StationLandingSignals.operations(trafficContacts,docking.port,docking.phase,docking.paused)
         stationLandingSignals.update(dt,reservedTrafficPorts(sector).associateWith{PortOperation.BLOCKED}+operations)
@@ -1322,7 +1325,7 @@ class GameState {
         missileExplosionFx.clear();missileExplosionSector=""
         relicDecoder.reset();relicDefense.clear()
         val fresh=GameState()
-        survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();alliedMining.reset();diplomacy.reset();diplomaticDirector.reset();factionWar.reset();storyCombat.reset();production.reset();fleetCounts=Array(4){FleetCensus()}
+        survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();alliedMining.reset();diplomacy.reset();diplomaticDirector.reset();factionWar.reset();storyCombat.reset();scriptedFighters.reset();production.reset();fleetCounts=Array(4){FleetCensus()}
         altairWorld=AltairWorld();factionWorlds.clear();pendingFactionTraffic.clear();docking.reset();stationLandingSignals.reset();signalSector=""
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
@@ -1830,5 +1833,6 @@ class GameState {
         }else log("Бой: выполнено тестовое комбо по "+target.name)
     }
 }
+
 
 
