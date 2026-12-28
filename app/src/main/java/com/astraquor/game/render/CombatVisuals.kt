@@ -274,33 +274,97 @@ class CombatVisuals{
     fun drawShieldField(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,rgb:Int,visual:ShieldField.Visual){
         if(visual.alpha<=.001f)return
         cam=camera;count=0
+        right.set(cam.direction).crs(cam.up).nor();up.set(cam.up).nor()
         val rotation=pose.rotation()
-        val points=Array(ShieldField.directions.size){i->
-            ShieldField.point(ShieldField.directions[i]).scl(visual.scale).also{if(!local)rotation.transform(it)}
-        }
-        val facing=FloatArray(points.size)
-        val alpha=FloatArray(points.size)
-        for(i in points.indices){
-            val d=ShieldField.directions[i]
+        fun surface(d:Vector3,offset:Float=0f)=ShieldField.point(d).scl(visual.scale+offset).also{if(!local)rotation.transform(it)}
+        fun facing(d:Vector3,p:Vector3):Float{
             val normal=Vector3(d.x/ShieldField.X,d.y/ShieldField.Y,d.z/ShieldField.Z).nor()
             if(!local)rotation.transform(normal)
-            val dot=normal.dot(camera.position.cpy().sub(points[i]).nor())
-            facing[i]=if(local)-dot else dot
+            val dot=normal.dot(camera.position.cpy().sub(p).nor())
+            return if(local)-dot else dot
+        }
+        fun pale(color:Int,whiteMix:Float):Int{
+            fun channel(shift:Int):Int{
+                val c=(color shr shift) and 255
+                return (c+(255-c)*whiteMix).toInt().coerceIn(0,255)
+            }
+            return (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+        }
+        val points=Array(ShieldField.directions.size){i->surface(ShieldField.directions[i])}
+        val sides=FloatArray(points.size)
+        val alpha=FloatArray(points.size)
+        val current=FloatArray(points.size)
+        val visibility=if(local).58f else 1f
+        for(i in points.indices){
+            val d=ShieldField.directions[i]
+            val dot=facing(d,points[i])
+            sides[i]=dot
             val rim=1f-abs(dot).coerceIn(0f,1f)
-            alpha[i]=visual.alpha*(.30f+.70f*rim*rim)*(if(local).60f else 1f)
+            val sample=ShieldField.sample(d,visual)
+            alpha[i]=visual.alpha*sample.coverage*(.26f+.74f*rim*rim)*visibility
+            current[i]=visual.alpha*sample.current*(.62f+.38f*rim)*visibility
         }
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
         Gdx.gl.glDepthMask(false);Gdx.gl.glDisable(GL20.GL_CULL_FACE)
         Gdx.gl.glEnable(GL20.GL_BLEND);Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA)
         mesh.begin(camera.combined,GL20.GL_TRIANGLES)
         try{
-            fun face(a:Int,b:Int,c:Int){
-                if(facing[a]+facing[b]+facing[c]>0f)tri(points[a],points[b],points[c],rgb,alpha[a],alpha[b],alpha[c])
+            fun shell(color:Int,opacity:FloatArray){
+                fun face(a:Int,b:Int,c:Int){
+                    if(sides[a]+sides[b]+sides[c]>0f)tri(points[a],points[b],points[c],color,opacity[a],opacity[b],opacity[c])
+                }
+                for(row in 0 until ShieldField.ROWS)for(col in 0 until ShieldField.COLS){
+                    val a=row*(ShieldField.COLS+1)+col
+                    val b=a+ShieldField.COLS+1
+                    face(a,b,a+1);face(a+1,b,b+1)
+                }
             }
-            for(row in 0 until ShieldField.ROWS)for(col in 0 until ShieldField.COLS){
-                val a=row*(ShieldField.COLS+1)+col
-                val b=a+ShieldField.COLS+1
-                face(a,b,a+1);face(a+1,b,b+1)
+            // Transparent field with moving patches. Additive crests reveal
+            // interference without covering the hull with a flat opaque tint.
+            shell(rgb,alpha)
+            mesh.end();count=0
+            Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE)
+            mesh.begin(camera.combined,GL20.GL_TRIANGLES)
+            shell(pale(rgb,.33f),current)
+            // Short-lived crawling discharges stay ON the curved envelope.
+            // Their positions and brightness vary continuously in hull space.
+            val stress=visual.stress
+            if(stress>.12f){
+                val arcCount=(2+stress*7f).toInt()
+                val core=pale(rgb,.73f)
+                for(j in 0 until arcCount){
+                    val seed=j*2.399963f
+                    val clock=visual.time*(.72f+(j%3)*.14f)+j*.347f
+                    val generation=floor(clock)
+                    val phase=clock-generation
+                    val envelope=sin(PI.toFloat()*phase).coerceAtLeast(0f).pow(2)
+                    val strength=visual.alpha*stress*envelope*(if(local).6f else 1f)
+                    if(strength<.012f)continue
+                    val lon=seed+generation*1.931f+phase*.42f
+                    val lat=PI.toFloat()*.5f+1.16f*sin(seed*1.7f+generation*2.15f)
+                    val span=.52f+stress*.57f
+                    val sign=if(j%2==0)1f else -1f
+                    fun direction(k:Int):Vector3{
+                        val u=k/16f
+                        val jag=sin(k*2.71f+seed+generation*.93f)*.069f+
+                            sin(k*5.23f-seed)*.029f
+                        val y=(lat+sign*(u-.5f)*span+jag).coerceIn(.06f,PI.toFloat()-.06f)
+                        val x=lon+(u-.5f)*span*(.8f+.42f*sin(seed))+sin(u*6.4f+seed)*.14f+jag*.82f
+                        return Vector3(sin(y)*cos(x),cos(y),sin(y)*sin(x))
+                    }
+                    var last=direction(0);var lastP=surface(last,.003f)
+                    for(k in 1..16){
+                        val d=direction(k);val p=surface(d,.003f)
+                        if(facing(last,lastP)+facing(d,p)>0f){
+                            val fade=sin(PI.toFloat()*(k-.5f)/16f).coerceAtLeast(0f)
+                            val glow=strength*fade
+                            val width=max(.012f,px(p)*.8f)
+                            streak(lastP,p,width*2.6f,rgb,glow*.56f)
+                            streak(lastP,p,width*.75f,core,(glow*1.8f).coerceAtMost(.92f))
+                        }
+                        last=d;lastP=p
+                    }
+                }
             }
         }finally{mesh.end();Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND)}
     }
