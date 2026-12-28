@@ -146,11 +146,11 @@ class MainActivity:AndroidApplication(){
                 val droneChanged=state.droneRosters().map{it.consumeChange()}.any{it}
                 if((delivered||surveyed||repaired||manufactured||serviced>0||fighterChanged||droneChanged)&&!suppressSave)store.save(state)
                 if(state.convoyCampaign.nodeId!="contact")convoyDialogueShown=false
-                if(!com.astraquor.game.ui.MissionUi.dialogueOpen&&rewardDialog==null&&state.convoyCampaign.nodeId=="contact"&&!convoyDialogueShown){convoyDialogueShown=true;audio.playNotice();showConvoyDialogue();if(!suppressSave)store.save(state)}
+                if(!com.astraquor.game.ui.MissionUi.dialogueOpen&&rewardDialog==null&&state.convoyCampaign.nodeId=="contact"&&!convoyDialogueShown&&!com.astraquor.game.ui.MissionUi.wasDeferred(state.convoyCampaign.current)){convoyDialogueShown=true;audio.playNotice();showConvoyDialogue();if(!suppressSave)store.save(state)}
                 val storyResultBefore=state.storyCampaign.missionResult
                 val convoyWasEscorting=state.convoyCampaign.escorting
                 val convoyResultBefore=state.convoyCampaign.result
-                if(huntReplaySeen!=state.huntCampaign.replayCount){huntReplaySeen=state.huntCampaign.replayCount;huntDialogueShown=false;huntBriefingShown=false}
+                if(huntReplaySeen!=state.huntCampaign.replayCount){huntReplaySeen=state.huntCampaign.replayCount;huntDialogueShown=false;huntBriefingShown=false;com.astraquor.game.ui.MissionUi.clearDeferred(HuntCampaign.nodes.values)}
                 val huntResultBefore=state.huntCampaign.result
                 val warWasSettled=state.falseWarCampaign.settled
                 state.advanceTraffic(dt)
@@ -159,7 +159,7 @@ class MainActivity:AndroidApplication(){
                     val amount=when(state.falseWarCampaign.nodeId){"peace"->60000;"side"->40000;else->0}
                     if(amount>0)notifyReward(state.falseWarCampaign.result+"\nНачислено: "+amount+" кр.")
                 }
-                if(!com.astraquor.game.ui.MissionUi.dialogueOpen&&rewardDialog==null&&!state.battle&&!state.docking.locked&&state.huntCampaign.available&&state.huntCampaign.result.isEmpty()&&!huntDialogueShown){
+                if(!com.astraquor.game.ui.MissionUi.dialogueOpen&&rewardDialog==null&&!state.battle&&!state.docking.locked&&state.huntCampaign.available&&state.huntCampaign.result.isEmpty()&&!huntDialogueShown&&!com.astraquor.game.ui.MissionUi.wasDeferred(state.huntCampaign.current)){
                     huntDialogueShown=true;state.storyCampaign.unread=true;audio.playNotice();showHuntDialogue()
                 }
                 if(!com.astraquor.game.ui.MissionUi.dialogueOpen&&rewardDialog==null&&!state.battle&&!state.docking.locked&&state.huntCampaign.needsBriefing&&!huntBriefingShown){showHuntBriefing()}
@@ -192,13 +192,13 @@ class MainActivity:AndroidApplication(){
                     if(!suppressSave)store.save(state)
                 }
                 val war=state.falseWarCampaign
-                if(!com.astraquor.game.ui.MissionUi.dialogueOpen&&rewardDialog==null&&!state.battle&&!state.docking.locked&&war.available&&!war.completed&&war.current.choices.isNotEmpty()&&warDialogueSeen!=war.nodeId){
+                if(!com.astraquor.game.ui.MissionUi.dialogueOpen&&rewardDialog==null&&!state.battle&&!state.docking.locked&&war.available&&!war.completed&&war.current.choices.isNotEmpty()&&warDialogueSeen!=war.nodeId&&!com.astraquor.game.ui.MissionUi.wasDeferred(war.current)){
                     warDialogueSeen=war.nodeId
                     audio.playNotice()
                     com.astraquor.game.ui.MissionUi.dialogue(com.astraquor.game.ui.Theme(this@MainActivity),com.astraquor.game.model.FalseWarCampaign.TITLE,{war.current}){i->war.choose(i).also{if(it){warDialogueSeen=war.nodeId;if(!suppressSave)store.save(state);hud.refresh()}}}
                 }
                 val dead=state.deadCampaign
-                if(!com.astraquor.game.ui.MissionUi.dialogueOpen&&rewardDialog==null&&!state.battle&&!state.docking.locked&&dead.available&&!dead.completed&&dead.current.choices.isNotEmpty()&&deadDialogueSeen!=dead.nodeId){
+                if(!com.astraquor.game.ui.MissionUi.dialogueOpen&&rewardDialog==null&&!state.battle&&!state.docking.locked&&dead.available&&!dead.completed&&dead.current.choices.isNotEmpty()&&deadDialogueSeen!=dead.nodeId&&!com.astraquor.game.ui.MissionUi.wasDeferred(dead.current)){
                     deadDialogueSeen=dead.nodeId
                     audio.playNotice()
                     com.astraquor.game.ui.MissionUi.dialogue(com.astraquor.game.ui.Theme(this@MainActivity),com.astraquor.game.model.DeadSystemCampaign.TITLE,{dead.current}){i->dead.choose(i).also{if(it){deadDialogueSeen=dead.nodeId;if(!suppressSave)store.save(state);hud.refresh();if(dead.completed)notifyReward(dead.result)}}}
@@ -251,6 +251,7 @@ class MainActivity:AndroidApplication(){
     private val testMode get()=intent.getBooleanExtra("astraquor_test",false)
     private val pageHistory=mutableListOf<String>()
     override fun onCreate(savedInstanceState:Bundle?){
+        com.astraquor.game.ui.MissionUi.resetDeferred()
         super.onCreate(savedInstanceState)
         audio=GameAudioManager(this)
         // Keep the display awake only while this game's window is visible.

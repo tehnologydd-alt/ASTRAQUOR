@@ -443,7 +443,7 @@ internal class MilitaryPatrols(
                 }
                 val tactical=order(s)
                 if(tactical!=null){
-                    val enemy=if(s.model==0&&tactical.target!=null)enemyTargets(s).firstOrNull{it.id==tactical.target} else null
+                    val enemy=if(s.model<=1&&tactical.target!=null)enemyTargets(s).firstOrNull{it.id==tactical.target} else null
                     val flightOrder=if(enemy!=null){
                         if(s.attackTarget!=enemy.id){s.attackTarget=enemy.id;s.attackPass.reset()}
                         val safe=maxOf(850.0,enemy.hull.length*.5+s.hull.length*.5+450.0)
@@ -465,7 +465,7 @@ internal class MilitaryPatrols(
                 val target=enemyTargets(s).minByOrNull{it.position.distance(before.position)}
                 if(target!=null||s.raidPosition!=null){
                     val current=before.position
-                    val passGoal=if(s.model==0&&target!=null){
+                    val passGoal=if(s.model<=1&&target!=null){
                         if(s.attackTarget!=target.id){s.attackTarget=target.id;s.attackPass.reset()}
                         s.attackPass.leg(current,target.position,maxOf(850.0,target.hull.length*.5+s.hull.length*.5+450.0),4000.0,s.id).goal
                     }else null

@@ -67,7 +67,7 @@ internal class NpcFighterSorties {
     }
     fun advance(name:String,raw:List<TrafficContact>,player:TrafficPoint,seconds:Double,hostile:(Int)->Boolean){
         if(sector!=name){reset();sector=name}
-        val active=raw.filter{!it.civilian&&it.modelIndex==0&&it.hullFraction>0f&&hostile(it.id)&&it.loadout!=null}.sortedBy{it.id}
+        val active=raw.filter{!it.civilian&&it.modelIndex<=1&&it.hullFraction>0f&&hostile(it.id)&&it.loadout!=null}.sortedBy{it.id}
         flights.keys.retainAll(active.map{it.id}.toSet())
         val dt=seconds.coerceIn(0.0,.1)
         if(dt<=0)return

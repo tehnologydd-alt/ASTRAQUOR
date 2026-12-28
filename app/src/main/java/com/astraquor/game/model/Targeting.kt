@@ -79,7 +79,7 @@ class Targeting {
             val desired=Vector3(sin(angle)*28f,3f+sin(angle*1.7f+t.id)*8f,cos(angle)*28f)
             spawnRotation.transform(desired);desired.add(player)
             val pos=Vector3(t.x,t.y,t.z)
-            val isFighter=t.shipClass==0
+            val isFighter=t.shipClass<=1
             fun metres(v:Vector3)=TrafficPoint(v.x.toDouble()*ShipScale.WORLD_METRES,v.y.toDouble()*ShipScale.WORLD_METRES,v.z.toDouble()*ShipScale.WORLD_METRES)
             val leg=if(isFighter)fighterPasses.getOrPut(t.id){FighterPass()}.leg(metres(pos),metres(player),1200.0,4600.0,t.id) else null
             if(leg!=null)desired.set(ShipScale.fromMetres(leg.goal.x),ShipScale.fromMetres(leg.goal.y),ShipScale.fromMetres(leg.goal.z))

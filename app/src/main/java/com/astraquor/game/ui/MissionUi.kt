@@ -19,7 +19,7 @@ object MissionUi {
         if(actions.isNotEmpty())block.addView(row)
         return block
     }
-    fun show(theme:Theme,title:String,subtitle:String,message:String,actions:List<Pair<String,()->Unit>> = emptyList(),close:String="Закрыть",mandatory:Boolean=false,onDismiss:(()->Unit)?=null,portraitAsset:String?=null,reuse:Dialog?=null,keepActions:Boolean=false):Dialog{
+    fun show(theme:Theme,title:String,subtitle:String,message:String,actions:List<Pair<String,()->Unit>> = emptyList(),close:String="Закрыть",mandatory:Boolean=false,onDismiss:(()->Unit)?=null,portraitAsset:String?=null,reuse:Dialog?=null,keepActions:Boolean=false,onClose:(()->Unit)?=null):Dialog{
         val t=theme.forMenu()
         val dialog=reuse?:Dialog(t.c).apply{requestWindowFeature(Window.FEATURE_NO_TITLE)}
         val root=t.column().apply{background=menuSurface(t,root=true);setPadding(t.dp(12),t.dp(10),t.dp(12),t.dp(10))}
@@ -40,7 +40,7 @@ object MissionUi {
         actions.forEach{(label,action)->content.addView(tabletButton(t,label){if(!keepActions)dialog.dismiss();action()},LinearLayout.LayoutParams(-1,t.dp(34)).apply{topMargin=t.dp(4)})}
         val scroll=ScrollView(t.c).apply{addView(content);isFillViewport=false}
         root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-        root.addView(t.goldButton(close){dialog.dismiss()},LinearLayout.LayoutParams(-1,t.dp(34)))
+        root.addView(t.goldButton(close){onClose?.invoke();dialog.dismiss()},LinearLayout.LayoutParams(-1,t.dp(34)))
         dialog.setContentView(root)
         dialog.setCancelable(!mandatory&&close!="Позже")
         dialog.setCanceledOnTouchOutside(!mandatory&&close!="Позже")
@@ -54,6 +54,10 @@ object MissionUi {
     }
     private var activeDialogue:java.lang.ref.WeakReference<Dialog>?=null
     val dialogueOpen get()=activeDialogue?.get()?.isShowing==true
+    private val deferred=mutableSetOf<StoryCampaign.Node>()
+    fun wasDeferred(node:StoryCampaign.Node)=node in deferred
+    fun resetDeferred(){deferred.clear()}
+    fun clearDeferred(nodes:Collection<StoryCampaign.Node>){deferred.removeAll(nodes.toSet())}
     /** Keep the same modal window throughout the conversation. Only the
      * player's explicit Later/OK button (or terminal follow-up) dismisses it. */
     fun dialogue(t:Theme,title:String,current:()->StoryCampaign.Node,
@@ -62,12 +66,13 @@ object MissionUi {
         var window:Dialog?=null
         fun render(){
             val node=current()
+            deferred.remove(node)
             val actions=node.choices.mapIndexed{i,c->c.text to {if(choose(i))render();Unit}}
                 .toMutableList()
             if(node.choices.isEmpty()&&terminal!=null)actions.add("Продолжить" to {window?.dismiss();terminal();Unit})
             window=show(t,title,node.speaker,node.text,actions,
                 if(node.choices.isEmpty()&&terminal==null)"ОК" else "Позже",
-                mandatory=true,portraitAsset=portrait(node),reuse=window,keepActions=true)
+                mandatory=true,portraitAsset=portrait(node),reuse=window,keepActions=true,onClose={if(node.choices.isNotEmpty())deferred.add(node)})
             activeDialogue=java.lang.ref.WeakReference(window!!)
         }
         render()
