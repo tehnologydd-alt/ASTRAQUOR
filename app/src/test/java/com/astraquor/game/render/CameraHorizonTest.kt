@@ -45,6 +45,34 @@ class CameraHorizonTest {
         val expected=Vector3.Y.cpy().mulAdd(direction,-direction.y).nor()
         assertTrue(up.dot(expected)>.999f)
     }
+    @Test fun recordedStationaryDirectionKeepsHorizonWhileSimulationRotates(){
+        // Direction immediately before and after the 0.1.305 automatic_jump.
+        val direction=Vector3(-.6899601f,-.14805901f,.7085433f).nor()
+        val expected=Vector3(0f,1f,0f).mulAdd(direction,-direction.y).nor()
+        val up=Vector3()
+        val horizon=CameraHorizon()
+        val running=java.util.concurrent.atomic.AtomicBoolean(true)
+        val started=java.util.concurrent.CountDownLatch(1)
+        val simulation=Thread{
+            val q=com.badlogic.gdx.math.Quaternion().setFromAxis(1f,0f,0f,173f)
+            val v=Vector3()
+            started.countDown()
+            while(running.get())q.transform(v.set(.31f,.86f,-.4f))
+        }
+        simulation.start()
+        try{
+            assertTrue(started.await(2,java.util.concurrent.TimeUnit.SECONDS))
+            repeat(20000){
+                horizon.update(direction,.029f,up)
+                assertTrue("stationary horizon flipped at frame "+it,up.dot(expected)>.9999f)
+                assertEquals(0f,up.dot(direction),.0001f)
+                assertEquals(1f,up.len(),.0001f)
+            }
+        }finally{
+            running.set(false)
+            simulation.join(2000)
+        }
+    }
     @Test fun headingCannotJumpWhenBowPassesPole(){
         val previous=10f
         val next=ViewLook.approachFollowHeading(previous,-170f,.05f,false)
