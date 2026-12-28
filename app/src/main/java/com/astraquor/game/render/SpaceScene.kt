@@ -51,13 +51,14 @@ class SpaceScene:ApplicationAdapter(){
     private var externalDistanceFactor=3.10f
     private var externalOpticalZoom=1f
     @Volatile private var targetPose=com.astraquor.game.model.FlightMotion.Pose()
+    private val poseTimeline=FlightPoseTimeline()
     private var framePose=com.astraquor.game.model.FlightMotion.Pose()
     private var frameSector:String?=null
     private val shieldField=ShieldField.State()
     private var shieldVisual=ShieldField.Visual()
     var pose:com.astraquor.game.model.FlightMotion.Pose
         get()=framePose
-        set(value){targetPose=value}
+        set(value){targetPose=value;poseTimeline.push(sector,value,System.nanoTime())}
     private var bridge:ArkonBridge?=null
     @Volatile var resourceWaypoint:com.astraquor.game.model.ResourceWaypoint?=null
     @Volatile var resourceMark:com.astraquor.game.model.WaypointProjection?=null
@@ -377,7 +378,7 @@ class SpaceScene:ApplicationAdapter(){
             exhausts=emptyList()
         }
         val ship=ships[index]
-        val dt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
+        val dt=Gdx.graphics.deltaTime.coerceIn(0f,.1f)
         val flightSpeed=trial?.sample?.speed?:kotlin.math.abs(pose.speed)
         val showEffects=trial!=null||effects
         if(trial==null){
@@ -860,7 +861,9 @@ class SpaceScene:ApplicationAdapter(){
                 instance.transform.rotate(Vector3.Y,contact.yaw).rotate(Vector3.X,-contact.pitch)
                 if(derelict)instance.transform.scale(1f/unit,1f/unit,1f/unit) else instance.transform.scale(scale,scale,scale).translate(-centre.x,-centre.y,-centre.z)
                 modelBatch.render(instance,droneLight)
-                if(!derelict&&contact.id !in dyingIds){
+                // Details smaller than 20 screen pixels only add draw calls; hull and markers stay visible.
+                val projectedPixels=boundsRadius*2f*h/(2f*forward.coerceAtLeast(.01f)*kotlin.math.tan(cam.fieldOfView*kotlin.math.PI.toFloat()/360f))
+                if(!derelict&&contact.id !in dyingIds&&projectedPixels>=20f){
                 if(contact.civilian){
                     val mounts=ship.copy(hardpoints=ship.hardpoints.mapIndexed{i,m->
                         m.copy(type=contact.loadout?.weapon(m.id)?:CivilianFleet.weapons(contact.modelIndex).getOrNull(i),y=m.y+.04f)
@@ -1352,10 +1355,10 @@ class SpaceScene:ApplicationAdapter(){
             return
         }
         val fxDt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
-        val target=targetPose
+        val target=poseTimeline.sample(sector,System.nanoTime())?:targetPose
         shieldVisual=shieldField.update(telemetry.shield,telemetry.maxShield,fxDt,frameSector!=sector||trial!=null)
         if(frameSector!=sector){frameSector=sector;framePose=target;externalHeading=null;externalFollowPitch=null;externalHorizon.reset()}
-        else framePose=FlightPoseSmoothing.approach(framePose,target,fxDt)
+        else framePose=target
         miningClock=(miningClock+fxDt)%1000f
         val fxGoal=if(trial==null&&effects&&!telemetry.battle)cruiseIntensity.coerceIn(0f,1f) else 0f
         cruiseVisual+=(fxGoal-cruiseVisual)*(1f-kotlin.math.exp(-5f*fxDt))

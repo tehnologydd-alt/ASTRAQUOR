@@ -538,6 +538,9 @@ internal class AltairSky {
             val unit=metresPerUnit
             val pos=Vector3(((b.x-pose.x)/unit).toFloat(),((b.y-pose.y)/unit).toFloat(),((b.z-pose.z)/unit).toFloat())
             inverse?.transform(pos)
+            // Conservative bound includes docking structures and overhead signs.
+            // No mesh/material updates or draw calls for an invisible station.
+            if(!source.frustum.sphereInFrustum(pos,(b.radius/unit).toFloat()*2.5f))return@forEachIndexed
             val instance=stations[kind]
             instance.transform.idt().translate(pos)
             if(inverse!=null)instance.transform.rotate(inverse)

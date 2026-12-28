@@ -11,8 +11,12 @@ object FlightPoseSmoothing {
         // Never animate across a teleport or loaded checkpoint.
         if(distance>maxOf(2000.0,abs(target.speed.toDouble())*.5))return target
         val alpha=1f-exp(-22f*dt.coerceIn(0f,.1f))
-        val q=current.rotation().slerp(target.rotation(),alpha).nor()
+        return interpolate(current,target,alpha.toDouble())
+    }
+    fun interpolate(current:FlightMotion.Pose,target:FlightMotion.Pose,alpha:Double):FlightMotion.Pose{
+        val a=alpha.coerceIn(0.0,1.0)
+        val q=current.rotation().slerp(target.rotation(),a.toFloat()).nor()
         return target.copy(qx=q.x,qy=q.y,qz=q.z,qw=q.w,
-            x=current.x+dx*alpha,y=current.y+dy*alpha,z=current.z+dz*alpha)
+            x=current.x+(target.x-current.x)*a,y=current.y+(target.y-current.y)*a,z=current.z+(target.z-current.z)*a)
     }
 }

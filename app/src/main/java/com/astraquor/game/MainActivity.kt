@@ -468,10 +468,10 @@ class MainActivity:AndroidApplication(){
     private fun syncScene(){
         scene.faction=state.faction;scene.shipClass=state.shipClass
         scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects;scene.playerEngine=state.engine
+        scene.sector=state.sector
         scene.pose=state.pose
         scene.hullTurning=kotlin.math.abs(state.motion.yawInput)>.01f
         scene.hullPitching=kotlin.math.abs(state.motion.pitchInput)>.01f
-        scene.sector=state.sector
         scene.trafficContacts=state.trafficContacts
         scene.storyHostiles=scene.trafficContacts.filter{state.hostileToPlayer(it)}.map{it.id}.toSet()
         scene.playerAllies=scene.trafficContacts.filter{state.alliedToPlayer(it)}.map{it.id}.toSet()
