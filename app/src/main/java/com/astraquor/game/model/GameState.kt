@@ -50,12 +50,12 @@ class GameState {
     }
     /** A projectile has already passed the shield. Only real structural loss
      * produces persistent burn marks; never alter existing damage balance. */
-    fun applyHullImpact(damage:Int,direction:Vector3){
-        if(damage<=0||hp<=0)return
+    fun applyHullImpact(damage:Int,direction:Vector3):HullDamage.Spot?{
+        if(damage<=0||hp<=0)return null
         reconcileHullDamage()
         val before=hp+armor
         hp=(hp-absorbArmor(damage)).coerceAtLeast(0)
-        hullDamage.record(direction,before-hp-armor,turretSlots)
+        return hullDamage.record(direction,before-hp-armor,turretSlots)
     }
     fun reconcileHullDamage(){hullDamage.reconcile((maxHull-hp).coerceAtLeast(0)+(maxArmor-armor).coerceAtLeast(0))}
     var shield = ShieldGenerator.BASIC.capacity

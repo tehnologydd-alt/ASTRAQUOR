@@ -76,6 +76,29 @@ class CombatVisuals{
             streak(c,c.cpy().mulAdd(dir,size*1.35f),size*.075f,rgb,a*.42f,a*.7f)
         }
     }
+    private fun hullContactNormal(s:com.astraquor.game.model.HullDamage.Spot)=
+        if(s.turret>=0)Vector3(0f,1f,0f) else Vector3(s.nx,s.ny,s.nz)
+    private fun hullContactPoint(s:com.astraquor.game.model.HullDamage.Spot):Vector3{
+        val mount=ArkonM7.flightHull.hardpoints.getOrNull(s.turret)
+        return if(mount!=null)Vector3(mount.x,mount.y+com.astraquor.game.model.TurretRig.PIVOT+mount.radius*.68f,mount.z)
+            else Vector3(s.x,s.y,s.z).mulAdd(hullContactNormal(s),.024f)
+    }
+    /** Irregular alpha cloud with two soft concentric gradients. */
+    private fun smokePuff(c:Vector3,r:Float,rgb:Int,a:Float,seed:Float){
+        fun rim(i:Int,scale:Float):Vector3{
+            val k=i%12
+            val angle=k*2f*PI.toFloat()/12f
+            val wobble=.84f+.13f*sin(k*2.41f+seed)+.09f*cos(k*4.11f-seed)
+            return c.cpy().mulAdd(right,r*scale*wobble*cos(angle)).mulAdd(up,r*scale*wobble*sin(angle))
+        }
+        for(i in 0 until 12){
+            val v=rim(i,.49f);val w=rim(i+1,.49f)
+            val x=rim(i,1f);val y=rim(i+1,1f)
+            tri(c,v,w,rgb,a,a*.56f,a*.56f)
+            tri(v,x,y,rgb,a*.56f,0f,0f)
+            tri(v,y,w,rgb,a*.56f,0f,a*.56f)
+        }
+    }
     fun draw(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,targets:List<CombatTarget>,
         pulses:List<BattleDirector.Pulse>,impacts:List<BattleDirector.Impact>,traffic:List<TrafficContact> = emptyList()){
         cam=camera;count=0
@@ -122,8 +145,12 @@ class CombatVisuals{
                     sourceScene.len()*ShipScale.sceneMetresPerUnit,
                     sourceScene.cpy().sub(cam.position).dot(cam.direction)*ShipScale.sceneMetresPerUnit,
                     ShipScale.ship(sourceEnemy.faction,sourceEnemy.shipClass).lengthMeters.toFloat(),cam.fieldOfView)else 1f
-                val end=if(p.incoming){
-                    // Incoming fire lands on the side of M7 facing the actual attacker.
+                val hit=p.hullContact
+                val shield=p.shieldContact
+                val end=if(p.incoming&&hit!=null)player(hullContactPoint(hit))
+                else if(p.incoming&&shield!=null)player(Vector3(shield.x,shield.y,shield.z))
+                else if(p.incoming){
+                    // Fallback for legacy effects without a recorded contact.
                     val d=(sourceScene?:enemyCenter).cpy()
                     if(!local)inv.transform(d)
                     if(d.len2()<.0001f)d.set(0f,0f,1f) else d.nor()
@@ -195,7 +222,9 @@ class CombatVisuals{
                 if(h.player&&normal.len2()<.0001f)normal.set(0f,0f,1f)
                 if(h.player)normal.nor()
                 fun shell(d:Vector3,shield:Boolean)=player(d.cpy().scl(if(shield)2.8f else 2.35f,if(shield)2.1f else 1.55f,if(shield)8.35f else 7.5f))
-                val c=if(h.player)shell(normal,h.layer==BattleDirector.HitLayer.SHIELD) else contact(world(h.x,h.y,h.z))
+                val damaged=h.hullContact
+                val c=if(h.player&&damaged!=null)player(hullContactPoint(damaged))
+                    else if(h.player)shell(normal,h.layer==BattleDirector.HitLayer.SHIELD) else contact(world(h.x,h.y,h.z))
                 val size=max(.14f,px(c)*9f)*tier
                 if(h.layer==BattleDirector.HitLayer.SHIELD&&h.player){
                     val axis=if(abs(normal.y)<.92f)Vector3.Y else Vector3.X
@@ -214,6 +243,30 @@ class CombatVisuals{
                     }
                     disk(c,size*(1.1f+t),0x39cfff,fade*.75f)
                     disk(c,size*.38f,0xe6fdff,fade)
+                }else if(h.player&&damaged!=null){
+                    // A brief hot core, expanding colored glow and irregular
+                    // three-dimensional fragments from the exact damaged patch.
+                    val n=hullContactNormal(damaged)
+                    val axis=if(abs(n.y)<.9f)Vector3.Y else Vector3.X
+                    val t1=n.cpy().crs(axis).nor()
+                    val t2=n.cpy().crs(t1).nor()
+                    val p=hullContactPoint(damaged)
+                    val r=size.coerceIn(.16f,.58f)
+                    val core=(1f-t*3.7f).coerceAtLeast(0f)
+                    disk(c,r*(.65f+t*1.2f),rgb,fade*.46f)
+                    disk(c,r*.42f,0xffaf58,core*.85f)
+                    disk(c,r*.19f,0xffffedcf,core)
+                    val fragments=if(h.family==WeaponFamily.KINETIC)12 else 8
+                    for(i in 0 until fragments){
+                        val a=i*2.399963f+h.id*.79f
+                        val outward=.38f+.17f*(i%4)
+                        val dir=n.cpy().scl(outward).mulAdd(t1,cos(a)).mulAdd(t2,sin(a)).nor()
+                        val dist=r*(.65f+3.2f*t)*(.58f+(i%5)*.20f)
+                        val head=player(p.cpy().mulAdd(dir,dist))
+                        val tail=player(p.cpy().mulAdd(dir,(dist-r*(.24f+.18f*(i%3))).coerceAtLeast(0f)))
+                        val energy=fade*fade*(.65f+.10f*(i%4))
+                        streak(tail,head,max(.009f,px(head)*.55f),if(i%4==0)0xfff2d4 else 0xff9c43,energy,0f)
+                    }
                 }else{
                     when(h.family){
                         WeaponFamily.KINETIC->{
@@ -274,7 +327,7 @@ class CombatVisuals{
             else center(s) to normal(s)
         }
         fun size(s:com.astraquor.game.model.HullDamage.Spot)=
-            (.17f+.009f*sqrt(s.points.toFloat())).coerceIn(.18f,.55f)
+            (.18f+.010f*sqrt(s.points.toFloat())).coerceIn(.19f,.63f)
         val leaking=spots.sortedByDescending{it.points+if(it.turret>=0)250 else 0}.take(7)
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
@@ -290,39 +343,58 @@ class CombatVisuals{
                 val bitangent=n.cpy().crs(tangent).nor()
                 val p=center(s).mulAdd(n,.012f)
                 val radius=size(s)
-                val strength=(.56f+s.points/850f).coerceAtMost(.96f)
-                // Irregular two-ring soot footprint with a dark charred center.
+                val strength=(.58f+s.points/1000f).coerceAtMost(.98f)
+                val stretch=1.08f+(s.id%5)*.055f
+                // Distinct charred center, brown heat discoloration, irregular soot edge.
                 fun rim(i:Int,scale:Float):Vector3{
                     val k=i%16
                     val a=k*2f*PI.toFloat()/16f
-                    val r=radius*scale*(.82f+.18f*sin(k*4.37f+s.id*.93f))
-                    return scene(p.cpy().mulAdd(tangent,r*cos(a)).mulAdd(bitangent,r*sin(a)))
+                    val r=radius*scale*(.79f+.17f*sin(k*4.37f+s.id*.93f)+.09f*cos(k*2.21f-s.id))
+                    return scene(p.cpy().mulAdd(tangent,r*cos(a)*stretch).mulAdd(bitangent,r*sin(a)/stretch))
                 }
                 val c=scene(p.cpy())
                 for(i in 0 until 16){
                     val a=rim(i,.46f);val b=rim(i+1,.46f)
+                    val m=rim(i,.72f);val q=rim(i+1,.72f)
                     val d=rim(i,1f);val e=rim(i+1,1f)
-                    tri(c,a,b,0x09090b,strength,strength*.82f,strength*.82f)
-                    tri(a,d,e,0x231d1a,strength*.72f,0f,0f)
-                    tri(a,e,b,0x231d1a,strength*.72f,0f,strength*.72f)
+                    tri(c,a,b,0x08090a,strength,strength*.92f,strength*.92f)
+                    tri(a,m,q,0x241914,strength*.84f,strength*.35f,strength*.35f)
+                    tri(a,q,b,0x241914,strength*.84f,strength*.35f,strength*.84f)
+                    tri(m,d,e,0x40332b,strength*.37f,0f,0f)
+                    tri(m,e,q,0x40332b,strength*.37f,0f,strength*.37f)
                 }
             }
-            // Slow grey puffs expand outward and trail toward the stern in vacuum.
-            // Sort emitters back to front; smoke is normal alpha, never additive.
-            for(s in leaking.sortedByDescending{scene(center(it)).dst2(cam.position)}){
+            // The vent releases irregular overlapping clouds, not a repeating
+            // vertical column. Spread outward from each damaged surface and
+            // leave a longer aft (or forward when reversing) trail as M7 moves.
+            data class Puff(val p:Vector3,val radius:Float,val alpha:Float,val seed:Float,val rgb:Int)
+            val puffs=ArrayList<Puff>(leaking.size*7)
+            val trail=(pose.speed/280f).coerceIn(-2.2f,2.2f)
+            for(s in leaking){
                 val (origin,n)=source(s)
-                val intensity=(.18f+s.points/1900f).coerceIn(.18f,.65f)
-                for(i in 6 downTo 0){
-                    val phase=clock*.42f+i/7f+s.id*.137f
+                val intensity=(.17f+s.points/2300f).coerceIn(.17f,.63f)
+                val tangent=n.cpy().crs(if(abs(n.y)<.9f)Vector3.Y else Vector3.X).nor()
+                val bitangent=n.cpy().crs(tangent).nor()
+                for(i in 0 until 7){
+                    val rate=.26f+.026f*((s.id+i*3)%7)
+                    val phase=clock*rate+i/7f+s.id*.137f
                     val t=phase-floor(phase)
-                    val fade=sin(PI.toFloat()*t)
-                    val angle=s.id*1.73f+i*2.399963f
-                    val drift=Vector3(cos(angle)*.28f,sin(angle)*.26f,-.45f)
-                    val c=scene(origin.cpy().mulAdd(n,.08f+t*1.5f).mulAdd(drift,t*t))
-                    val r=size(s)*(.58f+t*1.5f)
-                    disk(c,r,0x45464b,intensity*fade,14)
-                    disk(c.cpy().mulAdd(right,r*.23f),r*.70f,0x73747b,intensity*fade*.42f,12)
+                    val seed=s.id*1.91f+i*2.399963f+floor(phase)*1.73f
+                    val fade=(t/.14f).coerceIn(0f,1f)*(1f-t).pow(1.25f)
+                    val spread=.30f+.13f*(i%4)
+                    val drift=tangent.cpy().scl(cos(seed)*spread).mulAdd(bitangent,sin(seed)*spread)
+                    val c=scene(origin.cpy().mulAdd(n,.045f+t*(.95f+.28f*(i%4)))
+                        .mulAdd(drift,t*t).add(0f,0f,-trail*t*t))
+                    val r=size(s)*(.50f+t*(1.15f+.22f*(i%3)))
+                    val tone=if(i%3==0)0x504c49 else if(i%3==1)0x67676a else 0x36383b
+                    puffs.add(Puff(c,r,intensity*fade,seed,tone))
                 }
+            }
+            // Alpha-composite the entire plume field from far to near.
+            for(p in puffs.sortedByDescending{it.p.dst2(cam.position)}){
+                smokePuff(p.p,p.radius,p.rgb,p.alpha,p.seed)
+                val lobe=p.p.cpy().mulAdd(right,p.radius*.29f*cos(p.seed)).mulAdd(up,p.radius*.22f*sin(p.seed))
+                disk(lobe,p.radius*.58f,0x77777a,p.alpha*.30f,12)
             }
         }finally{mesh.end()}
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE)
@@ -332,16 +404,17 @@ class CombatVisuals{
                 if(s.turret<0&&s.points<240)continue
                 val (origin,n)=source(s)
                 val p=origin.cpy().mulAdd(n,.055f)
-                val cycle=clock*.92f+s.id*.311f
+                val cycle=clock*(.66f+.075f*(s.id%5))+s.id*.311f
                 val phase=cycle-floor(cycle)
-                if(phase>.27f)continue
-                val t=phase/.27f
-                val fade=1f-t
+                val pulse=.15f+.023f*(s.id%4)
+                if(phase>pulse||(floor(cycle).toInt()+s.id)%5==0)continue
+                val t=phase/pulse
+                val fade=(1f-t).pow(1.4f)
                 val c=scene(p.cpy())
                 disk(c,size(s)*.43f,0xffaa43,fade*.9f)
                 disk(c,size(s)*.14f,0xfff6d2,fade)
-                for(i in 0 until 6){
-                    val a=s.id*.81f+i*2.399963f+floor(cycle)*.31f
+                for(i in 0 until (4+s.id%4)){
+                    val a=s.id*.81f+i*2.399963f+floor(cycle)*1.31f
                     val dir=n.cpy().mulAdd(Vector3(cos(a),sin(a),cos(a*1.7f)),.85f).nor()
                     val reach=(.35f+i*.08f)*t
                     val head=scene(p.cpy().mulAdd(dir,reach))

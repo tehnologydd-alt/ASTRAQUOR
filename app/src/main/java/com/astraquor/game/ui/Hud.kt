@@ -1696,15 +1696,11 @@ private class FlightMiniRadar(t:Theme,private val s:GameState):View(t.c){
         // The model's existing scientific scanner ranges are 20/35/50 km.
         // Contacts beyond passive identification remain unknown, even if detected here.
         range=s.crewScanRange.coerceAtLeast(1.0)
-        val heading=p.heading*kotlin.math.PI/180.0
-        val cos=kotlin.math.cos(heading);val sin=kotlin.math.sin(heading)
+        val frame=ShipRadar.Frame(p,range)
         val next=mutableListOf<Blip>()
         fun add(dx:Double,dy:Double,dz:Double,relation:MapRelation?,selected:Boolean=false){
-            val distance=kotlin.math.sqrt(dx*dx+dy*dy+dz*dz)
-            if(!ShipRadar.detects(distance,range))return
-            val x=((dx*cos-dz*sin)/range).toFloat()
-            val y=(-(dx*sin+dz*cos)/range).toFloat()
-            next.add(Blip(x,y,relation,selected))
+            val point=frame.project(dx,dy,dz)?:return
+            next.add(Blip(point.x,point.y,relation,selected))
         }
         for(c in s.trafficContacts){
             if(c.hullFraction<=0f||c.phase==TrafficPhase.SERVICE)continue

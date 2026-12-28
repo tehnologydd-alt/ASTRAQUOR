@@ -11,7 +11,9 @@ class HullDamageTest {
         assertTrue(s.hullDamage.snapshot.isEmpty())
         s.shield=0
         val armor=s.armor
-        s.applyHullImpact(500,Vector3.X)
+        val contact=s.applyHullImpact(500,Vector3.X)
+        assertNotNull(contact)
+        assertEquals(contact,s.hullDamage.snapshot.single())
         assertTrue(s.armor<armor)
         assertTrue(s.hullDamage.snapshot.isNotEmpty())
         val before=s.hullDamage.snapshot

@@ -10,7 +10,7 @@ class BattleDirector {
     private fun explosionAudio(shipClass:Int){audioEvent?.invoke("combat/"+when(shipClass){0,1->"explosion_small";2->"explosion_medium";3->"explosion_large";else->"explosion_xl"}+".ogg",true)}
     private fun shotAudio(type:TurretType, external:Boolean){ audioEvent?.invoke("weapons/"+type.name.lowercase().replace("impulse", "pulse")+".ogg",external) }
     data class Pulse(val targetId:Int,val incoming:Boolean,val missile:Boolean=false,
-        val muzzles:List<TurretRig.Muzzle> = emptyList(),val type:TurretType?=null,val progress:Float=0f,val fixedTarget:TurretRig.Muzzle?=null,val source:ShotSource?=null){
+        val muzzles:List<TurretRig.Muzzle> = emptyList(),val type:TurretType?=null,val progress:Float=0f,val fixedTarget:TurretRig.Muzzle?=null,val source:ShotSource?=null,val hullContact:HullDamage.Spot?=null,val shieldContact:TurretRig.Muzzle?=null){
         fun from(c:TrafficContact)=copy(source=ShotSource(c.id,TurretRig.Muzzle(ShipScale.fromMetres(c.position.x),ShipScale.fromMetres(c.position.y),ShipScale.fromMetres(c.position.z)),c.yaw,c.pitch))
         fun from(c:CombatTarget)=copy(source=ShotSource(c.id,TurretRig.Muzzle(c.x,c.y,c.z),c.yaw,0f))
     }
@@ -21,7 +21,7 @@ class BattleDirector {
     enum class HitLayer { SHIELD,HULL }
     // NPC impacts store world coordinates; player impacts store local unit direction.
     data class Impact(val id:Int,val family:WeaponFamily,val tier:Int,val layer:HitLayer,
-        val player:Boolean,val x:Float,val y:Float,val z:Float,val duration:Float,val progress:Float=0f)
+        val player:Boolean,val x:Float,val y:Float,val z:Float,val duration:Float,val progress:Float=0f,val hullContact:HullDamage.Spot?=null)
     private val hitEffects=mutableListOf<Impact>()
     private var nextHit=1
     val impacts get()=hitEffects.toList()
@@ -35,14 +35,14 @@ class BattleDirector {
             if(t>=1f)hitEffects.removeAt(i) else hitEffects[i]=h.copy(progress=t)
         }
     }
-    private fun impact(family:WeaponFamily,tier:Int,layer:HitLayer,player:Boolean,v:Vector3){
+    private fun impact(family:WeaponFamily,tier:Int,layer:HitLayer,player:Boolean,v:Vector3,hullContact:HullDamage.Spot?=null){
         if(hitEffects.size>=32)hitEffects.removeAt(0)
         val duration=if(layer==HitLayer.SHIELD).72f else when(family){
             WeaponFamily.KINETIC->.48f;WeaponFamily.IMPULSE->.44f
             WeaponFamily.PLASMA->.80f;WeaponFamily.LASER->.52f
         }
         audioEvent?.invoke(if(layer==HitLayer.SHIELD) (if(tier>=2) "combat/shield_hit_heavy.ogg" else "combat/shield_hit_light.ogg") else "combat/hull_hit_light.ogg", !player)
-        hitEffects.add(Impact(nextHit++,family,tier,layer,player,v.x,v.y,v.z,duration))
+        hitEffects.add(Impact(nextHit++,family,tier,layer,player,v.x,v.y,v.z,duration,hullContact=hullContact))
     }
     fun collisionEffect(s:GameState,h:ShipCollision.Hit,playerShield:Boolean){
         val playerMoving=h.moving.id==ShipCollision.PLAYER
@@ -290,15 +290,16 @@ class BattleDirector {
                     impact(shot.type.family,shot.type.mount.ordinal,HitLayer.HULL,false,Vector3(fighter.x,fighter.y,fighter.z))
                 continue
             }
-            flashes.add(Pulse(shooter.id,true,muzzles=shot.muzzles,type=shot.type).from(shooter) to .26f)
             s.recovery.onDamage(s)
             val absorbed=minOf(s.shield,damage)
             s.shield-=absorbed
             val dir=shot.muzzles.firstOrNull()?.let{Vector3(it.x-player.x,it.y-player.y,it.z-player.z)}?:Vector3(0f,0f,1f)
             q.transform(dir);dir.nor()
             if(absorbed>0)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.SHIELD,true,dir)
-            if(damage>absorbed)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.HULL,true,dir)
-            s.applyHullImpact(damage-absorbed,dir)
+            val contact=s.applyHullImpact(damage-absorbed,dir)
+            if(damage>absorbed)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.HULL,true,dir,contact)
+            val shieldPoint=if(contact==null&&absorbed>0)TurretRig.Muzzle(dir.x*2.8f,dir.y*2.1f,dir.z*8.35f) else null
+            flashes.add(Pulse(shooter.id,true,muzzles=shot.muzzles,type=shot.type,hullContact=contact,shieldContact=shieldPoint).from(shooter) to .26f)
             if(s.hp==0){s.stopFlight();s.log("Сюжет: M7 потерял боеспособность")}
         }
         if((!automatic&&!s.retreatActive)||s.hp<=0)return
@@ -356,8 +357,8 @@ class BattleDirector {
             s.recovery.onDamage(s)
             val absorbed=minOf(s.shield,damage);s.shield-=absorbed;damage-=absorbed
             if(absorbed>0)impact(hit.type.effect,1,HitLayer.SHIELD,true,dir)
-            if(damage>0)impact(hit.type.effect,1,HitLayer.HULL,true,dir)
-            s.applyHullImpact(damage,dir)
+            val contact=s.applyHullImpact(damage,dir)
+            if(damage>0)impact(hit.type.effect,1,HitLayer.HULL,true,dir,contact)
             if(s.hp==0){missiles.cancelPending(s);npcMissiles.reset();s.battle=false;s.stopFlight();s.log("Бой: корабль потерял боеспособность");return}
         }
         if(age<2f)return
@@ -377,15 +378,16 @@ class BattleDirector {
             if(automatic&&ready(5)&&kotlin.math.abs(s.speed)>80)action(s,5)
             var dmg=if(attacker.loadout!=null)(shot.damage*(if(evade>0f).25f else if(kotlin.math.abs(s.speed)>300).60f else 1f)).toInt() else if(evade>0f)80 else if(kotlin.math.abs(s.speed)>300)190 else 320
             if(s.fighters.interceptAttack(s,attacker,dmg,shot.muzzles))continue
-            flashes.add(Pulse(id,true,muzzles=shot.muzzles,type=shot.type).from(attacker) to .26f)
             val dir=attacker?.let{s.targeting.relative(it)}?:Vector3(0f,0f,1f)
             s.pose.rotation().conjugate().transform(dir)
             if(dir.len2()<.0001f)dir.set(0f,0f,1f) else dir.nor()
             s.recovery.onDamage(s)
             val a=minOf(s.shield,dmg);s.shield-=a;dmg-=a
             if(a>0)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.SHIELD,true,dir)
-            if(dmg>0)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.HULL,true,dir)
-            s.applyHullImpact(dmg,dir)
+            val contact=s.applyHullImpact(dmg,dir)
+            if(dmg>0)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.HULL,true,dir,contact)
+            val shieldPoint=if(contact==null&&a>0)TurretRig.Muzzle(dir.x*2.8f,dir.y*2.1f,dir.z*8.35f) else null
+            flashes.add(Pulse(id,true,muzzles=shot.muzzles,type=shot.type,hullContact=contact,shieldContact=shieldPoint).from(attacker) to .26f)
             if(s.hp==0){missiles.cancelPending(s);npcMissiles.reset();s.battle=false;s.stopFlight();s.log("Бой: корабль потерял боеспособность");return}
         }
         if(automatic||s.retreatActive){

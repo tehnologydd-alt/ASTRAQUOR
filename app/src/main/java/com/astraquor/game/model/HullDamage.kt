@@ -42,8 +42,8 @@ class HullDamage {
         return normal?.let{origin.mulAdd(direction,nearest) to it}
     }
 
-    fun record(direction:Vector3,points:Int,loadout:List<TurretType?>){
-        if(points<=0||!direction.x.isFinite()||!direction.y.isFinite()||!direction.z.isFinite())return
+    fun record(direction:Vector3,points:Int,loadout:List<TurretType?>):Spot?{
+        if(points<=0||!direction.x.isFinite()||!direction.y.isFinite()||!direction.z.isFinite())return null
         val outward=direction.cpy()
         if(outward.len2()<.0001f)outward.set(0f,0f,1f) else outward.nor()
         val id=nextId++
@@ -59,20 +59,22 @@ class HullDamage {
         // A nearer armored obstruction wins, otherwise anchor soot to the pad.
         val exposed=chosen>=0&&(rayHit==null||rayHit.first.cpy().sub(aim).dot(outward)<mounts[chosen].radius*.8f)
         val hit=(if(exposed)surface(Vector3(aim.x,aim.y,aim.z),Vector3.Y) else rayHit)
-            ?:surface(Vector3(),outward)?:return
+            ?:surface(Vector3(),outward)?:return null
         val p=hit.first;val n=hit.second
         val turret=if(exposed)chosen else mounts.indices.firstOrNull{i->
             val m=mounts[i]
             loadout.getOrNull(i)!=null&&n.y>.10f&&abs(m.x-p.x)<m.radius+.12f&&abs(m.z-p.z)<m.radius+.20f&&abs(m.y-p.y)<.3f
         }?:-1
+        val contact=Spot(id,p.x,p.y,p.z,n.x,n.y,n.z,points.coerceAtMost(200000),turret)
         val near=marks.indexOfFirst{it.turret==turret&&Vector3(it.x,it.y,it.z).dst2(p)<.15f&&Vector3(it.nx,it.ny,it.nz).dot(n)>.6f}
-        if(near>=0){val old=marks[near];marks[near]=old.copy(points=(old.points+points).coerceAtMost(200000));return}
+        if(near>=0){val old=marks[near];marks[near]=old.copy(points=(old.points+points).coerceAtMost(200000));return contact}
         if(marks.size>=LIMIT){
             // Preserve the damage budget when compacting nearby marks.
             val index=marks.indices.minByOrNull{i->Vector3(marks[i].x,marks[i].y,marks[i].z).dst2(p)}?:0
             val old=marks.removeAt(index)
-            marks.add(Spot(id,p.x,p.y,p.z,n.x,n.y,n.z,(old.points+points).coerceAtMost(200000),turret))
-        }else marks.add(Spot(id,p.x,p.y,p.z,n.x,n.y,n.z,points.coerceAtMost(200000),turret))
+            marks.add(contact.copy(points=(old.points+points).coerceAtMost(200000)))
+        }else marks.add(contact)
+        return contact
     }
 
     /** Remove the oldest visible damage as actual armor/hull is repaired.
