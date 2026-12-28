@@ -10,7 +10,7 @@ object CameraDiagnosticDialog {
         val actions=arrayOf(if(CameraDiagnostics.enabled)"Остановить запись" else "Начать запись","Отметить скачок","Экспорт JSONL","Очистить журнал")
         AlertDialog.Builder(context).setTitle("Диагностика камеры").setItems(actions){_,which->
             when(which){
-                0->{CameraDiagnostics.enabled=!CameraDiagnostics.enabled;Toast.makeText(context,if(CameraDiagnostics.enabled)"Запись включена" else "Запись остановлена",Toast.LENGTH_SHORT).show()}
+                0->{if(!CameraDiagnostics.enabled)CameraDiagnostics.clear();CameraDiagnostics.enabled=!CameraDiagnostics.enabled;Toast.makeText(context,if(CameraDiagnostics.enabled)"Запись включена" else "Запись остановлена",Toast.LENGTH_SHORT).show()}
                 1->CameraDiagnostics.mark()
                 2->{
                     val rows=CameraDiagnostics.snapshot()
