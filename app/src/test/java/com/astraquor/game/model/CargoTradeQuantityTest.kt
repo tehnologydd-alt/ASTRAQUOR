@@ -6,13 +6,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CargoTradeQuantityTest{
-    private fun docked():GameState{
+    private fun docked(permit:Boolean=true):GameState{
         val s=GameState()
         val port=StationPortLayout.allPorts.first{it.station in 1..2&&PlayerDockGeometry.accepts(it)}
         val berth=PlayerDockGeometry.berth(port)
         s.restoreFlight(FlightMotion.Pose(x=berth.x,y=berth.y,z=berth.z))
         s.restoreDocking("DOCKED,${port.station},${port.number},0,0,0.0")
         assertEquals(port.station,s.dockedStation)
+        if(permit)assertTrue(s.requestFactionTradePermit(requireNotNull(s.currentSystem.stationFaction)))
         return s
     }
 
@@ -60,6 +61,31 @@ class CargoTradeQuantityTest{
         assertTrue(s.departDock())
         assertEquals(0,s.maxCargoBuy(item))
         assertEquals(0,s.maxCargoSell(item))
+    }
+
+    @Test fun stationTradeRequiresPermitAndSuspendsWithoutChangingBalances(){
+        val s=docked(permit=false);val station=s.dockedStation!!
+        val faction=requireNotNull(s.currentSystem.stationFaction)
+        val item=CargoItem.IRON_ORE;val market=s.altairWorld.market
+        val credits=s.credits;val cargo=s.cargo[item.ordinal]
+        val stock=market.quantity(station,item);val funds=market.balance(station)
+        fun assertBlocked(){
+            assertEquals(0,s.maxCargoBuy(item));assertEquals(0,s.maxCargoSell(item))
+            assertFalse(s.buyCargo(item,1));assertFalse(s.sellCargo(item,1))
+            assertEquals(credits,s.credits);assertEquals(cargo,s.cargo[item.ordinal])
+            assertEquals(stock,market.quantity(station,item));assertEquals(funds,market.balance(station))
+        }
+        assertEquals(TradeAccess.REQUIRED,s.playerStationTradeAccess)
+        assertBlocked()
+        assertTrue(s.requestFactionTradePermit(faction))
+        assertTrue(s.maxCargoBuy(item)>0);assertTrue(s.maxCargoSell(item)>0)
+        s.playerDiplomacy.change(faction,-10)
+        assertEquals(TradeAccess.SUSPENDED,s.playerStationTradeAccess)
+        assertBlocked()
+        s.playerDiplomacy.change(faction,10)
+        assertEquals(TradeAccess.OPEN,s.playerStationTradeAccess)
+        assertTrue(s.buyCargo(item,1))
+        assertTrue(s.sellCargo(item,1))
     }
 
     @Test fun generalResourceStoreUsesOneUnitAndActualHoldLimit(){

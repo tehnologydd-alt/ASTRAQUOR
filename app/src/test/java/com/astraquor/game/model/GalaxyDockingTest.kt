@@ -81,16 +81,21 @@ class GalaxyDockingTest{
         val oldAltair=s.altairWorld.market.encode()
         val ore=CargoItem.IRON_ORE
         val initial=market.quantity(0,ore)
+        val faction=requireNotNull(system.stationFaction)
+        assertEquals(TradeAccess.REQUIRED,s.playerStationTradeAccess)
+        assertFalse(s.buyCargo(ore,3))
+        // Repair and docking are available without a trade permit at neutral relations.
+        s.hp-=400
+        val plates=market.quantity(0,CargoItem.ARMOR_PANEL)
+        assertEquals(400,s.stationRepair())
+        assertEquals(plates-1,market.quantity(0,CargoItem.ARMOR_PANEL))
+        assertTrue(s.requestFactionTradePermit(faction))
         val money=s.credits;val price=s.cargoBuyUnit(ore)
         assertTrue(s.buyCargo(ore,3))
         assertEquals(initial-3,market.quantity(0,ore))
         assertEquals(money-price*3,s.credits)
         assertTrue(s.sellCargo(ore,2))
         assertEquals(initial-1,market.quantity(0,ore))
-        s.hp-=400
-        val plates=market.quantity(0,CargoItem.ARMOR_PANEL)
-        assertEquals(400,s.stationRepair())
-        assertEquals(plates-1,market.quantity(0,CargoItem.ARMOR_PANEL))
         assertEquals(oldAltair,s.altairWorld.market.encode())
         s.advanceTraffic(.1f)
         assertEquals(PortSignal.forOperation(PortOperation.OCCUPIED),s.stationSignals[port.key])
