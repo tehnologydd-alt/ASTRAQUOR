@@ -133,7 +133,7 @@ class FighterWing {
     private fun enemies(s:GameState):List<Enemy> {
         val pose=s.pose
         val live=if(s.battle)s.targeting.targets.filter{it.hp>0}.map{Enemy(it.id,it.name,localTarget(s,it),true)}
-        else s.trafficContacts.filter{s.storyHostile(it.id)&&it.hullFraction>0f}.map{
+        else s.trafficContacts.filter{s.hostileToPlayer(it)&&it.hullFraction>0f}.map{
             Enemy(it.id,it.name,pose.rotation().conjugate().transform(Vector3(
                 (it.position.x-pose.x).toFloat(),(it.position.y-pose.y).toFloat(),(it.position.z-pose.z).toFloat())),false)
         }
@@ -237,7 +237,7 @@ class FighterWing {
             if(target==null){shots.remove();continue}
             r.hit=true
             val damage=r.weapon.damage*(100+s.crew.bonus(CrewSkill.FIGHTER_DAMAGE))/100
-            val destroyed=if(target.training)s.targeting.damage(target.id,damage) else s.damageTraffic(target.id,damage)
+            val destroyed=if(target.training)s.targeting.damage(target.id,damage) else s.damagePlayerTraffic(target.id,damage)
             s.crew.award(CrewMember.WALD,if(destroyed)25L else 2L)
             if(destroyed){s.kills++;s.log("Палубная группа: уничтожен "+target.name)}
         }

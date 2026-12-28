@@ -49,7 +49,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     fun updateTargetMarks(value:List<TargetMark>){
         if(!::glass.isInitialized)return
         val liveIds=if(s.battle)s.targeting.targets.filter{it.hp>0}.map{it.id}.toSet() else emptySet()
-        marks=value.filter{it.nonHostile||it.id in liveIds||s.storyHostile(it.id)}
+        marks=value.filter{it.nonHostile||it.id in liveIds||s.hostileToPlayer(it.id)}
         if(!s.battle)previousEdges=emptySet()
         val origin=IntArray(2);val rootOrigin=IntArray(2)
         glass.getLocationInWindow(origin);hudRoot.getLocationInWindow(rootOrigin)
@@ -84,7 +84,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(id>=SectorTraffic.FIRST_ID){
             return s.trafficContacts.firstOrNull{it.id==id}?.let{contact->
                 TargetMark(id,0f,0f,0f,0f,0f,name=contact.name,metres=contact.distance(s.pose).toInt(),
-                    faction=contact.faction,unitName=contact.hull.size.name+" · "+contact.status+(contact.loadout?.let{" · Турели "+it.weapons.size}?:""),neutral=!s.storyHostile(contact.id)&&contact.id!=910000,allied=contact.id==910000&&!s.storyHostile(contact.id),hullFraction=contact.defenseFraction,shieldFraction=contact.shieldFraction,
+                    faction=contact.faction,unitName=contact.hull.size.name+" · "+contact.status+(contact.loadout?.let{" · Турели "+it.weapons.size}?:""),neutral=!s.hostileToPlayer(contact)&&!s.alliedToPlayer(contact),allied=s.alliedToPlayer(contact),hullFraction=contact.defenseFraction,shieldFraction=contact.shieldFraction,
                     combatLevel=if(s.shipIdentified(contact))contact.combatRating?.level else null,
                     groupThreat=if(ShipRadar.detects(contact.distance(s.pose)))groupThreat(id) else null)
             }
@@ -126,7 +126,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         clearCelestialSelection()
         val previous=glass.inspectedId
         glass.inspectedId=id
-        s.combat.storyFocus=id.takeIf{s.storyHostile(it)}
+        s.combat.storyFocus=id.takeIf{s.hostileToPlayer(it)}
         glass.inspectedMark=live.copy(x=glass.width-t.dp(40).toFloat(),y=t.dp(88).toFloat(),edge=true)
         if(!live.nonHostile&&s.battle)s.targeting.select(id)
         else if(previous!=null&&previous<1000&&s.targeting.manualId==previous)s.targeting.auto()
@@ -616,7 +616,15 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val footer=t.row()
         val recommend=t.button("Рекомендуемые S · M · L"){rig.recommendRoles();update();changed()}.apply{textSize=10f;maxLines=2}
         footer.addView(recommend,LinearLayout.LayoutParams(0,t.dp(34),1f).apply{rightMargin=t.dp(3)})
-        val manual=t.button("Огонь по цели"){if(s.combat.action(s,0)){changed();popup.dismiss()}}.apply{textSize=10f}
+        val manual=t.button("Огонь по цели"){
+            val selected=s.trafficContacts.firstOrNull{it.id==glass.inspectedId}
+            if(selected!=null&&s.canProvokeFaction(selected)){
+                popup.dismiss()
+                MissionUi.show(t,"Внимание · дипломатия","АСТРА","Атака на "+Catalog.factions[selected.faction].name+" переведёт отношения с этой фракцией во враждебность. Её флот сможет атаковать M7, стыковка и торговля будут запрещены.",listOf("Подтвердить" to {
+                    if(s.provokeFaction(selected.id)){s.combat.storyFocus=selected.id;changed()}
+                }),"Отмена")
+            }else if(s.combat.action(s,0)){changed();popup.dismiss()}
+        }.apply{textSize=10f}
         footer.addView(manual,LinearLayout.LayoutParams(0,t.dp(34),1f))
         body.addView(footer)
         val viewport=android.graphics.Rect();anchor.getWindowVisibleDisplayFrame(viewport)
@@ -631,9 +639,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             override fun run(){
                 if(!popup.isShowing)return
                 if(!anchor.isAttachedToWindow){popup.dismiss();return}
+                val provoke=s.trafficContacts.firstOrNull{it.id==glass.inspectedId}?.let{s.canProvokeFaction(it)}==true
                 val ready=s.combat.canFire(s)
-                manual.isEnabled=ready
-                manual.text=if(ready)"Огонь по цели" else "Нет готового выстрела"
+                manual.isEnabled=ready||provoke
+                manual.text=if(provoke)"Атаковать нейтральную цель" else if(ready)"Огонь по цели" else "Нет готового выстрела"
                 frame.postDelayed(this,200L)
             }
         }
@@ -899,7 +908,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                             clearCelestialSelection()
                             val previous=glass.inspectedId
                             glass.inspectedId=hit.id
-                            s.combat.storyFocus=hit.id.takeIf{s.storyHostile(it)}
+                            s.combat.storyFocus=hit.id.takeIf{s.hostileToPlayer(it)}
                             glass.inspectedMark=hit
                             if(!hit.nonHostile&&s.battle&&s.targeting.manualId!=hit.id&&s.targeting.select(hit.id))changed()
                             else if(hit.nonHostile&&previous!=null&&previous<1000&&s.targeting.manualId==previous){s.targeting.auto();changed()}
@@ -1630,7 +1639,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         bigStick.visibility=View.VISIBLE
         bigStick.isEnabled=!s.wormhole.active&&!s.docking.locked;thrustSlider.isEnabled=!s.wormhole.active&&!s.docking.locked
         if(s.navigationContact==null)updateResourceMark(null)
-        if(!s.battle)updateTargetMarks(marks.filter{it.nonHostile||s.storyHostile(it.id)})
+        if(!s.battle)updateTargetMarks(marks.filter{it.nonHostile||s.hostileToPlayer(it.id)})
         else glass.selectedId=target?.id
         camera.text=if(s.external)"КАМЕРА ▾" else "МОСТИК ▾"
         camera.isEnabled=true
@@ -1669,7 +1678,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             }
             refreshAutoFireControl()
             fire?.text="ОГОНЬ ▾"
-            s.combat.storyFocus=glass.inspectedId?.takeIf{s.storyHostile(it)}
+            s.combat.storyFocus=glass.inspectedId?.takeIf{s.hostileToPlayer(it)}
             fire?.isEnabled=true
             fire?.contentDescription="Настройка турелей S, M, L; удержание — ручной выстрел"
             missileLaunch?.isEnabled=s.combat.missileBlockReason(s)==null
@@ -1720,8 +1729,8 @@ private class FlightMiniRadar(t:Theme,private val s:GameState):View(t.c){
             if(c.hullFraction<=0f||c.phase==TrafficPhase.SERVICE)continue
             val relation=when{
                 !s.shipIdentified(c)&&!s.storyCampaign.owns(c.id)&&!s.deadCampaign.owns(c.id)->MapRelation.UNKNOWN
-                s.storyHostile(c.id)->MapRelation.HOSTILE
-                c.id==910000->MapRelation.ALLIED
+                s.hostileToPlayer(c)->MapRelation.HOSTILE
+                s.alliedToPlayer(c)->MapRelation.ALLIED
                 else->MapRelation.NEUTRAL
             }
             add(c.position.x-p.x,c.position.y-p.y,c.position.z-p.z,relation,s.shipApproach.targetId==c.id,frame.course(c.velocity,c.yaw,c.pitch))

@@ -473,7 +473,8 @@ class MainActivity:AndroidApplication(){
         scene.hullPitching=kotlin.math.abs(state.motion.pitchInput)>.01f
         scene.sector=state.sector
         scene.trafficContacts=state.trafficContacts
-        scene.storyHostiles=state.trafficContacts.filter{state.storyHostile(it.id)}.map{it.id}.toSet()
+        scene.storyHostiles=scene.trafficContacts.filter{state.hostileToPlayer(it)}.map{it.id}.toSet()
+        scene.playerAllies=scene.trafficContacts.filter{state.alliedToPlayer(it)}.map{it.id}.toSet()
         scene.stationSignals=state.stationSignals
         scene.miningDrones=state.mining.snapshots()
         scene.scoutDrones=state.scout.snapshots()

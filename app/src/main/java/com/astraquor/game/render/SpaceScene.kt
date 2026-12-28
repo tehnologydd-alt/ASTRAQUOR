@@ -50,7 +50,12 @@ class SpaceScene:ApplicationAdapter(){
     private var externalElevation=ViewLook.CHASE_ELEVATION
     private var externalDistanceFactor=3.10f
     private var externalOpticalZoom=1f
-    @Volatile var pose=com.astraquor.game.model.FlightMotion.Pose()
+    @Volatile private var targetPose=com.astraquor.game.model.FlightMotion.Pose()
+    private var framePose=com.astraquor.game.model.FlightMotion.Pose()
+    private var frameSector:String?=null
+    var pose:com.astraquor.game.model.FlightMotion.Pose
+        get()=framePose
+        set(value){targetPose=value}
     private var bridge:ArkonBridge?=null
     @Volatile var resourceWaypoint:com.astraquor.game.model.ResourceWaypoint?=null
     @Volatile var resourceMark:com.astraquor.game.model.WaypointProjection?=null
@@ -233,6 +238,7 @@ class SpaceScene:ApplicationAdapter(){
     // Immutable contacts provided by the game simulation, independent of FPS.
     @Volatile var trafficActive=false
     @Volatile var storyHostiles:Set<Int> = emptySet()
+    @Volatile var playerAllies:Set<Int> = emptySet()
     @Volatile var trafficContacts:List<TrafficContact> = emptyList()
     @Volatile var stationSignals:Map<Triple<Int,Boolean,Int>,com.astraquor.game.model.PortSignal> = emptyMap()
     @Volatile var trafficAims:Map<Int,List<com.astraquor.game.model.TurretRig.Aim>> = emptyMap()
@@ -873,7 +879,7 @@ class SpaceScene:ApplicationAdapter(){
             val radius=kotlin.math.abs(edge.x-projected.x).coerceIn(h*.009f,h*.028f)
             marks.add(TargetMark(contact.id,projected.x/w,1f-projected.y/h,radius/w,radius/h,delta.len2(),
                 name=contact.name,metres=distance.toInt(),faction=contact.faction,
-                unitName=contact.hull.size.name+" · "+contact.status,neutral=contact.id !in storyHostiles&&contact.id!=910000,allied=contact.id==910000&&contact.id !in storyHostiles,hullFraction=contact.defenseFraction,shieldFraction=contact.shieldFraction))
+                unitName=contact.hull.size.name+" · "+contact.status,neutral=contact.id !in storyHostiles&&contact.id !in playerAllies,allied=contact.id in playerAllies&&contact.id !in storyHostiles,hullFraction=contact.defenseFraction,shieldFraction=contact.shieldFraction))
         }
     }
     private fun renderEnemies(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean){
@@ -1315,11 +1321,15 @@ class SpaceScene:ApplicationAdapter(){
         deckGallery.advance(Gdx.graphics.deltaTime)?.let{updateSunlight(false,false);renderDeckGallery(w,h,it);return}
         val trial=fleetTrial.advance(Gdx.graphics.deltaTime)
         if(menuOnly&&trial==null){
+            frameSector=null
             Gdx.gl.glClearColor(.02f,.035f,.055f,1f)
             Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
             return
         }
         val fxDt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
+        val target=targetPose
+        if(frameSector!=sector){frameSector=sector;framePose=target;externalHeading=null;externalFollowPitch=null}
+        else framePose=FlightPoseSmoothing.approach(framePose,target,fxDt)
         miningClock=(miningClock+fxDt)%1000f
         val fxGoal=if(trial==null&&effects&&!telemetry.battle)cruiseIntensity.coerceIn(0f,1f) else 0f
         cruiseVisual+=(fxGoal-cruiseVisual)*(1f-kotlin.math.exp(-5f*fxDt))

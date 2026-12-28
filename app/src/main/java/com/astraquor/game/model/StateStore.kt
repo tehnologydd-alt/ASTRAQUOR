@@ -60,6 +60,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         shipClass=p.getInt("shipClass",3).coerceIn(0,5); sector=p.getString("sector",sector)?.takeIf{GalaxyCatalog.find(it)!=null} ?: sector
         galaxyOwnership.restore(p.getString("galaxy_ownership_v1","")?:"")
         diplomacy.restore(p.getString("faction_diplomacy_v1",null))
+        playerDiplomacy.restore(p.getString("player_diplomacy_v1",null))
         restoreDiplomaticDirector(p.getString("diplomacy_director_v1",null))
         research.restore(p.getString("research_ledger_v1","")?:"")
         relicDefense.restore(p.getString("relic_defense_v1","")?:"")
@@ -281,6 +282,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
             .putString("interstellar_logistics_v1",s.encodeInterstellarLogistics())
             .putString("fleet_production_v1",s.encodeFleetProduction())
             .putString("faction_diplomacy_v1",s.diplomacy.encode())
+            .putString("player_diplomacy_v1",s.playerDiplomacy.encode())
             .putString("diplomacy_director_v1",s.encodeDiplomaticDirector())
             .putString("military_patrols_v1",s.encodeMilitaryPatrols())
             .putString("allied_mining_v1",s.encodeAlliedMining())

@@ -149,6 +149,7 @@ class GameState {
         }
     val galaxyOwnership=GalaxyOwnership()
     val diplomacy=FactionDiplomacy()
+    val playerDiplomacy=PlayerDiplomacy()
     private val territoryNavigation=TerritoryNavigation(diplomacy){galaxyOwnership.owner(it.name)}
     val currentSystem get()=GalaxyCatalog.get(sector)
     val jumpRange get()=homeCampaign.jumpRange
@@ -186,6 +187,13 @@ class GameState {
     private fun rawScriptedContacts(name:String)=storyCampaign.contacts(name)+convoyCampaign.contacts(name)+huntCampaign.contacts(name)
     val trafficContacts:List<TrafficContact> get()=localTraffic()+interstellar.contacts(sector)+militaryPatrols.contacts(sector)+alliedMining.contacts(sector)+scriptedFighters.contacts(rawScriptedContacts(sector))+deadCampaign.contacts(sector)+falseWarCampaign.contacts(sector)
     fun damageTraffic(id:Int,amount:Int):Boolean=damageTrafficAt(sector,id,amount)
+    fun damagePlayerTraffic(id:Int,amount:Int):Boolean{
+        val victim=trafficContacts.firstOrNull{it.id==id}
+        val destroyed=damageTraffic(id,amount)
+        if(destroyed&&victim!=null&&!scriptedContact(id)&&victim.faction in 0..3)
+            reputationNotice(victim.faction,playerDiplomacy.change(victim.faction,-10),"Уничтожение корабля")
+        return destroyed
+    }
     private fun damageTrafficAt(name:String,id:Int,amount:Int):Boolean{
         val victim=if(name==sector)trafficContacts.firstOrNull{it.id==id} else null
         val destroyed=damageTrafficInternal(name,id,amount)
@@ -441,14 +449,20 @@ class GameState {
         if(storyCampaign.discovered&&storyCampaign.encounterSector==sector&&storyBefore.isEmpty()){
             val player=TrafficPoint(pose.x,pose.y,pose.z)
             val destination=currentSystem.stations.indices.flatMap{stationPorts(it)}.minByOrNull{it.approach.distance(player)}?.approach
-            credits+=storyCampaign.advance(sector,time,player,destination)
+            val beneficiary=storyCampaign.contacts(sector).firstOrNull{it.id==910000}?.faction
+            val reward=storyCampaign.advance(sector,time,player,destination)
+            credits+=reward
+            if(reward>0&&beneficiary!=null)reputationNotice(beneficiary,playerDiplomacy.milestone(beneficiary,"rescue",15),"Спасение разведчика")
             if(storyCampaign.missionResult.isNotEmpty())log("Сюжет: "+storyCampaign.missionResult)
         }
         if(convoyCampaign.sector==sector&&convoyCampaign.deliveryActive&&convoyCampaign.result.isEmpty()){
             val player=TrafficPoint(pose.x,pose.y,pose.z)
             val station=currentSystem.stations.indices.flatMap{stationPorts(it)}.minByOrNull{it.approach.distance(player)}?.approach
-            credits+=convoyCampaign.advance(sector,time,player,station,cruiseEnabled&&!battle&&ionField==null&&shipApproach.active&&convoyCampaign.owns(shipApproach.targetId?:-1)&&trafficContacts.none{storyHostile(it.id)&&it.distance(pose)<12000.0})
-            if(convoyCampaign.result.isNotEmpty()){storyCampaign.unread=true;log("Сюжет: "+convoyCampaign.result)}
+            credits+=convoyCampaign.advance(sector,time,player,station,cruiseEnabled&&!battle&&ionField==null&&shipApproach.active&&convoyCampaign.owns(shipApproach.targetId?:-1)&&trafficContacts.none{hostileToPlayer(it)&&it.distance(pose)<12000.0})
+            if(convoyCampaign.result.isNotEmpty()){
+                if(convoyCampaign.result.startsWith("Конвой доставлен"))reputationNotice(0,playerDiplomacy.milestone(0,"convoy",15),"Сопровождение конвоя")
+                storyCampaign.unread=true;log("Сюжет: "+convoyCampaign.result)
+            }
         }
         if(!huntCampaign.available&&convoyCampaign.result.startsWith("Конвой доставлен")){huntCampaign.unlock();storyCampaign.unread=true;log("АСТРА: входящий запрос по двигателю M7")}
         huntCampaign.prepareProtection(sector)
@@ -519,6 +533,30 @@ class GameState {
     val earthSignalSector get()=falseWarCampaign.sector
     fun storyHostile(id:Int)=storyCampaign.hostileToPlayer(id)||convoyCampaign.hostileToPlayer(id)||huntCampaign.hostileToPlayer(id)
 
+    // Scripted opponents retain their mission-specific behavior; ordinary
+    // traffic reacts to M7's independent standing, not NPC-NPC treaties.
+    fun hostileToPlayer(c:TrafficContact)=storyHostile(c.id)||(!scriptedContact(c.id)&&playerDiplomacy.standing(c.faction).hostile)
+    fun hostileToPlayer(id:Int)=storyHostile(id)||trafficContacts.any{it.id==id&&hostileToPlayer(it)}
+    fun alliedToPlayer(c:TrafficContact)=!hostileToPlayer(c)&&(c.id==910000||(!scriptedContact(c.id)&&playerDiplomacy.standing(c.faction)==PlayerStanding.ALLY))
+    private fun scriptedContact(id:Int)=storyCampaign.owns(id)||convoyCampaign.owns(id)||huntCampaign.owns(id)||deadCampaign.owns(id)||id==950000
+    fun canProvokeFaction(c:TrafficContact)=c.faction in 0..3&&!scriptedContact(c.id)&&!hostileToPlayer(c)&&c.hullFraction>0f&&shipIdentified(c)&&!battle&&!docking.locked&&hp>0
+    fun provokeFaction(id:Int):Boolean{
+        val c=trafficContacts.firstOrNull{it.id==id}?:return false
+        if(!canProvokeFaction(c))return false
+        val delta=playerDiplomacy.change(c.faction,-40-playerDiplomacy.reputation(c.faction))
+        reputationNotice(c.faction,delta,"Открытая враждебность")
+        return true
+    }
+    private fun reputationNotice(faction:Int,delta:Int,reason:String){
+        if(delta==0||faction !in 0..3)return
+        log("Дипломатия · "+Catalog.factions[faction].name+" · "+reason+" · "+(if(delta>0)"+" else "")+delta+" · "+playerDiplomacy.standing(faction).label)
+    }
+    private fun stationTradeReputation(value:Long){
+        val faction=currentSystem.stationFaction?:return
+        reputationNotice(faction,playerDiplomacy.trade(faction,value),"Торговля")
+    }
+    val playerStationAllowed get()=currentSystem.stationFaction?.let{playerDiplomacy.standing(it).dockingAllowed}?:true
+
     fun scoutReported(id:Int)=scoutRecon.knows(sector,id)
     val crewRadarRange get()=ShipRadar.RANGE_METRES*(100+crew.bonus(CrewSkill.RADAR))/100.0
     fun shipIdentified(contact:TrafficContact)=ShipRadar.detects(contact.distance(pose),crewRadarRange)||scoutReported(contact.id)
@@ -527,7 +565,7 @@ class GameState {
      * Scout data and wars between independent factions are informational. */
     fun radarEnemyNearby():Boolean{
         if(battle)return targeting.targets.any{it.hp>0&&ShipRadar.detects(targeting.distance(it).toDouble(),crewRadarRange)}
-        return trafficContacts.any{storyHostile(it.id)&&ShipRadar.combatContact(it,pose,crewRadarRange)}
+        return trafficContacts.any{hostileToPlayer(it)&&ShipRadar.combatContact(it,pose,crewRadarRange)}
     }
 
     /** Live radar estimate, separate from the fixed difficulty of a mission.
@@ -536,7 +574,9 @@ class GameState {
         if(battle)return ThreatAnalyzer.training(playerRating,targeting.targets.filter{
             ShipRadar.detects(targeting.distance(it).toDouble(),crewRadarRange)
         })
-        return ThreatAnalyzer.traffic(playerRating,trafficContacts,pose,::storyHostile){id->
+        val contacts=trafficContacts
+        val hostileIds=contacts.filter{hostileToPlayer(it)}.map{it.id}.toSet()
+        return ThreatAnalyzer.traffic(playerRating,contacts,pose,{it in hostileIds}){id->
             when{
                 storyCampaign.owns(id)->1
                 convoyCampaign.owns(id)->2
@@ -776,7 +816,7 @@ class GameState {
      * command is issued until the player confirms the central HUD action. */
     fun dockingOffer():DockOffer?{
         updateDockInvitations()
-        if(!canOfferDock)return null
+        if(!canOfferDock||!playerStationAllowed)return null
         return currentSystem.stations.mapIndexedNotNull{i,body->
             if(i in declinedDockOffers||!DockingPilot.inOfferRange(body,pose))null
             else availableDock(i)?.let{DockOffer(i,it,body.distance(pose))}
@@ -786,6 +826,7 @@ class GameState {
      * proximity and the live berth reservation at the moment of the tap. */
     fun requestDock(station:Int):String?{
         val body=currentSystem.stations.getOrNull(station)?:return "Выберите станцию"
+        if(!playerStationAllowed)return "Диспетчер: отказано · отношения с фракцией"
         if(!canOfferDock)return if(mining.active||fighters.active||repairDrone.active)
             "Верните палубные аппараты" else "Стыковка недоступна"
         if(DockingPilot.surfaceDistance(body,pose)>DockingPilot.OFFER_RANGE)return "Подлетите к станции (до 3 км от корпуса)"
@@ -1178,7 +1219,7 @@ class GameState {
         val shipFirst=shipImpact!=null&&(hit==null||shipImpact.fraction<=hit.fraction)&&(celestial==null||shipImpact.fraction<=celestial.fraction)
         if(shipFirst&&shipImpact!=null){
             val f=(shipImpact.fraction-.0001).coerceAtLeast(0.0)
-            pose=motion.restoreStopped(before.copy(x=before.x+(next.x-before.x)*f,y=before.y+(next.y-before.y)*f,z=before.z+(next.z-before.z)*f))
+            pose=motion.restoreStopped(next.copy(x=before.x+(next.x-before.x)*f,y=before.y+(next.y-before.y)*f,z=before.z+(next.z-before.z)*f))
             onShipCollision(shipImpact)
         }else if(celestial!=null&&(hit==null||celestial.fraction<=hit.fraction)){
             val f=(celestial.fraction-.0001).coerceAtLeast(0.0)
@@ -1387,7 +1428,7 @@ class GameState {
         shipExplosionFx.clear();shipExplosionSector=""
         relicDecoder.reset();relicDefense.clear()
         val fresh=GameState()
-        survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();alliedMining.reset();diplomacy.reset();diplomaticDirector.reset();factionWar.reset();storyCombat.reset();scriptedFighters.reset();production.reset();fleetCounts=Array(4){FleetCensus()}
+        survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();alliedMining.reset();diplomacy.reset();playerDiplomacy.reset();diplomaticDirector.reset();factionWar.reset();storyCombat.reset();scriptedFighters.reset();production.reset();fleetCounts=Array(4){FleetCensus()}
         altairWorld=AltairWorld();factionWorlds.clear();pendingFactionTraffic.clear();docking.reset();stationLandingSignals.reset();signalSector=""
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy;hullDamage.clear()
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
@@ -1424,7 +1465,7 @@ class GameState {
         val own=TrafficPoint(pose.x,pose.y,pose.z)
         val hostiles=if(battle)targeting.targets.filter{it.hp>0}.map{
             TrafficPoint(it.x.toDouble()*ShipScale.WORLD_METRES,it.y.toDouble()*ShipScale.WORLD_METRES,it.z.toDouble()*ShipScale.WORLD_METRES)
-        }else trafficContacts.filter{storyHostile(it.id)&&it.hullFraction>0f}.map{it.position}
+        }else trafficContacts.filter{hostileToPlayer(it)&&it.hullFraction>0f}.map{it.position}
         val nearest=hostiles.minByOrNull{it.distance(own)}
         val distance=nearest?.distance(own)?:Double.POSITIVE_INFINITY
         val safeRange=maxOf(12000.0,crewRadarRange+1000.0)
@@ -1670,7 +1711,7 @@ class GameState {
     /** Live upper bounds used by the amount dialog and the transaction
      * itself. All counts are whole native units (tonnes or pieces). */
     fun maxCargoBuy(item:CargoItem):Int{
-        if(battle||!item.tradeable||docking.locked&&dockedStation==null)return 0
+        if(battle||!item.tradeable||docking.locked&&dockedStation==null||dockedStation!=null&&!playerStationAllowed)return 0
         val price=cargoBuyUnit(item).toLong()
         if(price<=0L)return 0
         var limit=minOf(credits.toLong()/price,cargoHold.freeUnits(item).toLong())
@@ -1686,7 +1727,7 @@ class GameState {
         return (cargo[item.ordinal].toLong()+warehouse[item.ordinal]-reserved).coerceAtLeast(0L)
     }
     fun maxCargoSell(item:CargoItem):Int{
-        if(battle||!item.tradeable||docking.locked&&dockedStation==null)return 0
+        if(battle||!item.tradeable||docking.locked&&dockedStation==null||dockedStation!=null&&!playerStationAllowed)return 0
         val price=cargoSellUnit(item).toLong()
         if(price<=0L)return 0
         var limit=minOf(cargo[item.ordinal].toLong(),unreservedPacked(item),(Int.MAX_VALUE.toLong()-credits)/price)
@@ -1707,7 +1748,7 @@ class GameState {
             if(!market.receiveCredits(station,cost)){market.put(station,item,count);return false}
         }
         check(cargoHold.add(item,count))
-        credits-=cost.toInt();refreshProductionPlan();log("Торговля: куплено "+item.label+" × "+count);return true
+        credits-=cost.toInt();if(station!=null)stationTradeReputation(cost);refreshProductionPlan();log("Торговля: куплено "+item.label+" × "+count);return true
     }
     fun canSellCargo(item:CargoItem,count:Int=item.tradeBatch)=count in 1..maxCargoSell(item)
     fun sellCargo(item:CargoItem,count:Int=item.tradeBatch):Boolean{
@@ -1720,7 +1761,7 @@ class GameState {
             if(!market.put(station,item,count)){market.receiveCredits(station,value);return false}
         }
         check(cargoHold.remove(item,count))
-        credits+=value.toInt();refreshProductionPlan();log("Торговля: продано "+item.label+" × "+count);return true
+        credits+=value.toInt();if(station!=null)stationTradeReputation(value);refreshProductionPlan();log("Торговля: продано "+item.label+" × "+count);return true
     }
     val stationRepairPrice get()=(localStationMarket?.buyPrice(CargoItem.ARMOR_PANEL)?:altairWorld.market.buyPrice(CargoItem.ARMOR_PANEL))+50
     fun stationRepair():Int{

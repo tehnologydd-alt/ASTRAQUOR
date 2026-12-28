@@ -103,7 +103,7 @@ class BattleDirector {
         }
     }
     var storyFocus:Int?=null
-    private fun hostileContacts(s:GameState)=s.trafficContacts.filter{it.hullFraction>0f&&s.storyHostile(it.id)}
+    private fun hostileContacts(s:GameState)=s.trafficContacts.filter{it.hullFraction>0f&&s.hostileToPlayer(it)}
     private fun storyTarget(s:GameState,contacts:List<TrafficContact> = hostileContacts(s)):TrafficContact?=
         contacts.firstOrNull{it.id==storyFocus}?:contacts.minByOrNull{it.distance(s.pose)}
     private fun manualStoryTarget(s:GameState):TrafficContact?{
@@ -240,7 +240,7 @@ class BattleDirector {
                     val type=v.pulse.type
                     if(type!=null)impact(type.family,type.mount.ordinal,if(contact.shieldPoints>0)HitLayer.SHIELD else HitLayer.HULL,false,
                         Vector3(ShipScale.fromMetres(contact.position.x),ShipScale.fromMetres(contact.position.y),ShipScale.fromMetres(contact.position.z)))
-                    val destroyed=s.damageTraffic(contact.id,v.damage)
+                    val destroyed=if(v.pulse.source==null)s.damagePlayerTraffic(contact.id,v.damage) else s.damageTraffic(contact.id,v.damage)
                     if(type!=null)s.crew.award(CrewMember.VOSS,if(destroyed)25L else 2L)
                     if(destroyed){destroyedTraffic.add(contact.id);s.log("Флот NPC: потерян "+contact.name)}
                     iterator.remove()
@@ -276,7 +276,7 @@ class BattleDirector {
         for(hit in missiles.advance(s,dt)){
             val c=s.trafficContacts.firstOrNull{it.id==hit.targetId}?:continue
             impact(hit.type.effect,1,if(c.shieldPoints>0)HitLayer.SHIELD else HitLayer.HULL,false,Vector3(ShipScale.fromMetres(c.position.x),ShipScale.fromMetres(c.position.y),ShipScale.fromMetres(c.position.z)),missileType=hit.type)
-            if(s.damageTraffic(c.id,s.upgradedWeaponDamage(hit.type.damage,1)))s.log("Сюжет: уничтожен "+c.name)
+            if(s.damagePlayerTraffic(c.id,s.upgradedWeaponDamage(hit.type.damage,1)))s.log("Сюжет: уничтожен "+c.name)
         }
         if(automatic&&!s.retreatActive&&s.autoMissiles&&autoMissileWait<=0f&&missileBlockReason(s)==null)action(s,1)
         cooldown[0]=(cooldown[0]-dt).coerceAtLeast(0f)

@@ -1,0 +1,25 @@
+package com.astraquor.game.model
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class PlayerDiplomacyTest {
+    @Test fun thresholdsAndIndependentRelations(){
+        val d=PlayerDiplomacy()
+        val cases=mapOf(-100 to PlayerStanding.ENEMY,-80 to PlayerStanding.ENEMY,-79 to PlayerStanding.HOSTILE,-40 to PlayerStanding.HOSTILE,-39 to PlayerStanding.DISTRUST,-10 to PlayerStanding.DISTRUST,-9 to PlayerStanding.NEUTRAL,9 to PlayerStanding.NEUTRAL,10 to PlayerStanding.FRIENDLY,39 to PlayerStanding.FRIENDLY,40 to PlayerStanding.TRUST,79 to PlayerStanding.TRUST,80 to PlayerStanding.ALLY,100 to PlayerStanding.ALLY)
+        for((score,standing) in cases){assertEquals(standing,PlayerStanding.of(score))}
+        d.change(0,-40);assertTrue(d.standing(0).hostile);assertFalse(d.standing(0).dockingAllowed)
+        assertEquals(PlayerStanding.NEUTRAL,d.standing(1));assertTrue(d.standing(1).tradingAllowed)
+    }
+    @Test fun tradeAndMilestonesPersistWithoutFarming(){
+        val d=PlayerDiplomacy()
+        assertEquals(0,d.trade(2,10000));assertEquals(1,d.trade(2,10000))
+        assertEquals(15,d.milestone(2,"rescue",15));assertEquals(0,d.milestone(2,"rescue",15))
+        assertEquals(23,d.trade(2,10000000));assertEquals(39,d.reputation(2))
+        d.trade(1,12000)
+        val copy=PlayerDiplomacy();assertTrue(copy.restore(d.encode()))
+        assertEquals(39,copy.reputation(2));assertEquals(0,copy.milestone(2,"rescue",15))
+        assertEquals(1,copy.trade(1,8000))
+        copy.reset();assertEquals(0,copy.reputation(2))
+    }
+}

@@ -288,6 +288,41 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private fun detailPanel()=t.column().apply{
         background=menuSurface(t);setPadding(t.dp(6),t.dp(4),t.dp(6),t.dp(4))
     }
+    private fun playerDiplomacyPanel(parent:LinearLayout,onlyFaction:Int?=null){
+        val info=t.column()
+        info.addView(t.text("ДИПЛОМАТИЯ · НЕЗАВИСИМЫЙ M7",16f,t.orange,true))
+        val factions=if(onlyFaction!=null)listOf(onlyFaction) else (0..3).toList()
+        for(i in factions){
+            val f=Catalog.factions[i]
+            val score=s.playerDiplomacy.reputation(i)
+            val standing=s.playerDiplomacy.standing(i)
+            val color=when{
+                standing.hostile->0xffff656c.toInt()
+                standing==PlayerStanding.DISTRUST->t.gold
+                score>=10->0xff56e0a1.toInt()
+                else->t.cyan
+            }
+            val card=detailPanel()
+            val name=t.row()
+            name.addView(factionTitle(i,f.name,16f),LinearLayout.LayoutParams(0,-2,1f))
+            name.addView(t.text(standing.label+"  ·  "+(if(score>0)"+" else "")+score,14f,color,true))
+            card.addView(name)
+            card.addView(HudMeter(t,color,200).apply{value=score+100;contentDescription="Репутация: "+score+" из 100"},LinearLayout.LayoutParams(-1,t.dp(7)))
+            val legend=t.row()
+            legend.addView(t.text("−100",10f,t.muted),LinearLayout.LayoutParams(0,-2,1f))
+            legend.addView(t.text("0",10f,t.muted),LinearLayout.LayoutParams(0,-2,1f))
+            legend.addView(t.text("+100",10f,t.muted))
+            card.addView(legend)
+            card.addView(t.text("Стыковка: "+(if(standing.dockingAllowed)"разрешена" else "запрещена")+"  ·  Торговля: "+(if(standing.tradingAllowed)"доступна" else "закрыта"),12f,color))
+            card.addView(t.text("Профиль: "+listOf("Военные операции","Наука и энергия","Промышленность и ресурсы","Разведка и мобильность")[i],12f,t.muted))
+            card.addView(t.button("Связь · "+f.name){MissionUi.show(t,f.name,"Дипломатический канал M7","Текущие отношения: "+standing.label+" ("+score+").\n"+
+                (if(standing.hostile)"Флот воспринимает M7 как противника." else if(standing.dockingAllowed)"Разрешены стыковка и торговля." else "Доступ к станциям ограничен.")+
+                "\n\nТорговля и помощь фракциям повышают репутацию. Агрессия ухудшает отношения. Контракты и переговоры будут добавлены следующим этапом.")})
+            info.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(4)})
+        }
+        if(parent.parent is ScrollView)parent.addView(info,LinearLayout.LayoutParams(-1,-2))
+        else parent.addView(ScrollView(t.c).apply{addView(info)},LinearLayout.LayoutParams(-1,0,1f))
+    }
     /** Hull catalogue: capacities and slots, not a particular serial's
      * installed equipment. The fleet trial can display actual sample fits. */
     private fun fleetSpecifications(parent:LinearLayout,bp:FleetBlueprint,color:Int){
@@ -887,7 +922,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     workspace.addView(rail,LinearLayout.LayoutParams(0,-1,1f).apply{rightMargin=t.dp(4)})
                     workspace.addView(content,LinearLayout.LayoutParams(0,-1,4f))
                     body.addView(workspace,LinearLayout.LayoutParams(-1,0,1f))
-                    var tab=when(factionTab){1->1;3->2;4->3;else->0}
+                    var tab=when(factionTab){1->1;3->2;4->3;5->4;else->0}
                     var dossier=-1
                     fun render(){
                         rail.removeAllViews();content.removeAllViews()
@@ -900,8 +935,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         val f=Catalog.factions[racePreview]
                         content.addView(factionTitle(racePreview,f.name.uppercase(),16f))
                         val tabs=t.row()
-                        listOf("История","Военный флот","Гражданский","Станции").forEachIndexed{i,label->
-                            tabs.addView(flat(label,i==tab){tab=i;factionTab=when(i){1->1;2->3;3->4;else->0};dossier=-1;render()},LinearLayout.LayoutParams(0,t.compactHeight(32,25),1f))
+                        listOf("История","Военный флот","Гражданский","Станции","Дипломатия").forEachIndexed{i,label->
+                            tabs.addView(flat(label,i==tab){tab=i;factionTab=when(i){1->1;2->3;3->4;4->5;else->0};dossier=-1;render()},LinearLayout.LayoutParams(0,t.compactHeight(32,25),1f))
                         }
                         content.addView(tabs)
                         if(tab==0){
@@ -943,6 +978,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                                 row.addView(scroll,LinearLayout.LayoutParams(0,-1,1f))
                                 content.addView(row,LinearLayout.LayoutParams(-1,0,1f))
                             }
+                        }else if(tab==4){
+                            playerDiplomacyPanel(content,racePreview.coerceIn(0,3))
                         }else{
                             if(racePreview !in 0..3){
                                 content.addView(t.text("Каталог станций этой фракции пока не готов.",13f,t.muted))
@@ -974,8 +1011,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     render()
                 }else{
                 section(body,"РАСЫ ВСЕЛЕННОЙ ASTRAQUOR","Четыре цивилизации · 24 боевых + 24 гражданских корабля")
-                tabs(body,listOf("Расы","Флот","История","Гражданский флот","Станции"),factionTab){if(it!=factionTab){factionTab=it;open(page)}}
+                tabs(body,listOf("Расы","Флот","История","Гражданский флот","Станции","Дипломатия"),factionTab){if(it!=factionTab){factionTab=it;open(page)}}
                 when(factionTab){
+                    5->playerDiplomacyPanel(body)
                     0->{
                         val row=t.row().apply{gravity=android.view.Gravity.TOP}
                         Catalog.factions.forEachIndexed{i,f->
