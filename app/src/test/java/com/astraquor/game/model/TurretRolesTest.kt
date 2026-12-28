@@ -2,12 +2,19 @@ package com.astraquor.game.model
 
 import com.badlogic.gdx.math.Vector3
 import com.astraquor.game.render.RaceFleet
+import com.astraquor.game.render.VektarFleet
 import org.junit.Assert.*
 import org.junit.Test
 
 class TurretRolesTest {
     @Test fun assignmentsFilterIndependentGroupsAndPrioritizeMissiles(){
-        val rig=TurretRig()
+        // Role assignment is tested with unobstructed mounts. The real M7's
+        // hull and neighboring weapons can legitimately prevent some locks;
+        // physical fallback/no-fire is covered separately by TurretRigTest.
+        val mounts=WeaponLayout.classes.mapIndexed{i,_->VektarFleet.Hardpoint(
+            "role-$i",(i-4)*4f,0f,0f,.2f)}
+        val hull=VektarFleet.Ship("role fixture",10,emptyList(),20f,emptyList())
+        val rig=TurretRig(mounts,hull)
         rig.recommendRoles()
         rig.setRole(MountClass.M,TurretRig.Role.FIGHTERS)
         val rocket=TurretRig.Candidate(-1,Vector3(0f,4f,28f),1000f,TurretRig.TargetKind.MISSILE)
