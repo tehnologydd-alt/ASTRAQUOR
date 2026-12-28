@@ -14,7 +14,7 @@ import kotlin.math.*
  * structural beams, consoles and emissive instruments in the same scene. */
 class ArkonBridge {
     data class Telemetry(val speed:Int=0,val heading:Int=0,val hull:Int=24800,
-        val armor:Int=8400,val shield:Int=6200,val energy:Int=1250,val enemy:Int=16500,val battle:Boolean=false,val pitch:Int=0,val roll:Int=0,val maxShield:Int=6200,val maxArmor:Int=8400,val maxEnergy:Int=1250)
+        val armor:Int=8400,val shield:Int=6200,val energy:Int=1250,val enemy:Int=16500,val battle:Boolean=false,val pitch:Int=0,val roll:Int=0,val maxShield:Int=6200,val maxArmor:Int=8400,val maxEnergy:Int=1250,val shieldRgb:Int=com.astraquor.game.model.ShieldGenerator.BASIC.fieldRgb)
     companion object {
         const val EYE_Y=3.20f
         const val EYE_Z=-4.20f

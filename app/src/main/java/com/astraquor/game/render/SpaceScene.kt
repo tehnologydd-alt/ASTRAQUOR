@@ -53,6 +53,8 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile private var targetPose=com.astraquor.game.model.FlightMotion.Pose()
     private var framePose=com.astraquor.game.model.FlightMotion.Pose()
     private var frameSector:String?=null
+    private val shieldField=ShieldField.State()
+    private var shieldVisual=ShieldField.Visual()
     var pose:com.astraquor.game.model.FlightMotion.Pose
         get()=framePose
         set(value){targetPose=value}
@@ -488,6 +490,7 @@ class SpaceScene:ApplicationAdapter(){
         if(trial==null&&visualSystem.stations.isNotEmpty())altairSky.drawStations(camera,null,pose,ShipScale.sceneMetresPerUnit,stationSignals)
         // The dedicated shader is used only for opaque ship geometry.
         // Keep a working default renderer on devices rejecting the shader.
+        if(trial==null)current?.let{tintShield(it)}
         val showHull=trial!=null||!playerDestroyed||shipExplosions.any{it.player&&it.retainHull}
         if(showHull&&!surfaceFailed){
             surfaceBatch.begin(camera)
@@ -534,6 +537,7 @@ class SpaceScene:ApplicationAdapter(){
             modelBatch.begin(camera);renderEnemies(camera,w,h,false);modelBatch.end()
             if(telemetry.battle||missileFlights.isNotEmpty()||missileLaunchFx.isNotEmpty()||missileExplosions.isNotEmpty())renderMissiles(camera,false)
         }
+        if(trial==null)drawShieldField(camera,false)
         if(trial==null&&(telemetry.battle||combatImpacts.isNotEmpty()||combatPulses.isNotEmpty()))drawCombatPulses(camera,false)
         if(trial==null){drawHullDamage(camera,false);drawMiningEffects(camera,false);drawShipExplosions(camera,false)}
         if(showEffects&&(!playerDestroyed||trial!=null)){
@@ -1180,10 +1184,27 @@ class SpaceScene:ApplicationAdapter(){
             fx.drawMining(cam,pose,local,drilling,asteroids.firstOrNull{it.id==miningTargetId},miningClock)
         }
     }
+    private fun tintShield(hull:ModelInstance){
+        val data=telemetry
+        val rgb=data.shieldRgb
+        val gain=if(data.shield>0&&!playerDestroyed)1f else .075f
+        val r=((rgb shr 16) and 255)/255f*gain
+        val g=((rgb shr 8) and 255)/255f*gain
+        val b=(rgb and 255)/255f*gain
+        for(material in hull.materials)if(material.id.endsWith("ARKON_SHIELD")){
+            (material.get(ColorAttribute.Diffuse) as? ColorAttribute)?.color?.set(r,g,b,1f)
+            (material.get(ColorAttribute.Emissive) as? ColorAttribute)?.color?.set(r,g,b,1f)
+        }
+    }
+    private fun drawShieldField(cam:PerspectiveCamera,local:Boolean){
+        if(!effects||playerDestroyed||shieldVisual.alpha<=.001f)return
+        val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
+        fx.drawShieldField(cam,pose,local,telemetry.shieldRgb,shieldVisual)
+    }
     private fun drawCombatPulses(cam:PerspectiveCamera,local:Boolean){
         if(!effects||(combatPulses.isEmpty()&&combatImpacts.isEmpty()))return
         val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
-        fx.draw(cam,pose,local,combatTargets,combatPulses,combatImpacts,trafficContacts)
+        fx.draw(cam,pose,local,combatTargets,combatPulses,combatImpacts,trafficContacts,telemetry.shieldRgb)
     }
     private fun drawHullDamage(cam:PerspectiveCamera,local:Boolean){
         val marks=hullDamage
@@ -1234,6 +1255,7 @@ class SpaceScene:ApplicationAdapter(){
         if(visualSystem.stations.isNotEmpty())altairSky.drawStations(cam,inverse,pose,ShipScale.sceneMetresPerUnit,stationSignals)
         // Actual flight hull, mounted turrets and animated launch lids in ship-local coordinates.
         val hull=bridgeHull
+        hull?.let{tintShield(it)}
         engineGlow.set(0f,0f,0f,glowPosition,0f)
         modelBatch.begin(cam)
         renderAsteroids(cam,true)
@@ -1246,6 +1268,7 @@ class SpaceScene:ApplicationAdapter(){
             renderLaunchLids(cam,hull.transform)
         }
         if(data.battle||missileFlights.isNotEmpty()||missileLaunchFx.isNotEmpty()||missileExplosions.isNotEmpty())renderMissiles(cam,true)
+        drawShieldField(cam,true)
         if(data.battle||combatImpacts.isNotEmpty()||combatPulses.isNotEmpty())drawCombatPulses(cam,true)
         drawHullDamage(cam,true)
         drawShipExplosions(cam,true)
@@ -1328,6 +1351,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         val fxDt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
         val target=targetPose
+        shieldVisual=shieldField.update(telemetry.shield,telemetry.maxShield,fxDt,frameSector!=sector||trial!=null)
         if(frameSector!=sector){frameSector=sector;framePose=target;externalHeading=null;externalFollowPitch=null}
         else framePose=FlightPoseSmoothing.approach(framePose,target,fxDt)
         miningClock=(miningClock+fxDt)%1000f

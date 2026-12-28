@@ -150,6 +150,7 @@ class GameState {
     val galaxyOwnership=GalaxyOwnership()
     val diplomacy=FactionDiplomacy()
     val playerDiplomacy=PlayerDiplomacy()
+    val factionContracts=PlayerContracts()
     private val territoryNavigation=TerritoryNavigation(diplomacy){galaxyOwnership.owner(it.name)}
     val currentSystem get()=GalaxyCatalog.get(sector)
     val jumpRange get()=homeCampaign.jumpRange
@@ -189,7 +190,9 @@ class GameState {
     fun damageTraffic(id:Int,amount:Int):Boolean=damageTrafficAt(sector,id,amount)
     fun damagePlayerTraffic(id:Int,amount:Int):Boolean{
         val victim=trafficContacts.firstOrNull{it.id==id}
+        val eligible=victim!=null&&!victim.civilian&&victim.faction!=0&&hostileToPlayer(victim)
         val destroyed=damageTraffic(id,amount)
+        if(destroyed&&eligible)recordFactionContract(FactionContract.VEKTAR,1)
         if(destroyed&&victim!=null&&!scriptedContact(id)&&victim.faction in 0..3)
             reputationNotice(victim.faction,playerDiplomacy.change(victim.faction,-10),"Уничтожение корабля")
         return destroyed
@@ -551,6 +554,26 @@ class GameState {
         if(delta==0||faction !in 0..3)return
         log("Дипломатия · "+Catalog.factions[faction].name+" · "+reason+" · "+(if(delta>0)"+" else "")+delta+" · "+playerDiplomacy.standing(faction).label)
     }
+    fun acceptFactionContract(c:FactionContract):Boolean{
+        if(hp<=0||!playerDiplomacy.standing(c.faction).dockingAllowed||!factionContracts.accept(c))return false
+        log("Контракт · "+Catalog.factions[c.faction].name+" · "+c.title+" принят")
+        soundEvent?.invoke("interface/menu_open.ogg")
+        return true
+    }
+    private fun recordFactionContract(c:FactionContract,amount:Int){
+        if(factionContracts.record(c,amount)){
+            log("Контракт · "+Catalog.factions[c.faction].name+" · "+c.title+" готов к сдаче")
+            soundEvent?.invoke("interface/menu_open.ogg")
+        }
+    }
+    fun claimFactionContract(c:FactionContract):Boolean{
+        if(hp<=0||!playerDiplomacy.standing(c.faction).dockingAllowed||credits.toLong()+c.credits>Int.MAX_VALUE||!factionContracts.claim(c))return false
+        credits+=c.credits
+        reputationNotice(c.faction,playerDiplomacy.change(c.faction,c.reputation),"Контракт")
+        log("Контракт · "+c.title+" · получено "+c.credits+" кр.")
+        soundEvent?.invoke("interface/menu_open.ogg")
+        return true
+    }
     private fun stationTradeReputation(value:Long){
         val faction=currentSystem.stationFaction?:return
         reputationNotice(faction,playerDiplomacy.trade(faction,value),"Торговля")
@@ -685,6 +708,7 @@ class GameState {
     }
     private fun finishResearch(site:ResearchSite):Boolean{
         if(!studyConditions(site)||!research.finish(site))return false
+        recordFactionContract(FactionContract.SIRAN,1)
         crew.award(CrewMember.SOREN,100L*(100+crew.bonus(CrewSkill.ANALYSIS))/100)
         soundEvent?.invoke("anomalies/crystal_recovered.ogg")
         energy-=studyEnergy
@@ -957,6 +981,7 @@ class GameState {
             reported=maxOf(reported,scoutRecon.record(sector,origin,trafficContacts))
         }
         val newSites=unknown.filter{research.known(it)}
+        recordFactionContract(FactionContract.ELIOR,discovered+newSites.size)
         if(discovered>0||newSites.isNotEmpty())scanned=true
         if(newSites.isNotEmpty())crew.award(CrewMember.ASTRA,newSites.size*25L*(100+crew.bonus(CrewSkill.IDENTIFICATION))/100)
         newSites.forEach{anomalyDialogue(homeCampaign.discoveryDialogue(it))}
@@ -1428,7 +1453,7 @@ class GameState {
         shipExplosionFx.clear();shipExplosionSector=""
         relicDecoder.reset();relicDefense.clear()
         val fresh=GameState()
-        survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();alliedMining.reset();diplomacy.reset();playerDiplomacy.reset();diplomaticDirector.reset();factionWar.reset();storyCombat.reset();scriptedFighters.reset();production.reset();fleetCounts=Array(4){FleetCensus()}
+        survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();alliedMining.reset();diplomacy.reset();playerDiplomacy.reset();factionContracts.reset();diplomaticDirector.reset();factionWar.reset();storyCombat.reset();scriptedFighters.reset();production.reset();fleetCounts=Array(4){FleetCensus()}
         altairWorld=AltairWorld();factionWorlds.clear();pendingFactionTraffic.clear();docking.reset();stationLandingSignals.reset();signalSector=""
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy;hullDamage.clear()
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
@@ -1761,7 +1786,7 @@ class GameState {
             if(!market.put(station,item,count)){market.receiveCredits(station,value);return false}
         }
         check(cargoHold.remove(item,count))
-        credits+=value.toInt();if(station!=null)stationTradeReputation(value);refreshProductionPlan();log("Торговля: продано "+item.label+" × "+count);return true
+        credits+=value.toInt();if(station!=null){stationTradeReputation(value);if(currentSystem.stationFaction==2&&item==CargoItem.STEEL)recordFactionContract(FactionContract.TARGON,count)};refreshProductionPlan();log("Торговля: продано "+item.label+" × "+count);return true
     }
     val stationRepairPrice get()=(localStationMarket?.buyPrice(CargoItem.ARMOR_PANEL)?:altairWorld.market.buyPrice(CargoItem.ARMOR_PANEL))+50
     fun stationRepair():Int{

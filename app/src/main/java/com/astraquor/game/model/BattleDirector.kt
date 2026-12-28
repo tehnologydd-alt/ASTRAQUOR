@@ -314,7 +314,7 @@ class BattleDirector {
             if(absorbed>0)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.SHIELD,true,dir)
             val contact=s.applyHullImpact(damage-absorbed,dir)
             if(damage>absorbed)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.HULL,true,dir,contact)
-            val shieldPoint=if(contact==null&&absorbed>0)TurretRig.Muzzle(dir.x*2.8f,dir.y*2.1f,dir.z*8.35f) else null
+            val shieldPoint=if(contact==null&&absorbed>0)TurretRig.Muzzle(dir.x*com.astraquor.game.render.ShieldField.X,dir.y*com.astraquor.game.render.ShieldField.Y,dir.z*com.astraquor.game.render.ShieldField.Z) else null
             flashes.add(Pulse(shooter.id,true,muzzles=shot.muzzles,type=shot.type,hullContact=contact,shieldContact=shieldPoint).from(shooter) to .26f)
             if(s.hp==0){s.stopFlight();s.log("Сюжет: M7 потерял боеспособность")}
         }
@@ -402,7 +402,7 @@ class BattleDirector {
             if(a>0)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.SHIELD,true,dir)
             val contact=s.applyHullImpact(dmg,dir)
             if(dmg>0)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.HULL,true,dir,contact)
-            val shieldPoint=if(contact==null&&a>0)TurretRig.Muzzle(dir.x*2.8f,dir.y*2.1f,dir.z*8.35f) else null
+            val shieldPoint=if(contact==null&&a>0)TurretRig.Muzzle(dir.x*com.astraquor.game.render.ShieldField.X,dir.y*com.astraquor.game.render.ShieldField.Y,dir.z*com.astraquor.game.render.ShieldField.Z) else null
             flashes.add(Pulse(id,true,muzzles=shot.muzzles,type=shot.type,hullContact=contact,shieldContact=shieldPoint).from(attacker) to .26f)
             if(s.hp==0){missiles.cancelPending(s);npcMissiles.reset();s.battle=false;s.stopFlight();s.log("Бой: корабль потерял боеспособность");return}
         }

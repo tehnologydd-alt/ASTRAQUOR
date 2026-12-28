@@ -10,13 +10,7 @@ class ShieldGeneratorPreview(private val t:Theme,private val type:ShieldGenerato
     private val artwork=EquipmentArt.load(t,"shield",type)
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private val path=Path()
-    private val accent=when(type){
-        ShieldGenerator.BASIC->0xff54c9ff.toInt()
-        ShieldGenerator.BALANCED->0xff73a4ff.toInt()
-        ShieldGenerator.RAPID->0xff51f0d1.toInt()
-        ShieldGenerator.HEAVY->0xffffbb57.toInt()
-        ShieldGenerator.EFFICIENT->0xffb99bff.toInt()
-    }
+    private val accent=0xff000000.toInt() or type.fieldRgb
     init{contentDescription="Внешний вид генератора: "+type.label}
     companion object{
         fun role(type:ShieldGenerator)=when(type){

@@ -385,7 +385,7 @@ object ArkonM7 {
             val radii=floatArrayOf(1.19f,1.10f,.94f,.81f,.70f,.58f,.43f,.29f)
             val xs=floatArrayOf(1.40f,2.04f,2.36f,2.39f,2.31f,2.34f,2.25f,2.22f)
             val mats=listOf(Surface.ARKON_SEAM,Surface.ARKON_WHITE,Surface.ARKON_GRAPHITE,
-                Surface.ARKON_BLUE,Surface.ARKON_DARK,Surface.ARKON_BLUE,Surface.ARKON_GRAPHITE)
+                Surface.ARKON_SHIELD,Surface.ARKON_DARK,Surface.ARKON_SHIELD,Surface.ARKON_GRAPHITE)
             fun pt(k:Int,j:Int):Vector3{
                 val a=2f*PI.toFloat()*j/64
                 return v(side*xs[k],sin(a)*radii[k],-1.92f+cos(a)*radii[k])

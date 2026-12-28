@@ -271,8 +271,41 @@ class CombatVisuals{
             }
         }finally{Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND)}
     }
+    fun drawShieldField(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,rgb:Int,visual:ShieldField.Visual){
+        if(visual.alpha<=.001f)return
+        cam=camera;count=0
+        val rotation=pose.rotation()
+        val points=Array(ShieldField.directions.size){i->
+            ShieldField.point(ShieldField.directions[i]).scl(visual.scale).also{if(!local)rotation.transform(it)}
+        }
+        val facing=FloatArray(points.size)
+        val alpha=FloatArray(points.size)
+        for(i in points.indices){
+            val d=ShieldField.directions[i]
+            val normal=Vector3(d.x/ShieldField.X,d.y/ShieldField.Y,d.z/ShieldField.Z).nor()
+            if(!local)rotation.transform(normal)
+            val dot=normal.dot(camera.position.cpy().sub(points[i]).nor())
+            facing[i]=if(local)-dot else dot
+            val rim=1f-abs(dot).coerceIn(0f,1f)
+            alpha[i]=visual.alpha*(.30f+.70f*rim*rim)*(if(local).60f else 1f)
+        }
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
+        Gdx.gl.glDepthMask(false);Gdx.gl.glDisable(GL20.GL_CULL_FACE)
+        Gdx.gl.glEnable(GL20.GL_BLEND);Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA)
+        mesh.begin(camera.combined,GL20.GL_TRIANGLES)
+        try{
+            fun face(a:Int,b:Int,c:Int){
+                if(facing[a]+facing[b]+facing[c]>0f)tri(points[a],points[b],points[c],rgb,alpha[a],alpha[b],alpha[c])
+            }
+            for(row in 0 until ShieldField.ROWS)for(col in 0 until ShieldField.COLS){
+                val a=row*(ShieldField.COLS+1)+col
+                val b=a+ShieldField.COLS+1
+                face(a,b,a+1);face(a+1,b,b+1)
+            }
+        }finally{mesh.end();Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND)}
+    }
     fun draw(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,targets:List<CombatTarget>,
-        pulses:List<BattleDirector.Pulse>,impacts:List<BattleDirector.Impact>,traffic:List<TrafficContact> = emptyList()){
+        pulses:List<BattleDirector.Pulse>,impacts:List<BattleDirector.Impact>,traffic:List<TrafficContact> = emptyList(),shieldRgb:Int=0x54c9ff){
         cam=camera;count=0
         right.set(cam.direction).crs(cam.up).nor();up.set(cam.up).nor()
         val q=pose.rotation()
@@ -393,7 +426,7 @@ class CombatVisuals{
                 val normal=Vector3(h.x,h.y,h.z)
                 if(h.player&&normal.len2()<.0001f)normal.set(0f,0f,1f)
                 if(h.player)normal.nor()
-                fun shell(d:Vector3,shield:Boolean)=player(d.cpy().scl(if(shield)2.8f else 2.35f,if(shield)2.1f else 1.55f,if(shield)8.35f else 7.5f))
+                fun shell(d:Vector3,shield:Boolean)=player(if(shield)ShieldField.point(d) else d.cpy().scl(2.35f,1.55f,7.5f))
                 val damaged=h.hullContact
                 val c=if(h.player&&damaged!=null)player(hullContactPoint(damaged))
                     else if(h.player)shell(normal,h.layer==BattleDirector.HitLayer.SHIELD) else contact(world(h.x,h.y,h.z))
@@ -411,9 +444,9 @@ class CombatVisuals{
                     for(i in 0 until 24){
                         val a=point(i,radius);val b=point(i+1,radius)
                         val d=point(i,(radius-.055f).coerceAtLeast(0f));val e=point(i+1,(radius-.055f).coerceAtLeast(0f))
-                        tri(a,b,e,0x37dbff,fade*.7f,fade*.7f,0f);tri(a,e,d,0x37dbff,fade*.7f,0f,0f)
+                        tri(a,b,e,shieldRgb,fade*.7f,fade*.7f,0f);tri(a,e,d,shieldRgb,fade*.7f,0f,0f)
                     }
-                    disk(c,size*(1.1f+t),0x39cfff,fade*.75f)
+                    disk(c,size*(1.1f+t),shieldRgb,fade*.75f)
                     disk(c,size*.38f,0xe6fdff,fade)
                     weaponContact(c,size*.7f,t,h.family,h.id)
                 }else if(h.player&&damaged!=null){
