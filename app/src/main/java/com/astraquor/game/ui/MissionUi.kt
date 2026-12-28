@@ -39,8 +39,10 @@ object MissionUi {
         content.addView(header)
         actions.forEach{(label,action)->content.addView(tabletButton(t,label){if(!keepActions)dialog.dismiss();action()},LinearLayout.LayoutParams(-1,t.dp(34)).apply{topMargin=t.dp(4)})}
         val scroll=ScrollView(t.c).apply{addView(content);isFillViewport=false}
-        root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-        root.addView(t.goldButton(close){onClose?.invoke();dialog.dismiss()},LinearLayout.LayoutParams(-1,t.dp(34)))
+        // Measure the natural content height first; the scroll area receives only
+        // the remaining space if a long dialogue exceeds the landscape viewport.
+        root.addView(scroll,LinearLayout.LayoutParams(-1,-2))
+        root.addView(t.goldButton(close){onClose?.invoke();dialog.dismiss()},LinearLayout.LayoutParams(-1,t.dp(34)).apply{topMargin=t.dp(6)})
         dialog.setContentView(root)
         dialog.setCancelable(!mandatory&&close!="Позже")
         dialog.setCanceledOnTouchOutside(!mandatory&&close!="Позже")
@@ -48,7 +50,15 @@ object MissionUi {
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         if(!dialog.isShowing)dialog.show()
         val dm=t.c.resources.displayMetrics
-        dialog.window?.setLayout(minOf(t.dp(440),(dm.widthPixels*.82f).toInt()),minOf(t.dp(310),(dm.heightPixels*.88f).toInt()))
+        val compact=bitmap==null&&!mandatory&&actions.size<=1&&message.length<=240
+        val width=minOf(t.dp(if(compact)345 else 440),(dm.widthPixels*.82f).toInt())
+        val maximum=minOf(t.dp(310),(dm.heightPixels*.88f).toInt())
+        root.measure(android.view.View.MeasureSpec.makeMeasureSpec(width,android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(0,android.view.View.MeasureSpec.UNSPECIFIED))
+        val height=root.measuredHeight.coerceIn(t.dp(72).coerceAtMost(maximum),maximum)
+        scroll.layoutParams=LinearLayout.LayoutParams(-1,0,1f)
+        dialog.window?.setLayout(width,height)
+        root.requestLayout()
         if(close=="Позже")activeDialogue=java.lang.ref.WeakReference(dialog)
         return dialog
     }

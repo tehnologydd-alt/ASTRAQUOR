@@ -120,12 +120,12 @@ class SpaceScene:ApplicationAdapter(){
     private lateinit var bridgeEnvironment:Environment
     private var skyTravel=0f
     private val skyPoint=Vector3()
-    // Fixed local-space navigation references (meters); move relative
-    // to the vessel using integrated position and attitude.
-    private val navigationRefs=Array(48){Vector3()}.also{a->
-        val rng=kotlin.random.Random(110)
-        a.forEach{it.set((rng.nextFloat()-.5f)*18000f,(rng.nextFloat()-.5f)*14000f,(rng.nextFloat()-.5f)*18000f)}
-    }
+    private val flightDust=FlightDust(count=480)
+    private val dustPoint=Vector3()
+    private val dustTail=Vector3()
+    private val dustOffset=Vector3()
+    private var dustVisible=false
+    private var dustSector:String?=null
     private val bridgeStars=Array(1300){Vector3()}.also{points->
         val rng=kotlin.random.Random(109)
         points.forEach{p->p.set(rng.nextFloat()*2f-1f,rng.nextFloat()*2f-1f,rng.nextFloat()*2f-1f).nor().scl(110f+rng.nextFloat()*25f)}
@@ -295,17 +295,43 @@ class SpaceScene:ApplicationAdapter(){
         val worm=wormholeVisual>=.015f
         tunnel.draw(cam,if(local)null else pose.rotation(),ArkonM7.ship.radius,if(worm)wormholeVisual else cruiseVisual,cruiseTime,worm)
     }
+    /** Render in the same world frame as the stars, then let the normal
+     * scene geometry and cockpit occlude the dust. No camera motion is injected. */
     private fun drawNavigationRefs(w:Float,h:Float,cam:PerspectiveCamera,local:Boolean){
-        val p=pose;val inverse=p.rotation().conjugate()
-        for(ref in navigationRefs){
-            skyPoint.set(ShipScale.fromMetres(ref.x-p.x),ShipScale.fromMetres(ref.y-p.y),ShipScale.fromMetres(ref.z-p.z)).scl(ShipScale.worldToScene)
-            if(local)inverse.transform(skyPoint)
-            if(skyPoint.len2()<64f||skyPoint.len2()>30000f)continue
-            if(projectedStar.set(skyPoint).sub(cam.position).dot(cam.direction)<=0f)continue
-            cam.project(skyPoint,0f,0f,w,h)
-            if(skyPoint.z in 0f..1f&&skyPoint.x in 0f..w&&skyPoint.y in 0f..h){
-                stars.setColor(.34f,.64f,.80f,.9f);stars.circle(skyPoint.x,skyPoint.y,1.6f,10)
+        if(!effects||!dustVisible||playerDestroyed||maxOf(cruiseVisual,wormholeVisual)>.08f)return
+        val inverse=if(local)pose.rotation().conjugate() else null
+        val radius=ArkonM7.ship.radius
+        val drift=flightDust.drift.len()
+        val pixelScale=(h/540f).coerceIn(.7f,3f)
+        dustOffset.set(flightDust.drift)
+        if(drift>.008f)dustOffset.scl(-(.045f+drift*.12f).coerceAtMost(1.1f)/drift)
+        else dustOffset.setZero()
+        for(i in flightDust.points.indices){
+            val ref=flightDust.points[i]
+            val distance=ref.len()
+            if(distance<3.8f||distance>17.8f)continue
+            val fade=minOf(((distance-3.8f)/2f).coerceIn(0f,1f),((17.8f-distance)/3f).coerceIn(0f,1f))
+            val strength=fade*(if(i%7==0).92f else .60f)*(.65f+drift.coerceIn(0f,1f)*.35f)
+            if(strength<.04f)continue
+            dustPoint.set(ref).scl(radius);inverse?.transform(dustPoint)
+            if(projectedStar.set(dustPoint).sub(cam.position).dot(cam.direction)<radius*.8f)continue
+            cam.project(dustPoint,0f,0f,w,h)
+            if(dustPoint.z !in 0f..1f||dustPoint.x !in 0f..w||dustPoint.y !in 0f..h)continue
+            if(drift>.008f){
+                dustTail.set(ref).add(dustOffset).scl(radius);inverse?.transform(dustTail)
+                if(projectedStar.set(dustTail).sub(cam.position).dot(cam.direction)>radius*.8f){
+                    cam.project(dustTail,0f,0f,w,h)
+                    val dx=dustTail.x-dustPoint.x;val dy=dustTail.y-dustPoint.y
+                    val length=kotlin.math.sqrt(dx*dx+dy*dy)
+                    if(length.isFinite()&&length>.7f){
+                        val scale=minOf(1f,17f*pixelScale/length)
+                        stars.setColor(.38f*strength,.55f*strength,.68f*strength,1f)
+                        stars.rectLine(dustPoint.x,dustPoint.y,dustPoint.x+dx*scale,dustPoint.y+dy*scale,.65f*pixelScale)
+                    }
+                }
             }
+            stars.setColor(.57f*strength,.71f*strength,.82f*strength,1f)
+            stars.circle(dustPoint.x,dustPoint.y,(if(i%7==0)1.25f else .80f)*pixelScale,5)
         }
     }
     override fun create(){
@@ -1370,10 +1396,10 @@ class SpaceScene:ApplicationAdapter(){
         val request=flightFrameRequest
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
         if(w<=0||h<=0)return
-        deckGallery.advance(Gdx.graphics.deltaTime)?.let{updateSunlight(false,false);renderDeckGallery(w,h,it);return}
+        deckGallery.advance(Gdx.graphics.deltaTime)?.let{dustVisible=false;updateSunlight(false,false);renderDeckGallery(w,h,it);return}
         val trial=fleetTrial.advance(Gdx.graphics.deltaTime)
         if(menuOnly&&trial==null){
-            frameSector=null
+            frameSector=null;dustVisible=false
             Gdx.gl.glClearColor(.02f,.035f,.055f,1f)
             Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
             return
@@ -1383,6 +1409,11 @@ class SpaceScene:ApplicationAdapter(){
         shieldVisual=shieldField.update(telemetry.shield,telemetry.maxShield,fxDt,frameSector!=sector||trial!=null)
         if(frameSector!=sector){frameSector=sector;framePose=target;externalHeading=null;externalFollowPitch=null;externalHorizon.reset()}
         else framePose=target
+        if(trial==null&&effects&&!playerDestroyed){
+            if(!dustVisible||frameSector!=dustSector){flightDust.reset();dustSector=frameSector}
+            dustVisible=true
+            flightDust.advance(framePose,fxDt,ArkonM7.ship.radius*ShipScale.sceneMetresPerUnit)
+        }else dustVisible=false
         miningClock=(miningClock+fxDt)%1000f
         val fxGoal=if(trial==null&&effects&&!telemetry.battle)cruiseIntensity.coerceIn(0f,1f) else 0f
         cruiseVisual+=(fxGoal-cruiseVisual)*(1f-kotlin.math.exp(-5f*fxDt))
