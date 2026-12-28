@@ -83,7 +83,7 @@ class BattleDirector {
     val pulses get()=flashes.map{it.first.copy(progress=(1f-it.second/.26f).coerceIn(0f,1f))}+volleys.map{it.pulse.copy(progress=(it.age/it.duration).coerceIn(0f,1f))}
     fun begin(){
         cooldown.fill(0f);trafficDefense.reset();storyDefense.reset();age=0f;autoMissileWait=0f;evade=0f;flashes.clear();volleys.clear();hitEffects.clear();nextHit=1
-        automatic=true;lastAction="Построение";turrets.reset();military.reset();pendingMilitary.clear();missiles.reset();npcMissiles.reset()
+        automatic=true;storyFocus=null;lastAction="Построение";turrets.reset();military.reset();pendingMilitary.clear();missiles.reset();npcMissiles.reset()
     }
     fun ready(i:Int)=i in cooldown.indices&&cooldown[i]<=0f
     fun systemCooldown(i:Int)=cooldown.getOrElse(i){0f}
@@ -103,7 +103,17 @@ class BattleDirector {
         }
     }
     var storyFocus:Int?=null
-    private fun storyTarget(s:GameState)=s.trafficContacts.firstOrNull{it.id==storyFocus&&s.storyHostile(it.id)&&it.hullFraction>0f}
+    private fun hostileContacts(s:GameState)=s.trafficContacts.filter{it.hullFraction>0f&&s.storyHostile(it.id)}
+    private fun storyTarget(s:GameState,contacts:List<TrafficContact> = hostileContacts(s)):TrafficContact?=
+        contacts.firstOrNull{it.id==storyFocus}?:contacts.minByOrNull{it.distance(s.pose)}
+    private fun manualStoryTarget(s:GameState):TrafficContact?{
+        val contacts=hostileContacts(s)
+        val focused=contacts.firstOrNull{it.id==storyFocus}
+        // An explicit live target remains a manual priority. Without one,
+        // a manual shot can use any tracked, recharged hostile in range.
+        if(focused!=null)return focused.takeIf{turrets.canFireAt(it.id,it.distance(s.pose).toFloat(),s.weaponEnergy)}
+        return contacts.filter{turrets.canFireAt(it.id,it.distance(s.pose).toFloat(),s.weaponEnergy)}.minByOrNull{it.distance(s.pose)}
+    }
     private fun syncCrew(s:GameState){
         turrets.trackingBonus=s.crew.bonus(CrewSkill.TURRET_TRACKING)
         turrets.reloadBonus=s.crew.bonus(CrewSkill.RELOAD)
@@ -112,7 +122,8 @@ class BattleDirector {
     }
     fun canFire(s:GameState):Boolean{
         syncCrew(s)
-        if(!s.battle){val target=storyTarget(s)?:return false;return ready(0)&&turrets.canFireAt(target.id,target.distance(s.pose).toFloat(),s.weaponEnergy)}
+        if(s.hp<=0||s.wormhole.active||s.docking.locked)return false
+        if(!s.battle)return ready(0)&&manualStoryTarget(s)!=null
         val target=s.targeting.selected?:return false
         return s.battle&&ready(0)&&turrets.canFireAt(target.id,s.targeting.distance(target),s.weaponEnergy)
     }
@@ -169,6 +180,7 @@ class BattleDirector {
     }
     fun missileBlockReason(s:GameState):String?=when{
         s.hp<=0||(!s.battle&&storyTarget(s)==null)->"Нет активного боя"
+        s.wormhole.active||s.docking.locked->"Вооружение заблокировано"
         !s.installed[1]->"Установите ракетную систему"
         s.missileTotal(s.selectedMissile)<=0->"Нет ракет выбранного типа"
         missiles.readyCount(s)==0&&missiles.busy->"Перезарядка шахт"
@@ -178,8 +190,9 @@ class BattleDirector {
     }
     fun action(s:GameState,i:Int):Boolean{
         if(!s.battle&&i==0){
-            if(s.hp<=0||!ready(0))return false
-            val target=storyTarget(s)?:return false
+            if(s.hp<=0||s.wormhole.active||s.docking.locked||!ready(0))return false
+            syncCrew(s)
+            val target=manualStoryTarget(s)?:return false
             val distance=target.distance(s.pose).toFloat()
             val shot=turrets.fireAt(target.id,distance,s.weaponEnergy)?:return false
             launch(s,shot,distance);cooldown[0]=.15f;return true
@@ -214,11 +227,13 @@ class BattleDirector {
         return true
     }
     private fun advanceVolleys(s:GameState,dt:Float){
+        val traffic by lazy{ s.trafficContacts.associateBy{it.id} }
+        val destroyedTraffic=mutableSetOf<Int>()
         val iterator=volleys.iterator()
         while(iterator.hasNext()){
             val v=iterator.next()
             if(v.pulse.targetId>=SectorTraffic.FIRST_ID){
-                val contact=s.trafficContacts.firstOrNull{it.id==v.pulse.targetId}
+                val contact=traffic[v.pulse.targetId]?.takeUnless{it.id in destroyedTraffic||it.hullFraction<=0f}
                 if(contact==null||(contact.phase!=TrafficPhase.TRANSIT&&contact.phase!=TrafficPhase.MINING)){iterator.remove();continue}
                 v.age+=dt
                 if(v.age>=v.duration){
@@ -227,7 +242,7 @@ class BattleDirector {
                         Vector3(ShipScale.fromMetres(contact.position.x),ShipScale.fromMetres(contact.position.y),ShipScale.fromMetres(contact.position.z)))
                     val destroyed=s.damageTraffic(contact.id,v.damage)
                     if(type!=null)s.crew.award(CrewMember.VOSS,if(destroyed)25L else 2L)
-                    if(destroyed)s.log("Флот NPC: потерян "+contact.name)
+                    if(destroyed){destroyedTraffic.add(contact.id);s.log("Флот NPC: потерян "+contact.name)}
                     iterator.remove()
                 }
                 continue
@@ -267,14 +282,16 @@ class BattleDirector {
         cooldown[0]=(cooldown[0]-dt).coerceAtLeast(0f)
         advanceVolleys(s,dt)
         val q=s.pose.rotation().conjugate()
-        val contacts=s.trafficContacts.filter{s.storyHostile(it.id)&&it.hullFraction>0f}
+        val contacts=hostileContacts(s)
         val candidates=contacts.map{
             val local=Vector3((it.position.x-s.pose.x).toFloat(),(it.position.y-s.pose.y).toFloat(),(it.position.z-s.pose.z).toFloat()).scl(1f/ShipScale.sceneMetresPerUnit)
             q.transform(local)
             TurretRig.Candidate(it.id,local,it.distance(s.pose).toFloat(),shipKind(it.modelIndex,it.civilian))
         }
         syncCrew(s)
-        turrets.advanceAssigned(candidates,storyTarget(s)?.id,dt)
+        val focus=storyFocus?.takeIf{id->contacts.any{it.id==id}}
+        if(focus==null)storyFocus=null
+        turrets.advanceAssigned(candidates,focus,dt,allowFallback=automatic||s.retreatActive)
         val player=CombatTarget(-1,"M7",ShipScale.fromMetres(s.pose.x),ShipScale.fromMetres(s.pose.y),ShipScale.fromMetres(s.pose.z),hp=s.hp,faction=-1)
         val defenders=s.fighters.attackableTargets(s)
         for(shot in storyDefense.advance(contacts,listOf(player)+defenders,dt)){
@@ -301,7 +318,7 @@ class BattleDirector {
             flashes.add(Pulse(shooter.id,true,muzzles=shot.muzzles,type=shot.type,hullContact=contact,shieldContact=shieldPoint).from(shooter) to .26f)
             if(s.hp==0){s.stopFlight();s.log("Сюжет: M7 потерял боеспособность")}
         }
-        if((!automatic&&!s.retreatActive)||s.hp<=0)return
+        if((!automatic&&!s.retreatActive)||s.hp<=0||s.wormhole.active||s.docking.locked)return
         for(i in turrets.snapshot.indices){
             val id=turrets.snapshot[i].targetId?:continue
             val candidate=candidates.firstOrNull{it.id==id}?:continue
@@ -340,7 +357,7 @@ class BattleDirector {
         }
         syncCrew(s)
         val approaching=missileCandidates(s)
-        turrets.advanceAssigned(candidates+approaching,focus,dt)
+        turrets.advanceAssigned(candidates+approaching,focus,dt,allowFallback=automatic||s.retreatActive)
         if(automatic||s.retreatActive){
             for(i in turrets.snapshot.indices){
                 val id=turrets.snapshot[i].targetId?:continue

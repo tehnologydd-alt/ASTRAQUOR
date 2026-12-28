@@ -69,7 +69,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val id=glass.inspectedId
         if(id!=null){
             val live=inspectionContact(id)
-            if(live==null)glass.inspectedId=null
+            if(live==null){glass.inspectedId=null;s.combat.storyFocus=null}
             else glass.inspectedMark=(visible.firstOrNull{it.id==id}?:live.copy(x=glass.width-t.dp(40).toFloat(),y=t.dp(88).toFloat(),edge=true)).copy(
                 metres=live.metres,hullFraction=live.hullFraction,shieldFraction=live.shieldFraction,combatLevel=live.combatLevel,groupThreat=live.groupThreat,unitName=if(live.neutral)live.unitName else visible.firstOrNull{it.id==id}?.unitName?:live.unitName)
         }else glass.inspectedMark=null
@@ -125,13 +125,16 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val live=inspectionContact(id)?:return
         clearCelestialSelection()
         val previous=glass.inspectedId
-        glass.inspectedId=id;glass.inspectedMark=live.copy(x=glass.width-t.dp(40).toFloat(),y=t.dp(88).toFloat(),edge=true)
+        glass.inspectedId=id
+        s.combat.storyFocus=id.takeIf{s.storyHostile(it)}
+        glass.inspectedMark=live.copy(x=glass.width-t.dp(40).toFloat(),y=t.dp(88).toFloat(),edge=true)
         if(!live.nonHostile&&s.battle)s.targeting.select(id)
         else if(previous!=null&&previous<1000&&s.targeting.manualId==previous)s.targeting.auto()
     }
     private fun clearInspection(){
         val id=glass.inspectedId
         glass.inspectedId=null
+        s.combat.storyFocus=null
         if(id!=null&&id<1000&&s.targeting.manualId==id){s.targeting.auto();changed()}
     }
     private var asteroidSector=""
@@ -896,6 +899,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                             clearCelestialSelection()
                             val previous=glass.inspectedId
                             glass.inspectedId=hit.id
+                            s.combat.storyFocus=hit.id.takeIf{s.storyHostile(it)}
                             glass.inspectedMark=hit
                             if(!hit.nonHostile&&s.battle&&s.targeting.manualId!=hit.id&&s.targeting.select(hit.id))changed()
                             else if(hit.nonHostile&&previous!=null&&previous<1000&&s.targeting.manualId==previous){s.targeting.auto();changed()}
@@ -1278,7 +1282,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         abilityButtons.clear()
         cardLabels.clear()
         while(battleControls.childCount>1)battleControls.removeViewAt(1)
-        battleToggle=null;fire=null;missileSelect=null;missileLaunch=null;actionStatus=null
+        battleToggle=null;previousAutoState=null;fire=null;missileSelect=null;missileLaunch=null;actionStatus=null
         missileDots.clear();previousMissileStates=emptyList()
         run{
             val bottomRow=t.row().apply{gravity=Gravity.BOTTOM}
@@ -1291,11 +1295,16 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             bottomRow.addView(View(t.c),LinearLayout.LayoutParams(t.dp(controlLayout.leftReserve),1))
             control("СТОП","",orange,.85f){s.stopFlight();bigStick.cancelInput();thrustSlider.cancelInput();thrustSlider.setCommand(0);changed()}
             run{
-                battleToggle=combatIcon(hudButton("АВТОБОЙ","",green){s.combat.automatic=!s.combat.automatic;changed()},"play",green)
+                battleToggle=combatIcon(hudButton("АВТООГОНЬ","",green){
+                    // Toggle immediately; a full HUD rebuild and world autosave
+                    // on every tap can stall controls in a busy encounter.
+                    s.combat.automatic=!s.combat.automatic
+                    refreshAutoFireControl()
+                },"play",green)
                 row.addView(battleToggle,LinearLayout.LayoutParams(0,t.dp(controlHeight),1.05f))
                 fire=combatIcon(hudButton("ОГОНЬ ▾","",0xffff7885.toInt()){},"crosshair")
                 fire!!.setOnClickListener{showTurretPopup(fire!!)}
-                fire!!.setOnLongClickListener{if(s.combat.action(s,0))changed();true}
+                fire!!.setOnLongClickListener{if(s.combat.action(s,0))changed() else android.widget.Toast.makeText(t.c,"Нет готового выстрела · проверьте дальность, назначения и наведение турелей",android.widget.Toast.LENGTH_SHORT).show();true}
                 row.addView(fire,LinearLayout.LayoutParams(0,t.dp(controlHeight),.82f))
                 missileSelect=combatIcon(hudButton("ТИП ▾","",t.cyan){},"rocket")
                 missileSelect!!.setOnClickListener{
@@ -1549,6 +1558,18 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(dockingPromptTitle.text.toString()!=label)dockingPromptTitle.text=label
         dockingPrompt.visibility=View.VISIBLE
     }
+    private fun refreshAutoFireControl(){
+        val button=battleToggle?:return
+        val active=s.combat.automatic
+        button.isEnabled=s.hp>0&&!s.wormhole.active&&!s.docking.locked
+        if(previousAutoState!=active){
+            previousAutoState=active
+            button.text=if(active)"АВТООГОНЬ ✓" else "АВТООГОНЬ"
+            button.contentDescription=if(active)"Отключить автоматический огонь" else "Включить автоматический огонь"
+            button.background=if(active)controlPanel(green,true) else controlPanel(0xff56707d.toInt())
+            button.setTextColor(if(active)green else t.white)
+        }
+    }
     fun refresh(){
         refreshDockingPrompt()
         meters[1].bar.maximum=s.maxArmor
@@ -1646,15 +1667,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 }
                 b.contentDescription=if(s.retreatActive)"Отменить аварийный отход · "+s.retreatStatus else "Аварийный отход от противников"
             }
-            val autoActive=s.combat.automatic
-            battleToggle?.isEnabled=!s.wormhole.active
-            battleToggle?.text=if(autoActive)"АВТООГОНЬ ✓" else "АВТООГОНЬ"
-            battleToggle?.contentDescription=if(autoActive)"Отключить автоматический огонь" else "Включить автоматический огонь"
-            if(previousAutoState!=autoActive){
-                previousAutoState=autoActive
-                battleToggle?.background=if(autoActive)controlPanel(green,true) else controlPanel(0xff56707d.toInt())
-                battleToggle?.setTextColor(if(autoActive)green else t.white)
-            }
+            refreshAutoFireControl()
             fire?.text="ОГОНЬ ▾"
             s.combat.storyFocus=glass.inspectedId?.takeIf{s.storyHostile(it)}
             fire?.isEnabled=true

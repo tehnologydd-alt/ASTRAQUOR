@@ -39,6 +39,24 @@ class TurretRigTest{
         assertTrue(r.snapshot.all{it.targetId==2})
         assertEquals(0f,r.cooldowns[0],.0001f)
     }
+    @Test fun automaticFallbackWhenFocusedTargetCannotBeEngaged(){
+        val r=TurretRig()
+        val near=TurretRig.Candidate(930001,Vector3(0f,5f,35f),2000f)
+        val unreachable=TurretRig.Candidate(930000,Vector3(0f,5f,600f),60000f)
+        val candidates=listOf(unreachable,near)
+        // Manual focus deliberately remains strict.
+        repeat(30){r.advanceAssigned(candidates,unreachable.id,.1f)}
+        assertFalse(r.alignedFor(near.id))
+        // Automatic fire prioritizes the focused target only where it can shoot.
+        repeat(30){r.advanceAssigned(candidates,unreachable.id,.1f,allowFallback=true)}
+        assertTrue(r.alignedFor(near.id))
+        assertNotNull(r.fireAt(near.id,near.distance,10000))
+        // Off remains off even with fallback enabled.
+        MountClass.values().forEach{r.setRole(it,TurretRig.Role.OFF)}
+        repeat(30){r.advanceAssigned(candidates,unreachable.id,.1f,allowFallback=true)}
+        assertFalse(r.alignedFor(near.id))
+        assertNull(r.fireAt(near.id,near.distance,10000))
+    }
     @Test fun depressionLimit(){
         val r=TurretRig()
         repeat(30){r.advance(1,Vector3(0f,-40f,0f),.1f)}

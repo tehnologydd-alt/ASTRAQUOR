@@ -64,7 +64,7 @@ class TurretRig(private val mounts:List<VektarFleet.Hardpoint> = ArkonM7.flightH
     fun advance(target:Int?,local:Vector3?,seconds:Float){
         advanceAssigned(if(target!=null&&local!=null)listOf(Candidate(target,local,0f)) else emptyList(),target,seconds)
     }
-    fun advanceAssigned(candidates:List<Candidate>,focus:Int?,seconds:Float){
+    fun advanceAssigned(candidates:List<Candidate>,focus:Int?,seconds:Float,allowFallback:Boolean=false){
         targetId=focus
         val dt=seconds.coerceIn(0f,.1f)
         for(i in recharge.indices)recharge[i]=(recharge[i]-dt).coerceAtLeast(0f)
@@ -79,8 +79,10 @@ class TurretRig(private val mounts:List<VektarFleet.Hardpoint> = ArkonM7.flightH
                 incoming.isNotEmpty()->incoming.minByOrNull{it.distance}
                 focus!=null&&focused.isNotEmpty()->focused.first()
                 // A specialist group can defend against a different class than the selected target.
-                groupRole==Role.ALL&&focus!=null->null
-                allowed.isNotEmpty()->allowed[i%allowed.size]
+                groupRole==Role.ALL&&focus!=null&&!allowFallback->null
+                // Hold a usable lock across changing contact order; automatic slots
+                // must not go idle merely because the selected ship is out of arc/range.
+                allowed.isNotEmpty()->allowed.firstOrNull{it.id==old.targetId}?:allowed[i%allowed.size]
                 else->null
             }
             val d=chosen?.let{delta(m,it)}

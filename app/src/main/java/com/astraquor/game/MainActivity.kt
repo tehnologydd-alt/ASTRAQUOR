@@ -184,7 +184,13 @@ class MainActivity:AndroidApplication(){
                     state.storyCampaign.unread=true
                     if(!suppressSave)store.save(state)
                     audio.playNotice()
-                    android.app.AlertDialog.Builder(this@MainActivity).setTitle("АСТРА · Конвой освобождён").setMessage("Следовать за ведущим грузовым кораблём до станции?").setPositiveButton("Следовать"){_,_->state.convoyCampaign.leaderId?.let{state.startShipRoute(it)};changed()}.setNegativeButton("Позже",null).show()
+                    com.astraquor.game.ui.MissionUi.show(Theme(this@MainActivity),"Конвой освобождён","АСТРА",
+                        "Следовать за ведущим грузовым кораблём до станции?",
+                        listOf("Следовать" to {
+                            val leader=state.convoyCampaign.leaderId
+                            if(leader!=null&&state.startShipRoute(leader)){changed()}
+                            else android.widget.Toast.makeText(this@MainActivity,"Автопилот сейчас недоступен",android.widget.Toast.LENGTH_SHORT).show()
+                        }),close="Позже")
                 }
                 if(convoyResultBefore.isEmpty()&&state.convoyCampaign.result.isNotEmpty()){
                     if(!suppressSave)store.save(state)
