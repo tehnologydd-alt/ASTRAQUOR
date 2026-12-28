@@ -19,10 +19,22 @@ object FlightAttitude {
 
     fun wrap(degrees:Float)=((degrees%360f+540f)%360f)-180f
 
+    /** Rotate using local scalars only: libGDX Quaternion.transform uses shared
+     * scratch quaternions, unsafe across simulation and GL threads. */
+    fun transformVector(q:Quaternion,v:Vector3):Vector3 {
+        val x=v.x;val y=v.y;val z=v.z
+        val tx=2f*(q.y*z-q.z*y)
+        val ty=2f*(q.z*x-q.x*z)
+        val tz=2f*(q.x*y-q.y*x)
+        return v.set(x+q.w*tx+q.y*tz-q.z*ty,
+            y+q.w*ty+q.z*tx-q.x*tz,
+            z+q.w*tz+q.x*ty-q.y*tx)
+    }
+
     fun angles(q:Quaternion,previousHeading:Float=0f):Angles {
         val forward=Vector3(0f,0f,1f)
         val up=Vector3(0f,1f,0f)
-        q.transform(forward);q.transform(up)
+        transformVector(q,forward);transformVector(q,up)
         val horizontal=hypot(forward.x,forward.z)
         // Hold the previous azimuth at a vertical attitude instead of letting
         // numerical noise choose a random heading.
