@@ -443,6 +443,7 @@ class SpaceScene:ApplicationAdapter(){
             // Keep the screen horizon independent of pitch, bank and orbit angle.
             externalHorizon.update(camera.direction,dt,camera.up)
             camera.update()
+            traceCamera(camera,"external")
             current?.transform?.idt()?.rotate(attitude)
             drawPlayerSpace(w,h,camera)
             projectResourceWaypoint(camera,w,h,false)
@@ -1230,6 +1231,7 @@ class SpaceScene:ApplicationAdapter(){
         cameraYaw=ViewLook.approach(cameraYaw,lookYaw,Gdx.graphics.deltaTime)
         cameraPitch=ViewLook.approachHeadPitch(cameraPitch,lookElevation,Gdx.graphics.deltaTime)
         cam.up.set(0f,1f,0f);cam.direction.set(0f,-ArkonBridge.LOOK_DOWN,1f).nor().rotate(Vector3.X,-cameraPitch).rotate(Vector3.Y,-cameraYaw);cam.normalizeUp();cam.update()
+        traceCamera(cam,"cockpit")
         projectResourceWaypoint(cam,w,h,true)
         // Star directions remain fixed in space as heading changes. Speed
         // produces a bounded parallax effect, not a claim of sector physics.
@@ -1342,6 +1344,23 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var menuOnly=true
     @Volatile var flightFrameRequest=0
     @Volatile var flightFrameReady=0
+    private fun traceCamera(cam:PerspectiveCamera,kind:String){
+        if(!CameraDiagnostics.enabled)return
+        val raw=targetPose
+        val frame=framePose
+        fun vec(v:Vector3)=listOf(v.x,v.y,v.z)
+        fun sample(p:com.astraquor.game.model.FlightMotion.Pose)=listOf(p.x,p.y,p.z,p.qx,p.qy,p.qz,p.qw,p.heading,p.pitch,p.roll,p.speed,p.thrust)
+        CameraDiagnostics.record(org.json.JSONObject().apply{
+            put("timeNs",System.nanoTime());put("mode",kind);put("sector",sector)
+            put("dt",Gdx.graphics.deltaTime.toDouble());put("fps",Gdx.graphics.framesPerSecond)
+            put("rawPose",org.json.JSONArray(sample(raw)));put("framePose",org.json.JSONArray(sample(frame)))
+            put("position",org.json.JSONArray(vec(cam.position)));put("direction",org.json.JSONArray(vec(cam.direction)));put("up",org.json.JSONArray(vec(cam.up)))
+            put("look",org.json.JSONArray(listOf(lookYaw,lookElevation,lookZoom)))
+            put("orbit",org.json.JSONArray(listOf(externalYaw,externalElevation,externalDistanceFactor,externalOpticalZoom)))
+            put("follow",org.json.JSONArray(listOf(externalHeading,externalFollowPitch)))
+            put("turning",hullTurning);put("pitching",hullPitching);put("fov",cam.fieldOfView.toDouble())
+        }.toString())
+    }
     override fun render(){
         val request=flightFrameRequest
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
