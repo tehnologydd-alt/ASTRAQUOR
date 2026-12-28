@@ -18,6 +18,10 @@ object CameraDiagnostics {
         bytes += size
     }
 
+    fun mark() {
+        record(org.json.JSONObject().put("type","manual_mark").put("timeNs",System.nanoTime()).toString())
+    }
+
     @Synchronized fun clear() {
         rows.clear()
         bytes = 0
