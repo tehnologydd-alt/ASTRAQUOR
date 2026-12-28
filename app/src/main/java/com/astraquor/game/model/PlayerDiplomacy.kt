@@ -64,6 +64,12 @@ class PlayerDiplomacy {
         permits[faction]=true
         return true
     }
+    fun breakNonAggression(faction:Int):Boolean{
+        if(faction !in reputation.indices)return false
+        val bit=1 shl DiplomaticAgreement.NON_AGGRESSION.ordinal
+        if(agreements[faction] and bit==0)return false
+        agreements[faction]=agreements[faction] and bit.inv();return true
+    }
     fun change(faction:Int,delta:Int):Int{
         if(faction !in reputation.indices)return 0
         val old=reputation[faction]

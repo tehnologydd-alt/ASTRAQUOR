@@ -268,6 +268,13 @@ internal class InterstellarLogistics(
         if(it.health.alive&&currentSystem(it)?.name==sector)contact(it) else null
     }
     fun owns(id:Int)=id-FIRST_ID in ships
+    internal fun cargoManifest(id:Int)=ships[id-FIRST_ID]?.manifest?.copyOf()
+    internal fun jettisonCargo(id:Int):IntArray?{
+        val s=ships[id-FIRST_ID]?:return null
+        val result=s.manifest.copyOf()
+        cancelTrade(s);s.manifest.fill(0)
+        return result
+    }
     fun damage(id:Int,amount:Int):Boolean{
         val s=ships[id-FIRST_ID]?:return false
         if(!s.health.alive)return false

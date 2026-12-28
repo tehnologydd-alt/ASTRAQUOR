@@ -176,6 +176,11 @@ internal class AlliedMining(
     }
     fun contacts(name:String)=ships.values.mapNotNull{s->if(s.health.alive&&system(s)?.name==name)contact(s) else null}
     fun owns(id:Int)=id in ships
+    internal fun cargoManifest(id:Int)=ships[id]?.manifest?.copyOf()
+    internal fun jettisonCargo(id:Int):IntArray?{
+        val goods=ships[id]?.manifest?:return null
+        val result=goods.copyOf();goods.fill(0);return result
+    }
     fun damage(id:Int,amount:Int):Boolean{
         val s=ships[id]?:return false
         if(!s.health.damage(amount))return false

@@ -144,13 +144,41 @@ class GameState {
             galaxyEconomy.observed(field,survey.activeSeconds)
             galaxyEconomy.catchUp(value,survey.activeSeconds,::advanceUnobservedEconomy)
             survey.enterSector(value)
-            docking.reset();declinedDockOffers.clear()
+            docking.reset();declinedDockOffers.clear();declaredThreats.clear();cargoDemands.clear()
             field=value
         }
     val galaxyOwnership=GalaxyOwnership()
     val diplomacy=FactionDiplomacy()
     val playerDiplomacy=PlayerDiplomacy()
     val factionContracts=PlayerContracts()
+    val cargoDebris=CargoDebris()
+    private val declaredThreats=mutableSetOf<Int>()
+    private val cargoDemands=mutableSetOf<Int>()
+    fun encodeShipDisputes()=declaredThreats.sorted().joinToString(",")+"|"+cargoDemands.sorted().joinToString(",")
+    fun restoreShipDisputes(value:String?){
+        declaredThreats.clear();cargoDemands.clear()
+        val f=value?.split('|')?:return
+        if(f.size!=2)return
+        f[0].split(',').mapNotNull{it.toIntOrNull()}.filter{it>=0}.forEach{declaredThreats.add(it)}
+        f[1].split(',').mapNotNull{it.toIntOrNull()}.filter{it>=0}.forEach{cargoDemands.add(it)}
+    }
+    private fun actualManifest(name:String,id:Int,release:Boolean=false):IntArray?=when{
+        interstellar.owns(id)->if(release)interstellar.jettisonCargo(id) else interstellar.cargoManifest(id)
+        alliedMining.owns(id)->if(release)alliedMining.jettisonCargo(id) else alliedMining.cargoManifest(id)
+        name=="Альтаир-7"->if(release)altairWorld.jettisonCargo(id) else altairWorld.cargoManifest(id)
+        else->factionWorlds[name]?.let{if(release)it.jettisonCargo(id) else it.cargoManifest(id)}
+    }
+    private fun playerPoint()=TrafficPoint(pose.x,pose.y,pose.z)
+    fun visibleDebris()=cargoDebris.contacts(currentSystem.id).filter{it.position.distance(playerPoint())<=crewRadarRange}.sortedBy{it.position.distance(playerPoint())}
+    fun collectDebris(id:Int):Int{
+        if(hp<=0||battle||docking.locked||wormhole.active||kotlin.math.abs(pose.speed)>100)return 0
+        val taken=cargoDebris.collect(id,currentSystem.id,playerPoint()){item,n->
+            val count=minOf(n,cargoHold.freeUnits(item))
+            if(count>0&&cargoHold.add(item,count))count else 0
+        }
+        if(taken>0){refreshProductionPlan();log("Подобран груз · контейнер "+id);soundEvent?.invoke("interface/menu_open.ogg")}
+        return taken
+    }
     private val territoryNavigation=TerritoryNavigation(diplomacy){galaxyOwnership.owner(it.name)}
     val currentSystem get()=GalaxyCatalog.get(sector)
     val jumpRange get()=homeCampaign.jumpRange
@@ -198,9 +226,17 @@ class GameState {
         return destroyed
     }
     private fun damageTrafficAt(name:String,id:Int,amount:Int):Boolean{
-        val victim=if(name==sector)trafficContacts.firstOrNull{it.id==id} else null
+        val victim=if(name==sector)trafficContacts.firstOrNull{it.id==id} else (knownWarContacts(name)+interstellar.contacts(name)).firstOrNull{it.id==id}
+        val manifest=if(victim!=null&&victim.freightKg>0L&&!scriptedContact(id))actualManifest(name,id) else null
         val destroyed=damageTrafficInternal(name,id,amount)
-        if(destroyed&&victim!=null)emitShipExplosion(victim.position.x,victim.position.y,victim.position.z,victim.hull.length.toFloat(),victim.yaw.toFloat(),victim.pitch.toFloat(),energyBurst=victim.hull.size==ShipSizeClass.L||victim.hull.size==ShipSizeClass.XL,traffic=victim)
+        if(destroyed&&victim!=null){
+            val salvage=manifest?.let{goods->IntArray(goods.size){i->goods[i]/2+goods[i]%2}}?:IntArray(CargoItem.values().size)
+            val steel=CargoItem.STEEL.ordinal
+            salvage[steel]=(salvage[steel]+maxOf(1,(victim.hull.length/60).toInt())).coerceAtMost(StationEconomy.LIMIT)
+            cargoDebris.add(GalaxyCatalog.get(name).id,victim.position,salvage)
+            if(name==sector){declaredThreats.remove(id);cargoDemands.remove(id)}
+        }
+        if(name==sector&&destroyed&&victim!=null)emitShipExplosion(victim.position.x,victim.position.y,victim.position.z,victim.hull.length.toFloat(),victim.yaw.toFloat(),victim.pitch.toFloat(),energyBurst=victim.hull.size==ShipSizeClass.L||victim.hull.size==ShipSizeClass.XL,traffic=victim)
         return destroyed
     }
     private fun damageTrafficInternal(name:String,id:Int,amount:Int):Boolean{
@@ -539,11 +575,37 @@ class GameState {
 
     // Scripted opponents retain their mission-specific behavior; ordinary
     // traffic reacts to M7's independent standing, not NPC-NPC treaties.
-    fun hostileToPlayer(c:TrafficContact)=storyHostile(c.id)||(!scriptedContact(c.id)&&playerDiplomacy.standing(c.faction).hostile)
+    fun hostileToPlayer(c:TrafficContact)=storyHostile(c.id)||(!scriptedContact(c.id)&&(c.id in declaredThreats||playerDiplomacy.standing(c.faction).hostile))
     fun hostileToPlayer(id:Int)=storyHostile(id)||trafficContacts.any{it.id==id&&hostileToPlayer(it)}
     fun alliedToPlayer(c:TrafficContact)=!hostileToPlayer(c)&&(c.id==910000||(!scriptedContact(c.id)&&playerDiplomacy.standing(c.faction)==PlayerStanding.ALLY))
     private fun scriptedContact(id:Int)=storyCampaign.owns(id)||convoyCampaign.owns(id)||huntCampaign.owns(id)||deadCampaign.owns(id)||id==950000
     fun canProvokeFaction(c:TrafficContact)=c.faction in 0..3&&!scriptedContact(c.id)&&!hostileToPlayer(c)&&c.hullFraction>0f&&shipIdentified(c)&&!battle&&!docking.locked&&hp>0
+    fun canHail(c:TrafficContact)=canProvokeFaction(c)&&c.phase==TrafficPhase.TRANSIT&&ShipRadar.detects(c.distance(pose),crewRadarRange)
+    fun demandCargo(id:Int):CargoDemand{
+        val c=trafficContacts.firstOrNull{it.id==id}?:return CargoDemand.UNAVAILABLE
+        if(!canHail(c))return CargoDemand.UNAVAILABLE
+        if(!c.civilian)return CargoDemand.REFUSED
+        if(c.freightKg<=0L)return CargoDemand.EMPTY
+        if(id in cargoDemands)return CargoDemand.REFUSED
+        cargoDemands.add(id)
+        val accepts=c.defenseFraction<.65f||combatRating.level>=(c.combatRating?.level?:0)+15
+        if(!accepts)return CargoDemand.REFUSED
+        val goods=actualManifest(sector,id,true)?:return CargoDemand.UNAVAILABLE
+        if(cargoDebris.add(currentSystem.id,c.position,goods)==null)return CargoDemand.EMPTY
+        raidDiplomacy(c.faction,-8,"Принудительный сброс груза")
+        return CargoDemand.RELEASED
+    }
+    fun declareShipThreat(id:Int):Boolean{
+        val c=trafficContacts.firstOrNull{it.id==id}?:return false
+        if(!canHail(c))return false
+        if(!declaredThreats.add(id))return false
+        raidDiplomacy(c.faction,-15,"Объявление угрозы · "+c.name)
+        combat.storyFocus=id;return true
+    }
+    private fun raidDiplomacy(faction:Int,delta:Int,reason:String){
+        if(playerDiplomacy.breakNonAggression(faction))log("Дипломатия · Нарушен договор о ненападении · "+Catalog.factions[faction].name)
+        reputationNotice(faction,playerDiplomacy.change(faction,delta),reason)
+    }
     fun provokeFaction(id:Int):Boolean{
         val c=trafficContacts.firstOrNull{it.id==id}?:return false
         if(!canProvokeFaction(c))return false
@@ -1507,7 +1569,7 @@ class GameState {
     }
     /** Start a fresh campaign while retaining device/audio preferences. */
     fun newGame(){
-        crew.reset()
+        crew.reset();cargoDebris.reset();declaredThreats.clear();cargoDemands.clear()
         missileExplosionFx.clear();missileExplosionSector=""
         shipExplosionFx.clear();shipExplosionSector=""
         relicDecoder.reset();relicDefense.clear()

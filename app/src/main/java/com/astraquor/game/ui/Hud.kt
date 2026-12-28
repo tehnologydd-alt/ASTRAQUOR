@@ -27,6 +27,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var hudRoot:FrameLayout
     private lateinit var bigStick:FlightStick
     private lateinit var autoTarget:Button
+    private lateinit var hailButton:Button
+    private lateinit var salvageButton:Button
     private lateinit var clearOreTarget:Button
     private lateinit var miningModeButton:Button
     private lateinit var miningButton:Button
@@ -584,6 +586,50 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             setCompoundDrawables(icon,null,null,null);compoundDrawablePadding=t.dp(3)
         }
     }
+    private fun showShipHail(id:Int){
+        val c=s.trafficContacts.firstOrNull{it.id==id&&s.canHail(it)}?:return
+        val faction=Catalog.factions[c.faction].name
+        MissionUi.show(t,c.name,"Канал связи · "+faction,
+            "Капитан M7, слушаем вас.\nГруз на борту: "+CargoHold.massText(c.freightKg),
+            listOf("Потребовать груз" to {
+                val response=s.demandCargo(id)
+                changed()
+                when(response){
+                    CargoDemand.RELEASED->MissionUi.show(t,c.name,"Связь","Груз сброшен. Контейнер доступен в разделе цели «Груз в космосе».")
+                    CargoDemand.REFUSED->MissionUi.show(t,c.name,"Связь","Отказываемся выполнять требование.",listOf("Объявить угрозой" to {confirmShipThreat(id)}),"Прекратить связь")
+                    CargoDemand.EMPTY->MissionUi.show(t,c.name,"Связь","На борту нет груза.")
+                    CargoDemand.UNAVAILABLE->MissionUi.show(t,"Связь","АСТРА","Контакт больше недоступен.")
+                }
+            },"Объявить угрозой" to {confirmShipThreat(id)}),"Закрыть канал")
+    }
+    private fun confirmShipThreat(id:Int){
+        val c=s.trafficContacts.firstOrNull{it.id==id&&s.canHail(it)}?:return
+        MissionUi.show(t,"Объявление угрозы","АСТРА",
+            "Этот корабль станет боевой целью. Репутация фракции снизится на 15; договор о ненападении, если заключён, будет нарушен. При активном автоогне турели смогут открыть огонь.",
+            listOf("Подтвердить" to {if(s.declareShipThreat(c.id))changed()}),"Отмена")
+    }
+    private fun showSalvage(){
+        val cargo=s.visibleDebris()
+        val origin=TrafficPoint(s.pose.x,s.pose.y,s.pose.z)
+        if(cargo.isEmpty()){MissionUi.show(t,"Груз в космосе","АСТРА","В зоне радара нет свободных контейнеров.");return}
+        val choices=cargo.take(8).map{c->
+            val d=c.position.distance(origin)
+            ("Контейнер "+c.id+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",d/1000)) to {showSalvageDetail(c.id)}
+        }
+        MissionUi.show(t,"Груз в космосе","АСТРА","Ближайшие контейнеры: "+minOf(8,cargo.size)+" из "+cargo.size+". Для сбора приблизьтесь на 1 км и снизьте скорость до 100 м/с.",choices,"Закрыть")
+    }
+    private fun showSalvageDetail(id:Int){
+        val c=s.visibleDebris().firstOrNull{it.id==id}?:return
+        val origin=TrafficPoint(s.pose.x,s.pose.y,s.pose.z)
+        val delta=c.position-origin
+        val bearing=(kotlin.math.atan2(delta.x,delta.z)*180.0/kotlin.math.PI+360.0)%360.0
+        val info=java.lang.String.format(java.util.Locale.ROOT,"Расстояние %.2f км · курс %03d° · высота %.0f м",delta.length()/1000,bearing.toInt(),delta.y)+"\n"+c.lots.entries.joinToString("\n"){(item,n)->item.label+" · "+n+" "+item.unit}
+        val choices:List<Pair<String,()->Unit>> = if(delta.length()<=CargoDebris.PICKUP_RANGE)listOf("Подобрать" to {
+            val n=s.collectDebris(id);changed()
+            MissionUi.show(t,"Сбор груза","АСТРА",if(n>0)"Груз помещён в трюм. Остаток остаётся в контейнере." else "Сбор невозможен: проверьте расстояние, скорость и свободный объём трюма.")
+        }) else emptyList()
+        MissionUi.show(t,"Контейнер "+id,"Свободный груз",info,choices,"Закрыть")
+    }
     private fun showTurretPopup(anchor:View){
         val popup=PopupWindow(t.c)
         val frame=t.column().apply{
@@ -628,11 +674,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         footer.addView(recommend,LinearLayout.LayoutParams(0,t.dp(34),1f).apply{rightMargin=t.dp(3)})
         val manual=t.button("Огонь по цели"){
             val selected=s.trafficContacts.firstOrNull{it.id==glass.inspectedId}
-            if(selected!=null&&s.canProvokeFaction(selected)){
-                popup.dismiss()
-                MissionUi.show(t,"Внимание · дипломатия","АСТРА","Атака на "+Catalog.factions[selected.faction].name+" переведёт отношения с этой фракцией во враждебность. Её флот сможет атаковать M7, стыковка и торговля будут запрещены.",listOf("Подтвердить" to {
-                    if(s.provokeFaction(selected.id)){s.combat.storyFocus=selected.id;changed()}
-                }),"Отмена")
+            if(selected!=null&&s.canHail(selected)){
+                popup.dismiss();showShipHail(selected.id)
             }else if(s.combat.action(s,0)){changed();popup.dismiss()}
         }.apply{textSize=10f}
         footer.addView(manual,LinearLayout.LayoutParams(0,t.dp(34),1f))
@@ -649,10 +692,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             override fun run(){
                 if(!popup.isShowing)return
                 if(!anchor.isAttachedToWindow){popup.dismiss();return}
-                val provoke=s.trafficContacts.firstOrNull{it.id==glass.inspectedId}?.let{s.canProvokeFaction(it)}==true
+                val provoke=s.trafficContacts.firstOrNull{it.id==glass.inspectedId}?.let{s.canHail(it)}==true
                 val ready=s.combat.canFire(s)
                 manual.isEnabled=ready||provoke
-                manual.text=if(provoke)"Атаковать нейтральную цель" else if(ready)"Огонь по цели" else "Нет готового выстрела"
+                manual.text=if(provoke)"Связь с кораблём" else if(ready)"Огонь по цели" else "Нет готового выстрела"
                 frame.postDelayed(this,200L)
             }
         }
@@ -982,6 +1025,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         clearOreTarget=hudButton("СНЯТЬ ЦЕЛЬ",""){clearOreSelection()}.apply{textSize=8.5f;maxLines=1;visibility=View.GONE}
         targetActions.addView(clearOreTarget,LinearLayout.LayoutParams(0,t.dp(27),.8f).apply{leftMargin=t.dp(2)})
         targetContent.addView(targetActions)
+        hailButton=hudButton("СВЯЗЬ С КОРАБЛЁМ",""){glass.inspectedId?.let{showShipHail(it)}}.apply{textSize=9f;visibility=View.GONE}
+        targetContent.addView(hailButton,LinearLayout.LayoutParams(-1,t.dp(27)))
+        salvageButton=hudButton("ГРУЗ В КОСМОСЕ",""){showSalvage()}.apply{textSize=9f;visibility=View.GONE}
+        targetContent.addView(salvageButton,LinearLayout.LayoutParams(-1,t.dp(27)))
         targetLocation=hudButton("Координаты ▾",""){
             targetCoordinatesOpen=!targetCoordinatesOpen
             flight.visibility=if(targetCoordinatesOpen)View.VISIBLE else View.GONE
@@ -1699,6 +1746,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             autoTarget.isEnabled=s.targeting.manualId!=null
             autoTarget.contentDescription="Автоматический выбор боевой цели"
         }else autoButton(autoTarget,"ЛЕТЕТЬ К ЦЕЛИ")
+        hailButton.visibility=if(s.trafficContacts.any{it.id==glass.inspectedId&&s.canHail(it)})View.VISIBLE else View.GONE
+        val debrisCount=s.visibleDebris().size
+        salvageButton.visibility=if(debrisCount>0)View.VISIBLE else View.GONE
+        salvageButton.text="ГРУЗ В КОСМОСЕ · "+debrisCount
         refreshTargetOres()
         bigStick.visibility=View.VISIBLE
         bigStick.isEnabled=!s.wormhole.active&&!s.docking.locked;thrustSlider.isEnabled=!s.wormhole.active&&!s.docking.locked

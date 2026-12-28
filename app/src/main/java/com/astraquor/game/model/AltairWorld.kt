@@ -21,6 +21,14 @@ class AltairWorld(private val factory:()->SectorTraffic={AltairTraffic.create()}
     private val maintenance=mutableMapOf<Int,NpcMaintenance>()
     private fun condition(c:TrafficCraft):NpcMaintenance?=c.loadout?.let{fit->maintenance.getOrPut(c.id){NpcMaintenance(fit)}}
     private fun vessels()=route.craft+reinforcements.map{it.craft}
+    private fun manifestFor(id:Int)=if(id in SectorTraffic.FIRST_ID until SectorTraffic.FIRST_ID+manifests.size)manifests[index(id)] else reinforcements.firstOrNull{it.craft.id==id}?.manifest
+    internal fun cargoManifest(id:Int)=manifestFor(id)?.copyOf()
+    internal fun jettisonCargo(id:Int):IntArray?{
+        val goods=manifestFor(id)?:return null
+        val result=goods.copyOf();goods.fill(0)
+        contacts=contacts.map{if(it.id==id)it.copy(freightKg=0L) else it}
+        return result
+    }
     fun damage(id:Int,amount:Int):Boolean{
         val c=vessels().firstOrNull{it.id==id}?:return false
         val health=condition(c)?:return false

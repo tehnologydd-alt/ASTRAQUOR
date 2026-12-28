@@ -81,6 +81,13 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
         return c.portLabel.substringAfterLast(' ').toIntOrNull()?.let{Triple(c.station,c.hull.size.internal,it)}
     }
     fun canReserve(port:TrafficPort)=contacts.none{berth(it)==port.key}
+    internal fun cargoManifest(id:Int)=manifests[id]?.copyOf()
+    internal fun jettisonCargo(id:Int):IntArray?{
+        val goods=manifests[id]?:return null
+        val result=goods.copyOf();goods.fill(0)
+        contacts=contacts.map{if(it.id==id)it.copy(freightKg=0L) else it}
+        return result
+    }
     fun damage(id:Int,amount:Int):Boolean{
         val h=conditions[id]?:return false
         if(!h.alive)return false
