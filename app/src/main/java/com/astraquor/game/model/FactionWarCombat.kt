@@ -2,6 +2,7 @@ package com.astraquor.game.model
 
 import com.astraquor.game.render.AltairTraffic
 import com.astraquor.game.render.MilitaryArmament
+import com.astraquor.game.render.ShipFireClearance
 import com.astraquor.game.render.ShipScale
 import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
@@ -94,14 +95,14 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
                 Triple(enemy,distance,point(enemy.position).sub(origin).rotate(Vector3.Y,-c.yaw)
                     .rotate(Vector3.X,c.pitch).scl(1f/scale).add(centre))
             }
-            rig.aims=mounts.mapIndexed{i,m->
+            val installed=mounts.map{m->m.copy(type=fit.weapon(m.id),y=m.y+if(c.civilian).04f else 0f)}
+            rig.aims=installed.mapIndexed{i,m->
                 val type=fit.weapon(m.id)?:return@mapIndexed TurretRig.Aim()
                 val stats=fit.weaponStats(type)
                 val old=rig.aims[i]
                 rig.waits[i]=(rig.waits[i]-dt).coerceAtLeast(0f)
-                val mount=m.copy(type=type,y=m.y+if(c.civilian).04f else 0f)
+                val mount=m
                 var selected:TrafficContact?=null
-                var distance=0.0
                 var desiredYaw=0f;var desiredPitch=0f
                 for((enemy,reach,local) in locals){
                     if(reach>stats.range)continue
@@ -109,27 +110,32 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
                     if(m.inverted){dir.x=-dir.x;dir.y=-dir.y}
                     val pitch=atan2(dir.y,hypot(dir.x,dir.z))*180f/PI.toFloat()
                     if(pitch !in PITCH_MIN..PITCH_MAX)continue
-                    selected=enemy;distance=reach;desiredPitch=pitch
+                    selected=enemy;desiredPitch=pitch
                     desiredYaw=atan2(dir.x,dir.z)*180f/PI.toFloat()
                     break
                 }
                 val yaw=TurretRig.wrap(old.yaw+TurretRig.wrap(desiredYaw-old.yaw).coerceIn(-stats.slew*dt,stats.slew*dt))
                 val pitch=old.pitch+(desiredPitch-old.pitch).coerceIn(-65f*dt,65f*dt)
                 val aligned=selected!=null&&abs(TurretRig.wrap(desiredYaw-yaw))<=3f&&abs(desiredPitch-pitch)<=3f
-                val fire=aligned&&rig.waits[i]<=0f&&rig.power.spend(fit.shotEnergy(type))
-                if(fire&&selected!=null){
-                    val muzzles=MilitaryArmament.muzzleLocal(mount,yaw,pitch).map{v->
-                        v.sub(centre).scl(scale).rotate(Vector3.X,-c.pitch).rotate(Vector3.Y,c.yaw).add(origin)
-                        TurretRig.Muzzle(v.x,v.y,v.z)
-                    }
-                    if(muzzles.isNotEmpty()){
-                        val pulse=BattleDirector.Pulse(selected.id,false,false,muzzles,type).from(c)
-                        volleys.add(Volley(sector,c.faction,selected.id,(stats.damage*TURRET_DAMAGE).toInt().coerceAtLeast(1),
-                            pulse,duration(type,distance)))
-                        rig.waits[i]=stats.interval
-                    }
+                TurretRig.Aim(yaw,pitch,aligned,selected?.id,(old.recoil-dt*1.8f).coerceAtLeast(0f))
+            }
+            for((i,m) in installed.withIndex()){
+                val type=m.type?:continue
+                val a=rig.aims[i]
+                if(!a.aligned||rig.waits[i]>0f)continue
+                val (selected,distance,local)=locals.firstOrNull{it.first.id==a.targetId}?:continue
+                val tips=MilitaryArmament.muzzleLocal(m,a.yaw,a.pitch)
+                if(!ShipFireClearance.clear(model,i,installed,rig.aims,local,tips,if(c.civilian)c.modelIndex else null))continue
+                if(!rig.power.spend(fit.shotEnergy(type)))continue
+                val stats=fit.weaponStats(type)
+                val muzzles=tips.map{v->
+                    v.sub(centre).scl(scale).rotate(Vector3.X,-c.pitch).rotate(Vector3.Y,c.yaw).add(origin)
+                    TurretRig.Muzzle(v.x,v.y,v.z)
                 }
-                TurretRig.Aim(yaw,pitch,aligned,selected?.id,if(fire).12f else (old.recoil-dt*1.8f).coerceAtLeast(0f))
+                val pulse=BattleDirector.Pulse(selected.id,false,false,muzzles,type).from(c)
+                volleys.add(Volley(sector,c.faction,selected.id,(stats.damage*TURRET_DAMAGE).toInt().coerceAtLeast(1),pulse,duration(type,distance)))
+                rig.waits[i]=stats.interval
+                rig.aims=rig.aims.mapIndexed{j,old->if(j==i)old.copy(recoil=.12f)else old}
             }
             // Prefer the reported enemy; skip loaded cells that cannot reach it.
             val firing=enemies.firstNotNullOfOrNull{(enemy,distance)->

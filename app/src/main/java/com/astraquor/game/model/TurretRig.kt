@@ -1,6 +1,8 @@
 package com.astraquor.game.model
 
 import com.astraquor.game.render.ArkonM7
+import com.astraquor.game.render.ShipFireClearance
+import com.astraquor.game.render.MilitaryArmament
 import com.astraquor.game.render.VektarFleet
 import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
@@ -44,6 +46,7 @@ class TurretRig(private val mounts:List<VektarFleet.Hardpoint> = ArkonM7.flightH
         private set
     private var angles=List(mounts.size){Aim()}
     private val recharge=FloatArray(mounts.size)
+    private val localTargets=arrayOfNulls<Vector3>(mounts.size)
     val snapshot get()=angles
     val cooldowns get()=recharge.toList()
     var trackingBonus=0
@@ -58,7 +61,7 @@ class TurretRig(private val mounts:List<VektarFleet.Hardpoint> = ArkonM7.flightH
         angles=angles.mapIndexed{i,a->if(loadout.getOrNull(i)==updated[i])a else {recharge[i]=0f;Aim()}}
         loadout=updated
     }
-    fun reset(){angles=List(mounts.size){Aim()};recharge.fill(0f);targetId=null;next=0;lastFired=null}
+    fun reset(){angles=List(mounts.size){Aim()};recharge.fill(0f);targetId=null;next=0;lastFired=null;localTargets.fill(null)}
     private fun delta(m:VektarFleet.Hardpoint,c:Candidate)=c.local.cpy().sub(m.x,m.y+PIVOT,m.z)
     private fun elevation(d:Vector3)=atan2(d.y,sqrt(d.x*d.x+d.z*d.z))*RAD
     fun advance(target:Int?,local:Vector3?,seconds:Float){
@@ -70,6 +73,7 @@ class TurretRig(private val mounts:List<VektarFleet.Hardpoint> = ArkonM7.flightH
         for(i in recharge.indices)recharge[i]=(recharge[i]-dt).coerceAtLeast(0f)
         angles=mounts.mapIndexed{i,m->
             val old=angles[i]
+            localTargets[i]=null
             val type=loadout.getOrNull(i)?:return@mapIndexed Aim()
             val groupRole=role(type.mount)
             val allowed=candidates.filter{accepts(groupRole,it.kind)&&it.distance<=type.range*(1f+rangeBonus/100f)&&elevation(delta(m,it)) in MIN_PITCH..MAX_PITCH}
@@ -85,6 +89,7 @@ class TurretRig(private val mounts:List<VektarFleet.Hardpoint> = ArkonM7.flightH
                 allowed.isNotEmpty()->allowed.firstOrNull{it.id==old.targetId}?:allowed[i%allowed.size]
                 else->null
             }
+            localTargets[i]=chosen?.local?.cpy()
             val d=chosen?.let{delta(m,it)}
             val desiredYaw=if(d==null)0f else atan2(d.x,d.z)*RAD
             val rawPitch=if(d==null)0f else elevation(d)
@@ -99,7 +104,11 @@ class TurretRig(private val mounts:List<VektarFleet.Hardpoint> = ArkonM7.flightH
     fun canFire(slot:Int,id:Int,distance:Float,energy:Int):Boolean{
         val type=loadout.getOrNull(slot)?:return false
         val a=angles[slot]
-        return a.targetId==id&&a.aligned&&recharge[slot]<=0f&&distance<=type.range*(1f+rangeBonus/100f)&&energy>=(type.energy*(100-efficiencyBonus)/100).coerceAtLeast(1)
+        if(!(a.targetId==id&&a.aligned&&recharge[slot]<=0f&&distance<=type.range*(1f+rangeBonus/100f)&&energy>=(type.energy*(100-efficiencyBonus)/100).coerceAtLeast(1)))return false
+        val target=localTargets[slot]?:return false
+        val installed=mounts.mapIndexed{i,m->m.copy(y=m.y+PIVOT,type=loadout.getOrNull(i))}
+        val tips=MilitaryArmament.muzzleLocal(installed[slot],a.yaw,a.pitch)
+        return ShipFireClearance.clear(ArkonM7.flightHull,slot,installed,angles,target,tips)
     }
     fun canFireAt(id:Int,distance:Float,energy:Int)=mounts.indices.any{canFire(it,id,distance,energy)}
     fun fireSlot(slot:Int,id:Int,distance:Float,energy:Int):Shot?{

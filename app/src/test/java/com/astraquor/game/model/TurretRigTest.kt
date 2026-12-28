@@ -26,8 +26,8 @@ class TurretRigTest{
     }
     @Test fun independentRechargeAndTargetAssignment(){
         val r=TurretRig()
-        val targets=listOf(TurretRig.Candidate(1,Vector3(0f,5f,35f),2000f),
-            TurretRig.Candidate(2,Vector3(6f,5f,35f),2000f))
+        val targets=listOf(TurretRig.Candidate(1,Vector3(0f,30f,35f),2000f),
+            TurretRig.Candidate(2,Vector3(6f,30f,35f),2000f))
         repeat(25){r.advanceAssigned(targets,null,.1f)}
         assertEquals(1,r.snapshot[0].targetId)
         assertEquals(2,r.snapshot[1].targetId)

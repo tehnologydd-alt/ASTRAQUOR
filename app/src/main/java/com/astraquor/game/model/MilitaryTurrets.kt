@@ -1,6 +1,7 @@
 package com.astraquor.game.model
 
 import com.astraquor.game.render.MilitaryArmament
+import com.astraquor.game.render.ShipFireClearance
 import com.astraquor.game.render.ShipScale
 import com.astraquor.game.render.VektarFleet
 import com.badlogic.gdx.math.Vector3
@@ -11,7 +12,7 @@ import kotlin.math.*
 class MilitaryTurrets {
     data class Shot(val type:TurretType,val muzzles:List<TurretRig.Muzzle>,val targetId:Int=0,val damage:Int=type.damage)
     private data class Rig(val ship:VektarFleet.Ship,var aims:List<TurretRig.Aim>,
-        val cooldown:FloatArray,var next:Int=0)
+        val cooldown:FloatArray,var next:Int=0,var targetLocal:Vector3?=null)
     private val rigs=mutableMapOf<Int,Rig>()
     val snapshot:Map<Int,List<TurretRig.Aim>> get()=rigs.mapValues{it.value.aims}
     fun reset(){rigs.clear()}
@@ -38,6 +39,7 @@ class MilitaryTurrets {
             val delta=(victim?.second?:player).cpy().sub(origin)
             val distance=delta.len()*ShipScale.WORLD_METRES
             val local=delta.rotate(Vector3.Y,-enemy.yaw).rotate(Vector3.X,enemy.pitch).scl(1f/worldScale)
+            rig.targetLocal=local
             rig.aims=ship.hardpoints.mapIndexed{i,m->
                 val type=(if(enemy.loadout!=null)enemy.loadout.weapon(m.id) else m.type)?:return@mapIndexed TurretRig.Aim()
                 val stats=enemy.loadout?.weaponStats(type)?:FactionArmament.base(type)
@@ -69,9 +71,13 @@ class MilitaryTurrets {
             val stats=enemy.loadout?.weaponStats(type)?:FactionArmament.base(type)
             val a=rig.aims[i]
             if(!a.aligned||rig.cooldown[i]>0f)continue
+            val target=rig.targetLocal?:continue
+            val installed=rig.ship.hardpoints.map{p->p.copy(type=if(enemy.loadout!=null)enemy.loadout.weapon(p.id) else p.type)}
+            val tips=MilitaryArmament.muzzleLocal(installed[i],a.yaw,a.pitch)
+            if(!ShipFireClearance.clear(rig.ship,i,installed,rig.aims,target,tips))continue
             if(!spend(enemy.loadout?.shotEnergy(type)?:0f))continue
             val scale=ShipScale.visualScale(rig.ship)*ShipScale.sceneToWorld
-            val muzzles=MilitaryArmament.muzzleLocal(m.copy(type=type),a.yaw,a.pitch).map{p->
+            val muzzles=tips.map{p->
                 val v=p.scl(scale).rotate(Vector3.X,-enemy.pitch).rotate(Vector3.Y,enemy.yaw).add(enemy.x,enemy.y,enemy.z)
                 TurretRig.Muzzle(v.x,v.y,v.z)
             }
