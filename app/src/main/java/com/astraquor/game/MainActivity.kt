@@ -76,6 +76,7 @@ class MainActivity:AndroidApplication(){
             // The active session owns simulation time, not the selected UI page.
             // Command screens and flight loading are presentation only.
             if(gameSessionActive){
+                val wasAlive=state.hp>0
                 val wasBattle=state.battle
                 val wasDocking=state.docking.phase
                 val wasSector=state.sector
@@ -157,6 +158,7 @@ class MainActivity:AndroidApplication(){
                 val warWasSettled=state.falseWarCampaign.settled
                 state.advanceTraffic(dt)
                 state.reconcileHullDamage()
+                if(wasAlive&&state.hp<=0)state.emitPlayerExplosion()
                 if(!warWasSettled&&state.falseWarCampaign.settled){
                     if(!suppressSave)store.save(state)
                     val amount=when(state.falseWarCampaign.nodeId){"peace"->60000;"side"->40000;else->0}
@@ -265,6 +267,10 @@ class MainActivity:AndroidApplication(){
         }
         state.combat.missiles.launchAudio={type->audio.play("audio/combat/missile_"+(if(type==MissileType.HEAVY)"heavy" else "light")+".ogg","weapons")}
         state.combat.npcMissiles.launchAudio={type->audio.play("audio/combat/missile_"+(if(type==MissileType.HEAVY)"heavy" else "light")+".ogg","weapons",distance=1200f,cockpit=!state.external)}
+        state.shipExplosionAudio={fx->
+            val dx=fx.x-state.pose.x;val dy=fx.y-state.pose.y;val dz=fx.z-state.pose.z
+            audio.play("audio/combat/explosion_"+fx.sound+".ogg","combat",distance=kotlin.math.sqrt(dx*dx+dy*dy+dz*dz).toFloat(),cockpit=!state.external)
+        }
         state.missileExplosionAudio={fx->
             val dx=fx.x*ShipScale.WORLD_METRES-state.pose.x
             val dy=fx.y*ShipScale.WORLD_METRES-state.pose.y
@@ -458,6 +464,7 @@ class MainActivity:AndroidApplication(){
         scene.launchLids=state.combat.missiles.lids
         scene.missileLaunchFx=state.combat.missiles.launchFx
         scene.missileExplosions=state.missileExplosions
+        scene.shipExplosions=state.shipExplosions
         scene.missileFlights=(state.combat.missiles.projectiles+if(state.battle)state.combat.npcMissiles.projectiles else emptyList())+state.factionWarMissiles
         scene.mode=if(state.external)1 else 0
     }

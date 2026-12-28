@@ -187,6 +187,12 @@ class GameState {
     val trafficContacts:List<TrafficContact> get()=localTraffic()+interstellar.contacts(sector)+militaryPatrols.contacts(sector)+alliedMining.contacts(sector)+scriptedFighters.contacts(rawScriptedContacts(sector))+deadCampaign.contacts(sector)+falseWarCampaign.contacts(sector)
     fun damageTraffic(id:Int,amount:Int):Boolean=damageTrafficAt(sector,id,amount)
     private fun damageTrafficAt(name:String,id:Int,amount:Int):Boolean{
+        val victim=if(name==sector)trafficContacts.firstOrNull{it.id==id} else null
+        val destroyed=damageTrafficInternal(name,id,amount)
+        if(destroyed&&victim!=null)emitShipExplosion(victim.position.x,victim.position.y,victim.position.z,victim.hull.length.toFloat(),victim.yaw.toFloat(),victim.pitch.toFloat())
+        return destroyed
+    }
+    private fun damageTrafficInternal(name:String,id:Int,amount:Int):Boolean{
         if(id==950000||deadCampaign.owns(id))return false
         if(huntCampaign.owns(id))return if(name==sector)huntCampaign.damage(id,amount) else false
         if(convoyCampaign.owns(id))return if(name==convoyCampaign.sector)convoyCampaign.damage(id,amount) else false
@@ -224,6 +230,30 @@ class GameState {
             "Победитель: "+Catalog.factions[treaty.winner].name+" · Компенсация: "+treaty.promisedCash+" cr + ресурсы на "+treaty.goodsValue+" cr"
         log("Мирный договор: "+pair+" — "+result)
     },interstellar::peaceActive)
+    private val shipExplosionFx=mutableListOf<ShipExplosion>()
+    private var shipExplosionSector=""
+    private var shipExplosionId=0
+    var shipExplosionAudio:((ShipExplosion)->Unit)?=null
+    val shipExplosions get()=if(shipExplosionSector==sector)shipExplosionFx.toList() else emptyList()
+    private fun emitShipExplosion(x:Double,y:Double,z:Double,length:Float,yaw:Float,pitch:Float){
+        if(shipExplosionSector!=sector){shipExplosionFx.clear();shipExplosionSector=sector}
+        if(shipExplosionFx.size>=32)shipExplosionFx.removeAt(0)
+        val fx=ShipExplosion(++shipExplosionId,x,y,z,length.coerceAtLeast(5f),yaw,pitch)
+        shipExplosionFx.add(fx);shipExplosionAudio?.invoke(fx)
+    }
+    fun emitPlayerExplosion(){emitShipExplosion(pose.x,pose.y,pose.z,com.astraquor.game.render.ArkonM7.LENGTH.toFloat(),pose.heading.toFloat(),pose.pitch.toFloat())}
+    internal fun emitFighterExplosion(local:Vector3,length:Float){
+        val v=pose.rotation().transform(local.cpy())
+        emitShipExplosion(pose.x+v.x,pose.y+v.y,pose.z+v.z,length,0f,0f)
+    }
+    private fun advanceShipExplosions(dt:Float){
+        if(shipExplosionSector!=sector){shipExplosionFx.clear();shipExplosionSector=sector;return}
+        val step=if(dt.isFinite())dt.coerceIn(0f,.1f) else 0f
+        for(i in shipExplosionFx.lastIndex downTo 0){
+            val fx=shipExplosionFx[i];val age=fx.age+step
+            if(age>=fx.duration)shipExplosionFx.removeAt(i) else shipExplosionFx[i]=fx.copy(age=age)
+        }
+    }
     private val missileExplosionFx=mutableListOf<MissileExplosion>()
     private var missileExplosionSector=""
     var missileExplosionAudio: ((MissileExplosion)->Unit)?=null
@@ -1038,6 +1068,7 @@ class GameState {
         apply(hit.moving,hit.other);apply(hit.other,hit.moving)
     }
     fun advanceFlight(dt:Float){
+        advanceShipExplosions(dt)
         advanceMissileExplosions(dt)
         collisionLatch.advance(dt)
         advanceRelic(dt)
@@ -1205,7 +1236,10 @@ class GameState {
     fun stopFlight(){cancelRelic();if(wormhole.active){if(wormhole.cancel()){pose=motion.restoreStopped(pose);speed=0;log("Кротовая нора: переход отменён")};return};cancelAutopilot();if(mining.active)mining.recall();if(fighters.active)fighters.recall();if(repairDrone.active)repairDrone.recall();motion.stop()}
     var scanned = false
     var mined = 0
-    val targeting=Targeting()
+    val targeting=Targeting().apply{onDestroyed={victim->
+        emitShipExplosion(victim.x.toDouble()*ShipScale.WORLD_METRES,victim.y.toDouble()*ShipScale.WORLD_METRES,victim.z.toDouble()*ShipScale.WORLD_METRES,
+            ShipScale.ship(victim.faction,victim.shipClass).lengthMeters.toFloat(),victim.yaw,0f)
+    }}
     val enemyHp get()=targeting.selected?.hp?:0
     val combat=BattleDirector().apply{
         missiles.onSelfDestruct={fx->missileSelfDestruct(sector,fx)}

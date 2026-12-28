@@ -46,13 +46,20 @@ class HullDamage {
         if(points<=0||!direction.x.isFinite()||!direction.y.isFinite()||!direction.z.isFinite())return null
         val outward=direction.cpy()
         if(outward.len2()<.0001f)outward.set(0f,0f,1f) else outward.nor()
+        // Quantized ship-local attack direction provides a stable surface aim
+        // instead of moving the impact around the hull with each new event.
+        val elevation=(asin(outward.y.coerceIn(-1f,1f))*6f/PI.toFloat()).roundToInt().coerceIn(-3,3)
+        val azimuth=if(abs(elevation)==3)0 else ((atan2(outward.x,outward.z)*8f/PI.toFloat()).roundToInt()+16)%16
+        val az=azimuth*PI.toFloat()/8f;val el=elevation*PI.toFloat()/6f
+        outward.set(sin(az)*cos(el),sin(el),cos(az)*cos(el)).nor()
+        val key=(elevation+3)*16+azimuth
         val id=nextId++
-        val angle=id*2.399963f
+        val angle=key*2.399963f
         val aim=Vector3(.65f*sin(angle),.28f*cos(angle*1.81f),4.2f*cos(angle))
         // Some attacks from above or the flank strike the exposed mounting pads.
         val mounts=ArkonM7.flightHull.hardpoints
         val installed=mounts.indices.filter{loadout.getOrNull(it)!=null}
-        val chosen=if(id%4==0&&outward.y>-.18f&&installed.isNotEmpty())installed[(id/4-1)%installed.size] else -1
+        val chosen=if((outward.y>.55f||key%4==0&&outward.y>-.18f)&&installed.isNotEmpty())installed[key%installed.size] else -1
         if(chosen>=0){val m=mounts[chosen];aim.set(m.x,m.y+TurretRig.PIVOT,m.z)}
         val rayHit=surface(aim,outward)
         // Approximate the exposed turret housing using its actual mount radius.
@@ -67,12 +74,16 @@ class HullDamage {
         }?:-1
         val contact=Spot(id,p.x,p.y,p.z,n.x,n.y,n.z,points.coerceAtMost(200000),turret)
         val near=marks.indexOfFirst{it.turret==turret&&Vector3(it.x,it.y,it.z).dst2(p)<.15f&&Vector3(it.nx,it.ny,it.nz).dot(n)>.6f}
-        if(near>=0){val old=marks[near];marks[near]=old.copy(points=(old.points+points).coerceAtMost(200000));return contact}
+        if(near>=0){val old=marks[near];marks[near]=old.copy(points=(old.points+points).coerceAtMost(200000));return marks[near]}
         if(marks.size>=LIMIT){
-            // Preserve the damage budget when compacting nearby marks.
-            val index=marks.indices.minByOrNull{i->Vector3(marks[i].x,marks[i].y,marks[i].z).dst2(p)}?:0
-            val old=marks.removeAt(index)
-            marks.add(contact.copy(points=(old.points+points).coerceAtMost(200000)))
+            // Never move or evict a scar merely because another shot landed.
+            // At the cosmetic cap, retain the original anchors and budget.
+            val index=marks.indices.minByOrNull{i->
+                val m=marks[i]
+                Vector3(m.x,m.y,m.z).dst2(p)+if(Vector3(m.nx,m.ny,m.nz).dot(n)<.6f)100f else 0f
+            }?:0
+            val old=marks[index]
+            marks[index]=old.copy(points=(old.points+points).coerceAtMost(200000))
         }else marks.add(contact)
         return contact
     }
@@ -105,5 +116,5 @@ class HullDamage {
             nextId=max(nextId,id+1)
         }
     }
-    companion object{const val LIMIT=24}
+    companion object{const val LIMIT=48}
 }

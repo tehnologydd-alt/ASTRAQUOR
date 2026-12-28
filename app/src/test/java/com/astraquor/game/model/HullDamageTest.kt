@@ -25,9 +25,30 @@ class HullDamageTest {
         assertTrue(s.hullDamage.snapshot.isEmpty())
     }
 
+    @Test fun identicalHitRetainsAnchorAndAccumulates(){
+        val damage=HullDamage()
+        val first=damage.record(Vector3(1f,.25f,.1f),80,WeaponLayout.defaults)!!
+        repeat(40){
+            val next=damage.record(Vector3(1f,.25f,.1f),80,WeaponLayout.defaults)!!
+            assertEquals(first.id,next.id)
+            assertEquals(first,next.copy(points=first.points))
+        }
+        assertEquals(3280,damage.snapshot.single().points)
+        val before=damage.snapshot.single()
+        for(a in 0 until 16)for(e in -3..3){
+            val az=a*Math.PI/8;val el=e*Math.PI/6
+            damage.record(Vector3((kotlin.math.sin(az)*kotlin.math.cos(el)).toFloat(),
+                kotlin.math.sin(el).toFloat(),(kotlin.math.cos(az)*kotlin.math.cos(el)).toFloat()),10,WeaponLayout.defaults)
+        }
+        val after=damage.snapshot.first{it.id==before.id}
+        assertEquals(before,after.copy(points=before.points))
+        assertTrue(damage.snapshot.size<=HullDamage.LIMIT)
+    }
+
     @Test fun boundedLocalMarksAndSaveRoundTrip(){
         val damage=HullDamage()
         repeat(80){i->damage.record(Vector3(1f,.5f,(i%5-2)*.3f),100,WeaponLayout.defaults)}
+        damage.record(Vector3.Y,100,WeaponLayout.defaults)
         val spots=damage.snapshot
         assertTrue(spots.isNotEmpty())
         assertTrue(spots.size<=HullDamage.LIMIT)

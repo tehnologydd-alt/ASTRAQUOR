@@ -20,6 +20,7 @@ data class TargetMark(val id:Int,val x:Float,val y:Float,val radiusX:Float,val r
     val nonHostile get()=allied||neutral
 }
 class Targeting {
+    var onDestroyed:((CombatTarget)->Unit)?=null
     private var items=initial()
     private val player=Vector3()
     private var elapsed=0f
@@ -150,7 +151,7 @@ class Targeting {
         val next=old.copy(shield=remainingShield-absorbed,armor=armor,hp=(old.hp-damage).coerceAtLeast(0),
             shieldDelay=fit?.shieldDelay?:0f,shieldCarry=0f)
         items=items.map{if(it.id==id)next else it}
-        if(next.hp==0&&manualId==id)manualId=null
+        if(next.hp==0){if(manualId==id)manualId=null;onDestroyed?.invoke(old)}
         return next.hp==0
     }
     companion object {

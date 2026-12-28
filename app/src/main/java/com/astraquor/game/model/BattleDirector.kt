@@ -7,7 +7,6 @@ import com.astraquor.game.render.ShipScale
  * Basic training laser is available without purchased equipment. */
 class BattleDirector {
     var audioEvent: ((String, Boolean) -> Unit)? = null
-    private fun explosionAudio(shipClass:Int){audioEvent?.invoke("combat/"+when(shipClass){0,1->"explosion_small";2->"explosion_medium";3->"explosion_large";else->"explosion_xl"}+".ogg",true)}
     private fun shotAudio(type:TurretType, external:Boolean){ audioEvent?.invoke("weapons/"+type.name.lowercase().replace("impulse", "pulse")+".ogg",external) }
     data class Pulse(val targetId:Int,val incoming:Boolean,val missile:Boolean=false,
         val muzzles:List<TurretRig.Muzzle> = emptyList(),val type:TurretType?=null,val progress:Float=0f,val fixedTarget:TurretRig.Muzzle?=null,val source:ShotSource?=null,val hullContact:HullDamage.Spot?=null,val shieldContact:TurretRig.Muzzle?=null){
@@ -21,7 +20,7 @@ class BattleDirector {
     enum class HitLayer { SHIELD,HULL }
     // NPC impacts store world coordinates; player impacts store local unit direction.
     data class Impact(val id:Int,val family:WeaponFamily,val tier:Int,val layer:HitLayer,
-        val player:Boolean,val x:Float,val y:Float,val z:Float,val duration:Float,val progress:Float=0f,val hullContact:HullDamage.Spot?=null)
+        val player:Boolean,val x:Float,val y:Float,val z:Float,val duration:Float,val progress:Float=0f,val hullContact:HullDamage.Spot?=null,val missileType:MissileType?=null)
     private val hitEffects=mutableListOf<Impact>()
     private var nextHit=1
     val impacts get()=hitEffects.toList()
@@ -35,14 +34,14 @@ class BattleDirector {
             if(t>=1f)hitEffects.removeAt(i) else hitEffects[i]=h.copy(progress=t)
         }
     }
-    private fun impact(family:WeaponFamily,tier:Int,layer:HitLayer,player:Boolean,v:Vector3,hullContact:HullDamage.Spot?=null){
+    private fun impact(family:WeaponFamily,tier:Int,layer:HitLayer,player:Boolean,v:Vector3,hullContact:HullDamage.Spot?=null,missileType:MissileType?=null){
         if(hitEffects.size>=32)hitEffects.removeAt(0)
-        val duration=if(layer==HitLayer.SHIELD).72f else when(family){
+        val duration=if(missileType!=null)1.1f else if(layer==HitLayer.SHIELD).72f else when(family){
             WeaponFamily.KINETIC->.48f;WeaponFamily.IMPULSE->.44f
             WeaponFamily.PLASMA->.80f;WeaponFamily.LASER->.52f
         }
         audioEvent?.invoke(if(layer==HitLayer.SHIELD) (if(tier>=2) "combat/shield_hit_heavy.ogg" else "combat/shield_hit_light.ogg") else "combat/hull_hit_light.ogg", !player)
-        hitEffects.add(Impact(nextHit++,family,tier,layer,player,v.x,v.y,v.z,duration,hullContact=hullContact))
+        hitEffects.add(Impact(nextHit++,family,tier,layer,player,v.x,v.y,v.z,duration,hullContact=hullContact,missileType=missileType))
     }
     fun collisionEffect(s:GameState,h:ShipCollision.Hit,playerShield:Boolean){
         val playerMoving=h.moving.id==ShipCollision.PLAYER
@@ -239,7 +238,7 @@ class BattleDirector {
             if(v.age>=v.duration){
                 val type=v.pulse.type
                 if(type!=null)impact(type.family,type.mount.ordinal,if(target.shield>0)HitLayer.SHIELD else HitLayer.HULL,false,Vector3(target.x,target.y,target.z))
-                if(s.targeting.damage(target.id,v.damage)){explosionAudio(target.shipClass);s.kills++;s.log("Бой: уничтожен "+target.name)}
+                if(s.targeting.damage(target.id,v.damage)){s.kills++;s.log("Бой: уничтожен "+target.name)}
                 iterator.remove()
             }
         }
@@ -261,7 +260,7 @@ class BattleDirector {
         autoMissileWait=(autoMissileWait-dt).coerceAtLeast(0f)
         for(hit in missiles.advance(s,dt)){
             val c=s.trafficContacts.firstOrNull{it.id==hit.targetId}?:continue
-            impact(hit.type.effect,1,if(c.shieldPoints>0)HitLayer.SHIELD else HitLayer.HULL,false,Vector3(ShipScale.fromMetres(c.position.x),ShipScale.fromMetres(c.position.y),ShipScale.fromMetres(c.position.z)))
+            impact(hit.type.effect,1,if(c.shieldPoints>0)HitLayer.SHIELD else HitLayer.HULL,false,Vector3(ShipScale.fromMetres(c.position.x),ShipScale.fromMetres(c.position.y),ShipScale.fromMetres(c.position.z)),missileType=hit.type)
             if(s.damageTraffic(c.id,s.upgradedWeaponDamage(hit.type.damage,1)))s.log("Сюжет: уничтожен "+c.name)
         }
         if(automatic&&!s.retreatActive&&s.autoMissiles&&autoMissileWait<=0f&&missileBlockReason(s)==null)action(s,1)
@@ -327,9 +326,9 @@ class BattleDirector {
             val id=hit.targetId;val type=hit.type
             val victim=s.targeting.targets.firstOrNull{it.id==id&&it.hp>0}?:continue
             val layer=if(victim.shield>0)HitLayer.SHIELD else HitLayer.HULL
-            impact(type.effect,if(type==MissileType.HEAVY)2 else 1,layer,false,Vector3(victim.x,victim.y,victim.z))
+            impact(type.effect,if(type==MissileType.HEAVY)2 else 1,layer,false,Vector3(victim.x,victim.y,victim.z),missileType=type)
             if(type.jam)s.targeting.jam(id)
-            if(s.targeting.damage(id,s.upgradedWeaponDamage(type.damage,1),type.shieldBonus)){explosionAudio(victim.shipClass);s.kills++;s.log("Бой: уничтожен "+victim.name)}
+            if(s.targeting.damage(id,s.upgradedWeaponDamage(type.damage,1),type.shieldBonus)){s.kills++;s.log("Бой: уничтожен "+victim.name)}
         }
         if(s.targeting.selected==null){missiles.cancelPending(s);npcMissiles.reset();s.battle=false;s.log("Бой: учебный бой завершён");return}
         val target=s.targeting.selected
@@ -356,9 +355,9 @@ class BattleDirector {
             if(dir.len2()<.0001f)dir.set(0f,0f,1f) else dir.nor()
             s.recovery.onDamage(s)
             val absorbed=minOf(s.shield,damage);s.shield-=absorbed;damage-=absorbed
-            if(absorbed>0)impact(hit.type.effect,1,HitLayer.SHIELD,true,dir)
+            if(absorbed>0)impact(hit.type.effect,1,HitLayer.SHIELD,true,dir,missileType=hit.type)
             val contact=s.applyHullImpact(damage,dir)
-            if(damage>0)impact(hit.type.effect,1,HitLayer.HULL,true,dir,contact)
+            if(damage>0)impact(hit.type.effect,1,HitLayer.HULL,true,dir,contact,hit.type)
             if(s.hp==0){missiles.cancelPending(s);npcMissiles.reset();s.battle=false;s.stopFlight();s.log("Бой: корабль потерял боеспособность");return}
         }
         if(age<2f)return

@@ -99,6 +99,118 @@ class CombatVisuals{
             tri(v,y,w,rgb,a*.56f,0f,a*.56f)
         }
     }
+    private fun weaponContact(c:Vector3,size:Float,t:Float,family:WeaponFamily,id:Int){
+        val fade=1f-t;val rgb=family.color
+        when(family){
+            WeaponFamily.KINETIC->{
+                flash(c,size*(.6f+t*.7f),0xffae34,(1f-t*1.5f).coerceAtLeast(0f))
+                for(i in 0 until 10){
+                    val a=i*2.399963f+id*.71f
+                    val dir=right.cpy().scl(cos(a)).mulAdd(up,sin(a))
+                    val d=size*(.45f+2.7f*t)*(1f+(i%4)*.25f)
+                    streak(c.cpy().mulAdd(dir,d*.63f),c.cpy().mulAdd(dir,d),max(px(c)*.55f,.009f),if(i%3==0)white else 0xffb349,fade,0f)
+                }
+            }
+            WeaponFamily.IMPULSE->{
+                disk(c,size*(1f+t),rgb,fade*.8f);disk(c,size*.36f,0xeafaff,fade)
+                ring(c,size*(.6f+t*1.8f),size*.13f,rgb,fade*.8f)
+                for(i in 0 until 6){
+                    val angle=i*1.047198f+id*.5f
+                    val d=right.cpy().scl(cos(angle)).mulAdd(up,sin(angle))
+                    val mid=c.cpy().mulAdd(d,size*(.5f+t)).mulAdd(up,size*.17f)
+                    val end=mid.cpy().mulAdd(d,size*.5f).mulAdd(up,-size*.32f)
+                    streak(c,mid,size*.055f,rgb,fade);streak(mid,end,size*.05f,0xc9f8ff,fade*.7f)
+                }
+            }
+            WeaponFamily.PLASMA->{
+                disk(c,size*(1.1f+t*2.2f),0x8d32ff,fade*.7f)
+                disk(c,size*(.7f+t*.75f),rgb,fade*.92f)
+                disk(c,size*.42f,0xffe2ff,fade)
+                for(i in 0 until 5){
+                    val a=i*1.256637f+id*.31f
+                    val p=c.cpy().mulAdd(right,cos(a)*size*t*1.8f).mulAdd(up,sin(a)*size*t*1.8f)
+                    disk(p,size*(.4f+t*.45f),0xc77aff,fade*.48f,10)
+                }
+            }
+            WeaponFamily.LASER->{
+                disk(c,size*(.75f+t*.45f),0xff283e,fade*.62f)
+                disk(c,size*.25f,0xffedea,(1f-t*.75f))
+                ring(c,size*(.42f+t*.55f),size*.07f,rgb,fade*.5f)
+            }
+        }
+    }
+    /** Multi-stage, size-dependent ship destruction. All particles are
+     * reconstructed from a stable event seed and absolute elapsed time. */
+    fun drawShipExplosions(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,events:List<com.astraquor.game.model.ShipExplosion>){
+        cam=camera;right.set(cam.direction).crs(cam.up).nor();up.set(cam.up).nor()
+        val unit=ShipScale.sceneMetresPerUnit
+        val inverse=pose.rotation().conjugate()
+        fun position(f:com.astraquor.game.model.ShipExplosion):Vector3{
+            val v=Vector3(((f.x-pose.x)/unit).toFloat(),((f.y-pose.y)/unit).toFloat(),((f.z-pose.z)/unit).toFloat())
+            if(local)inverse.transform(v)
+            return v
+        }
+        fun direction(i:Int,seed:Int):Vector3{
+            val a=i*2.399963f+seed*.713f
+            val y=sin(i*1.721f+seed*.337f)*.94f
+            val r=sqrt((1f-y*y).coerceAtLeast(0f))
+            return Vector3(cos(a)*r,y,sin(a)*r)
+        }
+        fun axis(f:com.astraquor.game.model.ShipExplosion):Vector3{
+            val v=Vector3.Z.cpy().rotate(Vector3.X,-f.pitch).rotate(Vector3.Y,f.yaw)
+            if(local)inverse.transform(v)
+            return v
+        }
+        fun center(f:com.astraquor.game.model.ShipExplosion,c:Vector3,r:Float,i:Int):Vector3=
+            c.cpy().mulAdd(axis(f),if(i==0)0f else ((i.toFloat()/(f.bursts-1))-.5f)*r*1.7f)
+                .mulAdd(direction(i,f.id),if(i==0)0f else r*.24f)
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
+        Gdx.gl.glDepthMask(false);Gdx.gl.glDisable(GL20.GL_CULL_FACE);Gdx.gl.glEnable(GL20.GL_BLEND)
+        try{
+            for(pass in 0..1){
+                Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,if(pass==0)GL20.GL_ONE_MINUS_SRC_ALPHA else GL20.GL_ONE)
+                count=0;mesh.begin(cam.combined,GL20.GL_TRIANGLES)
+                for(f in events){
+                    val c=position(f)
+                    val r=max(f.lengthMetres/unit*.55f,px(c)*5f)
+                    if(!cam.frustum.sphereInFrustum(c,r*5f))continue
+                    val t=(f.age/f.duration).coerceIn(0f,1f)
+                    for(i in 0 until f.bursts){
+                        val delay=if(i==0)0f else i*.44f/f.bursts
+                        val p=(t-delay)/(1f-delay)
+                        if(p<0f||p>=1f)continue
+                        val v=center(f,c,r,i)
+                        val scale=if(i==0)1f else .36f+(i%3)*.09f
+                        val rad=r*scale
+                        val fade=1f-p
+                        if(pass==0){
+                            for(j in 0 until 5){
+                                val d=direction(j+i*7,f.id)
+                                val cloud=v.cpy().mulAdd(d,rad*(.55f+p*1.55f))
+                                smokePuff(cloud,rad*(.42f+p*.75f),if(j%2==0)0x38343b else 0x63514a,fade*.39f*(p*8f).coerceIn(0f,1f),j+i*.71f)
+                            }
+                        }else{
+                            val hot=(1f-p*3.5f).coerceAtLeast(0f)
+                            disk(v,rad*(.75f+p*1.6f),0xff501b,fade*fade*.62f)
+                            disk(v,rad*(.58f+p*.55f),0xffa43b,fade*.68f)
+                            disk(v,rad*.46f,0xfff1c9,hot)
+                            ring(v,rad*(.42f+2.8f*p),rad*.10f,0xffbd70,fade*fade*.72f)
+                        }
+                    }
+                    if(pass==1){
+                        for(i in 0 until f.fragments){
+                            val d=direction(i,f.id+31)
+                            val length=r*(.33f+t*(1.6f+(i%9)*.31f))
+                            val head=c.cpy().mulAdd(d,length)
+                            val tail=c.cpy().mulAdd(d,(length-r*(.07f+.075f*(i%4))).coerceAtLeast(0f))
+                            streak(tail,head,max(px(head)*.65f,r*.008f),if(i%5==0)0xfff0d4 else 0xff8a37,(1f-t)*(1f-t),0f)
+                        }
+                    }
+                }
+                mesh.end()
+            }
+        }finally{Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND)}
+    }
     fun draw(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,targets:List<CombatTarget>,
         pulses:List<BattleDirector.Pulse>,impacts:List<BattleDirector.Impact>,traffic:List<TrafficContact> = emptyList()){
         cam=camera;count=0
@@ -243,6 +355,7 @@ class CombatVisuals{
                     }
                     disk(c,size*(1.1f+t),0x39cfff,fade*.75f)
                     disk(c,size*.38f,0xe6fdff,fade)
+                    weaponContact(c,size*.7f,t,h.family,h.id)
                 }else if(h.player&&damaged!=null){
                     // A brief hot core, expanding colored glow and irregular
                     // three-dimensional fragments from the exact damaged patch.
@@ -253,55 +366,34 @@ class CombatVisuals{
                     val p=hullContactPoint(damaged)
                     val r=size.coerceIn(.16f,.58f)
                     val core=(1f-t*3.7f).coerceAtLeast(0f)
-                    disk(c,r*(.65f+t*1.2f),rgb,fade*.46f)
-                    disk(c,r*.42f,0xffaf58,core*.85f)
+                    weaponContact(c,r,t,h.family,h.id)
+                    val sparkColor=when(h.family){
+                        WeaponFamily.KINETIC->0xff9c43
+                        WeaponFamily.IMPULSE->0x52caff
+                        WeaponFamily.PLASMA->0xde82ff
+                        WeaponFamily.LASER->0xff514f
+                    }
+                    val fragments=when(h.family){WeaponFamily.KINETIC->14;WeaponFamily.IMPULSE->7;WeaponFamily.PLASMA->5;WeaponFamily.LASER->4}
                     disk(c,r*.19f,0xffedcf,core)
-                    val fragments=if(h.family==WeaponFamily.KINETIC)12 else 8
                     for(i in 0 until fragments){
                         val a=i*2.399963f+h.id*.79f
                         val outward=.38f+.17f*(i%4)
                         val dir=n.cpy().scl(outward).mulAdd(t1,cos(a)).mulAdd(t2,sin(a)).nor()
-                        val dist=r*(.65f+3.2f*t)*(.58f+(i%5)*.20f)
+                        val dist=r*(.65f+(if(h.family==WeaponFamily.KINETIC)4f else 2f)*t)*(.58f+(i%5)*.20f)
                         val head=player(p.cpy().mulAdd(dir,dist))
                         val tail=player(p.cpy().mulAdd(dir,(dist-r*(.24f+.18f*(i%3))).coerceAtLeast(0f)))
                         val energy=fade*fade*(.65f+.10f*(i%4))
-                        streak(tail,head,max(.009f,px(head)*.55f),if(i%4==0)0xfff2d4 else 0xff9c43,energy,0f)
+                        streak(tail,head,max(.009f,px(head)*.55f),if(i%4==0)0xfff2d4 else sparkColor,energy,0f)
                     }
                 }else{
-                    when(h.family){
-                        WeaponFamily.KINETIC->{
-                            flash(c,size*(.7f+t*.7f),0xffae34,fade)
-                            for(i in 0 until 10){
-                                val a=(i*2.399963f+h.id*.71f)
-                                val dir=right.cpy().scl(cos(a)).mulAdd(up,sin(a))
-                                val d=size*(.45f+1.7f*t)*(1f+(i%4)*.25f)
-                                val tip=c.cpy().mulAdd(dir,d)
-                                streak(c.cpy().mulAdd(dir,d*.63f),tip,max(px(c)*.8f,.015f),if(i%3==0)white else 0xffb349,fade,0f)
-                            }
-                        }
-                        WeaponFamily.IMPULSE->{
-                            disk(c,size*(1f+t),rgb,fade*.8f);disk(c,size*.36f,0xeafaff,fade)
-                            ring(c,size*(.6f+t*1.8f),size*.18f,rgb,fade*.8f)
-                            for(i in 0 until 5){
-                                val angle=i*1.256637f+h.id*.5f
-                                val d=right.cpy().scl(cos(angle)).mulAdd(up,sin(angle))
-                                val mid=c.cpy().mulAdd(d,size*(.5f+t))
-                                val end=mid.cpy().mulAdd(d,size*.5f).mulAdd(up,size*.2f)
-                                streak(c,mid,size*.055f,rgb,fade);streak(mid,end,size*.05f,0xc9f8ff,fade*.7f)
-                            }
-                        }
-                        WeaponFamily.PLASMA->{
-                            disk(c,size*(1.1f+t*2.2f),0x8d32ff,fade*.7f)
-                            disk(c,size*(.7f+t*.75f),rgb,fade*.92f)
-                            disk(c,size*.42f,0xffe2ff,fade)
-                            ring(c,size*(.8f+2.3f*t),size*.23f,0xc77aff,fade*.6f)
-                        }
-                        WeaponFamily.LASER->{
-                            disk(c,size*(.9f+t*.45f),0xff283e,fade*.64f)
-                            disk(c,size*.29f,0xffedea,fade)
-                            ring(c,size*(.42f+t*.8f),size*.10f,rgb,fade*.5f)
-                        }
-                    }
+                    weaponContact(c,size,t,h.family,h.id)
+                }
+                h.missileType?.let{missile->
+                    val r=size*missile.visualScale*2.1f
+                    val heat=if(h.layer==BattleDirector.HitLayer.SHIELD)rgb else 0xff9c32
+                    disk(c,r*(.65f+2.4f*t),heat,fade*.60f)
+                    disk(c,r*.45f,white,(1f-t*4f).coerceAtLeast(0f))
+                    ring(c,r*(.35f+3f*t),r*.13f,heat,fade*.78f)
                 }
             }
         }finally{

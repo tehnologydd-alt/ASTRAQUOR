@@ -182,7 +182,7 @@ class FighterWing {
         val left=(hull(c.kind,index)-incoming).coerceAtLeast(0)
         if(left==hull(c.kind,index))return false
         restoreHull(c.kind,index,left);rosterDirty=true
-        if(left==0){craft.remove(c);s.log(c.kind.label+"-"+(index+1)+": уничтожен")}
+        if(left==0){s.emitFighterExplosion(c.pos,(if(c.kind==Kind.LIGHT)com.astraquor.game.render.FighterGeometry.light else com.astraquor.game.render.FighterGeometry.heavy).lengthMeters.toFloat());craft.remove(c);s.log(c.kind.label+"-"+(index+1)+": уничтожен")}
         return true
     }
     private fun move(c:Craft,goal:Vector3,dt:Float,rocks:List<Pair<Vector3,Float>>):Boolean{

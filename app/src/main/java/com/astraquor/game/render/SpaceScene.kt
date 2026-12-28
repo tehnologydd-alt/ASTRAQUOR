@@ -97,6 +97,7 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var launchLids:List<Float> = emptyList()
     @Volatile var missileLaunchFx:List<com.astraquor.game.model.MissileBay.LaunchFx> = emptyList()
     @Volatile var missileFlights:List<com.astraquor.game.model.MissileBay.Projectile> = emptyList()
+    @Volatile var shipExplosions:List<com.astraquor.game.model.ShipExplosion> = emptyList()
     @Volatile var missileExplosions:List<com.astraquor.game.model.MissileExplosion> = emptyList()
     private var lidModel:Model?=null
     private var missileModel:Model?=null
@@ -526,7 +527,7 @@ class SpaceScene:ApplicationAdapter(){
             if(telemetry.battle||missileFlights.isNotEmpty()||missileLaunchFx.isNotEmpty()||missileExplosions.isNotEmpty())renderMissiles(camera,false)
         }
         if(trial==null&&(telemetry.battle||combatImpacts.isNotEmpty()||combatPulses.isNotEmpty()))drawCombatPulses(camera,false)
-        if(trial==null){drawHullDamage(camera,false);drawMiningEffects(camera,false)}
+        if(trial==null){drawHullDamage(camera,false);drawMiningEffects(camera,false);drawShipExplosions(camera,false)}
         if(showEffects){
             val shipTransform=current?.transform
             if(shipTransform!=null){
@@ -568,6 +569,12 @@ class SpaceScene:ApplicationAdapter(){
             modelBatch.render(part,environment)
         }
         modelBatch.end()
+    }
+    private fun drawShipExplosions(cam:PerspectiveCamera,local:Boolean){
+        val bursts=shipExplosions
+        if(!effects||bursts.isEmpty())return
+        val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
+        fx.drawShipExplosions(cam,pose,local,bursts)
     }
     private fun renderMissiles(cam:PerspectiveCamera,local:Boolean){
         val flights=missileFlights
@@ -1227,6 +1234,7 @@ class SpaceScene:ApplicationAdapter(){
         if(data.battle||missileFlights.isNotEmpty()||missileLaunchFx.isNotEmpty()||missileExplosions.isNotEmpty())renderMissiles(cam,true)
         if(data.battle||combatImpacts.isNotEmpty()||combatPulses.isNotEmpty())drawCombatPulses(cam,true)
         drawHullDamage(cam,true)
+        drawShipExplosions(cam,true)
         drawMiningEffects(cam,true)
         drawCruiseTunnel(cam,true)
         // Interior has its own meter-like scale but shares exterior lens and look direction.
