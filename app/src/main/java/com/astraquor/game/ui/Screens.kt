@@ -318,8 +318,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             val signed=DiplomaticAgreement.values().filter{s.playerDiplomacy.hasAgreement(i,it)}
             card.addView(t.text("Соглашения: "+signed.size+"/"+DiplomaticAgreement.values().size+(if(signed.isNotEmpty())" · "+signed.joinToString(", "){it.label} else ""),11f,t.gold))
             card.addView(t.text("Скидка на покупки: до "+s.playerDiplomacy.tradeDiscount(i)+"% · при дружбе +10, доверии +40, союзе +80",11f,t.gold))
-            card.addView(t.goldButton("Связь с "+f.name){diplomaticChannel(i)},LinearLayout.LayoutParams(-1,t.compactHeight(39,34)).apply{topMargin=t.dp(3)})
-            FactionContract.forFaction(i)?.let{factionContractCard(card,it,"Фракции")}
+            if(s.canContactFaction(i)){
+                s.factionRadioMessage(i)?.let{card.addView(t.text(it,11f,t.white))}
+                card.addView(t.goldButton("Открыть канал связи"){diplomaticChannel(i)},LinearLayout.LayoutParams(-1,t.compactHeight(39,34)).apply{topMargin=t.dp(3)})
+                FactionContract.forFaction(i)?.takeIf{s.factionOfferVisible(it)}?.let{factionContractCard(card,it,"Фракции")}
+            }else card.addView(t.text("Вне зоны связи · войдите в сектор фракции",11f,t.muted))
             info.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(4)})
         }
         if(parent.parent is ScrollView)parent.addView(info,LinearLayout.LayoutParams(-1,-2))
@@ -332,6 +335,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         else->0xffff777d.toInt()
     }
     private fun diplomaticChannel(i:Int){
+        if(!s.canContactFaction(i))return
         val f=Catalog.factions[i]
         val d=android.app.Dialog(t.c)
         var granted=false
@@ -350,6 +354,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             text.addView(t.text(factionProfile(i),11f,t.muted))
             header.addView(text,LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=t.dp(5)})
             root.addView(header)
+            s.factionRadioMessage(i)?.let{message->root.addView(t.text("Представитель · "+message,12f,t.white))}
             val rel=detailPanel()
             rel.addView(t.text(standing.label+" · "+(if(score>0)"+" else "")+score,14f,ReputationMeter.color(standing),true))
             rel.addView(ReputationMeter(t,score,ReputationMeter.color(standing)),LinearLayout.LayoutParams(-1,t.dp(9)))
@@ -457,12 +462,13 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         var signature=""
         fun render(){
             val phase=s.factionContracts.phase(c)
-            val allowed=s.playerDiplomacy.standing(c.faction).dockingAllowed&&s.hp>0
+            val allowed=s.playerDiplomacy.standing(c.faction).dockingAllowed&&s.canContactFaction(c.faction)
             val progress=s.factionContracts.progress(c)
             val access=s.playerDiplomacy.tradeAccess(c.faction)
-            val key=phase.name+":"+progress+":"+allowed+":"+access
+            val key=phase.name+":"+progress+":"+allowed+":"+access+":"+s.canContactFaction(c.faction)
             if(key==signature)return
             signature=key;holder.removeAllViews()
+            if(!s.factionOfferVisible(c))return
             val color=when(phase){
                 ContractPhase.AVAILABLE->t.muted
                 ContractPhase.ACTIVE->t.shield
@@ -476,6 +482,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             }
             val reason=when{
                 phase==ContractPhase.CLAIMED->null
+                !s.canContactFaction(c.faction)&&phase==ContractPhase.READY->"Вернитесь в сектор фракции для получения награды."
+                !s.canContactFaction(c.faction)&&phase==ContractPhase.ACTIVE->"Задание продолжается вне сектора фракции."
                 !allowed->"Дипломатический канал закрыт"
                 c==FactionContract.TARGON&&access!=TradeAccess.OPEN&&phase!=ContractPhase.READY->"Для поставки оформите торговое разрешение Таргонов."
                 phase==ContractPhase.ACTIVE->"Прогресс обновляется автоматически"
@@ -2430,18 +2438,27 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val contractList=t.column();body.addView(contractList)
                 var lastPhases=""
                 fun refreshContracts(){
-                    val key=contracts.joinToString(","){s.factionContracts.phase(it).name}
+                    val key=s.territoryFaction.toString()+":"+contracts.joinToString(","){s.factionContracts.phase(it).name+":"+s.factionOfferVisible(it)}
                     if(key==lastPhases)return
                     lastPhases=key
                     val active=contracts.count{s.factionContracts.phase(it)==ContractPhase.ACTIVE}
                     val ready=contracts.count{s.factionContracts.phase(it)==ContractPhase.READY}
-                    val availableCount=contracts.count{s.factionContracts.phase(it)==ContractPhase.AVAILABLE}
+                    val availableCount=contracts.count{s.factionContracts.phase(it)==ContractPhase.AVAILABLE&&s.factionOfferVisible(it)}
                     contractHeader.text="Доступно: "+availableCount+"   ·   Активные: "+active+"   ·   К сдаче: "+ready
                     val shown=contracts.filter{c->
+                        if(!s.factionOfferVisible(c))return@filter false
                         val phase=s.factionContracts.phase(c)
                         when(contractFilter){1->phase==ContractPhase.AVAILABLE;2->phase==ContractPhase.ACTIVE;3->phase==ContractPhase.READY;else->phase!=ContractPhase.CLAIMED}
                     }
                     contractList.removeAllViews()
+                    val localFaction=s.territoryFaction
+                    if(localFaction!=null&&s.canContactFaction(localFaction)){
+                        val radio=detailPanel()
+                        radio.addView(factionTitle(localFaction,"Связь · "+Catalog.factions[localFaction].name,13f))
+                        s.factionRadioMessage(localFaction)?.let{radio.addView(t.text(it,11f,t.white))}
+                        radio.addView(t.goldButton("Переговоры"){diplomaticChannel(localFaction)},LinearLayout.LayoutParams(-1,t.compactHeight(35,31)))
+                        contractList.addView(radio)
+                    }else contractList.addView(t.text("Нет местной фракции в зоне связи. Принятые задания остаются действующими.",11f,t.muted))
                     if(shown.isEmpty())contractList.addView(t.text("Нет контрактов в выбранной категории",12f,t.muted))
                     shown.forEach{factionContractCard(contractList,it,page)}
                 }

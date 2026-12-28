@@ -437,7 +437,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         MissionUi.show(t,title,"Условия миссии",description)
     }
     private fun refreshTaskCards(signature:String){
-        val key=signature+"|"+s.falseWarCampaign.nodeId+"|"+s.falseWarCampaign.available+"|"+s.sector+"|"+s.deadCampaign.nodeId+"|"+s.deadCampaign.available+"|"+s.huntCampaign.nodeId+"|"+s.convoyCampaign.nodeId+"|"+s.storyCampaign.nodeId+"|"+convoyFollowId()+"|"+s.dockedStation
+        val key=signature+"|"+s.falseWarCampaign.nodeId+"|"+s.falseWarCampaign.available+"|"+s.sector+"|"+s.deadCampaign.nodeId+"|"+s.deadCampaign.available+"|"+s.huntCampaign.nodeId+"|"+s.convoyCampaign.nodeId+"|"+s.storyCampaign.nodeId+"|"+convoyFollowId()+"|"+s.dockedStation+"|"+s.territoryFaction+"|"+(s.territoryFaction?.let{s.factionRadioMessage(it)}?:"")
         if(key==taskSignature&&taskCards.childCount>0)return
         taskSignature=key;taskCards.removeAllViews()
         fun card(title:String,status:String,actions:List<Pair<String,()->Unit>>,progress:Int?=null){
@@ -456,6 +456,16 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 block.addView(row)
             }
             taskCards.addView(block,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(4)})
+        }
+        s.territoryFaction?.let{faction->
+            s.factionRadioMessage(faction)?.let{message->
+                val name=Catalog.factions[faction].name
+                card("Входящая связь · "+name,message,listOf("СВЯЗЬ" to {
+                    s.factionRadioMessage(faction)?.let{live->
+                        MissionUi.show(t,name,"Дипломатический канал M7",live,listOf("Переговоры" to {open("Фракции")},"Задания" to {open("Задания")}),"Позже")
+                    }
+                }))
+            }
         }
         val war=s.falseWarCampaign
         if(war.available&&!war.completed){

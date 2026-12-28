@@ -47,7 +47,7 @@ object StationServices{
         val service=t.row()
         if(market.role(station)==StationKind.SHIPYARD)
             service.addView(tabletButton(t,"Верфь · заказы NPC"){click();if(current())ShipyardView.show(t,frame,s,sectorName=sector,station=station)},LinearLayout.LayoutParams(0,t.compactHeight(30,26),1f))
-        if(sector=="Альтаир-7")service.addView(tabletButton(t,"Обслуживание NPC"){click();if(current())NpcMaintenanceView.show(t,frame,s,station)},LinearLayout.LayoutParams(0,t.compactHeight(30,26),1f))
+        if(sector=="Альтаир-7")service.addView(t.text("Обслуживание NPC · автоматически",10.5f,t.muted),LinearLayout.LayoutParams(0,-2,1f))
         if(service.childCount>0)frame.addView(service)
         val items=CargoItem.values().toList()
         var category=TradeCategory.ALL
@@ -67,6 +67,7 @@ object StationServices{
         frame.addView(controls,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(2);bottomMargin=t.dp(3)})
         val pair=t.row().apply{gravity=Gravity.TOP}
         val listPanel=t.column().apply{background=menuSurface(t);setPadding(t.dp(5),t.dp(3),t.dp(5),t.dp(3))}
+        val catalogLabel=t.text("Каталог",10f,t.muted,true);listPanel.addView(catalogLabel)
         val header=t.row()
         fun head(label:String,w:Float){header.addView(t.text(label,9.5f,t.gold,true),LinearLayout.LayoutParams(0,-2,w))}
         head("ТОВАР",2.3f);head("К продаже",1f);head("М7",.8f);head("Купить",.9f);head("Продать",.9f)
@@ -129,13 +130,15 @@ object StationServices{
                 click();category=c;drawFilters();showList();sc.scrollTo(0,0);refresh()
             },LinearLayout.LayoutParams(0,t.compactHeight(31,27),if(c==TradeCategory.COMPONENTS)1.35f else 1f))}
             scopes.removeAllViews()
-            listOf("Каталог","К продаже","В трюме").forEachIndexed{i,label->
-                scopes.addView(tabletButton(t,label,i==scope){click();scope=i;drawFilters();showList();sc.scrollTo(0,0);refresh()},
+            listOf("К продаже","В трюме").forEachIndexed{i,label->
+                val filter=i+1
+                scopes.addView(tabletButton(t,label,filter==scope){click();scope=if(scope==filter)0 else filter;drawFilters();showList();sc.scrollTo(0,0);refresh()},
                     LinearLayout.LayoutParams(0,t.compactHeight(32,28),1f))
             }
         }
         showList={
             val visible=filtered()
+            catalogLabel.text="Каталог · "+visible.size+" поз. · "+when(scope){1->"К продаже";2->"В трюме";else->"Все товары"}
             if(selected==null||visible.none{it==selected})selected=visible.firstOrNull()
             list.removeAllViews();rows.clear()
             visible.forEach{item->
@@ -159,7 +162,8 @@ object StationServices{
             access.text="Торговля: "+tradeAccess.label+if(s.playerStationDiscount>0)" · скидка до "+s.playerStationDiscount+"%" else ""
             access.setTextColor(if(tradeAccess==TradeAccess.OPEN)green else if(tradeAccess==TradeAccess.REQUIRED)t.gold else red)
             permit.visibility=if(tradeAccess==TradeAccess.REQUIRED)View.VISIBLE else View.GONE
-            permit.isEnabled=current()&&s.hp>0
+            permit.isEnabled=current()&&faction!=null&&s.canContactFaction(faction)
+            permit.text=if(faction!=null&&s.canContactFaction(faction))"Получить разрешение на торговлю" else "Разрешение оформляется в секторе фракции"
             if(filtered()!=rows.map{it.item})showList()
             rows.forEach{row->
                 val item=row.item

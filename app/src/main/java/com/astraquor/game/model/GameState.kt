@@ -415,6 +415,7 @@ class GameState {
     private var signalSector=""
     val stationSignals get()=if(signalSector==sector)stationLandingSignals.snapshot else emptyMap()
     fun advanceTraffic(dt:Float){
+        updateFactionRadio()
         survey.enterSector(sector)
         survey.advanceTime(if(dt.isFinite())dt.coerceIn(0f,.1f).toDouble() else 0.0)
         if(signalSector!=sector){stationLandingSignals.reset();signalSector=sector}
@@ -555,19 +556,19 @@ class GameState {
         log("Дипломатия · "+Catalog.factions[faction].name+" · "+reason+" · "+(if(delta>0)"+" else "")+delta+" · "+playerDiplomacy.standing(faction).label)
     }
     fun acceptFactionContract(c:FactionContract):Boolean{
-        if(hp<=0||!playerDiplomacy.standing(c.faction).dockingAllowed||!factionContracts.accept(c))return false
+        if(!canContactFaction(c.faction)||!playerDiplomacy.standing(c.faction).dockingAllowed||!factionContracts.accept(c))return false
         log("Контракт · "+Catalog.factions[c.faction].name+" · "+c.title+" принят")
         soundEvent?.invoke("interface/menu_open.ogg")
         return true
     }
     private fun recordFactionContract(c:FactionContract,amount:Int){
         if(factionContracts.record(c,amount)){
-            log("Контракт · "+Catalog.factions[c.faction].name+" · "+c.title+" готов к сдаче")
-            soundEvent?.invoke("interface/menu_open.ogg")
+            log("Бортовой журнал · "+c.title+" готов к сдаче · "+Catalog.factions[c.faction].name)
+            if(canContactFaction(c.faction)){storyCampaign.unread=true;soundEvent?.invoke("interface/menu_open.ogg")}
         }
     }
     fun claimFactionContract(c:FactionContract):Boolean{
-        if(hp<=0||!playerDiplomacy.standing(c.faction).dockingAllowed||credits.toLong()+c.credits>Int.MAX_VALUE||!factionContracts.claim(c))return false
+        if(!canContactFaction(c.faction)||!playerDiplomacy.standing(c.faction).dockingAllowed||credits.toLong()+c.credits>Int.MAX_VALUE||!factionContracts.claim(c))return false
         credits+=c.credits
         reputationNotice(c.faction,playerDiplomacy.change(c.faction,c.reputation),"Контракт")
         log("Контракт · "+c.title+" · получено "+c.credits+" кр.")
@@ -582,7 +583,7 @@ class GameState {
     val playerStationTradeAccess get()=currentSystem.stationFaction?.let{playerDiplomacy.tradeAccess(it)}?:TradeAccess.OPEN
     val playerStationTradeAllowed get()=playerStationTradeAccess==TradeAccess.OPEN
     fun requestFactionTradePermit(faction:Int):Boolean{
-        if(hp<=0||!playerDiplomacy.requestTradePermit(faction))return false
+        if(!canContactFaction(faction)||!playerDiplomacy.requestTradePermit(faction))return false
         log("Дипломатия: "+Catalog.factions[faction].name+" · торговое разрешение получено")
         soundEvent?.invoke("interface/menu_open.ogg")
         return true
@@ -591,9 +592,37 @@ class GameState {
     val territoryFaction:Int? get()=when(galaxyOwnership.owner(sector)){
         GalaxyOwner.VEKTAR->0;GalaxyOwner.SIRAN->1;GalaxyOwner.TARGON->2;GalaxyOwner.ELIOR->3;else->null
     }
+    /** Contact is local to the actual territorial owner, not the station's flag. */
+    fun canContactFaction(faction:Int)=hp>0&&!wormhole.active&&faction in 0..3&&territoryFaction==faction
+    fun factionOfferVisible(c:FactionContract)=factionContracts.phase(c)!=ContractPhase.AVAILABLE||
+        (canContactFaction(c.faction)&&playerDiplomacy.standing(c.faction).dockingAllowed)
+    fun factionRadioMessage(faction:Int):String?{
+        if(!canContactFaction(faction))return null
+        val standing=playerDiplomacy.standing(faction)
+        if(!standing.dockingAllowed)return "Канал открыт. Текущие отношения ограничивают доступ к контрактам и торговле."
+        return when(FactionContract.forFaction(faction)?.let{factionContracts.phase(it)}){
+            ContractPhase.AVAILABLE->"Капитан M7, вы в нашей зоне связи. Доступен новый контракт. Откройте канал для обсуждения условий."
+            ContractPhase.ACTIVE->"Капитан, ваш контракт остаётся в работе. Мы ожидаем результаты."
+            ContractPhase.READY->"Капитан M7, результаты готовы к передаче. Вы можете получить награду."
+            else->"Приветствуем M7 в нашем секторе. Доступны дипломатические переговоры."
+        }
+    }
+    private var radioSector:String?=null
+    private var radioFaction:Int?=null
+    private fun updateFactionRadio(){
+        if(hp<=0||wormhole.active)return
+        val faction=territoryFaction
+        if(radioSector==sector&&radioFaction==faction)return
+        radioSector=sector;radioFaction=faction
+        if(faction==null)return
+        val message=factionRadioMessage(faction)?:return
+        log("Входящее · "+Catalog.factions[faction].name+" · "+message)
+        storyCampaign.unread=true
+        soundEvent?.invoke("interface/menu_open.ogg")
+    }
     val playerMiningAllowed get()=territoryFaction?.let{playerDiplomacy.hasAgreement(it,DiplomaticAgreement.MINING)}?:true
     fun requestFactionAgreement(faction:Int,type:DiplomaticAgreement):Boolean{
-        if(hp<=0||!playerDiplomacy.requestAgreement(faction,type))return false
+        if(!canContactFaction(faction)||!playerDiplomacy.requestAgreement(faction,type))return false
         log("Дипломатия: "+Catalog.factions[faction].name+" · "+type.label)
         soundEvent?.invoke("interface/menu_open.ogg");return true
     }
@@ -1483,7 +1512,7 @@ class GameState {
         shipExplosionFx.clear();shipExplosionSector=""
         relicDecoder.reset();relicDefense.clear()
         val fresh=GameState()
-        survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();alliedMining.reset();diplomacy.reset();playerDiplomacy.reset();factionContracts.reset();diplomaticDirector.reset();factionWar.reset();storyCombat.reset();scriptedFighters.reset();production.reset();fleetCounts=Array(4){FleetCensus()}
+        survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();alliedMining.reset();diplomacy.reset();playerDiplomacy.reset();factionContracts.reset();radioSector=null;radioFaction=null;diplomaticDirector.reset();factionWar.reset();storyCombat.reset();scriptedFighters.reset();production.reset();fleetCounts=Array(4){FleetCensus()}
         altairWorld=AltairWorld();factionWorlds.clear();pendingFactionTraffic.clear();docking.reset();stationLandingSignals.reset();signalSector=""
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy;hullDamage.clear()
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
