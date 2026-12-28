@@ -189,7 +189,7 @@ class GameState {
     private fun damageTrafficAt(name:String,id:Int,amount:Int):Boolean{
         val victim=if(name==sector)trafficContacts.firstOrNull{it.id==id} else null
         val destroyed=damageTrafficInternal(name,id,amount)
-        if(destroyed&&victim!=null)emitShipExplosion(victim.position.x,victim.position.y,victim.position.z,victim.hull.length.toFloat(),victim.yaw.toFloat(),victim.pitch.toFloat())
+        if(destroyed&&victim!=null)emitShipExplosion(victim.position.x,victim.position.y,victim.position.z,victim.hull.length.toFloat(),victim.yaw.toFloat(),victim.pitch.toFloat(),energyBurst=victim.hull.size==ShipSizeClass.L||victim.hull.size==ShipSizeClass.XL,traffic=victim)
         return destroyed
     }
     private fun damageTrafficInternal(name:String,id:Int,amount:Int):Boolean{
@@ -235,13 +235,13 @@ class GameState {
     private var shipExplosionId=0
     var shipExplosionAudio:((ShipExplosion)->Unit)?=null
     val shipExplosions get()=if(shipExplosionSector==sector)shipExplosionFx.toList() else emptyList()
-    private fun emitShipExplosion(x:Double,y:Double,z:Double,length:Float,yaw:Float,pitch:Float){
+    private fun emitShipExplosion(x:Double,y:Double,z:Double,length:Float,yaw:Float,pitch:Float,energyBurst:Boolean=false,traffic:TrafficContact?=null,combatTarget:CombatTarget?=null,player:Boolean=false){
         if(shipExplosionSector!=sector){shipExplosionFx.clear();shipExplosionSector=sector}
         if(shipExplosionFx.size>=32)shipExplosionFx.removeAt(0)
-        val fx=ShipExplosion(++shipExplosionId,x,y,z,length.coerceAtLeast(5f),yaw,pitch)
-        shipExplosionFx.add(fx);shipExplosionAudio?.invoke(fx)
+        val fx=ShipExplosion(++shipExplosionId,x,y,z,length.coerceAtLeast(5f),yaw,pitch,energyBurst=energyBurst,traffic=traffic,combat=combatTarget,player=player)
+        shipExplosionFx.add(fx);if(!fx.energyBurst)shipExplosionAudio?.invoke(fx)
     }
-    fun emitPlayerExplosion(){emitShipExplosion(pose.x,pose.y,pose.z,com.astraquor.game.render.ArkonM7.LENGTH.toFloat(),pose.heading.toFloat(),pose.pitch.toFloat())}
+    fun emitPlayerExplosion(){emitShipExplosion(pose.x,pose.y,pose.z,com.astraquor.game.render.ArkonM7.LENGTH.toFloat(),pose.heading.toFloat(),pose.pitch.toFloat(),energyBurst=true,player=true)}
     internal fun emitFighterExplosion(local:Vector3,length:Float){
         val v=pose.rotation().transform(local.cpy())
         emitShipExplosion(pose.x+v.x,pose.y+v.y,pose.z+v.z,length,0f,0f)
@@ -251,6 +251,7 @@ class GameState {
         val step=if(dt.isFinite())dt.coerceIn(0f,.1f) else 0f
         for(i in shipExplosionFx.lastIndex downTo 0){
             val fx=shipExplosionFx[i];val age=fx.age+step
+            if(fx.crossesBurst(age))shipExplosionAudio?.invoke(fx)
             if(age>=fx.duration)shipExplosionFx.removeAt(i) else shipExplosionFx[i]=fx.copy(age=age)
         }
     }
@@ -867,6 +868,8 @@ class GameState {
     val mining=MiningFleet()
     val scout=ScoutDrone()
     private val scoutRecon=ScoutRecon()
+    private var scoutSweepClock=0f
+    fun scoutTracks()=scout.tracks(pose)
     val repairDrone=RepairDrone()
     fun droneRosters()=listOf(mining.integrity,scout.integrity,repairDrone.integrity)
     val canLaunchRepair get()=!wormhole.active&&!manualCruise&&!docking.locked&&warehouse[CargoItem.ARMOR_PANEL.ordinal]>0&&repairDrone.integrity.available>0&&!battle&&hp>0&&(hp<maxHull||armor<maxArmor)&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
@@ -895,20 +898,28 @@ class GameState {
         scoutRecon.advance(dt,sector)
         if(hp<=0){scout.reset();scoutRecon.clear();return false}
         if(battle)scout.recall()
+        val wasActive=scout.active
         scout.updateCarrier(pose)
-        if(!scout.advance(dt*(1f+crew.bonus(CrewSkill.SCAN_SPEED)/100f),sector))return false
-        val newSites=currentSystem.researchSites.filter{!research.known(it)}
-        survey.discover(sector,2);research.discover(currentSystem);scanned=true
-        if(newSites.isNotEmpty())crew.award(CrewMember.ASTRA,newSites.size*25L*(100+crew.bonus(CrewSkill.IDENTIFICATION))/100)
-        val reported=scout.reports.map{d->
-            val v=pose.rotation().transform(com.badlogic.gdx.math.Vector3(d.x,d.y,d.z))
-            val origin=TrafficPoint(pose.x+v.x,pose.y+v.y,pose.z+v.z)
+        val waypoint=scout.advance(dt*(1f+crew.bonus(CrewSkill.SCAN_SPEED)/100f),sector)
+        scoutSweepClock+=dt.coerceIn(0f,.1f)
+        if(!wasActive)return false
+        if(!waypoint&&scout.active&&scoutSweepClock<.25f)return false
+        scoutSweepClock=0f
+        val unknown=currentSystem.researchSites.filter{!research.known(it)}
+        var discovered=0;var reported=0
+        for(track in scoutTracks()){
+            val origin=track.position
+            discovered+=survey.discoverFromScout(sector,origin)
             research.classifyFromScout(currentSystem,FlightMotion.Pose(x=origin.x,y=origin.y,z=origin.z))
-            scoutRecon.record(sector,origin,trafficContacts)
-        }.maxOrNull()?:0
+            reported=maxOf(reported,scoutRecon.record(sector,origin,trafficContacts))
+        }
+        val newSites=unknown.filter{research.known(it)}
+        if(discovered>0||newSites.isNotEmpty())scanned=true
+        if(newSites.isNotEmpty())crew.award(CrewMember.ASTRA,newSites.size*25L*(100+crew.bonus(CrewSkill.IDENTIFICATION))/100)
         newSites.forEach{anomalyDialogue(homeCampaign.discoveryDialogue(it))}
-        log("Разведчик: данные сектора · "+reported+" кораблей · "+survey.known(sector).size+" месторождений · "+research.known(currentSystem).size+" аномальных сигнатур")
-        return true
+        if(discovered>0||newSites.isNotEmpty())log("Разведчик: новые данные · "+reported+" кораблей · "+discovered+" месторождений · "+newSites.size+" сигнатур")
+        if(!scout.active)log("Разведчики вернулись в ангар")
+        return discovered>0||newSites.isNotEmpty()||waypoint||!scout.active
     }
     fun droneLaunchBlock(item:CargoItem):String?{
         if(hp<=0)return "Корабль повреждён"
@@ -1238,7 +1249,7 @@ class GameState {
     var mined = 0
     val targeting=Targeting().apply{onDestroyed={victim->
         emitShipExplosion(victim.x.toDouble()*ShipScale.WORLD_METRES,victim.y.toDouble()*ShipScale.WORLD_METRES,victim.z.toDouble()*ShipScale.WORLD_METRES,
-            ShipScale.ship(victim.faction,victim.shipClass).lengthMeters.toFloat(),victim.yaw,victim.pitch)
+            ShipScale.ship(victim.faction,victim.shipClass).lengthMeters.toFloat(),victim.yaw,victim.pitch,energyBurst=victim.shipClass>=3,combatTarget=victim)
     }}
     val enemyHp get()=targeting.selected?.hp?:0
     val combat=BattleDirector().apply{

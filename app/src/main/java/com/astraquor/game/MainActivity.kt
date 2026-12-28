@@ -499,6 +499,7 @@ class MainActivity:AndroidApplication(){
         scene.missileLaunchFx=state.combat.missiles.launchFx
         scene.missileExplosions=state.missileExplosions
         scene.shipExplosions=state.shipExplosions
+        scene.playerDestroyed=state.hp<=0
         scene.missileFlights=(state.combat.missiles.projectiles+if(state.battle)state.combat.npcMissiles.projectiles else emptyList())+state.factionWarMissiles
         scene.mode=if(state.external)1 else 0
     }

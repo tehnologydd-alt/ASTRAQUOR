@@ -8,21 +8,20 @@ class ScoutRecon{
         const val REPORT_SECONDS=120f
     }
     private var sector=""
-    private var remaining=0f
-    private val ships=mutableSetOf<Int>()
+    private val ships=mutableMapOf<Int,Float>()
 
     fun record(current:String,origin:TrafficPoint,contacts:List<TrafficContact>):Int{
         if(sector!=current)clear()
-        sector=current;remaining=REPORT_SECONDS
+        sector=current
         contacts.filter{it.hullFraction>0f&&it.position.distance(origin)<=RANGE_METRES}
-            .forEach{ships.add(it.id)}
+            .forEach{ships[it.id]=REPORT_SECONDS}
         return ships.size
     }
-    fun knows(current:String,id:Int)=sector==current&&remaining>0f&&id in ships
+    fun knows(current:String,id:Int)=sector==current&&(ships[id]?:0f)>0f
     fun advance(dt:Float,current:String){
         if(current!=sector){clear();return}
-        remaining=(remaining-dt.coerceIn(0f,.1f)).coerceAtLeast(0f)
-        if(remaining<=0f)clear()
+        val step=dt.coerceIn(0f,.1f)
+        ships.keys.toList().forEach{id->val left=(ships[id]?:0f)-step;if(left<=0f)ships.remove(id) else ships[id]=left}
     }
-    fun clear(){sector="";remaining=0f;ships.clear()}
+    fun clear(){sector="";ships.clear()}
 }

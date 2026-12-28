@@ -164,6 +164,40 @@ class CombatVisuals{
         fun center(f:com.astraquor.game.model.ShipExplosion,c:Vector3,r:Float,i:Int):Vector3=
             c.cpy().mulAdd(axis(f),if(i==0)0f else ((i.toFloat()/(f.bursts-1))-.5f)*r*1.7f)
                 .mulAdd(direction(i,f.id),if(i==0)0f else r*.24f)
+        fun energySphere(c:Vector3,r:Float,alpha:Float,seed:Int){
+            // True world-space shell: translucent front/back facets and animated meridians.
+            val bands=9;val slices=24
+            fun vertexAt(j:Int,i:Int):Vector3{
+                val lat=-PI.toFloat()/2f+PI.toFloat()*j/bands
+                val az=2f*PI.toFloat()*i/slices
+                return c.cpy().add(r*cos(lat)*cos(az),r*sin(lat),r*cos(lat)*sin(az))
+            }
+            for(j in 0 until bands)for(i in 0 until slices){
+                val a=vertexAt(j,i);val b=vertexAt(j,i+1);val d=vertexAt(j+1,i);val e=vertexAt(j+1,i+1)
+                val pulse=.55f+.45f*sin(i*.8f+j*1.9f+seed*.7f)
+                val opacity=alpha*(.035f+.055f*pulse)
+                tri(a,b,e,0x64bfff,opacity);tri(a,e,d,0x9addff,opacity)
+            }
+            ring(c,r,r*.065f,0xc5f3ff,alpha*.85f)
+            disk(c,r*1.12f,0x68aaff,alpha*.22f,32)
+        }
+        fun shockDisk(c:Vector3,normal:Vector3,r:Float,alpha:Float){
+            val u=Vector3.X.cpy()
+            if(abs(normal.dot(u))>.9f)u.set(Vector3.Z)
+            u.mulAdd(normal,-u.dot(normal)).nor()
+            val v=normal.cpy().crs(u).nor()
+            fun at(i:Int,rad:Float):Vector3{
+                val angle=2f*PI.toFloat()*i/64
+                return c.cpy().mulAdd(u,cos(angle)*rad).mulAdd(v,sin(angle)*rad)
+            }
+            for(i in 0 until 64){
+                val a=at(i,r*.70f);val b=at(i+1,r*.70f)
+                val m=at(i,r*.92f);val n=at(i+1,r*.92f)
+                val x=at(i,r);val y=at(i+1,r)
+                tri(a,b,n,0x44aaff,0f,0f,alpha*.52f);tri(a,n,m,0x44aaff,0f,alpha*.52f,alpha*.52f)
+                tri(m,n,y,0xffedc3,alpha,alpha,0f);tri(m,y,x,0xffedc3,alpha,0f,0f)
+            }
+        }
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
         Gdx.gl.glDepthMask(false);Gdx.gl.glDisable(GL20.GL_CULL_FACE);Gdx.gl.glEnable(GL20.GL_BLEND)
         try{
@@ -172,8 +206,34 @@ class CombatVisuals{
                 count=0;mesh.begin(cam.combined,GL20.GL_TRIANGLES)
                 for(f in events){
                     val c=position(f)
-                    val r=max(f.lengthMetres/unit*.55f,px(c)*5f)
-                    if(!cam.frustum.sphereInFrustum(c,r*5f))continue
+                    val visual=if(f.combat!=null)ShipScale.combatMagnification(c.len()*unit,c.cpy().sub(cam.position).dot(cam.direction)*unit,f.lengthMetres,cam.fieldOfView) else 1f
+                    val r=max(f.lengthMetres/unit*.55f*visual,px(c)*5f)
+                    if(!cam.frustum.sphereInFrustum(c,if(f.energyBurst)max(r*8f,f.waveRadius/unit*visual) else r*5f))continue
+                    if(f.energyBurst){
+                        if(pass==0)continue
+                        if(f.age<f.collapseTime){
+                            val charge=(f.age/f.chargeTime).coerceIn(0f,1f)
+                            val collapse=((f.age-f.chargeTime)/(f.collapseTime-f.chargeTime)).coerceIn(0f,1f)
+                            val radius=r*(.55f+charge*1.15f)*(1f-collapse*collapse*.94f)
+                            energySphere(c,radius,(.26f+charge*.7f).coerceAtMost(1f),f.id+(f.age*12).toInt())
+                            disk(c,radius*.65f,0xe4f8ff,charge*.32f+collapse*.6f)
+                        }else{
+                            val p=((f.age-f.collapseTime)/(f.duration-f.collapseTime)).coerceIn(0f,1f)
+                            val fade=1f-p
+                            val normal=Vector3.Y.cpy().rotate(Vector3.X,-f.pitch).rotate(Vector3.Y,f.yaw)
+                            if(local)inverse.transform(normal)
+                            // Disk is in the destroyed hull's plane, not tied to camera.
+                            val wave=max(r*1.25f,f.waveRadius/unit*visual)*( .16f+.84f*(1f-(1f-p)*(1f-p)))
+                            shockDisk(c,normal,wave,fade*fade)
+                            flash(c,r*(.8f+p*1.6f),0xffb76a,(1f-p*4f).coerceAtLeast(0f))
+                            for(i in 0 until f.fragments){
+                                val dir=direction(i,f.id+17);val distance=r*(.12f+p*(2f+i%5))
+                                val head=c.cpy().mulAdd(dir,distance);val tail=c.cpy().mulAdd(dir,(distance-r*.14f).coerceAtLeast(0f))
+                                streak(tail,head,max(px(head)*.5f,r*.006f),0xffbb67,fade*fade,0f)
+                            }
+                        }
+                        continue
+                    }
                     val t=(f.age/f.duration).coerceIn(0f,1f)
                     for(i in 0 until f.bursts){
                         val delay=if(i==0)0f else i*.44f/f.bursts

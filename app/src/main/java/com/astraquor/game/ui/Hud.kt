@@ -385,7 +385,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         }
         if(scannerCandidate!=null&&contacts.none{it.deposit.id==scannerCandidate})scannerCandidate=null
         val item=contacts.firstOrNull{it.deposit.id==scannerCandidate}
-        scannerMap.update(s.pose,contacts,s.navigationContact?.id)
+        scannerMap.update(s.pose,contacts,s.navigationContact?.id,s.scoutTracks())
         scannerMap.preview(item?.deposit?.id)
         val text="СКАНЕР · "+s.sector+" · "+contacts.size+" рудн. · "+s.research.known(s.currentSystem).size+" аном."
         if(scannerStatus.text.toString()!=text)scannerStatus.text=text
@@ -1689,7 +1689,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
 /** The HUD radar draws only strokes and marks onto the flight surface. It is
  * read-only: the existing scan, combat recognition and input rules are untouched. */
 private class FlightMiniRadar(t:Theme,private val s:GameState):View(t.c){
-    private data class Blip(val x:Float,val y:Float,val kind:MapRelation?,val selected:Boolean=false)
+    private data class Blip(val x:Float,val y:Float,val kind:MapRelation?,val selected:Boolean=false,val angle:Float=0f,val scout:Boolean=false,val off:Boolean=false)
     private val ink=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val d=resources.displayMetrics.density
     private val cyan=0xff55d9ed.toInt()
@@ -1711,9 +1711,10 @@ private class FlightMiniRadar(t:Theme,private val s:GameState):View(t.c){
         range=s.crewScanRange.coerceAtLeast(1.0)
         val frame=ShipRadar.Frame(p,range)
         val next=mutableListOf<Blip>()
-        fun add(dx:Double,dy:Double,dz:Double,relation:MapRelation?,selected:Boolean=false){
-            val point=frame.project(dx,dy,dz)?:return
-            next.add(Blip(point.x,point.y,relation,selected))
+        fun add(dx:Double,dy:Double,dz:Double,relation:MapRelation?,selected:Boolean=false,angle:Float=0f,scout:Boolean=false){
+            val visible=frame.project(dx,dy,dz)
+            val point=visible?:if(scout)frame.edge(dx,dy,dz) else return
+            next.add(Blip(point.x,point.y,relation,selected,angle,scout,visible==null))
         }
         for(c in s.trafficContacts){
             if(c.hullFraction<=0f||c.phase==TrafficPhase.SERVICE)continue
@@ -1723,13 +1724,13 @@ private class FlightMiniRadar(t:Theme,private val s:GameState):View(t.c){
                 c.id==910000->MapRelation.ALLIED
                 else->MapRelation.NEUTRAL
             }
-            add(c.position.x-p.x,c.position.y-p.y,c.position.z-p.z,relation,s.shipApproach.targetId==c.id)
+            add(c.position.x-p.x,c.position.y-p.y,c.position.z-p.z,relation,s.shipApproach.targetId==c.id,frame.course(c.velocity,c.yaw,c.pitch))
         }
         if(s.battle)for(c in s.targeting.targets){
             if(c.hp<=0)continue
             val scale=com.astraquor.game.render.ShipScale.WORLD_METRES.toDouble()
             val relation=if(ShipRadar.detects(s.targeting.distance(c).toDouble(),s.crewRadarRange))MapRelation.HOSTILE else MapRelation.UNKNOWN
-            add(c.x*scale-p.x,c.y*scale-p.y,c.z*scale-p.z,relation,s.targeting.selected?.id==c.id)
+            add(c.x*scale-p.x,c.y*scale-p.y,c.z*scale-p.z,relation,s.targeting.selected?.id==c.id,frame.course(c.velocity,c.yaw,c.pitch))
         }
         fun drone(value:MiningDroneSnapshot,hull:Int=value.hull){
             if(hull<=0)return
@@ -1737,7 +1738,10 @@ private class FlightMiniRadar(t:Theme,private val s:GameState):View(t.c){
             add(v.x.toDouble(),v.y.toDouble(),v.z.toDouble(),MapRelation.ALLIED)
         }
         s.mining.snapshots().forEach{drone(it)}
-        s.scout.snapshot()?.let{drone(it)}
+        for(track in s.scoutTracks()){
+            val v=track.position
+            add(v.x-p.x,v.y-p.y,v.z-p.z,MapRelation.ALLIED,angle=frame.course(track.direction,0f,0f),scout=true)
+        }
         s.repairDrone.snapshots().forEach{drone(it.flight)}
         s.fighters.snapshots().forEach{drone(it.flight,it.hull)}
         // Geological discovery remains controlled by the existing survey.
@@ -1790,13 +1794,20 @@ private class FlightMiniRadar(t:Theme,private val s:GameState):View(t.c){
         }
         for(b in points.sortedBy{it.selected}){
             val x=cx+b.x*radius;val y=cy+b.y*radius
+            if(b.scout&&!b.off){
+                canvas.save();val clip=android.graphics.Path().apply{addCircle(cx,cy,radius,android.graphics.Path.Direction.CW)};canvas.clipPath(clip)
+                stroke(0x7048e4a0,0.7f);canvas.drawCircle(x,y,(ScoutRecon.RANGE_METRES/range*radius).toFloat(),ink);canvas.restore()
+            }
+            canvas.save();canvas.rotate(b.angle,x,y)
             when(b.kind){
-                MapRelation.ALLIED->{fill(green);canvas.drawCircle(x,y,2.8f*d,ink)}
+                MapRelation.ALLIED->triangle(x,y,3.8f*d,green)
                 MapRelation.HOSTILE->triangle(x,y,3.8f*d,red)
-                MapRelation.NEUTRAL->diamond(x,y,2.7f*d,gray)
+                MapRelation.NEUTRAL->triangle(x,y,3.3f*d,gray)
                 MapRelation.UNKNOWN->label("?",x,y+2.5f*d,gray,10f)
                 null->diamond(x,y,3*d,if(b.selected)amber else 0x9944d6bf.toInt())
             }
+            canvas.restore()
+            if(b.scout&&b.off){stroke(green);canvas.drawCircle(x,y,5*d,ink)}
             if(b.selected){stroke(amber,1.2f);canvas.drawCircle(x,y,5.8f*d,ink)}
         }
         triangle(cx,cy,5*d,cyan)

@@ -97,6 +97,7 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var launchLids:List<Float> = emptyList()
     @Volatile var missileLaunchFx:List<com.astraquor.game.model.MissileBay.LaunchFx> = emptyList()
     @Volatile var missileFlights:List<com.astraquor.game.model.MissileBay.Projectile> = emptyList()
+    @Volatile var playerDestroyed=false
     @Volatile var shipExplosions:List<com.astraquor.game.model.ShipExplosion> = emptyList()
     @Volatile var missileExplosions:List<com.astraquor.game.model.MissileExplosion> = emptyList()
     private var lidModel:Model?=null
@@ -481,13 +482,14 @@ class SpaceScene:ApplicationAdapter(){
         if(trial==null&&visualSystem.stations.isNotEmpty())altairSky.drawStations(camera,null,pose,ShipScale.sceneMetresPerUnit,stationSignals)
         // The dedicated shader is used only for opaque ship geometry.
         // Keep a working default renderer on devices rejecting the shader.
-        if(!surfaceFailed){
+        val showHull=trial!=null||!playerDestroyed||shipExplosions.any{it.player&&it.retainHull}
+        if(showHull&&!surfaceFailed){
             surfaceBatch.begin(camera)
             try{current?.let{surfaceBatch.render(it,environment)}}
             catch(e:RuntimeException){surfaceFailed=true;Gdx.app.error("Vektar","Surface shader fallback",e)}
             finally{surfaceBatch.end()}
         }
-        if(surfaceFailed){
+        if(showHull&&surfaceFailed){
             modelBatch.begin(camera)
             current?.let{modelBatch.render(it,environment)}
             modelBatch.end()
@@ -520,7 +522,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         if(trial==null){
             modelBatch.begin(camera);renderAsteroids(camera,false);renderMiningDrones(camera,false);modelBatch.end()
-            renderPlayerTurrets(camera);renderLaunchLids(camera)
+            if(showHull){renderPlayerTurrets(camera);renderLaunchLids(camera)}
         }
         if(trial==null){
             modelBatch.begin(camera);renderEnemies(camera,w,h,false);modelBatch.end()
@@ -528,7 +530,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         if(trial==null&&(telemetry.battle||combatImpacts.isNotEmpty()||combatPulses.isNotEmpty()))drawCombatPulses(camera,false)
         if(trial==null){drawHullDamage(camera,false);drawMiningEffects(camera,false);drawShipExplosions(camera,false)}
-        if(showEffects){
+        if(showEffects&&(!playerDestroyed||trial!=null)){
             val shipTransform=current?.transform
             if(shipTransform!=null){
                 if(activeExhaustKey!=exhaustKey||exhausts.size!=ship.nozzles.size){
@@ -788,7 +790,9 @@ class SpaceScene:ApplicationAdapter(){
     }
     private fun renderTraffic(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean,marks:MutableList<TargetMark>){
         if(!trafficActive)return
-        val contacts=trafficContacts
+        val dying=shipExplosions.filter{it.retainHull}.mapNotNull{it.traffic}
+        val dyingIds=dying.map{it.id}.toSet()
+        val contacts=trafficContacts.filter{it.id !in dyingIds}+dying
         if(trafficRenderSector!=sector){
             trafficRenderSector=sector
             // Reuse shared meshes, discard departed sector's per-ship GL instances.
@@ -844,7 +848,7 @@ class SpaceScene:ApplicationAdapter(){
                 instance.transform.rotate(Vector3.Y,contact.yaw).rotate(Vector3.X,-contact.pitch)
                 if(derelict)instance.transform.scale(1f/unit,1f/unit,1f/unit) else instance.transform.scale(scale,scale,scale).translate(-centre.x,-centre.y,-centre.z)
                 modelBatch.render(instance,droneLight)
-                if(!derelict){
+                if(!derelict&&contact.id !in dyingIds){
                 if(contact.civilian){
                     val mounts=ship.copy(hardpoints=ship.hardpoints.mapIndexed{i,m->
                         m.copy(type=contact.loadout?.weapon(m.id)?:CivilianFleet.weapons(contact.modelIndex).getOrNull(i),y=m.y+.04f)
@@ -860,6 +864,7 @@ class SpaceScene:ApplicationAdapter(){
                 renderNpcExhaust(contact.id,contact.faction,instance.transform,ship,jetSpeed)
                 }
             }
+            if(contact.id in dyingIds)continue
             if(contact.phase==TrafficPhase.SERVICE&&contact.hull.size.internal)continue
             if(local&&!ArkonBridge.throughWindow(delta))continue
             val projected=cam.project(position.cpy(),0f,0f,w,h)
@@ -873,9 +878,11 @@ class SpaceScene:ApplicationAdapter(){
     }
     private fun renderEnemies(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean){
         val marks=mutableListOf<com.astraquor.game.model.TargetMark>()
-        if(telemetry.battle){
-            for(enemy in combatTargets){
-                if(enemy.hp<=0)continue
+        val dying=shipExplosions.filter{it.retainHull}.mapNotNull{it.combat}
+        val dyingIds=dying.map{it.id}.toSet()
+        if(telemetry.battle||dying.isNotEmpty()){
+            for(enemy in combatTargets.filter{it.id !in dyingIds}+dying){
+                if(enemy.hp<=0&&enemy.id !in dyingIds)continue
                 val ship=ShipScale.ship(enemy.faction,enemy.shipClass)
                 val physicalScale=ShipScale.visualScale(ship)
                 val key=enemy.faction*6+enemy.shipClass
@@ -899,6 +906,7 @@ class SpaceScene:ApplicationAdapter(){
                 if(local)target.transform.rotate(pose.rotation().conjugate())
                 target.transform.rotate(Vector3.Y,enemy.yaw).rotate(Vector3.X,-enemy.pitch).scale(scale,scale,scale)
                 modelBatch.render(target,environment)
+                if(enemy.id in dyingIds)continue
                 renderMilitaryTurrets(enemy.id,ship,target.transform,militaryAims[enemy.id],miningClock,enemy.loadout)
                 renderNpcExhaust(enemy.id,enemy.faction,target.transform,ship,750)
                 val bearing=com.astraquor.game.model.TargetNavigation.bearing(delta.dot(right),delta.dot(cam.up),forward)

@@ -125,7 +125,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         if(!p.contains("scanner_type"))scannerStock[ScannerType.DETAILED.ordinal]=stock[6].coerceIn(0,999)
         stock[6]=0;restoreScanner(savedScanner)
         Catalog.sectors.filter{it=="Альтаир-7"||it==sector||p.contains("survey_resolution_"+it)}.forEach{sectorName->
-            survey.restore(sectorName,p.getInt("survey_resolution_"+sectorName,0),p.getInt("survey_selected_"+sectorName,-1))
+            survey.restore(sectorName,p.getInt("survey_resolution_"+sectorName,0),p.getInt("survey_selected_"+sectorName,-1),p.getString("survey_discovered_v1_"+sectorName,null))
             survey.all(sectorName).forEach{deposit->deposit.remaining.indices.forEach{i->
                 deposit.remaining[i]=p.getInt("survey_stock_"+sectorName+"_"+deposit.id+"_"+i,deposit.remaining[i]).coerceIn(0,deposit.remaining[i])
             }}
@@ -249,13 +249,15 @@ class StateStore(private val context: Context,private val namespace:String="astr
         // A fresh campaign must not resurrect any previous sector's ore or timer.
         val knownSectors=s.survey.generatedSectors.toSet()
         Catalog.sectors.filter{it !in knownSectors&&p.contains("survey_resolution_"+it)}.forEach{name->
-            e.remove("survey_resolution_"+name).remove("survey_selected_"+name).remove("survey_recovery_v1_"+name)
+            e.remove("survey_resolution_"+name).remove("survey_selected_"+name).remove("survey_recovery_v1_"+name).remove("survey_discovered_v1_"+name)
             for(id in 0 until SectorSurvey.depositCount(name))for(i in 0..5)e.remove("survey_stock_"+name+"_"+id+"_"+i)
         }
         s.survey.generatedSectors.forEach{sectorName->
             e.putString("survey_recovery_v1_"+sectorName,s.survey.encodeRecovery(sectorName))
             e.putInt("survey_resolution_"+sectorName,s.survey.resolution(sectorName))
             e.putInt("survey_selected_"+sectorName,s.survey.selected(sectorName)?.id?:-1)
+            val discovered=s.survey.encodeDiscovered(sectorName)
+            if(discovered==null)e.remove("survey_discovered_v1_"+sectorName) else e.putString("survey_discovered_v1_"+sectorName,discovered)
             s.survey.all(sectorName).forEach{deposit->deposit.remaining.indices.forEach{i->e.putInt("survey_stock_"+sectorName+"_"+deposit.id+"_"+i,deposit.remaining[i])}}
         }
         e.putInt("reactor_type",s.reactor.ordinal).putInt("energy_priority",s.energyPriority.ordinal)

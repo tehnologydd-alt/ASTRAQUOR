@@ -50,13 +50,14 @@ class SectorSurvey{
     }
     private val sectors=mutableMapOf<String,List<Deposit>>()
     val generatedSectors get()=(sectors.keys+resolutions.keys).toList()
+    private val partial=mutableMapOf<String,MutableSet<Int>>()
     private val resolutions=mutableMapOf<String,Int>()
     private val destinations=mutableMapOf<String,Int>()
     private val awaySince=mutableMapOf<String,Double>()
     private var observed:String?=null
     var activeSeconds=0.0
         private set
-    fun reset(){sectors.clear();resolutions.clear();destinations.clear();awaySince.clear();observed=null;activeSeconds=0.0}
+    fun reset(){sectors.clear();partial.clear();resolutions.clear();destinations.clear();awaySince.clear();observed=null;activeSeconds=0.0}
     /** The game calls this once per active simulation frame, never on a timer
      * while paused or closed. No device wall clock is consulted. */
     fun advanceTime(seconds:Double){
@@ -161,10 +162,19 @@ class SectorSurvey{
         deposits.toList()
     }
     fun resolution(sector:String)=resolutions[sector]?:0
-    fun discover(sector:String,level:Int){resolutions[sector]=maxOf(resolution(sector),level.coerceIn(1,3))}
-    fun known(sector:String)=if(resolution(sector)>0)all(sector) else emptyList()
-    fun restore(sector:String,level:Int,selected:Int){
-        if(level in 1..3)discover(sector,level)
+    fun discover(sector:String,level:Int){resolutions[sector]=maxOf(resolution(sector),level.coerceIn(1,3));partial.remove(sector)}
+    fun discoverFromScout(sector:String,origin:TrafficPoint):Int{
+        if(resolution(sector)>0&&sector !in partial)return 0
+        val ids=partial.getOrPut(sector){mutableSetOf()}
+        val before=ids.size
+        all(sector).filter{TrafficPoint(it.x,it.y,it.z).distance(origin)<=ScoutRecon.RANGE_METRES}.forEach{ids.add(it.id)}
+        if(ids.isNotEmpty())resolutions[sector]=maxOf(resolution(sector),2)
+        return ids.size-before
+    }
+    fun encodeDiscovered(sector:String)=partial[sector]?.sorted()?.joinToString(",")
+    fun known(sector:String)=if(resolution(sector)>0)all(sector).filter{partial[sector]?.contains(it.id)?:true} else emptyList()
+    fun restore(sector:String,level:Int,selected:Int,discovered:String?=null){
+        if(level in 1..3){discover(sector,level);if(discovered!=null)partial[sector]=discovered.split(',').mapNotNull{it.toIntOrNull()}.toMutableSet()}
         select(sector,selected)
     }
     fun select(sector:String,id:Int):Boolean{

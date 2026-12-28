@@ -10,6 +10,9 @@ import kotlin.math.*
 /** Real discovered sector coordinates, independent viewport zoom and focus. */
 class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var contacts:List<ResourceContact>,
     private var selected:Int?,private val choose:(Int?)->Unit):View(t.c){
+    private var scouts=emptyList<ScoutTrack>()
+    var scoutProvider:(()->List<ScoutTrack>)?=null
+    var resourceProvider:(()->List<ResourceContact>)?=null
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private val points=mutableListOf<Triple<Int,Float,Float>>()
     private val density=resources.displayMetrics.density
@@ -21,7 +24,7 @@ class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var c
     private fun autoRange():Double{
         val x=if(sectorFocus)0.0 else pose.x
         val z=if(sectorFocus)0.0 else pose.z
-        return maxOf(1000.0,contacts.maxOfOrNull{hypot(it.deposit.x-x,it.deposit.z-z)}?:1000.0)*1.12
+        return maxOf(1000.0,contacts.maxOfOrNull{hypot(it.deposit.x-x,it.deposit.z-z)}?:1000.0,scouts.maxOfOrNull{hypot(it.position.x-x,it.position.z-z)+ScoutRecon.RANGE_METRES}?:1000.0)*1.12
     }
     private fun range():Double=manualRange?:autoRange().coerceAtLeast(if(sectorFocus)25000.0 else 1000.0)
     fun zoom(inward:Boolean){
@@ -34,11 +37,13 @@ class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var c
     fun resetZoom(){manualRange=null;invalidate()}
     fun scaleText()=if(range()<1000)range().toInt().toString()+" м" else (range()/1000).roundToInt().toString()+" км"
     fun preview(id:Int?){candidate=id;invalidate()}
-    fun update(pose:FlightMotion.Pose,contacts:List<ResourceContact>,selected:Int?){
-        this.pose=pose;this.contacts=contacts;this.selected=selected;invalidate()
+    fun update(pose:FlightMotion.Pose,contacts:List<ResourceContact>,selected:Int?,scouts:List<ScoutTrack> = emptyList()){
+        this.pose=pose;this.contacts=contacts;this.selected=selected;this.scouts=scouts;invalidate()
     }
     init{contentDescription="Карта обнаруженных месторождений сектора";isClickable=true}
     override fun onDraw(c:Canvas){
+        scoutProvider?.let{scouts=it()};resourceProvider?.let{contacts=it()}
+        if(scoutProvider!=null)postInvalidateDelayed(250)
         super.onDraw(c);val w=width.toFloat();val h=height.toFloat()
         if(w<=0||h<=0)return
         val cx=w/2;val cy=h/2;val radius=min(w,h)*.43f
@@ -103,6 +108,19 @@ class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var c
         val off=route?.deposit
         if(off!=null&&hypot(x(off.x)-cx,y(off.z)-cy)>radius){
             val (dx,dy)=clampPoint(x(off.x),y(off.z));p.style=Paint.Style.STROKE;p.strokeWidth=density;p.color=0xffffa733.toInt();c.drawCircle(dx,dy,5*density,p)
+        }
+        for(scout in scouts){
+            val sx=x(scout.position.x);val sy=y(scout.position.z)
+            val (dx,dy)=clampPoint(sx,sy)
+            if(hypot(sx-cx,sy-cy)<=radius){
+                c.save();val clip=Path().apply{addCircle(cx,cy,radius,Path.Direction.CW)};c.clipPath(clip)
+                p.style=Paint.Style.STROKE;p.strokeWidth=.8f*density;p.color=0x8848e4a0.toInt()
+                c.drawCircle(dx,dy,(ScoutRecon.RANGE_METRES/extent*radius).toFloat(),p);c.restore()
+            }
+            color(0xff48e4a0.toInt());c.save();c.rotate(Math.toDegrees(atan2(scout.direction.x,scout.direction.z)).toFloat(),dx,dy)
+            val arrow=Path().apply{moveTo(dx,dy-5*density);lineTo(dx+4*density,dy+4*density);lineTo(dx-4*density,dy+4*density);close()}
+            c.drawPath(arrow,p);c.restore()
+            p.textSize=8*density;c.drawText("Р-"+(scout.id+1),dx+5*density,dy-3*density,p)
         }
         color(0xff55e3fa.toInt())
         val forward=pose.rotation().transform(com.badlogic.gdx.math.Vector3(0f,0f,1f))

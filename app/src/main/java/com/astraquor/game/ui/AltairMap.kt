@@ -31,7 +31,7 @@ object AltairMap {
         val colour:Int,val relation:MapRelation?=null,val size:ShipSizeClass?=null,
         val body:AltairSystem.Body?=null,val station:Int?=null,val deposit:Deposit?=null,
         val traffic:TrafficContact?=null,val combat:CombatTarget?=null,val targetId:Int?=null,
-        val heading:Double=0.0,val pitch:Double=0.0,val hull:Float?=null,val signatureId:Int?=null,val site:ResearchSite?=null){
+        val heading:Double=0.0,val pitch:Double=0.0,val hull:Float?=null,val signatureId:Int?=null,val site:ResearchSite?=null,val scoutRange:Double=0.0){
         // Only the private navigation reference is present for unknown ships.
         // The card does not receive their class, faction, loadout or name.
         val routeShipId get()=traffic?.id?:signatureId
@@ -87,7 +87,11 @@ object AltairMap {
                 origin+TrafficPoint(v.x.toDouble(),v.y.toDouble(),v.z.toDouble()),green,MapRelation.ALLIED,ShipSizeClass.S,targetId=id,heading=NpcFlight.yaw(TrafficPoint(direction.x.toDouble(),direction.y.toDouble(),direction.z.toDouble())).toDouble(),hull=hull.toFloat()/maxHull.coerceAtLeast(1)))
         }
         for(d in s.mining.snapshots())drone(d,2000+d.id,"Добыча-${d.id+1}")
-        s.scout.snapshot()?.let{drone(it,2100,"Разведчик")}
+        for(track in s.scoutTracks()){
+            entries.add(Entry("deck:"+ (2100+track.id),"Разведчик-"+(track.id+1),MapKind.MILITARY,track.position,green,MapRelation.ALLIED,ShipSizeClass.S,
+                targetId=2100+track.id,heading=NpcFlight.yaw(track.direction).toDouble(),pitch=Math.toDegrees(kotlin.math.atan2(track.direction.y,kotlin.math.hypot(track.direction.x,track.direction.z))),
+                hull=s.scout.integrity[track.id].toFloat()/s.scout.integrity.maxHull,scoutRange=ScoutRecon.RANGE_METRES))
+        }
         for(r in s.repairDrone.snapshots())drone(r.flight,2200+r.flight.id,"Ремонт-${r.flight.id+1}")
         for(f in s.fighters.snapshots())drone(f.flight,1000+f.flight.id,f.kind.label+"-"+(f.flight.id%100+1),f.hull,f.maxHull,true)
         return entries
@@ -154,7 +158,7 @@ object AltairMap {
         fun visibleEntries()=entries.filter(::visible)
         fun reset(){
             centre=TrafficPoint(0.0,0.0,0.0)
-            span=maxOf(s.currentSystem.overviewRadius,player(s).length()*1.1)
+            span=maxOf(s.currentSystem.overviewRadius,player(s).length()*1.1,s.scoutTracks().maxOfOrNull{it.position.length()*1.15}?:0.0)
             zoom=1.0;offX=0.0;offY=0.0;azimuth=25.0;tilt=46.0;invalidate()
         }
         fun focus(v:TrafficPoint){centre=v;offX=0.0;offY=0.0;invalidate()}
@@ -297,6 +301,11 @@ object AltairMap {
                     val ground=project(e.point.altitude(centre.y))
                     line(c,ground,q,0x80587384.toInt(),.8f,true);p.color=0xff577082.toInt();c.drawCircle(ground.x,ground.y,d(1.5f),p)
                 }
+                if(e.scoutRange>0){
+                    val sr=(e.scoutRange*scale()).toFloat()
+                    p.style=Paint.Style.FILL;p.color=0x1048e4a0;c.drawCircle(q.x,q.y,sr,p)
+                    p.style=Paint.Style.STROKE;p.color=0x8848e4a0.toInt();p.strokeWidth=d(.8f);c.drawCircle(q.x,q.y,sr,p)
+                }
                 shape(c,e,q,r)
                 if(e.key==selected){
                     p.color=orange;p.style=Paint.Style.STROKE;p.strokeWidth=d(1.4f);c.drawCircle(q.x,q.y,r+d(5f),p);p.style=Paint.Style.FILL
@@ -307,7 +316,7 @@ object AltairMap {
             // so nearby station/ore markers cannot paint over the readable labels.
             val priority=markers.sortedByDescending{(e,_,_)->when{e.key==selected->4;e.kind==MapKind.PLAYER->3;e.kind.station->2;e.body!=null->1;else->0}}
             for((e,q,r) in priority){
-                if(!(e.kind==MapKind.PLAYER||e.key==selected||e.kind.station||e.body!=null||span/zoom<=60_000.0&&e.kind==MapKind.DEPOSIT))continue
+                if(!(e.kind==MapKind.PLAYER||e.scoutRange>0||e.key==selected||e.kind.station||e.body!=null||span/zoom<=60_000.0&&e.kind==MapKind.DEPOSIT))continue
                 val name=if(e.kind==MapKind.PLAYER)"М7" else e.name
                 p.textSize=d(9f)
                 val tw=p.measureText(name)

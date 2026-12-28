@@ -51,6 +51,23 @@ class ScoutDroneTest {
         assertTrue(scans>=system.bodies.size)
         assertFalse(d.active)
     }
+    @Test fun allScoutsHaveIndependentTracks(){
+        val d=ScoutDrone();assertTrue(launch(d))
+        assertEquals(setOf(0,1,2,3),d.tracks(FlightMotion.Pose()).map{it.id}.toSet())
+    }
+    @Test fun radarCourseMatchesHeadingUp(){
+        val frame=ShipRadar.Frame(FlightMotion.Pose(),20000.0)
+        assertEquals(0f,frame.course(TrafficPoint(0.0,0.0,1.0),0f,0f),.01f)
+        assertEquals(180f,kotlin.math.abs(frame.course(TrafficPoint(0.0,0.0,-1.0),0f,0f)),.01f)
+        assertEquals(90f,frame.course(TrafficPoint(-1.0,0.0,0.0),0f,0f),.01f)
+    }
+    @Test fun largeExplosionRetainsHullUntilSingleBurst(){
+        val fx=ShipExplosion(1,0.0,0.0,0.0,400f,0f,0f,energyBurst=true)
+        assertTrue(fx.retainHull);assertTrue(fx.crossesBurst(fx.collapseTime))
+        assertFalse(fx.copy(age=fx.collapseTime).retainHull)
+        assertFalse(fx.copy(age=fx.collapseTime).crossesBurst(fx.duration))
+        assertTrue(fx.waveRadius>fx.copy(lengthMetres=200f).waveRadius)
+    }
     @Test fun energyLimitedLaunch(){
         val d=ScoutDrone()
         assertTrue(launch(d,2))

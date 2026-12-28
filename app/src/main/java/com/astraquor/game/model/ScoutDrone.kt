@@ -5,7 +5,7 @@ import com.astraquor.game.render.CarrierHangar
 
 /** One independent reconnaissance sortie, in carrier-local metres. */
 private class ScoutSortie(private val id:Int,private val integrity:DroneHull) {
-    companion object { const val SPEED=180f; const val CRUISE_SPEED=300000f; const val SCAN_SECONDS=5f; const val COST=60 }
+    companion object { const val SPEED=180f; const val CRUISE_SPEED=45000f; const val SCAN_SECONDS=5f; const val COST=60 }
     fun damage(amount:Int):Boolean{if(!integrity.damage(id,amount))return false;if(integrity[id]==0){reset();status="Разведчик уничтожен"};return true}
     enum class Phase(val label:String){ DOCKED("Ангар"), OUTBOUND("Вылет"), SCAN("Сканирование"), RETURN("Возврат") }
     var phase=Phase.DOCKED
@@ -16,6 +16,8 @@ private class ScoutSortie(private val id:Int,private val integrity:DroneHull) {
     private var anchor=FlightMotion.Pose()
     private var carrier=FlightMotion.Pose()
     private var homing:Vector3?=null
+    private var obstaclesWorld=emptyList<Pair<Vector3,Float>>()
+    private var homePath=emptyList<Vector3>()
     private var homeDirection=Vector3.Z.cpy()
     fun updateCarrier(pose:FlightMotion.Pose){carrier=pose}
     private fun toAnchor(p:Vector3):Vector3=anchor.rotation().conjugate().transform(carrier.rotation().transform(p.cpy()).add((carrier.x-anchor.x).toFloat(),(carrier.y-anchor.y).toFloat(),(carrier.z-anchor.z).toFloat()))
@@ -35,11 +37,12 @@ private class ScoutSortie(private val id:Int,private val integrity:DroneHull) {
     }
     val accepting get()=phase==Phase.OUTBOUND||phase==Phase.SCAN
     private val total get()=lengths.lastOrNull()?:0f
-    fun start(current:String,pose:FlightMotion.Pose,unit:Float,rocks:List<Deposit>,system:GalaxySystem,assigned:List<AltairSystem.Body>):Boolean {
+    fun start(current:String,pose:FlightMotion.Pose,unit:Float,rocks:List<Deposit>,system:GalaxySystem,assigned:List<Vector3>):Boolean {
         if(active||integrity[id]==0||pose.speed!=0)return false
-        anchor=pose;carrier=pose;homing=null
+        anchor=pose;carrier=pose;homing=null;homePath=emptyList()
         val inverse=pose.rotation().conjugate()
         val obstacles=rocks.map{r->inverse.transform(Vector3((r.x-pose.x).toFloat(),(r.y-pose.y).toFloat(),(r.z-pose.z).toFloat())) to (r.radiusMetres+20f)}
+        obstaclesWorld=obstacles+system.bodies.map{b->inverse.transform(Vector3((b.x-pose.x).toFloat(),(b.y-pose.y).toFloat(),(b.z-pose.z).toFloat())) to (b.radius+500.0).toFloat()}
         fun clear(a:Vector3,b:Vector3):Boolean {
             val delta=b.cpy().sub(a)
             return obstacles.none{(center,r)->
@@ -60,15 +63,12 @@ private class ScoutSortie(private val id:Int,private val integrity:DroneHull) {
             if(chosen!=null)break
         }
         val departure=chosen?:return false
-        val points=assigned.map{b->
-            val v=inverse.transform(Vector3((b.x-pose.x).toFloat(),(b.y-pose.y).toFloat(),(b.z-pose.z).toFloat()))
-            v.add(0f,(b.radius+35000.0).toFloat(),0f)
-        }.toMutableList()
+        val points=assigned.map{it.cpy()}.toMutableList()
         val route=departure.toMutableList()
         route.add(Vector3(if(id%2==0)18000f else -18000f,300f,if(id<2)18000f else -18000f))
         while(points.isNotEmpty()){
             val next=points.minByOrNull{it.dst2(route.last())}?:break
-            route.add(next);points.remove(next)
+            route.addAll(safeLeg(route.last(),next));points.remove(next)
         }
         if(points.isEmpty()&&route.size==4)route.add(Vector3(if(id%2==0)35000f else -35000f,300f,if(id<2)35000f else -35000f))
         path=route
@@ -77,8 +77,26 @@ private class ScoutSortie(private val id:Int,private val integrity:DroneHull) {
         sector=current;distance=0f;timer=0f;scannedWaypoint=2;phase=Phase.OUTBOUND;status="Разведчик: вылет"
         return true
     }
-    fun recall(){if(active&&phase!=Phase.RETURN){phase=Phase.RETURN;status="Разведчик: возврат"}}
-    fun reset(){homing=null;phase=Phase.DOCKED;path=emptyList();lengths=floatArrayOf();distance=0f;timer=0f;status="Разведчик готов"}
+    private fun safeLeg(from:Vector3,to:Vector3):List<Vector3>{
+        fun clear(a:Vector3,b:Vector3):Boolean{
+            val delta=b.cpy().sub(a)
+            return obstaclesWorld.none{(p,r)->
+                if(a.dst2(p)<r*r||b.dst2(p)<r*r)false else {
+                    val t=(p.cpy().sub(a).dot(delta)/delta.len2().coerceAtLeast(.001f)).coerceIn(0f,1f)
+                    a.cpy().mulAdd(delta,t).dst2(p)<r*r
+                }
+            }
+        }
+        if(clear(from,to))return listOf(to)
+        val dirs=listOf(Vector3.X,Vector3.Y,Vector3.Z,Vector3(-1f,0f,0f),Vector3(0f,-1f,0f),Vector3(0f,0f,-1f))
+        return dirs.mapNotNull{axis->
+            val level=maxOf(from.dot(axis),to.dot(axis),obstaclesWorld.maxOfOrNull{(p,r)->p.dot(axis)+r+3000f}?:0f)
+            val a=from.cpy().mulAdd(axis,level-from.dot(axis));val b=to.cpy().mulAdd(axis,level-to.dot(axis))
+            if(clear(from,a)&&clear(a,b)&&clear(b,to))listOf(a,b,to) else null
+        }.minByOrNull{from.dst(it[0])+it[0].dst(it[1])+it[1].dst(it[2])}?:listOf(to)
+    }
+    fun recall(){if(active&&phase!=Phase.RETURN){phase=Phase.RETURN;homePath=emptyList();status="Разведчик: возврат"}}
+    fun reset(){homing=null;homePath=emptyList();phase=Phase.DOCKED;path=emptyList();lengths=floatArrayOf();distance=0f;timer=0f;status="Разведчик готов"}
     /** Returns true exactly once, when the scan is complete. */
     fun advance(dt:Float,current:String):Boolean {
         if(!active)return false
@@ -94,11 +112,14 @@ private class ScoutSortie(private val id:Int,private val integrity:DroneHull) {
             Phase.SCAN->{timer-=seconds;if(timer<=0f){if(distance>=total)recall() else {phase=Phase.OUTBOUND;status="Разведчик: дальняя разведка"};return true}}
             Phase.RETURN->{
                 val p=homing?:routePosition().also{homing=it}
-                val goal=toAnchor(path.first())
+                val berth=toAnchor(path.first())
+                if(homePath.isEmpty())homePath=safeLeg(p,berth)
+                val goal=if(homePath.size>1)homePath.first() else berth
                 val delta=goal.cpy().sub(p)
                 val gap=delta.len()
                 val step=(if(gap>2000f)CRUISE_SPEED else SPEED)*seconds
-                if(gap<=step&&carrier.speed==0){reset();status="Разведчик в ангаре"}
+                if(gap<=step&&homePath.size>1){p.set(goal);homePath=homePath.drop(1)}
+                else if(gap<=step&&carrier.speed==0){reset();status="Разведчик в ангаре"}
                 else if(gap>0.01f){homeDirection=delta.nor();p.mulAdd(homeDirection,minOf(step,gap))}
             }
             Phase.DOCKED->Unit
@@ -123,7 +144,7 @@ private class ScoutSortie(private val id:Int,private val integrity:DroneHull) {
 
 /** Four independent scout sorties with disjoint assignments. */
 class ScoutDrone {
-    companion object { const val COST=60; const val COUNT=4; const val SPEED=180f; const val CRUISE_SPEED=300000f; const val SCAN_SECONDS=5f }
+    companion object { const val COST=60; const val COUNT=4; const val SPEED=180f; const val CRUISE_SPEED=45000f; const val SCAN_SECONDS=5f }
     val integrity=DroneHull(COUNT,650)
     enum class Phase(val label:String){ DOCKED("Ангар"), OUTBOUND("Разведка"), SCAN("Сканирование"), RETURN("Возврат") }
     private val units=List(COUNT){ScoutSortie(it,integrity)}
@@ -137,12 +158,20 @@ class ScoutDrone {
         if(active||pose.speed!=0)return false
         val available=units.indices.filter{integrity[it]>0}.take(maxCount.coerceAtLeast(0))
         if(available.isEmpty())return false
-        val groups=available.associateWith{mutableListOf<AltairSystem.Body>()}
+        val groups=available.associateWith{mutableListOf<Vector3>()}
         val inverse=pose.rotation().conjugate()
-        for(b in system.bodies){
-            val v=inverse.transform(Vector3((b.x-pose.x).toFloat(),(b.y-pose.y).toFloat(),(b.z-pose.z).toFloat()))
+        fun assign(v:Vector3){
             val quadrant=(if(v.x>=0)0 else 1)+(if(v.z>=0)0 else 2)
-            groups.getValue(if(quadrant in available)quadrant else available.minByOrNull{groups.getValue(it).size}!!).add(b)
+            groups.getValue(if(quadrant in available)quadrant else available.minByOrNull{groups.getValue(it).size}!!).add(v)
+        }
+        fun local(x:Double,y:Double,z:Double)=inverse.transform(Vector3((x-pose.x).toFloat(),(y-pose.y).toFloat(),(z-pose.z).toFloat()))
+        for(b in system.bodies)assign(local(b.x,b.y+b.radius+24000.0,b.z))
+        for(d in rocks)assign(local(d.x,d.y+d.radiusMetres+2500.0,d.z))
+        val extent=maxOf(70000.0,system.bodies.maxOfOrNull{kotlin.math.hypot(it.x,it.z)+it.radius}?:0.0)
+        for(i in 0 until 8){
+            val angle=i*Math.PI/4
+            val r=extent*(if(i%2==0).65 else .95)
+            assign(local(kotlin.math.sin(angle)*r,12000.0,kotlin.math.cos(angle)*r))
         }
         for(i in available)if(!units[i].start(current,pose,unit,rocks,system,groups.getValue(i))){reset();return false}
         return active
@@ -167,5 +196,11 @@ class ScoutDrone {
     }
     fun serviceDocked(warehouse:IntArray)=units.sumOf{it.serviceDocked(warehouse)}
     fun snapshots()=units.mapNotNull{it.snapshot()}
+    fun tracks(pose:FlightMotion.Pose)=snapshots().map{d->
+        val v=pose.rotation().transform(Vector3(d.x,d.y,d.z));val dir=pose.rotation().transform(Vector3(d.dx,d.dy,d.dz))
+        ScoutTrack(d.id,TrafficPoint(pose.x+v.x,pose.y+v.y,pose.z+v.z),TrafficPoint(dir.x.toDouble(),dir.y.toDouble(),dir.z.toDouble()))
+    }
     fun snapshot()=snapshots().firstOrNull()
 }
+
+ data class ScoutTrack(val id:Int,val position:TrafficPoint,val direction:TrafficPoint)
