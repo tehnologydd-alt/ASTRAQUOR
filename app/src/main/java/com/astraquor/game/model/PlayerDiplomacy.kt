@@ -15,10 +15,33 @@ enum class PlayerStanding(val label:String,val min:Int){
 
 enum class TradeAccess(val label:String){REQUIRED("Требуется разрешение"),OPEN("Разрешена"),BLOCKED("Запрещена"),SUSPENDED("Приостановлена")}
 
+enum class DiplomaticAgreement(val label:String,val min:Int,val description:String){
+    MINING("Разрешение на добычу",-9,"Добыча в системах под контролем фракции."),
+    NON_AGGRESSION("Договор о ненападении",10,"Безопасная стыковка даже при недоверии; прекращается при открытой враждебности."),
+    SERVICE("Сервисное соглашение",20,"Скидка 10% на ремонт M7 на станциях фракции."),
+    INTELLIGENCE("Обмен разведданными",40,"Карты месторождений и сигнатур в текущей системе фракции.")
+}
+enum class AgreementAccess(val label:String){AVAILABLE("Доступно"),ACTIVE("Действует"),LOCKED("Недоступно"),SUSPENDED("Приостановлено")}
 class PlayerDiplomacy {
     private val reputation=IntArray(4)
     private val tradeRemainder=LongArray(4)
     private val permits=BooleanArray(4)
+    private val agreements=IntArray(4)
+    fun agreementAccess(faction:Int,type:DiplomaticAgreement):AgreementAccess{
+        if(faction !in reputation.indices)return AgreementAccess.LOCKED
+        val signed=agreements[faction] and (1 shl type.ordinal)!=0
+        val min=if(signed&&type==DiplomaticAgreement.NON_AGGRESSION)-39 else type.min
+        if(reputation[faction]<min)return if(signed)AgreementAccess.SUSPENDED else AgreementAccess.LOCKED
+        return if(signed)AgreementAccess.ACTIVE else AgreementAccess.AVAILABLE
+    }
+    fun hasAgreement(faction:Int,type:DiplomaticAgreement)=agreementAccess(faction,type)==AgreementAccess.ACTIVE
+    fun requestAgreement(faction:Int,type:DiplomaticAgreement):Boolean{
+        if(agreementAccess(faction,type)!=AgreementAccess.AVAILABLE)return false
+        agreements[faction]=agreements[faction] or (1 shl type.ordinal)
+        return true
+    }
+    fun canDock(faction:Int)=faction in reputation.indices&&(standing(faction).dockingAllowed||hasAgreement(faction,DiplomaticAgreement.NON_AGGRESSION))
+    fun serviceDiscount(faction:Int)=if(hasAgreement(faction,DiplomaticAgreement.SERVICE))10 else 0
     private val milestones=mutableSetOf<String>()
     fun reputation(faction:Int)=reputation.getOrElse(faction){0}
     fun standing(faction:Int)=PlayerStanding.of(reputation(faction))
@@ -45,6 +68,7 @@ class PlayerDiplomacy {
         if(faction !in reputation.indices)return 0
         val old=reputation[faction]
         reputation[faction]=(old.toLong()+delta).coerceIn(-100L,100L).toInt()
+        if(standing(faction).hostile)agreements[faction]=agreements[faction] and (1 shl DiplomaticAgreement.NON_AGGRESSION.ordinal).inv()
         return reputation[faction]-old
     }
     /** Trade builds friendly relations, not an alliance. Count actual turnover
@@ -59,21 +83,23 @@ class PlayerDiplomacy {
         if(faction !in reputation.indices||!milestones.add(key))return 0
         return change(faction,delta)
     }
-    fun reset(){reputation.fill(0);tradeRemainder.fill(0);milestones.clear();permits.fill(false)}
-    fun encode()="2|"+reputation.joinToString(",")+"|"+tradeRemainder.joinToString(",")+"|"+milestones.sorted().joinToString(",")+"|"+permits.joinToString(","){if(it)"1" else "0"}
+    fun reset(){reputation.fill(0);tradeRemainder.fill(0);milestones.clear();permits.fill(false);agreements.fill(0)}
+    fun encode()="3|"+reputation.joinToString(",")+"|"+tradeRemainder.joinToString(",")+"|"+milestones.sorted().joinToString(",")+"|"+permits.joinToString(","){if(it)"1" else "0"}+"|"+agreements.joinToString(",")
     fun restore(value:String?):Boolean{
         if(value.isNullOrEmpty()){reset();return true}
         val parts=value.split('|')
-        if(!((parts.size==4&&parts[0]=="1")||(parts.size==5&&parts[0]=="2")))return false
-        val access=if(parts.size==5)parts[4].split(',').map{when(it){"0"->false;"1"->true;else->return false}} else List(4){false}
+        if(!((parts.size==4&&parts[0]=="1")||(parts.size==5&&parts[0]=="2")||(parts.size==6&&parts[0]=="3")))return false
+        val access=if(parts.size>=5)parts[4].split(',').map{when(it){"0"->false;"1"->true;else->return false}} else List(4){false}
         if(access.size!=4)return false
+        val signed=if(parts.size==6)parts[5].split(',').map{it.toIntOrNull()?.takeIf{n->n in 0..((1 shl DiplomaticAgreement.values().size)-1)}?:return false} else List(4){0}
+        if(signed.size!=4)return false
         val scores=parts[1].split(',').map{it.toIntOrNull()?.takeIf{n->n in -100..100}?:return false}
         val amounts=parts[2].split(',').map{it.toLongOrNull()?.takeIf{n->n in 0L..19999L}?:return false}
         if(scores.size!=4||amounts.size!=4)return false
         reset()
         scores.forEachIndexed{i,n->reputation[i]=n};amounts.forEachIndexed{i,n->tradeRemainder[i]=n}
         milestones.addAll(parts[3].split(',').filter{it.isNotBlank()})
-        access.forEachIndexed{i,v->permits[i]=v}
+        access.forEachIndexed{i,v->permits[i]=v};signed.forEachIndexed{i,v->agreements[i]=v}
         return true
     }
 }

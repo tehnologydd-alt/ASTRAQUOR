@@ -578,7 +578,7 @@ class GameState {
         val faction=currentSystem.stationFaction?:return
         reputationNotice(faction,playerDiplomacy.trade(faction,value),"Торговля")
     }
-    val playerStationAllowed get()=currentSystem.stationFaction?.let{playerDiplomacy.standing(it).dockingAllowed}?:true
+    val playerStationAllowed get()=currentSystem.stationFaction?.let{playerDiplomacy.canDock(it)}?:true
     val playerStationTradeAccess get()=currentSystem.stationFaction?.let{playerDiplomacy.tradeAccess(it)}?:TradeAccess.OPEN
     val playerStationTradeAllowed get()=playerStationTradeAccess==TradeAccess.OPEN
     fun requestFactionTradePermit(faction:Int):Boolean{
@@ -588,6 +588,27 @@ class GameState {
         return true
     }
 
+    val territoryFaction:Int? get()=when(galaxyOwnership.owner(sector)){
+        GalaxyOwner.VEKTAR->0;GalaxyOwner.SIRAN->1;GalaxyOwner.TARGON->2;GalaxyOwner.ELIOR->3;else->null
+    }
+    val playerMiningAllowed get()=territoryFaction?.let{playerDiplomacy.hasAgreement(it,DiplomaticAgreement.MINING)}?:true
+    fun requestFactionAgreement(faction:Int,type:DiplomaticAgreement):Boolean{
+        if(hp<=0||!playerDiplomacy.requestAgreement(faction,type))return false
+        log("Дипломатия: "+Catalog.factions[faction].name+" · "+type.label)
+        soundEvent?.invoke("interface/menu_open.ogg");return true
+    }
+    fun canExchangeIntel(faction:Int)=hp>0&&!battle&&territoryFaction==faction&&
+        playerDiplomacy.hasAgreement(faction,DiplomaticAgreement.INTELLIGENCE)&&
+        (survey.known(sector).size<survey.all(sector).size||currentSystem.researchSites.any{!research.known(it)})
+    fun exchangeFactionIntel(faction:Int):Boolean{
+        if(!canExchangeIntel(faction))return false
+        survey.discover(sector,1)
+        val newSites=currentSystem.researchSites.filter{!research.known(it)}
+        research.discover(currentSystem)
+        log("Дипломатия: разведданные · "+sector);soundEvent?.invoke("interface/menu_open.ogg")
+        newSites.forEach{anomalyDialogue(homeCampaign.discoveryDialogue(it))}
+        return true
+    }
     fun scoutReported(id:Int)=scoutRecon.knows(sector,id)
     val crewRadarRange get()=ShipRadar.RANGE_METRES*(100+crew.bonus(CrewSkill.RADAR))/100.0
     fun shipIdentified(contact:TrafficContact)=ShipRadar.detects(contact.distance(pose),crewRadarRange)||scoutReported(contact.id)
@@ -1006,6 +1027,7 @@ class GameState {
         if(item!=CargoItem.PROBE&&(mining.active||fighters.active||repairDrone.active))return "Другая палубная группа в работе"
         return when(item){
             CargoItem.MINING_DRONE->when{
+                !playerMiningAllowed->"Требуется разрешение на добычу · Фракции / Дипломатия"
                 mining.integrity.available==0->"Нет исправных дронов"
                 navigationContact==null->"Выберите разведанный астероид"
                 navigationContact?.depleted==true->"Месторождение исчерпано"
@@ -1027,7 +1049,7 @@ class GameState {
             else->null
         }
     }
-    val canLaunchDrones get()=!wormhole.active&&!manualCruise&&!docking.locked&&mining.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&navigationContact?.canDispatchDrones(pose)==true&&mining.hasCapacity(navigationContact,cargoHold)
+    val canLaunchDrones get()=playerMiningAllowed&&!wormhole.active&&!manualCruise&&!docking.locked&&mining.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&navigationContact?.canDispatchDrones(pose)==true&&mining.hasCapacity(navigationContact,cargoHold)
     fun toggleMining():Boolean{
         if(mining.active){mining.recall();return true}
         if(!canLaunchDrones)return false
@@ -1041,7 +1063,7 @@ class GameState {
         val before=mining.revision
         if(mining.active){
             val target=survey.known(sector).firstOrNull{it.id==mining.targetId}
-            if(battle)mining.recall()
+            if(battle||!playerMiningAllowed)mining.recall()
             if(hp<=0)mining.reset() else mining.advance(dt*(1f+crew.bonus(CrewSkill.MINING)/100f),sector,target,cargoHold,productionPlan().raw){item,count->receiveMinedCargo(item,count)}
             if(mining.revision!=before)log("Добыча: доставлено "+mining.deliverySummary+" · всего "+mining.delivered+" т за операцию")
         }
@@ -1757,7 +1779,7 @@ class GameState {
         var limit=minOf(credits.toLong()/price,cargoHold.freeUnits(item).toLong())
         dockedStation?.let{station->
             val market=localStationMarket?:return 0
-            limit=minOf(limit,market.quantity(station,item).toLong(),
+            limit=minOf(limit,market.availableForSale(station,item).toLong(),
                 (Int.MAX_VALUE.toLong()-market.balance(station))/price)
         }
         return limit.coerceIn(0L,Int.MAX_VALUE.toLong()).toInt()
@@ -1784,7 +1806,7 @@ class GameState {
         val station=dockedStation
         if(station!=null){
             val market=localStationMarket?:return false
-            if(!market.take(station,item,count))return false
+            if(!market.takeForSale(station,item,count))return false
             if(!market.receiveCredits(station,cost)){market.put(station,item,count);return false}
         }
         check(cargoHold.add(item,count))
@@ -1803,18 +1825,22 @@ class GameState {
         check(cargoHold.remove(item,count))
         credits+=value.toInt();if(station!=null){stationTradeReputation(value);if(currentSystem.stationFaction==2&&item==CargoItem.STEEL)recordFactionContract(FactionContract.TARGON,count)};refreshProductionPlan();log("Торговля: продано "+item.label+" × "+count);return true
     }
-    val stationRepairPrice get()=(localStationMarket?.buyPrice(CargoItem.ARMOR_PANEL)?:altairWorld.market.buyPrice(CargoItem.ARMOR_PANEL))+50
+    val stationRepairPrice  :Int get(){
+        val base=(localStationMarket?.buyPrice(CargoItem.ARMOR_PANEL)?:altairWorld.market.buyPrice(CargoItem.ARMOR_PANEL))+50
+        val discount=currentSystem.stationFaction?.let{playerDiplomacy.serviceDiscount(it)}?:0
+        return (base*(100-discount)/100).coerceAtLeast(1)
+    }
     fun stationRepair():Int{
         val station=dockedStation?:return 0
         if(battle||hp<=0||!playerStationAllowed)return 0
         val missing=(maxHull-hp).coerceAtLeast(0)+(maxArmor-armor).coerceAtLeast(0)
         val market=localStationMarket?:return 0
         val n=minOf((missing+HangarService.HULL_PER_PLATE-1)/HangarService.HULL_PER_PLATE,
-            market.quantity(station,CargoItem.ARMOR_PANEL),credits/stationRepairPrice,
+            market.availableForSale(station,CargoItem.ARMOR_PANEL),credits/stationRepairPrice,
             (Int.MAX_VALUE-market.balance(station))/stationRepairPrice)
         if(n<=0)return 0
         val cost=n.toLong()*stationRepairPrice
-        if(!market.take(station,CargoItem.ARMOR_PANEL,n))return 0
+        if(!market.takeForSale(station,CargoItem.ARMOR_PANEL,n))return 0
         if(!market.receiveCredits(station,cost)){market.put(station,CargoItem.ARMOR_PANEL,n);return 0}
         credits-=cost.toInt()
         val points=minOf(missing,n*HangarService.HULL_PER_PLATE)

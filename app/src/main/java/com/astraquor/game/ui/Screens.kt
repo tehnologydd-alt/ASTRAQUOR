@@ -311,10 +311,12 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             card.addView(legend)
             val access=s.playerDiplomacy.tradeAccess(i)
             val status=t.row()
-            tile(status,"Стыковка",if(standing.dockingAllowed)"Разрешена" else "Закрыта",if(standing.dockingAllowed)0xff70e5a8.toInt() else 0xffff777d.toInt())
+            tile(status,"Стыковка",if(s.playerDiplomacy.canDock(i))"Разрешена" else "Закрыта",if(s.playerDiplomacy.canDock(i))0xff70e5a8.toInt() else 0xffff777d.toInt())
             tile(status,"Торговля",access.label,tradeColor(access))
             card.addView(status)
             card.addView(t.text("Профиль: "+factionProfile(i),12f,t.muted))
+            val signed=DiplomaticAgreement.values().filter{s.playerDiplomacy.hasAgreement(i,it)}
+            card.addView(t.text("Соглашения: "+signed.size+"/"+DiplomaticAgreement.values().size+(if(signed.isNotEmpty())" · "+signed.joinToString(", "){it.label} else ""),11f,t.gold))
             card.addView(t.text("Скидка на покупки: до "+s.playerDiplomacy.tradeDiscount(i)+"% · при дружбе +10, доверии +40, союзе +80",11f,t.gold))
             card.addView(t.goldButton("Связь с "+f.name){diplomaticChannel(i)},LinearLayout.LayoutParams(-1,t.compactHeight(39,34)).apply{topMargin=t.dp(3)})
             FactionContract.forFaction(i)?.let{factionContractCard(card,it,"Фракции")}
@@ -352,7 +354,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             rel.addView(t.text(standing.label+" · "+(if(score>0)"+" else "")+score,14f,ReputationMeter.color(standing),true))
             rel.addView(ReputationMeter(t,score,ReputationMeter.color(standing)),LinearLayout.LayoutParams(-1,t.dp(9)))
             val status=t.row()
-            tile(status,"Стыковка",if(standing.dockingAllowed)"Разрешена" else "Закрыта",if(standing.dockingAllowed)0xff70e5a8.toInt() else 0xffff777d.toInt())
+            tile(status,"Стыковка",if(s.playerDiplomacy.canDock(i))"Разрешена" else "Закрыта",if(s.playerDiplomacy.canDock(i))0xff70e5a8.toInt() else 0xffff777d.toInt())
             tile(status,"Торговля",access.label,tradeColor(access))
             rel.addView(status)
             root.addView(rel,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(4)})
@@ -369,6 +371,26 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             }.apply{isEnabled=s.hp>0},LinearLayout.LayoutParams(-1,t.compactHeight(37,33)).apply{topMargin=t.dp(4)})
             agreement.addView(t.text("Торговые привилегии: до "+s.playerDiplomacy.tradeDiscount(i)+"% на покупки. Дружелюбие +10: 3% · доверие +40: 6% · союз +80: 10%.",11f,t.gold))
             root.addView(agreement,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(4)})
+            val agreements=detailPanel()
+            agreements.addView(t.text("ДИПЛОМАТИЧЕСКИЕ СОГЛАШЕНИЯ",12f,f.color,true))
+            for(type in DiplomaticAgreement.values()){
+                val state=s.playerDiplomacy.agreementAccess(i,type)
+                val line=t.row()
+                line.addView(t.text(type.label,12f,t.white,true),LinearLayout.LayoutParams(0,-2,1f))
+                line.addView(t.text(state.label,10.5f,if(state==AgreementAccess.ACTIVE)0xff70e5a8.toInt() else t.muted,true))
+                agreements.addView(line)
+                agreements.addView(t.text(type.description,10.5f,t.muted))
+                if(state==AgreementAccess.AVAILABLE)agreements.addView(t.goldButton("Заключить"){
+                    if(s.requestFactionAgreement(i,type)){granted=true;changed();render()}
+                }.apply{isEnabled=s.hp>0},LinearLayout.LayoutParams(-1,t.compactHeight(32,28)))
+                else if(state!=AgreementAccess.ACTIVE)agreements.addView(t.text("Требуется репутация "+(if(type.min>0)"+" else "")+type.min,10f,t.gold))
+                if(type==DiplomaticAgreement.INTELLIGENCE&&state==AgreementAccess.ACTIVE){
+                    agreements.addView(tabletButton(t,"Получить данные текущей системы"){
+                        if(s.exchangeFactionIntel(i)){granted=true;changed();render()}
+                    }.apply{isEnabled=s.canExchangeIntel(i)},LinearLayout.LayoutParams(-1,t.compactHeight(32,28)))
+                }
+            }
+            root.addView(agreements,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(4)})
             val actions=t.row()
             actions.addView(tabletButton(t,"Контракты фракции"){
                 leavingForContracts=true;d.dismiss();missionChoice=7;contractFilter=0;open("Задания")

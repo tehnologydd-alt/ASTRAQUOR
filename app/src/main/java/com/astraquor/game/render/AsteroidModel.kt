@@ -48,7 +48,7 @@ object AsteroidModel{
             val phi=k*2.3999632f+id*.71f
             val r=sqrt(1-y*y)
             val n=Vector3(cos(phi)*r,y,sin(phi)*r)
-            Cut(n,.48f+hash(id,k,4,39)*.39f)
+            Cut(n,.64f+hash(id,k,4,39)*.27f)
         }
         val hollow=Vector3(.65f-hash(id,3,2,37),.45f-hash(id,9,2,37),.60f-hash(id,5,3,37)).nor()
         Shape(axes[0],axes[1],axes[2],cuts,hollow)
@@ -57,13 +57,20 @@ object AsteroidModel{
         val s=shape(id)
         val x=d.x;val y=d.y;val z=d.z
         var r=1f/sqrt(x*x/(s.ax*s.ax)+y*y/(s.ay*s.ay)+z*z/(s.az*s.az)).coerceAtLeast(.001f)
-        // Sharp planar fracture surfaces, rather than uniform spherical dents.
-        for(c in s.cuts){val q=d.dot(c.n);if(q>.08f)r=min(r,c.offset/q)}
-        val broad=fbm(x*3.6f,y*3.6f,z*3.6f,id+87)
-        val ridge=1f-abs(2f*noise(x*9f,y*9f,z*9f,id+19)-1f)
-        val chip=noise(x*23f,y*23f,z*23f,id+53)
-        val hollow=((d.dot(s.hollow)-.78f)/.22f).coerceIn(0f,1f)
-        r=r*(.84f+.29f*broad+.13f*ridge.pow(3))-.13f*hollow*hollow+.065f*(chip-.5f)
+        // Large broken faces with a rounded transition; no high-frequency
+        // displacement. Fine cracks and grains belong in the material.
+        for(c in s.cuts){
+            val q=d.dot(c.n)
+            if(q>.08f){
+                val cut=c.offset/q
+                val h=(.08f-abs(r-cut)).coerceAtLeast(0f)/.08f
+                r=min(r,cut)-h*h*.02f
+            }
+        }
+        val broad=noise(x*2.5f,y*2.5f,z*2.5f,id+87)
+        val chips=noise(x*5f,y*5f,z*5f,id+19)
+        val hollow=((d.dot(s.hollow)-.70f)/.30f).coerceIn(0f,1f)
+        r=r*(.92f+.17f*broad+.045f*chips)-.09f*hollow*hollow
         return r.coerceIn(.29f,1f)
     }
 
@@ -74,18 +81,18 @@ object AsteroidModel{
     // reflection. Keep the baked highlights bounded as well as the live shader.
     internal fun mineralGloss(mineral:Int,depleted:Boolean,ore:Float):Float{
         if(depleted)return 0f
-        val peak=when(mineral){0->.10f;1->.17f;2->.13f;3->.16f;4->.045f;else->.15f}
+        val peak=when(mineral){0->.055f;1->.075f;2->.06f;3->.065f;4->.04f;else->.07f}
         val local=((ore-.58f)/.42f).coerceIn(0f,1f)
         return .002f+peak*local*local
     }
-    internal fun reliefLighting(du:Float,dv:Float):Float=(1f+du*2.0f-dv*2.7f).coerceIn(.62f,1.28f)
+    internal fun reliefLighting(du:Float,dv:Float):Float=(1f+du*.85f-dv*1.1f).coerceIn(.78f,1.15f)
     /** 1024x512 spherical material atlas. Shared by mineral; seam-free sampling
      * in 3D, baked microrelief, reflective ore separated from matte rock. */
     fun createMaps(mineral:Int,depleted:Boolean):Maps{
         val w=1024;val h=512
         val seed=if(depleted)931 else 771+mineral*71
         val base=if(depleted)0x3c3936 else when(mineral){0->0x34302d;1->0x343c42;2->0x252b38;3->0x392c27;4->0x55544c;else->0x28243a}
-        val ore=when(mineral){0->0xc17640;1->0xe0e6ea;2->0x377bde;3->0xe89a53;4->0xd6cfb8;else->0xbda0ff}
+        val ore=when(mineral){0->0xc17640;1->0x88929a;2->0x377bde;3->0xe89a53;4->0xd6cfb8;else->0xbda0ff}
         val relief=FloatArray(w*h)
         val metal=FloatArray(w*h)
         val shade=FloatArray(w*h)
@@ -106,8 +113,8 @@ object AsteroidModel{
                 val veins=if(depleted)0f else ((.125f-seam)/.105f).coerceIn(0f,1f).pow(1.5f)*(.45f+.55f*coarse)
                 val clusters=if(depleted)0f else ((coarse-.62f)*4.4f).coerceIn(0f,1f)*(.30f+.70f*fracture)
                 val k=j*w+i
-                metal[k]=max(veins,clusters).coerceIn(0f,1f)
-                relief[k]=coarse*.47f+ridge*.15f+grit*.07f+metal[k]*.22f-crack*.20f
+                metal[k]=(max(veins,clusters)*.72f).coerceIn(0f,1f)
+                relief[k]=coarse*.47f+ridge*.065f+grit*.035f+metal[k]*.08f-crack*.13f
                 shade[k]=(.42f+.65f*coarse+.23f*grit)*(1f-crack*.66f)
             }
         }
@@ -140,10 +147,10 @@ object AsteroidModel{
         return Maps(upload(diffuse),upload(spec))
     }
     fun create(id:Int,mineral:Int,depleted:Boolean,maps:Maps,near:Boolean):Model{
-        val rings=if(near)48 else 20;val sides=if(near)80 else 32
+        val rings=if(near)36 else 20;val sides=if(near)64 else 32
         val builder=ModelBuilder();builder.begin()
         val material=Material("ore",ColorAttribute.createDiffuse(Color.WHITE),TextureAttribute.createDiffuse(maps.diffuse),
-            TextureAttribute.createSpecular(maps.specular),ColorAttribute.createSpecular(.28f,.28f,.28f,1f),FloatAttribute.createShininess(if(mineral==4||depleted)8f else 17f))
+            TextureAttribute.createSpecular(maps.specular),ColorAttribute.createSpecular(.075f,.075f,.075f,1f),FloatAttribute.createShininess(if(mineral==4||depleted)6f else 9f))
         val usage=VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal or VertexAttributes.Usage.TextureCoordinates
         val part=builder.part("asteroid",GL20.GL_TRIANGLES,usage.toLong(),material)
         fun point(d:Vector3)=d.cpy().scl(radial(d,id))
@@ -153,13 +160,13 @@ object AsteroidModel{
             val pos=point(d)
             val tangent=if(abs(d.y)>.99f)Vector3(1f,0f,0f) else Vector3.Y.cpy().crs(d).nor()
             val bitangent=d.cpy().crs(tangent).nor()
-            val e=if(near).012f else .035f
+            val e=.045f
             val a=point(d.cpy().mulAdd(tangent,e).nor()).sub(point(d.cpy().mulAdd(tangent,-e).nor()))
             val b=point(d.cpy().mulAdd(bitangent,e).nor()).sub(point(d.cpy().mulAdd(bitangent,-e).nor()))
             val normal=a.crs(b).nor()
             if(normal.dot(d)<0f)normal.scl(-1f)
             if(normal.len2()<.001f)normal.set(d)
-            normal.lerp(d,.06f).nor()
+            normal.lerp(d,.20f).nor()
             MeshPartBuilder.VertexInfo().setPos(pos).setNor(normal).setUV(j.toFloat()/sides,i.toFloat()/rings)
         }}
         for(i in 0 until rings)for(j in 0 until sides){

@@ -171,7 +171,7 @@ internal class InterstellarLogistics(
         for((item,shortage) in targets.mapValues{(item,n)->(n-dest.quantity(b,item)).coerceAtLeast(0)}.filterValues{it>0}.entries.sortedWith(compareByDescending<Map.Entry<CargoItem,Int>>{it.value}.thenBy{it.key.ordinal})){
             if(!item.tradeable)continue
             val price=if(reparationLots!=null)item.price else if(buyer!=null)factionMarket.quoteFromStock(item,source.quantity(a,item),reserve[item]?:1,dest.quantity(b,item),targets.getValue(item)) else 0
-            val surplus=(source.quantity(a,item)-maxOf(20,reserve[item]?:0)).coerceAtLeast(0)
+            val surplus=(source.quantity(a,item)-maxOf(20,reserve[item]?:0,if(buyer!=null||reparationLots!=null)source.protectedStock(a,item) else 0)).coerceAtLeast(0)
             val wanted=minOf((shortage-inbound[item.ordinal]).coerceAtLeast(0),reparationLots?.get(item.ordinal)?:Int.MAX_VALUE)
             val affordable=if(price>0&&reparationLots==null)funds/price else Long.MAX_VALUE
             val n=minOf(surplus.toLong(),wanted.toLong(),mass/item.kg,volume/item.litres,

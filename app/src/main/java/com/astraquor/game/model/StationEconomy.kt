@@ -44,6 +44,15 @@ class StationEconomy(kinds:List<StationKind> = StationKind.values().toList(),pri
             StationKind.BASE->seed(i,listOf(CargoItem.STEEL,CargoItem.NICKEL_ALLOY,CargoItem.ARMOR_PANEL,CargoItem.CHIP),220)
         }}
     }
+    private val initialStock=Array(roles.size){stock[it].copyOf()}
+    /** Reserve is 10% of the normal stock, not of the declining current quantity. */
+    fun protectedStock(station:Int,item:CargoItem):Int{
+        if(station !in stock.indices||!item.tradeable)return 0
+        val baseline=maxOf(initialStock[station][item.ordinal],regularTargets[station][item]?:0,1)
+        return (baseline+9)/10
+    }
+    fun availableForSale(station:Int,item:CargoItem)=if(!item.tradeable)0 else (quantity(station,item)-protectedStock(station,item)).coerceAtLeast(0)
+    fun takeForSale(station:Int,item:CargoItem,count:Int):Boolean=count in 1..availableForSale(station,item)&&take(station,item,count)
     private fun seed(station:Int,items:List<CargoItem>,count:Int){items.forEach{stock[station][it.ordinal]=count}}
     fun quantity(station:Int,item:CargoItem)=stock.getOrNull(station)?.get(item.ordinal)?:0
     fun balance(station:Int)=funds.getOrElse(station){0}

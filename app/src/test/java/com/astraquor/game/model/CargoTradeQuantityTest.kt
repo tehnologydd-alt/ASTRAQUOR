@@ -42,13 +42,14 @@ class CargoTradeQuantityTest{
         val s=docked();val station=s.dockedStation!!
         val market=s.altairWorld.market;val item=CargoItem.IRON_ORE
         val initial=market.quantity(station,item)
-        assertTrue(initial>3);assertTrue(market.take(station,item,initial-3))
+        val reserve=market.protectedStock(station,item)
+        assertTrue(initial>reserve+3);assertTrue(market.take(station,item,initial-reserve-3))
         s.credits=s.cargoBuyUnit(item)*2
         assertEquals(2,s.maxCargoBuy(item))
         val before=s.cargo[item.ordinal]
         assertFalse(s.buyCargo(item,3))
         assertFalse(s.buyCargo(item,0))
-        assertEquals(3,market.quantity(station,item));assertEquals(before,s.cargo[item.ordinal])
+        assertEquals(reserve+3,market.quantity(station,item));assertEquals(before,s.cargo[item.ordinal])
         assertTrue(s.buyCargo(item,2))
         assertEquals(0,s.maxCargoBuy(item))
         val balance=market.balance(station)

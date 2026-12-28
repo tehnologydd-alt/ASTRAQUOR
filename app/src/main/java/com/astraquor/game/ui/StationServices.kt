@@ -69,7 +69,7 @@ object StationServices{
         val listPanel=t.column().apply{background=menuSurface(t);setPadding(t.dp(5),t.dp(3),t.dp(5),t.dp(3))}
         val header=t.row()
         fun head(label:String,w:Float){header.addView(t.text(label,9.5f,t.gold,true),LinearLayout.LayoutParams(0,-2,w))}
-        head("ТОВАР",2.3f);head("Станция",1f);head("М7",.8f);head("Купить",.9f);head("Продать",.9f)
+        head("ТОВАР",2.3f);head("К продаже",1f);head("М7",.8f);head("Купить",.9f);head("Продать",.9f)
         listPanel.addView(header)
         val list=t.column();val sc=ScrollView(t.c).apply{addView(list)}
         listPanel.addView(sc,LinearLayout.LayoutParams(-1,0,1f))
@@ -110,7 +110,7 @@ object StationServices{
         val rows=mutableListOf<Row>()
         fun filtered()=items.filter{item->
             category.contains(item)&&TradeCategory.matches(item,search.text.toString())&&when(scope){
-                1->item.tradeable&&market.quantity(station,item)>0
+                1->item.tradeable&&market.availableForSale(station,item)>0
                 2->s.cargo[item.ordinal]>0
                 else->true
             }
@@ -129,7 +129,7 @@ object StationServices{
                 click();category=c;drawFilters();showList();sc.scrollTo(0,0);refresh()
             },LinearLayout.LayoutParams(0,t.compactHeight(31,27),if(c==TradeCategory.COMPONENTS)1.35f else 1f))}
             scopes.removeAllViews()
-            listOf("Каталог","На станции","В трюме").forEachIndexed{i,label->
+            listOf("Каталог","К продаже","В трюме").forEachIndexed{i,label->
                 scopes.addView(tabletButton(t,label,i==scope){click();scope=i;drawFilters();showList();sc.scrollTo(0,0);refresh()},
                     LinearLayout.LayoutParams(0,t.compactHeight(32,28),1f))
             }
@@ -163,11 +163,11 @@ object StationServices{
             if(filtered()!=rows.map{it.item})showList()
             rows.forEach{row->
                 val item=row.item
-                val qty=market.quantity(station,item)
+                val qty=market.availableForSale(station,item)
                 row.stock.text=if(item.tradeable)qty.toString()+" "+item.unit else "—"
                 row.stock.setTextColor(if(qty>0&&item.tradeable)green else t.muted)
                 row.held.text=s.cargo[item.ordinal].toString()+" "+item.unit
-                row.buy.text=if(item.tradeable)s.cargoBuyUnit(item).toString() else "—"
+                row.buy.text=if(item.tradeable&&qty>0)s.cargoBuyUnit(item).toString() else "—"
                 row.sell.text=if(item.tradeable)s.cargoSellUnit(item).toString() else "—"
             }
             val item=selected
@@ -177,7 +177,7 @@ object StationServices{
             }else{
                 val quantity=market.quantity(station,item)
                 val held=s.cargo[item.ordinal]
-                stock.text="На станции: "+(if(item.tradeable)quantity.toString()+" "+item.unit else "не продаётся")
+                stock.text=if(item.tradeable)"Запас: "+quantity+" · резерв: "+market.protectedStock(station,item)+" · к продаже: "+market.availableForSale(station,item)+" "+item.unit else "Не продаётся"
                 hold.text="В трюме: "+held+" "+item.unit+" · Склад: "+s.warehouse[item.ordinal]+" "+item.unit
                 quote.text=if(item.tradeable){
                     val base=market.buyPrice(item);val actual=s.cargoBuyUnit(item)
@@ -188,13 +188,14 @@ object StationServices{
                     !item.tradeable->"Торговля этим изделием не предусмотрена"
                     tradeAccess!=TradeAccess.OPEN->tradeAccess.label
                     s.battle->"Торговля недоступна в бою"
+                    market.availableForSale(station,item)==0->"Резерв защищён · продать можно: "+maxSell+" "+item.unit
                     else->"Доступно купить: "+maxBuy+" · продать: "+maxSell+" "+item.unit
                 }
                 buy.text="Купить";sell.text="Продать"
                 buy.isEnabled=current()&&maxBuy>0;sell.isEnabled=current()&&maxSell>0
             }
             repair.text="Ремонт · "+s.stationRepairPrice+" кр. / 400"
-            repair.isEnabled=current()&&s.playerStationAllowed&&(s.hp<s.maxHull||s.armor<s.maxArmor)&&market.quantity(station,CargoItem.ARMOR_PANEL)>0&&s.credits>=s.stationRepairPrice
+            repair.isEnabled=current()&&s.playerStationAllowed&&(s.hp<s.maxHull||s.armor<s.maxArmor)&&market.availableForSale(station,CargoItem.ARMOR_PANEL)>0&&s.credits>=s.stationRepairPrice
         }
         search.addTextChangedListener(object:TextWatcher{
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
