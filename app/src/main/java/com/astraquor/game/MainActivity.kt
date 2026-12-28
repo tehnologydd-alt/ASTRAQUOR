@@ -73,7 +73,9 @@ class MainActivity:AndroidApplication(){
                 loadingFlight=false
                 overlay.getChildAt(0).visibility=View.VISIBLE
             }
-            if(activePage==null&&!loadingFlight){
+            // The active session owns simulation time, not the selected UI page.
+            // Command screens and flight loading are presentation only.
+            if(gameSessionActive){
                 val wasBattle=state.battle
                 val wasDocking=state.docking.phase
                 val wasSector=state.sector
@@ -217,25 +219,21 @@ class MainActivity:AndroidApplication(){
                 if(lowShield&&!audioLowShield)audio.play("audio/interface/shield_low.ogg","alerts")
                 audioLowHull=lowHull;audioLowShield=lowShield
                 if(surveyed)audio.play("audio/interface/scanner_complete.ogg","interface")
-                syncScene();hud.refreshFlight()
-                if(now-lastCombatRefresh>=200L||(wasBattle&&!state.battle)){
-                    lastCombatRefresh=now;hud.refresh()
-                    if(wasBattle&&!state.battle)store.save(state)
-                }
-                hud.updateTargetMarks(scene.targetMarks)
-                hud.updateResourceMark(scene.resourceMark)
-                hud.updateAsteroidMarks(scene.asteroidMarks)
-                hud.updateCelestialMarks(scene.celestialMarks)
-            }else if(activePage!=null&&gameSessionActive&&!loadingFlight){
-                // Ship systems continue in command menus; flight and combat simulation remain paused.
-                val delivered=state.advanceMining(dt.coerceIn(0f,0.25f))
-                val surveyed=state.advanceScout(dt)
-                val manufactured=state.advanceWorkshopInMenu(dt)
-                val rosterChanged=state.mining.integrity.consumeChange() or state.scout.integrity.consumeChange()
-                if(delivered)audio.play("audio/operations/cargo_transfer.ogg","environment")
-                if((delivered||surveyed||manufactured||rosterChanged||now-lastWorldSave>=15_000L)&&!suppressSave){
-                    lastWorldSave=now
-                    store.save(state)
+                if(wasBattle&&!state.battle&&!suppressSave)store.save(state)
+                // Keep rendering snapshots current in flight (including its loading
+                // frame), but do not spend time refreshing the hidden flight HUD.
+                if(activePage==null){
+                    syncScene()
+                    if(!loadingFlight){
+                        hud.refreshFlight()
+                        if(now-lastCombatRefresh>=200L||(wasBattle&&!state.battle)){
+                            lastCombatRefresh=now;hud.refresh()
+                        }
+                        hud.updateTargetMarks(scene.targetMarks)
+                        hud.updateResourceMark(scene.resourceMark)
+                        hud.updateAsteroidMarks(scene.asteroidMarks)
+                        hud.updateCelestialMarks(scene.celestialMarks)
+                    }
                 }
             }
             flightHandler.postDelayed(this,33L)
@@ -356,9 +354,13 @@ class MainActivity:AndroidApplication(){
     }
     private fun showPage(page:String){
         if(page=="Магазин"){showPage("Главное меню");return}
-        audio.stopEnergy()
-        audioPreviousShield=null
-        audio.stopEngine()
+        // Moving between command pages must not restart running audio loops.
+        if(page=="Титульный экран"){
+            audio.stopEnergy()
+            audioPreviousShield=null
+            audio.stopEngine()
+            audio.updateBattleMusic(false)
+        }
         hud.releaseCameraControls();state.motion.releaseSteering()
         screens.rememberScrolls()
         if(overlay.childCount>1)overlay.removeViewAt(1)
