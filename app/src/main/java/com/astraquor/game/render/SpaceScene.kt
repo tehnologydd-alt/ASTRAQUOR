@@ -229,6 +229,7 @@ class SpaceScene:ApplicationAdapter(){
     private var externalYaw=0f
     private var externalHeading:Float?=null
     private var externalFollowPitch:Float?=null
+    private val externalHorizon=CameraHorizon()
     private var enginePhase=0f
     @Volatile var cruiseIntensity=0f
     @Volatile var wormholeIntensity=0f
@@ -438,8 +439,9 @@ class SpaceScene:ApplicationAdapter(){
             follow.transform(camera.position)
             ViewLook.orbitDirection(camera.direction,externalYaw,externalElevation,if(closeCombatView)2f else 3f)
             follow.transform(camera.direction)
-            camera.up.set(0f,1f,0f);follow.transform(camera.up)
-            camera.normalizeUp();camera.update()
+            // Keep the screen horizon independent of pitch, bank and orbit angle.
+            externalHorizon.update(camera.direction,dt,camera.up)
+            camera.update()
             current?.transform?.idt()?.rotate(attitude)
             drawPlayerSpace(w,h,camera)
             projectResourceWaypoint(camera,w,h,false)
@@ -1352,7 +1354,7 @@ class SpaceScene:ApplicationAdapter(){
         val fxDt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
         val target=targetPose
         shieldVisual=shieldField.update(telemetry.shield,telemetry.maxShield,fxDt,frameSector!=sector||trial!=null)
-        if(frameSector!=sector){frameSector=sector;framePose=target;externalHeading=null;externalFollowPitch=null}
+        if(frameSector!=sector){frameSector=sector;framePose=target;externalHeading=null;externalFollowPitch=null;externalHorizon.reset()}
         else framePose=FlightPoseSmoothing.approach(framePose,target,fxDt)
         miningClock=(miningClock+fxDt)%1000f
         val fxGoal=if(trial==null&&effects&&!telemetry.battle)cruiseIntensity.coerceIn(0f,1f) else 0f

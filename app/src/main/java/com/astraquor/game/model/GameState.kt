@@ -1739,7 +1739,14 @@ class GameState {
         workshop.wake();refreshProductionPlan()
         return true
     }
-    fun cargoBuyUnit(item:CargoItem)=if(dockedStation!=null)localStationMarket?.buyPrice(item)?:0 else item.price
+    val playerStationDiscount get()=currentSystem.stationFaction?.let{playerDiplomacy.tradeDiscount(it)}?:0
+    fun cargoBuyUnit(item:CargoItem):Int{
+        if(dockedStation==null)return item.price
+        val market=localStationMarket?:return 0
+        val ask=market.buyPrice(item)
+        val faction=currentSystem.stationFaction?:return ask
+        return playerDiplomacy.purchasePrice(faction,ask,market.sellPrice(item))
+    }
     fun cargoSellUnit(item:CargoItem)=if(dockedStation!=null)localStationMarket?.sellPrice(item)?:0 else item.price
     /** Live upper bounds used by the amount dialog and the transaction
      * itself. All counts are whole native units (tonnes or pieces). */

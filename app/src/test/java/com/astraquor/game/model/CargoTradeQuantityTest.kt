@@ -88,6 +88,22 @@ class CargoTradeQuantityTest{
         assertTrue(s.sellCargo(item,1))
     }
 
+    @Test fun factionDiscountIsUsedForActualStationPurchase(){
+        val s=docked();val station=s.dockedStation!!
+        val faction=requireNotNull(s.currentSystem.stationFaction)
+        val market=s.altairWorld.market;val item=CargoItem.IRON_ORE
+        val base=market.buyPrice(item);val bid=market.sellPrice(item)
+        s.playerDiplomacy.change(faction,80)
+        assertEquals(10,s.playerStationDiscount)
+        val price=s.cargoBuyUnit(item)
+        assertEquals(s.playerDiplomacy.purchasePrice(faction,base,bid),price)
+        assertTrue(price<=base)
+        val money=s.credits;val funds=market.balance(station)
+        assertTrue(s.buyCargo(item,1))
+        assertEquals(money-price,s.credits)
+        assertEquals(funds+price,market.balance(station))
+    }
+
     @Test fun generalResourceStoreUsesOneUnitAndActualHoldLimit(){
         val s=GameState();val item=CargoItem.IRON_ORE
         s.credits=3*s.cargoBuyUnit(item)

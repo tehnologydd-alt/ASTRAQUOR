@@ -27,6 +27,25 @@ class TradeAccessTest {
         assertEquals(TradeAccess.SUSPENDED,copy.tradeAccess(2))
         copy.reset();assertEquals(TradeAccess.REQUIRED,copy.tradeAccess(0))
     }
+    @Test fun purchaseDiscountFollowsStandingAndPermit(){
+        val d=PlayerDiplomacy()
+        d.change(0,10)
+        assertEquals(0,d.tradeDiscount(0))
+        assertTrue(d.requestTradePermit(0))
+        assertEquals(3,d.tradeDiscount(0))
+        assertEquals(97,d.purchasePrice(0,100,80))
+        d.change(0,30)
+        assertEquals(6,d.tradeDiscount(0))
+        assertEquals(94,d.purchasePrice(0,100,80))
+        d.change(0,40)
+        assertEquals(10,d.tradeDiscount(0))
+        assertEquals(90,d.purchasePrice(0,100,80))
+        assertEquals(98,d.purchasePrice(0,100,97))
+        assertEquals(0,d.tradeDiscount(1))
+        d.change(0,-100)
+        assertEquals(0,d.tradeDiscount(0))
+        assertEquals(100,d.purchasePrice(0,100,80))
+    }
     @Test fun everyCargoItemHasOneCategoryAndSearchIsCaseInsensitive(){
         for(item in CargoItem.values()){
             assertEquals(1,TradeCategory.values().count{it!=TradeCategory.ALL&&it.contains(item)})

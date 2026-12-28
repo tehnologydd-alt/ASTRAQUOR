@@ -156,7 +156,7 @@ object StationServices{
             if(!current())popup.dismiss()
             cash.text="М7: "+s.credits+" кр. · Станция: "+market.balance(station)+" кр."
             val tradeAccess=s.playerStationTradeAccess
-            access.text="Торговля: "+tradeAccess.label
+            access.text="Торговля: "+tradeAccess.label+if(s.playerStationDiscount>0)" · скидка до "+s.playerStationDiscount+"%" else ""
             access.setTextColor(if(tradeAccess==TradeAccess.OPEN)green else if(tradeAccess==TradeAccess.REQUIRED)t.gold else red)
             permit.visibility=if(tradeAccess==TradeAccess.REQUIRED)View.VISIBLE else View.GONE
             permit.isEnabled=current()&&s.hp>0
@@ -179,7 +179,10 @@ object StationServices{
                 val held=s.cargo[item.ordinal]
                 stock.text="На станции: "+(if(item.tradeable)quantity.toString()+" "+item.unit else "не продаётся")
                 hold.text="В трюме: "+held+" "+item.unit+" · Склад: "+s.warehouse[item.ordinal]+" "+item.unit
-                quote.text=if(item.tradeable)"Купить: "+s.cargoBuyUnit(item)+" кр. · Продать: "+s.cargoSellUnit(item)+" кр. / "+item.unit else "Только бортовое производство / оснащение"
+                quote.text=if(item.tradeable){
+                    val base=market.buyPrice(item);val actual=s.cargoBuyUnit(item)
+                    "Купить: "+actual+" кр. · Продать: "+s.cargoSellUnit(item)+" кр. / "+item.unit+(if(actual<base)" · выгода "+(base-actual)+" кр." else "")
+                }else "Только бортовое производство / оснащение"
                 val maxBuy=s.maxCargoBuy(item);val maxSell=s.maxCargoSell(item)
                 availability.text=when{
                     !item.tradeable->"Торговля этим изделием не предусмотрена"

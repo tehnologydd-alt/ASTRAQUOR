@@ -52,7 +52,8 @@ object ViewLook {
         val error=if(turning)sign(delta)*(abs(delta)-CHASE_TURN_LEAD).coerceAtLeast(0f) else delta
         if(!turning&&abs(error)<.04f)return wrap(target)
         val rate=if(turning)2.2f else 3.5f
-        return wrap(current+error*(1f-exp(-rate*dt.coerceIn(0f,.1f))))
+        val step=dt.coerceIn(0f,.1f)
+        return wrap(current+(error*(1f-exp(-rate*step))).coerceIn(-90f*step,90f*step))
     }
     /** Chase follows bow heading and elevation, but stays independent of hull bank. */
     fun followFrame(heading:Float,pitch:Float)=

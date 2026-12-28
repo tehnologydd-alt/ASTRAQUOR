@@ -7,6 +7,7 @@ enum class PlayerStanding(val label:String,val min:Int){
     val hostile get()=this==ENEMY||this==HOSTILE
     val dockingAllowed get()=this!=DISTRUST&&!hostile
     val tradingAllowed get()=dockingAllowed
+    val purchaseDiscount get()=when(this){FRIENDLY->3;TRUST->6;ALLY->10;else->0}
     companion object{
         fun of(reputation:Int)=values().last{reputation.coerceIn(-100,100)>=it.min}
     }
@@ -27,6 +28,14 @@ class PlayerDiplomacy {
         return if(permits[faction])TradeAccess.OPEN else TradeAccess.REQUIRED
     }
     fun canTrade(faction:Int)=tradeAccess(faction)==TradeAccess.OPEN
+    fun tradeDiscount(faction:Int)=if(canTrade(faction))standing(faction).purchaseDiscount else 0
+    /** Discounts never turn a normal bid/ask spread into free round-trip profits. */
+    fun purchasePrice(faction:Int,ask:Int,bid:Int):Int{
+        val percent=tradeDiscount(faction)
+        if(ask<=0||percent==0||ask<=bid)return ask
+        val discount=(ask.toLong()*percent/100).toInt()
+        return maxOf(ask-discount,bid+1)
+    }
     fun requestTradePermit(faction:Int):Boolean{
         if(tradeAccess(faction)!=TradeAccess.REQUIRED)return false
         permits[faction]=true

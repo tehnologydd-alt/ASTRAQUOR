@@ -315,6 +315,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             tile(status,"Торговля",access.label,tradeColor(access))
             card.addView(status)
             card.addView(t.text("Профиль: "+factionProfile(i),12f,t.muted))
+            card.addView(t.text("Скидка на покупки: до "+s.playerDiplomacy.tradeDiscount(i)+"% · при дружбе +10, доверии +40, союзе +80",11f,t.gold))
             card.addView(t.goldButton("Связь с "+f.name){diplomaticChannel(i)},LinearLayout.LayoutParams(-1,t.compactHeight(39,34)).apply{topMargin=t.dp(3)})
             FactionContract.forFaction(i)?.let{factionContractCard(card,it,"Фракции")}
             info.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(4)})
@@ -366,6 +367,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             if(access==TradeAccess.REQUIRED)agreement.addView(t.goldButton("Запросить разрешение · бесплатно"){
                 if(s.requestFactionTradePermit(i)){granted=true;changed();render()}
             }.apply{isEnabled=s.hp>0},LinearLayout.LayoutParams(-1,t.compactHeight(37,33)).apply{topMargin=t.dp(4)})
+            agreement.addView(t.text("Торговые привилегии: до "+s.playerDiplomacy.tradeDiscount(i)+"% на покупки. Дружелюбие +10: 3% · доверие +40: 6% · союз +80: 10%.",11f,t.gold))
             root.addView(agreement,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(4)})
             val actions=t.row()
             actions.addView(tabletButton(t,"Контракты фракции"){
