@@ -12,12 +12,26 @@ enum class PlayerStanding(val label:String,val min:Int){
     }
 }
 
+enum class TradeAccess(val label:String){REQUIRED("Требуется разрешение"),OPEN("Разрешена"),BLOCKED("Запрещена"),SUSPENDED("Приостановлена")}
+
 class PlayerDiplomacy {
     private val reputation=IntArray(4)
     private val tradeRemainder=LongArray(4)
+    private val permits=BooleanArray(4)
     private val milestones=mutableSetOf<String>()
     fun reputation(faction:Int)=reputation.getOrElse(faction){0}
     fun standing(faction:Int)=PlayerStanding.of(reputation(faction))
+    fun tradeAccess(faction:Int):TradeAccess{
+        if(faction !in reputation.indices)return TradeAccess.BLOCKED
+        if(!standing(faction).tradingAllowed)return if(permits[faction])TradeAccess.SUSPENDED else TradeAccess.BLOCKED
+        return if(permits[faction])TradeAccess.OPEN else TradeAccess.REQUIRED
+    }
+    fun canTrade(faction:Int)=tradeAccess(faction)==TradeAccess.OPEN
+    fun requestTradePermit(faction:Int):Boolean{
+        if(tradeAccess(faction)!=TradeAccess.REQUIRED)return false
+        permits[faction]=true
+        return true
+    }
     fun change(faction:Int,delta:Int):Int{
         if(faction !in reputation.indices)return 0
         val old=reputation[faction]
@@ -36,18 +50,21 @@ class PlayerDiplomacy {
         if(faction !in reputation.indices||!milestones.add(key))return 0
         return change(faction,delta)
     }
-    fun reset(){reputation.fill(0);tradeRemainder.fill(0);milestones.clear()}
-    fun encode()="1|"+reputation.joinToString(",")+"|"+tradeRemainder.joinToString(",")+"|"+milestones.sorted().joinToString(",")
+    fun reset(){reputation.fill(0);tradeRemainder.fill(0);milestones.clear();permits.fill(false)}
+    fun encode()="2|"+reputation.joinToString(",")+"|"+tradeRemainder.joinToString(",")+"|"+milestones.sorted().joinToString(",")+"|"+permits.joinToString(","){if(it)"1" else "0"}
     fun restore(value:String?):Boolean{
         if(value.isNullOrEmpty()){reset();return true}
         val parts=value.split('|')
-        if(parts.size!=4||parts[0]!="1")return false
+        if(!((parts.size==4&&parts[0]=="1")||(parts.size==5&&parts[0]=="2")))return false
+        val access=if(parts.size==5)parts[4].split(',').map{when(it){"0"->false;"1"->true;else->return false}} else List(4){false}
+        if(access.size!=4)return false
         val scores=parts[1].split(',').map{it.toIntOrNull()?.takeIf{n->n in -100..100}?:return false}
         val amounts=parts[2].split(',').map{it.toLongOrNull()?.takeIf{n->n in 0L..19999L}?:return false}
         if(scores.size!=4||amounts.size!=4)return false
         reset()
         scores.forEachIndexed{i,n->reputation[i]=n};amounts.forEachIndexed{i,n->tradeRemainder[i]=n}
         milestones.addAll(parts[3].split(',').filter{it.isNotBlank()})
+        access.forEachIndexed{i,v->permits[i]=v}
         return true
     }
 }

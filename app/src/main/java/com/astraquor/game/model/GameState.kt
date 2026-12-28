@@ -579,6 +579,14 @@ class GameState {
         reputationNotice(faction,playerDiplomacy.trade(faction,value),"Торговля")
     }
     val playerStationAllowed get()=currentSystem.stationFaction?.let{playerDiplomacy.standing(it).dockingAllowed}?:true
+    val playerStationTradeAccess get()=currentSystem.stationFaction?.let{playerDiplomacy.tradeAccess(it)}?:TradeAccess.OPEN
+    val playerStationTradeAllowed get()=playerStationTradeAccess==TradeAccess.OPEN
+    fun requestFactionTradePermit(faction:Int):Boolean{
+        if(hp<=0||!playerDiplomacy.requestTradePermit(faction))return false
+        log("Дипломатия: "+Catalog.factions[faction].name+" · торговое разрешение получено")
+        soundEvent?.invoke("interface/menu_open.ogg")
+        return true
+    }
 
     fun scoutReported(id:Int)=scoutRecon.knows(sector,id)
     val crewRadarRange get()=ShipRadar.RANGE_METRES*(100+crew.bonus(CrewSkill.RADAR))/100.0
@@ -1736,7 +1744,7 @@ class GameState {
     /** Live upper bounds used by the amount dialog and the transaction
      * itself. All counts are whole native units (tonnes or pieces). */
     fun maxCargoBuy(item:CargoItem):Int{
-        if(battle||!item.tradeable||docking.locked&&dockedStation==null||dockedStation!=null&&!playerStationAllowed)return 0
+        if(hp<=0||battle||!item.tradeable||docking.locked&&dockedStation==null||dockedStation!=null&&!playerStationTradeAllowed)return 0
         val price=cargoBuyUnit(item).toLong()
         if(price<=0L)return 0
         var limit=minOf(credits.toLong()/price,cargoHold.freeUnits(item).toLong())
@@ -1752,7 +1760,7 @@ class GameState {
         return (cargo[item.ordinal].toLong()+warehouse[item.ordinal]-reserved).coerceAtLeast(0L)
     }
     fun maxCargoSell(item:CargoItem):Int{
-        if(battle||!item.tradeable||docking.locked&&dockedStation==null||dockedStation!=null&&!playerStationAllowed)return 0
+        if(hp<=0||battle||!item.tradeable||docking.locked&&dockedStation==null||dockedStation!=null&&!playerStationTradeAllowed)return 0
         val price=cargoSellUnit(item).toLong()
         if(price<=0L)return 0
         var limit=minOf(cargo[item.ordinal].toLong(),unreservedPacked(item),(Int.MAX_VALUE.toLong()-credits)/price)
@@ -1791,7 +1799,7 @@ class GameState {
     val stationRepairPrice get()=(localStationMarket?.buyPrice(CargoItem.ARMOR_PANEL)?:altairWorld.market.buyPrice(CargoItem.ARMOR_PANEL))+50
     fun stationRepair():Int{
         val station=dockedStation?:return 0
-        if(battle||hp<=0)return 0
+        if(battle||hp<=0||!playerStationAllowed)return 0
         val missing=(maxHull-hp).coerceAtLeast(0)+(maxArmor-armor).coerceAtLeast(0)
         val market=localStationMarket?:return 0
         val n=minOf((missing+HangarService.HULL_PER_PLATE-1)/HangarService.HULL_PER_PLATE,
