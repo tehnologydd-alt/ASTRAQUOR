@@ -18,6 +18,8 @@ class HuntCampaign {
     private var sector=""
     private var anchor=TrafficPoint(0.0,0.0,0.0)
     private var delay=0.0
+    private var course=NpcFlight.ZERO
+    private var travel=NpcFlight.ZERO
     var replayCount=0
         private set
     private var rewardClaimed=false
@@ -42,15 +44,22 @@ class HuntCampaign {
     fun advance(name:String,pose:FlightMotion.Pose,dt:Double):Int{
         if(!combatBriefed||!available||nodeId !in listOf("refuse","ally")||result.isNotEmpty())return 0
         if(ship(930000).hullFraction<=0f){result="Командный корабль уничтожен · преследование прекращено";val reward=if(rewardClaimed)0 else 80000;rewardClaimed=true;paidReward=reward;return reward}
-        if(name!=sector){sector=name;delay=25.0;anchor=TrafficPoint(pose.x+9000.0,pose.y+1500.0,pose.z)}
+        if(name!=sector){sector=name;delay=25.0;course=NpcFlight.ZERO;travel=NpcFlight.ZERO;anchor=TrafficPoint(pose.x+9000.0,pose.y+1500.0,pose.z)}
         if(delay>0.0){delay=(delay-dt).coerceAtLeast(0.0);return 0}
         val delta=TrafficPoint(pose.x,pose.y,pose.z)-anchor
-        if(delta.length()>2500.0)anchor+=delta.unit()*minOf(350.0*dt.coerceIn(0.0,.1),delta.length()-2500.0)
+        val step=dt.coerceIn(0.0,.1)
+        travel=NpcFlight.ZERO
+        if(delta.length()>2500.0&&step>0.0){
+            val speed=minOf(350.0,(delta.length()-2500.0)/step)
+            travel=NpcFlight.velocity(course,delta,speed,12.0,step)
+            course=travel
+            anchor+=travel*step
+        }
         return 0
     }
     fun contacts(name:String):List<TrafficContact>{
         if(!combatBriefed||name!=sector||sector.isEmpty()||delay>0.0||nodeId !in listOf("refuse","ally")||result.isNotEmpty())return emptyList()
-        return (930000..930003).filter{ship(it).hullFraction>0f}.map{id->val m=ship(id);val i=id-930000;TrafficContact(id,if(i==0)"Командный корабль преследователей" else "Перехватчик M7 "+i,false,if(i==0)2 else 0,TrafficHull(if(i==0)180 else 60,30.0,18.0),anchor+TrafficPoint(0.0,(i-1)*500.0,i*700.0),0f,0f,TrafficPhase.TRANSIT,-1,"","Преследование M7",loadout=m.fit,faction=1,hullFraction=m.hullFraction,armorPoints=m.armor,shieldPoints=m.shield,missileMask=m.missileMask)}
+        return (930000..930003).filter{ship(it).hullFraction>0f}.map{id->val m=ship(id);val i=id-930000;TrafficContact(id,if(i==0)"Командный корабль преследователей" else "Перехватчик M7 "+i,false,if(i==0)2 else 0,TrafficHull(if(i==0)180 else 60,30.0,18.0),anchor+TrafficPoint(0.0,(i-1)*500.0,i*700.0),NpcFlight.yaw(course),NpcFlight.pitch(course),TrafficPhase.TRANSIT,-1,"","Преследование M7",loadout=m.fit,faction=1,hullFraction=m.hullFraction,armorPoints=m.armor,shieldPoints=m.shield,missileMask=m.missileMask,velocity=travel).withTravelHeading()}
     }
     var protectionSector=""
         private set
@@ -76,7 +85,7 @@ class HuntCampaign {
         nodeId=next
         return true
     }
-    fun restore(value:String){val p=value.split(";");available=p.firstOrNull()=="true";nodeId=p.getOrNull(1)?.takeIf{it in nodes}?:"start";result=p.getOrNull(2).orEmpty();sector=p.getOrNull(3).orEmpty();val xyz=p.getOrNull(4)?.split(",")?.mapNotNull{it.toDoubleOrNull()};if(xyz?.size==3)anchor=TrafficPoint(xyz[0],xyz[1],xyz[2]);delay=p.getOrNull(5)?.toDoubleOrNull()?:0.0;protectionSector=p.getOrNull(7).orEmpty();combatBriefed=p.getOrNull(8)=="true";rewardClaimed=p.getOrNull(9)=="true"||result.isNotEmpty();replayCount=p.getOrNull(10)?.toIntOrNull()?:0;paidReward=p.getOrNull(11)?.toIntOrNull()?:0;fleet.clear();p.getOrNull(6)?.split("|")?.forEachIndexed{i,v->if(i<4&&v.isNotEmpty())ship(930000+i).restore(v)}}
+    fun restore(value:String){course=NpcFlight.ZERO;travel=NpcFlight.ZERO;val p=value.split(";");available=p.firstOrNull()=="true";nodeId=p.getOrNull(1)?.takeIf{it in nodes}?:"start";result=p.getOrNull(2).orEmpty();sector=p.getOrNull(3).orEmpty();val xyz=p.getOrNull(4)?.split(",")?.mapNotNull{it.toDoubleOrNull()};if(xyz?.size==3)anchor=TrafficPoint(xyz[0],xyz[1],xyz[2]);delay=p.getOrNull(5)?.toDoubleOrNull()?:0.0;protectionSector=p.getOrNull(7).orEmpty();combatBriefed=p.getOrNull(8)=="true";rewardClaimed=p.getOrNull(9)=="true"||result.isNotEmpty();replayCount=p.getOrNull(10)?.toIntOrNull()?:0;paidReward=p.getOrNull(11)?.toIntOrNull()?:0;fleet.clear();p.getOrNull(6)?.split("|")?.forEachIndexed{i,v->if(i<4&&v.isNotEmpty())ship(930000+i).restore(v)}}
     fun encode()=listOf(available,nodeId,result,sector,listOf(anchor.x,anchor.y,anchor.z).joinToString(","),delay,(930000..930003).joinToString("|"){ship(it).encode()},protectionSector,combatBriefed,rewardClaimed,replayCount,paidReward).joinToString(";")
-    fun reset(){paidReward=0;replayCount=0;rewardClaimed=false;combatBriefed=false;available=false;nodeId="start";fleet.clear();sector="";result="";delay=0.0;protectionSector=""}
+    fun reset(){course=NpcFlight.ZERO;travel=NpcFlight.ZERO;paidReward=0;replayCount=0;rewardClaimed=false;combatBriefed=false;available=false;nodeId="start";fleet.clear();sector="";result="";delay=0.0;protectionSector=""}
 }

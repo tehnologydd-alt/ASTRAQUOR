@@ -450,7 +450,11 @@ internal class MilitaryPatrols(
                         val leg=s.attackPass.leg(before.position,enemy.position,safe,4000.0,s.id)
                         tactical.copy(waypoint=leg.goal,speed=s.health.fit.cruiseSpeed.toDouble())
                     }else tactical
-                    val position=SquadTactics.step(before.position,flightOrder,dt)
+                    val delta=flightOrder.waypoint-before.position
+                    val speed=if(enemy!=null)flightOrder.speed else if(delta.length()<=15.0)0.0 else minOf(flightOrder.speed,delta.length()/dt)
+                    val course=NpcFlight.velocity(before.velocity,delta,speed,
+                        (if(s.model<=1)32.0 else 12.0)*s.health.fit.turnFactor.toDouble().coerceIn(.65,1.5),dt)
+                    val position=before.position+course*dt
                     val move=position-before.position
                     val after=before.copy(position=position,velocity=move*(1.0/dt))
                     val hit=if(system(s)?.name==active&&impact!=null&&move.length()>.001)
@@ -472,12 +476,14 @@ internal class MilitaryPatrols(
                     val delta=(passGoal?:target?.position)?.minus(current)
                     val distance=delta?.length()?:0.0
                     val gap=if(passGoal!=null)0.0 else 1700.0
-                    val move=if(delta!=null&&distance>gap)delta.unit()*minOf(distance-gap,s.health.fit.cruiseSpeed*dt)
-                        else TrafficPoint(0.0,0.0,0.0)
+                    val move=if(delta!=null&&distance>gap){
+                        val speed=if(passGoal!=null)s.health.fit.cruiseSpeed.toDouble() else minOf((distance-gap)/dt,s.health.fit.cruiseSpeed.toDouble())
+                        NpcFlight.velocity(before.velocity,delta,speed,(if(s.model<=1)32.0 else 12.0)*s.health.fit.turnFactor.toDouble().coerceIn(.65,1.5),dt)*dt
+                    }else NpcFlight.ZERO
                     val after=before.copy(position=current+move,velocity=move*(1.0/dt))
                     if(system(s)?.name==active&&impact!=null&&move.length()>.001){
                         val hit=ShipCollision.firstHit(ShipCollision.traffic(before),ShipCollision.traffic(after),obstacles(),dt.toFloat())
-                        if(hit!=null){impact(hit);if(!s.health.alive)return}
+                        if(hit!=null){impact(hit);if(!s.health.alive)return;s.raidPosition=before.position;s.raidVelocity=NpcFlight.ZERO}
                         else{s.raidPosition=after.position;s.raidVelocity=after.velocity}
                     }else{s.raidPosition=after.position;s.raidVelocity=after.velocity}
                     s.clock+=dt

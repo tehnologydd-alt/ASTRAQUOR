@@ -1238,7 +1238,7 @@ class GameState {
     var mined = 0
     val targeting=Targeting().apply{onDestroyed={victim->
         emitShipExplosion(victim.x.toDouble()*ShipScale.WORLD_METRES,victim.y.toDouble()*ShipScale.WORLD_METRES,victim.z.toDouble()*ShipScale.WORLD_METRES,
-            ShipScale.ship(victim.faction,victim.shipClass).lengthMeters.toFloat(),victim.yaw,0f)
+            ShipScale.ship(victim.faction,victim.shipClass).lengthMeters.toFloat(),victim.yaw,victim.pitch)
     }}
     val enemyHp get()=targeting.selected?.hp?:0
     val combat=BattleDirector().apply{

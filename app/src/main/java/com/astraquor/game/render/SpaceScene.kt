@@ -897,7 +897,7 @@ class SpaceScene:ApplicationAdapter(){
                 val scale=physicalScale*magnification
                 target.transform.idt().translate(position)
                 if(local)target.transform.rotate(pose.rotation().conjugate())
-                target.transform.rotate(Vector3.Y,enemy.yaw).scale(scale,scale,scale)
+                target.transform.rotate(Vector3.Y,enemy.yaw).rotate(Vector3.X,-enemy.pitch).scale(scale,scale,scale)
                 modelBatch.render(target,environment)
                 renderMilitaryTurrets(enemy.id,ship,target.transform,militaryAims[enemy.id],miningClock,enemy.loadout)
                 renderNpcExhaust(enemy.id,enemy.faction,target.transform,ship,750)

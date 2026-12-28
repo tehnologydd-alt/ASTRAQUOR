@@ -148,6 +148,39 @@ class FighterWingTest{
         assertTrue(departures>=2&&reentries>=2)
         assertTrue(furthest>3500.0)
     }
+    @Test fun npcHeadingUsesActualCourse(){
+        assertEquals(0f,NpcFlight.yaw(TrafficPoint(0.0,0.0,10.0)),.001f)
+        assertEquals(90f,NpcFlight.yaw(TrafficPoint(10.0,0.0,0.0)),.001f)
+        assertEquals(180f,NpcFlight.yaw(TrafficPoint(0.0,0.0,-10.0)),.001f)
+        assertEquals(-90f,NpcFlight.yaw(TrafficPoint(-10.0,0.0,0.0)),.001f)
+        assertEquals(45f,NpcFlight.pitch(TrafficPoint(0.0,10.0,10.0)),.001f)
+        assertEquals(123f,NpcFlight.yaw(NpcFlight.ZERO,123f),.001f)
+    }
+    @Test fun enemyFighterPassKeepsSpeedAndTurnsBeyondFiveKilometres(){
+        val run=FighterPass()
+        val target=NpcFlight.ZERO
+        var p=TrafficPoint(0.0,0.0,-8000.0)
+        var v=NpcFlight.ZERO
+        var attacking=true
+        var reentries=0
+        var furthest=0.0
+        repeat(1800){
+            val leg=run.leg(p,target,850.0,4000.0)
+            if(!attacking&&leg.attacking)reentries++
+            attacking=leg.attacking
+            if(!attacking)furthest=maxOf(furthest,p.distance(target))
+            val next=NpcFlight.velocity(v,leg.goal-p,850.0,32.0,.1)
+            assertEquals(850.0,next.length(),.001)
+            if(v.length()>1.0){
+                val angle=kotlin.math.acos(v.unit().dot(next.unit()).coerceIn(-1.0,1.0))
+                assertTrue(Math.toDegrees(angle)<=3.201)
+            }
+            v=next
+            p+=v*.1
+        }
+        assertTrue(furthest>6500.0)
+        assertTrue(reentries>=2)
+    }
     @Test fun pairSlotsAndDistanceSound(){
         assertEquals(listOf(0,0,1,1,2), (0..4).map{fighterPairTarget(it,3)})
         assertTrue(fighterPatrolPoint(0.0,0).distance(fighterPatrolPoint(0.0,3))<800.0)

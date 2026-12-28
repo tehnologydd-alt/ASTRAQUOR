@@ -2,17 +2,48 @@ package com.astraquor.game.model
 
 import kotlin.math.*
 
-/** Staged fly-through in sector metres, never a circling target lock. */
+/** A single world-space heading convention for map, ship model and flight. */
+internal object NpcFlight {
+    val ZERO=TrafficPoint(0.0,0.0,0.0)
+    fun yaw(v:TrafficPoint,fallback:Float=0f):Float =
+        if(hypot(v.x,v.z)>.001) Math.toDegrees(atan2(v.x,v.z)).toFloat() else fallback
+    fun pitch(v:TrafficPoint,fallback:Float=0f):Float =
+        if(v.length()>.001) Math.toDegrees(atan2(v.y,hypot(v.x,v.z))).toFloat() else fallback
+
+    /** Steer the actual velocity, not just the rendered hull. No waypoint snap. */
+    fun velocity(previous:TrafficPoint,desired:TrafficPoint,speed:Double,rate:Double,dt:Double):TrafficPoint {
+        if(speed<=0.0||dt<=0.0)return ZERO
+        if(desired.length()<.001)return previous.unit()*speed
+        val goal=desired.unit()
+        if(previous.length()<.001)return goal*speed
+        val forward=previous.unit()
+        val dot=forward.dot(goal).coerceIn(-1.0,1.0)
+        val angle=acos(dot)
+        val step=Math.toRadians(rate.coerceAtLeast(1.0))*dt
+        if(angle<=step)return goal*speed
+        val tangent=(goal-forward*dot).let{if(it.length()>.00001)it.unit() else {
+            val right=TrafficPoint(forward.z,0.0,-forward.x)
+            if(right.length()>.00001)right.unit() else TrafficPoint(1.0,0.0,0.0)
+        }}
+        return (forward*cos(step)+tangent*sin(step)).unit()*speed
+    }
+}
+
+internal fun TrafficContact.withTravelHeading()=copy(yaw=NpcFlight.yaw(velocity,yaw),pitch=NpcFlight.pitch(velocity,pitch))
+
+/** Fly past the target, then follow a wide continuous U-turn in sector space. */
 internal class FighterPass {
     data class Leg(val goal:TrafficPoint,val forward:TrafficPoint,val right:TrafficPoint,val attacking:Boolean)
     private var axis:TrafficPoint?=null
     private var exit:TrafficPoint?=null
     private var turn:TrafficPoint?=null
+    private var radius=0.0
+    private var arcProgress=0.0
     private var side=1.0
     private var linedUp=false
-    fun reset(){axis=null;exit=null;turn=null;linedUp=false}
+    fun reset(){axis=null;exit=null;turn=null;linedUp=false;arcProgress=0.0}
     fun leg(position:TrafficPoint,target:TrafficPoint,clearance:Double,withdraw:Double,lane:Int=0):Leg{
-        val reach=maxOf(withdraw,clearance+1600.0)
+        val reach=maxOf(withdraw+1400.0,clearance+2400.0,6500.0)
         if(axis==null){
             axis=(target-position).unit()
             side=if(lane%2==0)1.0 else -1.0
@@ -23,16 +54,31 @@ internal class FighterPass {
         val aim=target+forward*reach+offset
         if(!linedUp){
             val entry=target-forward*maxOf(1800.0,clearance*1.6)+offset
-            if(position.distance(entry)<180.0||(position-target).dot(forward)>-850.0)linedUp=true
+            if(position.distance(entry)<650.0||(position-target).dot(forward)>-1800.0)linedUp=true
             else return Leg(entry,forward,right,true)
         }
         if(exit==null&&(position-target).dot(forward)>=0.0)exit=aim
         val escape=exit
         if(escape!=null){
-            if(turn==null&&position.distance(escape)<180.0)turn=escape+right*maxOf(1100.0,clearance)
-            val pivot=turn
-            if(pivot!=null&&position.distance(pivot)<180.0){reset();return leg(position,target,clearance,withdraw,lane)}
-            return Leg(pivot?:escape,forward,right,false)
+            // Start turning before the outbound waypoint; never stop on its coordinates.
+            if(turn==null&&(escape-position).dot(forward)<=900.0){
+                radius=maxOf(2400.0,clearance*1.5)
+                turn=position+right*radius
+                arcProgress=0.0
+            }
+            val centre=turn
+            if(centre!=null){
+                val radial=position-centre
+                val angle=atan2(radial.dot(forward),-radial.dot(right))
+                arcProgress=maxOf(arcProgress,if(angle>=0.0)angle else if(arcProgress>PI*.5)PI else 0.0)
+                if(arcProgress>=PI-.24){reset();return leg(position,target,clearance,withdraw,lane)}
+                val next=(arcProgress+.48).coerceAtMost(PI+.12)
+                val goal=centre-right*(cos(next)*radius)+forward*(sin(next)*radius)
+                val tangent=(right*sin(next)+forward*cos(next)).unit()
+                val wingRight=TrafficPoint(tangent.z,0.0,-tangent.x).unit()*side
+                return Leg(goal,tangent,wingRight,false)
+            }
+            return Leg(escape,forward,right,false)
         }
         return Leg(aim,forward,right,true)
     }
@@ -61,9 +107,7 @@ internal class NpcFighterSorties {
     fun contacts(raw:List<TrafficContact>)=raw.map{c->
         val f=flights[c.id]?:return@map c
         val v=f.velocity
-        c.copy(position=f.position,velocity=v,
-            yaw=if(v.length()>1.0)Math.toDegrees(atan2(v.x,v.z)).toFloat() else c.yaw,
-            pitch=if(v.length()>1.0)Math.toDegrees(atan2(v.y,hypot(v.x,v.z))).toFloat() else c.pitch)
+        c.copy(position=f.position,velocity=v).withTravelHeading()
     }
     fun advance(name:String,raw:List<TrafficContact>,player:TrafficPoint,seconds:Double,hostile:(Int)->Boolean){
         if(sector!=name){reset();sector=name}
@@ -81,9 +125,8 @@ internal class NpcFighterSorties {
                     val goal=leg.goal+leg.right*(slot*360.0)-leg.forward*(slot*450.0)
                     val delta=goal-f.position
                     val speed=c.loadout!!.cruiseSpeed.toDouble()
-                    val move=delta.unit()*minOf(delta.length(),speed*dt)
-                    f.position+=move
-                    f.velocity=move*(1.0/dt)
+                    f.velocity=NpcFlight.velocity(f.velocity,delta,speed,32.0*c.loadout!!.turnFactor.toDouble().coerceIn(.65,1.5),dt)
+                    f.position+=f.velocity*dt
                 }
             }
         }

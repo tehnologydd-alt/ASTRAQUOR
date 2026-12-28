@@ -11,7 +11,7 @@ class BattleDirector {
     data class Pulse(val targetId:Int,val incoming:Boolean,val missile:Boolean=false,
         val muzzles:List<TurretRig.Muzzle> = emptyList(),val type:TurretType?=null,val progress:Float=0f,val fixedTarget:TurretRig.Muzzle?=null,val source:ShotSource?=null,val hullContact:HullDamage.Spot?=null,val shieldContact:TurretRig.Muzzle?=null){
         fun from(c:TrafficContact)=copy(source=ShotSource(c.id,TurretRig.Muzzle(ShipScale.fromMetres(c.position.x),ShipScale.fromMetres(c.position.y),ShipScale.fromMetres(c.position.z)),c.yaw,c.pitch))
-        fun from(c:CombatTarget)=copy(source=ShotSource(c.id,TurretRig.Muzzle(c.x,c.y,c.z),c.yaw,0f))
+        fun from(c:CombatTarget)=copy(source=ShotSource(c.id,TurretRig.Muzzle(c.x,c.y,c.z),c.yaw,c.pitch))
     }
     data class ShotSource(val id:Int,val origin:TurretRig.Muzzle,val yaw:Float,val pitch:Float)
     // Abstract game volleys: fixed world launch origins, normalized travel time and locked NPC ID.

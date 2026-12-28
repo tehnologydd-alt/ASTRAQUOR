@@ -78,7 +78,7 @@ class ConvoyCampaign {
             val civilian=i<3
             val faction=if(civilian)0 else 1
             val m=ship(920000+i);val fit=m.fit
-            TrafficContact(920000+i,if(civilian)"Грузовой корабль "+(i+1) else "Охрана конвоя "+(i-2),civilian,0,TrafficHull(60,30.0,18.0),anchor+TrafficPoint((i%3-1)*700.0,0.0,if(civilian)0.0 else 1800.0),0f,0f,TrafficPhase.TRANSIT,-1,"",if(escorting&&civilian)"Сопровождение" else "Остановка",loadout=fit,faction=faction,hullFraction=m.hullFraction,armorPoints=m.armor,shieldPoints=m.shield,missileMask=m.missileMask,velocity=if(escorting&&civilian&&destination!=null&&anchor.distance(destination!!)>1500.0)(destination!!-anchor).unit()*travelSpeed else TrafficPoint(0.0,0.0,0.0))
+            TrafficContact(920000+i,if(civilian)"Грузовой корабль "+(i+1) else "Охрана конвоя "+(i-2),civilian,0,TrafficHull(60,30.0,18.0),anchor+TrafficPoint((i%3-1)*700.0,0.0,if(civilian)0.0 else 1800.0),0f,0f,TrafficPhase.TRANSIT,-1,"",if(escorting&&civilian)"Сопровождение" else "Остановка",loadout=fit,faction=faction,hullFraction=m.hullFraction,armorPoints=m.armor,shieldPoints=m.shield,missileMask=m.missileMask,velocity=if(escorting&&destination!=null&&anchor.distance(destination!!)>1500.0)(destination!!-anchor).unit()*travelSpeed else NpcFlight.ZERO).withTravelHeading()
         }
     }
     fun encodeLocation()=listOf(sector,anchor.x,anchor.y,anchor.z,escorting,result,destination?.let{listOf(it.x,it.y,it.z).joinToString(",")}?:"").joinToString(";")

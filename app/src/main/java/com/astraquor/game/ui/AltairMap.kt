@@ -31,7 +31,7 @@ object AltairMap {
         val colour:Int,val relation:MapRelation?=null,val size:ShipSizeClass?=null,
         val body:AltairSystem.Body?=null,val station:Int?=null,val deposit:Deposit?=null,
         val traffic:TrafficContact?=null,val combat:CombatTarget?=null,val targetId:Int?=null,
-        val heading:Double=0.0,val hull:Float?=null,val signatureId:Int?=null,val site:ResearchSite?=null){
+        val heading:Double=0.0,val pitch:Double=0.0,val hull:Float?=null,val signatureId:Int?=null,val site:ResearchSite?=null){
         // Only the private navigation reference is present for unknown ships.
         // The card does not receive their class, faction, loadout or name.
         val routeShipId get()=traffic?.id?:signatureId
@@ -70,20 +70,21 @@ object AltairMap {
                 entries.add(unknown(key,c.position,c.id));continue
             }
             val kind=when{c.mineId!=null->MapKind.MINER;c.civilian->MapKind.TRANSPORT;else->MapKind.MILITARY}
-            entries.add(Entry(key,c.name,kind,c.position,if(s.storyHostile(c.id))red else if(c.id==910000)green else neutral,if(s.storyHostile(c.id))MapRelation.HOSTILE else if(c.id==910000)MapRelation.ALLIED else MapRelation.NEUTRAL,c.hull.size,traffic=c,targetId=c.id,heading=c.yaw.toDouble(),hull=c.hullFraction))
+            entries.add(Entry(key,c.name,kind,c.position,if(s.storyHostile(c.id))red else if(c.id==910000)green else neutral,if(s.storyHostile(c.id))MapRelation.HOSTILE else if(c.id==910000)MapRelation.ALLIED else MapRelation.NEUTRAL,c.hull.size,traffic=c,targetId=c.id,heading=NpcFlight.yaw(c.velocity,c.yaw).toDouble(),pitch=NpcFlight.pitch(c.velocity,c.pitch).toDouble(),hull=c.hullFraction))
         }
         if(s.battle)for(c in s.targeting.targets.filter{it.hp>0}){
             val p=TrafficPoint(c.x.toDouble()*ShipScale.WORLD_METRES,c.y.toDouble()*ShipScale.WORLD_METRES,c.z.toDouble()*ShipScale.WORLD_METRES)
             val key="combat:${c.id}"
             if(!ShipRadar.detects(p.distance(origin))){entries.add(unknown(key,p));continue}
             val size=ShipSizeClass.forLength(ShipScale.ship(c.faction,c.shipClass).lengthMeters)
-            entries.add(Entry(key,c.name,MapKind.MILITARY,p,red,MapRelation.HOSTILE,size,combat=c,targetId=c.id,heading=c.yaw.toDouble(),hull=c.hp.toFloat()/c.maxHp.coerceAtLeast(1)))
+            entries.add(Entry(key,c.name,MapKind.MILITARY,p,red,MapRelation.HOSTILE,size,combat=c,targetId=c.id,heading=NpcFlight.yaw(c.velocity,c.yaw).toDouble(),pitch=NpcFlight.pitch(c.velocity,c.pitch).toDouble(),hull=c.hp.toFloat()/c.maxHp.coerceAtLeast(1)))
         }
         fun drone(d:MiningDroneSnapshot,id:Int,name:String,hull:Int=d.hull,maxHull:Int=d.maxHull,fighter:Boolean=false){
             if(hull<=0)return
             val v=Vector3(d.x,d.y,d.z);s.pose.rotation().transform(v)
+            val direction=Vector3(d.dx,d.dy,d.dz);s.pose.rotation().transform(direction)
             entries.add(Entry("deck:$id",name,if(fighter)MapKind.MILITARY else MapKind.DRONE,
-                origin+TrafficPoint(v.x.toDouble(),v.y.toDouble(),v.z.toDouble()),green,MapRelation.ALLIED,ShipSizeClass.S,targetId=id,hull=hull.toFloat()/maxHull.coerceAtLeast(1)))
+                origin+TrafficPoint(v.x.toDouble(),v.y.toDouble(),v.z.toDouble()),green,MapRelation.ALLIED,ShipSizeClass.S,targetId=id,heading=NpcFlight.yaw(TrafficPoint(direction.x.toDouble(),direction.y.toDouble(),direction.z.toDouble())).toDouble(),hull=hull.toFloat()/maxHull.coerceAtLeast(1)))
         }
         for(d in s.mining.snapshots())drone(d,2000+d.id,"Добыча-${d.id+1}")
         s.scout.snapshot()?.let{drone(it,2100,"Разведчик")}
@@ -208,7 +209,8 @@ object AltairMap {
                 MapKind.STAR,MapKind.PLANET,MapKind.MOON->{c.drawCircle(x,y,r,p);if(e.kind==MapKind.STAR){p.style=Paint.Style.STROKE;p.strokeWidth=d(1f);c.drawCircle(x,y,r+d(3f),p)}}
                 MapKind.PLAYER,MapKind.MILITARY->{
                     val heading=e.heading*PI/180.0
-                    val v=project(e.point+TrafficPoint(sin(heading)*1000.0,0.0,cos(heading)*1000.0))
+                    val pitch=e.pitch*PI/180.0
+                    val v=project(e.point+TrafficPoint(sin(heading)*cos(pitch)*1000.0,sin(pitch)*1000.0,cos(heading)*cos(pitch)*1000.0))
                     val angle=atan2((v.x-x).toDouble(),(y-v.y).toDouble())*180.0/PI
                     c.save();c.rotate(angle.toFloat(),x,y)
                     path.moveTo(x,y-r);path.lineTo(x+r*.8f,y+r*.8f)

@@ -33,7 +33,7 @@ object ShipCollision {
             val ship=ShipScale.ship(t.faction,t.shipClass)
             Geometry(AltairTraffic.hull(ship),CarrierHangar.bounds(ship).center.scl(ship.lengthMeters/ship.longitudinalSpan))
         }
-        val q=Quaternion().setFromAxis(Vector3.Y,t.yaw)
+        val q=Quaternion().setFromAxis(Vector3.Y,t.yaw).mul(Quaternion().setFromAxis(Vector3.X,-t.pitch))
         val centre=TrafficPoint(t.x.toDouble(),t.y.toDouble(),t.z.toDouble())*ShipScale.WORLD_METRES.toDouble()
         return box(t.id,t.name,g.hull,centre+point(q.transform(g.offset.cpy())),q,t.velocity)
     }

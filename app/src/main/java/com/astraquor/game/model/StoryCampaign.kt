@@ -50,9 +50,14 @@ class StoryCampaign {
             val scout=i==0
             val faction=if(scout)(sourceFaction+1)%4 else sourceFaction
             val point=anchor+TrafficPoint(if(scout)0.0 else (i-2)*900.0,0.0,if(scout)0.0 else (3000.0-elapsed*35.0).coerceAtLeast(450.0))
+            val course=escortDestination?.minus(anchor)?:NpcFlight.ZERO
+            val travelling=nodeId in listOf("protect","contract")&&course.length()>1500.0
+            val drift=if(travelling)course.unit()*65.0 else NpcFlight.ZERO
+            val closing=if(!scout&&nodeId in listOf("protect","contract","deal")&&elapsed*35.0<2550.0)TrafficPoint(0.0,0.0,-35.0) else NpcFlight.ZERO
+            val velocity=drift+closing
             val m=system(i)
             val fit=m.fit
-            TrafficContact(ids.first+i,if(scout)"Разведчик · сигнал бедствия" else "Перехватчик "+i,false,0,TrafficHull(60,30.0,18.0),point,0f,0f,TrafficPhase.TRANSIT,-1,"",if(scout)"Двигатель повреждён" else "Перехват",loadout=fit,hullFraction=m.hullFraction,faction=faction,armorPoints=m.armor,shieldPoints=m.shield,missileMask=m.missileMask)
+            TrafficContact(ids.first+i,if(scout)"Разведчик · сигнал бедствия" else "Перехватчик "+i,false,0,TrafficHull(60,30.0,18.0),point,NpcFlight.yaw(course),NpcFlight.pitch(course),TrafficPhase.TRANSIT,-1,"",if(scout)"Двигатель повреждён" else "Перехват",loadout=fit,hullFraction=m.hullFraction,faction=faction,armorPoints=m.armor,shieldPoints=m.shield,missileMask=m.missileMask,velocity=velocity).withTravelHeading()
         }
     }
     /** Resolve only while the player is present. Reward is emitted once. */

@@ -8,7 +8,7 @@ import kotlin.math.*
 data class CombatTarget(val id:Int,val name:String,val x:Float,val y:Float,val z:Float,
     val hp:Int=33000,val maxHp:Int=33000,val yaw:Float=0f,val faction:Int=0,val shipClass:Int=0,val shield:Int=0,
     val loadout:NpcLoadout?=null,val armor:Int=0,val energy:Float=0f,
-    val shieldDelay:Float=0f,val shieldCarry:Float=0f,val velocity:TrafficPoint=TrafficPoint(0.0,0.0,0.0)){
+    val shieldDelay:Float=0f,val shieldCarry:Float=0f,val velocity:TrafficPoint=TrafficPoint(0.0,0.0,0.0),val pitch:Float=0f){
     val distanceSquared get()=x*x+y*y+z*z
     val combatRating get()=loadout?.combatRating
     val defenseFraction get()=DefenseMeters.hullArmor(hp.toFloat(),maxHp,armor,loadout?.maxArmor?:0)
@@ -57,7 +57,8 @@ class Targeting {
                     shield=fit.maxShield,armor=fit.maxArmor,energy=fit.maxEnergy.toFloat())
             }else base
             val v=Vector3(t.x,t.y,t.z);spawnRotation.transform(v);v.add(player)
-            t.copy(x=v.x,y=v.y,z=v.z)
+            val course=TrafficPoint((player.x-v.x).toDouble(),(player.y-v.y).toDouble(),(player.z-v.z).toDouble())
+            t.copy(x=v.x,y=v.y,z=v.z,yaw=NpcFlight.yaw(course),pitch=NpcFlight.pitch(course))
         }
         elapsed=0f;manualId=null;attackTimers.clear();jammed.clear();flightSpeeds.clear();fighterPasses.clear()
     }
@@ -84,26 +85,26 @@ class Targeting {
             fun metres(v:Vector3)=TrafficPoint(v.x.toDouble()*ShipScale.WORLD_METRES,v.y.toDouble()*ShipScale.WORLD_METRES,v.z.toDouble()*ShipScale.WORLD_METRES)
             val leg=if(isFighter)fighterPasses.getOrPut(t.id){FighterPass()}.leg(metres(pos),metres(player),1200.0,4600.0,t.id) else null
             if(leg!=null)desired.set(ShipScale.fromMetres(leg.goal.x),ShipScale.fromMetres(leg.goal.y),ShipScale.fromMetres(leg.goal.z))
-            val step=desired.sub(pos);val len=step.len()
+            val delta=metres(desired)-metres(pos)
             val acceleration=90f*(fit?.accelerationFactor?:factionDrive.acceleration)
             val speed=((flightSpeeds[t.id]?:0f)+acceleration*dt).coerceAtMost(mobility.speed)
             flightSpeeds[t.id]=speed
-            if(len>.001f)pos.mulAdd(step, min(1f,(speed/ShipScale.WORLD_METRES)*dt/len))
+            val course=NpcFlight.velocity(t.velocity,delta,if(isFighter)speed.toDouble() else minOf(speed.toDouble(),delta.length()/dt.coerceAtLeast(.001f)),mobility.turn.toDouble().coerceAtLeast(if(isFighter)24.0 else 8.0),dt.toDouble())
+            val moved=course*dt.toDouble()
+            pos.add(ShipScale.fromMetres(moved.x),ShipScale.fromMetres(moved.y),ShipScale.fromMetres(moved.z))
             val toPlayer=player.cpy().sub(pos)
-            val direction=if(isFighter)step else toPlayer
-            val desiredYaw=atan2(direction.x,direction.z)*180f/PI.toFloat()
-            val turn=((desiredYaw-t.yaw+540f)%360f)-180f
-            val yaw=t.yaw+turn.coerceIn(-mobility.turn*dt,mobility.turn*dt)
+            val yaw=NpcFlight.yaw(course,t.yaw)
+            val pitch=NpcFlight.pitch(course,t.pitch)
             val jam=(jammed[t.id]?:0f)-dt;jammed[t.id]=jam.coerceAtLeast(0f)
             val timer=(attackTimers[t.id]?: (1f+t.id*.65f))-dt
             if(timer<=0f&&jam<=0f&&(leg==null||leg.attacking)&&toPlayer.len()< (fit?.detectionRange?.div(ShipScale.WORLD_METRES)?:43f)){
                 attacks.add(t.id);attackTimers[t.id]=3.2f+t.id*.25f
             }else attackTimers[t.id]=timer.coerceAtLeast(0f)
-            var updated=t.copy(x=pos.x,y=pos.y,z=pos.z,yaw=yaw)
+            var updated=t.copy(x=pos.x,y=pos.y,z=pos.z,yaw=yaw,pitch=pitch,velocity=course)
             if(onImpact!=null){
                 val from=bodies.getValue(t.id)
                 val hit=ShipCollision.firstHit(from,ShipCollision.combat(updated),obstacles+bodies.values,dt)
-                if(hit!=null){hits.add(hit);updated=t;flightSpeeds[t.id]=0f}
+                if(hit!=null){hits.add(hit);updated=t.copy(velocity=NpcFlight.ZERO);flightSpeeds[t.id]=0f}
                 val velocity=if(dt>0f)TrafficPoint((updated.x-t.x).toDouble(),(updated.y-t.y).toDouble(),(updated.z-t.z).toDouble())*(ShipScale.WORLD_METRES.toDouble()/dt) else TrafficPoint(0.0,0.0,0.0)
                 updated=updated.copy(velocity=velocity);bodies[t.id]=ShipCollision.combat(updated)
             }
