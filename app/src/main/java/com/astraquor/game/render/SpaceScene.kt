@@ -437,9 +437,9 @@ class SpaceScene:ApplicationAdapter(){
             externalHeading=cameraHeading;externalFollowPitch=followPitch
             val follow=ViewLook.followFrame(cameraHeading,followPitch)
             ViewLook.orbitOffset(camera.position,distance,externalYaw,externalElevation)
-            follow.transform(camera.position)
+            com.astraquor.game.model.FlightAttitude.transformVector(follow,camera.position)
             ViewLook.orbitDirection(camera.direction,externalYaw,externalElevation,if(closeCombatView)2f else 3f)
-            follow.transform(camera.direction)
+            com.astraquor.game.model.FlightAttitude.transformVector(follow,camera.direction)
             // Keep the screen horizon independent of pitch, bank and orbit angle.
             externalHorizon.update(camera.direction,dt,camera.up)
             camera.update()
