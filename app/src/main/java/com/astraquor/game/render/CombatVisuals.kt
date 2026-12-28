@@ -255,7 +255,7 @@ class CombatVisuals{
                     val core=(1f-t*3.7f).coerceAtLeast(0f)
                     disk(c,r*(.65f+t*1.2f),rgb,fade*.46f)
                     disk(c,r*.42f,0xffaf58,core*.85f)
-                    disk(c,r*.19f,0xffffedcf,core)
+                    disk(c,r*.19f,0xffedcf,core)
                     val fragments=if(h.family==WeaponFamily.KINETIC)12 else 8
                     for(i in 0 until fragments){
                         val a=i*2.399963f+h.id*.79f
