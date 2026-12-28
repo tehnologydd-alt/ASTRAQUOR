@@ -369,7 +369,7 @@ class CombatVisuals{
                     val start=if(source!=null&&sourceCenter!=null&&type.family==WeaponFamily.LASER){
                         // Reattach a sustained beam to the firing ship as it moves and turns.
                         val yaw=sourceEnemy?.yaw?:sourceNpc?.yaw?:source.yaw
-                        val pitch=sourceNpc?.pitch?:0f
+                        val pitch=sourceEnemy?.pitch?:sourceNpc?.pitch?:source.pitch
                         val muzzle=Vector3(m.x-source.origin.x,m.y-source.origin.y,m.z-source.origin.z)
                             .rotate(Vector3.Y,-source.yaw).rotate(Vector3.X,source.pitch)
                             .scl(mag).rotate(Vector3.X,-pitch).rotate(Vector3.Y,yaw).add(sourceCenter)

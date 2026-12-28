@@ -112,30 +112,35 @@ object FleetWeaponTrial {
         val to:com.badlogic.gdx.math.Vector3,val phase:Float)
     data class Sample(val lower:Boolean,val aims:List<com.astraquor.game.model.TurretRig.Aim>,
         val traces:List<Trace>)
-    fun sample(ship:VektarFleet.Ship,seconds:Float):Sample{
+    fun sample(ship:VektarFleet.Ship,seconds:Float,body:VektarFleet.Ship=ship,civilianIndex:Int?=null):Sample{
         val time=seconds.coerceIn(0f,FleetTrialPath.DURATION)
         val lower=time>=12.5f&&ship.hardpoints.any{it.inverted}
         val t=if(lower)time-12.5f else if(time>=12.5f)time-12.5f else time
         val traces=mutableListOf<Trace>()
         val aims=ship.hardpoints.mapIndexed{i,m->
-            val type=m.type?:return@mapIndexed com.astraquor.game.model.TurretRig.Aim()
+            if(m.type==null)return@mapIndexed com.astraquor.game.model.TurretRig.Aim()
             val active=m.inverted==lower&&time<FleetTrialPath.DURATION
             val yaw=if(active)-170f+340f*(t/12.5f).coerceIn(0f,1f) else 0f
             val pitch=if(active)15f+25f*sin(t*.46f).let{it*it} else 0f
-            val elapsed=(t-i*.13f).coerceAtLeast(0f)
-            val cycle=elapsed%1.45f
-            val firing=active&&t>=.4f+i*.13f&&cycle<.30f
-            val recoil=if(firing)(1f-cycle/.30f)*.12f else 0f
-            if(firing){
-                val direction=com.badlogic.gdx.math.Vector3(0f,0f,1f)
-                    .rotate(com.badlogic.gdx.math.Vector3.X,-pitch).rotate(com.badlogic.gdx.math.Vector3.Y,yaw)
-                if(m.inverted){direction.x=-direction.x;direction.y=-direction.y}
-                for(tip in MilitaryArmament.muzzleLocal(m,yaw,pitch)){
-                    val origin=tip.cpy().mulAdd(direction,-recoil*m.radius)
-                    traces.add(Trace(i,type,origin,origin.cpy().mulAdd(direction,ship.radius*1.35f),cycle/.30f))
-                }
+            com.astraquor.game.model.TurretRig.Aim(yaw,pitch,active)
+        }.toMutableList()
+        for((i,m) in ship.hardpoints.withIndex()){
+            val type=m.type?:continue
+            val aim=aims[i]
+            val cycle=(t-i*.13f).coerceAtLeast(0f)%1.45f
+            if(!aim.aligned||t<.4f+i*.13f||cycle>=.30f)continue
+            val direction=com.badlogic.gdx.math.Vector3(0f,0f,1f)
+                .rotate(com.badlogic.gdx.math.Vector3.X,-aim.pitch).rotate(com.badlogic.gdx.math.Vector3.Y,aim.yaw)
+            if(m.inverted){direction.x=-direction.x;direction.y=-direction.y}
+            val tips=MilitaryArmament.muzzleLocal(m,aim.yaw,aim.pitch)
+            val target=com.badlogic.gdx.math.Vector3(m.x,m.y,m.z).mulAdd(direction,ship.radius*1.35f+3f*m.radius)
+            if(!ShipFireClearance.clear(body,i,ship.hardpoints,aims,target,tips,civilianIndex))continue
+            val recoil=(1f-cycle/.30f)*.12f
+            aims[i]=aim.copy(recoil=recoil)
+            for(tip in tips){
+                val origin=tip.cpy().mulAdd(direction,-recoil*m.radius)
+                traces.add(Trace(i,type,origin,target.cpy(),cycle/.30f))
             }
-            com.astraquor.game.model.TurretRig.Aim(yaw,pitch,active,null,recoil)
         }
         return Sample(lower,aims,traces)
     }

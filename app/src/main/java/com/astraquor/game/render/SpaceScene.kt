@@ -541,7 +541,7 @@ class SpaceScene:ApplicationAdapter(){
                     val type=trial.loadout?.weapon(m.id)?:m.type?:CivilianFleet.weapons(index).getOrNull(i)
                     m.copy(type=type,y=m.y+if(trial.civilian).04f else 0f)
                 })
-                val weapons=FleetWeaponTrial.sample(mounted,trial.sample.time)
+                val weapons=FleetWeaponTrial.sample(mounted,trial.sample.time,ship,if(trial.civilian)index else null)
                 renderMilitaryTurrets(9000+race*6+index,mounted,transform,weapons.aims,trial.sample.time)
                 modelBatch.end()
                 if(weapons.traces.isNotEmpty()){

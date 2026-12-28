@@ -1010,8 +1010,62 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         taskCards=t.column()
         val scrollContent=t.column();scrollContent.addView(tabCard);scrollContent.addView(taskCards)
         taskScroll=object:ScrollView(t.c){
+            private var downX=0f
+            private var downY=0f
+            private var horizontal=false
+            private var vertical=false
+            private var paging=false
+            private val touchSlop=android.view.ViewConfiguration.get(t.c).scaledTouchSlop
             override fun onMeasure(w:Int,h:Int){
                 super.onMeasure(w,View.MeasureSpec.makeMeasureSpec(t.dp(if(shortScreen)91 else 116),View.MeasureSpec.AT_MOST))
+            }
+            // Horizontal swipes page the mission cards; vertical swipes still
+            // scroll the current card and taps still reach its action buttons.
+            override fun dispatchTouchEvent(e:android.view.MotionEvent):Boolean{
+                when(e.actionMasked){
+                    android.view.MotionEvent.ACTION_DOWN->{
+                        downX=e.x;downY=e.y;horizontal=false;vertical=false
+                        paging=navigationTab==1&&taskCards.childCount>1
+                    }
+                    android.view.MotionEvent.ACTION_POINTER_DOWN->{
+                        if(horizontal)return true
+                        vertical=true
+                    }
+                    android.view.MotionEvent.ACTION_MOVE->{
+                        if(paging&&!vertical&&!horizontal){
+                            val dx=e.x-downX;val dy=e.y-downY
+                            if(kotlin.math.abs(dx)>touchSlop&&kotlin.math.abs(dx)>kotlin.math.abs(dy)*1.25f){
+                                horizontal=true
+                                val cancel=android.view.MotionEvent.obtain(e)
+                                cancel.action=android.view.MotionEvent.ACTION_CANCEL
+                                super.dispatchTouchEvent(cancel);cancel.recycle()
+                                parent.requestDisallowInterceptTouchEvent(true)
+                            }else if(kotlin.math.abs(dy)>touchSlop&&kotlin.math.abs(dy)>=kotlin.math.abs(dx))vertical=true
+                        }
+                        if(horizontal)return true
+                    }
+                    android.view.MotionEvent.ACTION_UP->{
+                        if(horizontal){
+                            val dx=e.x-downX
+                            val threshold=maxOf(t.dp(22).toFloat(),touchSlop*2f)
+                            if(kotlin.math.abs(dx)>=threshold&&navigationTab==1){
+                                val next=(taskPage+if(dx<0f)1 else -1).coerceIn(0,(taskCards.childCount-1).coerceAtLeast(0))
+                                if(next!=taskPage){taskPage=next;showTaskPage()}
+                            }
+                            horizontal=false;paging=false
+                            parent.requestDisallowInterceptTouchEvent(false)
+                            return true
+                        }
+                    }
+                    android.view.MotionEvent.ACTION_CANCEL->{
+                        if(horizontal){
+                            horizontal=false;paging=false
+                            parent.requestDisallowInterceptTouchEvent(false)
+                            return true
+                        }
+                    }
+                }
+                return super.dispatchTouchEvent(e)
             }
         }.apply{addView(scrollContent);isVerticalScrollBarEnabled=false}
         navigationBody.addView(taskScroll,LinearLayout.LayoutParams(-1,-2))
