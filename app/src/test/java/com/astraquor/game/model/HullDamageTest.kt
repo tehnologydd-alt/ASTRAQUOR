@@ -1,0 +1,44 @@
+package com.astraquor.game.model
+
+import com.badlogic.gdx.math.Vector3
+import org.junit.Assert.*
+import org.junit.Test
+
+class HullDamageTest {
+    @Test fun noStructuralDamageNoMarks(){
+        val s=GameState()
+        s.applyHullImpact(0,Vector3.X)
+        assertTrue(s.hullDamage.snapshot.isEmpty())
+        s.shield=0
+        val armor=s.armor
+        s.applyHullImpact(500,Vector3.X)
+        assertTrue(s.armor<armor)
+        assertTrue(s.hullDamage.snapshot.isNotEmpty())
+        val before=s.hullDamage.snapshot
+        s.shield=s.maxShield
+        s.reconcileHullDamage()
+        assertEquals(before,s.hullDamage.snapshot)
+        s.armor=s.maxArmor;s.hp=s.maxHull
+        s.reconcileHullDamage()
+        assertTrue(s.hullDamage.snapshot.isEmpty())
+    }
+
+    @Test fun boundedLocalMarksAndSaveRoundTrip(){
+        val damage=HullDamage()
+        repeat(80){i->damage.record(Vector3(1f,.5f,(i%5-2)*.3f),100,WeaponLayout.defaults)}
+        val spots=damage.snapshot
+        assertTrue(spots.isNotEmpty())
+        assertTrue(spots.size<=HullDamage.LIMIT)
+        assertTrue(spots.any{it.turret>=0})
+        assertTrue(spots.all{it.x.isFinite()&&it.y.isFinite()&&it.z.isFinite()})
+        assertTrue(spots.all{Vector3(it.nx,it.ny,it.nz).len2() in .98f..1.02f})
+        val restored=HullDamage()
+        restored.restore(damage.encode())
+        assertEquals(spots.map{it.id to it.points},restored.snapshot.map{it.id to it.points})
+        val total=restored.snapshot.sumOf{it.points}
+        restored.reconcile(total-150)
+        assertEquals(total-150,restored.snapshot.sumOf{it.points})
+        restored.reconcile(0)
+        assertTrue(restored.snapshot.isEmpty())
+    }
+}

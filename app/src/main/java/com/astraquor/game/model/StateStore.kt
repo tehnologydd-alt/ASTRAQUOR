@@ -129,6 +129,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
             if(engine!=EngineType.BASIC&&engineStock[0]==0)engineStock[0]=1
             if(scanner!=ScannerType.BASIC&&scannerStock[0]==0)scannerStock[0]=1
         }
+        hullDamage.restore(p.getString("hull_damage_v1",null));reconcileHullDamage()
         shield=p.getInt("shield",shield).coerceIn(0,maxShield)
         recovery.restoreDelay(p.getFloat("shield_delay",0f))
         turretSlots.indices.forEach{i->
@@ -159,10 +160,11 @@ class StateStore(private val context: Context,private val namespace:String="astr
         restoreDocking(p.getString("player_docking_v1","")?:"")
     }
     fun save(s: GameState, immediate:Boolean=false):Boolean {
+        s.reconcileHullDamage()
         val e=p.edit().putInt("credits",s.credits).putInt("faction",s.faction).putInt("shipClass",s.shipClass).putString("sector",s.sector)
             .putBoolean("sound",s.sound).putBoolean("effects",s.effects).putBoolean("compact",s.compact).putBoolean("external",s.external)
             .putInt("volume",s.volume).putString("quality",s.quality).putInt("mined",s.mined).putBoolean("scanned",s.scanned).putInt("kills",s.kills)
-            .putInt("hp",s.hp).putInt("armor",s.armor).putInt("shield",s.shield).putInt("energy",s.energy).putString("journal",s.journal.joinToString("\n"))
+            .putInt("hp",s.hp).putString("hull_damage_v1",s.hullDamage.encode()).putInt("armor",s.armor).putInt("shield",s.shield).putInt("energy",s.energy).putString("journal",s.journal.joinToString("\n"))
             .putLong("pose_x",s.pose.x.toBits()).putLong("pose_y",s.pose.y.toBits()).putLong("pose_z",s.pose.z.toBits())
             .putInt("pose_heading",s.pose.heading)
             .putFloat("pose_qx",s.pose.qx).putFloat("pose_qy",s.pose.qy).putFloat("pose_qz",s.pose.qz).putFloat("pose_qw",s.pose.qw)

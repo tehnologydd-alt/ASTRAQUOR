@@ -85,6 +85,7 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var combatTargets:List<com.astraquor.game.model.CombatTarget> = emptyList()
     @Volatile var combatPulses:List<com.astraquor.game.model.BattleDirector.Pulse> = emptyList()
     @Volatile var combatImpacts:List<com.astraquor.game.model.BattleDirector.Impact> = emptyList()
+    @Volatile var hullDamage:List<com.astraquor.game.model.HullDamage.Spot> = emptyList()
     private var combatVisuals:CombatVisuals?=null
     @Volatile var targetMarks:List<com.astraquor.game.model.TargetMark> = emptyList()
     @Volatile var celestialMarks:List<TargetMark> = emptyList()
@@ -525,7 +526,7 @@ class SpaceScene:ApplicationAdapter(){
             if(telemetry.battle||missileFlights.isNotEmpty()||missileLaunchFx.isNotEmpty()||missileExplosions.isNotEmpty())renderMissiles(camera,false)
         }
         if(trial==null&&(telemetry.battle||combatImpacts.isNotEmpty()||combatPulses.isNotEmpty()))drawCombatPulses(camera,false)
-        if(trial==null)drawMiningEffects(camera,false)
+        if(trial==null){drawHullDamage(camera,false);drawMiningEffects(camera,false)}
         if(showEffects){
             val shipTransform=current?.transform
             if(shipTransform!=null){
@@ -1163,6 +1164,12 @@ class SpaceScene:ApplicationAdapter(){
         val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
         fx.draw(cam,pose,local,combatTargets,combatPulses,combatImpacts,trafficContacts)
     }
+    private fun drawHullDamage(cam:PerspectiveCamera,local:Boolean){
+        val marks=hullDamage
+        if(!effects||marks.isEmpty())return
+        val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
+        fx.drawHullDamage(cam,pose,local,marks,turretLoadout,miningClock)
+    }
     private fun renderBridge(w:Float,h:Float){
         val cockpit=bridge?:ArkonBridge().also{bridge=it}
         val data=telemetry
@@ -1219,6 +1226,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         if(data.battle||missileFlights.isNotEmpty()||missileLaunchFx.isNotEmpty()||missileExplosions.isNotEmpty())renderMissiles(cam,true)
         if(data.battle||combatImpacts.isNotEmpty()||combatPulses.isNotEmpty())drawCombatPulses(cam,true)
+        drawHullDamage(cam,true)
         drawMiningEffects(cam,true)
         drawCruiseTunnel(cam,true)
         // Interior has its own meter-like scale but shares exterior lens and look direction.

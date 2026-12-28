@@ -29,7 +29,7 @@ class RepairDrone{
             val armor=if(hull==0)minOf(ARMOR_POINTS*(100+s.crew.bonus(CrewSkill.REPAIR))/100,(s.maxArmor-s.armor).coerceAtLeast(0)) else 0
             if(hull+armor==0)return 0
             if(!HangarService.spendPlate(s.warehouse))return 0
-            s.hp+=hull;s.armor+=armor
+            s.hp+=hull;s.armor+=armor;s.reconcileHullDamage()
             if(hull+armor>0)s.crew.award(CrewMember.KRAMER,((hull+armor).toLong()/100).coerceAtLeast(1))
             return hull+armor
         }

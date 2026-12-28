@@ -255,6 +255,105 @@ class CombatVisuals{
             mesh.end();Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND)
         }
     }
+    /** Scorch decals are surface-aligned; smoke is a bounded, expanding
+     * grey particle cloud; electrical sparks are a separate additive pass. */
+    fun drawHullDamage(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,
+        spots:List<com.astraquor.game.model.HullDamage.Spot>,
+        loadout:List<com.astraquor.game.model.TurretType?>,clock:Float){
+        if(spots.isEmpty())return
+        cam=camera;count=0
+        right.set(cam.direction).crs(cam.up).nor();up.set(cam.up).nor()
+        val attitude=pose.rotation()
+        fun scene(v:Vector3):Vector3{if(!local)attitude.transform(v);return v}
+        fun center(s:com.astraquor.game.model.HullDamage.Spot)=Vector3(s.x,s.y,s.z)
+        fun normal(s:com.astraquor.game.model.HullDamage.Spot)=Vector3(s.nx,s.ny,s.nz)
+        fun source(s:com.astraquor.game.model.HullDamage.Spot):Pair<Vector3,Vector3>{
+            val m=ArkonM7.flightHull.hardpoints.getOrNull(s.turret)
+            return if(m!=null&&loadout.getOrNull(s.turret)!=null)
+                Vector3(m.x,m.y+com.astraquor.game.model.TurretRig.PIVOT+m.radius*.72f,m.z) to Vector3(0f,1f,0f)
+            else center(s) to normal(s)
+        }
+        fun size(s:com.astraquor.game.model.HullDamage.Spot)=
+            (.17f+.009f*sqrt(s.points.toFloat())).coerceIn(.18f,.55f)
+        val leaking=spots.sortedByDescending{it.points+if(it.turret>=0)250 else 0}.take(7)
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
+        Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
+        Gdx.gl.glDepthMask(false)
+        Gdx.gl.glDisable(GL20.GL_CULL_FACE)
+        Gdx.gl.glEnable(GL20.GL_BLEND)
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA)
+        mesh.begin(cam.combined,GL20.GL_TRIANGLES)
+        try{
+            for(s in spots){
+                val n=normal(s)
+                val tangent=n.cpy().crs(if(abs(n.y)<.9f)Vector3.Y else Vector3.X).nor()
+                val bitangent=n.cpy().crs(tangent).nor()
+                val p=center(s).mulAdd(n,.012f)
+                val radius=size(s)
+                val strength=(.56f+s.points/850f).coerceAtMost(.96f)
+                // Irregular two-ring soot footprint with a dark charred center.
+                fun rim(i:Int,scale:Float):Vector3{
+                    val k=i%16
+                    val a=k*2f*PI.toFloat()/16f
+                    val r=radius*scale*(.82f+.18f*sin(k*4.37f+s.id*.93f))
+                    return scene(p.cpy().mulAdd(tangent,r*cos(a)).mulAdd(bitangent,r*sin(a)))
+                }
+                val c=scene(p.cpy())
+                for(i in 0 until 16){
+                    val a=rim(i,.46f);val b=rim(i+1,.46f)
+                    val d=rim(i,1f);val e=rim(i+1,1f)
+                    tri(c,a,b,0x09090b,strength,strength*.82f,strength*.82f)
+                    tri(a,d,e,0x231d1a,strength*.72f,0f,0f)
+                    tri(a,e,b,0x231d1a,strength*.72f,0f,strength*.72f)
+                }
+            }
+            // Slow grey puffs expand outward and trail toward the stern in vacuum.
+            // Sort emitters back to front; smoke is normal alpha, never additive.
+            for(s in leaking.sortedByDescending{scene(center(it)).dst2(cam.position)}){
+                val (origin,n)=source(s)
+                val intensity=(.18f+s.points/1900f).coerceIn(.18f,.65f)
+                for(i in 6 downTo 0){
+                    val phase=clock*.42f+i/7f+s.id*.137f
+                    val t=phase-floor(phase)
+                    val fade=sin(PI.toFloat()*t)
+                    val angle=s.id*1.73f+i*2.399963f
+                    val drift=Vector3(cos(angle)*.28f,sin(angle)*.26f,-.45f)
+                    val c=scene(origin.cpy().mulAdd(n,.08f+t*1.5f).mulAdd(drift,t*t))
+                    val r=size(s)*(.58f+t*1.5f)
+                    disk(c,r,0x45464b,intensity*fade,14)
+                    disk(c.cpy().mulAdd(right,r*.23f),r*.70f,0x73747b,intensity*fade*.42f,12)
+                }
+            }
+        }finally{mesh.end()}
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE)
+        count=0;mesh.begin(cam.combined,GL20.GL_TRIANGLES)
+        try{
+            for(s in leaking){
+                if(s.turret<0&&s.points<240)continue
+                val (origin,n)=source(s)
+                val p=origin.cpy().mulAdd(n,.055f)
+                val cycle=clock*.92f+s.id*.311f
+                val phase=cycle-floor(cycle)
+                if(phase>.27f)continue
+                val t=phase/.27f
+                val fade=1f-t
+                val c=scene(p.cpy())
+                disk(c,size(s)*.43f,0xffaa43,fade*.9f)
+                disk(c,size(s)*.14f,0xfff6d2,fade)
+                for(i in 0 until 6){
+                    val a=s.id*.81f+i*2.399963f+floor(cycle)*.31f
+                    val dir=n.cpy().mulAdd(Vector3(cos(a),sin(a),cos(a*1.7f)),.85f).nor()
+                    val reach=(.35f+i*.08f)*t
+                    val head=scene(p.cpy().mulAdd(dir,reach))
+                    val tail=scene(p.cpy().mulAdd(dir,(reach-.18f).coerceAtLeast(0f)))
+                    streak(tail,head,max(.013f,px(head)*.48f),if(i%3==0)white else 0xffba55,fade,0f)
+                }
+            }
+        }finally{
+            mesh.end();Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND)
+        }
+    }
+
     /** Cosmetic missile launch clouds and curved exhaust. Drawn in two blend passes. */
     fun drawFleetTrial(camera:PerspectiveCamera,transform:com.badlogic.gdx.math.Matrix4,
         traces:List<FleetWeaponTrial.Trace>){

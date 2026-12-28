@@ -156,6 +156,7 @@ class MainActivity:AndroidApplication(){
                 val huntResultBefore=state.huntCampaign.result
                 val warWasSettled=state.falseWarCampaign.settled
                 state.advanceTraffic(dt)
+                state.reconcileHullDamage()
                 if(!warWasSettled&&state.falseWarCampaign.settled){
                     if(!suppressSave)store.save(state)
                     val amount=when(state.falseWarCampaign.nodeId){"peace"->60000;"side"->40000;else->0}
@@ -449,6 +450,7 @@ class MainActivity:AndroidApplication(){
         scene.telemetry=ArkonBridge.Telemetry(state.speed,state.heading,state.hp,state.armor,state.shield,state.energy,state.enemyHp,state.battle,state.pose.pitch,state.pose.roll,state.maxShield,state.maxArmor,state.maxEnergy)
         scene.combatPulses=state.combat.pulses+state.factionWarPulses
         scene.combatImpacts=state.combat.impacts
+        scene.hullDamage=state.hullDamage.snapshot
         scene.militaryAims=if(state.battle)state.combat.militaryAims else emptyMap()
         scene.trafficAims=state.factionWarAims+state.combat.trafficAims
         scene.turretAim=state.combat.turrets.snapshot

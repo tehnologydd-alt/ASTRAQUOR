@@ -12,6 +12,7 @@ class GameState {
     var credits = 1248000
     var speed = 0
     val maxHull get()=24800*(100+crew.bonus(CrewSkill.HULL))/100
+    val hullDamage=HullDamage()
     var hp = 24800
     var armor = ArmorPlate.BASIC.capacity
     var armorPlate=ArmorPlate.BASIC
@@ -47,6 +48,16 @@ class GameState {
         armor-=(absorbed.toLong()*wear/100+if(absorbed.toLong()*wear%100==0L)0 else 1).toInt()
         return incoming-absorbed
     }
+    /** A projectile has already passed the shield. Only real structural loss
+     * produces persistent burn marks; never alter existing damage balance. */
+    fun applyHullImpact(damage:Int,direction:Vector3){
+        if(damage<=0||hp<=0)return
+        reconcileHullDamage()
+        val before=hp+armor
+        hp=(hp-absorbArmor(damage)).coerceAtLeast(0)
+        hullDamage.record(direction,before-hp-armor,turretSlots)
+    }
+    fun reconcileHullDamage(){hullDamage.reconcile((maxHull-hp).coerceAtLeast(0)+(maxArmor-armor).coerceAtLeast(0))}
     var shield = ShieldGenerator.BASIC.capacity
     var shieldGenerator=ShieldGenerator.BASIC
         private set
@@ -578,7 +589,9 @@ class GameState {
             combat.relicLaserEffect(pose,site.body,shield>0)
             recovery.onDamage(this)
             val absorbed=minOf(shield,RelicDefense.DAMAGE);shield-=absorbed
-            hp=(hp-absorbArmor(RelicDefense.DAMAGE-absorbed)).coerceAtLeast(0)
+            val direction=Vector3((site.body.x-pose.x).toFloat(),(site.body.y-pose.y).toFloat(),(site.body.z-pose.z).toFloat())
+            pose.rotation().conjugate().transform(direction)
+            applyHullImpact(RelicDefense.DAMAGE-absorbed,direction)
             if(hp==0){combat.missiles.cancelPending(this);combat.npcMissiles.reset();battle=false;stopFlight();log("Реликвия: корабль потерял боеспособность")}
         }
         trafficContacts.filter{it.hullFraction>0f}.forEach{c->hit(c.position){damageTraffic(c.id,RelicDefense.DAMAGE)}}
@@ -1302,7 +1315,7 @@ class GameState {
         if(scout.active){scout.recall();return false}
         if(mining.active){mining.recall();return false}
         if(battle)return false
-        hp=maxHull;armor=maxArmor;shield=maxShield;energy=maxEnergy;recovery.reset()
+        hp=maxHull;armor=maxArmor;shield=maxShield;energy=maxEnergy;recovery.reset();hullDamage.clear()
         restoreFlight(pose)
         queue.clear();combat.begin();combat.turrets.configure(turretSlots)
         log("Полигон: корабль полностью восстановлен")
@@ -1327,7 +1340,7 @@ class GameState {
         val fresh=GameState()
         survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();alliedMining.reset();diplomacy.reset();diplomaticDirector.reset();factionWar.reset();storyCombat.reset();scriptedFighters.reset();production.reset();fleetCounts=Array(4){FleetCensus()}
         altairWorld=AltairWorld();factionWorlds.clear();pendingFactionTraffic.clear();docking.reset();stationLandingSignals.reset();signalSector=""
-        battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy
+        battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy;hullDamage.clear()
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
         mined=0;scanned=false;kills=0;fighters.freshRoster();droneRosters().forEach{it.fresh()}
         fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);productionPriorities.fill(3);prepareJumpDrive=false;equipmentOrder=null;automaticManufacturing=false;workshop.reset();automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)

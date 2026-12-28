@@ -298,7 +298,7 @@ class BattleDirector {
             q.transform(dir);dir.nor()
             if(absorbed>0)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.SHIELD,true,dir)
             if(damage>absorbed)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.HULL,true,dir)
-            s.hp=(s.hp-s.absorbArmor(damage-absorbed)).coerceAtLeast(0)
+            s.applyHullImpact(damage-absorbed,dir)
             if(s.hp==0){s.stopFlight();s.log("Сюжет: M7 потерял боеспособность")}
         }
         if((!automatic&&!s.retreatActive)||s.hp<=0)return
@@ -357,7 +357,7 @@ class BattleDirector {
             val absorbed=minOf(s.shield,damage);s.shield-=absorbed;damage-=absorbed
             if(absorbed>0)impact(hit.type.effect,1,HitLayer.SHIELD,true,dir)
             if(damage>0)impact(hit.type.effect,1,HitLayer.HULL,true,dir)
-            s.hp=(s.hp-s.absorbArmor(damage)).coerceAtLeast(0)
+            s.applyHullImpact(damage,dir)
             if(s.hp==0){missiles.cancelPending(s);npcMissiles.reset();s.battle=false;s.stopFlight();s.log("Бой: корабль потерял боеспособность");return}
         }
         if(age<2f)return
@@ -385,8 +385,7 @@ class BattleDirector {
             val a=minOf(s.shield,dmg);s.shield-=a;dmg-=a
             if(a>0)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.SHIELD,true,dir)
             if(dmg>0)impact(shot.type.family,shot.type.mount.ordinal,HitLayer.HULL,true,dir)
-            dmg=s.absorbArmor(dmg)
-            s.hp=(s.hp-dmg).coerceAtLeast(0)
+            s.applyHullImpact(dmg,dir)
             if(s.hp==0){missiles.cancelPending(s);npcMissiles.reset();s.battle=false;s.stopFlight();s.log("Бой: корабль потерял боеспособность");return}
         }
         if(automatic||s.retreatActive){
