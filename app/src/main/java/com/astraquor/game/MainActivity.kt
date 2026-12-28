@@ -39,6 +39,7 @@ class MainActivity:AndroidApplication(){
     private var audioRadarSector=""
     private var lastCombatRefresh=0L
     private var lastWorldSave=0L
+    private var encounterSaveActive=false
     private val anomalyNotices=java.util.ArrayDeque<String>()
     private fun notifyAnomalyDialogue(message:String){
         anomalyNotices.addLast(message)
@@ -110,6 +111,10 @@ class MainActivity:AndroidApplication(){
                 if(audioRadarSector!=state.sector){audioRadarSector=state.sector;audioEnemyRadar=false}
                 if(enemyNearby&&!audioEnemyRadar)audio.play("audio/interface/enemy_radar.ogg","interface")
                 audioEnemyRadar=enemyNearby
+                val encounter=wasBattle||enemyNearby
+                if(encounter&&!encounterSaveActive&&!suppressSave&&state.hp>0){
+                    encounterSaveActive=store.saveBeforeCombat(state)
+                }else if(!encounter)encounterSaveActive=false
                 if(wasBattle)state.combat.advance(state,dt) else {state.advanceRecovery(dt);state.combat.advanceEffects(dt);state.combat.advanceStory(state,dt)}
                 val delivered=state.advanceMining(dt)
                 val surveyed=state.advanceScout(dt)
@@ -288,16 +293,32 @@ class MainActivity:AndroidApplication(){
         hud=Hud(theme,state,::openPage,::changed){yaw,elevation,close,zoom->scene.lookYaw=yaw;scene.lookElevation=elevation;scene.closeCombatView=close;scene.lookZoom=zoom}
         overlay.addView(hud.build(),FrameLayout.LayoutParams(-1,-1))
         screens=Screens(theme.forMenu(),state,::openPage,::backPage,::changed,::closePage,
-            {store.saveCheckpoint(state)},{store.hasSave()},{store.hasCheckpoint()},::loadCheckpoint,::toggleTest,testMode,hud::inspectMapContact,hud::inspectTestAnomaly,hud::inspectTestStation,audio)
+            {store.saveCheckpoint(state)},{store.hasSave()},{store.availableSaves().isNotEmpty()},::loadCheckpoint,::toggleTest,testMode,hud::inspectMapContact,hud::inspectTestAnomaly,hud::inspectTestStation,audio,::startNewCampaign)
         setContentView(root)
         syncScene();hud.refresh()
         val initial=intent.getStringExtra("astraquor_initial_page")?:"Титульный экран"
         intent.removeExtra("astraquor_initial_page")
         showPage(initial)
+        if(initial=="Главное меню"&&!store.hasSave()&&state.hp>0)store.save(state,true)
+    }
+    private fun reloadGame(){
+        if(suppressSave||isFinishing||isDestroyed)return
+        suppressSave=true;gameSessionActive=false;flightHandler.removeCallbacks(flightTick)
+        intent.putExtra("astraquor_initial_page","Главное меню");recreate()
+    }
+    private fun startNewCampaign(){
+        if(store.startNewCampaign())reloadGame()
+        else android.widget.Toast.makeText(this,"Не удалось начать новую игру",android.widget.Toast.LENGTH_SHORT).show()
+    }
+    private fun restoreSlot(id:String){
+        if(store.restoreSlot(id))reloadGame()
+        else android.widget.Toast.makeText(this,"Не удалось загрузить сохранение",android.widget.Toast.LENGTH_SHORT).show()
     }
     private fun loadCheckpoint(){
-        if(store.restoreCheckpoint()){suppressSave=true;intent.putExtra("astraquor_initial_page","Главное меню");recreate()}
-        else android.widget.Toast.makeText(this,"Не удалось загрузить сохранение",android.widget.Toast.LENGTH_SHORT).show()
+        val slots=store.availableSaves()
+        MissionUi.show(Theme(this),"Загрузить сохранение","",
+            if(slots.isEmpty())"Нет доступных сохранений с исправным кораблём." else slots.joinToString("\n\n"){it.label()},
+            slots.map{slot->slot.title to {restoreSlot(slot.id)}},close="Отмена")
     }
     private fun toggleTest(){
         if(activePage!="Титульный экран"&&store.hasSave())store.save(state,true)
@@ -352,6 +373,7 @@ class MainActivity:AndroidApplication(){
         if(page=="Магазин"){openPage("Главное меню");return}
         audio.play("audio/interface/menu_open.ogg","interface")
         if(state.wormhole.active)return
+        if(activePage=="Титульный экран"&&page=="Главное меню"&&state.hp<=0&&store.hasSave()){restoreSlot("auto");return}
         if(activePage==null)fromFlight=true
         if(activePage!=null&&activePage!=page){
             pageHistory.add(activePage!!)
@@ -361,8 +383,13 @@ class MainActivity:AndroidApplication(){
     }
     private fun showPage(page:String){
         if(page=="Магазин"){showPage("Главное меню");return}
+        // The physics remains active in command screens; avoid rendering hidden 3D frames.
+        scene.menuOnly=true
+        loadingView?.let{root.removeView(it)};loadingView=null;loadingFlight=false
         // Moving between command pages must not restart running audio loops.
         if(page=="Титульный экран"){
+            if(gameSessionActive&&!suppressSave)store.save(state,true)
+            gameSessionActive=false;fromFlight=false;pageHistory.clear()
             audio.stopEnergy()
             audioPreviousShield=null
             audio.stopEngine()
@@ -409,6 +436,7 @@ class MainActivity:AndroidApplication(){
         gameSessionActive=true
         scene.trafficActive=true
         syncScene()
+        scene.menuOnly=false
         loadingFlight=true
         flightRequest++
         scene.flightFrameRequest=flightRequest
@@ -479,7 +507,7 @@ class MainActivity:AndroidApplication(){
     }
     @Deprecated("Legacy Android back navigation")
     override fun onBackPressed(){if(loadingFlight)return;if(activePage!=null)backPage() else openPage("Главное меню")}
-    override fun onDestroy(){if(::audio.isInitialized)audio.release();super.onDestroy()}
+    override fun onDestroy(){gameSessionActive=false;flightHandler.removeCallbacks(flightTick);rewardDialog?.setOnDismissListener(null);rewardDialog?.dismiss();rewardDialog=null;if(::audio.isInitialized)audio.release();super.onDestroy()}
     override fun onPause(){if(::audio.isInitialized)audio.pause();flightHandler.removeCallbacks(flightTick);if(::store.isInitialized){if(::hud.isInitialized)hud.releaseCameraControls();state.motion.releaseSteering();if(!suppressSave&&(store.hasSave()||activePage!="Титульный экран"))store.save(state)};super.onPause()}
 }
 

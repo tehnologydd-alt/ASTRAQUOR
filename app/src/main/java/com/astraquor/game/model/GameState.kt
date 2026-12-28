@@ -1348,8 +1348,10 @@ class GameState {
         if(fighters.active){fighters.recall();return false}
         if(scout.active){scout.recall();return false}
         if(mining.active){mining.recall();return false}
-        if(battle)return false
+        if(battle&&hp>0)return false
+        battle=false
         hp=maxHull;armor=maxArmor;shield=maxShield;energy=maxEnergy;recovery.reset();hullDamage.clear()
+        shipExplosionFx.clear();shipExplosionSector="";missileExplosionFx.clear();missileExplosionSector=""
         restoreFlight(pose)
         queue.clear();combat.begin();combat.turrets.configure(turretSlots)
         log("Полигон: корабль полностью восстановлен")
@@ -1370,6 +1372,7 @@ class GameState {
     fun newGame(){
         crew.reset()
         missileExplosionFx.clear();missileExplosionSector=""
+        shipExplosionFx.clear();shipExplosionSector=""
         relicDecoder.reset();relicDefense.clear()
         val fresh=GameState()
         survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();alliedMining.reset();diplomacy.reset();diplomaticDirector.reset();factionWar.reset();storyCombat.reset();scriptedFighters.reset();production.reset();fleetCounts=Array(4){FleetCensus()}

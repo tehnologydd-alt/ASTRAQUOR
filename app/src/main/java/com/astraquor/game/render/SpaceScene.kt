@@ -1297,6 +1297,7 @@ class SpaceScene:ApplicationAdapter(){
             modelBatch.end()
         }
     }
+    @Volatile var menuOnly=true
     @Volatile var flightFrameRequest=0
     @Volatile var flightFrameReady=0
     override fun render(){
@@ -1305,6 +1306,11 @@ class SpaceScene:ApplicationAdapter(){
         if(w<=0||h<=0)return
         deckGallery.advance(Gdx.graphics.deltaTime)?.let{updateSunlight(false,false);renderDeckGallery(w,h,it);return}
         val trial=fleetTrial.advance(Gdx.graphics.deltaTime)
+        if(menuOnly&&trial==null){
+            Gdx.gl.glClearColor(.02f,.035f,.055f,1f)
+            Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
+            return
+        }
         val fxDt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
         miningClock=(miningClock+fxDt)%1000f
         val fxGoal=if(trial==null&&effects&&!telemetry.battle)cruiseIntensity.coerceIn(0f,1f) else 0f

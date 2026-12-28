@@ -166,7 +166,7 @@ internal class TabletNav(private val t:Theme,private val open:(String)->Unit,pri
     }
 }
 
-class Screens(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,private val changed:()->Unit,private val resumeFlight:()->Unit,private val saveGame:()->Boolean,private val hasSave:()->Boolean,private val hasCheckpoint:()->Boolean,private val loadCheckpoint:()->Unit,private val toggleTest:()->Unit,private val testMode:Boolean,private val inspectMapContact:(Int)->Unit={},private val inspectTestAnomaly:(ResearchSite)->Unit={},private val inspectTestStation:(Int)->Unit={},private val audio:com.astraquor.game.audio.AudioManager?=null){
+class Screens(private val t:Theme,private val s:GameState,private val open:(String)->Unit,private val close:()->Unit,private val changed:()->Unit,private val resumeFlight:()->Unit,private val saveGame:()->Boolean,private val hasSave:()->Boolean,private val hasCheckpoint:()->Boolean,private val loadCheckpoint:()->Unit,private val toggleTest:()->Unit,private val testMode:Boolean,private val inspectMapContact:(Int)->Unit={},private val inspectTestAnomaly:(ResearchSite)->Unit={},private val inspectTestStation:(Int)->Unit={},private val audio:com.astraquor.game.audio.AudioManager?=null,private val startNewCampaign:()->Unit={s.newGame();changed();open("Главное меню")}){
     private var crewChoice=0
     private var crewDossierTab=0
     private var missionChoice=0
@@ -260,6 +260,10 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private fun reveal(view:ScrollView,child:View){
         view.post{
             val bounds=android.graphics.Rect()
+            if(!view.isAttachedToWindow||!child.isAttachedToWindow)return@post
+            var parent=child.parent
+            while(parent!=null&&parent!==view)parent=parent.parent
+            if(parent!==view)return@post
             child.getDrawingRect(bounds)
             view.offsetDescendantRectToMyCoords(child,bounds)
             view.scrollTo(0,(bounds.top-view.height/4).coerceAtLeast(0))
@@ -683,14 +687,10 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         renderDetails()
     }
     private fun startNew(){
-        val start={
-            s.newGame();racePreview=s.faction;shipPreview=s.shipClass;selectedMount=0;selectedModule=0
-            changed();open("Главное меню")
-        }
-        if(hasSave())android.app.AlertDialog.Builder(t.c).setTitle("Начать новую экспедицию?")
-            .setMessage("Текущий автосейв будет заменён. Отдельное ручное сохранение останется доступным.")
-            .setNegativeButton("Отмена",null).setPositiveButton("Начать"){_,_->start()}.show()
-        else start()
+        if(hasSave()||hasCheckpoint())MissionUi.show(t,"Начать новую экспедицию?","АСТРА",
+            "Автосохранения текущей экспедиции будут заменены. Ручное сохранение останется доступным.",
+            listOf("Начать новую игру" to startNewCampaign),close="Отмена")
+        else startNewCampaign()
     }
     fun build(page:String):View {
         val prefs=t.c.getSharedPreferences("astraquor.interface",0)
@@ -763,7 +763,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     t.addButton(body,"ТЕСТ СТАНЦИЙ СИРАНОВ"){open("Тест станций Сиранов")}
                     t.addButton(body,"ТЕСТ СТАНЦИЙ ЭЛИОРОВ"){open("Тест станций Элиоров")}
                     t.addButton(body,if(s.battle)"Продолжить тест боя" else "Начать тест боя"){if(!s.battle){s.repairForTest();s.beginBattle();changed()};resumeFlight()}
-                    t.addButton(body,"Восстановить корабль"){if(s.repairForTest()){changed();notice("Восстановлено")}else notice("Сначала завершите бой")}
+                    t.addButton(body,"Восстановить корабль"){if(s.repairForTest()){changed();open("Полигон");notice("Восстановлено")}else notice("Сначала завершите бой")}
                     if(!s.battle)t.addButton(body,"Тест индивидуального оснащения NPC"){s.repairForTest();s.beginBattle(individual=true);changed();resumeFlight()}
                     if(!s.battle)t.addButton(body,"Тест ракет NPC"){s.repairForTest();s.beginBattle(missileTrial=true);s.combat.automatic=false;changed();resumeFlight()}
                     t.addButton(body,"Тест ремонта NPC"){

@@ -5,8 +5,45 @@ import android.content.Context
 class StateStore(private val context: Context,private val namespace:String="astraquor.v1") {
     private val p = context.getSharedPreferences(namespace, Context.MODE_PRIVATE)
     private val checkpoint get()=context.getSharedPreferences(namespace+".checkpoint",Context.MODE_PRIVATE)
-    fun hasSave()=p.contains("credits")
-    fun hasCheckpoint()=checkpoint.contains("credits")
+    private val previous get()=context.getSharedPreferences(namespace+".previous",Context.MODE_PRIVATE)
+    private val beforeCombat get()=context.getSharedPreferences(namespace+".before_combat",Context.MODE_PRIVATE)
+    private fun live(slot:android.content.SharedPreferences)=slot.contains("credits")&&slot.getInt("hp",24800)>0
+    fun hasSave()=live(p)
+    fun hasCheckpoint()=live(checkpoint)
+    data class SaveSlot(val id:String,val title:String,val sector:String,val hp:Int,val time:Long){
+        fun label():String{
+            val date=if(time>0)java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(java.util.Date(time)) else "Ранее"
+            return "$title · $sector · корпус $hp · $date"
+        }
+    }
+    private fun slots()=listOf(Triple("auto","Последнее автосохранение",p),
+        Triple("before","Перед боем",beforeCombat),Triple("previous","Предыдущее автосохранение",previous),Triple("manual","Ручное сохранение",checkpoint))
+    fun availableSaves()=slots().filter{live(it.third)}.map{(id,title,slot)->
+        SaveSlot(id,title,slot.getString("sector","")?:"",slot.getInt("hp",24800),slot.getLong("saved_at",0L))
+    }
+    fun restoreSlot(id:String):Boolean{
+        val slot=slots().firstOrNull{it.first==id}?.third?:return false
+        return live(slot)&&(slot===p||copy(slot,p))
+    }
+    fun saveBeforeCombat(s:GameState):Boolean{
+        if(s.hp<=0)return false
+        return save(s,true)&&copy(p,beforeCombat)
+    }
+    /** A new campaign replaces only automatic history; manual checkpoint and device settings remain. */
+    fun startNewCampaign():Boolean{
+        val e=p.edit().clear()
+        for(key in listOf("sound","effects","compact","external","volume","quality")){
+            when(val value=p.all[key]){
+                is Boolean->e.putBoolean(key,value)
+                is Int->e.putInt(key,value)
+                is String->e.putString(key,value)
+            }
+        }
+        if(!e.commit())return false
+        previous.edit().clear().commit()
+        beforeCombat.edit().clear().commit()
+        return true
+    }
     private fun copy(from:android.content.SharedPreferences,to:android.content.SharedPreferences):Boolean{
         val e=to.edit().clear()
         from.all.forEach{(key,value)->when(value){
@@ -17,7 +54,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         return e.commit()
     }
     fun saveCheckpoint(s:GameState)=save(s,true)&&copy(p,checkpoint)
-    fun restoreCheckpoint()=hasCheckpoint()&&copy(checkpoint,p)
+    fun restoreCheckpoint()=restoreSlot("manual")
     fun load() = GameState().apply {
         credits=p.getInt("credits",credits); faction=p.getInt("faction",0).coerceIn(0,3)
         shipClass=p.getInt("shipClass",3).coerceIn(0,5); sector=p.getString("sector",sector)?.takeIf{GalaxyCatalog.find(it)!=null} ?: sector
@@ -160,8 +197,12 @@ class StateStore(private val context: Context,private val namespace:String="astr
         restoreDocking(p.getString("player_docking_v1","")?:"")
     }
     fun save(s: GameState, immediate:Boolean=false):Boolean {
+        // Never overwrite a playable slot with a destroyed M7, even on pause or exit.
+        if(s.hp<=0)return false
+        val now=System.currentTimeMillis()
+        if(live(p)&&(!live(previous)||now-previous.getLong("saved_at",0L)>=60_000L))copy(p,previous)
         s.reconcileHullDamage()
-        val e=p.edit().putInt("credits",s.credits).putInt("faction",s.faction).putInt("shipClass",s.shipClass).putString("sector",s.sector)
+        val e=p.edit().putLong("saved_at",now).putInt("credits",s.credits).putInt("faction",s.faction).putInt("shipClass",s.shipClass).putString("sector",s.sector)
             .putBoolean("sound",s.sound).putBoolean("effects",s.effects).putBoolean("compact",s.compact).putBoolean("external",s.external)
             .putInt("volume",s.volume).putString("quality",s.quality).putInt("mined",s.mined).putBoolean("scanned",s.scanned).putInt("kills",s.kills)
             .putInt("hp",s.hp).putString("hull_damage_v1",s.hullDamage.encode()).putInt("armor",s.armor).putInt("shield",s.shield).putInt("energy",s.energy).putString("journal",s.journal.joinToString("\n"))

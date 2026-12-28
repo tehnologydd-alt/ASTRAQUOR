@@ -119,7 +119,8 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null,
         val bw=(width*ratio).roundToInt().coerceAtLeast(2)
         val bh=(height*ratio).roundToInt().coerceAtLeast(2)
         if(buffer?.width!=bw||buffer?.height!=bh||bitmap==null){
-            bitmap?.recycle()
+            // Android's render thread may still be using the previous display list.
+            // Let the runtime reclaim the old bitmap rather than recycling it here.
             buffer=ShipDepthBuffer(bw,bh)
             bitmap=Bitmap.createBitmap(bw,bh,Bitmap.Config.ARGB_8888).apply{setHasAlpha(false)}
             dirty=true
@@ -149,20 +150,20 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null,
         }
     }
     override fun onDetachedFromWindow(){
-        bitmap?.recycle();bitmap=null;buffer=null;dirty=true
+        bitmap=null;buffer=null;dirty=true
         super.onDetachedFromWindow()
     }
     override fun onTouchEvent(event:MotionEvent):Boolean{
         if(staticImage)return false
         when(event.actionMasked){
-            MotionEvent.ACTION_DOWN->{lastX=event.x;lastY=event.y;moved=false;parent.requestDisallowInterceptTouchEvent(true);return true}
+            MotionEvent.ACTION_DOWN->{lastX=event.x;lastY=event.y;moved=false;parent?.requestDisallowInterceptTouchEvent(true);return true}
             MotionEvent.ACTION_MOVE->{
                 val turn=2f*PI.toFloat()
                 yaw=(yaw+(event.x-lastX)*.012f)%turn
                 pitch=(pitch+(event.y-lastY)*.012f)%turn
                 lastX=event.x;lastY=event.y;moved=true;dirty=true;postInvalidateOnAnimation();return true
             }
-            MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{parent.requestDisallowInterceptTouchEvent(false);if(!moved&&event.actionMasked==MotionEvent.ACTION_UP){
+            MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL->{parent?.requestDisallowInterceptTouchEvent(false);if(!moved&&event.actionMasked==MotionEvent.ACTION_UP){
                 val callback=onHardpointSelected
                 val nearest=markerPoints.indices.minByOrNull{i->val p=markerPoints[i];hypot(p.first*width-event.x,p.second*height-event.y)}
                 if(callback!=null&&nearest!=null&&hypot(markerPoints[nearest].first*width-event.x,markerPoints[nearest].second*height-event.y)<=20f*resources.displayMetrics.density)callback(nearest)

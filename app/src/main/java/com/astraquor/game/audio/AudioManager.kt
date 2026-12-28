@@ -364,7 +364,7 @@ class AudioManager(private val context: Context) {
         if (released) return
         active = true
         pool.autoResume()
-        if (music == null) startMusic() else music?.start()
+        if (music == null) startMusic() else try{music?.start()}catch(_:IllegalStateException){music?.release();music=null;startMusic()}
     }
     fun pause() {
         if (released) return
@@ -375,7 +375,7 @@ class AudioManager(private val context: Context) {
         stopEnergy()
         stopEngine()
         pool.autoPause()
-        music?.pause()
+        try{music?.pause()}catch(_:IllegalStateException){music?.release();music=null}
     }
     fun release() {
         if (released) return
