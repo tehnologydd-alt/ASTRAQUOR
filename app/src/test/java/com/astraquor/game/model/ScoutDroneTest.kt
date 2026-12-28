@@ -68,6 +68,27 @@ class ScoutDroneTest {
         assertFalse(fx.copy(age=fx.collapseTime).crossesBurst(fx.duration))
         assertTrue(fx.waveRadius>fx.copy(lengthMetres=200f).waveRadius)
     }
+    @Test fun combatDoesNotRecallOrBlockReconnaissance(){
+        val s=GameState()
+        assertTrue(launch(s.scout))
+        assertTrue(s.canLaunchFighters(FighterWing.Kind.values().first()))
+        s.beginBattle()
+        assertTrue(s.battle)
+        repeat(10){s.advanceScout(.1f)}
+        assertEquals(4,s.scout.airborne)
+        assertEquals(ScoutDrone.Phase.OUTBOUND,s.scout.phase)
+    }
+    @Test fun scoutsCanLandWhileCarrierMoves(){
+        val d=ScoutDrone()
+        assertTrue(launch(d,1))
+        repeat(30){d.advance(.1f,system.name)}
+        d.recall()
+        repeat(400){tick->
+            d.updateCarrier(FlightMotion.Pose(z=tick*10.0,speed=100))
+            d.advance(.1f,system.name)
+        }
+        assertFalse(d.active)
+    }
     @Test fun energyLimitedLaunch(){
         val d=ScoutDrone()
         assertTrue(launch(d,2))

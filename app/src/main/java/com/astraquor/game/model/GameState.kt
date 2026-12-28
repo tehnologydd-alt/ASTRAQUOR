@@ -481,7 +481,9 @@ class GameState {
         research.complete(site)&&WormholeNetwork.partner(site)!=null&&!manualCruise&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&
         abs(pose.speed)<=10&&motion.thrust==0&&site.body.surfaceDistance(pose) in (ResearchSite.SAFE_CLEARANCE-25.0)..ResearchSite.STUDY_RANGE
     fun startWormhole(site:ResearchSite):Boolean{
-        if(!canEnterWormhole(site)||!wormhole.start(site,pose,poweredFlightProfile()))return false
+        if(!canEnterWormhole(site))return false
+        if(scout.active){scout.recall();log("Кротовая нора: ожидаем возвращения разведчиков");return false}
+        if(!wormhole.start(site,pose,poweredFlightProfile()))return false
         cancelAutopilot();motion.stop();approachWarning=null
         survey.clearSelection(sector)
         soundEvent?.invoke("anomalies/wormhole_activation.ogg")
@@ -551,7 +553,7 @@ class GameState {
     }
     val jumpDriveAssemblySafe get()=!wormhole.active&&hp>0&&!battle&&pose.speed==0&&motion.thrust==0&&
         !manualCruise&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&
-        !mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&(!docking.locked||docking.docked)
+        !mining.active&&!fighters.active&&!repairDrone.active&&(!docking.locked||docking.docked)
     fun canAssembleJumpDrive()=jumpDriveAssemblySafe&&homeCampaign.canAssemble(cargo,warehouse)
     fun assembleJumpDrive():Boolean{
         if(!canAssembleJumpDrive()||!homeCampaign.assemble(cargo,warehouse))return false
@@ -764,7 +766,7 @@ class GameState {
         declinedDockOffers.add(station);return true
     }
     private val canOfferDock get()=!wormhole.active&&currentSystem.stations.isNotEmpty()&&!battle&&hp>0&&!docking.locked&&
-        !mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
+        !mining.active&&!fighters.active&&!repairDrone.active
     private fun availableDock(station:Int):TrafficPort?{
         val player=TrafficPoint(pose.x,pose.y,pose.z)
         return stationPorts(station).asSequence().filter{PlayerDockGeometry.accepts(it)&&canReserveTrafficPort(it)}
@@ -784,7 +786,7 @@ class GameState {
      * proximity and the live berth reservation at the moment of the tap. */
     fun requestDock(station:Int):String?{
         val body=currentSystem.stations.getOrNull(station)?:return "Выберите станцию"
-        if(!canOfferDock)return if(mining.active||scout.active||fighters.active||repairDrone.active)
+        if(!canOfferDock)return if(mining.active||fighters.active||repairDrone.active)
             "Верните палубные аппараты" else "Стыковка недоступна"
         if(DockingPilot.surfaceDistance(body,pose)>DockingPilot.OFFER_RANGE)return "Подлетите к станции (до 3 км от корпуса)"
         if(!DockingPilot.inOfferRange(body,pose))return "Отойдите от корпуса станции"
@@ -872,7 +874,7 @@ class GameState {
     fun scoutTracks()=scout.tracks(pose)
     val repairDrone=RepairDrone()
     fun droneRosters()=listOf(mining.integrity,scout.integrity,repairDrone.integrity)
-    val canLaunchRepair get()=!wormhole.active&&!manualCruise&&!docking.locked&&warehouse[CargoItem.ARMOR_PANEL.ordinal]>0&&repairDrone.integrity.available>0&&!battle&&hp>0&&(hp<maxHull||armor<maxArmor)&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active
+    val canLaunchRepair get()=!wormhole.active&&!manualCruise&&!docking.locked&&warehouse[CargoItem.ARMOR_PANEL.ordinal]>0&&repairDrone.integrity.available>0&&!battle&&hp>0&&(hp<maxHull||armor<maxArmor)&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!fighters.active&&!repairDrone.active
     fun toggleRepairDrone():Boolean{
         if(repairDrone.active){repairDrone.recall();return true}
         if(!canLaunchRepair||!repairDrone.start(this))return false
@@ -880,24 +882,24 @@ class GameState {
     }
     val fighters=FighterWing()
     val combatRating get()=CombatRatings.player(this)
-    fun canLaunchFighters(kind:FighterWing.Kind)=!wormhole.active&&!manualCruise&&!docking.locked&&hp>0&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!repairDrone.active&&fighters.airborne(kind)==0&&fighters.available(kind)>0
+    fun canLaunchFighters(kind:FighterWing.Kind)=!wormhole.active&&!manualCruise&&!docking.locked&&hp>0&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!repairDrone.active&&fighters.airborne(kind)==0&&fighters.available(kind)>0
     fun toggleFighters(kind:FighterWing.Kind,count:Int=2):Boolean{
         if(fighters.airborne(kind)>0){fighters.recall(kind);return true}
         val actual=minOf(count,fighters.available(kind))
         if(!canLaunchFighters(kind)||!fighters.start(this,kind,actual))return false
         pose=motion.restoreStopped(pose);log(kind.label+": выпуск "+actual+" аппаратов");return true
     }
-    val canLaunchScout get()=!wormhole.active&&!manualCruise&&!docking.locked&&scout.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&energy>=ScoutDrone.COST
+    val canLaunchScout get()=!wormhole.active&&!manualCruise&&!docking.locked&&scout.integrity.available>0&&hp>0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!scout.active&&pose.speed==0&&energy>=ScoutDrone.COST
     fun toggleScout():Boolean{
         if(scout.active){scout.recall();return true}
         if(!canLaunchScout)return false
         if(!scout.start(sector,pose,com.astraquor.game.render.ShipScale.sceneMetresPerUnit,survey.all(sector),currentSystem,energy/ScoutDrone.COST))return false
-        energy-=ScoutDrone.COST*scout.airborne;pose=motion.restoreStopped(pose);log("Разведчики: запуск "+scout.airborne);return true
+        energy-=ScoutDrone.COST*scout.airborne;log("Разведчики: запуск "+scout.airborne);return true
     }
     fun advanceScout(dt:Float):Boolean{
         scoutRecon.advance(dt,sector)
         if(hp<=0){scout.reset();scoutRecon.clear();return false}
-        if(battle)scout.recall()
+        // Reconnaissance is independent of combat, local navigation and other deck groups.
         val wasActive=scout.active
         scout.updateCarrier(pose)
         val waypoint=scout.advance(dt*(1f+crew.bonus(CrewSkill.SCAN_SPEED)/100f),sector)
@@ -923,11 +925,11 @@ class GameState {
     }
     fun droneLaunchBlock(item:CargoItem):String?{
         if(hp<=0)return "Корабль повреждён"
-        if(battle)return "Вылет недоступен в бою"
+        if(battle&&item!=CargoItem.PROBE)return "Вылет недоступен в бою"
         if(wormhole.active||docking.locked)return "Дождитесь окончания перехода или стыковки"
         if(pose.speed!=0||manualCruise)return "Остановите М7"
         if(autopilot.active||planetRoute.active||shipApproach.active)return "Отключите автопилот"
-        if(mining.active||scout.active||fighters.active||repairDrone.active)return "Другая палубная группа в работе"
+        if(item!=CargoItem.PROBE&&(mining.active||fighters.active||repairDrone.active))return "Другая палубная группа в работе"
         return when(item){
             CargoItem.MINING_DRONE->when{
                 mining.integrity.available==0->"Нет исправных дронов"
@@ -951,7 +953,7 @@ class GameState {
             else->null
         }
     }
-    val canLaunchDrones get()=!wormhole.active&&!manualCruise&&!docking.locked&&mining.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!scout.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&navigationContact?.canDispatchDrones(pose)==true&&mining.hasCapacity(navigationContact,cargoHold)
+    val canLaunchDrones get()=!wormhole.active&&!manualCruise&&!docking.locked&&mining.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&navigationContact?.canDispatchDrones(pose)==true&&mining.hasCapacity(navigationContact,cargoHold)
     fun toggleMining():Boolean{
         if(mining.active){mining.recall();return true}
         if(!canLaunchDrones)return false
@@ -1370,12 +1372,11 @@ class GameState {
     }
     fun beginBattle(missileTrial:Boolean=false,individual:Boolean=false){
         if(wormhole.active||docking.locked)return
-        if(repairDrone.active){repairDrone.recall();return}
-        if(scout.active){scout.recall();return}
-        if(mining.active){mining.recall();return}
         if(battle)return
+        if(hp<=0&&!repairForTest())return
+        if(repairDrone.active)repairDrone.recall()
+        if(mining.active)mining.recall()
         cancelAutopilot()
-        if(hp<=0)repairForTest()
         val auto=combat.automatic
         targeting.begin(pose,missileTrial,individual);combat.begin();combat.automatic=auto;combat.turrets.configure(turretSlots);queue.clear();battle=true
     }
@@ -1415,10 +1416,9 @@ class GameState {
         if(fighters.active)fighters.recall()
         if(mining.active)mining.recall()
         if(repairDrone.active)repairDrone.recall()
-        if(scout.active)scout.recall()
         retreatActive=true;retreatCruising=false;retreatCourse=null
         retreatSafeTime=0f;retreatCourseTime=0f;retreatStatus="РАЗВОРОТ"
-        log("АСТРА: аварийный отход · аппараты возвращаются")
+        log("АСТРА: аварийный отход")
     }
     private fun commandRetreat(dt:Float,normal:FlightProfile,cruisePower:Boolean){
         val own=TrafficPoint(pose.x,pose.y,pose.z)

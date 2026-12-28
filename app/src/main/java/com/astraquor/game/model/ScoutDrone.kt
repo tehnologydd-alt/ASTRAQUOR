@@ -18,6 +18,8 @@ private class ScoutSortie(private val id:Int,private val integrity:DroneHull) {
     private var homing:Vector3?=null
     private var obstaclesWorld=emptyList<Pair<Vector3,Float>>()
     private var homePath=emptyList<Vector3>()
+    // On final approach fly relative to the carrier, not a fixed world point.
+    private var dockingLocal:Vector3?=null
     private var homeDirection=Vector3.Z.cpy()
     fun updateCarrier(pose:FlightMotion.Pose){carrier=pose}
     private fun toAnchor(p:Vector3):Vector3=anchor.rotation().conjugate().transform(carrier.rotation().transform(p.cpy()).add((carrier.x-anchor.x).toFloat(),(carrier.y-anchor.y).toFloat(),(carrier.z-anchor.z).toFloat()))
@@ -39,7 +41,7 @@ private class ScoutSortie(private val id:Int,private val integrity:DroneHull) {
     private val total get()=lengths.lastOrNull()?:0f
     fun start(current:String,pose:FlightMotion.Pose,unit:Float,rocks:List<Deposit>,system:GalaxySystem,assigned:List<Vector3>):Boolean {
         if(active||integrity[id]==0||pose.speed!=0)return false
-        anchor=pose;carrier=pose;homing=null;homePath=emptyList()
+        anchor=pose;carrier=pose;homing=null;homePath=emptyList();dockingLocal=null
         val inverse=pose.rotation().conjugate()
         val obstacles=rocks.map{r->inverse.transform(Vector3((r.x-pose.x).toFloat(),(r.y-pose.y).toFloat(),(r.z-pose.z).toFloat())) to (r.radiusMetres+20f)}
         obstaclesWorld=obstacles+system.bodies.map{b->inverse.transform(Vector3((b.x-pose.x).toFloat(),(b.y-pose.y).toFloat(),(b.z-pose.z).toFloat())) to (b.radius+500.0).toFloat()}
@@ -95,8 +97,8 @@ private class ScoutSortie(private val id:Int,private val integrity:DroneHull) {
             if(clear(from,a)&&clear(a,b)&&clear(b,to))listOf(a,b,to) else null
         }.minByOrNull{from.dst(it[0])+it[0].dst(it[1])+it[1].dst(it[2])}?:listOf(to)
     }
-    fun recall(){if(active&&phase!=Phase.RETURN){phase=Phase.RETURN;homePath=emptyList();status="Разведчик: возврат"}}
-    fun reset(){homing=null;homePath=emptyList();phase=Phase.DOCKED;path=emptyList();lengths=floatArrayOf();distance=0f;timer=0f;status="Разведчик готов"}
+    fun recall(){if(active&&phase!=Phase.RETURN){phase=Phase.RETURN;homePath=emptyList();dockingLocal=null;status="Разведчик: возврат"}}
+    fun reset(){homing=null;homePath=emptyList();dockingLocal=null;phase=Phase.DOCKED;path=emptyList();lengths=floatArrayOf();distance=0f;timer=0f;status="Разведчик готов"}
     /** Returns true exactly once, when the scan is complete. */
     fun advance(dt:Float,current:String):Boolean {
         if(!active)return false
@@ -117,10 +119,29 @@ private class ScoutSortie(private val id:Int,private val integrity:DroneHull) {
                 val goal=if(homePath.size>1)homePath.first() else berth
                 val delta=goal.cpy().sub(p)
                 val gap=delta.len()
-                val step=(if(gap>2000f)CRUISE_SPEED else SPEED)*seconds
-                if(gap<=step&&homePath.size>1){p.set(goal);homePath=homePath.drop(1)}
-                else if(gap<=step&&carrier.speed==0){reset();status="Разведчик в ангаре"}
-                else if(gap>0.01f){homeDirection=delta.nor();p.mulAdd(homeDirection,minOf(step,gap))}
+                // Intercept the moving carrier at cruise speed, then match
+                // its frame for the last metres into the hangar.
+                if(homePath.size<=1&&(gap<=455f||dockingLocal!=null)){
+                    val local=dockingLocal?:toCarrier(p).also{dockingLocal=it}
+                    val rel=path.first().cpy().sub(local)
+                    val remaining=rel.len()
+                    val step=SPEED*seconds
+                    if(remaining<=step){reset();status="Разведчик в ангаре"}
+                    else if(remaining>0.001f){
+                        val dir=rel.nor()
+                        local.mulAdd(dir,step)
+                        homeDirection=anchor.rotation().conjugate().transform(carrier.rotation().transform(dir.cpy()))
+                        p.set(toAnchor(local))
+                    }
+                }else{
+                    val step=(if(gap>2000f)CRUISE_SPEED else (gap*2f).coerceIn(SPEED,CRUISE_SPEED))*seconds
+                    if(gap<=step&&homePath.size>1){p.set(goal);homePath=homePath.drop(1)}
+                    else if(gap>0.01f){
+                        homeDirection=delta.nor()
+                        val travel=if(homePath.size<=1)minOf(step,(gap-450f).coerceAtLeast(0f)) else minOf(step,gap)
+                        p.mulAdd(homeDirection,travel)
+                    }
+                }
             }
             Phase.DOCKED->Unit
         }
