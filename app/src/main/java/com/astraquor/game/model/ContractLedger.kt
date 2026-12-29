@@ -25,7 +25,12 @@ class ContractLedger {
     fun expire(now:Long){records.replaceAll{_,c->c.expire(now)}}
     fun accept(id:Long,now:Long):Boolean{
         val c=records[id]?.accept(now)?:return false
-        records[id]=c;return true
+        records[id]=if(c.kind==Kind.ESCORT||c.kind==Kind.DEFENCE)c.copy(battleState=ContractBattle.initial(c)) else c;return true
+    }
+    fun updateBattle(id:Long,state:ContractBattle.State):Boolean{
+        val c=records[id]?:return false
+        if(c.status!=Status.ACCEPTED||c.battleState==null)return false
+        records[id]=c.copy(battleState=state);return true
     }
     fun repairRescue(id:Long,points:Int):Int{
         val c=records[id]?:return 0
@@ -70,7 +75,7 @@ class ContractLedger {
             val missiles=c.reward.missiles.entries.joinToString(","){"${it.key.name}:${it.value}"}
             listOf(c.id,c.kind.name,c.faction.name,issuer,c.originSystem,c.destinationSystem,
                 c.difficulty.name,c.reward.credits,materials,missiles,c.expiresAt,c.status.name,
-                if(c.id in claimed)1 else 0,c.freight?.item?.name?:"",c.freight?.quantity?:0,c.freight?.station?:-1,c.reserved,c.salvageContainer,c.rescueRepair).joinToString("|")
+                if(c.id in claimed)1 else 0,c.freight?.item?.name?:"",c.freight?.quantity?:0,c.freight?.station?:-1,c.reserved,c.salvageContainer,c.rescueRepair,c.battleState?.encode()?:"").joinToString("|")
         }
         return "1|"+header+"\n"+rows
     }
@@ -90,12 +95,12 @@ class ContractLedger {
                 next.cycles[system]=v
             }
             for(line in lines.drop(1).filter{it.isNotEmpty()}){
-                val p=line.split('|');require(p.size==13||p.size==16||p.size==17||p.size==18||p.size==19)
+                val p=line.split('|');require(p.size==13||p.size==16||p.size==17||p.size==18||p.size==19||p.size==20)
                 val issuer=p[3].chunked(2).map{require(it.length==2);it.toInt(16).toByte()}.toByteArray().decodeToString()
                 val reward=Reward(p[7].toLong(),pairs(p[8]).mapKeys{CargoItem.valueOf(it.key)},
                     pairs(p[9]).mapKeys{MissileType.valueOf(it.key)})
                 val c=Contract(p[0].toLong(),Kind.valueOf(p[1]),GalaxyOwner.valueOf(p[2]),issuer,
-                    p[4].toInt(),p[5].toInt(),Difficulty.valueOf(p[6]),reward,p[10].toLong(),Status.valueOf(p[11]),if(p.size>=16&&p[13].isNotEmpty())DynamicContracts.Freight(CargoItem.valueOf(p[13]),p[14].toInt(),p[15].toInt()) else null,if(p.size>=17)p[16].toInt() else 0,if(p.size>=18)p[17].toInt() else 0,if(p.size>=19)p[18].toInt() else 0)
+                    p[4].toInt(),p[5].toInt(),Difficulty.valueOf(p[6]),reward,p[10].toLong(),Status.valueOf(p[11]),if(p.size>=16&&p[13].isNotEmpty())DynamicContracts.Freight(CargoItem.valueOf(p[13]),p[14].toInt(),p[15].toInt()) else null,if(p.size>=17)p[16].toInt() else 0,if(p.size>=18)p[17].toInt() else 0,if(p.size>=19)p[18].toInt() else 0,if(p.size>=20&&p[19].isNotEmpty())ContractBattle.State.decode(p[19]) else null)
                 require(c.id !in next.records&&c.originSystem in next.cycles)
                 next.records[c.id]=c
                 require(p[12]=="0"||p[12]=="1")
