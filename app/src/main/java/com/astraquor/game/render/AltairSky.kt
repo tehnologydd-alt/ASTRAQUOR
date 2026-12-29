@@ -45,6 +45,35 @@ internal class AltairSky {
     private val sectorTextures=mutableListOf<Texture>()
     private data class TileRequest(val body:Body,val detail:Boolean)
     private val pendingPlanets=ArrayDeque<TileRequest>()
+    private val warmCache=PlanetWarmCache()
+    private data class WarmRequest(val system:Int,val profile:PlanetAppearance.Profile)
+    private val warmQueue=ArrayDeque<WarmRequest>()
+    private var warming:Future<*>?=null
+    private fun prepareWarmQueue(){
+        warming?.cancel(true);warming=null;warmQueue.clear()
+        warmCache.retain(system.name)
+        val neighbours=GalaxyCatalog.neighbours(system.name)
+        // Round robin: every neighbour receives its first planet before the next round.
+        val requests=neighbours.map{s->s.objects.mapIndexedNotNull{i,b->
+            if(b.kind.stellar)null else WarmRequest(s.id,PlanetAppearance.profile(s.id,i,b.kind))
+        }}
+        for(i in 0 until (requests.maxOfOrNull{it.size}?:0))
+            for(list in requests)list.getOrNull(i)?.let{warmQueue.add(it)}
+    }
+    private fun pumpWarm(){
+        if(generation!=null||pendingPlanets.isNotEmpty())return
+        if(warming?.isDone==false)return
+        warming=null
+        val request=warmQueue.pollFirst()?:return
+        warming=planetWorker.submit {
+            val p=request.profile
+            val cloud=if(p.cloudy)256 else 0
+            if(!warmCache.contains(p,256,cloud)){
+                val maps=PlanetMaps.generate(p,256,cloud)
+                if(!Thread.currentThread().isInterrupted)warmCache.offer(request.system,p,256,cloud,maps)
+            }
+        }
+    }
     private val planetWorker=Executors.newSingleThreadExecutor{task->
         Thread(task,"Planet texture generator").apply{isDaemon=true;priority=Thread.MIN_PRIORITY}
     }
@@ -107,6 +136,7 @@ internal class AltairSky {
     }
     private fun preparePlanets(){
         generation?.second?.cancel(true);generation=null
+        prepareWarmQueue()
         pendingPlanets.clear()
         sectorTextures.forEach{it.dispose()};sectorTextures.clear()
         // Preserve the original catalog objects and their navigation IDs.
@@ -131,8 +161,9 @@ internal class AltairSky {
         val request=pendingPlanets.pollFirst()?:return
         val p=requireNotNull(request.body.appearance)
         generation=request to planetWorker.submit<PlanetMaps.Maps>{
-            if(request.detail)PlanetMaps.generate(p,1024,if(p.cloudy)512 else 0)
-            else PlanetMaps.generate(p,256,if(p.cloudy)256 else 0)
+            val width=if(request.detail)1024 else 256
+            val cloud=if(p.cloudy){if(request.detail)512 else 256}else 0
+            warmCache.take(p,width,cloud)?:PlanetMaps.generate(p,width,cloud)
         }
     }
     private var lastMemoryReport=0L
@@ -392,6 +423,7 @@ internal class AltairSky {
         time=(time+dt)%7200f
         planetTime+=dt.toDouble()
         pumpPlanets()
+        pumpWarm()
         reportMemory()
         camera.fieldOfView=source.fieldOfView;camera.viewportWidth=source.viewportWidth;camera.viewportHeight=source.viewportHeight
         // Include the scaled rings and stellar corona, even at the remote edge of the sector.
@@ -598,7 +630,7 @@ internal class AltairSky {
         batch.end()
     }
     fun dispose(){
-        generation?.second?.cancel(true);generation=null;pendingPlanets.clear();planetWorker.shutdownNow()
+        generation?.second?.cancel(true);generation=null;pendingPlanets.clear();warming?.cancel(true);warmQueue.clear();planetWorker.shutdownNow();warmCache.clear()
         batch.dispose();reliefBatch?.dispose();coronaBatch?.dispose();atmosphereBatch?.dispose();researchVisuals.dispose()
         models.forEach{it.dispose()};sectorTextures.forEach{it.dispose()};sectorTextures.clear()
         activeNebulaTexture?.dispose();activeNebulaTexture=null;textures.forEach{it.dispose()}
