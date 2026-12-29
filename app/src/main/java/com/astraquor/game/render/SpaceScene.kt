@@ -1578,6 +1578,22 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var menuOnly=true
     @Volatile var flightFrameRequest=0
     @Volatile var flightFrameReady=0
+    private var frameReportAt=0L
+    private var framePeak=0.0
+    private var frameSlow=0
+    private var frameCount=0
+    private fun reportFrameTiming(){
+        val ms=Gdx.graphics.deltaTime.toDouble()*1000.0
+        if(!ms.isFinite())return
+        framePeak=maxOf(framePeak,ms);frameCount++
+        if(ms>33.333)frameSlow++
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(now-frameReportAt<2000L)return
+        frameReportAt=now
+        com.astraquor.game.MemoryDiagnostics.frameSnapshot=com.astraquor.game.MemoryDiagnostics.FrameSnapshot(
+            Gdx.graphics.framesPerSecond,ms,lastRenderMs,lastPrepareMs,lastSceneMs,lastCompositeMs,framePeak,frameSlow,frameCount,sector)
+        framePeak=0.0;frameSlow=0;frameCount=0
+    }
     private var lastRenderMs=0.0
     private var lastPrepareMs=0.0
     private var lastSceneMs=0.0
@@ -1620,6 +1636,7 @@ class SpaceScene:ApplicationAdapter(){
             Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
             return
         }
+        reportFrameTiming()
         val fxDt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
         val target=poseTimeline.sample(sector,System.nanoTime())?:targetPose
         shieldVisual=shieldField.update(telemetry.shield,telemetry.maxShield,fxDt,frameSector!=sector||trial!=null)
