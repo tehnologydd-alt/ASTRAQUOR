@@ -4,7 +4,7 @@ package com.astraquor.game.model
 class WreckField{
     enum class Kind { SHIP, STATION }
     data class Wreck(val id:Int,val sector:Int,val kind:Kind,val name:String,val position:TrafficPoint,
-        val length:Float,val faction:Int,val yaw:Float,val pitch:Float,val researched:Boolean=false)
+        val length:Float,val faction:Int,val yaw:Float,val pitch:Float,val researched:Boolean=false,val salvageId:Int?=null)
     companion object{
         const val RESEARCH_RANGE=5000.0
         const val MAX_SHIPS_PER_SECTOR=48
@@ -48,6 +48,11 @@ class WreckField{
         entries[index]=w.copy(researched=true)
         return true
     }
+    fun linkSalvage(sector:Int,id:Int,cargoId:Int){
+        val index=entries.indexOfFirst{it.sector==sector&&it.id==id&&it.researched}
+        if(index>=0)entries[index]=entries[index].copy(salvageId=cargoId)
+    }
+    fun removeCollected(sector:Int,cargoId:Int){entries.removeAll{it.sector==sector&&it.researched&&it.salvageId==cargoId}}
     fun salvage(w:Wreck):IntArray{
         val n=(w.length/100f).toInt().coerceIn(1,8)
         val bonus=if(w.kind==Kind.STATION)2 else 1
@@ -58,7 +63,7 @@ class WreckField{
         }
     }
     fun encode()=nextId.toString()+"|"+entries.joinToString(";"){w->
-        listOf(w.id,w.sector,w.kind.name,w.name,w.position.x,w.position.y,w.position.z,w.length,w.faction,w.yaw,w.pitch,if(w.researched)1 else 0).joinToString(":")
+        listOf(w.id,w.sector,w.kind.name,w.name,w.position.x,w.position.y,w.position.z,w.length,w.faction,w.yaw,w.pitch,if(w.researched)1 else 0,w.salvageId?:0).joinToString(":")
     }
     fun restore(value:String?):Boolean{
         if(value==null){reset();return true}
@@ -66,7 +71,7 @@ class WreckField{
         val next=parts[0].toIntOrNull()?.takeIf{it>0}?:return false
         val loaded=mutableListOf<Wreck>();val ids=hashSetOf<Int>()
         if(parts[1].isNotEmpty())for(row in parts[1].split(';')){
-            val f=row.split(':');if(f.size!=12)return false
+            val f=row.split(':');if(f.size!=12&&f.size!=13)return false
             val id=f[0].toIntOrNull()?.takeIf{it in 1 until next&&ids.add(it)}?:return false
             val sector=f[1].toIntOrNull()?.takeIf{it in GalaxyCatalog.systems.indices}?:return false
             val kind=Kind.values().firstOrNull{it.name==f[2]}?:return false
@@ -76,7 +81,7 @@ class WreckField{
             val yaw=f[9].toFloatOrNull()?.takeIf{it.isFinite()}?:return false
             val pitch=f[10].toFloatOrNull()?.takeIf{it.isFinite()}?:return false
             val researched=when(f[11]){"0"->false;"1"->true;else->return false}
-            loaded.add(Wreck(id,sector,kind,f[3],TrafficPoint(xyz[0],xyz[1],xyz[2]),len,faction,yaw,pitch,researched))
+            loaded.add(Wreck(id,sector,kind,f[3],TrafficPoint(xyz[0],xyz[1],xyz[2]),len,faction,yaw,pitch,researched,f.getOrNull(12)?.toIntOrNull()?.takeIf{it>0}))
         }
         entries.clear();entries.addAll(loaded);nextId=next;return true
     }
