@@ -440,7 +440,31 @@ class MainActivity:AndroidApplication(){
     private fun showStoryFollowPrompt(){
         com.astraquor.game.ui.MissionUi.show(com.astraquor.game.ui.Theme(this),"Сопровождение","АСТРА",state.storyCampaign.current.text+"\n\nСледовать за кораблём?",listOf("Следовать" to {if(state.startShipRoute(910000)){hud.refresh();if(!suppressSave)store.save(state)}else android.widget.Toast.makeText(this,"Автопилот сейчас недоступен",android.widget.Toast.LENGTH_SHORT).show()}),"Позже")
     }
+    private fun showDiagnostics(){
+        val actions=arrayOf(
+            if(memoryDiagnostics.recording)"Остановить запись памяти" else "Начать запись памяти",
+            "Сохранить журналы памяти","Диагностика камеры","Открыть папку загрузок","Очистить внутренние журналы памяти")
+        android.app.AlertDialog.Builder(this).setTitle("Центр диагностики")
+            .setItems(actions){_,which->
+                when(which){
+                    0->{memoryDiagnostics.recording=!memoryDiagnostics.recording;showDiagnostics()}
+                    1->Thread{
+                        val result=runCatching{memoryDiagnostics.saveReports()}
+                        runOnUiThread{android.widget.Toast.makeText(this,result.fold(
+                            {"Сохранено файлов: "+it+" · Download/ASTRAQUOR/Diagnostics"},
+                            {"Ошибка: "+it.message}),android.widget.Toast.LENGTH_LONG).show()}
+                    }.start()
+                    2->com.astraquor.game.render.CameraDiagnosticDialog.show(this)
+                    3->runCatching{startActivity(android.content.Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS))}
+                        .onFailure{android.widget.Toast.makeText(this,"Download/ASTRAQUOR/Diagnostics",android.widget.Toast.LENGTH_LONG).show()}
+                    4->android.app.AlertDialog.Builder(this).setMessage("Удалить внутренние журналы памяти? Экспортированные файлы сохранятся.")
+                        .setPositiveButton("Удалить"){_,_->Thread{memoryDiagnostics.clearReports()}.start()}
+                        .setNegativeButton("Отмена",null).show()
+                }
+            }.setNegativeButton("Закрыть",null).show()
+    }
     private fun openPage(page:String){
+        if(page=="Диагностика"){showDiagnostics();return}
         if(page=="Магазин"){openPage("Главное меню");return}
         audio.play("audio/interface/menu_open.ogg","interface")
         if(state.wormhole.active)return
