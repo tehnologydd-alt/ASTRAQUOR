@@ -873,7 +873,7 @@ class SpaceScene:ApplicationAdapter(){
         val r=Runtime.getRuntime()
         if(r.maxMemory()-(r.totalMemory()-r.freeMemory())<maxOf(64L*1024*1024,r.maxMemory()/5))return false
         val factions=(listOf(visualSystem)+GalaxyCatalog.neighbours(visualSystem.name))
-            .map{it.stationFaction}.filter{it in 0..3}.distinct()
+            .mapNotNull{it.stationFaction}.filter{it in 0..3}.distinct()
         for(index in 0 until maxOf(6,CivilianFleet.COUNT)){
             for(race in factions){
                 for(civilian in listOf(false,true)){
