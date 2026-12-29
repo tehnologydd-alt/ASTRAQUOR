@@ -2760,7 +2760,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val system=detailPanel()
                 system.addView(t.text("СИСТЕМА",11f,t.gold,true))
                 listOf("Звук","Звуковые эффекты","Управление","Полигон","Главное меню","Титульный экран").forEach{dest->system.addView(tabletButton(t,when(dest){"Звуковые эффекты"->"Отдельные эффекты";"Титульный экран"->"Выйти к титульному экрану";else->dest}){open(dest)},LinearLayout.LayoutParams(-1,0,1f).apply{bottomMargin=t.dp(3)})}
-                system.addView(tabletButton(t,"Диагностика камеры"){com.astraquor.game.render.CameraDiagnosticDialog.show(t.c)},LinearLayout.LayoutParams(-1,0,1f))
+                system.addView(tabletButton(t,"Диагностика"){open("Диагностика")},LinearLayout.LayoutParams(-1,0,1f))
                 system.addView(tabletButton(t,"Сохранить игру"){if(saveGame())notice("Игра сохранена")},LinearLayout.LayoutParams(-1,0,1f))
                 split.addView(system,LinearLayout.LayoutParams(0,-1,1f));body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
             }
