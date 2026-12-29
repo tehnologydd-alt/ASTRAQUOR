@@ -21,7 +21,8 @@ class VektarGlow{
     private val batch=SpriteBatch()
     private val projection=Matrix4()
     private val shader=ShaderProgram(VERT,FRAG)
-    val available get()=shader.isCompiled
+    private val composite=ShaderProgram(VERT,COMPOSITE)
+    val available get()=shader.isCompiled&&composite.isCompiled
     fun begin(w:Int,h:Int):Boolean{
         if(!available||failed||w<=0||h<=0)return false
         val sw=(w*.8f).toInt().coerceAtLeast(1)
@@ -79,18 +80,19 @@ class VektarGlow{
         batch.end()
         halo.end()
         Gdx.gl.glViewport(0,0,w,h)
-        batch.shader=null
+        // Combine the two full-screen draws into one, preserving additive RGB.
+        batch.shader=composite
         batch.begin()
+        composite.setUniformi("u_halo",1)
+        overlay.texture.bind(1)
+        Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0)
         batch.draw(scene,0f,0f,w.toFloat(),h.toFloat())
         batch.end()
+        batch.shader=null
         batch.enableBlending()
-        batch.setBlendFunction(GL20.GL_ONE,GL20.GL_ONE)
-        batch.begin()
-        batch.draw(overlay,0f,0f,w.toFloat(),h.toFloat())
-        batch.end()
         batch.setBlendFunction(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA)
     }
-    fun dispose(){fbo?.dispose();bloom?.dispose();batch.dispose();shader.dispose()}
+    fun dispose(){fbo?.dispose();bloom?.dispose();batch.dispose();shader.dispose();composite.dispose()}
     companion object{
         private const val VERT="""
             attribute vec4 a_position;
@@ -99,6 +101,19 @@ class VektarGlow{
             uniform mat4 u_projTrans;
             varying vec2 v_uv;
             void main(){v_uv=a_texCoord0;gl_Position=u_projTrans*a_position;}
+        """
+        private const val COMPOSITE="""
+            #ifdef GL_ES
+            precision highp float;
+            #endif
+            varying vec2 v_uv;
+            uniform sampler2D u_texture;
+            uniform sampler2D u_halo;
+            void main(){
+                vec4 scene=texture2D(u_texture,v_uv);
+                vec4 halo=texture2D(u_halo,v_uv);
+                gl_FragColor=clamp(scene+halo,0.0,1.0);
+            }
         """
         private const val FRAG="""
             #ifdef GL_ES
