@@ -190,11 +190,14 @@ class GameState {
     }
     fun researchWreck(id:Int):Boolean{
         if(!canResearchWreck(id))return false
+        var salvageId:Int?=null
         val ok=wreckField.research(currentSystem.id,id,playerPoint()){w->
             // Place the recovered components in a real container. Collection is a separate action.
-            cargoDebris.add(w.sector,w.position,wreckField.salvage(w))!=null
+            salvageId=cargoDebris.add(w.sector,w.position,wreckField.salvage(w))
+            salvageId!=null
         }
         if(ok){
+            salvageId?.let{wreckField.linkSalvage(currentSystem.id,id,it)}
             energy-=scanCost
             crew.award(CrewMember.SOREN,30L)
             log("Исследованы обломки · компоненты готовы к телепортации")
@@ -231,6 +234,7 @@ class GameState {
                 if(accepted>0&&cargoHold.add(item,accepted))accepted else 0
             }
             if(count<=0)continue
+            if(count==c.lots.values.sum())wreckField.removeCollected(sectorId,c.id)
             crates++;total+=count
             if(cargoTeleportFx.size>=128)cargoTeleportFx.removeAt(0)
             cargoTeleportFx.add(CargoDebris.Teleport(c.id,sectorId,c.position))
