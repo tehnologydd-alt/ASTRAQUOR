@@ -78,6 +78,7 @@ class NeonMenu(private val t:Theme,private val s:GameState,private val open:(Str
         action(rail,"Производство","tasks"){open("Бортовой ИИ")}
         action(rail,"Склад","box"){open("Склад")}
         action(rail,"Фракции","fleet"){open("Фракции")}
+        action(rail,"База данных","tasks"){open("База данных")}
         action(rail,"Модули","gear"){open("Модули")}
         action(rail,"Экипаж","fleet"){open("Экипаж")}
         action(rail,"Полигон","battle"){open("Полигон")}

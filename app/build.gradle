@@ -14,8 +14,8 @@ android {
         applicationId 'com.astraquor.game'
         minSdk 23
         targetSdk 35
-        versionCode 330
-        versionName '0.1.329'
+        versionCode 331
+        versionName '0.1.330'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = '17' }

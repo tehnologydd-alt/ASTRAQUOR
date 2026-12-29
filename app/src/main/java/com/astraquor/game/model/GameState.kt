@@ -1648,6 +1648,39 @@ class GameState {
         log("Полигон: "+site.kind.title+" · "+system.name)
         return true
     }
+    /** Explicit preview flight only in the isolated test save, never in campaign. */
+    fun prepareObjectTest(entry:SpaceObjectCatalog.Entry,testMode:Boolean):Boolean{
+        if(!testMode||!repairForTest())return false
+        val target=when(entry.kind){
+            SpaceObjectCatalog.Kind.SHIP_WRECK->{
+                val point=TrafficPoint(pose.x,pose.y,pose.z+2600.0)
+                val existing=wreckField.all(currentSystem.id).firstOrNull{it.kind==WreckField.Kind.SHIP&&it.faction==entry.variant&&it.name=="Образец полигона"}
+                if(existing!=null)existing.position else{
+                    if(wreckField.ship(currentSystem.id,"Образец полигона",point,320f,entry.variant,0f,10f)==null)return false
+                    point
+                }
+            }
+            SpaceObjectCatalog.Kind.STATION_RUIN->{
+                val w=GalaxyCatalog.systems.asSequence().flatMap{wreckField.all(it.id).asSequence()}
+                    .firstOrNull{it.kind==WreckField.Kind.STATION}?:return false
+                sector=GalaxyCatalog.systems[w.sector].name;w.position
+            }
+            SpaceObjectCatalog.Kind.ASTEROID->{
+                val rock=survey.all(sector).firstOrNull{it.id==entry.variant}?:return false
+                TrafficPoint(rock.x,rock.y,rock.z)
+            }
+            SpaceObjectCatalog.Kind.PIRATE_BASE->{
+                sector=PirateBase.SECTOR
+                val b=PirateBase.body;TrafficPoint(b.x,b.y,b.z)
+            }
+        }
+        val distance=if(entry.kind==SpaceObjectCatalog.Kind.PIRATE_BASE)20000.0 else 2600.0
+        survey.clearSelection(sector)
+        restoreFlight(FlightMotion.Pose(x=target.x,y=target.y,z=target.z-distance))
+        approachWarning=null;external=true
+        log("Полигон: "+entry.title+" · "+sector)
+        return true
+    }
     /** The same real Vega station is inspected in the isolated flight sandbox. */
     fun prepareStationTest(index:Int,testMode:Boolean,stationSector:String=VegaStations.SECTOR):Boolean{
         if(!testMode)return false

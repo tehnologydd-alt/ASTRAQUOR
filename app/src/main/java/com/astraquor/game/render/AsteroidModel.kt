@@ -90,7 +90,7 @@ object AsteroidModel{
     internal fun reliefLighting(du:Float,dv:Float):Float=(1f+du*.85f-dv*1.1f).coerceIn(.78f,1.15f)
     /** 1024x512 spherical material atlas. Shared by mineral; seam-free sampling
      * in 3D, baked microrelief, reflective ore separated from matte rock. */
-    fun createMaps(mineral:Int,depleted:Boolean):Maps{
+    fun createMaps(mineral:Int,depleted:Boolean,captureDiffuse:((Pixmap)->Unit)?=null):Maps{
         val w=1024;val h=512
         val seed=if(depleted)931 else 771+mineral*71
         val base=if(depleted)0x3c3936 else when(mineral){0->0x34302d;1->0x343c42;2->0x252b38;3->0x392c27;4->0x55544c;else->0x28243a}
@@ -146,6 +146,7 @@ object AsteroidModel{
             t.setWrap(Texture.TextureWrap.Repeat,Texture.TextureWrap.ClampToEdge)
             return t
         }
+        captureDiffuse?.invoke(diffuse)
         return Maps(upload(diffuse),upload(spec))
     }
     // Three excavated hangars. The rock remains the physical envelope; built

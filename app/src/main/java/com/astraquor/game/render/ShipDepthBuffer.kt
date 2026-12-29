@@ -21,7 +21,7 @@ class ShipDepthBuffer(val width:Int,val height:Int){
             for(i in 1..5){val y=height*i/6;for(x in 0 until width)pixels[y*width+x]=line}
         }
     }
-    fun triangle(a:Vertex,b:Vertex,c:Vertex,rgb:Int,textured:Boolean=false,siranArt:Boolean=false,artLight:Float=1f,artTint:Float=1f,targonArt:Boolean=false,eliorArt:Boolean=false,arkonArt:Boolean=false,civilianArt:Int=0){
+    fun triangle(a:Vertex,b:Vertex,c:Vertex,rgb:Int,textured:Boolean=false,siranArt:Boolean=false,artLight:Float=1f,artTint:Float=1f,targonArt:Boolean=false,eliorArt:Boolean=false,arkonArt:Boolean=false,civilianArt:Int=0,atlas:IntArray?=null,atlasWidth:Int=0,atlasHeight:Int=0){
         val abx=b.x-a.x;val aby=b.y-a.y
         val acx=c.x-a.x;val acy=c.y-a.y
         val area=abx*acy-aby*acx
@@ -47,7 +47,14 @@ class ShipDepthBuffer(val width:Int,val height:Int){
                 val i=y*width+x
                 if(z<=depth[i])continue
                 depth[i]=z
-                if(civilianArt==2){
+                if(atlas!=null&&atlasWidth>0&&atlasHeight>0){
+                    val u=wa*a.u+wb*b.u+wc*c.u;val v=wa*a.v+wb*b.v+wc*c.v
+                    val tx=(u.coerceIn(0f,1f)*(atlasWidth-1)).roundToInt();val ty=(v.coerceIn(0f,1f)*(atlasHeight-1)).roundToInt()
+                    val tile=atlas[ty*atlasWidth+tx]
+                    val light=if(smooth)(wa*(a.rgb and 255)+wb*(b.rgb and 255)+wc*(c.rgb and 255))/255f else artLight
+                    fun lit(s:Int)=(((tile ushr s)and 255)*light).roundToInt().coerceIn(0,255)
+                    pixels[i]=(0xff shl 24) or (lit(16) shl 16) or (lit(8) shl 8) or lit(0)
+                }else if(civilianArt==2){
                     val tile=CivilianArmor.sample(wa*a.u+wb*b.u+wc*c.u,wa*a.v+wb*b.v+wc*c.v,2)
                     val factor=.42f+.67f*(tile and 255)/255f
                     fun lit(n:Int)=(n*factor).toInt().coerceIn(0,255)

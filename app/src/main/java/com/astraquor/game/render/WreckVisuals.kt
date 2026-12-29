@@ -61,7 +61,7 @@ internal class WreckVisuals{
         return marks
     }
     fun dispose(){instances.clear();models.values.forEach{it.dispose()};models.clear();failed.clear()}
-    private fun create(v:Int):Model{
+    internal fun create(v:Int):Model{
         val b=ModelBuilder();b.begin()
         val flags=(VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal).toLong()
         data class Piece(val x:Float,val y:Float,val z:Float,val w:Float,val h:Float,val d:Float,val yaw:Float,val roll:Float)

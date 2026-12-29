@@ -667,10 +667,11 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val label=if(w.kind==WreckField.Kind.STATION)"Руины станции" else "Обломки корабля"
         val info=w.name+"\n"+java.lang.String.format(java.util.Locale.ROOT,"Расстояние %.2f км",distance/1000)+"\n"+
             (if(w.researched)"Исследовано · извлекаемые компоненты уже обнаружены." else if(distance>WreckField.RESEARCH_RANGE)"Приблизьтесь на 5 км для исследования." else "Сканирование извлекает уцелевшие компоненты. Стоимость: "+s.scanCost+" Э.")
-        val choices=if(s.canResearchWreck(id))listOf("Исследовать" to {
+        val choices:List<Pair<String,()->Unit>> = if(s.canResearchWreck(id))listOf("Исследовать" to {
             val ok=s.researchWreck(id);changed()
             if(ok)MissionUi.show(t,"Исследование завершено","АСТРА","Обнаружены уцелевшие компоненты. Груз подготовлен к телепортации.",listOf("Открыть сбор груза" to {showSalvage()}),"Закрыть")
             else Toast.makeText(t.c,"Исследование недоступно",Toast.LENGTH_SHORT).show()
+            Unit
         }) else emptyList()
         MissionUi.show(t,label,"АСТРА",info,choices,"Закрыть")
     }
