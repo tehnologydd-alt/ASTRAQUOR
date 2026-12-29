@@ -30,6 +30,11 @@ class PlanetRoute {
         target=body;waypoint=d
         return pilot.start(sector,d,pose,motion,false,true)
     }
+    fun startPoint(name:String,point:TrafficPoint,pose:FlightMotion.Pose,motion:FlightMotion,sector:String):Boolean{
+        val d=Deposit(0,name,point.x,point.y,point.z,intArrayOf(1))
+        target=null;waypoint=d
+        return pilot.start(sector,d,pose,motion,false,true)
+    }
     fun cancel(motion:FlightMotion){pilot.cancel(motion);target=null;waypoint=null}
     fun command(sector:String,pose:FlightMotion.Pose,motion:FlightMotion,rocks:List<Deposit>,battle:Boolean,alive:Boolean,profile:FlightProfile,cruise:Boolean){
         if(active)pilot.command(sector,waypoint,pose,motion,rocks,battle,alive,profile,cruise)
