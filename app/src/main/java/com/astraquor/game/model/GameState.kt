@@ -904,6 +904,18 @@ class GameState {
             soundEvent?.invoke("interface/menu_open.ogg")
         }
     }
+    fun contractPickupStation(c:DynamicContracts.Contract):Int{
+        val stations=GalaxyCatalog.systems[c.originSystem].stations
+        val candidates=stations.indices.filter{c.originSystem!=c.destinationSystem||it!=c.freight?.station}
+        return if(candidates.isEmpty())-1 else candidates[(c.id%candidates.size).toInt()]
+    }
+    fun contractFreightRoute(c:DynamicContracts.Contract):String{
+        val destination=GalaxyCatalog.systems[c.destinationSystem]
+        val freight=c.freight?:return ""
+        val origin=GalaxyCatalog.systems[c.originSystem]
+        val pickup=if(c.kind==DynamicContracts.Kind.DELIVERY)"\nЗагрузка: "+origin.name+" · "+(origin.stations.getOrNull(contractPickupStation(c))?.name?:"Нет станции") else ""
+        return pickup+"\nДоставка: "+destination.name+" · "+destination.stations[freight.station].name
+    }
     fun acceptDynamicContract(id:Long,now:Long):Boolean{
         val c=dynamicContracts.all().firstOrNull{it.id==id}?:return false
         val faction=territoryFaction?:return false
@@ -911,7 +923,7 @@ class GameState {
             !canContactFaction(faction)||!playerDiplomacy.standing(faction).dockingAllowed)return false
         if(c.kind==DynamicContracts.Kind.DELIVERY){
             val freight=c.freight?:return false
-            if(dockedStation==null||!cargoHold.canAdd(freight.item,freight.quantity))return false
+            if(dockedStation!=contractPickupStation(c)||!cargoHold.canAdd(freight.item,freight.quantity))return false
             if(!dynamicContracts.accept(id,now))return false
             check(dynamicContracts.reserve(id,freight.quantity))
         }else if(!dynamicContracts.accept(id,now))return false
