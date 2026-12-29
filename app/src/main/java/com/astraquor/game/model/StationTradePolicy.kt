@@ -9,7 +9,7 @@ object StationTradePolicy{
         CargoGroup.PRODUCTS->3
         else->0
     }
-    private fun variant(system:Int)=Math.floorMod(system,4)
+    private fun variant(system:Int)=system and 3
     fun sells(system:Int,role:StationKind?,item:CargoItem):Boolean{
         if(!item.tradeable)return false
         val group=category(item)

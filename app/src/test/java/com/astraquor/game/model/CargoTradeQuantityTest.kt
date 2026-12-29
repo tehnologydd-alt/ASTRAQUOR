@@ -6,9 +6,9 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CargoTradeQuantityTest{
-    private fun docked(permit:Boolean=true):GameState{
+    private fun docked(permit:Boolean=true,role:StationKind=StationKind.TRADE):GameState{
         val s=GameState()
-        val port=StationPortLayout.allPorts.first{it.station in 1..2&&PlayerDockGeometry.accepts(it)}
+        val port=StationPortLayout.allPorts.first{s.currentSystem.stationKind(it.station)==role&&PlayerDockGeometry.accepts(it)}
         val berth=PlayerDockGeometry.berth(port)
         s.restoreFlight(FlightMotion.Pose(x=berth.x,y=berth.y,z=berth.z))
         s.restoreDocking("DOCKED,${port.station},${port.number},0,0,0.0")
@@ -105,8 +105,8 @@ class CargoTradeQuantityTest{
         assertEquals(funds+price,market.balance(station))
     }
 
-    @Test fun generalResourceStoreUsesOneUnitAndActualHoldLimit(){
-        val s=GameState();val item=CargoItem.IRON_ORE
+    @Test fun tradeHubUsesOneUnitAndActualHoldLimit(){
+        val s=docked();val item=CargoItem.IRON_ORE
         s.credits=3*s.cargoBuyUnit(item)
         assertEquals(3,s.maxCargoBuy(item))
         assertTrue(s.buyCargo(item,1))
@@ -114,5 +114,33 @@ class CargoTradeQuantityTest{
         assertFalse(s.buyCargo(item,3))
         assertEquals(0,s.maxCargoBuy(CargoItem.MINING_DRONE))
         assertEquals(0,s.maxCargoSell(CargoItem.MINING_DRONE))
+    }
+
+    @Test fun undockedResourceTradeIsBlockedWithoutDebitingCargoOrMoney(){
+        val s=GameState();val item=CargoItem.IRON_ORE
+        val money=s.credits;val cargo=s.cargo.copyOf()
+        assertEquals(0,s.maxCargoBuy(item))
+        assertEquals(0,s.maxCargoSell(item))
+        assertFalse(s.buyCargo(item,1))
+        assertFalse(s.sellCargo(item,1))
+        assertEquals(money,s.credits)
+        assertArrayEquals(cargo,s.cargo)
+    }
+
+    @Test fun refineryPurchasesOreAndSellsRefinedGoodsOnly(){
+        val s=docked(role=StationKind.REFINERY);val station=s.dockedStation!!
+        val market=s.localStationMarket!!
+        val ore=CargoItem.IRON_ORE;val steel=CargoItem.STEEL
+        val money=s.credits;val cargo=s.cargo.copyOf();val stocks=market.encode()
+        assertTrue(market.availableForSale(station,ore)>0)
+        assertEquals(0,s.maxCargoBuy(ore))
+        assertFalse(s.buyCargo(ore,1))
+        assertEquals(0,s.cargoSellUnit(steel))
+        assertFalse(s.sellCargo(steel,1))
+        assertEquals(money,s.credits);assertArrayEquals(cargo,s.cargo)
+        assertEquals(stocks,market.encode())
+        assertTrue(s.sellCargo(ore,1))
+        assertTrue(s.buyCargo(steel,1))
+        assertFalse(s.sellCargo(steel,1))
     }
 }

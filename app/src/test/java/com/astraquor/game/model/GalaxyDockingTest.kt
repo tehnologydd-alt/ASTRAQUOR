@@ -79,7 +79,11 @@ class GalaxyDockingTest{
         assertEquals(0,s.dockedStation)
         val market=s.localStationMarket!!
         val oldAltair=s.altairWorld.market.encode()
-        val ore=CargoItem.IRON_ORE
+        // Select cargo from this system's actual two-way commercial catalogue.
+        val ore=CargoItem.values().first{item->
+            item!=CargoItem.ARMOR_PANEL&&StationTradePolicy.buys(system.id,StationKind.TRADE,item)&&
+                StationTradePolicy.sells(system.id,StationKind.TRADE,item)&&market.availableForSale(0,item)>=3
+        }
         val initial=market.quantity(0,ore)
         val faction=requireNotNull(system.stationFaction)
         assertEquals(TradeAccess.REQUIRED,s.playerStationTradeAccess)
