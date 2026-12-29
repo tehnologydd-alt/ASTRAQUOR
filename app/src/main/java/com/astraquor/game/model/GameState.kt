@@ -734,6 +734,53 @@ class GameState {
         if(delta==0||faction !in 0..3)return
         log("Дипломатия · "+Catalog.factions[faction].name+" · "+reason+" · "+(if(delta>0)"+" else "")+delta+" · "+playerDiplomacy.standing(faction).label)
     }
+    /** Called by the contract board with existing portrait/character IDs. */
+    fun refreshDynamicContracts(now:Long,issuers:List<String>):List<DynamicContracts.Contract>{
+        dynamicContracts.expire(now)
+        val system=currentSystem
+        val faction=territoryFaction
+        if(faction!=null&&canContactFaction(faction)&&playerDiplomacy.standing(faction).dockingAllowed&&issuers.isNotEmpty()){
+            val cycle=(now/3600_000L).coerceIn(0,Int.MAX_VALUE.toLong()).toInt()
+            if(cycle>dynamicContracts.cycle(system.id)){
+                val offers=ContractGenerator(0x41535452L).generate(system,galaxyOwnership.owner(sector),cycle,now,issuers)
+                dynamicContracts.publish(system.id,cycle,offers)
+            }
+        }
+        return dynamicContracts.all().filter{it.status!=DynamicContracts.Status.EXPIRED&&
+            (it.status!=DynamicContracts.Status.AVAILABLE||(it.originSystem==system.id&&it.faction==galaxyOwnership.owner(sector)&&
+                faction!=null&&playerDiplomacy.standing(faction).dockingAllowed))}
+    }
+    fun acceptDynamicContract(id:Long,now:Long):Boolean{
+        val c=dynamicContracts.all().firstOrNull{it.id==id}?:return false
+        val faction=territoryFaction?:return false
+        if(c.originSystem!=currentSystem.id||c.faction!=galaxyOwnership.owner(sector)||
+            !canContactFaction(faction)||!playerDiplomacy.standing(faction).dockingAllowed)return false
+        if(!dynamicContracts.accept(id,now))return false
+        log("Контракт · "+c.kind.label+" принят")
+        return true
+    }
+    fun claimDynamicContract(id:Long):Boolean=dynamicContracts.claim(id){c->
+        val r=c.reward
+        if(credits.toLong()+r.credits>Int.MAX_VALUE||
+            r.missiles.any{(type,n)->n>9999-missileStock[type.ordinal]})return@claim false
+        val added=mutableListOf<Pair<CargoItem,Int>>()
+        for((item,n) in r.materials){
+            if(!cargoHold.add(item,n)){
+                added.forEach{(i,count)->cargoHold.remove(i,count)}
+                return@claim false
+            }
+            added.add(item to n)
+        }
+        credits+=r.credits.toInt()
+        r.missiles.forEach{(type,n)->missileStock[type.ordinal]+=n}
+        val faction=when(c.faction){
+            GalaxyOwner.VEKTAR->0;GalaxyOwner.SIRAN->1;GalaxyOwner.TARGON->2;GalaxyOwner.ELIOR->3;else->null
+        }
+        if(faction!=null)reputationNotice(faction,playerDiplomacy.change(faction,c.difficulty.reputationPercent),"Контракт")
+        refreshProductionPlan()
+        log("Контракт · "+c.kind.label+" · награда получена")
+        true
+    }
     fun acceptFactionContract(c:FactionContract):Boolean{
         if(!canContactFaction(c.faction)||!playerDiplomacy.standing(c.faction).dockingAllowed||!factionContracts.accept(c))return false
         log("Контракт · "+Catalog.factions[c.faction].name+" · "+c.title+" принят")
