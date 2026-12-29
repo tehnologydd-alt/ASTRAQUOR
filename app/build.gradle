@@ -15,7 +15,7 @@ android {
         minSdk 23
         targetSdk 35
         versionCode 333
-        versionName '0.1.332'
+        versionName '0.1.333'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = '17' }
