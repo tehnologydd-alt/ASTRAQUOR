@@ -22,7 +22,7 @@ class ContractLedger {
         cycles[system]=cycle
         return true
     }
-    fun expire(now:Long){records.replaceAll{_,c->c.expire(now)}}
+    fun expire(now:Long){for(entry in records.entries){val c=entry.value;entry.setValue(c.expire(now))}}
     fun accept(id:Long,now:Long):Boolean{
         val c=records[id]?.accept(now)?:return false
         records[id]=if(c.kind==Kind.ESCORT||c.kind==Kind.DEFENCE||c.kind==Kind.HUNT)c.copy(battleState=ContractBattle.initial(c)) else c;return true
