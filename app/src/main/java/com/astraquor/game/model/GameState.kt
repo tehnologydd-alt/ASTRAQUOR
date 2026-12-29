@@ -290,6 +290,7 @@ class GameState {
         val victim=trafficContacts.firstOrNull{it.id==id}
         val eligible=victim!=null&&!victim.civilian&&!victim.pirate&&victim.faction!=0&&hostileToPlayer(victim)
         val destroyed=damageTraffic(id,amount)
+        if(destroyed&&victim?.pirate==true)completeLocalDynamicContract(DynamicContracts.Kind.HUNT)
         if(destroyed&&victim?.pirate==true)territoryFaction?.let{faction->
             reputationNotice(faction,playerDiplomacy.antiPiracy(faction),"Уничтожение пирата в секторе")
         }
@@ -749,6 +750,16 @@ class GameState {
         return dynamicContracts.all().filter{it.status!=DynamicContracts.Status.EXPIRED&&
             (it.status!=DynamicContracts.Status.AVAILABLE||(it.originSystem==system.id&&it.faction==galaxyOwnership.owner(sector)&&
                 faction!=null&&playerDiplomacy.standing(faction).dockingAllowed))}
+    }
+    /** A real player action satisfies at most one matching accepted contract. */
+    private fun completeLocalDynamicContract(kind:DynamicContracts.Kind){
+        val contract=dynamicContracts.all().firstOrNull{it.kind==kind&&
+            it.status==DynamicContracts.Status.ACCEPTED&&it.destinationSystem==currentSystem.id}?:return
+        if(dynamicContracts.finish(contract.id,true)){
+            storyCampaign.unread=true
+            log("Контракт · "+contract.kind.label+" · готов к сдаче")
+            soundEvent?.invoke("interface/menu_open.ogg")
+        }
     }
     fun acceptDynamicContract(id:Long,now:Long):Boolean{
         val c=dynamicContracts.all().firstOrNull{it.id==id}?:return false
@@ -2311,6 +2322,7 @@ class GameState {
             earthSignalDecoded=true;storyCampaign.unread=true
             log("АСТРА: земная сигнатура подтверждена · Голос Земли")
         }
+        completeLocalDynamicContract(DynamicContracts.Kind.RECON)
         log("Сканер: "+sector+" · обнаружено "+survey.known(sector).size+" месторождений · "+research.known(currentSystem).size+" аномальных сигнатур")
         return true
     }
