@@ -9,6 +9,8 @@ import com.badlogic.gdx.graphics.g3d.attributes.FloatAttribute
 import com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder
 import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder
 import com.badlogic.gdx.math.Vector3
+import com.badlogic.gdx.math.Matrix4
+import com.badlogic.gdx.math.Quaternion
 import kotlin.math.*
 
 /** Fractured, asymmetric asteroid geometry. All surfaces fit the original
@@ -146,24 +148,27 @@ object AsteroidModel{
         }
         return Maps(upload(diffuse),upload(spec))
     }
-    // Three broad excavations, with actual recessed geometry rather than
-    // dark decals floating above the rock. The original asteroid shape is unchanged.
+    // Three excavated hangars. The rock remains the physical envelope; built
+    // structures are anchored to the recesses instead of floating decals.
     private val tunnelDirections=listOf(Vector3(0f,.08f,1f).nor(),
         Vector3(-.90f,.12f,-.45f).nor(),Vector3(.83f,-.08f,-.55f).nor())
     private fun tunnelAlignment(d:Vector3)=tunnelDirections.maxOf{d.dot(it)}
     internal fun baseRadial(d:Vector3,id:Int):Float{
         val t=((tunnelAlignment(d)-.94f)/.045f).coerceIn(0f,1f)
-        return radial(d,id)*(1f-.54f*t*t*(3f-2f*t))
+        // Make the hideout a thicker rock mass than ordinary mining asteroids,
+        // with its original broken faces and three deep carved pockets.
+        val stone=(radial(d,id)*.86f+.12f*abs(d.y)+.045f*noise(d.x*8f,d.y*8f,d.z*8f,id+501)).coerceIn(.32f,1f)
+        return stone*(1f-.54f*t*t*(3f-2f*t))
     }
     fun create(id:Int,mineral:Int,depleted:Boolean,maps:Maps,near:Boolean,pirateBase:Boolean=false):Model{
-        val rings=if(near)36 else 20;val sides=if(near)64 else 32
+        val rings=if(pirateBase)48 else if(near)36 else 20;val sides=if(pirateBase)80 else if(near)64 else 32
         val builder=ModelBuilder();builder.begin()
         val material=Material("ore",ColorAttribute.createDiffuse(Color.WHITE),TextureAttribute.createDiffuse(maps.diffuse),
             TextureAttribute.createSpecular(maps.specular),ColorAttribute.createSpecular(.075f,.075f,.075f,1f),FloatAttribute.createShininess(if(mineral==4||depleted)6f else 9f))
         val usage=VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal or VertexAttributes.Usage.TextureCoordinates
         val parts=if(pirateBase)listOf("asteroid" to material,
             "excavated_tunnels" to Material("tunnel",ColorAttribute.createDiffuse(.035f,.030f,.027f,1f)),
-            "reinforced_mouths" to Material("reinforcement",ColorAttribute.createDiffuse(.17f,.15f,.13f,1f)))
+            "reinforced_mouths" to Material("reinforcement",ColorAttribute.createDiffuse(.23f,.21f,.18f,1f)))
             else listOf("asteroid" to material)
         fun point(d:Vector3)=d.cpy().scl(if(pirateBase)baseRadial(d,id) else radial(d,id))
         fun direction(theta:Float,phi:Float)=Vector3(sin(theta)*cos(phi),cos(theta),sin(theta)*sin(phi))
@@ -194,7 +199,65 @@ object AsteroidModel{
                 if(i<rings-1)part.triangle(c,d,b)
             }
         }
+        if(pirateBase)addBaseStructures(builder,id,usage.toLong())
         // Scene owns and releases the shared textures, not each mesh.
         return builder.end()
+    }
+    private fun addBaseStructures(builder:ModelBuilder,id:Int,usage:Long){
+        val materials=listOf(
+            "hideout_hangar_frames" to Material("frame",ColorAttribute.createDiffuse(.35f,.32f,.27f,1f),ColorAttribute.createSpecular(.12f,.11f,.09f,1f),FloatAttribute.createShininess(9f)),
+            "hideout_armour" to Material("armour",ColorAttribute.createDiffuse(.16f,.17f,.18f,1f)),
+            "hideout_beacons" to Material("beacon",ColorAttribute.createDiffuse(.75f,.16f,.045f,1f),ColorAttribute.createEmissive(.80f,.16f,.035f,1f)),
+            "hideout_entrance_lights" to Material("worklight",ColorAttribute.createDiffuse(.75f,.60f,.32f,1f),ColorAttribute.createEmissive(.55f,.39f,.17f,1f)))
+        fun vertex(d:Vector3,lift:Float):MeshPartBuilder.VertexInfo{
+            val radius=(baseRadial(d,id)+lift).coerceAtMost(.998f)
+            return MeshPartBuilder.VertexInfo().setPos(d.cpy().scl(radius)).setNor(d).setUV(0f,0f)
+        }
+        fun panel(part:MeshPartBuilder,a:Vector3,b:Vector3,c:Vector3,d:Vector3,lift:Float){
+            val va=vertex(a,lift);val vb=vertex(b,lift);val vc=vertex(c,lift);val vd=vertex(d,lift)
+            // Explicit triangle winding, front surfaces face out of the rock.
+            val normal=vb.position.cpy().sub(va.position).crs(vc.position.cpy().sub(va.position))
+            if(normal.dot(a)>=0f){part.triangle(va,vb,vc);part.triangle(va,vc,vd)}
+            else{part.triangle(va,vc,vb);part.triangle(va,vd,vc)}
+        }
+        // Low-profile exposed machinery sits on the rock, within the collision
+        // radius. No regular station model, docking gate or commercial signage.
+        val fixtures=listOf(Vector3(.25f,.94f,.18f),Vector3(-.57f,.72f,.36f),
+            Vector3(.56f,-.72f,-.39f),Vector3(-.20f,-.94f,.20f))
+        fun box(part:MeshPartBuilder,d:Vector3,w:Float,h:Float,l:Float,offset:Float=0f){
+            val rad=baseRadial(d,id)
+            val centre=d.cpy().scl((rad+h*.5f+offset).coerceAtMost(.96f-h*.5f))
+            val matrix=Matrix4().set(centre,Quaternion().setFromCross(Vector3.Y,d),Vector3(1f,1f,1f))
+            part.setVertexTransform(matrix);part.box(w,h,l);part.setVertexTransform(Matrix4())
+        }
+        // ModelBuilder may reuse one builder per vertex layout. Finish each
+        // material's geometry before starting the next mesh part.
+        for((kind,entry) in materials.withIndex()){
+            val part=builder.part(entry.first,GL20.GL_TRIANGLES,usage,entry.second)
+            for(n in tunnelDirections){
+                val u=Vector3.Y.cpy().crs(n).nor()
+                val v=n.cpy().crs(u).nor()
+                fun dir(angle:Float,r:Float)=n.cpy().scl(cos(r)).mulAdd(u,sin(r)*cos(angle)).mulAdd(v,sin(r)*sin(angle)).nor()
+                val step=2f*PI.toFloat()/12
+                for(i in 0 until 12){
+                    val a=i*step+.035f;val b=(i+1)*step-.035f
+                    // Polygonal industrial collar follows the real excavated slope.
+                    if(kind==0)panel(part,dir(a,.318f),dir(b,.318f),dir(b,.245f),dir(a,.245f),.014f)
+                    if(kind==1)panel(part,dir(a,.244f),dir(b,.244f),dir(b,.206f),dir(a,.206f),.018f)
+                    val centre=(a+b)*.5f
+                    if(kind==(if(i%3==0)2 else 3))panel(part,dir(centre-.09f,.286f),dir(centre+.09f,.286f),
+                        dir(centre+.09f,.269f),dir(centre-.09f,.269f),.023f)
+                }
+            }
+            for((i,p) in fixtures.withIndex()){
+                val d=p.cpy().nor()
+                when(kind){
+                    0->box(part,d,.10f,.035f,.085f,.035f)
+                    1->box(part,d,.16f,.045f,.12f)
+                    2->if(i%2==0)box(part,d,.022f,.016f,.022f,.073f)
+                    3->if(i%2!=0)box(part,d,.065f,.012f,.025f,.071f)
+                }
+            }
+        }
     }
 }

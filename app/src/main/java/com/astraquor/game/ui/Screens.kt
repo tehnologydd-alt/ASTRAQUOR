@@ -2802,7 +2802,15 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     if(page=="Звук"){
                         val left=detailPanel();val right=detailPanel()
                         left.addView(t.text("ГРОМКОСТЬ",11f,t.gold,true))
-                        slide(left,"Общая громкость",mixer.masterVolume()){mixer.setMasterVolume(it)}
+                        val master=slide(left,"Общая громкость",mixer.masterVolume()){mixer.setMasterVolume(it)}
+                        val soundSwitch=Switch(t.c).apply{text="Звук включён";setTextColor(t.white);isChecked=s.sound;setOnCheckedChangeListener{_,v->s.sound=v;changed()}}
+                        left.addView(soundSwitch,LinearLayout.LayoutParams(-1,t.compactHeight(31,26)))
+                        left.addView(tabletButton(t,"Восстановить и проверить звук"){
+                            s.sound=true;soundSwitch.isChecked=true;changed()
+                            val result=mixer.restartAndTest()
+                            master.progress=(mixer.masterVolume()*100).toInt()
+                            notice(result)
+                        },LinearLayout.LayoutParams(-1,t.compactHeight(34,28)))
                         val categories=mixer.categories.toList()
                         categories.forEachIndexed{index,key->
                             val panel=if(index<(categories.size+1)/2)left else right

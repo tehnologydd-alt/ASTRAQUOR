@@ -293,7 +293,9 @@ class MainActivity:AndroidApplication(){
         // Keep the display awake only while this game's window is visible.
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         store=StateStore(this,if(testMode)"astraquor.test" else "astraquor.v1");state=store.load()
+        state.sound=audio.savedEnabled(state.sound)
         audio.setEnabled(state.sound)
+        volumeControlStream=android.media.AudioManager.STREAM_MUSIC
         state.soundEvent={path->audio.play("audio/"+path,"interface")}
         state.anomalyDialogueEvent={message->runOnUiThread{notifyAnomalyDialogue(message)}}
         state.earthRewardEvent={message->runOnUiThread{notifyReward(message)}}
@@ -614,7 +616,7 @@ class MainActivity:AndroidApplication(){
     }
     override fun onResume(){
         super.onResume()
-        if(::audio.isInitialized)audio.resume()
+        if(::audio.isInitialized){audio.setEnabled(state.sound);audio.resume()}
         lastFlightTick=0L;flightHandler.removeCallbacks(flightTick);flightHandler.post(flightTick)
     }
     @Deprecated("Legacy Android back navigation")

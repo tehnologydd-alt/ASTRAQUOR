@@ -16,6 +16,17 @@ class AudioManager(private val context: Context) {
     private val sounds = mutableMapOf<String, Int>()
     private val ready = mutableSetOf<Int>()
     private val pending = mutableMapOf<Int, () -> Unit>()
+    private val failedAt=mutableMapOf<String,Long>()
+    private var lastAudioError=""
+    private fun reportFailure(path:String,error:String){
+        val now=SystemClock.elapsedRealtime()
+        if(now-(failedAt[path]?:-10000L)<5000L)return
+        failedAt[path]=now
+        lastAudioError=path.substringAfterLast('/')+": "+error.take(120)
+        android.util.Log.w("ASTRAQUOR-Audio",lastAudioError)
+    }
+    private fun canRetry(path:String)=SystemClock.elapsedRealtime()-(failedAt[path]?:-10000L)>=5000L
+    fun savedEnabled(fallback:Boolean)=prefs.getBoolean("sound.enabled",fallback)
     private val transient = mutableSetOf<MediaPlayer>()
     private fun stopTransient(){transient.toList().forEach{it.release()};transient.clear()}
     private val lastPlayed = mutableMapOf<String, Long>()
@@ -37,7 +48,11 @@ class AudioManager(private val context: Context) {
     private fun energyLoop(path: String, gain: Float, key:String=path) {
         if (gain <= 0f) { energyLoops.remove(key)?.release(); return }
         val existing = energyLoops[key]
-        if (existing != null) { existing.setVolume(gain, gain); return }
+        if (existing != null) {
+            try{existing.setVolume(gain,gain);if(!existing.isPlaying)existing.start();return}
+            catch(e:Exception){energyLoops.remove(key)?.release();reportFailure(path,e.message?:e.javaClass.simpleName)}
+        }
+        if(!canRetry(path))return
         val player = MediaPlayer()
         try {
             player.setAudioAttributes(attributes)
@@ -47,7 +62,7 @@ class AudioManager(private val context: Context) {
             player.setVolume(gain, gain)
             player.start()
             energyLoops[key] = player
-        } catch (_: Exception) { player.release() }
+        } catch (e: Exception) { player.release();reportFailure(path,e.message?:e.javaClass.simpleName) }
     }
     private var stationPlayer: MediaPlayer? = null
     private var stationNext: MediaPlayer? = null
@@ -139,6 +154,7 @@ class AudioManager(private val context: Context) {
         if (engineStream != 0) pool.stop(engineStream)
         engineStream = 0
         enginePath = ""
+        energyLoops.remove("engine-fallback")?.release()
     }
     fun updateEngine(thrust: Int, speed: Int, cockpit: Boolean) {
         if (!active || released || !enabled) return
@@ -147,16 +163,29 @@ class AudioManager(private val context: Context) {
         if (enginePath != path) { stopEngine(); enginePath = path }
         val id = sounds[path] ?: try {
             context.assets.openFd(path).use { pool.load(it, 1) }.also { sounds[path] = it }
-        } catch (_: Exception) { sounds[path] = 0; 0 }
-        if (id !in ready) return
+        } catch (e: Exception) { reportFailure(path,e.message?:e.javaClass.simpleName);sounds[path] = 0; 0 }
         val gain = pathVolume(path,"engines") * (0.18f + 0.62f * power) * if (cockpit) 0.65f else 1f
+        if(id==0){energyLoop(path,gain,"engine-fallback");return}
+        if (id !in ready) return
         val rate = (0.85f + power * 0.45f + kotlin.math.abs(speed).coerceAtMost(1000) / 10000f).coerceIn(0.5f, 2f)
-        if (engineStream == 0) engineStream = pool.play(id, gain, gain, 10, -1, rate)
+        if (engineStream == 0) {
+            engineStream = pool.play(id, gain, gain, 10, -1, rate)
+            if(engineStream==0)energyLoop(path,gain,"engine-fallback")
+            else energyLoops.remove("engine-fallback")?.release()
+        }
         else { pool.setVolume(engineStream, gain, gain); pool.setRate(engineStream, rate) }
     }
     private var active = false
     private var released = false
-    init { pool.setOnLoadCompleteListener { _, id, status -> if (status == 0) { ready.add(id); pending.remove(id)?.invoke() } else pending.remove(id) } }
+    init { pool.setOnLoadCompleteListener { _, id, status ->
+        if(status==0)ready.add(id)
+        else {
+            sounds.entries.firstOrNull{it.value==id}?.let{entry->
+                reportFailure(entry.key,"SoundPool: "+status);entry.setValue(0)
+            }
+        }
+        pending.remove(id)?.invoke()
+    } }
     data class Effect(val id:String,val category:String,val title:String,val paths:List<String>)
     val categoryLabels = linkedMapOf("weapons" to "Вооружение", "combat" to "Боевые эффекты", "engines" to "Двигатели", "energy" to "Энергосистемы", "drones" to "Дроны и авиация", "environment" to "Станции и логистика", "anomalies" to "Аномалии", "interface" to "Интерфейс и кабина", "alerts" to "Предупреждения", "music" to "Музыка")
     val categories = categoryLabels.keys.toList()
@@ -285,9 +314,49 @@ class AudioManager(private val context: Context) {
         prefs.getFloat(category, when(category){"music"->.04f;"engines"->.11f;"energy","anomalies"->1f;else->.75f}).coerceIn(0f, 1f)
     private var enabled = true
     fun setEnabled(value: Boolean) {
+        if(!prefs.contains("sound.enabled")||savedEnabled(!value)!=value)prefs.edit().putBoolean("sound.enabled",value).apply()
+        if(enabled==value)return
         enabled = value
-        music?.setVolume(pathVolume(musicPath,"music"), pathVolume(musicPath,"music"))
-        if (!value) { stopTransient();pending.clear();stopPreview(); stopEnergy(); stopEngine(); pool.autoPause() } else if (active) pool.autoResume()
+        if(!value){
+            handler.removeCallbacks(nextTrack)
+            stopTransient();pending.clear();stopPreview();stopEnergy();stopEngine();pool.autoPause()
+            music?.release();music=null
+        }else if(active&&!released){
+            pool.autoResume();startMusic()
+        }
+    }
+    /** Explicit user action; leaves every category and individual effect intact. */
+    fun restartAndTest():String{
+        setEnabled(true)
+        if(masterVolume()==0f)setMasterVolume(1f)
+        handler.removeCallbacks(nextTrack)
+        stopPreview();stopTransient();pending.clear();stopEnergy();stopEngine()
+        lastPlayed.clear();failedAt.clear();lastAudioError=""
+        sounds.entries.removeAll{it.value==0}
+        music?.release();music=null
+        if(!released){active=true;pool.autoResume();startMusic()}
+        val ok=playMedia("audio/interface/ui_click.ogg",.65f*masterVolume(),0L)
+        val device=context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        val media=device.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+        val max=device.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        return "Медиагромкость: "+(media*100/max)+"% · "+if(ok)"Тестовый звук запущен" else "Ошибка: "+lastAudioError
+    }
+    private fun playMedia(path:String,gain:Float,durationMs:Long):Boolean{
+        if(!active||!enabled||released||gain<=0f||transient.size>=8)return false
+        val player=MediaPlayer()
+        return try{
+            player.setAudioAttributes(attributes)
+            context.assets.openFd(path).use{player.setDataSource(it.fileDescriptor,it.startOffset,it.length)}
+            player.prepare();player.setVolume(gain,gain)
+            transient.add(player)
+            player.setOnCompletionListener{if(transient.remove(it))it.release()}
+            player.setOnErrorListener{p,what,extra->
+                reportFailure(path,"MediaPlayer: "+what+"/"+extra);if(transient.remove(p))p.release();true
+            }
+            player.start()
+            if(durationMs>0L)handler.postDelayed({if(transient.remove(player))player.release()},durationMs)
+            true
+        }catch(e:Exception){transient.remove(player);player.release();reportFailure(path,e.message?:e.javaClass.simpleName);false}
     }
     fun volume(category: String): Float = if (enabled) masterVolume() * categoryVolume(category) else 0f
     fun isLinked(category: String): Boolean = prefs.getBoolean("linked." + category, false)
@@ -315,32 +384,23 @@ class AudioManager(private val context: Context) {
         val eventKey=effectOverride?:path
         if (now - (lastPlayed[eventKey] ?: -1000L) < 70L) return
         if(durationMs>0L || path=="audio/interface/enemy_radar.ogg" || path.startsWith("audio/anomalies/") || path.startsWith("audio/interface/scanner_active") || path.startsWith("audio/interface/notification") || path.startsWith("audio/operations/phrase_") || path.startsWith("audio/operations/dock") || path.startsWith("audio/operations/hangar")){
-            val player=MediaPlayer()
-            try {
-                player.setAudioAttributes(attributes)
-                context.assets.openFd(path).use{player.setDataSource(it.fileDescriptor,it.startOffset,it.length)}
-                player.prepare()
-                val gain=baseGain()/(1f+(distance.coerceAtLeast(0f)/1500f).let{it*it})*(if(cockpit)0.55f else 1f)
-                player.setVolume(gain,gain)
-                transient.add(player)
-                player.setOnCompletionListener{if(transient.remove(it))it.release()}
-                player.start();lastPlayed[eventKey]=now
-                if(durationMs>0L)handler.postDelayed({if(transient.remove(player))player.release()},durationMs)
-            }catch(_:Exception){transient.remove(player);player.release()}
+            val gain=baseGain()/(1f+(distance.coerceAtLeast(0f)/1500f).let{it*it})*(if(cockpit)0.55f else 1f)
+            if(playMedia(path,gain,durationMs))lastPlayed[eventKey]=now
             return
         }
         val id = sounds[path] ?: run {
             try { context.assets.openFd(path).use { pool.load(it, 1) }.also { sounds[path] = it } }
-            catch (_: Exception) { sounds[path] = 0; 0 }
+            catch (e: Exception) { reportFailure(path,e.message?:e.javaClass.simpleName);sounds[path] = 0; 0 }
         }
-        if (id !in ready) { if(id>0)pending[id]={play(path,category,distance,pan,cockpit,durationMs,raw,effectOverride)};return }
+        if (id>0 && id !in ready) { pending[id]={play(path,category,distance,pan,cockpit,durationMs,raw,effectOverride)};return }
         val gain = baseGain() / (1f + (distance.coerceAtLeast(0f) / 1500f).let { it * it }) * if (cockpit) 0.55f else 1f
         val p = pan.coerceIn(-1f, 1f)
-        pool.play(id, gain * (1f - p.coerceAtLeast(0f)), gain * (1f - (-p).coerceAtLeast(0f)), 1, 0, 1f)
-        lastPlayed[eventKey] = now
+        if(gain<=0f)return
+        if(id==0){playMedia(path,gain,durationMs)}else pool.play(id, gain * (1f - p.coerceAtLeast(0f)), gain * (1f - (-p).coerceAtLeast(0f)), 1, 0, 1f)
+        lastPlayed[eventKey]=now
     }
     private fun startMusic() {
-        if (!active || released || music != null) return
+        if (!active || released || !enabled || music != null) return
         repeat(tracks.size) {
             val path = musicPath
             track = (track + 1) % tracks.size
@@ -352,17 +412,24 @@ class AudioManager(private val context: Context) {
                 player.setVolume(pathVolume(path,"music"), pathVolume(path,"music"))
                 player.isLooping = battleMusic
                 player.setOnCompletionListener { finished ->
-                    if (music === finished) { music = null; finished.release(); if (active) handler.postDelayed(nextTrack, 2500L) }
+                    if (music === finished) { music = null; finished.release(); if (active&&enabled) handler.postDelayed(nextTrack, 2500L) }
+                }
+                player.setOnErrorListener{failed,what,extra->
+                    reportFailure(path,"MediaPlayer: "+what+"/"+extra)
+                    if(music===failed){music=null;failed.release();if(active&&enabled){handler.removeCallbacks(nextTrack);handler.postDelayed(nextTrack,5000L)}}
+                    true
                 }
                 music = player
                 player.start()
                 return
-            } catch (_: Exception) { music = null; player.release() }
+            } catch (e: Exception) { music = null;player.release();reportFailure(path,e.message?:e.javaClass.simpleName) }
         }
+        if(active&&enabled){handler.removeCallbacks(nextTrack);handler.postDelayed(nextTrack,5000L)}
     }
     fun resume() {
         if (released) return
         active = true
+        if(!enabled)return
         pool.autoResume()
         if (music == null) startMusic() else try{music?.start()}catch(_:IllegalStateException){music?.release();music=null;startMusic()}
     }
