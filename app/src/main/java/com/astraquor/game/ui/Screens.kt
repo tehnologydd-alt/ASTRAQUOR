@@ -605,13 +605,39 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private fun cargoTable(parent:LinearLayout,warehouse:Boolean,page:String){
         val filter=t.row()
         val tab=if(warehouse)warehouseTab else cargoTab
-        val labels=if(warehouse)listOf(4 to "На складе",1 to "Материалы",2 to "Детали",3 to "Изделия",0 to "Сырьё") else listOf(0 to "Сырьё",4 to "В трюме",1 to "Материалы",2 to "Детали",3 to "Изделия")
+        val labels=if(warehouse)listOf(4 to "На складе",1 to "Материалы",2 to "Детали",3 to "Изделия",0 to "Сырьё") else listOf(0 to "Сырьё",4 to "В трюме",1 to "Материалы",2 to "Детали",3 to "Изделия",5 to "Контракты")
         labels.forEach{(i,label)->
             filter.addView(tabletButton(t,label,tab==i){
                 if(warehouse){warehouseTab=i;warehouseChoice=0}else{cargoTab=i;cargoChoice=0};open(page)
             },LinearLayout.LayoutParams(0,t.compactHeight(30,25),1f))
         }
         parent.addView(filter)
+        if(!warehouse&&tab==5){
+            val list=t.column()
+            val scroll=ScrollView(t.c).apply{addView(list)}
+            list.addView(t.text("КОНТРАКТНЫЕ ГРУЗЫ · ЗАЩИЩЁННЫЙ РЕЗЕРВ",12f,t.gold,true))
+            val contracts=s.dynamicContracts.all().filter{it.status==DynamicContracts.Status.ACCEPTED&&it.freight!=null}
+            if(contracts.isEmpty())list.addView(t.text("Нет активных грузовых контрактов",12f,t.muted))
+            contracts.forEach{c->
+                val f=c.freight!!
+                val card=detailPanel()
+                val row=t.row()
+                row.addView(MaterialGlyph(t,f.item),LinearLayout.LayoutParams(t.dp(40),t.dp(40)))
+                val labels=t.column()
+                labels.addView(t.text("🔒 "+f.item.label+" · "+c.reserved+" / "+f.quantity+" "+f.item.unit,12f,t.gold,true))
+                labels.addView(t.text(c.kind.label+" · "+GalaxyCatalog.systems[c.destinationSystem].name+" · "+GalaxyCatalog.systems[c.destinationSystem].stations[f.station],10f,t.white))
+                labels.addView(t.text("Недоступен производству и продаже",10f,t.muted))
+                row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
+                card.addView(row)
+                card.addView(HudMeter(t,t.gold,1000).apply{value=c.reserved*1000/f.quantity},LinearLayout.LayoutParams(-1,t.dp(5)))
+                if(c.kind==DynamicContracts.Kind.SUPPLY&&c.reserved<f.quantity){
+                    card.addView(tabletButton(t,"Зарезервировать"){if(s.reserveDynamicFreight(c.id)){changed();open(page)}})
+                }
+                list.addView(card)
+            }
+            parent.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+            return
+        }
         val store=if(warehouse)s.warehouse else s.cargo
         val items=CargoItem.values().filter{item->when(tab){0->item.group.ordinal<6;1->item.group==CargoGroup.REFINED;2->item.group==CargoGroup.COMPONENTS;3->item.group==CargoGroup.PRODUCTS;else->store[item.ordinal]>0}}
         val selected=items.getOrNull((if(warehouse)warehouseChoice else cargoChoice).coerceIn(0,(items.size-1).coerceAtLeast(0)))
