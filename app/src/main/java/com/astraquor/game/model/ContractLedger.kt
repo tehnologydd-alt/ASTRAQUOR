@@ -9,6 +9,10 @@ import com.astraquor.game.model.DynamicContracts.Reward
 /** One ledger per saved game. Accepted offers never expire on the board. */
 class ContractLedger {
     private val records=linkedMapOf<Long,Contract>()
+    private val viewed=mutableSetOf<Long>()
+    fun unread(id:Long)=id !in viewed
+    fun markViewed(id:Long){if(id in records)viewed.add(id)}
+    fun hasUnread()=records.values.any{it.status==Status.AVAILABLE&&unread(it.id)}
     private val claimed=mutableSetOf<Long>()
     private val cycles=mutableMapOf<Int,Int>()
     fun all():List<Contract> = records.values.toList()
@@ -75,7 +79,7 @@ class ContractLedger {
             val missiles=c.reward.missiles.entries.joinToString(","){"${it.key.name}:${it.value}"}
             listOf(c.id,c.kind.name,c.faction.name,issuer,c.originSystem,c.destinationSystem,
                 c.difficulty.name,c.reward.credits,materials,missiles,c.expiresAt,c.status.name,
-                if(c.id in claimed)1 else 0,c.freight?.item?.name?:"",c.freight?.quantity?:0,c.freight?.station?:-1,c.reserved,c.salvageContainer,c.rescueRepair,c.battleState?.encode()?:"").joinToString("|")
+                if(c.id in claimed)1 else 0,c.freight?.item?.name?:"",c.freight?.quantity?:0,c.freight?.station?:-1,c.reserved,c.salvageContainer,c.rescueRepair,c.battleState?.encode()?:"",if(c.id in viewed)1 else 0).joinToString("|")
         }
         return "1|"+header+"\n"+rows
     }
@@ -95,7 +99,7 @@ class ContractLedger {
                 next.cycles[system]=v
             }
             for(line in lines.drop(1).filter{it.isNotEmpty()}){
-                val p=line.split('|');require(p.size==13||p.size==16||p.size==17||p.size==18||p.size==19||p.size==20)
+                val p=line.split('|');require(p.size==13||p.size==16||p.size==17||p.size==18||p.size==19||p.size==20||p.size==21)
                 val issuer=p[3].chunked(2).map{require(it.length==2);it.toInt(16).toByte()}.toByteArray().decodeToString()
                 val reward=Reward(p[7].toLong(),pairs(p[8]).mapKeys{CargoItem.valueOf(it.key)},
                     pairs(p[9]).mapKeys{MissileType.valueOf(it.key)})
@@ -103,12 +107,14 @@ class ContractLedger {
                     p[4].toInt(),p[5].toInt(),Difficulty.valueOf(p[6]),reward,p[10].toLong(),Status.valueOf(p[11]),if(p.size>=16&&p[13].isNotEmpty())DynamicContracts.Freight(CargoItem.valueOf(p[13]),p[14].toInt(),p[15].toInt()) else null,if(p.size>=17)p[16].toInt() else 0,if(p.size>=18)p[17].toInt() else 0,if(p.size>=19)p[18].toInt() else 0,if(p.size>=20&&p[19].isNotEmpty())ContractBattle.State.decode(p[19]) else null)
                 require(c.id !in next.records&&c.originSystem in next.cycles)
                 next.records[c.id]=c
+                if(p.getOrNull(20)=="1")next.viewed.add(c.id)
                 require(p[12]=="0"||p[12]=="1")
                 if(p[12]=="1"){require(c.status==Status.COMPLETED);next.claimed.add(c.id)}
             }
         }catch(e:IllegalArgumentException){return false}
         records.clear();records.putAll(next.records)
         claimed.clear();claimed.addAll(next.claimed)
+        viewed.clear();viewed.addAll(next.viewed)
         cycles.clear();cycles.putAll(next.cycles)
         return true
     }
