@@ -293,129 +293,87 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     }
     private fun playerDiplomacyPanel(parent:LinearLayout,onlyFaction:Int?=null){
         val info=t.column()
-        info.addView(t.text("ДИПЛОМАТИЯ · НЕЗАВИСИМЫЙ M7",16f,t.orange,true))
         val factions=if(onlyFaction!=null)listOf(onlyFaction) else (0..3).toList()
-        for(i in factions){
-            val f=Catalog.factions[i]
-            val score=s.playerDiplomacy.reputation(i)
-            val standing=s.playerDiplomacy.standing(i)
-            val color=ReputationMeter.color(standing)
-            val card=detailPanel()
-            val name=t.row()
-            name.addView(factionTitle(i,f.name,16f),LinearLayout.LayoutParams(0,-2,1f))
-            name.addView(t.text(standing.label+"  ·  "+(if(score>0)"+" else "")+score,14f,color,true))
-            card.addView(name)
-            card.addView(ReputationMeter(t,score,color),LinearLayout.LayoutParams(-1,t.dp(10)))
-            val legend=t.row()
-            legend.addView(t.text("−100",10f,t.muted),LinearLayout.LayoutParams(0,-2,1f))
-            legend.addView(t.text("0",10f,t.muted).apply{gravity=android.view.Gravity.CENTER},LinearLayout.LayoutParams(0,-2,1f))
-            legend.addView(t.text("+100",10f,t.muted).apply{gravity=android.view.Gravity.END},LinearLayout.LayoutParams(0,-2,1f))
-            card.addView(legend)
-            val access=s.playerDiplomacy.tradeAccess(i)
-            val status=t.row()
-            tile(status,"Стыковка",if(s.playerDiplomacy.canDock(i))"Разрешена" else "Закрыта",if(s.playerDiplomacy.canDock(i))0xff70e5a8.toInt() else 0xffff777d.toInt())
-            tile(status,"Торговля",access.label,tradeColor(access))
-            card.addView(status)
-            card.addView(t.text("Профиль: "+factionProfile(i),12f,t.muted))
-            val signed=DiplomaticAgreement.values().filter{s.playerDiplomacy.hasAgreement(i,it)}
-            card.addView(t.text("Соглашения: "+signed.size+"/"+DiplomaticAgreement.values().size+(if(signed.isNotEmpty())" · "+signed.joinToString(", "){it.label} else ""),11f,t.gold))
-            card.addView(t.text("Скидка на покупки: до "+s.playerDiplomacy.tradeDiscount(i)+"% · при дружбе +10, доверии +40, союзе +80",11f,t.gold))
-            if(s.canContactFaction(i)){
-                s.factionRadioMessage(i)?.let{card.addView(t.text(it,11f,t.white))}
-                card.addView(t.goldButton("Открыть канал связи"){diplomaticChannel(i)},LinearLayout.LayoutParams(-1,t.compactHeight(39,34)).apply{topMargin=t.dp(3)})
-                FactionContract.forFaction(i)?.takeIf{s.factionOfferVisible(it)}?.let{factionContractCard(card,it,"Фракции")}
-            }else card.addView(t.text("Вне зоны связи · войдите в сектор фракции",11f,t.muted))
-            info.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(4)})
+        val positive=0xff70e5a8.toInt();val negative=0xffff777d.toInt()
+        fun render(){
+            info.removeAllViews()
+            for(i in factions){
+                val score=s.playerDiplomacy.reputation(i)
+                val standing=s.playerDiplomacy.standing(i)
+                val color=ReputationMeter.color(standing)
+                val contact=s.canContactFaction(i)
+                val access=s.playerDiplomacy.tradeAccess(i)
+                val card=detailPanel()
+                val name=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
+                if(onlyFaction==null)name.addView(factionTitle(i,Catalog.factions[i].name,14f),LinearLayout.LayoutParams(0,-2,1f))
+                else name.addView(t.text(standing.label,14f,color,true),LinearLayout.LayoutParams(0,-2,1f))
+                name.addView(t.text((if(onlyFaction==null)standing.label+" · " else "")+(if(score>0)"+" else "")+score,13f,color,true))
+                card.addView(name)
+                card.addView(ReputationMeter(t,score,color),LinearLayout.LayoutParams(-1,t.dp(7)))
+                val status=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
+                status.addView(t.text(if(s.playerDiplomacy.canDock(i))"Стыковка разрешена" else "Стыковка закрыта",10.5f,if(s.playerDiplomacy.canDock(i))positive else negative,true),LinearLayout.LayoutParams(0,-2,1f))
+                status.addView(t.text(if(contact)"В зоне связи" else "Вне сектора фракции",10.5f,if(contact)positive else t.muted,true))
+                card.addView(status)
+                card.addView(t.text("Скидка на покупки: "+s.playerDiplomacy.tradeDiscount(i)+"% · +10: 3% · +40: 6% · +80: 10%",10.5f,t.gold))
+                card.addView(t.text("СОГЛАШЕНИЯ",12f,t.orange,true))
+                fun agreement(title:String,state:String,stateColor:Int,description:String,button:String?,enabled:Boolean,action:()->Unit){
+                    val row=t.row().apply{background=t.panel(0xff142432.toInt());gravity=android.view.Gravity.CENTER_VERTICAL;setPadding(t.dp(4),t.dp(3),t.dp(4),t.dp(3))}
+                    val labels=t.column()
+                    val header=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
+                    header.addView(t.text(title,11.5f,t.white,true),LinearLayout.LayoutParams(0,-2,1f))
+                    header.addView(t.text(state,10f,stateColor,true))
+                    labels.addView(header)
+                    labels.addView(t.text(description,10f,t.muted))
+                    row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
+                    if(button!=null)row.addView(tabletButton(t,button,enabled,action).apply{isEnabled=enabled},
+                        LinearLayout.LayoutParams(t.dp(if(t.shortScreen)100 else 116),t.compactHeight(34,29)).apply{leftMargin=t.dp(4)})
+                    card.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(3)})
+                }
+                val tradeReason=when(access){
+                    TradeAccess.OPEN->"Покупка и продажа товаров на станциях фракции."
+                    TradeAccess.REQUIRED->if(contact)"Выдаётся бесплатно." else "Для получения войдите в сектор фракции."
+                    TradeAccess.SUSPENDED->"Возобновится при репутации −9 или выше."
+                    TradeAccess.BLOCKED->"Требуется репутация −9 или выше."
+                }
+                agreement("Торговое разрешение",access.label,tradeColor(access),tradeReason,
+                    if(access==TradeAccess.REQUIRED)"Получить" else null,contact&&access==TradeAccess.REQUIRED){
+                    if(s.requestFactionTradePermit(i)){changed();render()}else notice("Разрешение недоступно")
+                }
+                for(type in DiplomaticAgreement.values()){
+                    val state=s.playerDiplomacy.agreementAccess(i,type)
+                    val required=if(type==DiplomaticAgreement.NON_AGGRESSION&&state==AgreementAccess.SUSPENDED)-39 else type.min
+                    val reason=when(state){
+                        AgreementAccess.LOCKED,AgreementAccess.SUSPENDED->" · Репутация "+(if(required>0)"+" else "")+required
+                        AgreementAccess.AVAILABLE->if(contact)"" else " · Войдите в сектор фракции"
+                        AgreementAccess.ACTIVE->""
+                    }
+                    val intel=type==DiplomaticAgreement.INTELLIGENCE&&state==AgreementAccess.ACTIVE
+                    val button=when{state==AgreementAccess.AVAILABLE->"Заключить";intel->"Получить данные";else->null}
+                    val enabled=when{intel->s.canExchangeIntel(i);state==AgreementAccess.AVAILABLE->contact;else->false}
+                    agreement(type.label,state.label,when(state){AgreementAccess.ACTIVE->positive;AgreementAccess.AVAILABLE->if(contact)t.gold else t.muted;else->negative},
+                        type.description+reason,button,enabled){
+                        val ok=if(intel)s.exchangeFactionIntel(i) else s.requestFactionAgreement(i,type)
+                        if(ok){changed();render()}else notice("Условия соглашения не выполнены")
+                    }
+                }
+                val cost=s.playerDiplomacy.reparationCost(i)
+                if(cost>0)agreement("Компенсация ущерба",cost.toString()+" кр.",t.gold,
+                    "Восстанавливает до 8 репутации."+if(!contact)" Требуется сектор фракции." else if(s.credits<cost)" Недостаточно кредитов." else "",
+                    "Выплатить",contact&&s.credits>=cost){
+                    MissionUi.show(t,Catalog.factions[i].name,"Компенсация","Выплатить "+cost+" кр. за восстановление отношений?",
+                        listOf("Выплатить" to {if(s.payFactionReparation(i)){changed();render()}else notice("Условия изменились")}),"Отмена")
+                }
+                info.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(4)})
+            }
         }
+        render()
         if(parent.parent is ScrollView)parent.addView(info,LinearLayout.LayoutParams(-1,-2))
         else parent.addView(ScrollView(t.c).apply{addView(info)},LinearLayout.LayoutParams(-1,0,1f))
     }
-    private fun factionProfile(i:Int)=listOf("Военные операции","Наука и энергия","Промышленность и ресурсы","Разведка и мобильность")[i]
     private fun tradeColor(access:TradeAccess)=when(access){
         TradeAccess.OPEN->0xff70e5a8.toInt()
         TradeAccess.REQUIRED->t.gold
         else->0xffff777d.toInt()
-    }
-    private fun diplomaticChannel(i:Int){
-        if(!s.canContactFaction(i))return
-        val f=Catalog.factions[i]
-        val d=android.app.Dialog(t.c)
-        var granted=false
-        var leavingForContracts=false
-        val root=MaterialRequirementsUi.root(t)
-        fun render(){
-            root.removeAllViews()
-            val score=s.playerDiplomacy.reputation(i)
-            val standing=s.playerDiplomacy.standing(i)
-            val access=s.playerDiplomacy.tradeAccess(i)
-            val header=t.row()
-            header.addView(portrait(i),LinearLayout.LayoutParams(t.dp(76),t.dp(72)))
-            val text=t.column()
-            text.addView(factionTitle(i,f.name,17f))
-            text.addView(t.text("Дипломатический канал · M7",11f,t.gold,true))
-            text.addView(t.text(factionProfile(i),11f,t.muted))
-            header.addView(text,LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=t.dp(5)})
-            root.addView(header)
-            s.factionRadioMessage(i)?.let{message->root.addView(t.text("Представитель · "+message,12f,t.white))}
-            val rel=detailPanel()
-            rel.addView(t.text(standing.label+" · "+(if(score>0)"+" else "")+score,14f,ReputationMeter.color(standing),true))
-            rel.addView(ReputationMeter(t,score,ReputationMeter.color(standing)),LinearLayout.LayoutParams(-1,t.dp(9)))
-            val status=t.row()
-            tile(status,"Стыковка",if(s.playerDiplomacy.canDock(i))"Разрешена" else "Закрыта",if(s.playerDiplomacy.canDock(i))0xff70e5a8.toInt() else 0xffff777d.toInt())
-            tile(status,"Торговля",access.label,tradeColor(access))
-            rel.addView(status)
-            root.addView(rel,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(4)})
-            val agreement=detailPanel()
-            agreement.addView(t.text("ТОРГОВОЕ РАЗРЕШЕНИЕ",12f,f.color,true))
-            agreement.addView(t.text(when(access){
-                TradeAccess.REQUIRED->"Представитель готов выдать бесплатное разрешение. Позволяет покупать и продавать товары на станциях фракции."
-                TradeAccess.OPEN->"Разрешение действует на всех станциях фракции. Оборот повышает репутацию; недоверие приостановит доступ."
-                TradeAccess.SUSPENDED->"Разрешение приостановлено. Доступ восстановится при возвращении к нейтральным отношениям."
-                TradeAccess.BLOCKED->"В выдаче отказано. Требуется восстановить отношения как минимум до нейтральных."
-            },11.5f,t.white))
-            if(access==TradeAccess.REQUIRED)agreement.addView(t.goldButton("Запросить разрешение · бесплатно"){
-                if(s.requestFactionTradePermit(i)){granted=true;changed();render()}
-            }.apply{isEnabled=s.hp>0},LinearLayout.LayoutParams(-1,t.compactHeight(37,33)).apply{topMargin=t.dp(4)})
-            agreement.addView(t.text("Торговые привилегии: до "+s.playerDiplomacy.tradeDiscount(i)+"% на покупки. Дружелюбие +10: 3% · доверие +40: 6% · союз +80: 10%.",11f,t.gold))
-            root.addView(agreement,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(4)})
-            val agreements=detailPanel()
-            agreements.addView(t.text("ДИПЛОМАТИЧЕСКИЕ СОГЛАШЕНИЯ",12f,f.color,true))
-            for(type in DiplomaticAgreement.values()){
-                val state=s.playerDiplomacy.agreementAccess(i,type)
-                val line=t.row()
-                line.addView(t.text(type.label,12f,t.white,true),LinearLayout.LayoutParams(0,-2,1f))
-                line.addView(t.text(state.label,10.5f,if(state==AgreementAccess.ACTIVE)0xff70e5a8.toInt() else t.muted,true))
-                agreements.addView(line)
-                agreements.addView(t.text(type.description,10.5f,t.muted))
-                if(state==AgreementAccess.AVAILABLE)agreements.addView(t.goldButton("Заключить"){
-                    if(s.requestFactionAgreement(i,type)){granted=true;changed();render()}
-                }.apply{isEnabled=s.hp>0},LinearLayout.LayoutParams(-1,t.compactHeight(32,28)))
-                else if(state!=AgreementAccess.ACTIVE)agreements.addView(t.text("Требуется репутация "+(if(type.min>0)"+" else "")+type.min,10f,t.gold))
-                if(type==DiplomaticAgreement.INTELLIGENCE&&state==AgreementAccess.ACTIVE){
-                    agreements.addView(tabletButton(t,"Получить данные текущей системы"){
-                        if(s.exchangeFactionIntel(i)){granted=true;changed();render()}
-                    }.apply{isEnabled=s.canExchangeIntel(i)},LinearLayout.LayoutParams(-1,t.compactHeight(32,28)))
-                }
-            }
-            root.addView(agreements,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(4)})
-            val actions=t.row()
-            actions.addView(tabletButton(t,"Контракты фракции"){
-                leavingForContracts=true;d.dismiss();missionChoice=7;contractFilter=0;open("Задания")
-            },LinearLayout.LayoutParams(0,t.compactHeight(36,32),1f))
-            actions.addView(t.goldButton("Закрыть"){d.dismiss()},LinearLayout.LayoutParams(0,t.compactHeight(36,32),1f).apply{leftMargin=t.dp(4)})
-            root.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(5)})
-        }
-        render()
-        // The same compact layout is scrollable on short landscape screens.
-        val scroll=ScrollView(t.c).apply{addView(root);isFillViewport=false}
-        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
-        d.setContentView(scroll)
-        d.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-        d.setCanceledOnTouchOutside(false)
-        d.setOnDismissListener{if(granted&&!leavingForContracts)open("Фракции")}
-        d.show()
-        val dm=t.c.resources.displayMetrics
-        d.window?.setLayout(minOf(t.dp(510),(dm.widthPixels*.8f).toInt()),minOf(t.dp(350),(dm.heightPixels*.92f).toInt()))
     }
     private fun contractObjective(c:FactionContract)=when(c){
         FactionContract.VEKTAR->"Уничтожьте 2 военных корабля других фракций, уже враждебных M7. Гражданские цели не засчитываются."
@@ -426,37 +384,32 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private fun contractCard(parent:LinearLayout,issuer:String,title:String,objective:String,status:String,color:Int,
         accent:Int,progress:Int,target:Int,credits:Int,reputation:Int=0,action:String?=null,enabled:Boolean=true,
         faction:Int?=null,reason:String?=null,perform:(()->Unit)?=null):LinearLayout{
-        val card=t.column().apply{
-            background=t.panel(0xff142432.toInt(),accent);setPadding(t.dp(7),t.dp(5),t.dp(7),t.dp(6))
+        val card=t.row().apply{
+            background=t.panel(0xff142432.toInt(),accent);gravity=android.view.Gravity.CENTER_VERTICAL
+            setPadding(t.dp(5),t.dp(3),t.dp(5),t.dp(3))
         }
-        val header=t.row()
         val labels=t.column()
-        labels.addView(if(faction!=null)factionTitle(faction,issuer,11f) else t.text(issuer,10.5f,accent,true))
-        labels.addView(t.text(title,15f,t.white,true))
-        header.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
-        header.addView(t.text(status,11f,color,true).apply{
-            gravity=android.view.Gravity.CENTER;background=t.panel(0xff101b25.toInt(),color);setPadding(t.dp(6),t.dp(4),t.dp(6),t.dp(4))
-        })
-        card.addView(header)
-        card.addView(t.text(objective,11.5f,t.white),LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(3)})
-        val progressRow=t.row()
-        progressRow.addView(t.text("Выполнение",10.5f,t.muted),LinearLayout.LayoutParams(0,-2,1f))
-        progressRow.addView(t.text(progress.coerceIn(0,target).toString()+" / "+target,12f,color,true))
-        card.addView(progressRow)
-        card.addView(HudMeter(t,color,target).apply{value=progress.coerceIn(0,target)},LinearLayout.LayoutParams(-1,t.dp(7)))
-        val bottom=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
-        val reward=t.column()
-        reward.addView(t.text("НАГРАДА",9.5f,t.muted,true))
-        reward.addView(t.text(credits.toString()+" кр."+(if(reputation>0)"   ·   до +"+reputation+" репутации" else ""),12f,t.gold,true))
-        bottom.addView(reward,LinearLayout.LayoutParams(0,-2,1f))
-        if(action!=null&&perform!=null){
-            val button=t.goldButton(action,perform).apply{isEnabled=enabled}
-            bottom.addView(button,LinearLayout.LayoutParams(t.dp(if(t.shortScreen)126 else 148),t.compactHeight(38,33)).apply{leftMargin=t.dp(4)})
-        }
-        card.addView(bottom,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(4)})
-        if(reason!=null)card.addView(t.text(reason,10.5f,0xffffa46c.toInt()))
-        parent.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(5)})
-        return card
+        val header=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
+        header.addView(if(faction!=null)factionTitle(faction,issuer,10f) else t.text(issuer,9.5f,accent,true),LinearLayout.LayoutParams(0,-2,1f))
+        header.addView(t.text(status,10f,color,true))
+        labels.addView(header)
+        labels.addView(t.text(title,12.5f,t.white,true).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
+        labels.addView(t.text(objective,10f,t.white).apply{maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END})
+        val progressRow=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
+        progressRow.addView(HudMeter(t,color,target).apply{value=progress.coerceIn(0,target)},LinearLayout.LayoutParams(0,t.dp(5),1f))
+        progressRow.addView(t.text(" "+progress.coerceIn(0,target)+" / "+target,10f,color,true))
+        labels.addView(progressRow)
+        labels.addView(t.text(credits.toString()+" кр."+(if(reputation>0)" · до +"+reputation+" реп." else ""),10.5f,t.gold,true))
+        if(reason!=null)labels.addView(t.text(reason,9.5f,0xffffa46c.toInt()).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
+        fun details(){MissionUi.show(t,title,issuer,objective+"\n\n"+status+" · "+progress.coerceIn(0,target)+" / "+target+"\nНаграда: "+credits+" кр."+(if(reputation>0)" · до +"+reputation+" репутации" else "")+(reason?.let{"\n"+it}?:""))}
+        labels.setOnClickListener{details()}
+        card.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
+        val button=t.goldButton(action?:"Подробнее"){if(action!=null&&perform!=null)perform() else details()}.apply{isEnabled=action==null||enabled;textSize=10f;maxLines=2}
+        card.addView(button,LinearLayout.LayoutParams(t.dp(if(t.shortScreen)96 else 116),t.compactHeight(34,29)).apply{leftMargin=t.dp(4)})
+        val wrapper=t.column()
+        wrapper.addView(card)
+        parent.addView(wrapper,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(3)})
+        return wrapper
     }
     private fun factionContractCard(parent:LinearLayout,c:FactionContract,page:String){
         val holder=t.column()
@@ -478,8 +431,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 ContractPhase.CLAIMED->0xff59e4ab.toInt()
             }
             val action=when(phase){
-                ContractPhase.AVAILABLE->"Принять контракт"
-                ContractPhase.READY->"Получить награду"
+                ContractPhase.AVAILABLE->"Принять"
+                ContractPhase.READY->"Награда"
                 else->null
             }
             val reason=when{
@@ -488,7 +441,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 !s.canContactFaction(c.faction)&&phase==ContractPhase.ACTIVE->"Задание продолжается вне сектора фракции."
                 !allowed->"Дипломатический канал закрыт"
                 c==FactionContract.TARGON&&access!=TradeAccess.OPEN&&phase!=ContractPhase.READY->"Для поставки оформите торговое разрешение Таргонов."
-                phase==ContractPhase.ACTIVE->"Прогресс обновляется автоматически"
+                phase==ContractPhase.ACTIVE->null
                 else->null
             }
             contractCard(holder,Catalog.factions[c.faction].name,c.title,contractObjective(c),phase.label,color,
@@ -2433,48 +2386,37 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     }
                     7->{
                 val contracts=FactionContract.values().toList()
-                val contractHeader=t.text("",11f,t.muted)
-                body.addView(t.text("Контракты фракций",13f,t.orange,true))
+                val contractHeader=t.text("",10.5f,t.muted)
+                body.addView(t.text("Контракты",13f,t.orange,true))
                 body.addView(contractHeader)
                 tabs(body,listOf("Все","Доступные","В работе","К сдаче"),contractFilter){contractFilter=it;open(page)}
                 val contractList=t.column();body.addView(contractList)
-                var lastPhases=""
-                fun refreshContracts(){
-                    val key=s.territoryFaction.toString()+":"+contracts.joinToString(","){s.factionContracts.phase(it).name+":"+s.factionOfferVisible(it)}
-                    if(key==lastPhases)return
-                    lastPhases=key
-                    val active=contracts.count{s.factionContracts.phase(it)==ContractPhase.ACTIVE}
-                    val ready=contracts.count{s.factionContracts.phase(it)==ContractPhase.READY}
-                    val availableCount=contracts.count{s.factionContracts.phase(it)==ContractPhase.AVAILABLE&&s.factionOfferVisible(it)}
-                    contractHeader.text="Доступно: "+availableCount+"   ·   Активные: "+active+"   ·   К сдаче: "+ready
-                    val shown=contracts.filter{c->
-                        if(!s.factionOfferVisible(c))return@filter false
-                        val phase=s.factionContracts.phase(c)
-                        when(contractFilter){1->phase==ContractPhase.AVAILABLE;2->phase==ContractPhase.ACTIVE;3->phase==ContractPhase.READY;else->phase!=ContractPhase.CLAIMED}
-                    }
-                    contractList.removeAllViews()
-                    val localFaction=s.territoryFaction
-                    if(localFaction!=null&&s.canContactFaction(localFaction)){
-                        val radio=detailPanel()
-                        radio.addView(factionTitle(localFaction,"Связь · "+Catalog.factions[localFaction].name,13f))
-                        s.factionRadioMessage(localFaction)?.let{radio.addView(t.text(it,11f,t.white))}
-                        radio.addView(t.goldButton("Переговоры"){diplomaticChannel(localFaction)},LinearLayout.LayoutParams(-1,t.compactHeight(35,31)))
-                        contractList.addView(radio)
-                    }else contractList.addView(t.text("Нет местной фракции в зоне связи. Принятые задания остаются действующими.",11f,t.muted))
-                    if(shown.isEmpty())contractList.addView(t.text("Нет контрактов в выбранной категории",12f,t.muted))
-                    shown.forEach{factionContractCard(contractList,it,page)}
-                }
-                refreshContracts();WorkshopLineUi.watch(contractList,::refreshContracts)
-                section(body,"Общие контракты","Завершено: "+s.claimed.count{it}+" / 3")
-                val values=listOf(s.kills,if(s.scanned)1 else 0,s.mined)
                 val targets=listOf(1,1,500)
                 val objectives=listOf("Уничтожьте пиратский корабль.","Просканируйте сектор.","Добудьте 500 единиц сырья.")
-                listOf("Пиратская активность","Исследование сектора","Добыча ресурсов").forEachIndexed{i,n->
-                    if(!s.claimed[i]){
-                        val complete=values[i]>=targets[i]
-                        contractCard(body,"БОРТОВОЕ ЗАДАНИЕ",n,objectives[i],if(complete)"Готов к сдаче" else "В работе",
+                val titles=listOf("Пиратская активность","Исследование сектора","Добыча ресурсов")
+                var lastPhases=""
+                fun refreshContracts(){
+                    val values=listOf(s.kills,if(s.scanned)1 else 0,s.mined)
+                    val key=s.territoryFaction.toString()+":"+contracts.joinToString(","){s.factionContracts.phase(it).name+":"+s.factionOfferVisible(it)}+":"+values+":"+s.claimed.joinToString(",")
+                    if(key==lastPhases)return
+                    lastPhases=key
+                    fun generalPhase(i:Int)=if(s.claimed[i])ContractPhase.CLAIMED else if(values[i]>=targets[i])ContractPhase.READY else ContractPhase.ACTIVE
+                    fun matches(phase:ContractPhase)=when(contractFilter){1->phase==ContractPhase.AVAILABLE;2->phase==ContractPhase.ACTIVE;3->phase==ContractPhase.READY;else->phase!=ContractPhase.CLAIMED}
+                    val active=contracts.count{s.factionContracts.phase(it)==ContractPhase.ACTIVE}+titles.indices.count{generalPhase(it)==ContractPhase.ACTIVE}
+                    val ready=contracts.count{s.factionContracts.phase(it)==ContractPhase.READY}+titles.indices.count{generalPhase(it)==ContractPhase.READY}
+                    val availableCount=contracts.count{s.factionContracts.phase(it)==ContractPhase.AVAILABLE&&s.factionOfferVisible(it)}
+                    contractHeader.text="Доступно: "+availableCount+"   ·   Активные: "+active+"   ·   К сдаче: "+ready
+                    val shown=contracts.filter{c->s.factionOfferVisible(c)&&matches(s.factionContracts.phase(c))}
+                    val general=titles.indices.filter{matches(generalPhase(it))}
+                    contractList.removeAllViews()
+                    if(shown.isEmpty()&&general.isEmpty())contractList.addView(t.text(if(contractFilter==1)"В текущем секторе нет доступных контрактов" else "Нет контрактов в выбранной категории",11f,t.muted))
+                    shown.forEach{factionContractCard(contractList,it,page)}
+                    general.forEach{i->
+                        val n=titles[i]
+                        val complete=generalPhase(i)==ContractPhase.READY
+                        contractCard(contractList,"БОРТОВОЕ ЗАДАНИЕ",n,objectives[i],if(complete)"Готов к сдаче" else "В работе",
                             if(complete)t.gold else t.shield,0xff40586a.toInt(),values[i],targets[i],500,
-                            action=if(complete)"Получить награду" else null,enabled=complete){
+                            action=if(complete)"Награда" else null,enabled=complete){
                             if(!s.claimed[i]&&complete&&s.credits<=Int.MAX_VALUE-500){
                                 s.claimed[i]=true;s.credits+=500;s.log("Полёт: задание выполнено");update(page)
                                 MissionUi.show(t,"Награда получена","Бортовое задание",n+"\nНачислено: 500 кр.",close="ОК")
@@ -2482,6 +2424,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         }
                     }
                 }
+                refreshContracts();WorkshopLineUi.watch(contractList,::refreshContracts)
                     }
                     }
                 }

@@ -460,43 +460,46 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         MissionUi.show(t,title,"Условия миссии",description)
     }
     private fun refreshTaskCards(signature:String){
-        val key=signature+"|"+s.falseWarCampaign.nodeId+"|"+s.falseWarCampaign.available+"|"+s.sector+"|"+s.deadCampaign.nodeId+"|"+s.deadCampaign.available+"|"+s.huntCampaign.nodeId+"|"+s.convoyCampaign.nodeId+"|"+s.storyCampaign.nodeId+"|"+convoyFollowId()+"|"+s.dockedStation+"|"+s.territoryFaction+"|"+(s.territoryFaction?.let{s.factionRadioMessage(it)}?:"")
+        val contractKey=FactionContract.values().joinToString(","){c->s.factionContracts.phase(c).name+":"+s.factionContracts.progress(c)+":"+s.factionOfferVisible(c)+":"+s.canContactFaction(c.faction)+":"+s.playerDiplomacy.standing(c.faction).dockingAllowed}
+        val key=signature+"|"+s.falseWarCampaign.nodeId+"|"+s.falseWarCampaign.available+"|"+s.sector+"|"+s.deadCampaign.nodeId+"|"+s.deadCampaign.available+"|"+s.huntCampaign.nodeId+"|"+s.convoyCampaign.nodeId+"|"+s.storyCampaign.nodeId+"|"+convoyFollowId()+"|"+s.dockedStation+"|"+contractKey
         if(key==taskSignature&&taskCards.childCount>0)return
         taskSignature=key;taskCards.removeAllViews()
         fun card(title:String,status:String,actions:List<Pair<String,()->Unit>>,progress:Int?=null){
-            val block=t.column().apply{
+            val block=t.row().apply{
                 background=controlPanel(0xff45606d.toInt())
-                setPadding(t.dp(6),t.dp(4),t.dp(6),t.dp(4))
+                gravity=android.view.Gravity.CENTER_VERTICAL
+                setPadding(t.dp(4),t.dp(2),t.dp(4),t.dp(2))
+                minimumHeight=t.dp(40)
             }
-            block.addView(t.text(title,10.5f,t.gold,true).apply{maxLines=2})
-            block.addView(t.text(status,9f,t.white).apply{maxLines=3})
-            if(progress!=null)block.addView(HudMeter(t,green,HomeCampaign.REQUIRED).apply{value=progress},LinearLayout.LayoutParams(-1,t.dp(5)).apply{topMargin=t.dp(3);bottomMargin=t.dp(3)})
-            actions.chunked(2).forEach{pair->
-                val row=t.row()
-                pair.forEach{(label,action)->
-                    row.addView(hudButton(label,""){action()}.apply{textSize=8.5f;maxLines=1},LinearLayout.LayoutParams(0,t.dp(23),1f))
-                }
-                block.addView(row)
+            val labels=t.column()
+            labels.addView(t.text(title,10.5f,t.gold,true).apply{maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END})
+            labels.addView(t.text(status,9f,t.white).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
+            if(progress!=null)labels.addView(HudMeter(t,green,HomeCampaign.REQUIRED).apply{value=progress},LinearLayout.LayoutParams(-1,t.dp(3)))
+            val details=actions.firstOrNull{it.first=="МИССИЯ"}
+            if(details!=null)labels.setOnClickListener{details.second()}
+            block.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
+            val direct=actions.filter{it.first!="МИССИЯ"}.ifEmpty{actions}
+            val side=t.column()
+            direct.forEach{(label,action)->
+                side.addView(hudButton(label,""){action()}.apply{textSize=8.5f;maxLines=1},LinearLayout.LayoutParams(-1,t.dp(22)))
             }
-            taskCards.addView(block,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(4)})
+            block.addView(side,LinearLayout.LayoutParams(t.dp(79),-2).apply{leftMargin=t.dp(3)})
+            taskCards.addView(block,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(2)})
         }
-        s.territoryFaction?.let{faction->
-            s.factionRadioMessage(faction)?.let{message->
-                val name=Catalog.factions[faction].name
-                card("Входящая связь · "+name,message,listOf("СВЯЗЬ" to {
-                    s.factionRadioMessage(faction)?.let{live->
-                        val cost=s.factionReparationCost(faction)
-                        val actions=mutableListOf<Pair<String,()->Unit>>("Переговоры" to {open("Фракции")},"Задания" to {open("Задания")})
-                        if(cost>0)actions.add("Компенсация · "+cost+" кр." to {
-                            MissionUi.show(t,name,"Восстановление отношений","Выплатить "+cost+" кр. за компенсацию ущерба? Репутация повысится не более чем на 8.",listOf("Выплатить" to {
-                                if(s.payFactionReparation(faction)){changed();taskSignature="";refreshNavigationTab()}
-                                else MissionUi.show(t,name,"Компенсация","Недостаточно кредитов или условия изменились.")
-                            }),"Отмена")
-                        })
-                        MissionUi.show(t,name,"Дипломатический канал M7",live,actions,"Позже")
-                    }
-                }))
-            }
+        FactionContract.values().filter{c->s.factionOfferVisible(c)&&s.factionContracts.phase(c)!=ContractPhase.CLAIMED}.forEach{c->
+            val phase=s.factionContracts.phase(c)
+            val issuer=Catalog.factions[c.faction].name
+            val progress=s.factionContracts.progress(c)
+            val local=s.canContactFaction(c.faction)&&s.playerDiplomacy.standing(c.faction).dockingAllowed
+            val detail=c.objective+"\n"+phase.label+" · "+progress+"/"+c.target+"\nНаграда: "+c.credits+" кр."+(if(phase==ContractPhase.READY&&!local)"\nВернитесь в сектор фракции для получения награды." else "")
+            val actions=mutableListOf<Pair<String,()->Unit>>("МИССИЯ" to {missionDialog(c.title,detail)})
+            if(local&&phase==ContractPhase.AVAILABLE)actions.add("ПРИНЯТЬ" to {
+                MissionUi.show(t,c.title,issuer,detail,listOf("Принять" to {if(s.acceptFactionContract(c)){changed();taskSignature="";refreshNavigationTab()}}),"Позже")
+            })
+            if(local&&phase==ContractPhase.READY)actions.add("НАГРАДА" to {
+                if(s.claimFactionContract(c)){changed();taskSignature="";refreshNavigationTab();MissionUi.show(t,"Награда получена",issuer,c.title+"\nНачислено: "+c.credits+" кр.",close="ОК")}
+            })
+            card(c.title,issuer+" · "+phase.label+" · "+progress+"/"+c.target,actions)
         }
         val war=s.falseWarCampaign
         if(war.available&&!war.completed){
@@ -531,12 +534,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     }
     private fun showTaskPage(){
         val count=taskCards.childCount
-        taskPage=taskPage.coerceIn(0,(count-1).coerceAtLeast(0))
-        for(i in 0 until count)taskCards.getChildAt(i).visibility=if(i==taskPage)View.VISIBLE else View.GONE
-        taskPager.visibility=if(count>1&&navigationTab==1)View.VISIBLE else View.GONE
-        taskPageLabel.text="${taskPage+1} / $count"
+        val pages=((count+2)/3).coerceAtLeast(1)
+        taskPage=taskPage.coerceIn(0,pages-1)
+        for(i in 0 until count)taskCards.getChildAt(i).visibility=if(i/3==taskPage)View.VISIBLE else View.GONE
+        taskPager.visibility=if(pages>1&&navigationTab==1)View.VISIBLE else View.GONE
+        taskPageLabel.text="${taskPage+1} / $pages"
         taskPrev.isEnabled=taskPage>0
-        taskNext.isEnabled=taskPage<count-1
+        taskNext.isEnabled=taskPage<pages-1
         taskScroll.scrollTo(0,0)
     }
     private fun refreshNavigationTab(){
@@ -568,7 +572,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         }
         tabCard.visibility=if(navigationTab==1)View.GONE else View.VISIBLE
         taskCards.visibility=if(navigationTab==1)View.VISIBLE else View.GONE
-        taskPager.visibility=if(navigationTab==1&&taskCards.childCount>1)View.VISIBLE else View.GONE
+        taskPager.visibility=if(navigationTab==1&&taskCards.childCount>3)View.VISIBLE else View.GONE
         if(navigationTab==1)refreshTaskCards(value) else{
             val title=value.substringBefore('\n')
             val details=value.substringAfter('\n',"")
@@ -1204,7 +1208,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             private var paging=false
             private val touchSlop=android.view.ViewConfiguration.get(t.c).scaledTouchSlop
             override fun onMeasure(w:Int,h:Int){
-                super.onMeasure(w,View.MeasureSpec.makeMeasureSpec(t.dp(if(shortScreen)91 else 116),View.MeasureSpec.AT_MOST))
+                super.onMeasure(w,View.MeasureSpec.makeMeasureSpec(t.dp(if(navigationTab==1)minOf(154,(t.c.resources.configuration.screenHeightDp-100).coerceAtLeast(100)) else if(shortScreen)91 else 116),View.MeasureSpec.AT_MOST))
             }
             // Horizontal swipes page the mission cards; vertical swipes still
             // scroll the current card and taps still reach its action buttons.
@@ -1212,7 +1216,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 when(e.actionMasked){
                     android.view.MotionEvent.ACTION_DOWN->{
                         downX=e.x;downY=e.y;horizontal=false;vertical=false
-                        paging=navigationTab==1&&taskCards.childCount>1
+                        paging=navigationTab==1&&taskCards.childCount>3
                     }
                     android.view.MotionEvent.ACTION_POINTER_DOWN->{
                         if(horizontal)return true
@@ -1236,7 +1240,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                             val dx=e.x-downX
                             val threshold=maxOf(t.dp(22).toFloat(),touchSlop*2f)
                             if(kotlin.math.abs(dx)>=threshold&&navigationTab==1){
-                                val next=(taskPage+if(dx<0f)1 else -1).coerceIn(0,(taskCards.childCount-1).coerceAtLeast(0))
+                                val next=(taskPage+if(dx<0f)1 else -1).coerceIn(0,(taskCards.childCount-1).coerceAtLeast(0)/3)
                                 if(next!=taskPage){taskPage=next;showTaskPage()}
                             }
                             horizontal=false;paging=false

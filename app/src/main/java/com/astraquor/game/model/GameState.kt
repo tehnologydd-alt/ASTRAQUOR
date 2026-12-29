@@ -781,10 +781,10 @@ class GameState {
         val standing=playerDiplomacy.standing(faction)
         if(!standing.dockingAllowed)return "Канал открыт. Уничтожайте пиратов в нашем секторе или выплатите компенсацию за ущерб. После восстановления отношений откроются контракты и торговля."
         return when(FactionContract.forFaction(faction)?.let{factionContracts.phase(it)}){
-            ContractPhase.AVAILABLE->"Капитан M7, вы в нашей зоне связи. Доступен новый контракт. Откройте канал для обсуждения условий."
+            ContractPhase.AVAILABLE->"Капитан M7, вы в нашей зоне связи. Доступен новый контракт. Условия доступны в разделе «Задания»."
             ContractPhase.ACTIVE->"Капитан, ваш контракт остаётся в работе. Мы ожидаем результаты."
             ContractPhase.READY->"Капитан M7, результаты готовы к передаче. Вы можете получить награду."
-            else->"Приветствуем M7 в нашем секторе. Доступны дипломатические переговоры."
+            else->"Приветствуем M7 в нашем секторе. Соглашения доступны в разделе «Фракции»."
         }
     }
     private var radioSector:String?=null
@@ -797,8 +797,11 @@ class GameState {
         if(faction==null)return
         val message=factionRadioMessage(faction)?:return
         log("Входящее · "+Catalog.factions[faction].name+" · "+message)
-        storyCampaign.unread=true
-        soundEvent?.invoke("interface/menu_open.ogg")
+        val phase=FactionContract.forFaction(faction)?.let{factionContracts.phase(it)}
+        if(playerDiplomacy.standing(faction).dockingAllowed&&(phase==ContractPhase.AVAILABLE||phase==ContractPhase.READY)){
+            storyCampaign.unread=true
+            soundEvent?.invoke("interface/menu_open.ogg")
+        }
     }
     val playerMiningAllowed get()=territoryFaction?.let{playerDiplomacy.hasAgreement(it,DiplomaticAgreement.MINING)}?:true
     fun requestFactionAgreement(faction:Int,type:DiplomaticAgreement):Boolean{
