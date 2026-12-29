@@ -22,6 +22,12 @@ class CombatVisuals{
     private var count=0
     private val right=Vector3()
     private val up=Vector3()
+    // Immediate renderer copies coordinates synchronously; scratch never escapes.
+    private val diskA=Vector3();private val diskB=Vector3()
+    private val ringA=Vector3();private val ringB=Vector3();private val ringC=Vector3();private val ringD=Vector3()
+    private val streakSide=Vector3();private val streakView=Vector3()
+    private val streakAL=Vector3();private val streakAR=Vector3();private val streakBL=Vector3();private val streakBR=Vector3()
+    private val smokeA=Vector3();private val smokeB=Vector3();private val smokeC=Vector3();private val smokeD=Vector3()
     private val white=0xfff5dc
     private fun vertex(v:Vector3,rgb:Int,a:Float){
         mesh.color(((rgb shr 16) and 255)/255f,((rgb shr 8) and 255)/255f,(rgb and 255)/255f,a.coerceIn(0f,1f))
@@ -39,35 +45,35 @@ class CombatVisuals{
         if(alpha<=.002f)return
         val segments=when{r/px(c)<5f->min(steps,6);r/px(c)<14f->min(steps,10);else->steps}
         for(i in 0 until segments){
-            fun point(k:Int):Vector3{
+            fun point(k:Int,out:Vector3):Vector3{
                 val t=2f*PI.toFloat()*k/segments
-                return c.cpy().mulAdd(right,r*cos(t)).mulAdd(up,r*sin(t))
+                return out.set(c).mulAdd(right,r*cos(t)).mulAdd(up,r*sin(t))
             }
-            tri(c,point(i),point(i+1),rgb,alpha,0f,0f)
+            tri(c,point(i,diskA),point(i+1,diskB),rgb,alpha,0f,0f)
         }
     }
     private fun ring(c:Vector3,r:Float,width:Float,rgb:Int,a:Float){
         if(a<=.002f)return
         val segments=when{r/px(c)<6f->8;r/px(c)<16f->12;else->20}
         for(i in 0 until segments){
-            fun point(k:Int,rad:Float):Vector3{
+            fun point(k:Int,rad:Float,out:Vector3):Vector3{
                 val t=2f*PI.toFloat()*k/segments
-                return c.cpy().mulAdd(right,rad*cos(t)).mulAdd(up,rad*sin(t))
+                return out.set(c).mulAdd(right,rad*cos(t)).mulAdd(up,rad*sin(t))
             }
             val inner=(r-width).coerceAtLeast(0f)
-            val p=point(i,inner);val q=point(i+1,inner)
-            val s=point(i+1,r);val t=point(i,r)
+            val p=point(i,inner,ringA);val q=point(i+1,inner,ringB)
+            val s=point(i+1,r,ringC);val t=point(i,r,ringD)
             tri(p,q,s,rgb,a,a,0f);tri(p,s,t,rgb,a,0f,0f)
         }
     }
     private fun streak(a:Vector3,b:Vector3,r:Float,rgb:Int,alpha:Float,tailAlpha:Float=alpha){
-        val d=b.cpy().sub(a)
+        val d=streakSide.set(b).sub(a)
         if(d.len2()<.000001f)return
-        val side=d.crs(cam.position.cpy().sub(a))
+        val side=d.crs(streakView.set(cam.position).sub(a))
         if(side.len2()<.000001f)side.set(right)
         side.nor().scl(r)
-        val al=a.cpy().add(side);val ar=a.cpy().sub(side)
-        val bl=b.cpy().add(side);val br=b.cpy().sub(side)
+        val al=streakAL.set(a).add(side);val ar=streakAR.set(a).sub(side)
+        val bl=streakBL.set(b).add(side);val br=streakBR.set(b).sub(side)
         tri(a,al,bl,rgb,tailAlpha,0f,0f);tri(a,bl,b,rgb,tailAlpha,0f,alpha)
         tri(a,b,br,rgb,tailAlpha,alpha,0f);tri(a,br,ar,rgb,tailAlpha,0f,0f)
     }
@@ -91,15 +97,15 @@ class CombatVisuals{
     private fun smokePuff(c:Vector3,r:Float,rgb:Int,a:Float,seed:Float){
         if(a<=.002f)return
         val segments=if(r/px(c)<10f)6 else 12
-        fun rim(i:Int,scale:Float):Vector3{
+        fun rim(i:Int,scale:Float,out:Vector3):Vector3{
             val k=i%segments
             val angle=k*2f*PI.toFloat()/segments
             val wobble=.84f+.13f*sin(k*2.41f+seed)+.09f*cos(k*4.11f-seed)
-            return c.cpy().mulAdd(right,r*scale*wobble*cos(angle)).mulAdd(up,r*scale*wobble*sin(angle))
+            return out.set(c).mulAdd(right,r*scale*wobble*cos(angle)).mulAdd(up,r*scale*wobble*sin(angle))
         }
         for(i in 0 until segments){
-            val v=rim(i,.49f);val w=rim(i+1,.49f)
-            val x=rim(i,1f);val y=rim(i+1,1f)
+            val v=rim(i,.49f,smokeA);val w=rim(i+1,.49f,smokeB)
+            val x=rim(i,1f,smokeC);val y=rim(i+1,1f,smokeD)
             tri(c,v,w,rgb,a,a*.56f,a*.56f)
             tri(v,x,y,rgb,a*.56f,0f,0f)
             tri(v,y,w,rgb,a*.56f,0f,a*.56f)
