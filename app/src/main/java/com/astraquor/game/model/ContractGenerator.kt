@@ -1,7 +1,11 @@
 package com.astraquor.game.model
 
 import kotlin.random.Random
-import com.astraquor.game.model.DynamicContracts.*
+import com.astraquor.game.model.DynamicContracts.Contract
+import com.astraquor.game.model.DynamicContracts.Kind
+import com.astraquor.game.model.DynamicContracts.Status
+import com.astraquor.game.model.DynamicContracts.Difficulty
+import com.astraquor.game.model.DynamicContracts.Reward
 
 /** Offers are deterministic within a persisted generation cycle.
  * The caller supplies current ownership and existing character identifiers. */
