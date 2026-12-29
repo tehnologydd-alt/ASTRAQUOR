@@ -856,6 +856,16 @@ class SpaceScene:ApplicationAdapter(){
             modelBatch.render(item.second,droneLight);modelBatch.render(item.third,droneLight)
         }
     }
+    private var lastSceneMemoryReport=0L
+    private fun reportSceneMemory(){
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(now-lastSceneMemoryReport<2000L)return
+        lastSceneMemoryReport=now
+        com.astraquor.game.MemoryDiagnostics.sceneSnapshot =
+            com.astraquor.game.MemoryDiagnostics.SceneSnapshot(models.size,trafficInstances.size,
+                asteroidModels.size,asteroidInstances.size,weaponModels.size,weaponInstances.size,
+                warmedMeshes.size)
+    }
     private fun trafficModelKey(civilian:Boolean,index:Int,race:Int,derelictId:Int?=null)=
         derelictId?:if(civilian)100+race*CivilianFleet.COUNT+index else race*6+index
     private fun trafficModel(civilian:Boolean,index:Int,race:Int,derelictId:Int?=null):Model{
@@ -943,6 +953,7 @@ class SpaceScene:ApplicationAdapter(){
         return true
     }
     private fun renderTraffic(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean,marks:MutableList<TargetMark>){
+        reportSceneMemory()
         if(!trafficActive)return
         val dying=shipExplosions.filter{it.retainHull}.mapNotNull{it.traffic}
         val dyingIds=dying.map{it.id}.toSet()
