@@ -346,7 +346,7 @@ class GameState {
                     if(enemy)"Пиратский рейдер" else "Транспорт конвоя "+(i+1),!enemy,0,
                     TrafficHull(60,30.0,18.0),anchor+TrafficPoint(i*650.0,0.0,if(enemy)3500.0 else 0.0),
                     0f,0f,TrafficPhase.TRANSIT,-1,"",if(enemy)"Нападение" else "Сопровождение",
-                    loadout=contractFits.getOrPut(battleContactId(c,enemy,i)){NpcShipyard.commission(battleContactId(c,enemy,i),FleetHullKey(faction,!enemy,0))},faction=faction,hullFraction=hull/1000f,velocity=if(!enemy&&c.kind==DynamicContracts.Kind.ESCORT&&(!contractAmbushActive(c)||state.enemyHull.none{it>0}))contractBattleDestination(c)?.let{(it-anchor).unit()*300.0}?:NpcFlight.ZERO else NpcFlight.ZERO)
+                    loadout=contractFits.getOrPut(battleContactId(c,enemy,i)){NpcShipyard.commission(battleContactId(c,enemy,i),FleetHullKey(faction,!enemy,0))},faction=faction,hullFraction=hull/1000f,velocity=if(!enemy&&c.kind==DynamicContracts.Kind.ESCORT&&(!contractAmbushActive(c)||state.enemyHull.none{it>0}))contractBattleDestination(c)?.let{(it-anchor).unit()*300.0}?:NpcFlight.ZERO else NpcFlight.ZERO).withTravelHeading()
             }
         }
     }
