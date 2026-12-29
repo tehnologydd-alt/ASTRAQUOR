@@ -766,8 +766,31 @@ class GameState {
         val faction=territoryFaction?:return false
         if(c.originSystem!=currentSystem.id||c.faction!=galaxyOwnership.owner(sector)||
             !canContactFaction(faction)||!playerDiplomacy.standing(faction).dockingAllowed)return false
-        if(!dynamicContracts.accept(id,now))return false
+        if(c.kind==DynamicContracts.Kind.DELIVERY){
+            val freight=c.freight?:return false
+            if(dockedStation==null||!cargoHold.canAdd(freight.item,freight.quantity))return false
+            if(!cargoHold.add(freight.item,freight.quantity))return false
+            if(!dynamicContracts.accept(id,now)){
+                cargoHold.remove(freight.item,freight.quantity);return false
+            }
+        }else if(!dynamicContracts.accept(id,now))return false
         log("Контракт · "+c.kind.label+" принят")
+        return true
+    }
+    fun deliverDynamicFreight(id:Long):Boolean{
+        val c=dynamicContracts.all().firstOrNull{it.id==id}?:return false
+        val freight=c.freight?:return false
+        if(c.status!=DynamicContracts.Status.ACCEPTED||
+            c.kind !in listOf(DynamicContracts.Kind.DELIVERY,DynamicContracts.Kind.SUPPLY)||
+            currentSystem.id!=c.destinationSystem||dockedStation!=freight.station)return false
+        if(cargoHold.quantities[freight.item.ordinal]<freight.quantity)return false
+        cargoHold.remove(freight.item,freight.quantity)
+        if(!dynamicContracts.finish(id,true)){
+            cargoHold.add(freight.item,freight.quantity);return false
+        }
+        refreshProductionPlan()
+        storyCampaign.unread=true
+        log("Контракт · груз передан · "+c.kind.label)
         return true
     }
     var dynamicRewardEvent:((DynamicContracts.Contract,Int)->Unit)?=null
