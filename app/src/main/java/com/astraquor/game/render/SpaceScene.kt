@@ -634,6 +634,10 @@ class SpaceScene:ApplicationAdapter(){
         val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
         fx.drawShipExplosions(cam,pose,local,bursts)
     }
+    private val missileRenderPool=ArrayList<ModelInstance>()
+    private val missilePosition=Vector3()
+    private val missileDirection=Vector3()
+    private val missileRotation=com.badlogic.gdx.math.Quaternion()
     private fun renderMissiles(cam:PerspectiveCamera,local:Boolean){
         val flights=missileFlights
         val explosions=missileExplosions
@@ -644,16 +648,22 @@ class SpaceScene:ApplicationAdapter(){
         // Each renderable needs its own transform until ModelBatch.end().
         val p=pose
         modelBatch.begin(cam)
+        val inverse=if(local)p.rotation().conjugate() else null
+        val px=ShipScale.fromMetres(p.x);val py=ShipScale.fromMetres(p.y);val pz=ShipScale.fromMetres(p.z)
+        var used=0
         for(f in flights){
-            val v=Vector3(f.x-ShipScale.fromMetres(p.x),f.y-ShipScale.fromMetres(p.y),f.z-ShipScale.fromMetres(p.z)).scl(ShipScale.worldToScene)
-            val dir=Vector3(f.dx,f.dy,f.dz)
-            if(local){val q=p.rotation().conjugate();q.transform(v);q.transform(dir)}
-            val instance=ModelInstance(model)
+            val v=missilePosition.set(f.x-px,f.y-py,f.z-pz).scl(ShipScale.worldToScene)
+            inverse?.transform(v)
             if(!cam.frustum.sphereInFrustum(v,f.type.visualScale*3f))continue
-            instance.transform.idt().translate(v).rotate(com.badlogic.gdx.math.Quaternion().setFromCross(Vector3.Z,dir)).scale(f.type.visualScale,f.type.visualScale,f.type.visualScale)
+            val dir=missileDirection.set(f.dx,f.dy,f.dz)
+            inverse?.transform(dir)
+            val instance=if(used<missileRenderPool.size)missileRenderPool[used] else ModelInstance(model).also{missileRenderPool.add(it)}
+            used++
+            instance.transform.idt().translate(v).rotate(missileRotation.setFromCross(Vector3.Z,dir)).scale(f.type.visualScale,f.type.visualScale,f.type.visualScale)
             modelBatch.render(instance,environment)
         }
         modelBatch.end()
+        while(missileRenderPool.size>maxOf(32,used))missileRenderPool.removeAt(missileRenderPool.lastIndex)
         }
         if(effects){
             val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
@@ -1883,7 +1893,7 @@ class SpaceScene:ApplicationAdapter(){
         practiceModels.values.forEach{it.dispose()};practiceModels.clear();practiceTargets.clear();targetMarks=emptyList();celestialMarks=emptyList()
         weaponModels.values.forEach{(h,b)->h.dispose();b.dispose()};weaponModels.clear();weaponInstances.clear()
         lidModel?.dispose();lidModel=null;lidInstances.clear()
-        missileModel?.dispose();missileModel=null
+        missileRenderPool.clear();missileModel?.dispose();missileModel=null
         combatVisuals?.dispose();combatVisuals=null
         modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();cruiseTunnel?.dispose();stars.dispose();altairSky.dispose()
     }
