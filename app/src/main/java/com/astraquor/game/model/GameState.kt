@@ -372,7 +372,7 @@ class GameState {
                 else if(next.enemyHull.all{it==0}){
                     val wave=ContractBattle.nextWave(c,next)
                     if(wave!=null)dynamicContracts.updateBattle(c.id,wave)
-                    else if(c.kind==DynamicContracts.Kind.DEFENCE){dynamicContracts.finish(c.id,true);storyCampaign.unread=true}
+                    else if(c.kind==DynamicContracts.Kind.DEFENCE||c.kind==DynamicContracts.Kind.HUNT){dynamicContracts.finish(c.id,true);storyCampaign.unread=true;log("Контракт · противники уничтожены")}
                 }
                 return destroyed
             }
@@ -414,7 +414,7 @@ class GameState {
         val victim=trafficContacts.firstOrNull{it.id==id}
         val eligible=victim!=null&&!scriptedContact(id)&&!victim.civilian&&!victim.pirate&&victim.faction!=0&&hostileToPlayer(victim)
         val destroyed=damageTraffic(id,amount)
-        if(destroyed&&victim?.pirate==true)completeLocalDynamicContract(DynamicContracts.Kind.HUNT)
+        // Hunt contracts complete only when their own encounter fleet is defeated.
         if(destroyed&&victim?.pirate==true)territoryFaction?.let{faction->
             reputationNotice(faction,playerDiplomacy.antiPiracy(faction),"Уничтожение пирата в секторе")
         }
@@ -1074,6 +1074,7 @@ class GameState {
                 storyCampaign.owns(id)->1
                 convoyCampaign.owns(id)->2
                 huntCampaign.owns(id)->3
+                contractEnemy(id)->100+(id-1_000_000_000)/20
                 else->null
             }
         }
