@@ -134,6 +134,37 @@ class MemoryDiagnostics(context: Context) {
         files.drop(8).forEach { it.delete() }
     }
 
+    fun saveArchive():String {
+        val name="ASTRAQUOR_diagnostics_"+System.currentTimeMillis()+".zip"
+        val camera=com.astraquor.game.render.CameraDiagnostics.snapshot()
+        val header=JSONObject().apply{
+            put("type","metadata");put("device",android.os.Build.MODEL)
+            put("android",android.os.Build.VERSION.RELEASE)
+            put("version",app.packageManager.getPackageInfo(app.packageName,0).versionName)
+            put("export_timestamp_ms",System.currentTimeMillis())
+        }.toString()
+        val path=DiagnosticFiles.save(app,name,"application/zip"){output->
+            java.util.zip.ZipOutputStream(output).use{zip->
+                zip.putNextEntry(java.util.zip.ZipEntry("metadata.json"))
+                zip.write(header.toByteArray(Charsets.UTF_8));zip.closeEntry()
+                synchronized(lock){
+                    directory.listFiles()?.filter{it.name.startsWith("memory_")&&it.extension=="jsonl"}
+                        ?.sortedBy{it.name}?.forEach{file->
+                            zip.putNextEntry(java.util.zip.ZipEntry("memory/"+file.name))
+                            file.inputStream().use{it.copyTo(zip)};zip.closeEntry()
+                        }
+                }
+                if(camera.isNotEmpty()){
+                    zip.putNextEntry(java.util.zip.ZipEntry("camera/camera.jsonl"))
+                    zip.write((header+"\n").toByteArray(Charsets.UTF_8))
+                    camera.forEach{zip.write(it.toByteArray(Charsets.UTF_8));zip.write(10)}
+                    zip.closeEntry()
+                }
+            }
+        }
+        return "$path/$name"
+    }
+
     fun saveReports(): Int = synchronized(lock) {
         val files = directory.listFiles()?.filter { it.name.startsWith("memory_") && it.extension == "jsonl" }
             ?: emptyList()
