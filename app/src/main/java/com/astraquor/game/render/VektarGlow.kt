@@ -137,13 +137,38 @@ class VektarGlow{
             void main(){
                 
                 vec3 glow=vec3(0.0);
-                for(int i=0;i<8;i++){
-                    float a=float(i)*.78539816;
-                    vec2 d=vec2(cos(a),sin(a))*u_pixel;
-                    glow+=bright(v_uv+d*3.0)*.047;
-                    glow+=bright(v_uv+d*8.0)*.036;
-                    glow+=bright(v_uv+d*16.0)*.020;
-                }
+                vec2 d0=vec2(1.0,0.0)*u_pixel;
+                glow+=bright(v_uv+d0*3.0)*.047;
+                glow+=bright(v_uv+d0*8.0)*.036;
+                glow+=bright(v_uv+d0*16.0)*.020;
+                vec2 d1=vec2(.70710678,.70710678)*u_pixel;
+                glow+=bright(v_uv+d1*3.0)*.047;
+                glow+=bright(v_uv+d1*8.0)*.036;
+                glow+=bright(v_uv+d1*16.0)*.020;
+                vec2 d2=vec2(0.0,1.0)*u_pixel;
+                glow+=bright(v_uv+d2*3.0)*.047;
+                glow+=bright(v_uv+d2*8.0)*.036;
+                glow+=bright(v_uv+d2*16.0)*.020;
+                vec2 d3=vec2(-.70710678,.70710678)*u_pixel;
+                glow+=bright(v_uv+d3*3.0)*.047;
+                glow+=bright(v_uv+d3*8.0)*.036;
+                glow+=bright(v_uv+d3*16.0)*.020;
+                vec2 d4=vec2(-1.0,0.0)*u_pixel;
+                glow+=bright(v_uv+d4*3.0)*.047;
+                glow+=bright(v_uv+d4*8.0)*.036;
+                glow+=bright(v_uv+d4*16.0)*.020;
+                vec2 d5=vec2(-.70710678,-.70710678)*u_pixel;
+                glow+=bright(v_uv+d5*3.0)*.047;
+                glow+=bright(v_uv+d5*8.0)*.036;
+                glow+=bright(v_uv+d5*16.0)*.020;
+                vec2 d6=vec2(0.0,-1.0)*u_pixel;
+                glow+=bright(v_uv+d6*3.0)*.047;
+                glow+=bright(v_uv+d6*8.0)*.036;
+                glow+=bright(v_uv+d6*16.0)*.020;
+                vec2 d7=vec2(.70710678,-.70710678)*u_pixel;
+                glow+=bright(v_uv+d7*3.0)*.047;
+                glow+=bright(v_uv+d7*8.0)*.036;
+                glow+=bright(v_uv+d7*16.0)*.020;
                 gl_FragColor=vec4(glow*.75,1.0);
             }
         """
