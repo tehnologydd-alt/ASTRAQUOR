@@ -641,6 +641,7 @@ class SpaceScene:ApplicationAdapter(){
     private fun renderMissiles(cam:PerspectiveCamera,local:Boolean){
         val flights=missileFlights
         val explosions=missileExplosions
+        if(flights.isEmpty())while(missileRenderPool.size>32)missileRenderPool.removeAt(missileRenderPool.lastIndex)
         if(flights.isEmpty()&&missileLaunchFx.isEmpty()&&explosions.isEmpty())return
         if(flights.isNotEmpty()){
         val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
@@ -826,6 +827,8 @@ class SpaceScene:ApplicationAdapter(){
             }
         }
     }
+    private val asteroidLiveKeys=HashSet<Int>()
+    private var nextAsteroidPrune=0L
     private fun prepareAsteroids(){
         val started=System.nanoTime()
         val budgetNs=4_000_000L
@@ -837,6 +840,24 @@ class SpaceScene:ApplicationAdapter(){
             return
         }
         val rocks=asteroids
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(now>=nextAsteroidPrune){
+            nextAsteroidPrune=now+1000L
+            asteroidLiveKeys.clear()
+            for(rock in rocks){
+                val key=rock.id*4+(if(rock.depleted)2 else 0)
+                asteroidLiveKeys.add(key);asteroidLiveKeys.add(key+1)
+            }
+            val entries=asteroidModels.entries.iterator()
+            while(entries.hasNext()){
+                val entry=entries.next()
+                if(entry.key !in asteroidLiveKeys){
+                    asteroidInstances.remove(entry.key)
+                    warmedMeshes.remove(entry.value)
+                    entry.value.dispose();entries.remove()
+                }
+            }
+        }
         // Build the visible fallback LOD first, then refine nearby rocks.
         // One indivisible mesh build may exceed the soft frame budget.
         for(lod in 0..1){
