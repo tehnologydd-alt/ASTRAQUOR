@@ -259,15 +259,35 @@ internal class AltairSky {
         val m=ModelBuilder().createRect(-1f,-1f,0f,1f,-1f,0f,1f,1f,0f,-1f,1f,0f,0f,0f,1f,mat,attrs);models.add(m)
         halos.add(Body(ModelInstance(m),body,skyRadius(body)*radiusRatio,0f,if(solar)5 else -1))
     }
-    private val stationInstances=mutableListOf<ModelInstance>()
-    private val stationHolograms=mutableListOf<ModelInstance>()
-    // Instantiate the Vektar models only on first entry; reuse across visits.
-    private val vektarStationInstances by lazy{List(4){station(it,vektar=true)}}
-    private val vektarStationHolograms by lazy{List(4){station(it,hologram=true,vektar=true)}}
-    private val eliorStationInstances by lazy{List(4){station(it,elior=true)}}
-    private val eliorStationHolograms by lazy{List(4){station(it,hologram=true,elior=true)}}
-    private val siranStationInstances by lazy{List(4){station(it,siran=true)}}
-    private val siranStationHolograms by lazy{List(4){station(it,hologram=true,siran=true)}}
+    private data class StationAsset(val faction:Int,val kind:Int,val hologram:Boolean)
+    private val stationAssets=mutableMapOf<StationAsset,ModelInstance>()
+    private fun stationAsset(faction:Int,kind:Int,hologram:Boolean):ModelInstance{
+        val key=StationAsset(faction.coerceIn(0,3),kind,hologram)
+        return stationAssets.getOrPut(key){
+            station(kind,hologram,vektar=key.faction==0,siran=key.faction==1,elior=key.faction==3)
+        }
+    }
+    private var lastStationWarm=0L
+    fun warmNeighbourStation():Boolean{
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(now-lastStationWarm<1000L)return false
+        val r=Runtime.getRuntime()
+        if(r.maxMemory()-(r.totalMemory()-r.freeMemory())<maxOf(64L*1024*1024,r.maxMemory()/5))return false
+        for(s in listOf(system)+GalaxyCatalog.neighbours(system.name)){
+            for(i in s.stations.indices){
+                val kind=s.stationKind(i).ordinal
+                for(holo in listOf(false,true)){
+                    val key=StationAsset(s.stationFaction.coerceIn(0,3),kind,holo)
+                    if(key !in stationAssets){
+                        lastStationWarm=now
+                        stationAsset(key.faction,kind,holo)
+                        return true
+                    }
+                }
+            }
+        }
+        return false
+    }
     private val vektarLight=Environment().apply{
         set(ColorAttribute(ColorAttribute.AmbientLight,.26f,.28f,.32f,1f))
         add(sunLight)
@@ -347,7 +367,7 @@ internal class AltairSky {
     private var system:GalaxySystem=GalaxyCatalog.get("Альтаир-7")
     private var profile:SkyProfile=GalaxyEnvironment.profile(system)
     init {
-        repeat(4){stationInstances.add(station(it));stationHolograms.add(station(it,true))}
+        // Station assets are shared and created individually on demand.
         originalNebulaTexture=cloudTexture()
         val skyMat=Material(TextureAttribute.createDiffuse(originalNebulaTexture),IntAttribute.createCullFace(GL20.GL_NONE))
         val sky=ModelBuilder().createSphere(2f,2f,2f,48,32,skyMat,attrs);models.add(sky);nebula=ModelInstance(sky)
@@ -586,8 +606,6 @@ internal class AltairSky {
         val vektar=system.stationFaction==0
         val siran=system.stationFaction==1
         val elior=system.stationFaction==3
-        val stations=when{ elior->eliorStationInstances;siran->siranStationInstances;vektar->vektarStationInstances;else->stationInstances }
-        val signs=when{ elior->eliorStationHolograms;siran->siranStationHolograms;vektar->vektarStationHolograms;else->stationHolograms }
         val hulls=when{ elior->EliorStations.ships;siran->SiranStations.ships;vektar->VektarStations.ships;else->TargonStations.ships }
         val stationLight=if(vektar||siran||elior)vektarLight else light
         batch.begin(source)
@@ -599,7 +617,7 @@ internal class AltairSky {
             // Conservative bound includes docking structures and overhead signs.
             // No mesh/material updates or draw calls for an invisible station.
             if(!source.frustum.sphereInFrustum(pos,(b.radius/unit).toFloat()*2.5f))return@forEachIndexed
-            val instance=stations[kind]
+            val instance=stationAsset(system.stationFaction,kind,false)
             instance.transform.idt().translate(pos)
             if(inverse!=null)instance.transform.rotate(inverse)
             val size=(b.radius/unit).toFloat()/hulls[kind].radius
@@ -622,7 +640,7 @@ internal class AltairSky {
                 }
             }
             batch.render(instance,stationLight)
-            val holo=signs[kind]
+            val holo=stationAsset(system.stationFaction,kind,true)
             val layout=when{ elior->EliorStations.projectorLayout(kind);siran->SiranStations.projectorLayout(kind);vektar->VektarStations.projectorLayout(kind);else->TargonStations.projectorLayout(kind) }
             holo.transform.set(instance.transform).translate(layout.x,layout.signY,layout.z)
             // Face the viewer; gently oscillate rather than expose mirrored text.
