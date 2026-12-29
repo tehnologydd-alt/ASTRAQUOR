@@ -182,7 +182,7 @@ class GameState {
         else->factionWorlds[name]?.let{if(release)it.jettisonCargo(id) else it.cargoManifest(id)}
     }
     private fun playerPoint()=TrafficPoint(pose.x,pose.y,pose.z)
-    fun visibleDebris()=cargoDebris.contacts(currentSystem.id).filter{it.position.distance(playerPoint())<=crewRadarRange}.sortedBy{it.position.distance(playerPoint())}
+    fun visibleDebris()=cargoDebris.nearby(currentSystem.id,playerPoint(),crewRadarRange)
     fun canCollectDebris(id:Int)=hp>0&&!battle&&!docking.locked&&!wormhole.active&&kotlin.math.abs(pose.speed)<=100&&
         visibleDebris().any{it.id==id&&it.position.distance(playerPoint())<=CargoDebris.PICKUP_RANGE&&it.lots.any{(item,n)->n>0&&cargoHold.freeUnits(item)>0}}
     fun collectDebris(id:Int):Int{
@@ -506,7 +506,8 @@ class GameState {
             {victim,attacker,value->diplomaticDirector.loss(victim,attacker,value)},::launchWarMissile)
         pirates.advanceGalaxy(time,currentSystem,playerPoint(),hp>0&&!docking.locked&&!battle&&!wormhole.active,
             {name->
-                if(name!=sector)synchronizedMarket(name)
+                if(name!=sector&&(survey.activeSeconds-galaxyEconomy.time(name)>=2.0||
+                    (name!="Альтаир-7"&&name !in factionWorlds)))synchronizedMarket(name)
                 localTraffic(name)+interstellar.contacts(name)+alliedMining.contacts(name)
             },cargoDebris,{name,id->actualManifest(name,id,true)}){message->
             log(message);soundEvent?.invoke("interface/menu_open.ogg")

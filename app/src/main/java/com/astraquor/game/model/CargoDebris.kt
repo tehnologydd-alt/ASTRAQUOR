@@ -8,9 +8,10 @@ class CargoDebris{
     private val entries=mutableListOf<Entry>()
     private var nextId=1
     fun reset(){entries.clear();nextId=1}
-    fun contacts(sector:Int)=entries.filter{it.sector==sector}.map{e->
-        Contact(e.id,e.sector,e.position,CargoItem.values().mapNotNull{item->e.goods[item.ordinal].takeIf{it>0}?.let{item to it}}.toMap())
-    }
+    private fun contact(e:Entry)=Contact(e.id,e.sector,e.position,CargoItem.values().mapNotNull{item->e.goods[item.ordinal].takeIf{it>0}?.let{item to it}}.toMap())
+    fun contacts(sector:Int)=entries.filter{it.sector==sector}.map(::contact)
+    fun nearby(sector:Int,origin:TrafficPoint,range:Double)=entries.asSequence().filter{it.sector==sector}
+        .map{it to it.position.distance(origin)}.filter{it.second<=range}.sortedBy{it.second}.map{contact(it.first)}.toList()
     fun add(sector:Int,position:TrafficPoint,goods:IntArray):Int?{
         if(goods.size!=CargoItem.values().size||goods.none{it>0}||goods.any{it !in 0..StationEconomy.LIMIT})return null
         val id=nextId++;entries.add(Entry(id,sector,position,goods.copyOf()));return id

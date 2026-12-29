@@ -20,4 +20,16 @@ class CargoDebrisTest{
         assertEquals(0,loaded.collect(id,0,p){_,n->n})
         assertTrue(loaded.contacts(0).isEmpty())
     }
+    @Test fun nearbyFiltersSectorAndRangeWithoutRemovingCargo(){
+        val debris=CargoDebris()
+        val origin=TrafficPoint(0.0,0.0,0.0)
+        val goods=IntArray(CargoItem.values().size).apply{this[CargoItem.STEEL.ordinal]=10}
+        val far=requireNotNull(debris.add(0,TrafficPoint(5000.0,0.0,0.0),goods))
+        val middle=requireNotNull(debris.add(0,TrafficPoint(800.0,0.0,0.0),goods))
+        val near=requireNotNull(debris.add(0,TrafficPoint(100.0,0.0,0.0),goods))
+        debris.add(1,origin,goods)
+        assertEquals(listOf(near,middle),debris.nearby(0,origin,1000.0).map{it.id})
+        assertEquals(3,debris.contacts(0).size)
+        assertEquals(10,debris.collect(far,0,TrafficPoint(5000.0,0.0,0.0)){_,n->n})
+    }
 }

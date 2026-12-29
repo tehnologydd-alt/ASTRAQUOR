@@ -14,6 +14,7 @@ import com.astraquor.game.model.SectorTraffic
 import com.astraquor.game.model.TrafficContact
 import com.astraquor.game.model.TrafficPhase
 import com.astraquor.game.model.TargetMark
+import com.astraquor.game.FlightCrashReport
 import com.badlogic.gdx.ApplicationAdapter
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.*
@@ -944,12 +945,39 @@ class SpaceScene:ApplicationAdapter(){
         private set
     private var cargoModel:Model?=null
     private val cargoInstances=mutableMapOf<Int,ModelInstance>()
+    private var cargoModelFailed=false
+    private var frameCargo:List<com.astraquor.game.model.CargoDebris.Contact> = emptyList()
+    // Prepare GPU resources before a ModelBatch is active. Keep allocation bounded
+    // independently of how many persistent cargo records remain in the save.
+    private fun prepareCargo(){
+        val p=pose;val sectorId=GalaxyCatalog.get(sector).id
+        frameCargo=if(trafficActive)cargoContacts.asSequence().filter{it.sector==sectorId}.take(128).toList() else emptyList()
+        val near=frameCargo.filter{it.position.distance(com.astraquor.game.model.TrafficPoint(p.x,p.y,p.z))<=5000.0}
+        cargoInstances.keys.retainAll(near.map{it.id}.toSet())
+        if(near.isEmpty()||cargoModelFailed)return
+        try{
+            val mesh=cargoModel?:run{
+                val b=com.badlogic.gdx.graphics.g3d.utils.ModelBuilder()
+                val attrs=(VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal).toLong()
+                b.begin()
+                b.part("shell",GL20.GL_TRIANGLES,attrs,Material(ColorAttribute.createDiffuse(Color(0x586571ff)))).box(0f,0f,0f,28f,17f,42f)
+                val trim=b.part("frame",GL20.GL_TRIANGLES,attrs,Material(ColorAttribute.createDiffuse(Color(0xb88436ff.toInt()))))
+                for(z in listOf(-18f,18f)){trim.box(0f,0f,z,30f,19f,3f)}
+                b.part("beacon",GL20.GL_TRIANGLES,attrs,Material(ColorAttribute.createDiffuse(Color(0xffb64fff.toInt())),ColorAttribute.createEmissive(Color(0xff9a20ff.toInt())))).box(0f,9f,0f,6f,2f,7f)
+                b.end().also{cargoModel=it}
+            }
+            for(c in near)cargoInstances.getOrPut(c.id){ModelInstance(mesh)}
+        }catch(e:RuntimeException){
+            cargoModelFailed=true;cargoInstances.clear()
+            FlightCrashReport.optionalFailure("cargo mesh",e)
+            Gdx.app.error("CargoDebris","3D cargo unavailable; markers retained",e)
+        }
+    }
     private fun renderCargo(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean){
         val p=pose
         val unit=ShipScale.sceneMetresPerUnit
         val inverse=if(local)p.rotation().conjugate() else null
-        val contacts=if(trafficActive)cargoContacts.filter{it.sector==GalaxyCatalog.get(sector).id} else emptyList()
-        cargoInstances.keys.retainAll(contacts.map{it.id}.toSet())
+        val contacts=frameCargo
         val marks=mutableListOf<TargetMark>()
         for(c in contacts){
             val pos=Vector3(((c.position.x-p.x)/unit).toFloat(),((c.position.y-p.y)/unit).toFloat(),((c.position.z-p.z)/unit).toFloat())
@@ -958,21 +986,13 @@ class SpaceScene:ApplicationAdapter(){
             val delta=pos.cpy().sub(cam.position)
             if(delta.dot(cam.direction)<=0f||local&&!ArkonBridge.throughWindow(delta))continue
             if(distance<=5000f&&cam.frustum.sphereInFrustum(pos,30f/unit)){
-                val mesh=cargoModel?:run{
-                    val b=com.badlogic.gdx.graphics.g3d.utils.ModelBuilder()
-                    val attrs=(VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal).toLong()
-                    b.begin()
-                    b.part("shell",GL20.GL_TRIANGLES,attrs,Material(ColorAttribute.createDiffuse(Color(0x586571ff)))).box(0f,0f,0f,28f,17f,42f)
-                    val trim=b.part("frame",GL20.GL_TRIANGLES,attrs,Material(ColorAttribute.createDiffuse(Color(0xb88436ff.toInt()))))
-                    for(z in listOf(-18f,18f)){trim.box(0f,0f,z,30f,19f,3f)}
-                    b.part("beacon",GL20.GL_TRIANGLES,attrs,Material(ColorAttribute.createDiffuse(Color(0xffb64fff.toInt())),ColorAttribute.createEmissive(Color(0xff9a20ff.toInt())))).box(0f,9f,0f,6f,2f,7f)
-                    b.end().also{cargoModel=it}
-                }
-                val instance=cargoInstances.getOrPut(c.id){ModelInstance(mesh)}
+                val instance=cargoInstances[c.id]
+                if(instance!=null){
                 instance.transform.idt().translate(pos)
                 if(inverse!=null)instance.transform.rotate(inverse)
                 instance.transform.rotate(Vector3.Y,(c.id*47%360).toFloat()).scale(1f/unit,1f/unit,1f/unit)
                 modelBatch.render(instance,droneLight)
+                }
             }
             val q=cam.project(pos.cpy(),0f,0f,w,h)
             if(q.z in 0f..1f&&q.x in 0f..w&&q.y in 0f..h)marks.add(TargetMark(c.id,q.x/w,1f-q.y/h,15f/w,15f/h,delta.len2(),name="Груз",metres=distance.toInt(),neutral=true))
@@ -1074,8 +1094,11 @@ class SpaceScene:ApplicationAdapter(){
         for(d in miningDrones)markDrone(d,DroneGeometry.mining,2000+d.id,"Добыча-"+(d.id+1))
         scoutDrones.forEach{markDrone(it,DroneGeometry.scout,2100+it.id,"Разведчик-"+(it.id+1))}
         for(r in repairFlights)markDrone(r.flight,DroneGeometry.repair,2200+r.flight.id,"Ремонт-"+(r.flight.id+1))
+        FlightCrashReport.renderStage="NPC traffic rendering"
         renderTraffic(cam,w,h,local,marks)
+        FlightCrashReport.renderStage="cargo rendering"
         renderCargo(cam,w,h,local)
+        FlightCrashReport.renderStage="flight effects"
         targetMarks=marks.toList()
         celestialMarks=if(trafficActive)altairSky.navigationMarks(cam,pose,local,w,h) else emptyList()
     }
@@ -1455,6 +1478,7 @@ class SpaceScene:ApplicationAdapter(){
         }.toString())
     }
     override fun render(){
+        FlightCrashReport.renderStage="frame start"
         val request=flightFrameRequest
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
         if(w<=0||h<=0)return
@@ -1486,7 +1510,12 @@ class SpaceScene:ApplicationAdapter(){
         cruiseTime=(cruiseTime+fxDt*(.5f+maxOf(cruiseVisual,wormholeVisual)*3f))%1000f
         val isShip=trial!=null||mode==1
         if(trial!=null){resourceMark=null;asteroidMarks=emptyList()}
-        if(trial==null){val name=sector;selectSky(GalaxyCatalog.get(name));altairSky.selectSector(name);prepareAsteroids()}
+        if(trial==null){
+            FlightCrashReport.renderStage="sector sky and asteroids"
+            val name=sector;selectSky(GalaxyCatalog.get(name));altairSky.selectSector(name);prepareAsteroids()
+            FlightCrashReport.renderStage="cargo preparation"
+            prepareCargo()
+        }
         updateSunlight(trial==null,mode!=1)
         val glow=if(isShip&&(trial!=null||effects))glowPass else null
         Gdx.gl.glColorMask(true,true,true,true)
@@ -1499,16 +1528,18 @@ class SpaceScene:ApplicationAdapter(){
         if(isShip){
             // Publish a complete snapshot once per combat frame, never an interim empty list.
             if(trial!=null){targetMarks=emptyList();celestialMarks=emptyList();cargoMarks=emptyList()}
+            FlightCrashReport.renderStage="external flight rendering"
             try{renderVektar(w,h,trial)}
             finally{if(offscreen)glow?.end(w.toInt(),h.toInt(),trial==null||trial.faction==1,trial?.faction==2,trial?.faction==3)}
             if(trial==null)flightFrameReady=request
             return
         }
+        FlightCrashReport.renderStage="bridge rendering"
         renderBridge(w,h)
         flightFrameReady=request
     }
     override fun dispose(){
-        cargoInstances.clear();cargoModel?.dispose();cargoModel=null;cargoContacts=emptyList();cargoMarks=emptyList()
+        cargoInstances.clear();cargoModel?.dispose();cargoModel=null;cargoModelFailed=false;frameCargo=emptyList();cargoContacts=emptyList();cargoMarks=emptyList()
         trafficInstances.clear();npcExhausts.clear();trafficContacts=emptyList()
         bridgeHull=null
         models.values.forEach{it.dispose()};models.clear()

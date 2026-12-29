@@ -66,6 +66,7 @@ class MainActivity:AndroidApplication(){
     }
     private val flightTick=object:Runnable{
         override fun run(){
+            FlightCrashReport.uiStage="flight tick"
             val now=android.os.SystemClock.elapsedRealtime()
             val dt=if(lastFlightTick==0L)0f else (now-lastFlightTick)/1000f
             lastFlightTick=now
@@ -83,7 +84,9 @@ class MainActivity:AndroidApplication(){
                 val wasDocking=state.docking.phase
                 val wasSector=state.sector
                 val decoding=state.relicDecoder.target
+                FlightCrashReport.uiStage="world simulation"
                 state.advanceFlight(dt)
+                FlightCrashReport.uiStage="flight systems"
                 val danger=state.planetaryDanger!=null||state.blackHoleField!=null||state.ionField!=null||state.wormhole.active||state.relicVisual?.defense!=null||state.approachWarning?.let{it.startsWith("СТОЛКНОВЕНИЕ")||it.startsWith("ТОРМОЖЕНИЕ")}==true
                 if(danger&&!audioPlanetDanger)audio.play("audio/interface/notification.ogg","alerts")
                 audioPlanetDanger=danger
@@ -242,8 +245,10 @@ class MainActivity:AndroidApplication(){
                 // Keep rendering snapshots current in flight (including its loading
                 // frame), but do not spend time refreshing the hidden flight HUD.
                 if(activePage==null){
+                    FlightCrashReport.uiStage="scene snapshot"
                     syncScene()
                     if(!loadingFlight){
+                        FlightCrashReport.uiStage="flight HUD"
                         hud.refreshFlight()
                         if(now-lastCombatRefresh>=200L||(wasBattle&&!state.battle)){
                             lastCombatRefresh=now;hud.refresh()
@@ -271,6 +276,8 @@ class MainActivity:AndroidApplication(){
     override fun onCreate(savedInstanceState:Bundle?){
         com.astraquor.game.ui.MissionUi.resetDeferred()
         super.onCreate(savedInstanceState)
+        FlightCrashReport.install(this)
+        FlightCrashReport.uiStage="loading saved game"
         audio=GameAudioManager(this)
         // Keep the display awake only while this game's window is visible.
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -311,7 +318,24 @@ class MainActivity:AndroidApplication(){
         val initial=intent.getStringExtra("astraquor_initial_page")?:"Титульный экран"
         intent.removeExtra("astraquor_initial_page")
         showPage(initial)
+        root.post{if(!isFinishing&&!isDestroyed)showFlightCrashReport()}
         if(initial=="Главное меню"&&!store.hasSave()&&state.hp>0)store.save(state,true)
+    }
+    private fun showFlightCrashReport(){
+        val report=FlightCrashReport.pending(this)?:return
+        MissionUi.show(Theme(this),"Диагностика вылета","ASTRAQUOR",
+            "Обнаружен отчёт о предыдущем сбое. Отправьте его для проверки причины.",
+            listOf("Отправить отчёт" to {
+                val send=android.content.Intent(android.content.Intent.ACTION_SEND).apply{
+                    type="text/plain";putExtra(android.content.Intent.EXTRA_SUBJECT,"ASTRAQUOR · отчёт о вылете")
+                    putExtra(android.content.Intent.EXTRA_TEXT,report)
+                }
+                startActivity(android.content.Intent.createChooser(send,"Отправить отчёт"))
+            },"Копировать" to {
+                val clipboard=getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ASTRAQUOR crash",report))
+                android.widget.Toast.makeText(this,"Отчёт скопирован",android.widget.Toast.LENGTH_SHORT).show()
+            }),onClose={FlightCrashReport.dismiss(this)})
     }
     private fun reloadGame(){
         if(suppressSave||isFinishing||isDestroyed)return
@@ -439,6 +463,7 @@ class MainActivity:AndroidApplication(){
         else super.onBackPressed()
     }
     private fun closePage(){
+        FlightCrashReport.uiStage="enter free flight"
         scene.deckGallery.stop();scene.fleetTrial.stop()
         pageHistory.clear();fromFlight=false
         screens.rememberScrolls()
