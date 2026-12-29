@@ -162,6 +162,7 @@ class SpaceScene:ApplicationAdapter(){
         npcExhausts.keys.removeAll{it.first>=SectorTraffic.FIRST_ID}
         weaponInstances.keys.removeAll{it>=1_000_000+(1000+SectorTraffic.FIRST_ID)*64}
         trafficRenderSector=system.name
+        trimWarmRocks()
     }
     private fun drawSectorStars(w:Float,h:Float,cam:PerspectiveCamera,inverse:Quaternion?){
         for(star in sectorStars){
@@ -776,6 +777,45 @@ class SpaceScene:ApplicationAdapter(){
         }
     }
     // Prepare sector meshes outside ModelBatch and before clearing the frame.
+    @Volatile var neighbourAsteroids:Map<String,List<com.astraquor.game.model.AsteroidSnapshot>> = emptyMap()
+    private data class WarmRockKey(val sector:String,val id:Int,val mineral:Int,val depleted:Boolean,val lod:Int)
+    private val warmRocks=linkedMapOf<WarmRockKey,Model>()
+    private var warmRockCursor=0
+    private var nextRockWarm=0L
+    private fun trimWarmRocks(){
+        val allowed=GalaxyCatalog.neighbours(visualSystem.name).map{it.name}.toSet()+visualSystem.name
+        val iterator=warmRocks.entries.iterator()
+        while(iterator.hasNext()){
+            val entry=iterator.next()
+            if(entry.key.sector !in allowed){entry.value.dispose();iterator.remove()}
+        }
+    }
+    private fun warmNeighbourRock(){
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(now<nextRockWarm)return
+        nextRockWarm=now+250L
+        val runtime=Runtime.getRuntime()
+        val reserve=runtime.maxMemory()-(runtime.totalMemory()-runtime.freeMemory())
+        if(reserve<maxOf(96L*1024*1024,runtime.maxMemory()/4)){
+            warmRocks.values.forEach{it.dispose()};warmRocks.clear();return
+        }
+        if(warmRocks.size>=24)return
+        val neighbours=GalaxyCatalog.neighbours(visualSystem.name)
+        if(neighbours.isEmpty())return
+        val snapshots=neighbourAsteroids
+        for(offset in neighbours.indices){
+            val index=(warmRockCursor+offset)%neighbours.size
+            val name=neighbours[index].name
+            for(rock in snapshots[name].orEmpty()){
+                val key=WarmRockKey(name,rock.id,rock.mineralType,rock.depleted,0)
+                if(key in warmRocks)continue
+                val maps=asteroidMaterials.getOrPut(if(rock.depleted)6 else rock.mineralType){AsteroidModel.createMaps(rock.mineralType,rock.depleted)}
+                warmRocks[key]=AsteroidModel.create(rock.id,rock.mineralType,rock.depleted,maps,false)
+                warmRockCursor=(index+1)%neighbours.size
+                return
+            }
+        }
+    }
     private fun prepareAsteroids(){
         val started=System.nanoTime()
         val budgetNs=4_000_000L
@@ -795,7 +835,7 @@ class SpaceScene:ApplicationAdapter(){
                 if(asteroidInstances.containsKey(key))continue
                 val mineralKey=if(rock.depleted)6 else rock.mineralType
                 val maps=asteroidMaterials.getOrPut(mineralKey){AsteroidModel.createMaps(rock.mineralType,rock.depleted)}
-                val model=asteroidModels.getOrPut(key){AsteroidModel.create(rock.id,rock.mineralType,rock.depleted,maps,lod==1)}
+                val model=asteroidModels.getOrPut(key){warmRocks.remove(WarmRockKey(visualSystem.name,rock.id,rock.mineralType,rock.depleted,lod))?:AsteroidModel.create(rock.id,rock.mineralType,rock.depleted,maps,lod==1)}
                 asteroidInstances.getOrPut(key){ModelInstance(model)}
                 if(System.nanoTime()-started>=budgetNs)return
             }
@@ -1747,6 +1787,7 @@ class SpaceScene:ApplicationAdapter(){
                 if(!altairSky.warmNeighbourStation()){
                     FlightCrashReport.renderStage="neighbour fleet warmup"
                     warmNeighbourFleet()
+                    warmNeighbourRock()
                 }
             }
         }
@@ -1790,6 +1831,7 @@ class SpaceScene:ApplicationAdapter(){
         warmedMeshes.clear();models.values.forEach{it.dispose()};models.clear()
         pirateBaseModel?.dispose();pirateBaseModel=null;pirateBaseInstance=null
         asteroidModels.values.forEach{it.dispose()};asteroidModels.clear();asteroidInstances.clear();asteroidNear.clear()
+        warmRocks.values.forEach{it.dispose()};warmRocks.clear();neighbourAsteroids=emptyMap()
         asteroidMaterials.values.forEach{it.dispose()};asteroidMaterials.clear()
         galleryInstances.clear()
         repairInstances.clear();repairModel?.dispose();repairModel=null
