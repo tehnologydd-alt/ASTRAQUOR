@@ -13,7 +13,10 @@ class MemoryDiagnostics(context: Context) {
     data class SkySnapshot(val sectorTextures: Int, val sharedTextures: Int, val models: Int,
         val pending: Int, val generating: Boolean, val estimatedSectorTextureBytes: Long)
     data class WarmSnapshot(val entries:Int,val bytes:Long,val budget:Long,val systems:Int,val pending:Int,val running:Boolean)
+    data class SceneSnapshot(val models:Int,val trafficInstances:Int,val asteroidModels:Int,
+        val asteroidInstances:Int,val weaponTypes:Int,val weaponInstances:Int,val warmedMeshes:Int)
     companion object {
+        @Volatile var sceneSnapshot: SceneSnapshot? = null
         @Volatile var warmSnapshot: WarmSnapshot? = null
         @Volatile var skySnapshot: SkySnapshot? = null
     }
@@ -68,6 +71,15 @@ class MemoryDiagnostics(context: Context) {
             put("asteroid_snapshots", world.asteroids)
             put("missile_snapshots", world.missiles)
             put("battle", world.battle)
+            sceneSnapshot?.let {
+                put("scene_shared_models",it.models)
+                put("scene_traffic_instances",it.trafficInstances)
+                put("scene_asteroid_models",it.asteroidModels)
+                put("scene_asteroid_instances",it.asteroidInstances)
+                put("scene_weapon_model_types",it.weaponTypes)
+                put("scene_weapon_instances",it.weaponInstances)
+                put("scene_warmed_meshes",it.warmedMeshes)
+            }
             warmSnapshot?.let {
                 put("warm_map_entries",it.entries)
                 put("warm_map_bytes",it.bytes)
