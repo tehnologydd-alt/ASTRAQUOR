@@ -288,7 +288,48 @@ class GameState {
         if(name=="Альтаир-7")altairWorld.contacts else factionWorld(name)?.contacts.orEmpty()
     private val scriptedFighters=NpcFighterSorties()
     private fun rawScriptedContacts(name:String)=storyCampaign.contacts(name)+convoyCampaign.contacts(name)+huntCampaign.contacts(name)
-    val trafficContacts:List<TrafficContact> get()=rescueContacts()+localTraffic()+interstellar.contacts(sector)+militaryPatrols.contacts(sector)+alliedMining.contacts(sector)+scriptedFighters.contacts(rawScriptedContacts(sector))+deadCampaign.contacts(sector)+falseWarCampaign.contacts(sector)+pirates.contacts(sector)
+    val trafficContacts:List<TrafficContact> get()=contractBattleContacts()+rescueContacts()+localTraffic()+interstellar.contacts(sector)+militaryPatrols.contacts(sector)+alliedMining.contacts(sector)+scriptedFighters.contacts(rawScriptedContacts(sector))+deadCampaign.contacts(sector)+falseWarCampaign.contacts(sector)+pirates.contacts(sector)
+    private fun battleContactId(c:DynamicContracts.Contract,enemy:Boolean,index:Int)=
+        1_000_000_000+((c.id%20_000_000L)*20).toInt()+(if(enemy)10 else 0)+index
+    private fun localBattleContracts()=dynamicContracts.all().filter{
+        it.status==DynamicContracts.Status.ACCEPTED&&it.destinationSystem==currentSystem.id&&it.battleState!=null
+    }
+    private fun contractBattleContacts():List<TrafficContact> = localBattleContracts().flatMap{c->
+        val state=c.battleState!!
+        val faction=when(c.faction){GalaxyOwner.VEKTAR->0;GalaxyOwner.SIRAN->1;GalaxyOwner.TARGON->2;GalaxyOwner.ELIOR->3;else->0}
+        val anchor=TrafficPoint(16000.0+(c.id%13)*1200.0,2500.0,12000.0+state.travelMetres)
+        listOf(false,true).flatMap{enemy->
+            val hulls=if(enemy)state.enemyHull else state.civilianHull
+            hulls.mapIndexedNotNull{i,hull->
+                if(hull<=0)null else TrafficContact(battleContactId(c,enemy,i),
+                    if(enemy)"Пиратский рейдер" else "Транспорт конвоя "+(i+1),!enemy,0,
+                    TrafficHull(60,30.0,18.0),anchor+TrafficPoint(i*650.0,0.0,if(enemy)3500.0 else 0.0),
+                    0f,0f,TrafficPhase.TRANSIT,-1,"",if(enemy)"Нападение" else "Сопровождение",
+                    faction=faction,hullFraction=hull/1000f)
+            }
+        }
+    }
+    private fun damageContractBattle(id:Int,amount:Int):Boolean?{
+        for(c in localBattleContracts()){
+            val state=c.battleState!!
+            for(enemy in listOf(false,true)){
+                val hulls=if(enemy)state.enemyHull else state.civilianHull
+                val index=hulls.indices.firstOrNull{battleContactId(c,enemy,it)==id}?:continue
+                if(hulls[index]<=0)return false
+                val next=ContractBattle.hit(state,enemy,index,amount)
+                dynamicContracts.updateBattle(c.id,next)
+                val destroyed=(if(enemy)next.enemyHull else next.civilianHull)[index]==0
+                if(next.civilianHull.isNotEmpty()&&next.civilianHull.all{it==0})dynamicContracts.finish(c.id,false)
+                else if(next.enemyHull.all{it==0}){
+                    val wave=ContractBattle.nextWave(c,next)
+                    if(wave!=null)dynamicContracts.updateBattle(c.id,wave)
+                    else if(c.kind==DynamicContracts.Kind.DEFENCE){dynamicContracts.finish(c.id,true);storyCampaign.unread=true}
+                }
+                return destroyed
+            }
+        }
+        return null
+    }
     private fun rescueId(c:DynamicContracts.Contract)=1_500_000_000+(c.id%400_000_000L).toInt()
     private fun rescueContacts():List<TrafficContact> = dynamicContracts.all().filter{
         it.kind==DynamicContracts.Kind.RESCUE&&it.status==DynamicContracts.Status.ACCEPTED&&it.destinationSystem==currentSystem.id
@@ -349,6 +390,7 @@ class GameState {
         return destroyed
     }
     private fun damageTrafficInternal(name:String,id:Int,amount:Int):Boolean{
+        if(name==sector)damageContractBattle(id,amount)?.let{return it}
         if(pirates.owns(id))return pirates.damage(id,amount)
         if(id==950000||deadCampaign.owns(id))return false
         if(huntCampaign.owns(id))return if(name==sector)huntCampaign.damage(id,amount) else false
@@ -725,7 +767,7 @@ class GameState {
 
     // Scripted opponents retain their mission-specific behavior; ordinary
     // traffic reacts to M7's independent standing, not NPC-NPC treaties.
-    fun hostileToPlayer(c:TrafficContact)=if(c.pirate)c.pirateHostile||c.id in declaredThreats else storyHostile(c.id)||(!scriptedContact(c.id)&&(c.id in declaredThreats||playerDiplomacy.standing(c.faction).hostile))
+    fun hostileToPlayer(c:TrafficContact)=if(c.id in 1_000_000_000 until 1_400_000_000) c.id%20>=10 else if(c.pirate)c.pirateHostile||c.id in declaredThreats else storyHostile(c.id)||(!scriptedContact(c.id)&&(c.id in declaredThreats||playerDiplomacy.standing(c.faction).hostile))
     fun hostileToPlayer(id:Int)=storyHostile(id)||trafficContacts.any{it.id==id&&hostileToPlayer(it)}
     fun alliedToPlayer(c:TrafficContact)=!c.pirate&&!hostileToPlayer(c)&&(c.id==910000||(!scriptedContact(c.id)&&playerDiplomacy.standing(c.faction)==PlayerStanding.ALLY))
     private fun scriptedContact(id:Int)=storyCampaign.owns(id)||convoyCampaign.owns(id)||huntCampaign.owns(id)||deadCampaign.owns(id)||id==950000
