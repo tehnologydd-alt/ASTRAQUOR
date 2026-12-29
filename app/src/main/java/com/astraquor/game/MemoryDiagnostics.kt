@@ -31,6 +31,7 @@ class MemoryDiagnostics(context: Context) {
     private var part = 0
     private var peak = 0L
     private var started = false
+    @Volatile var recording=true
     private data class World(val sector: String, val npc: Int, val asteroids: Int, val missiles: Int, val battle: Boolean)
 
     fun world(sector: String, npc: Int, asteroids: Int, missiles: Int, battle: Boolean) {
@@ -41,7 +42,7 @@ class MemoryDiagnostics(context: Context) {
         if (started) return
         started = true
         executor.scheduleWithFixedDelay({
-            try { sample() } catch (e: Exception) {
+            try { if(recording)sample() } catch (e: Exception) {
                 android.util.Log.w("MemoryDiagnostics", "Sample failed", e)
             }
         }, 0, 2, TimeUnit.SECONDS)
@@ -130,5 +131,8 @@ class MemoryDiagnostics(context: Context) {
         files.size
     }
 
+    fun clearReports():Int=synchronized(lock){
+        directory.listFiles()?.count{it.name.startsWith("memory_")&&it.extension=="jsonl"&&it.delete()}?:0
+    }
     fun close() { executor.shutdownNow() }
 }
