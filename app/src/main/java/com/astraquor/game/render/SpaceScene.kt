@@ -777,21 +777,27 @@ class SpaceScene:ApplicationAdapter(){
     }
     // Prepare sector meshes outside ModelBatch and before clearing the frame.
     private fun prepareAsteroids(){
+        val started=System.nanoTime()
+        val budgetNs=4_000_000L
         if(visualSystem.pirateBase!=null&&pirateBaseModel==null){
             val maps=asteroidMaterials.getOrPut(6){AsteroidModel.createMaps(0,true)}
             val model=AsteroidModel.create(com.astraquor.game.model.PirateBase.ROCK_SEED,0,true,maps,true,pirateBase=true)
             pirateBaseModel=model
             pirateBaseInstance=ModelInstance(model)
+            return
         }
-        for(rock in asteroids){
-            val firstKey=rock.id*4+(if(rock.depleted)2 else 0)
-            if(asteroidInstances.containsKey(firstKey)&&asteroidInstances.containsKey(firstKey+1))continue
-            val mineralKey=if(rock.depleted)6 else rock.mineralType
-            val maps=asteroidMaterials.getOrPut(mineralKey){AsteroidModel.createMaps(rock.mineralType,rock.depleted)}
-            for(near in listOf(false,true)){
-                val key=rock.id*4+(if(rock.depleted)2 else 0)+(if(near)1 else 0)
-                val model=asteroidModels.getOrPut(key){AsteroidModel.create(rock.id,rock.mineralType,rock.depleted,maps,near)}
+        val rocks=asteroids
+        // Build the visible fallback LOD first, then refine nearby rocks.
+        // One indivisible mesh build may exceed the soft frame budget.
+        for(lod in 0..1){
+            for(rock in rocks){
+                val key=rock.id*4+(if(rock.depleted)2 else 0)+lod
+                if(asteroidInstances.containsKey(key))continue
+                val mineralKey=if(rock.depleted)6 else rock.mineralType
+                val maps=asteroidMaterials.getOrPut(mineralKey){AsteroidModel.createMaps(rock.mineralType,rock.depleted)}
+                val model=asteroidModels.getOrPut(key){AsteroidModel.create(rock.id,rock.mineralType,rock.depleted,maps,lod==1)}
                 asteroidInstances.getOrPut(key){ModelInstance(model)}
+                if(System.nanoTime()-started>=budgetNs)return
             }
         }
     }
@@ -822,7 +828,7 @@ class SpaceScene:ApplicationAdapter(){
             val near=metres<if(asteroidNear[rock.id]==true)4500f else 3500f
             asteroidNear[rock.id]=near
             val key=rock.id*4+(if(rock.depleted)2 else 0)+(if(near)1 else 0)
-            val instance=asteroidInstances[key]?:continue
+            val instance=asteroidInstances[key]?:asteroidInstances[key xor 1]?:continue
             instance.transform.idt().translate(position)
             if(inverse!=null)instance.transform.rotate(inverse)
             instance.transform.rotate(Vector3.Y,rock.id*37f).rotate(Vector3.X,rock.id*19f).scale(scale,scale,scale)
