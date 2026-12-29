@@ -978,6 +978,11 @@ class SpaceScene:ApplicationAdapter(){
     private val combatLiveIds=HashSet<Int>()
     private val trafficDyingIds=HashSet<Int>()
     private val trafficDrawContacts=ArrayList<com.astraquor.game.model.TrafficContact>()
+    private val trafficRight=Vector3()
+    private val trafficPosition=Vector3()
+    private val trafficDelta=Vector3()
+    private val trafficProjected=Vector3()
+    private val trafficEdge=Vector3()
     private fun renderTraffic(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean,marks:MutableList<TargetMark>){
         reportSceneMemory()
         if(!trafficActive)return
@@ -1004,14 +1009,14 @@ class SpaceScene:ApplicationAdapter(){
         val player=pose
         val unit=ShipScale.sceneMetresPerUnit
         val inverse=if(local)player.rotation().conjugate() else null
-        val right=cam.direction.cpy().crs(cam.up).nor()
+        val right=trafficRight.set(cam.direction).crs(cam.up).nor()
         for(contact in contacts){
             val distance=contact.distance(player).toFloat()
             if(distance>45_000f)continue
-            val position=Vector3(((contact.position.x-player.x)/unit).toFloat(),
+            val position=trafficPosition.set(((contact.position.x-player.x)/unit).toFloat(),
                 ((contact.position.y-player.y)/unit).toFloat(),((contact.position.z-player.z)/unit).toFloat())
             inverse?.transform(position)
-            val delta=position.cpy().sub(cam.position)
+            val delta=trafficDelta.set(position).sub(cam.position)
             val forward=delta.dot(cam.direction)
             if(forward<=0f)continue
             val ship=AltairTraffic.ship(contact.civilian,contact.modelIndex,contact.faction)
@@ -1052,9 +1057,9 @@ class SpaceScene:ApplicationAdapter(){
             if(contact.id in dyingIds)continue
             if(contact.phase==TrafficPhase.SERVICE&&contact.hull.size.internal)continue
             if(local&&!ArkonBridge.throughWindow(delta))continue
-            val projected=cam.project(position.cpy(),0f,0f,w,h)
+            val projected=cam.project(trafficProjected.set(position),0f,0f,w,h)
             if(projected.z !in 0f..1f||projected.x !in 0f..w||projected.y !in 0f..h)continue
-            val edge=cam.project(position.cpy().mulAdd(right,boundsRadius*.8f),0f,0f,w,h)
+            val edge=cam.project(trafficEdge.set(position).mulAdd(right,boundsRadius*.8f),0f,0f,w,h)
             val radius=kotlin.math.abs(edge.x-projected.x).coerceIn(h*.009f,h*.028f)
             marks.add(TargetMark(contact.id,projected.x/w,1f-projected.y/h,radius/w,radius/h,delta.len2(),
                 name=contact.name,metres=distance.toInt(),faction=contact.faction,
