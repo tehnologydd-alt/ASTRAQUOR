@@ -534,7 +534,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             if(c.status==DynamicContracts.Status.COMPLETED)actions.add("НАГРАДА" to {
                 if(s.claimDynamicContract(c.id)){
                     changed();taskSignature="";refreshNavigationTab()
-                    MissionUi.show(t,"Награда получена",issuer,reward,close="ОК",portraitAsset=portrait)
+                    s.earthRewardEvent?.invoke(c.kind.label+"\n"+issuer+"\n"+reward.trim())
                 }else MissionUi.show(t,c.kind.label,issuer,"Освободите место для награды.",portraitAsset=portrait)
             })
             card(c.kind.label,c.faction.label+" · "+status,actions)
