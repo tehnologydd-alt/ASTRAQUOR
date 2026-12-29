@@ -237,7 +237,11 @@ class GameState {
             if(selection!=null&&c.id !in selection)continue
             val count=cargoDebris.collect(c.id,sectorId,origin,CargoDebris.PLAYER_PICKUP_RANGE){item,n->
                 val accepted=minOf(n,cargoHold.freeUnits(item))
-                if(accepted>0&&cargoHold.add(item,accepted))accepted else 0
+                val contract=dynamicContracts.all().firstOrNull{it.status==DynamicContracts.Status.ACCEPTED&&it.kind==DynamicContracts.Kind.SALVAGE&&it.salvageContainer==c.id}
+                if(contract!=null){
+                    val amount=minOf(accepted,(contract.freight?.quantity?:0)-contract.reserved)
+                    if(item==contract.freight?.item&&amount>0&&dynamicContracts.reserve(contract.id,amount))amount else 0
+                }else if(accepted>0&&cargoHold.add(item,accepted))accepted else 0
             }
             if(count<=0)continue
             if(count==c.lots.values.sum())wreckField.removeCollected(sectorId,c.id)
@@ -789,7 +793,7 @@ class GameState {
         val c=dynamicContracts.all().firstOrNull{it.id==id}?:return false
         val freight=c.freight?:return false
         if(c.status!=DynamicContracts.Status.ACCEPTED||
-            c.kind !in listOf(DynamicContracts.Kind.DELIVERY,DynamicContracts.Kind.SUPPLY)||
+            c.kind !in listOf(DynamicContracts.Kind.DELIVERY,DynamicContracts.Kind.SUPPLY,DynamicContracts.Kind.SALVAGE)||
             currentSystem.id!=c.destinationSystem||dockedStation!=freight.station)return false
         if(c.reserved!=freight.quantity)return false
         if(!dynamicContracts.finish(id,true))return false
@@ -2349,6 +2353,18 @@ class GameState {
         if(falseWarCampaign.settled&&!earthSignalDecoded&&sector==earthSignalSector&&TrafficPoint(8000.0,0.0,0.0).distance(TrafficPoint(pose.x,pose.y,pose.z))<=minOf(5000.0,crewScanRange)){
             earthSignalDecoded=true;storyCampaign.unread=true
             log("АСТРА: земная сигнатура подтверждена · Голос Земли")
+        }
+        val salvage=dynamicContracts.all().firstOrNull{it.kind==DynamicContracts.Kind.SALVAGE&&
+            it.status==DynamicContracts.Status.ACCEPTED&&it.destinationSystem==currentSystem.id&&it.salvageContainer==0&&it.freight!=null}
+        if(salvage!=null){
+            val f=salvage.freight!!
+            val goods=IntArray(CargoItem.values().size)
+            goods[f.item.ordinal]=f.quantity
+            val p=playerPoint()
+            cargoDebris.add(currentSystem.id,TrafficPoint(p.x+3000.0,p.y,p.z),goods)?.let{
+                dynamicContracts.linkSalvage(salvage.id,it)
+                log("Сканер · обнаружен потерянный контрактный груз")
+            }
         }
         completeLocalDynamicContract(DynamicContracts.Kind.RECON)
         log("Сканер: "+sector+" · обнаружено "+survey.known(sector).size+" месторождений · "+research.known(currentSystem).size+" аномальных сигнатур")
