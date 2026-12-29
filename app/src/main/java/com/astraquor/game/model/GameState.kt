@@ -151,6 +151,12 @@ class GameState {
     val diplomacy=FactionDiplomacy()
     val playerDiplomacy=PlayerDiplomacy()
     val factionContracts=PlayerContracts()
+    var dynamicContracts=ContractLedger()
+        private set
+    fun restoreDynamicContracts(encoded:String?){
+        dynamicContracts=ContractLedger()
+        if(encoded!=null)dynamicContracts.restore(encoded)
+    }
     val cargoDebris=CargoDebris()
     val wreckField=WreckField()
     private val pirates=PirateFleet()
@@ -1738,7 +1744,7 @@ class GameState {
         shipExplosionFx.clear();shipExplosionSector=""
         relicDecoder.reset();relicDefense.clear()
         val fresh=GameState()
-        survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();alliedMining.reset();diplomacy.reset();playerDiplomacy.reset();factionContracts.reset();radioSector=null;radioFaction=null;diplomaticDirector.reset();factionWar.reset();storyCombat.reset();scriptedFighters.reset();production.reset();fleetCounts=Array(4){FleetCensus()}
+        survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();alliedMining.reset();diplomacy.reset();playerDiplomacy.reset();factionContracts.reset();dynamicContracts=ContractLedger();radioSector=null;radioFaction=null;diplomaticDirector.reset();factionWar.reset();storyCombat.reset();scriptedFighters.reset();production.reset();fleetCounts=Array(4){FleetCensus()}
         altairWorld=AltairWorld();factionWorlds.clear();pendingFactionTraffic.clear();docking.reset();stationLandingSignals.reset();signalSector=""
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy;hullDamage.clear()
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
