@@ -48,5 +48,11 @@ internal class PlanetWarmCache {
         bytes+=size
         trim(limit)
     }
+    data class Stats(val entries:Int,val bytes:Long,val budget:Long,val systems:Int)
+    @Synchronized fun stats()=Stats(entries.size,bytes,budget(),entries.values.map{it.system}.distinct().size)
+    @Synchronized fun canFit(width:Int,cloudWidth:Int):Boolean {
+        val size=2L*width*width+2L*cloudWidth*cloudWidth
+        return bytes+size<=budget()
+    }
     @Synchronized fun clear(){entries.clear();bytes=0;allowed=emptySet()}
 }
