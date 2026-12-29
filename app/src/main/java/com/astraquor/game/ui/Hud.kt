@@ -515,7 +515,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 append("\nРепутация: +"+c.difficulty.reputationPercent)
             }
             val detail="Система: "+GalaxyCatalog.systems[c.originSystem].name+
-                "\nНазначение: "+GalaxyCatalog.systems[c.destinationSystem].name+(c.freight?.let{"\nСтанция: "+GalaxyCatalog.systems[c.destinationSystem].stations[it.station]+"\nГруз: "+it.item.label+" · "+it.quantity+" "+it.item.unit}?: "")+"\nНаграда:"+reward
+                "\nНазначение: "+GalaxyCatalog.systems[c.destinationSystem].name+(c.freight?.let{"\nСтанция: "+GalaxyCatalog.systems[c.destinationSystem].stations[it.station]+"\nГруз: "+it.item.label+" · "+it.quantity+" "+it.item.unit}?: "")+(if(c.kind==DynamicContracts.Kind.RECON||c.kind==DynamicContracts.Kind.SALVAGE)s.contractSearchPoint(c).let{"\nРайон поиска: X "+it.x.toInt()+" / Y "+it.y.toInt()+" / Z "+it.z.toInt()+" м\nСканируйте в пределах 5 км от района."} else "")+"\nНаграда:"+reward
             val status=when(c.status){
                 DynamicContracts.Status.AVAILABLE->"Доступен"
                 DynamicContracts.Status.ACCEPTED->"Принят"
