@@ -15,7 +15,17 @@ object ContractBattle {
             }
         }
     }
-    fun initial(c:DynamicContracts.Contract)=State(0,List(enemies(c)){1000},List(civilians(c)){1000})
+    fun initial(c:DynamicContracts.Contract):State{
+        val chance=when(c.difficulty){
+            DynamicContracts.Difficulty.EASY->25
+            DynamicContracts.Difficulty.NORMAL->45
+            DynamicContracts.Difficulty.HARD->70
+            DynamicContracts.Difficulty.VERY_HARD->90
+        }
+        val ambush=c.kind!=DynamicContracts.Kind.ESCORT||
+            kotlin.random.Random(c.id xor 0x41535452L).nextInt(100)<chance
+        return State(0,List(if(ambush)enemies(c) else 0){1000},List(civilians(c)){1000})
+    }
     fun hit(s:State,enemy:Boolean,index:Int,damage:Int):State{
         val hull=if(enemy)s.enemyHull else s.civilianHull
         if(index !in hull.indices||damage<=0)return s
