@@ -190,11 +190,14 @@ class GameState {
     }
     fun researchWreck(id:Int):Boolean{
         if(!canResearchWreck(id))return false
+        var salvageId:Int?=null
         val ok=wreckField.research(currentSystem.id,id,playerPoint()){w->
             // Place the recovered components in a real container. Collection is a separate action.
-            cargoDebris.add(w.sector,w.position,wreckField.salvage(w))!=null
+            salvageId=cargoDebris.add(w.sector,w.position,wreckField.salvage(w))
+            salvageId!=null
         }
         if(ok){
+            salvageId?.let{wreckField.linkSalvage(currentSystem.id,id,it)}
             energy-=scanCost
             crew.award(CrewMember.SOREN,30L)
             log("Исследованы обломки · компоненты готовы к телепортации")
@@ -231,6 +234,7 @@ class GameState {
                 if(accepted>0&&cargoHold.add(item,accepted))accepted else 0
             }
             if(count<=0)continue
+            if(count==c.lots.values.sum())wreckField.removeCollected(sectorId,c.id)
             crates++;total+=count
             if(cargoTeleportFx.size>=128)cargoTeleportFx.removeAt(0)
             cargoTeleportFx.add(CargoDebris.Teleport(c.id,sectorId,c.position))
@@ -1185,7 +1189,7 @@ class GameState {
     fun scoutTracks()=scout.tracks(pose)
     val repairDrone=RepairDrone()
     fun droneRosters()=listOf(mining.integrity,scout.integrity,repairDrone.integrity)
-    val canLaunchRepair get()=!wormhole.active&&!manualCruise&&!docking.locked&&warehouse[CargoItem.ARMOR_PANEL.ordinal]>0&&repairDrone.integrity.available>0&&!battle&&hp>0&&(hp<maxHull||armor<maxArmor)&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!fighters.active&&!repairDrone.active
+    val canLaunchRepair get()=!wormhole.active&&!manualCruise&&!docking.locked&&warehouse[CargoItem.ARMOR_PANEL.ordinal]>0&&repairDrone.integrity.available>0&&!battle&&hp>0&&(hp<maxHull||armor<maxArmor)&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!repairDrone.active
     fun toggleRepairDrone():Boolean{
         if(repairDrone.active){repairDrone.recall();return true}
         if(!canLaunchRepair||!repairDrone.start(this))return false
@@ -1193,7 +1197,7 @@ class GameState {
     }
     val fighters=FighterWing()
     val combatRating get()=CombatRatings.player(this)
-    fun canLaunchFighters(kind:FighterWing.Kind)=!wormhole.active&&!manualCruise&&!docking.locked&&hp>0&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!repairDrone.active&&fighters.airborne(kind)==0&&fighters.available(kind)>0
+    fun canLaunchFighters(kind:FighterWing.Kind)=!wormhole.active&&!manualCruise&&!docking.locked&&hp>0&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&fighters.airborne(kind)==0&&fighters.available(kind)>0
     fun toggleFighters(kind:FighterWing.Kind,count:Int=2):Boolean{
         if(fighters.airborne(kind)>0){fighters.recall(kind);return true}
         val actual=minOf(count,fighters.available(kind))
@@ -1266,7 +1270,7 @@ class GameState {
             else->null
         }
     }
-    val canLaunchDrones get()=playerMiningAllowed&&!wormhole.active&&!manualCruise&&!docking.locked&&mining.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&!fighters.active&&!repairDrone.active&&pose.speed==0&&navigationContact?.canDispatchDrones(pose)==true&&mining.hasCapacity(navigationContact,cargoHold)
+    val canLaunchDrones get()=playerMiningAllowed&&!wormhole.active&&!manualCruise&&!docking.locked&&mining.integrity.available>0&&!battle&&hp>0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&pose.speed==0&&navigationContact?.canDispatchDrones(pose)==true&&mining.hasCapacity(navigationContact,cargoHold)
     fun toggleMining():Boolean{
         if(mining.active){mining.recall();return true}
         if(!canLaunchDrones)return false

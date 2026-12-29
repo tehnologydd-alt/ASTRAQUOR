@@ -41,5 +41,23 @@ class WreckFieldTest{
         assertEquals(1,state.cargoDebris.contacts(sector).size)
         assertEquals(1,state.collectDebrisBatch().containers)
         assertTrue(state.cargo[CargoItem.CHIP.ordinal]>0)
+        assertNull(state.wreckField.find(sector,id))
+        val loaded=WreckField();assertTrue(loaded.restore(state.wreckField.encode()))
+        assertNull(loaded.find(sector,id))
+    }
+    @Test fun partialSalvageSurvivesRestore(){
+        val field=WreckField();val cargo=CargoDebris();val p=TrafficPoint(0.0,0.0,0.0)
+        val id=requireNotNull(field.ship(0,"Test",p,180f,1,0f,0f))
+        var cache=0
+        assertTrue(field.research(0,id,p){w->cache=requireNotNull(cargo.add(0,p,field.salvage(w)));true})
+        field.linkSalvage(0,id,cache)
+        assertEquals(1,cargo.collect(cache,0,p){item,_->if(item==CargoItem.CHIP)1 else 0})
+        val loaded=WreckField();assertTrue(loaded.restore(field.encode()))
+        val restored=CargoDebris();assertTrue(restored.restore(cargo.encode()))
+        loaded.reconcileSalvage(restored)
+        assertEquals(cache,loaded.find(0,id)!!.salvageId)
+        assertTrue(restored.collect(cache,0,p){_,n->n}>0)
+        loaded.reconcileSalvage(restored)
+        assertNull(loaded.find(0,id))
     }
 }
