@@ -316,7 +316,7 @@ class GameState {
             val anchor=contractBattleAnchor(c)
             if(anchor.distance(playerPoint())>12000.0)continue
             val distance=contractBattleOrigin(c).distance(destination)
-            val travel=(state.travelMetres+(elapsed*180.0).toInt()).coerceAtMost(kotlin.math.ceil(distance).toInt())
+            val travel=(state.travelMetres+(elapsed*300.0).toInt()).coerceAtMost(kotlin.math.ceil(distance).toInt())
             dynamicContracts.updateBattle(c.id,state.copy(travelMetres=travel))
             if(travel>=distance){dynamicContracts.finish(c.id,true);storyCampaign.unread=true;log("Контракт · конвой прибыл к станции")}
         }
