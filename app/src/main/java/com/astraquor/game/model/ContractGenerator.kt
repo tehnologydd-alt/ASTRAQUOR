@@ -17,9 +17,9 @@ class ContractGenerator(private val seed:Long) {
         val random=Random(seed xor (system.id.toLong() shl 32) xor cycle.toLong())
         val roles=system.stations.indices.map{system.stationKind(it)}
         val neighbours=GalaxyCatalog.neighbours(system.name).filter{it.stations.isNotEmpty()}
-        val kinds=mutableListOf(Kind.RECON,Kind.SALVAGE,Kind.RESCUE,Kind.HUNT)
+        val kinds=mutableListOf(Kind.RECON,Kind.RESCUE,Kind.HUNT)
         if(roles.isNotEmpty()){
-            kinds.add(Kind.DEFENCE)
+            kinds.add(Kind.DEFENCE);kinds.add(Kind.SALVAGE)
             if(roles.size>1||neighbours.isNotEmpty()){
                 kinds.add(Kind.ESCORT);kinds.add(Kind.DELIVERY)
             }
@@ -43,7 +43,7 @@ class ContractGenerator(private val seed:Long) {
             val destination=if(kind in listOf(Kind.ESCORT,Kind.DELIVERY)&&neighbours.isNotEmpty()&&
                 (roles.size<2||random.nextBoolean()))neighbours.random(random).id else system.id
             val id=(cycle.toLong()*100+system.id)*8+index+1
-            val freight=if(kind==Kind.SUPPLY||kind==Kind.DELIVERY){
+            val freight=if(kind==Kind.SUPPLY||kind==Kind.DELIVERY||kind==Kind.SALVAGE){
                 val target=GalaxyCatalog.systems[destination]
                 val ports=target.stations.indices.filter{index->
                     if(kind==Kind.SUPPLY)target.stationKind(index) in listOf(StationKind.REFINERY,StationKind.SHIPYARD) else true
