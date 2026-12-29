@@ -297,6 +297,10 @@ class GameState {
         val position=TrafficPoint(12000.0+(c.id%17)*900.0,2000.0,8000.0+(c.id%11)*700.0)
         TrafficContact(rescueId(c),"Повреждённый транспорт",true,0,TrafficHull(60,30.0,18.0),position,0f,0f,TrafficPhase.TRANSIT,-1,"","Сигнал бедствия",faction=faction,hullFraction=.3f+.7f*c.rescueRepair/1000f)
     }
+    fun routeToRescue(id:Long):Boolean{
+        val c=dynamicContracts.all().firstOrNull{it.id==id&&it.kind==DynamicContracts.Kind.RESCUE&&it.status==DynamicContracts.Status.ACCEPTED&&it.destinationSystem==currentSystem.id}?:return false
+        return startShipRoute(rescueId(c))
+    }
     fun launchRescueRepair(id:Long):Boolean{
         val c=dynamicContracts.all().firstOrNull{it.id==id&&it.kind==DynamicContracts.Kind.RESCUE&&it.status==DynamicContracts.Status.ACCEPTED}?:return false
         if(battle||hp<=0||docking.locked||wormhole.active||pose.speed!=0||repairDrone.active)return false
