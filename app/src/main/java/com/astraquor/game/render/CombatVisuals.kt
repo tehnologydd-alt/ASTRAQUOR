@@ -759,20 +759,25 @@ class CombatVisuals{
             Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND);Gdx.gl.glEnable(GL20.GL_CULL_FACE)
         }
     }
+    private val missileFxCenter=Vector3()
+    private val missileFxDirection=Vector3()
+    private val missileFxTail=Vector3()
+    private val missileFxA=Vector3()
+    private val missileFxB=Vector3()
     fun drawMissiles(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,
         launches:List<MissileBay.LaunchFx>,flights:List<MissileBay.Projectile>,explosions:List<MissileExplosion> = emptyList()){
         cam=camera
         right.set(cam.direction).crs(cam.up).nor();up.set(cam.up).nor()
         val rotation=pose.rotation();val inverse=pose.rotation().conjugate()
-        fun world(x:Float,y:Float,z:Float):Vector3{
-            val v=Vector3(x-ShipScale.fromMetres(pose.x),y-ShipScale.fromMetres(pose.y),z-ShipScale.fromMetres(pose.z)).scl(ShipScale.worldToScene)
+        fun world(x:Float,y:Float,z:Float,out:Vector3=missileFxCenter):Vector3{
+            val v=out.set(x-ShipScale.fromMetres(pose.x),y-ShipScale.fromMetres(pose.y),z-ShipScale.fromMetres(pose.z)).scl(ShipScale.worldToScene)
             if(local)inverse.transform(v)
             return v
         }
         fun ship(v:Vector3):Vector3{if(!local)rotation.transform(v);return v}
         fun launchPoint(f:MissileBay.LaunchFx):Vector3{
             val c=ArkonM7.launchCells[f.cell]
-            return ship(Vector3(c.x,c.y+.20f,c.z))
+            return ship(missileFxCenter.set(c.x,c.y+.20f,c.z))
         }
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
         Gdx.gl.glDepthMask(false);Gdx.gl.glDisable(GL20.GL_CULL_FACE)
@@ -785,13 +790,13 @@ class CombatVisuals{
                 val t=(f.age-.20f).coerceIn(0f,1.2f)
                 val envelope=(t/.12f).coerceIn(0f,1f)*(1f-t/1.2f).coerceIn(0f,1f)
                 val c=launchPoint(f)
-                val vertical=ship(Vector3(0f,1f,0f))
+                val vertical=ship(missileFxDirection.set(0f,1f,0f))
                 for(i in 0 until 12){
                     val age=t-i*.038f
                     if(age<=0f)continue
                     val angle=i*2.399963f+f.cell*.71f
                     val spread=.12f+age*.48f
-                    val p=c.cpy().mulAdd(vertical,.16f+age*1.85f)
+                    val p=missileFxA.set(c).mulAdd(vertical,.16f+age*1.85f)
                         .mulAdd(right,cos(angle)*spread).mulAdd(up,sin(angle)*spread*.38f)
                     val radius=.16f+age*.58f
                     disk(p,radius,if(i%3==0)0xd8e2e9 else 0x9faab7,envelope*.43f,12)
@@ -820,10 +825,10 @@ class CombatVisuals{
             }
             for(f in flights){
                 val c=world(f.x,f.y,f.z)
-                val dir=Vector3(f.dx,f.dy,f.dz)
+                val dir=missileFxDirection.set(f.dx,f.dy,f.dz)
                 if(local)inverse.transform(dir)
                 dir.nor()
-                val tail=c.cpy().mulAdd(dir,-.34f*f.type.visualScale)
+                val tail=missileFxTail.set(c).mulAdd(dir,-.34f*f.type.visualScale)
                 val width=max(.075f*f.type.visualScale,px(tail)*1.8f)
                 val rgb=f.type.color
                 // Continuous curved ribbon over the actual recent flight path.
@@ -831,15 +836,15 @@ class CombatVisuals{
                     val a=f.trail[i-1];val b=f.trail[i]
                     val fadeA=(1f-(f.age-a.age)/.85f).coerceIn(0f,1f)
                     val fadeB=(1f-(f.age-b.age)/.85f).coerceIn(0f,1f)
-                    val va=world(a.x,a.y,a.z);val vb=world(b.x,b.y,b.z)
+                    val va=world(a.x,a.y,a.z,missileFxA);val vb=world(b.x,b.y,b.z,missileFxB)
                     streak(va,vb,width*(.65f+.55f*fadeB),rgb,fadeB*.43f,fadeA*.43f)
                 }
-                val last=f.trail.lastOrNull()?.let{world(it.x,it.y,it.z)}
+                val last=f.trail.lastOrNull()?.let{world(it.x,it.y,it.z,missileFxA)}
                 if(last!=null)streak(last,tail,width*.85f,rgb,.68f,.45f)
                 val flameLength=(.75f+min(f.age,.35f)*2.4f)*f.type.visualScale
-                val end=tail.cpy().mulAdd(dir,-flameLength)
+                val end=missileFxB.set(tail).mulAdd(dir,-flameLength)
                 streak(end,tail,width*2.1f,rgb,.62f,0f)
-                streak(end.cpy().lerp(tail,.45f),tail,width*.85f,0xffe3ad,.96f,0f)
+                streak(missileFxA.set(end).lerp(tail,.45f),tail,width*.85f,0xffe3ad,.96f,0f)
                 disk(tail,width*1.2f,rgb,.84f,12)
                 disk(tail,width*.46f,0xfff6da,1f,12)
             }
@@ -860,11 +865,11 @@ class CombatVisuals{
                     val vertical=1f-2f*(i+.5f)/12f
                     val radial=sqrt((1f-vertical*vertical).coerceAtLeast(0f))
                     val angle=i*2.399963f+(e.missileId%31)*.19f
-                    val direction=Vector3(cos(angle)*radial,vertical,sin(angle)*radial)
+                    val direction=missileFxDirection.set(cos(angle)*radial,vertical,sin(angle)*radial)
                     if(local)inverse.transform(direction)
                     val reach=size*(1.4f+(3f+i%4)*t)
-                    val head=c.cpy().mulAdd(direction,reach)
-                    val tail=c.cpy().mulAdd(direction,(reach-size*(.35f+.70f*fade)).coerceAtLeast(0f))
+                    val head=missileFxA.set(c).mulAdd(direction,reach)
+                    val tail=missileFxB.set(c).mulAdd(direction,(reach-size*(.35f+.70f*fade)).coerceAtLeast(0f))
                     streak(tail,head,size*.055f,if(i%3==0)e.type.color else 0xffb04b,fade*fade*.86f,0f)
                     disk(head,max(size*.08f,px(head)),0xffe7b5,fade*fade*.8f,8)
                 }
