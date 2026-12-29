@@ -7,7 +7,7 @@ import android.widget.Toast
 
 object CameraDiagnosticDialog {
     fun show(context:Context){
-        val actions=arrayOf(if(CameraDiagnostics.enabled)"Остановить запись" else "Начать запись","Отметить скачок","Экспорт JSONL","Очистить журнал")
+        val actions=arrayOf(if(CameraDiagnostics.enabled)"Остановить запись" else "Начать запись","Отметить скачок","Сохранить JSONL в Downloads","Очистить журнал")
         AlertDialog.Builder(context).setTitle("Диагностика камеры").setItems(actions){_,which->
             when(which){
                 0->{if(!CameraDiagnostics.enabled)CameraDiagnostics.clear();CameraDiagnostics.enabled=!CameraDiagnostics.enabled;Toast.makeText(context,if(CameraDiagnostics.enabled)"Запись включена" else "Запись остановлена",Toast.LENGTH_SHORT).show()}
@@ -18,17 +18,16 @@ object CameraDiagnosticDialog {
                         put("type","metadata");put("device",android.os.Build.MODEL);put("android",android.os.Build.VERSION.RELEASE)
                         put("version",context.packageManager.getPackageInfo(context.packageName,0).versionName)
                     }.toString()
-                    try{
-                        val file=java.io.File(context.cacheDir,"camera-diagnostics.jsonl")
-                        file.bufferedWriter().use{out->out.appendLine(header);rows.forEach{out.appendLine(it)}}
-                        val uri=android.net.Uri.parse("content://"+context.packageName+".camera-diagnostics/camera-diagnostics.jsonl")
-                        val intent=Intent(Intent.ACTION_SEND).apply{
-                            type="application/octet-stream";putExtra(Intent.EXTRA_STREAM,uri)
-                            clipData=android.content.ClipData.newRawUri("Camera diagnostics",uri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    Thread{
+                        val result=runCatching{
+                            com.astraquor.game.DiagnosticFiles.save(context,"camera_"+System.currentTimeMillis()+".jsonl","application/x-ndjson"){stream->
+                                stream.bufferedWriter(Charsets.UTF_8).use{out->out.appendLine(header);rows.forEach{out.appendLine(it)}}
+                            }
                         }
-                        context.startActivity(Intent.createChooser(intent,"Отправить диагностику"))
-                    }catch(e:Exception){Toast.makeText(context,"Ошибка экспорта: "+e.message,Toast.LENGTH_LONG).show()}
+                        android.os.Handler(android.os.Looper.getMainLooper()).post{
+                            Toast.makeText(context,result.fold({ "Сохранено: "+it },{"Ошибка: "+it.message}),Toast.LENGTH_LONG).show()
+                        }
+                    }.start()
                 }
                 3->CameraDiagnostics.clear()
             }
