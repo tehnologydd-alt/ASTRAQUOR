@@ -196,6 +196,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         restoreMilitaryPatrols(p.getString("military_patrols_v1",null))
         restoreAlliedMining(p.getString("allied_mining_v1",null))
         cargoDebris.restore(p.getString("cargo_debris_v1",null))
+        restorePirates(p.getString("pirate_fleet_v1",null))
         restoreShipDisputes(p.getString("ship_disputes_v1",null))
         restoreFleetProduction(p.getString("fleet_production_v1",null))
         restoreDocking(p.getString("player_docking_v1","")?:"")
@@ -291,6 +292,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
             .putString("military_patrols_v1",s.encodeMilitaryPatrols())
             .putString("allied_mining_v1",s.encodeAlliedMining())
             .putString("cargo_debris_v1",s.cargoDebris.encode())
+            .putString("pirate_fleet_v1",s.encodePirates())
             .putString("ship_disputes_v1",s.encodeShipDisputes())
         com.astraquor.game.render.FactionTraffic.sectors.forEach{name->
             val data=s.encodeFactionTraffic(name)

@@ -29,6 +29,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var autoTarget:Button
     private lateinit var hailButton:Button
     private lateinit var salvageButton:Button
+    private lateinit var pirateButton:Button
     private lateinit var clearOreTarget:Button
     private lateinit var miningModeButton:Button
     private lateinit var miningButton:Button
@@ -138,6 +139,16 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         glass.inspectedId=null
         s.combat.storyFocus=null
         if(id!=null&&id<1000&&s.targeting.manualId==id){s.targeting.auto();changed()}
+    }
+    private lateinit var cargoOverlay:View
+    private var cargoHits:List<TargetMark> = emptyList()
+    fun updateCargoMarks(value:List<TargetMark>){
+        if(!::cargoOverlay.isInitialized||!::glass.isInitialized)return
+        val ids=s.visibleDebris().map{it.id}.toSet()
+        val origin=IntArray(2);val rootOrigin=IntArray(2)
+        glass.getLocationInWindow(origin);hudRoot.getLocationInWindow(rootOrigin)
+        cargoHits=if(s.battle)emptyList() else value.filter{it.id in ids}.map{m->m.copy(x=m.x*hudRoot.width-origin[0]+rootOrigin[0],y=m.y*hudRoot.height-origin[1]+rootOrigin[1],radiusX=t.dp(16).toFloat(),radiusY=t.dp(16).toFloat())}
+        cargoOverlay.invalidate()
     }
     private var asteroidSector=""
     private var asteroidHits:List<TargetMark> = emptyList()
@@ -608,6 +619,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             "Этот корабль станет боевой целью. Репутация фракции снизится на 15; договор о ненападении, если заключён, будет нарушен. При активном автоогне турели смогут открыть огонь.",
             listOf("Подтвердить" to {if(s.declareShipThreat(c.id))changed()}),"Отмена")
     }
+    fun showPirateDemand(){
+        if(!s.pirateDemand)return
+        MissionUi.show(t,"Входящая связь","Пиратская группа","Передайте "+s.pirateRansom+" кр. и мы уйдём. Отказ означает бой.",listOf(
+            "Заплатить" to {if(!s.answerPirates(true))android.widget.Toast.makeText(t.c,"Недостаточно кредитов или запрос истёк",android.widget.Toast.LENGTH_SHORT).show();changed()},
+            "Отказать" to {s.answerPirates(false);changed()}),"Позже")
+    }
     private fun showSalvage(){
         val cargo=s.visibleDebris()
         val origin=TrafficPoint(s.pose.x,s.pose.y,s.pose.z)
@@ -907,6 +924,21 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         glass=TacticalGlass(t)
         viewFrame=FrameLayout(t.c)
         viewFrame.addView(glass,FrameLayout.LayoutParams(-1,-1))
+        cargoOverlay=object:View(t.c){
+            private val p=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            override fun onDraw(canvas:android.graphics.Canvas){
+                p.color=0xffffb64f.toInt()
+                for(m in cargoHits){
+                    val r=t.dp(6).toFloat()
+                    p.style=android.graphics.Paint.Style.STROKE;p.strokeWidth=t.dp(1).toFloat()
+                    canvas.drawRect(m.x-r,m.y-r,m.x+r,m.y+r,p)
+                    canvas.drawLine(m.x-r,m.y,m.x+r,m.y,p)
+                    p.style=android.graphics.Paint.Style.FILL;p.textSize=t.dp(10).toFloat();p.textAlign=android.graphics.Paint.Align.CENTER
+                    canvas.drawText("Груз · "+String.format(java.util.Locale.ROOT,"%.1f км",m.metres/1000f),m.x,m.y+r+t.dp(12),p)
+                }
+            }
+        }.apply{isClickable=false;isFocusable=false}
+        viewFrame.addView(cargoOverlay,FrameLayout.LayoutParams(-1,-1))
         // Compass is attached to the full-width HUD, not the asymmetric viewport.
         viewFrame.addOnLayoutChangeListener{_,_,_,_,_,_,_,_,_->placeCompass()}
         center.addView(viewFrame,LinearLayout.LayoutParams(-1,0,1f))
@@ -948,7 +980,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                             kotlin.math.abs(event.x-m.x)<=t.dp(58)&&event.y>=m.y-t.dp(18)&&event.y<=m.y+t.dp(36)
                         }==true
                         val asteroidHit=if(!s.battle&&asteroidSector==s.sector)Targeting.inspect(asteroidHits,event.x,event.y,t.dp(5).toFloat()) else null
-                        if(asteroidHit!=null&&hit==null&&(bodyHit==null||asteroidHit.distance<bodyHit.distance)){
+                        val cargoHit=Targeting.inspect(cargoHits,event.x,event.y,t.dp(5).toFloat())
+                        if(cargoHit!=null&&(hit==null||cargoHit.distance<hit.distance)&&(bodyHit==null||cargoHit.distance<bodyHit.distance)){
+                            showSalvageDetail(cargoHit.id)
+                        }else if(asteroidHit!=null&&hit==null&&(bodyHit==null||asteroidHit.distance<bodyHit.distance)){
                             if(s.markResourceTarget(asteroidHit.id)){
                                 clearInspection();clearCelestialSelection()
                                 scannerCandidate=asteroidHit.id;scannerRouteId=asteroidHit.id
@@ -1029,6 +1064,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         targetContent.addView(hailButton,LinearLayout.LayoutParams(-1,t.dp(27)))
         salvageButton=hudButton("ГРУЗ В КОСМОСЕ",""){showSalvage()}.apply{textSize=9f;visibility=View.GONE}
         targetContent.addView(salvageButton,LinearLayout.LayoutParams(-1,t.dp(27)))
+        pirateButton=hudButton("ПИРАТЫ · ВХОДЯЩАЯ СВЯЗЬ",""){showPirateDemand()}.apply{textSize=9f;visibility=View.GONE}
+        targetContent.addView(pirateButton,LinearLayout.LayoutParams(-1,t.dp(27)))
         targetLocation=hudButton("Координаты ▾",""){
             targetCoordinatesOpen=!targetCoordinatesOpen
             flight.visibility=if(targetCoordinatesOpen)View.VISIBLE else View.GONE
@@ -1747,6 +1784,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             autoTarget.contentDescription="Автоматический выбор боевой цели"
         }else autoButton(autoTarget,"ЛЕТЕТЬ К ЦЕЛИ")
         hailButton.visibility=if(s.trafficContacts.any{it.id==glass.inspectedId&&s.canHail(it)})View.VISIBLE else View.GONE
+        pirateButton.visibility=if(s.pirateDemand)View.VISIBLE else View.GONE
         val debrisCount=s.visibleDebris().size
         salvageButton.visibility=if(debrisCount>0)View.VISIBLE else View.GONE
         salvageButton.text="ГРУЗ В КОСМОСЕ · "+debrisCount
@@ -1813,7 +1851,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
 /** The HUD radar draws only strokes and marks onto the flight surface. It is
  * read-only: the existing scan, combat recognition and input rules are untouched. */
 private class FlightMiniRadar(t:Theme,private val s:GameState):View(t.c){
-    private data class Blip(val x:Float,val y:Float,val kind:MapRelation?,val selected:Boolean=false,val angle:Float=0f,val scout:Boolean=false,val off:Boolean=false)
+    private data class Blip(val x:Float,val y:Float,val kind:MapRelation?,val selected:Boolean=false,val angle:Float=0f,val scout:Boolean=false,val off:Boolean=false,val cargo:Boolean=false)
     private val ink=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val d=resources.displayMetrics.density
     private val cyan=0xff55d9ed.toInt()
@@ -1835,10 +1873,10 @@ private class FlightMiniRadar(t:Theme,private val s:GameState):View(t.c){
         range=s.crewScanRange.coerceAtLeast(1.0)
         val frame=ShipRadar.Frame(p,range)
         val next=mutableListOf<Blip>()
-        fun add(dx:Double,dy:Double,dz:Double,relation:MapRelation?,selected:Boolean=false,angle:Float=0f,scout:Boolean=false){
+        fun add(dx:Double,dy:Double,dz:Double,relation:MapRelation?,selected:Boolean=false,angle:Float=0f,scout:Boolean=false,cargo:Boolean=false){
             val visible=frame.project(dx,dy,dz)
             val point=visible?:if(scout)frame.edge(dx,dy,dz) else return
-            next.add(Blip(point.x,point.y,relation,selected,angle,scout,visible==null))
+            next.add(Blip(point.x,point.y,relation,selected,angle,scout,visible==null,cargo))
         }
         for(c in s.trafficContacts){
             if(c.hullFraction<=0f||c.phase==TrafficPhase.SERVICE)continue
@@ -1873,6 +1911,7 @@ private class FlightMiniRadar(t:Theme,private val s:GameState):View(t.c){
             if(deposit.depleted)continue
             add(deposit.x-p.x,deposit.y-p.y,deposit.z-p.z,null,s.navigationContact?.id==deposit.id)
         }
+        for(c in s.visibleDebris())add(c.position.x-p.x,c.position.y-p.y,c.position.z-p.z,null,cargo=true)
         points=next
         val description="Радар "+(range/1000).toInt()+" км · Союзники "+points.count{it.kind==MapRelation.ALLIED}+
             " · Враги "+points.count{it.kind==MapRelation.HOSTILE}+" · Нейтральные "+points.count{it.kind==MapRelation.NEUTRAL}+
@@ -1928,7 +1967,7 @@ private class FlightMiniRadar(t:Theme,private val s:GameState):View(t.c){
                 MapRelation.HOSTILE->triangle(x,y,3.8f*d,red)
                 MapRelation.NEUTRAL->triangle(x,y,3.3f*d,gray)
                 MapRelation.UNKNOWN->label("?",x,y+2.5f*d,gray,10f)
-                null->diamond(x,y,3*d,if(b.selected)amber else 0x9944d6bf.toInt())
+                null->if(b.cargo){stroke(amber,1.2f);canvas.drawRect(x-3*d,y-3*d,x+3*d,y+3*d,ink)}else diamond(x,y,3*d,if(b.selected)amber else 0x9944d6bf.toInt())
             }
             canvas.restore()
             if(b.scout&&b.off){stroke(green);canvas.drawCircle(x,y,5*d,ink)}

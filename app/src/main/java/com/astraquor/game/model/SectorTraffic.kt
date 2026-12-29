@@ -44,13 +44,15 @@ data class TrafficContact(
     val repairState:String="",val upgrades:Int=0,val platesNeeded:Int=0,val repairedPoints:Long=0L,val mineId:Int?=null,val miningActive:Boolean=false,val miningElapsed:Double=0.0,val droneStopElapsed:Double?=null,
     val velocity:TrafficPoint=TrafficPoint(0.0,0.0,0.0),
     val faction:Int=loadout?.key?.faction?:SectorTraffic.OWNER_FACTION,
-    val squadId:Int?=null,val squadSize:Int=0,val squadRole:String="",val tacticalTarget:Int?=null,val squadLeader:Boolean=false,val withdrawing:Boolean=false,val jumpDestination:String="",val missileMask:Int=(1 shl (loadout?.missiles?.size?.coerceAtMost(4)?:0))-1
+    val squadId:Int?=null,val squadSize:Int=0,val squadRole:String="",val tacticalTarget:Int?=null,val squadLeader:Boolean=false,val withdrawing:Boolean=false,val jumpDestination:String="",val missileMask:Int=(1 shl (loadout?.missiles?.size?.coerceAtMost(4)?:0))-1,
+    val pirate:Boolean=false,val pirateHostile:Boolean=false
 ){
     val combatRating get()=loadout?.combatRating
     val defenseFraction get()=loadout?.let{DefenseMeters.hullArmor(hullFraction*it.maxHull,it.maxHull,armorPoints,it.maxArmor)}?:hullFraction.coerceIn(0f,1f)
     val shieldFraction get()=DefenseMeters.shield(shieldPoints,loadout?.maxShield?:0)
     fun distance(pose:FlightMotion.Pose)=position.distance(TrafficPoint(pose.x,pose.y,pose.z))
     val status get()=when{
+        pirate->operation
         waiting->"Ожидание дока"
         phase==TrafficPhase.SERVICE->repairState.ifEmpty{operation}
         withdrawing->"Отступление · на базу"

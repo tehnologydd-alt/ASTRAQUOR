@@ -47,6 +47,7 @@ class MainActivity:AndroidApplication(){
     }
     private val rewardNotices=java.util.ArrayDeque<String>()
     private var rewardDialog:android.app.Dialog?=null
+    private var pirateDialogueShown=false
     private fun notifyReward(message:String){
         rewardNotices.addLast(message)
         showNextReward()
@@ -154,6 +155,10 @@ class MainActivity:AndroidApplication(){
                 val droneChanged=state.droneRosters().map{it.consumeChange()}.any{it}
                 if((delivered||surveyed||repaired||manufactured||serviced>0||fighterChanged||droneChanged)&&!suppressSave)store.save(state)
                 if(state.convoyCampaign.nodeId!="contact")convoyDialogueShown=false
+                if(!state.pirateDemand)pirateDialogueShown=false
+                if(state.pirateDemand&&!pirateDialogueShown&&!com.astraquor.game.ui.MissionUi.dialogueOpen&&rewardDialog==null){
+                    pirateDialogueShown=true;audio.playNotice();hud.showPirateDemand()
+                }
                 if(!com.astraquor.game.ui.MissionUi.dialogueOpen&&rewardDialog==null&&state.convoyCampaign.nodeId=="contact"&&!convoyDialogueShown&&!com.astraquor.game.ui.MissionUi.wasDeferred(state.convoyCampaign.current)){convoyDialogueShown=true;audio.playNotice();showConvoyDialogue();if(!suppressSave)store.save(state)}
                 val storyResultBefore=state.storyCampaign.missionResult
                 val convoyWasEscorting=state.convoyCampaign.escorting
@@ -244,6 +249,7 @@ class MainActivity:AndroidApplication(){
                             lastCombatRefresh=now;hud.refresh()
                         }
                         hud.updateTargetMarks(scene.targetMarks)
+                        hud.updateCargoMarks(scene.cargoMarks)
                         hud.updateResourceMark(scene.resourceMark)
                         hud.updateAsteroidMarks(scene.asteroidMarks)
                         hud.updateCelestialMarks(scene.celestialMarks)
@@ -473,6 +479,7 @@ class MainActivity:AndroidApplication(){
         scene.hullTurning=kotlin.math.abs(state.motion.yawInput)>.01f
         scene.hullPitching=kotlin.math.abs(state.motion.pitchInput)>.01f
         scene.trafficContacts=state.trafficContacts
+        scene.cargoContacts=if(state.battle)emptyList() else state.visibleDebris()
         scene.storyHostiles=scene.trafficContacts.filter{state.hostileToPlayer(it)}.map{it.id}.toSet()
         scene.playerAllies=scene.trafficContacts.filter{state.alliedToPlayer(it)}.map{it.id}.toSet()
         scene.stationSignals=state.stationSignals

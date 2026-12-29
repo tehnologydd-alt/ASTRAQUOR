@@ -7,7 +7,7 @@ enum class MapLayer(val label:String){
     NAVIGATION("Навигация"),FLEET("Флот"),RESOURCES("Ресурсы"),ECONOMY("Экономика"),TACTICS("Тактика")
 }
 enum class MapKind {
-    PLAYER,STAR,PLANET,MOON,SHIPYARD,REFINERY,TRADE,BASE,DEPOSIT,MILITARY,TRANSPORT,MINER,DRONE,UNKNOWN,ANOMALY;
+    PLAYER,STAR,PLANET,MOON,SHIPYARD,REFINERY,TRADE,BASE,DEPOSIT,CARGO,MILITARY,TRANSPORT,MINER,DRONE,UNKNOWN,ANOMALY;
     val station get()=this in listOf(SHIPYARD,REFINERY,TRADE,BASE)
 }
 enum class MapRelation(val label:String){
@@ -28,7 +28,7 @@ object TacticalSectorMap {
         MapKind.PLAYER->true
         MapKind.STAR,MapKind.PLANET,MapKind.MOON,MapKind.ANOMALY->MapLayer.NAVIGATION in layers
         MapKind.SHIPYARD,MapKind.REFINERY,MapKind.TRADE,MapKind.BASE->MapLayer.NAVIGATION in layers||MapLayer.ECONOMY in layers
-        MapKind.DEPOSIT->MapLayer.RESOURCES in layers
+        MapKind.DEPOSIT,MapKind.CARGO->MapLayer.RESOURCES in layers
         MapKind.UNKNOWN->MapLayer.TACTICS in layers
         MapKind.DRONE->MapLayer.FLEET in layers||MapLayer.TACTICS in layers
         MapKind.MILITARY->if(relation==MapRelation.HOSTILE)MapLayer.TACTICS in layers else MapLayer.FLEET in layers||MapLayer.TACTICS in layers

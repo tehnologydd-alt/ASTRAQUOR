@@ -53,7 +53,8 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
     private fun flightStep(f:Flight,dt:Float,guided:Boolean)=minOf(
         (if(guided)f.type.speedMetres/ShipScale.WORLD_METRES else 5f)*dt,
         (f.type.rangeMetres-f.travelled).coerceAtLeast(0f)/ShipScale.WORLD_METRES)
-    private fun eligible(c:TrafficContact)=!c.civilian&&c.hullFraction>0f&&c.phase==TrafficPhase.TRANSIT&&c.loadout!=null
+    var includeCivilians=false
+    private fun eligible(c:TrafficContact)=(includeCivilians||!c.civilian)&&c.hullFraction>0f&&c.phase==TrafficPhase.TRANSIT&&c.loadout!=null
     private fun hostile(a:Int,b:Int)=a!=b&&diplomacy.relation(a,b)==FactionRelation.WAR
     private fun point(p:TrafficPoint)=Vector3(ShipScale.fromMetres(p.x),ShipScale.fromMetres(p.y),ShipScale.fromMetres(p.z))
     private fun metres(v:Vector3)=TrafficPoint(v.x.toDouble()*ShipScale.WORLD_METRES,v.y.toDouble()*ShipScale.WORLD_METRES,v.z.toDouble()*ShipScale.WORLD_METRES)

@@ -152,6 +152,18 @@ class GameState {
     val playerDiplomacy=PlayerDiplomacy()
     val factionContracts=PlayerContracts()
     val cargoDebris=CargoDebris()
+    private val pirates=PirateFleet()
+    fun encodePirates()=pirates.encode()
+    fun restorePirates(value:String?)=pirates.restore(value)
+    val pirateDemand get()=pirates.demand(sector)
+    val pirateRansom get()=PirateFleet.RANSOM
+    fun answerPirates(pay:Boolean):Boolean{
+        if(pay&&credits<pirateRansom)return false
+        if(!pirates.answer(sector,pay))return false
+        if(pay)credits-=pirateRansom
+        log(if(pay)"Пираты: выкуп принят · отход" else "Пираты: выкуп отклонён · угроза")
+        return true
+    }
     private val declaredThreats=mutableSetOf<Int>()
     private val cargoDemands=mutableSetOf<Int>()
     fun encodeShipDisputes()=declaredThreats.sorted().joinToString(",")+"|"+cargoDemands.sorted().joinToString(",")
@@ -163,6 +175,7 @@ class GameState {
         f[1].split(',').mapNotNull{it.toIntOrNull()}.filter{it>=0}.forEach{cargoDemands.add(it)}
     }
     private fun actualManifest(name:String,id:Int,release:Boolean=false):IntArray?=when{
+        pirates.owns(id)->if(release)null else pirates.manifest(id)
         interstellar.owns(id)->if(release)interstellar.jettisonCargo(id) else interstellar.cargoManifest(id)
         alliedMining.owns(id)->if(release)alliedMining.jettisonCargo(id) else alliedMining.cargoManifest(id)
         name=="Альтаир-7"->if(release)altairWorld.jettisonCargo(id) else altairWorld.cargoManifest(id)
@@ -170,6 +183,8 @@ class GameState {
     }
     private fun playerPoint()=TrafficPoint(pose.x,pose.y,pose.z)
     fun visibleDebris()=cargoDebris.contacts(currentSystem.id).filter{it.position.distance(playerPoint())<=crewRadarRange}.sortedBy{it.position.distance(playerPoint())}
+    fun canCollectDebris(id:Int)=hp>0&&!battle&&!docking.locked&&!wormhole.active&&kotlin.math.abs(pose.speed)<=100&&
+        visibleDebris().any{it.id==id&&it.position.distance(playerPoint())<=CargoDebris.PICKUP_RANGE&&it.lots.any{(item,n)->n>0&&cargoHold.freeUnits(item)>0}}
     fun collectDebris(id:Int):Int{
         if(hp<=0||battle||docking.locked||wormhole.active||kotlin.math.abs(pose.speed)>100)return 0
         val taken=cargoDebris.collect(id,currentSystem.id,playerPoint()){item,n->
@@ -214,14 +229,14 @@ class GameState {
         if(name=="Альтаир-7")altairWorld.contacts else factionWorld(name)?.contacts.orEmpty()
     private val scriptedFighters=NpcFighterSorties()
     private fun rawScriptedContacts(name:String)=storyCampaign.contacts(name)+convoyCampaign.contacts(name)+huntCampaign.contacts(name)
-    val trafficContacts:List<TrafficContact> get()=localTraffic()+interstellar.contacts(sector)+militaryPatrols.contacts(sector)+alliedMining.contacts(sector)+scriptedFighters.contacts(rawScriptedContacts(sector))+deadCampaign.contacts(sector)+falseWarCampaign.contacts(sector)
+    val trafficContacts:List<TrafficContact> get()=localTraffic()+interstellar.contacts(sector)+militaryPatrols.contacts(sector)+alliedMining.contacts(sector)+scriptedFighters.contacts(rawScriptedContacts(sector))+deadCampaign.contacts(sector)+falseWarCampaign.contacts(sector)+pirates.contacts(sector)
     fun damageTraffic(id:Int,amount:Int):Boolean=damageTrafficAt(sector,id,amount)
     fun damagePlayerTraffic(id:Int,amount:Int):Boolean{
         val victim=trafficContacts.firstOrNull{it.id==id}
-        val eligible=victim!=null&&!victim.civilian&&victim.faction!=0&&hostileToPlayer(victim)
+        val eligible=victim!=null&&!victim.civilian&&!victim.pirate&&victim.faction!=0&&hostileToPlayer(victim)
         val destroyed=damageTraffic(id,amount)
         if(destroyed&&eligible)recordFactionContract(FactionContract.VEKTAR,1)
-        if(destroyed&&victim!=null&&!scriptedContact(id)&&victim.faction in 0..3)
+        if(destroyed&&victim!=null&&!victim.pirate&&!scriptedContact(id)&&victim.faction in 0..3)
             reputationNotice(victim.faction,playerDiplomacy.change(victim.faction,-10),"Уничтожение корабля")
         return destroyed
     }
@@ -240,6 +255,7 @@ class GameState {
         return destroyed
     }
     private fun damageTrafficInternal(name:String,id:Int,amount:Int):Boolean{
+        if(pirates.owns(id))return pirates.damage(id,amount)
         if(id==950000||deadCampaign.owns(id))return false
         if(huntCampaign.owns(id))return if(name==sector)huntCampaign.damage(id,amount) else false
         if(convoyCampaign.owns(id))return if(name==convoyCampaign.sector)convoyCampaign.damage(id,amount) else false
@@ -331,10 +347,11 @@ class GameState {
         }
     }
     private val factionWar=FactionWarCombat(diplomacy).apply{onSelfDestruct={name,fx->missileSelfDestruct(name,fx)}}
+    private val pirateCombat=FactionWarCombat(diplomacy){a,b->pirates.hostile(a,b)}.apply{includeCivilians=true;onSelfDestruct={name,fx->missileSelfDestruct(name,fx)}}
     private val storyCombat=FactionWarCombat(diplomacy){a,b->storyCampaign.hostile(a,b)}.apply{onSelfDestruct={name,fx->missileSelfDestruct(name,fx)}}
-    val factionWarPulses get()=factionWar.pulses(sector)+storyCombat.pulses(sector)
-    val factionWarAims get()=factionWar.aims(sector)+storyCombat.aims(sector)
-    val factionWarMissiles get()=factionWar.projectiles(sector)+storyCombat.projectiles(sector)
+    val factionWarPulses get()=factionWar.pulses(sector)+storyCombat.pulses(sector)+pirateCombat.pulses(sector)
+    val factionWarAims get()=factionWar.aims(sector)+storyCombat.aims(sector)+pirateCombat.aims(sector)
+    val factionWarMissiles get()=factionWar.projectiles(sector)+storyCombat.projectiles(sector)+pirateCombat.projectiles(sector)
     private fun launchWarMissile(name:String,id:Int,cell:Int):MissileType?=
         if(militaryPatrols.owns(id))militaryPatrols.launchMissile(name,id,cell)
         else if(name=="Альтаир-7")altairWorld.launchMissile(id,cell)
@@ -484,6 +501,11 @@ class GameState {
             knownWarContacts(name)
         },::damageTrafficAt,{victim,attacker->diplomaticDirector.loss(victim,attacker)},
             {victim,attacker,value->diplomaticDirector.loss(victim,attacker,value)},::launchWarMissile)
+        pirates.advance(time,currentSystem,playerPoint(),hp>0&&!docking.locked&&!battle&&!wormhole.active,
+            localTraffic()+interstellar.contacts(sector)+alliedMining.contacts(sector),cargoDebris,{id->actualManifest(sector,id,true)}){message->
+            log(message);soundEvent?.invoke("interface/menu_open.ogg")
+        }
+        pirateCombat.advance(time,sector,pirates::combatSector,{name->localTraffic(name)+interstellar.contacts(name)+alliedMining.contacts(name)+pirates.contacts(name)},::damageTrafficAt,{_,_->})
         storyCombat.advance(time,sector,{if(storyCampaign.contacts(sector).isNotEmpty())setOf(sector) else emptySet()},{name->scriptedFighters.contacts(storyCampaign.contacts(name))},::damageTrafficAt,{_,_->},launch={name,id,cell->if(name==storyCampaign.encounterSector)storyCampaign.launchMissile(id,cell) else null})
         val storyBefore=storyCampaign.missionResult
         if(storyCampaign.discovered&&storyCampaign.encounterSector==sector&&storyBefore.isEmpty()){
@@ -575,9 +597,9 @@ class GameState {
 
     // Scripted opponents retain their mission-specific behavior; ordinary
     // traffic reacts to M7's independent standing, not NPC-NPC treaties.
-    fun hostileToPlayer(c:TrafficContact)=storyHostile(c.id)||(!scriptedContact(c.id)&&(c.id in declaredThreats||playerDiplomacy.standing(c.faction).hostile))
+    fun hostileToPlayer(c:TrafficContact)=if(c.pirate)c.pirateHostile||c.id in declaredThreats else storyHostile(c.id)||(!scriptedContact(c.id)&&(c.id in declaredThreats||playerDiplomacy.standing(c.faction).hostile))
     fun hostileToPlayer(id:Int)=storyHostile(id)||trafficContacts.any{it.id==id&&hostileToPlayer(it)}
-    fun alliedToPlayer(c:TrafficContact)=!hostileToPlayer(c)&&(c.id==910000||(!scriptedContact(c.id)&&playerDiplomacy.standing(c.faction)==PlayerStanding.ALLY))
+    fun alliedToPlayer(c:TrafficContact)=!c.pirate&&!hostileToPlayer(c)&&(c.id==910000||(!scriptedContact(c.id)&&playerDiplomacy.standing(c.faction)==PlayerStanding.ALLY))
     private fun scriptedContact(id:Int)=storyCampaign.owns(id)||convoyCampaign.owns(id)||huntCampaign.owns(id)||deadCampaign.owns(id)||id==950000
     fun canProvokeFaction(c:TrafficContact)=c.faction in 0..3&&!scriptedContact(c.id)&&!hostileToPlayer(c)&&c.hullFraction>0f&&shipIdentified(c)&&!battle&&!docking.locked&&hp>0
     fun canHail(c:TrafficContact)=canProvokeFaction(c)&&c.phase==TrafficPhase.TRANSIT&&ShipRadar.detects(c.distance(pose),crewRadarRange)
@@ -599,6 +621,7 @@ class GameState {
         val c=trafficContacts.firstOrNull{it.id==id}?:return false
         if(!canHail(c))return false
         if(!declaredThreats.add(id))return false
+        if(c.pirate){pirates.provoke(id);combat.storyFocus=id;return true}
         raidDiplomacy(c.faction,-15,"Объявление угрозы · "+c.name)
         combat.storyFocus=id;return true
     }
@@ -609,6 +632,7 @@ class GameState {
     fun provokeFaction(id:Int):Boolean{
         val c=trafficContacts.firstOrNull{it.id==id}?:return false
         if(!canProvokeFaction(c))return false
+        if(c.pirate)return declareShipThreat(id)
         val delta=playerDiplomacy.change(c.faction,-40-playerDiplomacy.reputation(c.faction))
         reputationNotice(c.faction,delta,"Открытая враждебность")
         return true
@@ -1569,7 +1593,7 @@ class GameState {
     }
     /** Start a fresh campaign while retaining device/audio preferences. */
     fun newGame(){
-        crew.reset();cargoDebris.reset();declaredThreats.clear();cargoDemands.clear()
+        crew.reset();cargoDebris.reset();pirates.reset();pirateCombat.reset();declaredThreats.clear();cargoDemands.clear()
         missileExplosionFx.clear();missileExplosionSector=""
         shipExplosionFx.clear();shipExplosionSector=""
         relicDecoder.reset();relicDefense.clear()

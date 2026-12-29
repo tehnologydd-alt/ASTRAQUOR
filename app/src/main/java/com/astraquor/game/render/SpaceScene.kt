@@ -918,6 +918,46 @@ class SpaceScene:ApplicationAdapter(){
                 unitName=contact.hull.size.name+" · "+contact.status,neutral=contact.id !in storyHostiles&&contact.id !in playerAllies,allied=contact.id in playerAllies&&contact.id !in storyHostiles,hullFraction=contact.defenseFraction,shieldFraction=contact.shieldFraction))
         }
     }
+    @Volatile var cargoContacts:List<com.astraquor.game.model.CargoDebris.Contact> = emptyList()
+    @Volatile var cargoMarks:List<TargetMark> = emptyList()
+        private set
+    private var cargoModel:Model?=null
+    private val cargoInstances=mutableMapOf<Int,ModelInstance>()
+    private fun renderCargo(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean){
+        val p=pose
+        val unit=ShipScale.sceneMetresPerUnit
+        val inverse=if(local)p.rotation().conjugate() else null
+        val contacts=if(trafficActive)cargoContacts.filter{it.sector==GalaxyCatalog.get(sector).id} else emptyList()
+        cargoInstances.keys.retainAll(contacts.map{it.id}.toSet())
+        val marks=mutableListOf<TargetMark>()
+        for(c in contacts){
+            val pos=Vector3(((c.position.x-p.x)/unit).toFloat(),((c.position.y-p.y)/unit).toFloat(),((c.position.z-p.z)/unit).toFloat())
+            val distance=pos.len()*unit
+            inverse?.transform(pos)
+            val delta=pos.cpy().sub(cam.position)
+            if(delta.dot(cam.direction)<=0f||local&&!ArkonBridge.throughWindow(delta))continue
+            if(distance<=5000f&&cam.frustum.sphereInFrustum(pos,30f/unit)){
+                val mesh=cargoModel?:run{
+                    val b=com.badlogic.gdx.graphics.g3d.utils.ModelBuilder()
+                    val attrs=(VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal).toLong()
+                    b.begin()
+                    b.part("shell",GL20.GL_TRIANGLES,attrs,Material(ColorAttribute.createDiffuse(Color(0x586571ff)))).box(0f,0f,0f,28f,17f,42f)
+                    val trim=b.part("frame",GL20.GL_TRIANGLES,attrs,Material(ColorAttribute.createDiffuse(Color(0xb88436ff.toInt()))))
+                    for(z in listOf(-18f,18f)){trim.box(0f,0f,z,30f,19f,3f)}
+                    b.part("beacon",GL20.GL_TRIANGLES,attrs,Material(ColorAttribute.createDiffuse(Color(0xffb64fff.toInt())),ColorAttribute.createEmissive(Color(0xff9a20ff.toInt())))).box(0f,9f,0f,6f,2f,7f)
+                    b.end().also{cargoModel=it}
+                }
+                val instance=cargoInstances.getOrPut(c.id){ModelInstance(mesh)}
+                instance.transform.idt().translate(pos)
+                if(inverse!=null)instance.transform.rotate(inverse)
+                instance.transform.rotate(Vector3.Y,(c.id*47%360).toFloat()).scale(1f/unit,1f/unit,1f/unit)
+                modelBatch.render(instance,droneLight)
+            }
+            val q=cam.project(pos.cpy(),0f,0f,w,h)
+            if(q.z in 0f..1f&&q.x in 0f..w&&q.y in 0f..h)marks.add(TargetMark(c.id,q.x/w,1f-q.y/h,15f/w,15f/h,delta.len2(),name="Груз",metres=distance.toInt(),neutral=true))
+        }
+        cargoMarks=marks
+    }
     private fun renderEnemies(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean){
         val marks=mutableListOf<com.astraquor.game.model.TargetMark>()
         val dying=shipExplosions.filter{it.retainHull}.mapNotNull{it.combat}
@@ -1014,6 +1054,7 @@ class SpaceScene:ApplicationAdapter(){
         scoutDrones.forEach{markDrone(it,DroneGeometry.scout,2100+it.id,"Разведчик-"+(it.id+1))}
         for(r in repairFlights)markDrone(r.flight,DroneGeometry.repair,2200+r.flight.id,"Ремонт-"+(r.flight.id+1))
         renderTraffic(cam,w,h,local,marks)
+        renderCargo(cam,w,h,local)
         targetMarks=marks.toList()
         celestialMarks=if(trafficActive)altairSky.navigationMarks(cam,pose,local,w,h) else emptyList()
     }
@@ -1436,7 +1477,7 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
         if(isShip){
             // Publish a complete snapshot once per combat frame, never an interim empty list.
-            if(trial!=null){targetMarks=emptyList();celestialMarks=emptyList()}
+            if(trial!=null){targetMarks=emptyList();celestialMarks=emptyList();cargoMarks=emptyList()}
             try{renderVektar(w,h,trial)}
             finally{if(offscreen)glow?.end(w.toInt(),h.toInt(),trial==null||trial.faction==1,trial?.faction==2,trial?.faction==3)}
             if(trial==null)flightFrameReady=request
@@ -1446,6 +1487,7 @@ class SpaceScene:ApplicationAdapter(){
         flightFrameReady=request
     }
     override fun dispose(){
+        cargoInstances.clear();cargoModel?.dispose();cargoModel=null;cargoContacts=emptyList();cargoMarks=emptyList()
         trafficInstances.clear();npcExhausts.clear();trafficContacts=emptyList()
         bridgeHull=null
         models.values.forEach{it.dispose()};models.clear()
