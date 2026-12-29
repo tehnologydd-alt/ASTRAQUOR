@@ -305,6 +305,12 @@ class GameState {
         val distance=origin.distance(destination)
         return if(distance<1.0)destination else origin+(destination-origin).unit()*minOf(distance,c.battleState!!.travelMetres.toDouble())
     }
+    private fun contractAmbushActive(c:DynamicContracts.Contract):Boolean{
+        val state=c.battleState?:return false
+        if(state.ambushAt==0||state.departed)return true
+        val destination=contractBattleDestination(c)?:return false
+        return state.travelMetres>=contractBattleOrigin(c).distance(destination)*state.ambushAt/100.0
+    }
     private var contractBattleClock=0.0
     private fun advanceContractBattles(dt:Double){
         contractBattleClock+=dt
@@ -312,7 +318,7 @@ class GameState {
         val elapsed=contractBattleClock;contractBattleClock=0.0
         for(c in localBattleContracts()){
             val state=c.battleState!!
-            if(c.kind!=DynamicContracts.Kind.ESCORT||state.enemyHull.any{it>0})continue
+            if(c.kind!=DynamicContracts.Kind.ESCORT||(contractAmbushActive(c)&&state.enemyHull.any{it>0}))continue
             val destination=contractBattleDestination(c)?:continue
             val anchor=contractBattleAnchor(c)
             if(anchor.distance(playerPoint())>12000.0)continue
@@ -336,7 +342,7 @@ class GameState {
         listOf(false,true).flatMap{enemy->
             val hulls=if(enemy)state.enemyHull else state.civilianHull
             hulls.mapIndexedNotNull{i,hull->
-                if(hull<=0)null else TrafficContact(battleContactId(c,enemy,i),
+                if(hull<=0||(enemy&&!contractAmbushActive(c)))null else TrafficContact(battleContactId(c,enemy,i),
                     if(enemy)"Пиратский рейдер" else "Транспорт конвоя "+(i+1),!enemy,0,
                     TrafficHull(60,30.0,18.0),anchor+TrafficPoint(i*650.0,0.0,if(enemy)3500.0 else 0.0),
                     0f,0f,TrafficPhase.TRANSIT,-1,"",if(enemy)"Нападение" else "Сопровождение",
