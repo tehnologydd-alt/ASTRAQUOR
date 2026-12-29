@@ -16,9 +16,8 @@ object DynamicContracts {
         SUPPLY("Поставка ресурсов")
     }
     enum class Status { AVAILABLE, ACCEPTED, COMPLETED, FAILED, EXPIRED }
-    enum class Difficulty(val reputationHalfPoints:Int) {
-        EASY(1), NORMAL(2), HARD(3), VERY_HARD(4);
-        val reputationPercent:Float get()=reputationHalfPoints/2f
+    enum class Difficulty(val reputationPercent:Int) {
+        EASY(1), NORMAL(2), HARD(3), VERY_HARD(5)
     }
     /** Reward items must be validated against the existing resource and missile catalog
      * by the generator. Equipment, modules and blueprints are not reward categories. */
