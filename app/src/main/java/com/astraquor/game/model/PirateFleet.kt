@@ -6,7 +6,12 @@ import kotlin.random.Random
 
 /** Independent mixed-origin raiders. Hull origin is not a diplomatic faction. */
 internal class PirateFleet{
-    companion object{const val FIRST_ID=2_000_000;const val RANSOM=6000}
+    companion object{
+        const val FIRST_ID=2_000_000;const val RANSOM=6000
+        const val MAX_GALAXY_RAIDS=3
+        const val PLAYER_RAID_INTERVAL=480.0
+        private const val INITIAL_PLAYER_GRACE=120.0
+    }
     private enum class Phase{APPROACH,DEMAND,ATTACK,LOOT,LEAVE,PATROL}
     private class Ship(val id:Int,val faction:Int,val model:Int,var point:TrafficPoint){
         val health=NpcMaintenance(NpcShipyard.commission(id,FleetHullKey(faction,false,model)))
@@ -31,7 +36,9 @@ internal class PirateFleet{
     private var cooldown=45.0
     private var seed=Random.nextInt()
     private var remoteDt=0.0
-    fun reset(){raids.clear();serial=0;cooldown=45.0;seed=Random.nextInt();remoteDt=0.0}
+    private var playerCooldown=INITIAL_PLAYER_GRACE
+    private var galaxyStarted=false
+    fun reset(){raids.clear();serial=0;cooldown=45.0;seed=Random.nextInt();remoteDt=0.0;playerCooldown=INITIAL_PLAYER_GRACE;galaxyStarted=false}
     private fun raidFor(id:Int)=raids.values.firstOrNull{r->r.ships.any{it.id==id}}
     fun owns(id:Int)=raidFor(id)!=null
     fun contacts(system:String)=raids[GalaxyCatalog.get(system).id]?.let{r->
@@ -103,27 +110,35 @@ internal class PirateFleet{
     fun advanceGalaxy(dt:Double,current:GalaxySystem,player:TrafficPoint,playerAvailable:Boolean,traffic:(String)->List<TrafficContact>,
         debris:CargoDebris,release:(String,Int)->IntArray?,notify:(String)->Unit){
         if(dt<=0)return
+        if(!galaxyStarted){galaxyStarted=true;cooldown=maxOf(cooldown,90.0)}
         cooldown-=dt
-        if(cooldown<=0&&raids.size<6){
+        playerCooldown=(playerCooldown-dt).coerceAtLeast(0.0)
+        if(cooldown<=0&&raids.size<MAX_GALAXY_RAIDS){
             val random=Random(seed xor (serial*65537))
             val choices=GalaxyCatalog.systems.filter{it.id !in raids}
-            val chosen=if(playerAvailable&&current.id !in raids&&random.nextInt(3)==0)current else choices.randomOrNull(random)
-            if(chosen!=null)spawn(chosen,player.takeIf{chosen.id==current.id&&playerAvailable},traffic(chosen.name))
-            cooldown=random.nextDouble(24.0,48.0)
+            val playerRaid=playerAvailable&&playerCooldown<=0.0&&current.id !in raids&&random.nextInt(10)==0
+            val chosen=if(playerRaid)current else choices.randomOrNull(random)
+            if(chosen!=null){
+                spawn(chosen,player.takeIf{playerRaid},traffic(chosen.name))
+                if(playerRaid&&raids[chosen.id]?.let{it.target==null&&it.phase==Phase.APPROACH}==true)playerCooldown=PLAYER_RAID_INTERVAL
+            }
+            cooldown=random.nextDouble(100.0,160.0)
         }
         remoteDt+=dt
-        val remote=remoteDt>=.5
+        val remote=remoteDt>=1.0
         for(r in raids.values.toList()){
             val here=r.sector==current.id
             if(!here&&!remote)continue
             val name=GalaxyCatalog.systems[r.sector].name
-            tick(r,if(here)dt else remoteDt,player.takeIf{here&&playerAvailable},traffic(name),debris,{release(name,it)},if(here)notify else {_:String->})
+            val before=r.phase
+            tick(r,if(here)dt else remoteDt,player.takeIf{here&&playerAvailable},traffic(name),debris,{release(name,it)},if(here)notify else {_:String->},allowPlayerTarget=here&&playerAvailable&&playerCooldown<=0.0)
+            if(here&&before==Phase.PATROL&&r.phase==Phase.APPROACH&&r.target==null)playerCooldown=PLAYER_RAID_INTERVAL
         }
         if(remote)remoteDt=0.0
     }
-    private fun tick(r:Raid,dt:Double,player:TrafficPoint?,traffic:List<TrafficContact>,debris:CargoDebris,release:(Int)->IntArray?,notify:(String)->Unit){
+    private fun tick(r:Raid,dt:Double,player:TrafficPoint?,traffic:List<TrafficContact>,debris:CargoDebris,release:(Int)->IntArray?,notify:(String)->Unit,allowPlayerTarget:Boolean=true){
         val live=r.ships.filter{it.health.alive}
-        if(live.isEmpty()){raids.remove(r.sector);if(raids.isEmpty())cooldown=45.0;return}
+        if(live.isEmpty()){raids.remove(r.sector);if(raids.isEmpty())cooldown=if(galaxyStarted)maxOf(cooldown,100.0) else 45.0;return}
         r.time+=dt;live.forEach{it.health.recover(dt)}
         val victim=traffic.firstOrNull{it.id==r.target&&it.hullFraction>0f}
         val target=if(r.target==null)player else victim?.position
@@ -162,7 +177,7 @@ internal class PirateFleet{
             Phase.PATROL->{
                 val next=traffic.filter{it.civilian&&it.freightKg>0&&it.phase==TrafficPhase.TRANSIT&&it.position.distance(lead.point)<40_000}.minByOrNull{it.position.distance(lead.point)}
                 if(next!=null){r.target=next.id;set(Phase.APPROACH)}
-                else if(player!=null&&player.distance(lead.point)<25_000){r.target=null;set(Phase.APPROACH)}
+                else if(allowPlayerTarget&&player!=null&&player.distance(lead.point)<25_000){r.target=null;set(Phase.APPROACH)}
                 else if(r.time>120.0)set(Phase.LEAVE)
                 else{
                     val angle=r.time*.018+r.sector
@@ -187,12 +202,12 @@ internal class PirateFleet{
             }
             Phase.LEAVE->{
                 live.forEach{move(it,r.exit,dt)}
-                if(r.time>130.0||live.all{it.point.distance(r.exit)<1000.0}){raids.remove(r.sector);if(raids.isEmpty())cooldown=45.0}
+                if(r.time>130.0||live.all{it.point.distance(r.exit)<1000.0}){raids.remove(r.sector);if(raids.isEmpty())cooldown=if(galaxyStarted)maxOf(cooldown,100.0) else 45.0}
             }
         }
     }
     fun encode():String{
-        val head="2|"+serial+","+cooldown+","+seed
+        val head="2|"+serial+","+cooldown+","+seed+","+playerCooldown+","+(if(galaxyStarted)1 else 0)
         return head+"|"+raids.values.joinToString("~"){r->
             val data=listOf(r.sector,r.target?:-1,r.exit.x,r.exit.y,r.exit.z,r.phase.ordinal,r.time,if(r.hostile)1 else 0,r.loot?:-1).joinToString(",")
             data+"#"+r.ships.joinToString(";"){s->
@@ -207,7 +222,11 @@ internal class PirateFleet{
             val newer=rows[0]=="2"
             val h=rows[if(newer)1 else 0].split(',')
             serial=h[0].toInt().coerceIn(0,100000);cooldown=h[1].toDouble().coerceIn(0.0,300.0)
-            if(newer)seed=h[2].toInt()
+            if(newer){
+                seed=h[2].toInt()
+                playerCooldown=h.getOrNull(3)?.toDoubleOrNull()?.takeIf{it.isFinite()}?.coerceIn(0.0,PLAYER_RAID_INTERVAL)?:INITIAL_PLAYER_GRACE
+                galaxyStarted=h.getOrNull(4)=="1"
+            }
             val records=if(newer)rows.getOrElse(2){""}.split('~').filter{it.isNotEmpty()}.map{it.split('#')}
                 else if(rows.size==3)listOf(listOf(rows[1],rows[2])) else emptyList()
             for(record in records.take(6)){

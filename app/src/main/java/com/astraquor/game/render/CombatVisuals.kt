@@ -439,6 +439,9 @@ class CombatVisuals{
                             .scl(mag).rotate(Vector3.X,-pitch).rotate(Vector3.Y,yaw).add(sourceCenter)
                         world(muzzle.x,muzzle.y,muzzle.z)
                     }else world(m.x,m.y,m.z)
+                    // Bound the whole trace: beams crossing the image remain visible,
+                    // but a wholly off-screen firefight consumes no particle geometry.
+                    if(!cam.frustum.sphereInFrustum(start.cpy().lerp(end,.5f),start.dst(end)*.5f+3f))continue
                     val v=start.cpy().lerp(end,t)
                     val u=px(v)
                     val rgb=family.color
@@ -495,6 +498,7 @@ class CombatVisuals{
                 val c=if(h.player&&damaged!=null)player(hullContactPoint(damaged))
                     else if(h.player)shell(normal,h.layer==BattleDirector.HitLayer.SHIELD) else contact(world(h.x,h.y,h.z))
                 val size=max(.14f,px(c)*9f)*tier
+                if(!h.player&&!cam.frustum.sphereInFrustum(c,size*8f))continue
                 if(h.layer==BattleDirector.HitLayer.SHIELD&&h.player){
                     val axis=if(abs(normal.y)<.92f)Vector3.Y else Vector3.X
                     val tangent=normal.cpy().crs(axis).nor()

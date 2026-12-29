@@ -70,15 +70,19 @@ class MainActivity:AndroidApplication(){
             val now=android.os.SystemClock.elapsedRealtime()
             val dt=if(lastFlightTick==0L)0f else (now-lastFlightTick)/1000f
             lastFlightTick=now
-            if(gameSessionActive)showNextReward()
             if(loadingFlight&&scene.flightFrameReady==flightRequest){
                 loadingView?.let{root.removeView(it)};loadingView=null
                 loadingFlight=false
+                flightStarted=true
                 overlay.getChildAt(0).visibility=View.VISIBLE
+                hud.refreshFlight();hud.refresh()
+                // Never advance by elapsed loading time, even on a slow device.
+                flightHandler.postDelayed(this,33L);return
             }
-            // The active session owns simulation time, not the selected UI page.
-            // Command screens and flight loading are presentation only.
-            if(gameSessionActive){
+            // A new session waits for the first prepared interactive frame. After
+            // that command pages remain live; only the actual loading barrier pauses.
+            if(gameSessionActive&&!loadingFlight&&(flightStarted||testMode)){
+                showNextReward()
                 val wasAlive=state.hp>0
                 val wasBattle=state.battle
                 val wasDocking=state.docking.phase
@@ -264,6 +268,7 @@ class MainActivity:AndroidApplication(){
             flightHandler.postDelayed(this,33L)
         }
     }
+    private var flightStarted=false
     private var loadingFlight=false
     private var flightRequest=0
     private var loadingView:FrameLayout?=null
@@ -425,7 +430,7 @@ class MainActivity:AndroidApplication(){
         // Moving between command pages must not restart running audio loops.
         if(page=="Титульный экран"){
             if(gameSessionActive&&!suppressSave)store.save(state,true)
-            gameSessionActive=false;fromFlight=false;pageHistory.clear()
+            gameSessionActive=false;flightStarted=false;fromFlight=false;pageHistory.clear()
             audio.stopEnergy()
             audioPreviousShield=null
             audio.stopEngine()
@@ -473,7 +478,6 @@ class MainActivity:AndroidApplication(){
         gameSessionActive=true
         scene.trafficActive=true
         syncScene()
-        scene.menuOnly=false
         loadingFlight=true
         flightRequest++
         scene.flightFrameRequest=flightRequest
@@ -495,6 +499,8 @@ class MainActivity:AndroidApplication(){
         column.addView(line("Подготовка графических ресурсов…",14f,0xff8b9bab.toInt()))
         cover.addView(column,FrameLayout.LayoutParams(-1,-1))
         loadingView=cover;root.addView(cover,FrameLayout.LayoutParams(-1,-1))
+        // Publish the request only after the cover and simulation gate exist.
+        scene.menuOnly=false
     }
     private fun syncScene(){
         scene.faction=state.faction;scene.shipClass=state.shipClass

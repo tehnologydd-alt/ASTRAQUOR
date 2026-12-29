@@ -149,7 +149,10 @@ class SpaceScene:ApplicationAdapter(){
                 .rotate(Vector3.X,skyProfile.pitch).rotate(Vector3.Y,skyProfile.yaw)
             FlightStar(p,star.colour,star.radius)
         }
-        asteroidNear.clear()
+        // Unique asteroid meshes belong only to the active sector. Never keep
+        // two LOD meshes for every system ever visited on the phone.
+        asteroidInstances.clear();asteroidNear.clear()
+        asteroidModels.values.forEach{it.dispose()};asteroidModels.clear()
     }
     private fun drawSectorStars(w:Float,h:Float,cam:PerspectiveCamera,inverse:Quaternion?){
         for(star in sectorStars){
@@ -636,6 +639,7 @@ class SpaceScene:ApplicationAdapter(){
             val dir=Vector3(f.dx,f.dy,f.dz)
             if(local){val q=p.rotation().conjugate();q.transform(v);q.transform(dir)}
             val instance=ModelInstance(model)
+            if(!cam.frustum.sphereInFrustum(v,f.type.visualScale*3f))continue
             instance.transform.idt().translate(v).rotate(com.badlogic.gdx.math.Quaternion().setFromCross(Vector3.Z,dir)).scale(f.type.visualScale,f.type.visualScale,f.type.visualScale)
             modelBatch.render(instance,environment)
         }
@@ -765,6 +769,8 @@ class SpaceScene:ApplicationAdapter(){
             pirateBaseInstance=ModelInstance(model)
         }
         for(rock in asteroids){
+            val firstKey=rock.id*4+(if(rock.depleted)2 else 0)
+            if(asteroidInstances.containsKey(firstKey)&&asteroidInstances.containsKey(firstKey+1))continue
             val mineralKey=if(rock.depleted)6 else rock.mineralType
             val maps=asteroidMaterials.getOrPut(mineralKey){AsteroidModel.createMaps(rock.mineralType,rock.depleted)}
             for(near in listOf(false,true)){
@@ -850,6 +856,68 @@ class SpaceScene:ApplicationAdapter(){
             modelBatch.render(item.second,droneLight);modelBatch.render(item.third,droneLight)
         }
     }
+    private fun trafficModelKey(civilian:Boolean,index:Int,race:Int,derelictId:Int?=null)=
+        derelictId?:if(civilian)100+race*CivilianFleet.COUNT+index else race*6+index
+    private fun trafficModel(civilian:Boolean,index:Int,race:Int,derelictId:Int?=null):Model{
+        val key=trafficModelKey(civilian,index,race,derelictId)
+        val ship=AltairTraffic.ship(civilian,index,race)
+        return models.getOrPut(key){
+                    if(derelictId!=null)DerelictModel.create(derelictId==940001) else {
+                    val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
+                    val siranArt=if(race==1)siranArtTexture?:VektarModel.createSiranTexture().also{siranArtTexture=it} else null
+                    val targonArt=if(race==2)targonArtTexture?:VektarModel.createTargonTexture().also{targonArtTexture=it} else null
+                    val eliorArt=if(race==3)eliorArtTexture?:VektarModel.createEliorTexture().also{eliorArtTexture=it} else null
+                    val civilianArt=if(civilian)when(race){
+                        0->civilianVektarTexture?:VektarModel.createCivilianTexture(1).also{civilianVektarTexture=it}
+                        1->civilianSiranTexture?:VektarModel.createCivilianTexture(2).also{civilianSiranTexture=it}
+                        2->civilianTargonTexture?:VektarModel.createCivilianTexture(3).also{civilianTargonTexture=it}
+                        3->civilianEliorTexture?:VektarModel.createCivilianTexture(4).also{civilianEliorTexture=it}
+                        else->null
+                    }else null
+                    val liveHull=if(civilian)CivilianFleet.hull(ship,index) else MilitaryArmament.hull(ship)
+                    VektarModel.create(liveHull,metal,siranArt,targonArt,eliorArt,null,civilianArt)
+                    }
+                }
+    }
+    private fun weaponModel(type:com.astraquor.game.model.TurretType):Pair<Model,Model>{
+        val metal=requireNotNull(metalTexture)
+        return weaponModels.getOrPut(type){
+            VektarModel.create(ArkonM7.head(type),metal,arkonArt=arkonArtTexture) to
+                VektarModel.create(ArkonM7.guns(type),metal,arkonArt=arkonArtTexture)
+        }
+    }
+    private var preparedFlightRequest=-1
+    private var preparedFrames=0
+    private var warmupRequest=-1
+    /** At most one ship/weapon asset per GL frame. Initial loading covers all
+     * contacts in the sector's render range and all possible pirate hulls. */
+    private fun prepareFlightModels(initial:Boolean):Boolean{
+        if(initial){
+            if(combatVisuals==null){combatVisuals=CombatVisuals();return false}
+            for(type in com.astraquor.game.model.TurretType.values())if(type !in weaponModels){weaponModel(type);return false}
+            for(race in 0..3)if(race !in exhaustModels){
+                exhaustModels[race]=VektarExhaust.create(race==1,race==2,race==3);return false
+            }
+        }
+        for(enemy in combatTargets+shipExplosions.filter{it.retainHull}.mapNotNull{it.combat}){
+            if(enemy.faction !in 0..3)continue
+            val index=enemy.shipClass.coerceIn(0,5)
+            if(trafficModelKey(false,index,enemy.faction) !in models){trafficModel(false,index,enemy.faction);return false}
+        }
+        val contacts=trafficContacts+shipExplosions.filter{it.retainHull}.mapNotNull{it.traffic}
+        for(c in contacts.asSequence().filter{it.distance(pose)<=45_000.0}.filter{c->
+            trafficModelKey(c.civilian,c.modelIndex,c.faction,c.id.takeIf{it in 940000..940001||it==950000}) !in models
+        }.sortedBy{it.distance(pose)}){
+            val derelict=c.id.takeIf{it in 940000..940001||it==950000}
+            if(trafficModelKey(c.civilian,c.modelIndex,c.faction,derelict) !in models){
+                trafficModel(c.civilian,c.modelIndex,c.faction,derelict);return false
+            }
+        }
+        if(initial)for(race in 0..3)for(index in 1..2){
+            if(trafficModelKey(false,index,race) !in models){trafficModel(false,index,race);return false}
+        }
+        return true
+    }
     private fun renderTraffic(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean,marks:MutableList<TargetMark>){
         if(!trafficActive)return
         val dying=shipExplosions.filter{it.retainHull}.mapNotNull{it.traffic}
@@ -862,7 +930,11 @@ class SpaceScene:ApplicationAdapter(){
             npcExhausts.keys.removeAll{it.first>=SectorTraffic.FIRST_ID}
             weaponInstances.keys.removeAll{it>=1_000_000+(1000+SectorTraffic.FIRST_ID)*64}
         }
-        trafficInstances.keys.retainAll(contacts.map{it.id}.toSet())
+        val liveTraffic=contacts.map{it.id}.toSet()
+        trafficInstances.keys.retainAll(liveTraffic)
+        val liveCombat=(combatTargets.map{it.id}+shipExplosions.mapNotNull{it.combat?.id}).toSet()
+        npcExhausts.keys.retainAll(npcExhausts.keys.filter{it.first in liveTraffic||it.first in liveCombat}.toSet())
+        weaponInstances.keys.removeAll{key->key>=1_000_000&&((key-1_000_000)/64).let{id->id !in liveCombat&&id-1000 !in liveTraffic}}
         val player=pose
         val unit=ShipScale.sceneMetresPerUnit
         val inverse=if(local)player.rotation().conjugate() else null
@@ -883,26 +955,9 @@ class SpaceScene:ApplicationAdapter(){
             if(!cam.frustum.sphereInFrustum(position,boundsRadius))continue
             // Keep the physical scale even at ports; distant targets are
             // discoverable with neutral HUD contacts, not enlarged hulls.
-            val key=if(derelict)contact.id else if(contact.civilian)100+contact.faction*CivilianFleet.COUNT+contact.modelIndex else contact.faction*6+contact.modelIndex
-            if(distance<18_000f||contact.hull.length/distance.coerceAtLeast(1f)*h>2f){
-                val model=models.getOrPut(key){
-                    if(derelict)DerelictModel.create(contact.id==940001) else {
-                    val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
-                    val race=contact.faction
-                    val siranArt=if(race==1)siranArtTexture?:VektarModel.createSiranTexture().also{siranArtTexture=it} else null
-                    val targonArt=if(race==2)targonArtTexture?:VektarModel.createTargonTexture().also{targonArtTexture=it} else null
-                    val eliorArt=if(race==3)eliorArtTexture?:VektarModel.createEliorTexture().also{eliorArtTexture=it} else null
-                    val civilianArt=if(contact.civilian)when(race){
-                        0->civilianVektarTexture?:VektarModel.createCivilianTexture(1).also{civilianVektarTexture=it}
-                        1->civilianSiranTexture?:VektarModel.createCivilianTexture(2).also{civilianSiranTexture=it}
-                        2->civilianTargonTexture?:VektarModel.createCivilianTexture(3).also{civilianTargonTexture=it}
-                        3->civilianEliorTexture?:VektarModel.createCivilianTexture(4).also{civilianEliorTexture=it}
-                        else->null
-                    }else null
-                    val liveHull=if(contact.civilian)CivilianFleet.hull(ship,contact.modelIndex) else MilitaryArmament.hull(ship)
-                    VektarModel.create(liveHull,metal,siranArt,targonArt,eliorArt,null,civilianArt)
-                    }
-                }
+            val key=trafficModelKey(contact.civilian,contact.modelIndex,contact.faction,contact.id.takeIf{derelict})
+            if((distance<18_000f||contact.hull.length/distance.coerceAtLeast(1f)*h>2f)&&models.containsKey(key)){
+                val model=models.getValue(key)
                 val instance=trafficInstances[contact.id]?.takeIf{it.model===model}?:ModelInstance(model).also{trafficInstances[contact.id]=it}
                 val centre=AltairTraffic.centre(contact.civilian,contact.modelIndex,contact.faction)
                 instance.transform.idt().translate(position)
@@ -912,7 +967,7 @@ class SpaceScene:ApplicationAdapter(){
                 modelBatch.render(instance,droneLight)
                 // Details smaller than 20 screen pixels only add draw calls; hull and markers stay visible.
                 val projectedPixels=boundsRadius*2f*h/(2f*forward.coerceAtLeast(.01f)*kotlin.math.tan(cam.fieldOfView*kotlin.math.PI.toFloat()/360f))
-                if(!derelict&&contact.id !in dyingIds&&projectedPixels>=20f){
+                if(!derelict&&contact.id !in dyingIds&&projectedPixels>=32f){
                 if(contact.civilian){
                     val mounts=ship.copy(hardpoints=ship.hardpoints.mapIndexed{i,m->
                         m.copy(type=contact.loadout?.weapon(m.id)?:CivilianFleet.weapons(contact.modelIndex).getOrNull(i),y=m.y+.04f)
@@ -949,12 +1004,12 @@ class SpaceScene:ApplicationAdapter(){
     private var frameCargo:List<com.astraquor.game.model.CargoDebris.Contact> = emptyList()
     // Prepare GPU resources before a ModelBatch is active. Keep allocation bounded
     // independently of how many persistent cargo records remain in the save.
-    private fun prepareCargo(){
+    private fun prepareCargo(forceModel:Boolean=false){
         val p=pose;val sectorId=GalaxyCatalog.get(sector).id
         frameCargo=if(trafficActive)cargoContacts.asSequence().filter{it.sector==sectorId}.take(128).toList() else emptyList()
         val near=frameCargo.filter{it.position.distance(com.astraquor.game.model.TrafficPoint(p.x,p.y,p.z))<=5000.0}
         cargoInstances.keys.retainAll(near.map{it.id}.toSet())
-        if(near.isEmpty()||cargoModelFailed)return
+        if((near.isEmpty()&&!forceModel)||cargoModelFailed)return
         try{
             val mesh=cargoModel?:run{
                 val b=com.badlogic.gdx.graphics.g3d.utils.ModelBuilder()
@@ -1003,13 +1058,14 @@ class SpaceScene:ApplicationAdapter(){
         val marks=mutableListOf<com.astraquor.game.model.TargetMark>()
         val dying=shipExplosions.filter{it.retainHull}.mapNotNull{it.combat}
         val dyingIds=dying.map{it.id}.toSet()
+        practiceTargets.keys.retainAll((combatTargets.map{it.id}+dyingIds).toSet())
         if(telemetry.battle||dying.isNotEmpty()){
             for(enemy in combatTargets.filter{it.id !in dyingIds}+dying){
                 if(enemy.hp<=0&&enemy.id !in dyingIds)continue
                 val ship=ShipScale.ship(enemy.faction,enemy.shipClass)
                 val physicalScale=ShipScale.visualScale(ship)
                 val key=enemy.faction*6+enemy.shipClass
-                val m=practiceModels.getOrPut(key){
+                val m=if(enemy.faction in 0..3)models[trafficModelKey(false,enemy.shipClass.coerceIn(0,5),enemy.faction)] else practiceModels.getOrPut(key){
                     val metal=metalTexture?:VektarModel.createMetalTexture().also{metalTexture=it}
                     val art=if(enemy.faction==1)siranArtTexture?:VektarModel.createSiranTexture().also{siranArtTexture=it} else null
                     val targonArt=if(enemy.faction==2)targonArtTexture?:VektarModel.createTargonTexture().also{targonArtTexture=it} else null
@@ -1017,7 +1073,6 @@ class SpaceScene:ApplicationAdapter(){
                     val arkonArt=if(enemy.faction==4)arkonArtTexture?:VektarModel.createArkonTexture().also{arkonArtTexture=it} else null
                     VektarModel.create(MilitaryArmament.hull(ship),metal,art,targonArt,eliorArt,arkonArt)
                 }
-                val target=practiceTargets[enemy.id]?.takeIf{it.model===m}?:ModelInstance(m).also{practiceTargets[enemy.id]=it}
                 val position=enemyPosition(enemy,local)
                 val delta=position.cpy().sub(cam.position)
                 val right=cam.direction.cpy().crs(cam.up).nor()
@@ -1025,13 +1080,20 @@ class SpaceScene:ApplicationAdapter(){
                 val distance=position.len()*ShipScale.sceneMetresPerUnit
                 val magnification=ShipScale.combatMagnification(distance,forward*ShipScale.sceneMetresPerUnit,ship.lengthMeters.toFloat(),cam.fieldOfView)
                 val scale=physicalScale*magnification
-                target.transform.idt().translate(position)
-                if(local)target.transform.rotate(pose.rotation().conjugate())
-                target.transform.rotate(Vector3.Y,enemy.yaw).rotate(Vector3.X,-enemy.pitch).scale(scale,scale,scale)
-                modelBatch.render(target,environment)
+                // Markers retain off-screen bearings but invisible geometry,
+                // turrets and exhausts must not submit draw calls.
+                if(m!=null&&cam.frustum.sphereInFrustum(position,ship.radius*scale*1.2f)){
+                    val target=practiceTargets[enemy.id]?.takeIf{it.model===m}?:ModelInstance(m).also{practiceTargets[enemy.id]=it}
+                    target.transform.idt().translate(position)
+                    if(local)target.transform.rotate(pose.rotation().conjugate())
+                    target.transform.rotate(Vector3.Y,enemy.yaw).rotate(Vector3.X,-enemy.pitch).scale(scale,scale,scale)
+                    modelBatch.render(target,environment)
+                    if(enemy.id !in dyingIds){
+                        renderMilitaryTurrets(enemy.id,ship,target.transform,militaryAims[enemy.id],miningClock,enemy.loadout)
+                        renderNpcExhaust(enemy.id,enemy.faction,target.transform,ship,750)
+                    }
+                }
                 if(enemy.id in dyingIds)continue
-                renderMilitaryTurrets(enemy.id,ship,target.transform,militaryAims[enemy.id],miningClock,enemy.loadout)
-                renderNpcExhaust(enemy.id,enemy.faction,target.transform,ship,750)
                 val bearing=com.astraquor.game.model.TargetNavigation.bearing(delta.dot(right),delta.dot(cam.up),forward)
                 val metres=distance.toInt()
                 var visible=forward>0f
@@ -1236,6 +1298,8 @@ class SpaceScene:ApplicationAdapter(){
                 val scale=ShipScale.visualScale(ship)
                 transform.rotate(Vector3.Y,c.yaw).rotate(Vector3.X,-c.pitch).scale(scale,scale,scale).translate(-centre.x,-centre.y,-centre.z)
                 val rock=if(c.phase==TrafficPhase.MINING)asteroids.firstOrNull{it.id==c.mineId} else null
+                val bound=if(rock!=null)position(rock.x,rock.y,rock.z) else p
+                if(!cam.frustum.sphereInFrustum(p.cpy().lerp(bound,.5f),p.dst(bound)*.5f+1500f/unit))continue
                 val elapsed=if(rock!=null)c.miningElapsed else -1.0
                 drawNpcMiningWing(cam,ship,transform,c.id,elapsed,c.droneStopElapsed,rock,local)
             }
@@ -1249,6 +1313,7 @@ class SpaceScene:ApplicationAdapter(){
                 val scale=ShipScale.visualScale(ship)
                 transform.rotate(Vector3.Y,c.yaw).rotate(Vector3.X,-c.pitch).scale(scale,scale,scale).translate(-centre.x,-centre.y,-centre.z)
                 val target=position(rock.x,rock.y,rock.z)
+                if(!cam.frustum.sphereInFrustum(p.cpy().lerp(target,.5f),p.dst(target)*.5f+rock.radiusMetres/unit))return@flatMap emptyList<Pair<Vector3,Vector3>>()
                 ship.miningHeads.map{head->
                     val origin=head.cpy().mul(transform)
                     val normal=origin.cpy().sub(target).nor()
@@ -1514,7 +1579,13 @@ class SpaceScene:ApplicationAdapter(){
             FlightCrashReport.renderStage="sector sky and asteroids"
             val name=sector;selectSky(GalaxyCatalog.get(name));altairSky.selectSector(name);prepareAsteroids()
             FlightCrashReport.renderStage="cargo preparation"
-            prepareCargo()
+            prepareCargo(forceModel=preparedFlightRequest!=request)
+            FlightCrashReport.renderStage="ship and weapon preparation"
+            if(warmupRequest!=request){warmupRequest=request;preparedFrames=0}
+            val initial=preparedFlightRequest!=request
+            val ready=prepareFlightModels(initial)
+            if(initial&&!ready)return
+            if(initial)preparedFlightRequest=request
         }
         updateSunlight(trial==null,mode!=1)
         val glow=if(isShip&&(trial!=null||effects))glowPass else null
@@ -1531,12 +1602,12 @@ class SpaceScene:ApplicationAdapter(){
             FlightCrashReport.renderStage="external flight rendering"
             try{renderVektar(w,h,trial)}
             finally{if(offscreen)glow?.end(w.toInt(),h.toInt(),trial==null||trial.faction==1,trial?.faction==2,trial?.faction==3)}
-            if(trial==null)flightFrameReady=request
+            if(trial==null&&++preparedFrames>=2)flightFrameReady=request
             return
         }
         FlightCrashReport.renderStage="bridge rendering"
         renderBridge(w,h)
-        flightFrameReady=request
+        if(++preparedFrames>=2)flightFrameReady=request
     }
     override fun dispose(){
         cargoInstances.clear();cargoModel?.dispose();cargoModel=null;cargoModelFailed=false;frameCargo=emptyList();cargoContacts=emptyList();cargoMarks=emptyList()

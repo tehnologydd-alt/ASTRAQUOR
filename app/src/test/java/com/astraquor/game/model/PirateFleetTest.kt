@@ -35,12 +35,24 @@ class PirateFleetTest{
     @Test fun galaxyRaidsRunInMultipleSectorsWithoutPlayer(){
         val fleet=PirateFleet();val debris=CargoDebris()
         val current=GalaxyCatalog.systems.first()
-        repeat(150){fleet.advanceGalaxy(1.0,current,origin,false,{emptyList()},debris,{_,_->null},{})}
+        val visited=mutableSetOf<Int>()
+        repeat(650){
+            fleet.advanceGalaxy(1.0,current,origin,false,{emptyList()},debris,{_,_->null},{})
+            val active=GalaxyCatalog.systems.filter{fleet.contacts(it.name).isNotEmpty()}
+            assertTrue(active.size<=PirateFleet.MAX_GALAXY_RAIDS)
+            visited.addAll(active.map{it.id})
+        }
         val occupied=GalaxyCatalog.systems.filter{fleet.contacts(it.name).isNotEmpty()}
-        assertTrue(occupied.size>=2)
+        assertTrue(visited.size>=2)
         val ids=occupied.flatMap{fleet.contacts(it.name).map{c->c.id}}
         assertEquals(ids.size,ids.distinct().size)
         val copy=PirateFleet();copy.restore(fleet.encode())
         assertEquals(ids,occupied.flatMap{copy.contacts(it.name).map{c->c.id}})
+    }
+    @Test fun newGalaxySessionCannotSpawnImmediateRaid(){
+        val fleet=PirateFleet();val debris=CargoDebris()
+        repeat(89){fleet.advanceGalaxy(1.0,system,origin,true,{emptyList()},debris,{_,_->null},{})}
+        assertTrue(GalaxyCatalog.systems.all{fleet.contacts(it.name).isEmpty()})
+        assertFalse(fleet.demand(system.name))
     }
 }
