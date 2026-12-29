@@ -288,7 +288,33 @@ class GameState {
         if(name=="Альтаир-7")altairWorld.contacts else factionWorld(name)?.contacts.orEmpty()
     private val scriptedFighters=NpcFighterSorties()
     private fun rawScriptedContacts(name:String)=storyCampaign.contacts(name)+convoyCampaign.contacts(name)+huntCampaign.contacts(name)
-    val trafficContacts:List<TrafficContact> get()=localTraffic()+interstellar.contacts(sector)+militaryPatrols.contacts(sector)+alliedMining.contacts(sector)+scriptedFighters.contacts(rawScriptedContacts(sector))+deadCampaign.contacts(sector)+falseWarCampaign.contacts(sector)+pirates.contacts(sector)
+    val trafficContacts:List<TrafficContact> get()=rescueContacts()+localTraffic()+interstellar.contacts(sector)+militaryPatrols.contacts(sector)+alliedMining.contacts(sector)+scriptedFighters.contacts(rawScriptedContacts(sector))+deadCampaign.contacts(sector)+falseWarCampaign.contacts(sector)+pirates.contacts(sector)
+    private fun rescueId(c:DynamicContracts.Contract)=1_500_000_000+(c.id%400_000_000L).toInt()
+    private fun rescueContacts():List<TrafficContact> = dynamicContracts.all().filter{
+        it.kind==DynamicContracts.Kind.RESCUE&&it.status==DynamicContracts.Status.ACCEPTED&&it.destinationSystem==currentSystem.id
+    }.map{c->
+        val faction=when(c.faction){GalaxyOwner.VEKTAR->0;GalaxyOwner.SIRAN->1;GalaxyOwner.TARGON->2;GalaxyOwner.ELIOR->3;else->0}
+        val position=TrafficPoint(12000.0+(c.id%17)*900.0,2000.0,8000.0+(c.id%11)*700.0)
+        TrafficContact(rescueId(c),"Повреждённый транспорт",true,0,TrafficHull(60,30.0,18.0),position,0f,0f,TrafficPhase.TRANSIT,-1,"","Сигнал бедствия",faction=faction,hullFraction=.3f+.7f*c.rescueRepair/1000f)
+    }
+    fun launchRescueRepair(id:Long):Boolean{
+        val c=dynamicContracts.all().firstOrNull{it.id==id&&it.kind==DynamicContracts.Kind.RESCUE&&it.status==DynamicContracts.Status.ACCEPTED}?:return false
+        if(battle||hp<=0||docking.locked||wormhole.active||pose.speed!=0||repairDrone.active)return false
+        val contact=rescueContacts().firstOrNull{it.id==rescueId(c)}?:return false
+        if(contact.distance(pose)>1000.0)return false
+        return repairDrone.startExternal(this,object:RepairDrone.ExternalTarget{
+            override fun position():com.badlogic.gdx.math.Vector3?{
+                val target=rescueContacts().firstOrNull{it.id==rescueId(c)}?:return null
+                return pose.rotation().conjugate().transform(com.badlogic.gdx.math.Vector3((target.position.x-pose.x).toFloat(),(target.position.y-pose.y).toFloat(),(target.position.z-pose.z).toFloat()))
+            }
+            override fun needsRepair()=dynamicContracts.all().any{it.id==id&&it.status==DynamicContracts.Status.ACCEPTED}
+            override fun repair(points:Int):Int{
+                val amount=dynamicContracts.repairRescue(id,points)
+                if(!needsRepair()){storyCampaign.unread=true;log("Спасательная операция · ремонт завершён")}
+                return amount
+            }
+        })
+    }
     fun damageTraffic(id:Int,amount:Int):Boolean=damageTrafficAt(sector,id,amount)
     fun damagePlayerTraffic(id:Int,amount:Int):Boolean{
         val victim=trafficContacts.firstOrNull{it.id==id}
