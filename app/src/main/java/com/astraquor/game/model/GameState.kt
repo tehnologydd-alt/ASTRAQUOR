@@ -292,7 +292,8 @@ class GameState {
     private fun battleContactId(c:DynamicContracts.Contract,enemy:Boolean,index:Int)=
         1_000_000_000+((c.id%20_000_000L)*20).toInt()+(if(enemy)10 else 0)+index
     private fun localBattleContracts()=dynamicContracts.all().filter{
-        it.status==DynamicContracts.Status.ACCEPTED&&it.destinationSystem==currentSystem.id&&it.battleState!=null
+        it.status==DynamicContracts.Status.ACCEPTED&&it.battleState!=null&&
+            (if(it.kind==DynamicContracts.Kind.ESCORT&&!it.battleState.departed)it.originSystem else it.destinationSystem)==currentSystem.id
     }
     private fun contractBattleDestination(c:DynamicContracts.Contract):TrafficPoint? =
         currentSystem.stations.indices.flatMap{stationPorts(it)}.firstOrNull()?.approach
@@ -318,7 +319,12 @@ class GameState {
             val distance=contractBattleOrigin(c).distance(destination)
             val travel=(state.travelMetres+(elapsed*300.0).toInt()).coerceAtMost(kotlin.math.ceil(distance).toInt())
             dynamicContracts.updateBattle(c.id,state.copy(travelMetres=travel))
-            if(travel>=distance){dynamicContracts.finish(c.id,true);storyCampaign.unread=true;log("Контракт · конвой прибыл к станции")}
+            if(travel>=distance){
+                if(c.originSystem!=c.destinationSystem&&!state.departed){
+                    dynamicContracts.updateBattle(c.id,state.copy(travelMetres=0,departed=true))
+                    log("Контракт · конвой перешёл в систему "+GalaxyCatalog.systems[c.destinationSystem].name)
+                }else{dynamicContracts.finish(c.id,true);storyCampaign.unread=true;log("Контракт · конвой прибыл к станции")}
+            }
         }
     }
     private val contractFits=mutableMapOf<Int,NpcLoadout>()
