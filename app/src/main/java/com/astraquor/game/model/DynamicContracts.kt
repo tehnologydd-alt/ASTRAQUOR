@@ -1,0 +1,55 @@
+package com.astraquor.game.model
+
+/** Ordinary faction contracts are independent of story campaign progress. */
+object DynamicContracts {
+    enum class Kind(val label:String) {
+        ESCORT("Сопровождение конвоя"),
+        DELIVERY("Перевозка груза"),
+        HUNT("Охота на пиратов"),
+        DEFENCE("Защита станции"),
+        RESCUE("Спасательная операция"),
+        RECON("Разведка территории"),
+        SALVAGE("Поиск потерянного груза"),
+        SUPPLY("Поставка ресурсов")
+    }
+    enum class Status { AVAILABLE, ACCEPTED, COMPLETED, FAILED, EXPIRED }
+    enum class Difficulty(val reputationHalfPoints:Int) {
+        EASY(1), NORMAL(2), HARD(3), VERY_HARD(4);
+        val reputationPercent:Float get()=reputationHalfPoints/2f
+    }
+    /** Reward items must be validated against the existing resource and missile catalog
+     * by the generator. Equipment, modules and blueprints are not reward categories. */
+    data class Reward(val credits:Long, val materials:Map<CargoItem,Int>, val missiles:Map<String,Int>) {
+        init {
+            require(credits>=0)
+            require(materials.values.all{it>0})
+            require(missiles.all{it.key.isNotBlank()&&it.value>0})
+            require(credits>0||materials.isNotEmpty()||missiles.isNotEmpty())
+        }
+    }
+    data class Contract(
+        val id:Long,
+        val kind:Kind,
+        val faction:GalaxyOwner,
+        val issuerId:String,
+        val originSystem:Int,
+        val destinationSystem:Int,
+        val difficulty:Difficulty,
+        val reward:Reward,
+        val expiresAt:Long,
+        val status:Status=Status.AVAILABLE
+    ) {
+        init {
+            require(id>0&&issuerId.isNotBlank())
+            require(originSystem in GalaxyCatalog.systems.indices)
+            require(destinationSystem in GalaxyCatalog.systems.indices)
+            require(expiresAt>=0)
+        }
+        fun accept(now:Long):Contract? =
+            if(status==Status.AVAILABLE&&now<expiresAt)copy(status=Status.ACCEPTED) else null
+        fun expire(now:Long):Contract =
+            if(status==Status.AVAILABLE&&now>=expiresAt)copy(status=Status.EXPIRED) else this
+        fun finish(success:Boolean):Contract? =
+            if(status==Status.ACCEPTED)copy(status=if(success)Status.COMPLETED else Status.FAILED) else null
+    }
+}
