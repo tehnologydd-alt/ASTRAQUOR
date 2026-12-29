@@ -46,7 +46,8 @@ object DynamicContracts {
         val freight:Freight?=null,
         val reserved:Int=0,
         val salvageContainer:Int=0,
-        val rescueRepair:Int=0
+        val rescueRepair:Int=0,
+        val battleState:ContractBattle.State?=null
     ) {
         init {
             require(id>0&&issuerId.isNotBlank())
