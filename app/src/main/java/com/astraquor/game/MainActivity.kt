@@ -23,6 +23,8 @@ class MainActivity:AndroidApplication(){
     private val scene=SpaceScene()
     private lateinit var memoryDiagnostics:MemoryDiagnostics
     private var lastMemorySnapshot=0L
+    private var lastNeighbourRockSnapshot=0L
+    private var neighbourRockSector=""
     private val flightHandler=android.os.Handler(android.os.Looper.getMainLooper())
     private var lastFlightTick=0L
     private var audioMiningIds=emptySet<Int>()
@@ -579,6 +581,11 @@ class MainActivity:AndroidApplication(){
         scene.relicVisual=state.relicVisual
         scene.resourceWaypoint=state.navigationContact?.let{ResourceWaypoint(state.sector,it.id,it.name,it.x,it.y,it.z)}
         scene.asteroids=state.survey.all(state.sector).map{it.snapshot()}
+        val rockNow=android.os.SystemClock.elapsedRealtime()
+        if(neighbourRockSector!=state.sector||rockNow-lastNeighbourRockSnapshot>=5000L){
+            neighbourRockSector=state.sector;lastNeighbourRockSnapshot=rockNow
+            scene.neighbourAsteroids=com.astraquor.game.model.GalaxyCatalog.neighbours(state.sector).associate{system->system.name to state.survey.all(system.name).map{it.snapshot()}}
+        }
         scene.combatTargets=if(state.battle)state.targeting.targets else emptyList()
         scene.telemetry=ArkonBridge.Telemetry(state.speed,state.heading,state.hp,state.armor,state.shield,state.energy,state.enemyHp,state.battle,state.pose.pitch,state.pose.roll,state.maxShield,state.maxArmor,state.maxEnergy,state.shieldGenerator.fieldRgb)
         scene.combatPulses=state.combat.pulses+state.factionWarPulses
