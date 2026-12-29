@@ -2306,7 +2306,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val finished=listOf(s.homeCampaign.completed,s.storyCampaign.missionResult.isNotEmpty(),s.convoyCampaign.result.isNotEmpty(),s.earthCampaignCompleted,s.falseWarCampaign.completed,s.deadCampaign.completed,s.huntCampaign.result.isNotEmpty(),false,false)
                 titles.forEachIndexed{index,title->
                     if(finished[index]&&missionChoice!=index)return@forEachIndexed
-                    rail.addView(tabletButton(t,title,index==missionChoice){missionChoice=index;open(page)}.apply{setTextColor(if(index==missionChoice)t.gold else if(available[index])t.white else t.muted);textSize=10.5f},LinearLayout.LayoutParams(-1,0,1f).apply{bottomMargin=t.dp(2)})
+                    rail.addView(tabletButton(t,if(index==7&&s.dynamicContracts.hasUnread())"● "+title else title,index==missionChoice){missionChoice=index;open(page)}.apply{setTextColor(if(index==missionChoice)t.gold else if(available[index])t.white else t.muted);textSize=10.5f},LinearLayout.LayoutParams(-1,0,1f).apply{bottomMargin=t.dp(2)})
                 }
                 pair.addView(rail,LinearLayout.LayoutParams(0,-1,1f).apply{rightMargin=t.dp(4)})
                 val dossier=detailPanel()
@@ -2412,6 +2412,19 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     }
                     7->{
                 val contracts=FactionContract.values().toList()
+                val dynamicList=t.column();body.addView(dynamicList)
+                val dynamic=s.refreshDynamicContracts(System.currentTimeMillis(),s.territoryFaction?.let{listOf("scout_"+it,"interceptor_"+it)}?:emptyList())
+                dynamic.filter{c->when(contractFilter){1->c.status==DynamicContracts.Status.AVAILABLE;2->c.status==DynamicContracts.Status.ACCEPTED;3->s.dynamicContracts.pendingRewards().any{it.id==c.id};else->c.status!=DynamicContracts.Status.COMPLETED||s.dynamicContracts.pendingRewards().any{it.id==c.id}}}.forEach{c->
+                    val title=(if(s.dynamicContracts.unread(c.id))"● " else "")+c.kind.label
+                    dynamicList.addView(t.button(title){
+                        s.dynamicContracts.markViewed(c.id);changed()
+                        val actions=mutableListOf<Pair<String,()->Unit>>()
+                        if(c.status==DynamicContracts.Status.AVAILABLE)actions.add("Принять" to {s.acceptDynamicContract(c.id,System.currentTimeMillis());update(page)})
+                        if(s.battleContractLocal(c.id))actions.add("Лететь к / Следовать" to {s.routeToBattleContract(c.id);changed()})
+                        if(s.dynamicContracts.pendingRewards().any{it.id==c.id})actions.add("Награда" to {s.claimDynamicContract(c.id);update(page)})
+                        MissionUi.show(t,c.kind.label,c.faction.label,"Назначение: "+GalaxyCatalog.systems[c.destinationSystem].name+"\nСтатус: "+c.status.name,actions,portraitAsset="mission_portraits/"+c.issuerId+".webp",reward=c.reward,reputation=c.difficulty.reputationPercent)
+                    })
+                }
                 val contractHeader=t.text("",10.5f,t.muted)
                 body.addView(t.text("Контракты",13f,t.orange,true))
                 body.addView(contractHeader)
