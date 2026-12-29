@@ -463,7 +463,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val faction=s.territoryFaction
         val issuers=if(faction==null)emptyList() else listOf("scout_"+faction,"interceptor_"+faction)
         val dynamic=s.refreshDynamicContracts(System.currentTimeMillis(),issuers)
-        val dynamicKey=dynamic.joinToString(","){it.id.toString()+":"+it.status.name+":"+it.reserved+":"+it.rescueRepair}+s.dynamicContracts.pendingRewards().joinToString(","){it.id.toString()}
+        val dynamicKey=dynamic.joinToString(","){it.id.toString()+":"+it.status.name+":"+it.reserved+":"+it.rescueRepair+":"+(it.battleState?.wave?:0)+":"+(it.battleState?.enemyHull?.count{h->h>0}?:0)+":"+(it.battleState?.civilianHull?.count{h->h>0}?:0)}+s.dynamicContracts.pendingRewards().joinToString(","){it.id.toString()}
         val contractKey=FactionContract.values().joinToString(","){c->s.factionContracts.phase(c).name+":"+s.factionContracts.progress(c)+":"+s.factionOfferVisible(c)+":"+s.canContactFaction(c.faction)+":"+s.playerDiplomacy.standing(c.faction).dockingAllowed}
         val key=signature+"|"+s.falseWarCampaign.nodeId+"|"+s.falseWarCampaign.available+"|"+s.sector+"|"+s.deadCampaign.nodeId+"|"+s.deadCampaign.available+"|"+s.huntCampaign.nodeId+"|"+s.convoyCampaign.nodeId+"|"+s.storyCampaign.nodeId+"|"+convoyFollowId()+"|"+s.dockedStation+"|"+contractKey+"|"+dynamicKey
         if(key==taskSignature&&taskCards.childCount>0)return
@@ -548,13 +548,15 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                     else MissionUi.show(t,c.kind.label,issuer,"Остановите М7 в пределах 3 км от цели. Проверьте наличие исправных ремонтных дронов и бронепластин.",portraitAsset=portrait)
                 })
             }
+            if(c.status==DynamicContracts.Status.ACCEPTED&&c.battleState!=null&&c.destinationSystem==s.currentSystem.id)
+                actions.add("ЛЕТЕТЬ К" to {if(s.routeToBattleContract(c.id))changed()})
             if(c.status==DynamicContracts.Status.COMPLETED)actions.add("НАГРАДА" to {
                 if(s.claimDynamicContract(c.id)){
                     changed();taskSignature="";refreshNavigationTab()
 
                 }else MissionUi.show(t,c.kind.label,issuer,"Освободите место для награды.",portraitAsset=portrait)
             })
-            card(c.kind.label,c.faction.label+" · "+status+(c.freight?.let{" · Резерв "+c.reserved+"/"+it.quantity+" "+it.item.unit}?:""),actions,if(c.kind==DynamicContracts.Kind.RESCUE) c.rescueRepair/10 else c.freight?.let{c.reserved*100/it.quantity})
+            card(c.kind.label,c.faction.label+" · "+status+(c.battleState?.let{" · Волна "+(it.wave+1)+"/"+ContractBattle.waves(c)+" · Враги "+it.enemyHull.count{h->h>0}+(if(it.civilianHull.isNotEmpty())" · Конвой "+it.civilianHull.count{h->h>0}+"/"+it.civilianHull.size else "")}?: "")+(c.freight?.let{" · Резерв "+c.reserved+"/"+it.quantity+" "+it.item.unit}?:""),actions,if(c.kind==DynamicContracts.Kind.RESCUE) c.rescueRepair/10 else c.freight?.let{c.reserved*100/it.quantity})
         }
         val war=s.falseWarCampaign
         if(war.available&&!war.completed){
