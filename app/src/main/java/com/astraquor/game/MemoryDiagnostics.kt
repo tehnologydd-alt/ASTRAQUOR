@@ -17,7 +17,9 @@ class MemoryDiagnostics(context: Context) {
         val asteroidInstances:Int,val weaponTypes:Int,val weaponInstances:Int,val warmedMeshes:Int)
     data class NeighbourSnapshot(val sector:String,val total:Int,val last:String,val fresh:Int,val syncMs:Double)
     data class FrameSnapshot(val fps:Int,val frameMs:Double,val renderMs:Double,val prepareMs:Double,val sceneMs:Double,val compositeMs:Double,val peakMs:Double,val slowFrames:Int,val frames:Int,val sector:String)
+    data class JumpSnapshot(val from:String,val to:String,val startedNs:Long,val simulationMs:Double,val firstFrameMs:Double?=null)
     companion object {
+        @Volatile var jumpSnapshot:JumpSnapshot?=null
         @Volatile var frameSnapshot:FrameSnapshot?=null
         @Volatile var neighbourSnapshot: NeighbourSnapshot? = null
         @Volatile var sceneSnapshot: SceneSnapshot? = null
@@ -76,6 +78,10 @@ class MemoryDiagnostics(context: Context) {
             put("asteroid_snapshots", world.asteroids)
             put("missile_snapshots", world.missiles)
             put("battle", world.battle)
+            jumpSnapshot?.let {
+                put("jump_from",it.from);put("jump_to",it.to);put("jump_started_ns",it.startedNs)
+                put("jump_simulation_ms",it.simulationMs);put("jump_first_frame_ms",it.firstFrameMs?:JSONObject.NULL)
+            }
             frameSnapshot?.let {
                 put("frame_sector",it.sector);put("fps",it.fps);put("frame_ms",it.frameMs)
                 put("render_ms",it.renderMs);put("prepare_ms",it.prepareMs)
