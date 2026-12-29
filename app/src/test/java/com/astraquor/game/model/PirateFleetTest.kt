@@ -32,4 +32,15 @@ class PirateFleetTest{
         val remaining=debris.contacts(system.id).sumOf{(it.lots[CargoItem.STEEL]?:0)*1000L}
         assertEquals(12_000L,pirateMass+remaining)
     }
+    @Test fun galaxyRaidsRunInMultipleSectorsWithoutPlayer(){
+        val fleet=PirateFleet();val debris=CargoDebris()
+        val current=GalaxyCatalog.systems.first()
+        repeat(150){fleet.advanceGalaxy(1.0,current,origin,false,{emptyList()},debris,{_,_->null},{})}
+        val occupied=GalaxyCatalog.systems.filter{fleet.contacts(it.name).isNotEmpty()}
+        assertTrue(occupied.size>=2)
+        val ids=occupied.flatMap{fleet.contacts(it.name).map{c->c.id}}
+        assertEquals(ids.size,ids.distinct().size)
+        val copy=PirateFleet();copy.restore(fleet.encode())
+        assertEquals(ids,occupied.flatMap{copy.contacts(it.name).map{c->c.id}})
+    }
 }

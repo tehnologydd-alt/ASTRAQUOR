@@ -2,11 +2,12 @@ package com.astraquor.game.model
 
 import com.astraquor.game.render.AltairTraffic
 import kotlin.math.*
+import kotlin.random.Random
 
 /** Independent mixed-origin raiders. Hull origin is not a diplomatic faction. */
 internal class PirateFleet{
     companion object{const val FIRST_ID=2_000_000;const val RANSOM=6000}
-    private enum class Phase{APPROACH,DEMAND,ATTACK,LOOT,LEAVE}
+    private enum class Phase{APPROACH,DEMAND,ATTACK,LOOT,LEAVE,PATROL}
     private class Ship(val id:Int,val faction:Int,val model:Int,var point:TrafficPoint){
         val health=NpcMaintenance(NpcShipyard.commission(id,FleetHullKey(faction,false,model)))
         val hull=AltairTraffic.hull(AltairTraffic.ship(false,model,faction))
@@ -15,7 +16,7 @@ internal class PirateFleet{
         val mass get()=CargoItem.values().sumOf{it.kg.toLong()*goods[it.ordinal]}
         fun contact(phase:Phase,hostile:Boolean,target:Int?)=TrafficContact(id,"Пират · "+(id-FIRST_ID+1),false,model,hull,point,
             (atan2(velocity.x,velocity.z)*180/PI).toFloat(),(atan2(velocity.y,hypot(velocity.x,velocity.z))*180/PI).toFloat(),
-            TrafficPhase.TRANSIT,-1,"",when(phase){Phase.APPROACH->"Сближение";Phase.DEMAND->"Вымогательство";Phase.ATTACK->"Налёт";Phase.LOOT->"Сбор добычи";Phase.LEAVE->"Отход"},
+            TrafficPhase.TRANSIT,-1,"",when(phase){Phase.APPROACH->"Сближение";Phase.DEMAND->"Вымогательство";Phase.ATTACK->"Налёт";Phase.LOOT->"Сбор добычи";Phase.LEAVE->"Отход";Phase.PATROL->"Поиск добычи"},
             freightKg=mass,loadout=health.fit,hullFraction=health.hullFraction,armorPoints=health.armor,shieldPoints=health.shield,
             velocity=velocity,faction=faction,tacticalTarget=target,missileMask=health.missileMask,pirate=true,pirateHostile=hostile)
     }
@@ -25,38 +26,40 @@ internal class PirateFleet{
         var hostile=false
         var loot:Int?=null
     }
-    private var raid:Raid?=null
+    private val raids=linkedMapOf<Int,Raid>()
     private var serial=0
     private var cooldown=45.0
-    fun reset(){raid=null;serial=0;cooldown=45.0}
-    fun owns(id:Int)=raid?.ships?.any{it.id==id}==true
-    fun contacts(system:String)=raid?.takeIf{GalaxyCatalog.get(system).id==it.sector}?.let{r->
+    private var seed=Random.nextInt()
+    private var remoteDt=0.0
+    fun reset(){raids.clear();serial=0;cooldown=45.0;seed=Random.nextInt();remoteDt=0.0}
+    private fun raidFor(id:Int)=raids.values.firstOrNull{r->r.ships.any{it.id==id}}
+    fun owns(id:Int)=raidFor(id)!=null
+    fun contacts(system:String)=raids[GalaxyCatalog.get(system).id]?.let{r->
         r.ships.filter{it.health.alive}.map{it.contact(r.phase,r.hostile&&r.target==null,r.target)}
     }.orEmpty()
-    fun manifest(id:Int)=raid?.ships?.firstOrNull{it.id==id}?.goods?.copyOf()
+    fun manifest(id:Int)=raidFor(id)?.ships?.firstOrNull{it.id==id}?.goods?.copyOf()
     fun provoke(id:Int):Boolean{
-        val r=raid?:return false
-        if(!owns(id))return false
+        val r=raidFor(id)?:return false
         r.target=null;r.hostile=true;r.phase=Phase.ATTACK;r.time=0.0;return true
     }
     fun damage(id:Int,n:Int):Boolean{
-        val r=raid?:return false
+        val r=raidFor(id)?:return false
         val ship=r.ships.firstOrNull{it.id==id}?:return false
-        if(r.target==null){r.hostile=true;if(r.phase==Phase.APPROACH||r.phase==Phase.DEMAND){r.phase=Phase.ATTACK;r.time=0.0}}
+        if(r.target==null&&r.phase!=Phase.LEAVE){r.hostile=true;if(r.phase==Phase.APPROACH||r.phase==Phase.DEMAND||r.phase==Phase.PATROL){r.phase=Phase.ATTACK;r.time=0.0}}
         return ship.health.damage(n)
     }
-    fun demand(system:String)=raid?.let{it.sector==GalaxyCatalog.get(system).id&&it.target==null&&it.phase==Phase.DEMAND&&it.ships.any{ship->ship.health.alive}}==true
+    fun demand(system:String)=raids[GalaxyCatalog.get(system).id]?.let{it.target==null&&it.phase==Phase.DEMAND&&it.ships.any{ship->ship.health.alive}}==true
     fun answer(system:String,pay:Boolean):Boolean{
         if(!demand(system))return false
-        val r=raid?:return false
+        val r=raids[GalaxyCatalog.get(system).id]?:return false
         r.phase=if(pay)Phase.LEAVE else Phase.ATTACK;r.hostile=!pay;r.time=0.0;return true
     }
     fun hostile(a:TrafficContact,b:TrafficContact):Boolean{
-        val r=raid?:return false
+        val r=raidFor(if(a.pirate)a.id else if(b.pirate)b.id else return false)?:return false
         return r.phase==Phase.ATTACK&&r.target!=null&&
             (a.pirate&&b.id==r.target||b.pirate&&a.id==r.target)
     }
-    fun combatSector()=raid?.takeIf{it.phase==Phase.ATTACK&&it.target!=null}?.let{setOf(GalaxyCatalog.systems[it.sector].name)}?:emptySet()
+    fun combatSector()=raids.values.filter{it.phase==Phase.ATTACK&&it.target!=null}.map{GalaxyCatalog.systems[it.sector].name}.toSet()
     private fun move(ship:Ship,to:TrafficPoint,dt:Double,stop:Double=0.0){
         val delta=to-ship.point
         val speed=minOf(ship.health.fit.cruiseSpeed.toDouble().coerceIn(180.0,1100.0),(delta.length()-stop).coerceAtLeast(0.0)*1.7)
@@ -64,37 +67,69 @@ internal class PirateFleet{
         ship.velocity=ship.velocity.lerp(desired,(dt*1.7).coerceIn(0.0,1.0))
         ship.point=ship.point+ship.velocity*dt
     }
+    private fun spawn(system:GalaxySystem,player:TrafficPoint?,traffic:List<TrafficContact>,legacy:Boolean=false){
+        val pirateSector=system.initialOwner==GalaxyOwner.PIRATE
+        val victims=traffic.filter{it.civilian&&it.freightKg>0&&it.phase==TrafficPhase.TRANSIT&&
+            (player==null||it.position.distance(player)<30_000)}
+        val random=Random(seed xor (serial*65537+system.id))
+        val victim=if(player==null||serial%2==0) {
+            if(legacy&&player!=null)victims.minByOrNull{it.position.distance(player)} else victims.randomOrNull(random)
+        } else null
+        val centre=victim?.position?:player?:TrafficPoint(0.0,0.0,0.0)
+        val angle=random.nextDouble(0.0,2*PI)
+        val approach=TrafficPoint(cos(angle),.13,sin(angle)).unit()
+        val origin=centre+approach*18_000.0
+        val exit=centre+approach*45_000.0
+        val ships=List(if(pirateSector)3 else 2){i->
+            val id=FIRST_ID+serial*4+i
+            Ship(id,(serial+i)%4,if(i==0)2 else 1,origin+TrafficPoint(-approach.z,0.0,approach.x)*((i-1)*850.0))
+        }
+        serial++
+        raids[system.id]=Raid(system.id,victim?.id,exit,ships).apply{
+            if(victim==null&&player==null)phase=Phase.PATROL
+        }
+    }
+    // Single-sector entry point retained for deterministic gameplay tests.
     fun advance(dt:Double,system:GalaxySystem,player:TrafficPoint,playerAvailable:Boolean,traffic:List<TrafficContact>,
         debris:CargoDebris,release:(Int)->IntArray?,notify:(String)->Unit){
         if(dt<=0)return
-        if(raid==null){
+        if(raids.isEmpty()){
             cooldown-=dt
             if(cooldown>0||!playerAvailable)return
-            val pirateSector=system.initialOwner==GalaxyOwner.PIRATE
-            val victims=traffic.filter{it.civilian&&it.freightKg>0&&it.phase==TrafficPhase.TRANSIT&&it.position.distance(player)<30_000}
-            val victim=if(serial%2==0)victims.minByOrNull{it.position.distance(player)} else null
-            val centre=victim?.position?:player
-            val angle=(serial*2.399963+system.id*.4)
-            val approach=TrafficPoint(cos(angle),.13,sin(angle)).unit()
-            val origin=centre+approach*18_000.0
-            val exit=centre+approach*45_000.0
-            val ships=List(if(pirateSector)3 else 2){i->
-                val id=FIRST_ID+serial*4+i
-                Ship(id,(serial+i)%4,if(i==0)2 else 1,origin+TrafficPoint(-approach.z,0.0,approach.x)*((i-1)*850.0))
-            }
-            serial++;raid=Raid(system.id,victim?.id,exit,ships)
+            spawn(system,player,traffic,true)
         }
-        val r=raid?:return
+        raids[system.id]?.let{tick(it,dt,if(playerAvailable)player else null,traffic,debris,release,notify)}
+    }
+    fun advanceGalaxy(dt:Double,current:GalaxySystem,player:TrafficPoint,playerAvailable:Boolean,traffic:(String)->List<TrafficContact>,
+        debris:CargoDebris,release:(String,Int)->IntArray?,notify:(String)->Unit){
+        if(dt<=0)return
+        cooldown-=dt
+        if(cooldown<=0&&raids.size<6){
+            val random=Random(seed xor (serial*65537))
+            val choices=GalaxyCatalog.systems.filter{it.id !in raids}
+            val chosen=if(playerAvailable&&current.id !in raids&&random.nextInt(3)==0)current else choices.randomOrNull(random)
+            if(chosen!=null)spawn(chosen,player.takeIf{chosen.id==current.id&&playerAvailable},traffic(chosen.name))
+            cooldown=random.nextDouble(24.0,48.0)
+        }
+        remoteDt+=dt
+        val remote=remoteDt>=.5
+        for(r in raids.values.toList()){
+            val here=r.sector==current.id
+            if(!here&&!remote)continue
+            val name=GalaxyCatalog.systems[r.sector].name
+            tick(r,if(here)dt else remoteDt,player.takeIf{here&&playerAvailable},traffic(name),debris,{release(name,it)},if(here)notify else {_:String->})
+        }
+        if(remote)remoteDt=0.0
+    }
+    private fun tick(r:Raid,dt:Double,player:TrafficPoint?,traffic:List<TrafficContact>,debris:CargoDebris,release:(Int)->IntArray?,notify:(String)->Unit){
         val live=r.ships.filter{it.health.alive}
-        if(live.isEmpty()){raid=null;cooldown=120.0;return}
-        val here=r.sector==system.id
-        // Leaving the sector does not teleport or freeze the band: they fly out.
-        if(!here&&r.phase!=Phase.LEAVE){r.phase=Phase.LEAVE;r.time=0.0;r.hostile=false}
+        if(live.isEmpty()){raids.remove(r.sector);if(raids.isEmpty())cooldown=45.0;return}
         r.time+=dt;live.forEach{it.health.recover(dt)}
-        val victim=if(here)traffic.firstOrNull{it.id==r.target&&it.hullFraction>0f} else null
-        val target=if(r.target==null&&here&&playerAvailable)player else victim?.position
+        val victim=traffic.firstOrNull{it.id==r.target&&it.hullFraction>0f}
+        val target=if(r.target==null)player else victim?.position
         if(target==null&&r.phase in listOf(Phase.APPROACH,Phase.DEMAND,Phase.ATTACK)){
-            r.phase=if(r.target!=null&&here)Phase.LOOT else Phase.LEAVE;r.time=0.0
+            r.phase=if(r.target!=null)Phase.LOOT else Phase.PATROL;r.time=0.0
+            if(r.target==null)r.hostile=false
         }
         val lead=live.first()
         fun set(phase:Phase){r.phase=phase;r.time=0.0}
@@ -124,6 +159,17 @@ internal class PirateFleet{
                     if(r.time>180.0)set(Phase.LEAVE)
                 }
             }
+            Phase.PATROL->{
+                val next=traffic.filter{it.civilian&&it.freightKg>0&&it.phase==TrafficPhase.TRANSIT&&it.position.distance(lead.point)<40_000}.minByOrNull{it.position.distance(lead.point)}
+                if(next!=null){r.target=next.id;set(Phase.APPROACH)}
+                else if(player!=null&&player.distance(lead.point)<25_000){r.target=null;set(Phase.APPROACH)}
+                else if(r.time>120.0)set(Phase.LEAVE)
+                else{
+                    val angle=r.time*.018+r.sector
+                    val route=r.exit*0.35+TrafficPoint(cos(angle)*12_000.0,0.0,sin(angle)*12_000.0)
+                    live.forEachIndexed{i,ship->move(ship,route+TrafficPoint(i*600.0,0.0,0.0),dt)}
+                }
+            }
             Phase.LOOT->{
                 val contacts=debris.contacts(r.sector)
                 val cargo=contacts.firstOrNull{it.id==r.loot}?:contacts.filter{it.position.distance(lead.point)<9000}.minByOrNull{it.position.distance(lead.point)}
@@ -141,34 +187,40 @@ internal class PirateFleet{
             }
             Phase.LEAVE->{
                 live.forEach{move(it,r.exit,dt)}
-                if(r.time>130.0||live.all{it.point.distance(r.exit)<1000.0}){raid=null;cooldown=if(system.initialOwner==GalaxyOwner.PIRATE)75.0 else 180.0}
+                if(r.time>130.0||live.all{it.point.distance(r.exit)<1000.0}){raids.remove(r.sector);if(raids.isEmpty())cooldown=45.0}
             }
         }
     }
     fun encode():String{
-        val r=raid
-        val head=serial.toString()+","+cooldown
-        if(r==null)return head
-        val data=listOf(r.sector,r.target?:-1,r.exit.x,r.exit.y,r.exit.z,r.phase.ordinal,r.time,if(r.hostile)1 else 0,r.loot?:-1).joinToString(",")
-        return head+"|"+data+"|"+r.ships.joinToString(";"){s->
-            listOf(s.id,s.faction,s.model,s.point.x,s.point.y,s.point.z,s.velocity.x,s.velocity.y,s.velocity.z,s.health.encode(),s.goods.joinToString(",")).joinToString(":")
+        val head="2|"+serial+","+cooldown+","+seed
+        return head+"|"+raids.values.joinToString("~"){r->
+            val data=listOf(r.sector,r.target?:-1,r.exit.x,r.exit.y,r.exit.z,r.phase.ordinal,r.time,if(r.hostile)1 else 0,r.loot?:-1).joinToString(",")
+            data+"#"+r.ships.joinToString(";"){s->
+                listOf(s.id,s.faction,s.model,s.point.x,s.point.y,s.point.z,s.velocity.x,s.velocity.y,s.velocity.z,s.health.encode(),s.goods.joinToString(",")).joinToString(":")
+            }
         }
     }
     fun restore(value:String?){
         reset();if(value.isNullOrEmpty())return
         runCatching{
-            val rows=value.split('|');val h=rows[0].split(',')
+            val rows=value.split('|')
+            val newer=rows[0]=="2"
+            val h=rows[if(newer)1 else 0].split(',')
             serial=h[0].toInt().coerceIn(0,100000);cooldown=h[1].toDouble().coerceIn(0.0,300.0)
-            if(rows.size==3){
-                val f=rows[1].split(',')
-                val ships=rows[2].split(';').map{row->
+            if(newer)seed=h[2].toInt()
+            val records=if(newer)rows.getOrElse(2){""}.split('~').filter{it.isNotEmpty()}.map{it.split('#')}
+                else if(rows.size==3)listOf(listOf(rows[1],rows[2])) else emptyList()
+            for(record in records.take(6)){
+                val f=record[0].split(',')
+                val ships=record[1].split(';').map{row->
                     val a=row.split(':')
                     Ship(a[0].toInt(),a[1].toInt(),a[2].toInt(),TrafficPoint(a[3].toDouble(),a[4].toDouble(),a[5].toDouble())).apply{
                         velocity=TrafficPoint(a[6].toDouble(),a[7].toDouble(),a[8].toDouble())
                         require(health.restore(a[9]));requireNotNull(CargoItem.restoreLots(a[10])).copyInto(goods)
                     }
                 }
-                raid=Raid(f[0].toInt(),f[1].toInt().takeIf{it>=0},TrafficPoint(f[2].toDouble(),f[3].toDouble(),f[4].toDouble()),ships).apply{
+                val sector=f[0].toInt();require(sector in GalaxyCatalog.systems.indices)
+                raids[sector]=Raid(sector,f[1].toInt().takeIf{it>=0},TrafficPoint(f[2].toDouble(),f[3].toDouble(),f[4].toDouble()),ships).apply{
                     phase=Phase.values()[f[5].toInt()];time=f[6].toDouble();hostile=f[7]=="1";loot=f[8].toInt().takeIf{it>=0}
                 }
             }

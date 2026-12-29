@@ -29,13 +29,14 @@ class CargoHoldTest{
         assertTrue(h.configure(valid));assertEquals(9,h.share(CargoGroup.IRON))
         valid[0]=0;assertEquals(9,h.share(CargoGroup.IRON))
     }
-    @Test fun purchasesAndWarehouseAreAtomic(){
+    @Test fun undockedTradeIsBlockedAndWarehouseConservesStock(){
         val s=GameState();val item=CargoItem.IRON_ORE;val credits=s.credits
-        assertTrue(s.buyCargo(item));assertEquals(credits-item.price*10,s.credits)
+        val before=s.cargo[item.ordinal]
+        assertFalse(s.buyCargo(item));assertFalse(s.sellCargo(item))
+        assertEquals(credits,s.credits)
         assertTrue(s.transfer(item.ordinal,true));assertEquals(10,s.warehouse[item.ordinal])
         assertTrue(s.transfer(item.ordinal,false));assertEquals(0,s.warehouse[item.ordinal])
-        val balance=s.credits;assertFalse(s.buyCargo(item,Int.MAX_VALUE));assertEquals(balance,s.credits)
-        assertTrue(s.sellCargo(item));assertEquals(credits,s.credits)
+        assertEquals(before,s.cargo[item.ordinal])
     }
     @Test fun noFreeMiningAndNewGameResets(){
         val s=GameState();val before=s.cargo.copyOf()

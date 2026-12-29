@@ -475,7 +475,15 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 val name=Catalog.factions[faction].name
                 card("Входящая связь · "+name,message,listOf("СВЯЗЬ" to {
                     s.factionRadioMessage(faction)?.let{live->
-                        MissionUi.show(t,name,"Дипломатический канал M7",live,listOf("Переговоры" to {open("Фракции")},"Задания" to {open("Задания")}),"Позже")
+                        val cost=s.factionReparationCost(faction)
+                        val actions=mutableListOf<Pair<String,()->Unit>>("Переговоры" to {open("Фракции")},"Задания" to {open("Задания")})
+                        if(cost>0)actions.add("Компенсация · "+cost+" кр." to {
+                            MissionUi.show(t,name,"Восстановление отношений","Выплатить "+cost+" кр. за компенсацию ущерба? Репутация повысится не более чем на 8.",listOf("Выплатить" to {
+                                if(s.payFactionReparation(faction)){changed();taskSignature="";refreshNavigationTab()}
+                                else MissionUi.show(t,name,"Компенсация","Недостаточно кредитов или условия изменились.")
+                            }),"Отмена")
+                        })
+                        MissionUi.show(t,name,"Дипломатический канал M7",live,actions,"Позже")
                     }
                 }))
             }

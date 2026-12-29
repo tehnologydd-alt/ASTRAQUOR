@@ -85,6 +85,19 @@ class PlayerDiplomacy {
         tradeRemainder[faction]=sum%20_000L
         return change(faction,minOf((sum/20_000L).toInt(),39-reputation[faction]))
     }
+    /** Anti-piracy work is accepted even while docking and contracts are suspended. */
+    fun antiPiracy(faction:Int):Int{
+        val old=reputation(faction)
+        return if(old>=39)0 else change(faction,minOf(if(old<0)6 else 2,39-old))
+    }
+    fun reparationCost(faction:Int):Int{
+        if(faction !in reputation.indices||reputation[faction]>=0)return 0
+        return 5000+(-reputation[faction])*150
+    }
+    fun reparation(faction:Int):Int{
+        if(reparationCost(faction)==0)return 0
+        return change(faction,minOf(8,-reputation[faction]))
+    }
     fun milestone(faction:Int,key:String,delta:Int):Int{
         if(faction !in reputation.indices||!milestones.add(key))return 0
         return change(faction,delta)

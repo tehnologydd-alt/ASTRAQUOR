@@ -235,13 +235,16 @@ class GameState {
         val victim=trafficContacts.firstOrNull{it.id==id}
         val eligible=victim!=null&&!victim.civilian&&!victim.pirate&&victim.faction!=0&&hostileToPlayer(victim)
         val destroyed=damageTraffic(id,amount)
+        if(destroyed&&victim?.pirate==true)territoryFaction?.let{faction->
+            reputationNotice(faction,playerDiplomacy.antiPiracy(faction),"Уничтожение пирата в секторе")
+        }
         if(destroyed&&eligible)recordFactionContract(FactionContract.VEKTAR,1)
         if(destroyed&&victim!=null&&!victim.pirate&&!scriptedContact(id)&&victim.faction in 0..3)
             reputationNotice(victim.faction,playerDiplomacy.change(victim.faction,-10),"Уничтожение корабля")
         return destroyed
     }
     private fun damageTrafficAt(name:String,id:Int,amount:Int):Boolean{
-        val victim=if(name==sector)trafficContacts.firstOrNull{it.id==id} else (knownWarContacts(name)+interstellar.contacts(name)).firstOrNull{it.id==id}
+        val victim=if(name==sector)trafficContacts.firstOrNull{it.id==id} else (knownWarContacts(name)+interstellar.contacts(name)+alliedMining.contacts(name)+pirates.contacts(name)).firstOrNull{it.id==id}
         val manifest=if(victim!=null&&victim.freightKg>0L&&!scriptedContact(id))actualManifest(name,id) else null
         val destroyed=damageTrafficInternal(name,id,amount)
         if(destroyed&&victim!=null){
@@ -501,8 +504,11 @@ class GameState {
             knownWarContacts(name)
         },::damageTrafficAt,{victim,attacker->diplomaticDirector.loss(victim,attacker)},
             {victim,attacker,value->diplomaticDirector.loss(victim,attacker,value)},::launchWarMissile)
-        pirates.advance(time,currentSystem,playerPoint(),hp>0&&!docking.locked&&!battle&&!wormhole.active,
-            localTraffic()+interstellar.contacts(sector)+alliedMining.contacts(sector),cargoDebris,{id->actualManifest(sector,id,true)}){message->
+        pirates.advanceGalaxy(time,currentSystem,playerPoint(),hp>0&&!docking.locked&&!battle&&!wormhole.active,
+            {name->
+                if(name!=sector)synchronizedMarket(name)
+                localTraffic(name)+interstellar.contacts(name)+alliedMining.contacts(name)
+            },cargoDebris,{name,id->actualManifest(name,id,true)}){message->
             log(message);soundEvent?.invoke("interface/menu_open.ogg")
         }
         pirateCombat.advance(time,sector,pirates::combatSector,{name->localTraffic(name)+interstellar.contacts(name)+alliedMining.contacts(name)+pirates.contacts(name)},::damageTrafficAt,{_,_->})
@@ -682,10 +688,21 @@ class GameState {
     fun canContactFaction(faction:Int)=hp>0&&!wormhole.active&&faction in 0..3&&territoryFaction==faction
     fun factionOfferVisible(c:FactionContract)=factionContracts.phase(c)!=ContractPhase.AVAILABLE||
         (canContactFaction(c.faction)&&playerDiplomacy.standing(c.faction).dockingAllowed)
+    fun factionReparationCost(faction:Int)=if(canContactFaction(faction))playerDiplomacy.reparationCost(faction) else 0
+    fun payFactionReparation(faction:Int):Boolean{
+        val cost=factionReparationCost(faction)
+        if(cost<=0||credits<cost)return false
+        val delta=playerDiplomacy.reparation(faction)
+        if(delta<=0)return false
+        credits-=cost
+        reputationNotice(faction,delta,"Компенсация ущерба · "+cost+" кр.")
+        soundEvent?.invoke("interface/menu_open.ogg")
+        return true
+    }
     fun factionRadioMessage(faction:Int):String?{
         if(!canContactFaction(faction))return null
         val standing=playerDiplomacy.standing(faction)
-        if(!standing.dockingAllowed)return "Канал открыт. Текущие отношения ограничивают доступ к контрактам и торговле."
+        if(!standing.dockingAllowed)return "Канал открыт. Уничтожайте пиратов в нашем секторе или выплатите компенсацию за ущерб. После восстановления отношений откроются контракты и торговля."
         return when(FactionContract.forFaction(faction)?.let{factionContracts.phase(it)}){
             ContractPhase.AVAILABLE->"Капитан M7, вы в нашей зоне связи. Доступен новый контракт. Откройте канал для обсуждения условий."
             ContractPhase.ACTIVE->"Капитан, ваш контракт остаётся в работе. Мы ожидаем результаты."
@@ -1877,14 +1894,22 @@ class GameState {
         return true
     }
     val playerStationDiscount get()=currentSystem.stationFaction?.let{playerDiplomacy.tradeDiscount(it)}?:0
+    fun stationSells(item:CargoItem):Boolean{
+        val station=dockedStation?:return false
+        return StationTradePolicy.sells(currentSystem.id,localStationMarket?.role(station),item)
+    }
+    fun stationBuys(item:CargoItem):Boolean{
+        val station=dockedStation?:return false
+        return StationTradePolicy.buys(currentSystem.id,localStationMarket?.role(station),item)
+    }
     fun cargoBuyUnit(item:CargoItem):Int{
-        if(dockedStation==null)return item.price
+        if(!stationSells(item))return 0
         val market=localStationMarket?:return 0
         val ask=market.buyPrice(item)
         val faction=currentSystem.stationFaction?:return ask
         return playerDiplomacy.purchasePrice(faction,ask,market.sellPrice(item))
     }
-    fun cargoSellUnit(item:CargoItem)=if(dockedStation!=null)localStationMarket?.sellPrice(item)?:0 else item.price
+    fun cargoSellUnit(item:CargoItem)=if(stationBuys(item))localStationMarket?.sellPrice(item)?:0 else 0
     /** Live upper bounds used by the amount dialog and the transaction
      * itself. All counts are whole native units (tonnes or pieces). */
     fun maxCargoBuy(item:CargoItem):Int{

@@ -110,9 +110,9 @@ object StationServices{
         data class Row(val item:CargoItem,val stock:TextView,val held:TextView,val buy:TextView,val sell:TextView)
         val rows=mutableListOf<Row>()
         fun filtered()=items.filter{item->
-            category.contains(item)&&TradeCategory.matches(item,search.text.toString())&&when(scope){
-                1->item.tradeable&&market.availableForSale(station,item)>0
-                2->s.cargo[item.ordinal]>0
+            (s.stationSells(item)||s.stationBuys(item))&&category.contains(item)&&TradeCategory.matches(item,search.text.toString())&&when(scope){
+                1->s.stationSells(item)&&market.availableForSale(station,item)>0
+                2->s.stationBuys(item)&&s.cargo[item.ordinal]>0
                 else->true
             }
         }
@@ -130,7 +130,7 @@ object StationServices{
                 click();category=c;drawFilters();showList();sc.scrollTo(0,0);refresh()
             },LinearLayout.LayoutParams(0,t.compactHeight(31,27),if(c==TradeCategory.COMPONENTS)1.35f else 1f))}
             scopes.removeAllViews()
-            listOf("К продаже","В трюме").forEachIndexed{i,label->
+            listOf("К продаже","Сдать из трюма").forEachIndexed{i,label->
                 val filter=i+1
                 scopes.addView(tabletButton(t,label,filter==scope){click();scope=if(scope==filter)0 else filter;drawFilters();showList();sc.scrollTo(0,0);refresh()},
                     LinearLayout.LayoutParams(0,t.compactHeight(32,28),1f))
@@ -138,7 +138,7 @@ object StationServices{
         }
         showList={
             val visible=filtered()
-            catalogLabel.text="Каталог · "+visible.size+" поз. · "+when(scope){1->"К продаже";2->"В трюме";else->"Все товары"}
+            catalogLabel.text="Каталог · "+visible.size+" поз. · "+when(scope){1->"К продаже";2->"Сдать из трюма";else->"Профиль станции"}
             if(selected==null||visible.none{it==selected})selected=visible.firstOrNull()
             list.removeAllViews();rows.clear()
             visible.forEach{item->
@@ -167,12 +167,12 @@ object StationServices{
             if(filtered()!=rows.map{it.item})showList()
             rows.forEach{row->
                 val item=row.item
-                val qty=market.availableForSale(station,item)
-                row.stock.text=if(item.tradeable)qty.toString()+" "+item.unit else "—"
-                row.stock.setTextColor(if(qty>0&&item.tradeable)green else t.muted)
+                val qty=if(s.stationSells(item))market.availableForSale(station,item) else 0
+                row.stock.text=if(s.stationSells(item))qty.toString()+" "+item.unit else "—"
+                row.stock.setTextColor(if(qty>0&&s.stationSells(item))green else t.muted)
                 row.held.text=s.cargo[item.ordinal].toString()+" "+item.unit
-                row.buy.text=if(item.tradeable&&qty>0)s.cargoBuyUnit(item).toString() else "—"
-                row.sell.text=if(item.tradeable)s.cargoSellUnit(item).toString() else "—"
+                row.buy.text=if(s.stationSells(item)&&qty>0)s.cargoBuyUnit(item).toString() else "—"
+                row.sell.text=if(s.stationBuys(item))s.cargoSellUnit(item).toString() else "—"
             }
             val item=selected
             if(item==null){
@@ -181,17 +181,20 @@ object StationServices{
             }else{
                 val quantity=market.quantity(station,item)
                 val held=s.cargo[item.ordinal]
-                stock.text=if(item.tradeable)"Запас: "+quantity+" · резерв: "+market.protectedStock(station,item)+" · к продаже: "+market.availableForSale(station,item)+" "+item.unit else "Не продаётся"
+                stock.text=if(s.stationSells(item))"Запас: "+quantity+" · резерв: "+market.protectedStock(station,item)+" · к продаже: "+market.availableForSale(station,item)+" "+item.unit else "Станция не продаёт этот товар"
                 hold.text="В трюме: "+held+" "+item.unit+" · Склад: "+s.warehouse[item.ordinal]+" "+item.unit
                 quote.text=if(item.tradeable){
                     val base=market.buyPrice(item);val actual=s.cargoBuyUnit(item)
-                    "Купить: "+actual+" кр. · Продать: "+s.cargoSellUnit(item)+" кр. / "+item.unit+(if(actual<base)" · выгода "+(base-actual)+" кр." else "")
+                    (if(s.stationSells(item))"Купить: "+actual+" кр." else "Не продаётся")+" · "+
+                        (if(s.stationBuys(item))"Продать: "+s.cargoSellUnit(item)+" кр." else "Не закупается")+" / "+item.unit+
+                        (if(actual>0&&actual<base)" · выгода "+(base-actual)+" кр." else "")
                 }else "Только бортовое производство / оснащение"
                 val maxBuy=s.maxCargoBuy(item);val maxSell=s.maxCargoSell(item)
                 availability.text=when{
                     !item.tradeable->"Торговля этим изделием не предусмотрена"
                     tradeAccess!=TradeAccess.OPEN->tradeAccess.label
                     s.battle->"Торговля недоступна в бою"
+                    !s.stationSells(item)->"Только закупка · продать: "+maxSell+" "+item.unit
                     market.availableForSale(station,item)==0->"Резерв защищён · продать можно: "+maxSell+" "+item.unit
                     else->"Доступно купить: "+maxBuy+" · продать: "+maxSell+" "+item.unit
                 }

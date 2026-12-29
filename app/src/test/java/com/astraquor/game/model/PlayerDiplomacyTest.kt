@@ -22,4 +22,15 @@ class PlayerDiplomacyTest {
         assertEquals(1,copy.trade(1,8000))
         copy.reset();assertEquals(0,copy.reputation(2))
     }
+    @Test fun recoveryWorksEvenWhenTradeAndDockingAreClosed(){
+        val d=PlayerDiplomacy()
+        d.change(2,-85)
+        assertFalse(d.canDock(2));assertEquals(6,d.antiPiracy(2))
+        assertTrue(d.reparationCost(2)>0)
+        repeat(10){d.reparation(2)}
+        assertEquals(0,d.reputation(2));assertTrue(d.canDock(2))
+        assertEquals(0,d.reparation(2));assertEquals(0,d.reputation(1))
+        repeat(30){d.antiPiracy(2)}
+        assertEquals(39,d.reputation(2))
+    }
 }
