@@ -90,6 +90,8 @@ class SpaceScene:ApplicationAdapter(){
     private val asteroidMaterials=mutableMapOf<Int,AsteroidModel.Maps>()
     private val asteroidNear=mutableMapOf<Int,Boolean>()
     private val asteroidInstances=mutableMapOf<Int,ModelInstance>()
+    private var pirateBaseModel:Model?=null
+    private var pirateBaseInstance:ModelInstance?=null
     @Volatile var combatTargets:List<com.astraquor.game.model.CombatTarget> = emptyList()
     @Volatile var combatPulses:List<com.astraquor.game.model.BattleDirector.Pulse> = emptyList()
     @Volatile var combatImpacts:List<com.astraquor.game.model.BattleDirector.Impact> = emptyList()
@@ -755,6 +757,12 @@ class SpaceScene:ApplicationAdapter(){
     }
     // Prepare sector meshes outside ModelBatch and before clearing the frame.
     private fun prepareAsteroids(){
+        if(visualSystem.pirateBase!=null&&pirateBaseModel==null){
+            val maps=asteroidMaterials.getOrPut(6){AsteroidModel.createMaps(0,true)}
+            val model=AsteroidModel.create(com.astraquor.game.model.PirateBase.ROCK_SEED,0,true,maps,true,pirateBase=true)
+            pirateBaseModel=model
+            pirateBaseInstance=ModelInstance(model)
+        }
         for(rock in asteroids){
             val mineralKey=if(rock.depleted)6 else rock.mineralType
             val maps=asteroidMaterials.getOrPut(mineralKey){AsteroidModel.createMaps(rock.mineralType,rock.depleted)}
@@ -769,6 +777,19 @@ class SpaceScene:ApplicationAdapter(){
         val p=pose
         val inverse=if(local)p.rotation().conjugate() else null
         val unit=ShipScale.sceneMetresPerUnit
+        val base=visualSystem.pirateBase
+        val baseInstance=pirateBaseInstance
+        if(base!=null&&baseInstance!=null){
+            val position=Vector3(((base.x-p.x)/unit).toFloat(),((base.y-p.y)/unit).toFloat(),((base.z-p.z)/unit).toFloat())
+            inverse?.transform(position)
+            val scale=(base.radius/unit).toFloat()
+            if(cam.frustum.sphereInFrustum(position,scale)){
+                baseInstance.transform.idt().translate(position)
+                if(inverse!=null)baseInstance.transform.rotate(inverse)
+                baseInstance.transform.scale(scale,scale,scale)
+                modelBatch.render(baseInstance,environment)
+            }
+        }
         for(rock in asteroids){
             val position=Vector3(((rock.x-p.x)/unit).toFloat(),((rock.y-p.y)/unit).toFloat(),((rock.z-p.z)/unit).toFloat())
             inverse?.transform(position)
@@ -1491,6 +1512,7 @@ class SpaceScene:ApplicationAdapter(){
         trafficInstances.clear();npcExhausts.clear();trafficContacts=emptyList()
         bridgeHull=null
         models.values.forEach{it.dispose()};models.clear()
+        pirateBaseModel?.dispose();pirateBaseModel=null;pirateBaseInstance=null
         asteroidModels.values.forEach{it.dispose()};asteroidModels.clear();asteroidInstances.clear();asteroidNear.clear()
         asteroidMaterials.values.forEach{it.dispose()};asteroidMaterials.clear()
         galleryInstances.clear()

@@ -215,7 +215,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         celestialCard.visibility=if(scannerOpen)View.GONE else View.VISIBLE
         val id=selectedBodyId?:return
         val site=s.researchSite(body)
-        val type=when{site!=null->s.researchTitle(site);body in s.currentSystem.stations->"Станция";s.currentSystem.objects.getOrNull(id)?.kind?.stellar==true->"Звезда";body.name.startsWith("Спутник")->"Спутник";else->"Планета"}
+        val type=when{site!=null->s.researchTitle(site);body==s.currentSystem.pirateBase->"Пиратская база";body in s.currentSystem.stations->"Станция";s.currentSystem.objects.getOrNull(id)?.kind?.stellar==true->"Звезда";body.name.startsWith("Спутник")->"Спутник";else->"Планета"}
         val active=s.planetRoute.active&&s.planetRoute.target==body
         val ref=RouteBookmark.body(id,s.sector)
         celestialTitle.text=if(site!=null)s.researchTitle(site) else body.name

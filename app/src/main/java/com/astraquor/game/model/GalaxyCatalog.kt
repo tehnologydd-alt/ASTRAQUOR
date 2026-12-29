@@ -35,7 +35,8 @@ data class GalaxySystem(val id:Int,val name:String,val x:Double,val y:Double,val
     // Append discoveries after existing body IDs to preserve old bookmarks.
     val researchBodies=researchSites.map{it.body}
     val celestialBodies=planets+researchBodies
-    val bodies=if(id==0)planets+stations+researchBodies else planets+researchBodies+stations
+    val pirateBase=PirateBase.inSector(name)
+    val bodies=(if(id==0)planets+stations+researchBodies else planets+researchBodies+stations)+listOfNotNull(pirateBase)
     val overviewRadius=if(id==0)AltairSystem.overviewRadius else 1.08*bodies.maxOf{it.centreDistance+it.radius*2.4}
 }
 data class GalaxyLink(val a:Int,val b:Int)

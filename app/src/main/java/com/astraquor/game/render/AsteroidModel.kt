@@ -146,14 +146,26 @@ object AsteroidModel{
         }
         return Maps(upload(diffuse),upload(spec))
     }
-    fun create(id:Int,mineral:Int,depleted:Boolean,maps:Maps,near:Boolean):Model{
+    // Three broad excavations, with actual recessed geometry rather than
+    // dark decals floating above the rock. The original asteroid shape is unchanged.
+    private val tunnelDirections=listOf(Vector3(0f,.08f,1f).nor(),
+        Vector3(-.90f,.12f,-.45f).nor(),Vector3(.83f,-.08f,-.55f).nor())
+    private fun tunnelAlignment(d:Vector3)=tunnelDirections.maxOf{d.dot(it)}
+    internal fun baseRadial(d:Vector3,id:Int):Float{
+        val t=((tunnelAlignment(d)-.94f)/.045f).coerceIn(0f,1f)
+        return radial(d,id)*(1f-.54f*t*t*(3f-2f*t))
+    }
+    fun create(id:Int,mineral:Int,depleted:Boolean,maps:Maps,near:Boolean,pirateBase:Boolean=false):Model{
         val rings=if(near)36 else 20;val sides=if(near)64 else 32
         val builder=ModelBuilder();builder.begin()
         val material=Material("ore",ColorAttribute.createDiffuse(Color.WHITE),TextureAttribute.createDiffuse(maps.diffuse),
             TextureAttribute.createSpecular(maps.specular),ColorAttribute.createSpecular(.075f,.075f,.075f,1f),FloatAttribute.createShininess(if(mineral==4||depleted)6f else 9f))
         val usage=VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal or VertexAttributes.Usage.TextureCoordinates
-        val part=builder.part("asteroid",GL20.GL_TRIANGLES,usage.toLong(),material)
-        fun point(d:Vector3)=d.cpy().scl(radial(d,id))
+        val parts=if(pirateBase)listOf("asteroid" to material,
+            "excavated_tunnels" to Material("tunnel",ColorAttribute.createDiffuse(.035f,.030f,.027f,1f)),
+            "reinforced_mouths" to Material("reinforcement",ColorAttribute.createDiffuse(.17f,.15f,.13f,1f)))
+            else listOf("asteroid" to material)
+        fun point(d:Vector3)=d.cpy().scl(if(pirateBase)baseRadial(d,id) else radial(d,id))
         fun direction(theta:Float,phi:Float)=Vector3(sin(theta)*cos(phi),cos(theta),sin(theta)*sin(phi))
         val vertices=Array(rings+1){i->Array(sides+1){j->
             val d=direction(PI.toFloat()*i/rings,2f*PI.toFloat()*j/sides)
@@ -169,10 +181,18 @@ object AsteroidModel{
             normal.lerp(d,.20f).nor()
             MeshPartBuilder.VertexInfo().setPos(pos).setNor(normal).setUV(j.toFloat()/sides,i.toFloat()/rings)
         }}
-        for(i in 0 until rings)for(j in 0 until sides){
-            val a=vertices[i][j];val b=vertices[i+1][j];val c=vertices[i][j+1];val d=vertices[i+1][j+1]
-            if(i>0)part.triangle(a,c,b)
-            if(i<rings-1)part.triangle(c,d,b)
+        for((index,entry) in parts.withIndex()){
+            val part=builder.part(entry.first,GL20.GL_TRIANGLES,usage.toLong(),entry.second)
+            for(i in 0 until rings)for(j in 0 until sides){
+                val face=if(pirateBase){
+                    val alignment=tunnelAlignment(direction(PI.toFloat()*(i+.5f)/rings,2f*PI.toFloat()*(j+.5f)/sides))
+                    when{alignment>.974f->1;alignment>.945f->2;else->0}
+                }else 0
+                if(face!=index)continue
+                val a=vertices[i][j];val b=vertices[i+1][j];val c=vertices[i][j+1];val d=vertices[i+1][j+1]
+                if(i>0)part.triangle(a,c,b)
+                if(i<rings-1)part.triangle(c,d,b)
+            }
         }
         // Scene owns and releases the shared textures, not each mesh.
         return builder.end()
