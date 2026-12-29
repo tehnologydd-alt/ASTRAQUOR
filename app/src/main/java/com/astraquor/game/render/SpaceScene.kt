@@ -153,6 +153,15 @@ class SpaceScene:ApplicationAdapter(){
         // two LOD meshes for every system ever visited on the phone.
         asteroidInstances.clear();asteroidNear.clear()
         asteroidModels.values.forEach{it.dispose()};asteroidModels.clear()
+        // Sector-local instances own transforms, not the shared meshes.
+        trafficInstances.clear()
+        npcMiningDroneInstances.clear()
+        cargoInstances.clear();frameCargo.clear();nearCargo.clear();nearCargoIds.clear()
+        practiceTargets.clear()
+        trafficDrawContacts.clear();trafficDyingIds.clear();trafficLiveIds.clear();combatLiveIds.clear()
+        npcExhausts.keys.removeAll{it.first>=SectorTraffic.FIRST_ID}
+        weaponInstances.keys.removeAll{it>=1_000_000+(1000+SectorTraffic.FIRST_ID)*64}
+        trafficRenderSector=system.name
     }
     private fun drawSectorStars(w:Float,h:Float,cam:PerspectiveCamera,inverse:Quaternion?){
         for(star in sectorStars){
