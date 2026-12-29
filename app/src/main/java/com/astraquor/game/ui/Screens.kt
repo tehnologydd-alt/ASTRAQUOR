@@ -2412,19 +2412,6 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     }
                     7->{
                 val contracts=FactionContract.values().toList()
-                val dynamicList=t.column();body.addView(dynamicList)
-                val dynamic=s.refreshDynamicContracts(System.currentTimeMillis(),s.territoryFaction?.let{listOf("scout_"+it,"interceptor_"+it)}?:emptyList())
-                dynamic.filter{c->when(contractFilter){1->c.status==DynamicContracts.Status.AVAILABLE;2->c.status==DynamicContracts.Status.ACCEPTED;3->s.dynamicContracts.pendingRewards().any{it.id==c.id};else->c.status!=DynamicContracts.Status.COMPLETED||s.dynamicContracts.pendingRewards().any{it.id==c.id}}}.forEach{c->
-                    val title=(if(s.dynamicContracts.unread(c.id))"● " else "")+c.kind.label
-                    dynamicList.addView(t.button(title){
-                        s.dynamicContracts.markViewed(c.id);changed()
-                        val actions=mutableListOf<Pair<String,()->Unit>>()
-                        if(c.status==DynamicContracts.Status.AVAILABLE)actions.add("Принять" to {s.acceptDynamicContract(c.id,System.currentTimeMillis());update(page)})
-                        if(s.battleContractLocal(c.id))actions.add("Лететь к / Следовать" to {s.routeToBattleContract(c.id);changed()})
-                        if(s.dynamicContracts.pendingRewards().any{it.id==c.id})actions.add("Награда" to {s.claimDynamicContract(c.id);update(page)})
-                        MissionUi.show(t,c.kind.label,c.faction.label,"Назначение: "+GalaxyCatalog.systems[c.destinationSystem].name+"\nСтатус: "+c.status.name,actions,portraitAsset="mission_portraits/"+c.issuerId+".webp",reward=c.reward,reputation=c.difficulty.reputationPercent)
-                    })
-                }
                 val contractHeader=t.text("",10.5f,t.muted)
                 body.addView(t.text("Контракты",13f,t.orange,true))
                 body.addView(contractHeader)
@@ -2435,8 +2422,10 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val titles=listOf("Пиратская активность","Исследование сектора","Добыча ресурсов")
                 var lastPhases=""
                 fun refreshContracts(){
+                    val dynamic=s.refreshDynamicContracts(System.currentTimeMillis(),s.territoryFaction?.let{listOf("scout_"+it,"interceptor_"+it)}?:emptyList())
+                    val pending=s.dynamicContracts.pendingRewards().map{it.id}.toSet()
                     val values=listOf(s.kills,if(s.scanned)1 else 0,s.mined)
-                    val key=s.territoryFaction.toString()+":"+contracts.joinToString(","){s.factionContracts.phase(it).name+":"+s.factionOfferVisible(it)}+":"+values+":"+s.claimed.joinToString(",")
+                    val key=dynamic.joinToString(","){it.id.toString()+":"+it.status+":"+s.dynamicContracts.unread(it.id)+":"+it.reserved}+":"+pending+":"+s.territoryFaction.toString()+":"+contracts.joinToString(","){s.factionContracts.phase(it).name+":"+s.factionOfferVisible(it)}+":"+values+":"+s.claimed.joinToString(",")
                     if(key==lastPhases)return
                     lastPhases=key
                     fun generalPhase(i:Int)=if(s.claimed[i])ContractPhase.CLAIMED else if(values[i]>=targets[i])ContractPhase.READY else ContractPhase.ACTIVE
@@ -2444,11 +2433,44 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     val active=contracts.count{s.factionContracts.phase(it)==ContractPhase.ACTIVE}+titles.indices.count{generalPhase(it)==ContractPhase.ACTIVE}
                     val ready=contracts.count{s.factionContracts.phase(it)==ContractPhase.READY}+titles.indices.count{generalPhase(it)==ContractPhase.READY}
                     val availableCount=contracts.count{s.factionContracts.phase(it)==ContractPhase.AVAILABLE&&s.factionOfferVisible(it)}
-                    contractHeader.text="Доступно: "+availableCount+"   ·   Активные: "+active+"   ·   К сдаче: "+ready
+                    contractHeader.text="Доступно: "+(availableCount+dynamic.count{it.status==DynamicContracts.Status.AVAILABLE})+"   ·   Активные: "+(active+dynamic.count{it.status==DynamicContracts.Status.ACCEPTED})+"   ·   К сдаче: "+(ready+pending.size)
                     val shown=contracts.filter{c->s.factionOfferVisible(c)&&matches(s.factionContracts.phase(c))}
                     val general=titles.indices.filter{matches(generalPhase(it))}
                     contractList.removeAllViews()
-                    if(shown.isEmpty()&&general.isEmpty())contractList.addView(t.text(if(contractFilter==1)"В текущем секторе нет доступных контрактов" else "Нет контрактов в выбранной категории",11f,t.muted))
+                    val dynamicShown=dynamic.filter{c->when(contractFilter){
+                        1->c.status==DynamicContracts.Status.AVAILABLE
+                        2->c.status==DynamicContracts.Status.ACCEPTED
+                        3->c.id in pending
+                        else->c.status==DynamicContracts.Status.AVAILABLE||c.status==DynamicContracts.Status.ACCEPTED||c.id in pending
+                    }}
+                    dynamicShown.forEach{c->
+                        val available=c.status==DynamicContracts.Status.AVAILABLE
+                        val ready=c.id in pending
+                        val status=if(available)"Доступен" else if(ready)"Готов к сдаче" else "В работе"
+                        val objective=when(c.kind){
+                            DynamicContracts.Kind.ESCORT->"Сопроводите конвой до пункта назначения."
+                            DynamicContracts.Kind.HUNT->"Уничтожьте назначенный отряд пиратов."
+                            DynamicContracts.Kind.RECON->"Просканируйте район поиска."
+                            DynamicContracts.Kind.RESCUE->"Отремонтируйте повреждённый транспорт."
+                            DynamicContracts.Kind.SALVAGE->"Найдите и доставьте потерянный груз."
+                            DynamicContracts.Kind.DELIVERY->"Доставьте груз заказчика."
+                            DynamicContracts.Kind.SUPPLY->"Соберите и поставьте ресурсы."
+                            else->c.kind.label
+                        }
+                        val title=c.kind.label
+                        val detail=objective+"\nСистема назначения: "+GalaxyCatalog.systems[c.destinationSystem].name+(c.freight?.let{"\nГруз: "+it.item.label+" · "+it.quantity+" "+it.item.unit}?: "")
+                        val wrapper=contractCard(contractList,c.faction.label,title,detail,status,if(ready)t.gold else t.shield,0xff40586a.toInt(),if(ready)1 else 0,1,c.reward.credits.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),c.difficulty.reputationPercent,action=if(available)"Принять" else if(ready)"Награда" else "Подробнее"){
+                            s.dynamicContracts.markViewed(c.id);changed()
+                            val actions=mutableListOf<Pair<String,()->Unit>>()
+                            if(available)actions.add("Принять" to {s.acceptDynamicContract(c.id,System.currentTimeMillis());update(page)})
+                            if(ready)actions.add("Награда" to {s.claimDynamicContract(c.id);update(page)})
+                            if(s.battleContractLocal(c.id))actions.add("Лететь к / Следовать" to {s.routeToBattleContract(c.id);changed()})
+                            if(c.status==DynamicContracts.Status.ACCEPTED&&(c.kind==DynamicContracts.Kind.RECON||c.kind==DynamicContracts.Kind.SALVAGE))actions.add("Лететь к" to {s.routeToContractSearch(c.id);changed()})
+                            MissionUi.show(t,title,c.faction.label,detail,actions,portraitAsset="mission_portraits/"+c.issuerId+".webp",reward=c.reward,reputation=c.difficulty.reputationPercent)
+                        }
+                        if(s.dynamicContracts.unread(c.id))wrapper.addView(t.text("● Новое задание",10f,0xffff4141.toInt(),true),0)
+                    }
+                    if(shown.isEmpty()&&general.isEmpty()&&dynamicShown.isEmpty())contractList.addView(t.text(if(contractFilter==1)"В текущем секторе нет доступных контрактов" else "Нет контрактов в выбранной категории",11f,t.muted))
                     shown.forEach{factionContractCard(contractList,it,page)}
                     general.forEach{i->
                         val n=titles[i]
