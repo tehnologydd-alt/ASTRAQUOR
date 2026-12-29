@@ -683,23 +683,29 @@ class SpaceScene:ApplicationAdapter(){
         return v
     }
     // The same encounter is rendered in both cameras; positions are not respawned on a view change.
+    private val rockPosition=Vector3()
+    private val rockRight=Vector3()
+    private val rockDelta=Vector3()
+    private val rockProjected=Vector3()
+    private val rockEdgeX=Vector3()
+    private val rockEdgeY=Vector3()
     private fun projectAsteroidMarks(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean){
         val p=pose
         val unit=ShipScale.sceneMetresPerUnit
         val inverse=if(local)p.rotation().conjugate() else null
-        val right=cam.direction.cpy().crs(cam.up).nor()
+        val right=rockRight.set(cam.direction).crs(cam.up).nor()
         asteroidMarks=asteroids.mapNotNull{rock->
-            val pos=Vector3(((rock.x-p.x)/unit).toFloat(),((rock.y-p.y)/unit).toFloat(),((rock.z-p.z)/unit).toFloat())
+            val pos=rockPosition.set(((rock.x-p.x)/unit).toFloat(),((rock.y-p.y)/unit).toFloat(),((rock.z-p.z)/unit).toFloat())
             inverse?.transform(pos)
             val radius=rock.radiusMetres/unit
             if(!cam.frustum.sphereInFrustum(pos,radius*1.05f))return@mapNotNull null
-            val delta=pos.cpy().sub(cam.position)
+            val delta=rockDelta.set(pos).sub(cam.position)
             if(delta.dot(cam.direction)<=0f)return@mapNotNull null
             if(local&&!ArkonBridge.throughWindow(delta))return@mapNotNull null
-            val c=cam.project(pos.cpy(),0f,0f,w,h)
+            val c=cam.project(rockProjected.set(pos),0f,0f,w,h)
             if(c.z !in 0f..1f||c.x !in 0f..w||c.y !in 0f..h)return@mapNotNull null
-            val rx=cam.project(pos.cpy().mulAdd(right,radius),0f,0f,w,h)
-            val ry=cam.project(pos.cpy().mulAdd(cam.up,radius),0f,0f,w,h)
+            val rx=cam.project(rockEdgeX.set(pos).mulAdd(right,radius),0f,0f,w,h)
+            val ry=cam.project(rockEdgeY.set(pos).mulAdd(cam.up,radius),0f,0f,w,h)
             TargetMark(rock.id,c.x/w,1f-c.y/h,kotlin.math.abs(rx.x-c.x)/w,kotlin.math.abs(ry.y-c.y)/h,delta.len2(),name="Месторождение",metres=(delta.len()*unit).toInt())
         }
     }
@@ -787,7 +793,7 @@ class SpaceScene:ApplicationAdapter(){
         val base=visualSystem.pirateBase
         val baseInstance=pirateBaseInstance
         if(base!=null&&baseInstance!=null){
-            val position=Vector3(((base.x-p.x)/unit).toFloat(),((base.y-p.y)/unit).toFloat(),((base.z-p.z)/unit).toFloat())
+            val position=rockPosition.set(((base.x-p.x)/unit).toFloat(),((base.y-p.y)/unit).toFloat(),((base.z-p.z)/unit).toFloat())
             inverse?.transform(position)
             val scale=(base.radius/unit).toFloat()
             if(cam.frustum.sphereInFrustum(position,scale)){
@@ -798,7 +804,7 @@ class SpaceScene:ApplicationAdapter(){
             }
         }
         for(rock in asteroids){
-            val position=Vector3(((rock.x-p.x)/unit).toFloat(),((rock.y-p.y)/unit).toFloat(),((rock.z-p.z)/unit).toFloat())
+            val position=rockPosition.set(((rock.x-p.x)/unit).toFloat(),((rock.y-p.y)/unit).toFloat(),((rock.z-p.z)/unit).toFloat())
             inverse?.transform(position)
             val scale=rock.radiusMetres/unit
             // Model radii are unit sized; never exaggerate the actual collision size.
@@ -1072,14 +1078,28 @@ class SpaceScene:ApplicationAdapter(){
     private var cargoModel:Model?=null
     private val cargoInstances=mutableMapOf<Int,ModelInstance>()
     private var cargoModelFailed=false
-    private var frameCargo:List<com.astraquor.game.model.CargoDebris.Contact> = emptyList()
+    private val frameCargo=ArrayList<com.astraquor.game.model.CargoDebris.Contact>(128)
+    private val nearCargo=ArrayList<com.astraquor.game.model.CargoDebris.Contact>(128)
+    private val nearCargoIds=HashSet<Int>()
+    private val cargoPosition=Vector3()
+    private val cargoDelta=Vector3()
+    private val cargoProjected=Vector3()
     // Prepare GPU resources before a ModelBatch is active. Keep allocation bounded
     // independently of how many persistent cargo records remain in the save.
     private fun prepareCargo(forceModel:Boolean=false){
         val p=pose;val sectorId=GalaxyCatalog.get(sector).id
-        frameCargo=if(trafficActive)cargoContacts.asSequence().filter{it.sector==sectorId}.take(128).toList() else emptyList()
-        val near=frameCargo.filter{it.position.distance(com.astraquor.game.model.TrafficPoint(p.x,p.y,p.z))<=5000.0}
-        cargoInstances.keys.retainAll(near.map{it.id}.toSet())
+        frameCargo.clear();nearCargo.clear();nearCargoIds.clear()
+        val playerPoint=com.astraquor.game.model.TrafficPoint(p.x,p.y,p.z)
+        if(trafficActive)for(contact in cargoContacts){
+            if(contact.sector!=sectorId)continue
+            frameCargo.add(contact)
+            if(contact.position.distance(playerPoint)<=5000.0){
+                nearCargo.add(contact);nearCargoIds.add(contact.id)
+            }
+            if(frameCargo.size>=128)break
+        }
+        val near=nearCargo
+        cargoInstances.keys.retainAll(nearCargoIds)
         if((near.isEmpty()&&!forceModel)||cargoModelFailed)return
         try{
             val mesh=cargoModel?:run{
@@ -1106,10 +1126,10 @@ class SpaceScene:ApplicationAdapter(){
         val contacts=frameCargo
         val marks=mutableListOf<TargetMark>()
         for(c in contacts){
-            val pos=Vector3(((c.position.x-p.x)/unit).toFloat(),((c.position.y-p.y)/unit).toFloat(),((c.position.z-p.z)/unit).toFloat())
+            val pos=cargoPosition.set(((c.position.x-p.x)/unit).toFloat(),((c.position.y-p.y)/unit).toFloat(),((c.position.z-p.z)/unit).toFloat())
             val distance=pos.len()*unit
             inverse?.transform(pos)
-            val delta=pos.cpy().sub(cam.position)
+            val delta=cargoDelta.set(pos).sub(cam.position)
             if(delta.dot(cam.direction)<=0f||local&&!ArkonBridge.throughWindow(delta))continue
             if(distance<=5000f&&cam.frustum.sphereInFrustum(pos,30f/unit)){
                 val instance=cargoInstances[c.id]
@@ -1120,7 +1140,7 @@ class SpaceScene:ApplicationAdapter(){
                 modelBatch.render(instance,droneLight)
                 }
             }
-            val q=cam.project(pos.cpy(),0f,0f,w,h)
+            val q=cam.project(cargoProjected.set(pos),0f,0f,w,h)
             if(q.z in 0f..1f&&q.x in 0f..w&&q.y in 0f..h)marks.add(TargetMark(c.id,q.x/w,1f-q.y/h,15f/w,15f/h,delta.len2(),name="Груз",metres=distance.toInt(),neutral=true))
         }
         cargoMarks=marks
@@ -1353,6 +1373,7 @@ class SpaceScene:ApplicationAdapter(){
             fx.drawIndustrialBeams(cam,beams,miningClock)
         }
     }
+    private val drillingScratch=ArrayList<com.astraquor.game.model.MiningDroneSnapshot>()
     private fun drawMiningEffects(cam:PerspectiveCamera,local:Boolean){
         if(trafficActive){
             val unit=ShipScale.sceneMetresPerUnit
@@ -1432,7 +1453,8 @@ class SpaceScene:ApplicationAdapter(){
             val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
             fx.drawRepairCrew(cam,pose,local,services,miningClock)
         }
-        val drilling=drones.filter{it.drilling}
+        val drilling=drillingScratch;drilling.clear()
+        for(drone in drones)if(drone.drilling)drilling.add(drone)
         if(drilling.isNotEmpty()){
             val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
             fx.drawMining(cam,pose,local,drilling,asteroids.firstOrNull{it.id==miningTargetId},miningClock)
