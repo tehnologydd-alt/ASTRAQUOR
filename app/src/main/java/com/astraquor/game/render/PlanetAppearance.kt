@@ -34,6 +34,12 @@ internal object PlanetAppearance{
             (.55f+random.nextFloat()*.95f)*(if(random.nextBoolean())1f else -1f),
             -23f+random.nextFloat()*46f,random.nextFloat()*360f,colours[style])
     }
+    /** Upgrade only the closest world; never allocate 2K for the whole system. */
+    fun nearWidth(heapHeadroom:Long)=when{
+        heapHeadroom>=80L*1024*1024->2048
+        heapHeadroom>=48L*1024*1024->1536
+        else->1024
+    }
     fun cloudRotation(p:Profile,spin:Float,seconds:Double)=
         (((p.phase+seconds*(spin+p.wind))%360.0+360.0)%360.0).toFloat()
 }
@@ -129,7 +135,9 @@ internal object PlanetMaps{
                     val shore=blend(0xa99c78,land,band(.008f,.050f,coast))
                     val mountain=PlanetRelief.mountain(coast.coerceAtLeast(0f),noise.value(x*15f,y*15f,z*15f))*band(0f,.05f,coast)
                     elevation=PlanetRelief.terrestrial(coast,mountain)
-                    val ground=blend(blend(shelf,shore,band(-.006f,.010f,coast)),0x93897a,mountain*.60f)
+                    val ridge=1f-abs(noise.value(x*42f+13f,y*42f,z*42f))
+                    val highlands=blend(0x777a71,0xb0a394,ridge)
+                    val ground=blend(blend(shelf,shore,band(-.006f,.010f,coast)),highlands,mountain*.66f)
                     val snow=band(p.iceLatitude-.035f,p.iceLatitude+.025f,abs(y)-n*.15f+detail*.015f)
                     blend(ground,0xe3ecf1,snow)
                 }
@@ -147,7 +155,7 @@ internal object PlanetMaps{
                 CelestialKind.GAS->{
                     val warp=noise.fbm(x*7f,y*13f,z*7f,4)
                     val bands=17f+k*9f
-                    val v=(.5f+.30f*sin(y*bands+warp*(4f+k))+.15f*sin(y*(bands*2.73f)+warp*8f)+detail*.055f).coerceIn(0f,1f)
+                    val v=(.5f+.30f*sin(y*bands+warp*(4f+k))+.15f*sin(y*(bands*2.73f)+warp*8f)+.065f*sin(y*bands*8.3f+warp*17f)+detail*.055f).coerceIn(0f,1f)
                     elevation=PlanetRelief.GAS_HEIGHT
                     val base=blend(gasDark[k],gasLight[k],v)
                     // A distinct rotating-storm-shaped vortex in the gas bands.
@@ -167,7 +175,7 @@ internal object PlanetMaps{
                     val core=PlanetRelief.channelCore(distance)
                     val trough=PlanetRelief.channelTrough(distance)
                     elevation=PlanetRelief.ice(n,trough,core)
-                    val frost=shade(iceShades[k],1f+n*.16f+detail*.035f+grain*.015f)
+                    val frost=shade(iceShades[k],1f+n*.16f+detail*.065f+grain*.025f-trough*.065f)
                     val plates=if(k==3||k==4)blend(frost,0x7c8c96,band(-.30f,-.10f,-n)*.30f) else frost
                     blend(plates,iceFault[k],trough*.24f+core*.46f)
                 }
@@ -182,7 +190,7 @@ internal object PlanetMaps{
         fun cloud(x:Float,y:Float,z:Float):Int{
             val w=noise.value(x*3.2f+73f,y*3.2f,z*3.2f)
             val flow=noise.fbm(x*8f+w*1.8f+91f,y*10f+w*.9f,z*8f-w*1.5f,5)
-            val filaments=noise.value(x*38f+72f,y*46f,z*38f)*.056f
+            val filaments=noise.value(x*38f+72f+w*2f,y*46f,z*38f-w*3f)*.075f
             val bands=(1f-abs(y))*.025f+.026f*cos(y*19f+w*4f)
             val density=band(p.cloudBias-.045f,p.cloudBias+.21f,flow+filaments+bands)
             val c=mix(.72f,1f,density)

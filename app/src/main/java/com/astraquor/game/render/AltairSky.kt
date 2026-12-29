@@ -28,10 +28,13 @@ import com.astraquor.game.model.SiriusStations
 import com.astraquor.game.model.OrionStations
 import com.astraquor.game.model.StationGuide
 import com.astraquor.game.model.PortSignal
+import com.astraquor.game.model.PlanetRingField
 
 /** Distant celestial layer. Independent of local combat coordinates. */
 internal class AltairSky {
     private val batch=ModelBatch()
+    private val ringBandShader=PlanetRingBandShader.create()
+    private val ringBandBatch=ringBandShader?.let{ModelBatch(PlanetRingBandShader.Provider(it))}
     private val researchVisuals=ResearchVisuals()
     private val blackHoleLens=BlackHoleLens()
     private val reliefShader=PlanetSurfaceShader.create()
@@ -44,7 +47,7 @@ internal class AltairSky {
     // All Pixmap/GL creation and disposal stays on the render thread.
     private val planetTextures=mutableMapOf<Int,Texture>()
     private val sectorTextures=mutableListOf<Texture>()
-    private data class TileRequest(val body:Body,val detail:Boolean)
+    private data class TileRequest(val body:Body,val detail:Boolean,val near:Boolean=false)
     private val pendingPlanets=ArrayDeque<TileRequest>()
     private val warmCache=PlanetWarmCache()
     private data class WarmRequest(val system:Int,val profile:PlanetAppearance.Profile,val detail:Boolean=false)
@@ -82,6 +85,33 @@ internal class AltairSky {
         Thread(task,"Planet texture generator").apply{isDaemon=true;priority=Thread.MIN_PRIORITY}
     }
     private var generation:Pair<TileRequest,Future<PlanetMaps.Maps>>?=null
+    private var nearAttempt:Body?=null
+    private var nearBody:Body?=null
+    private var nearTile:Texture?=null
+    private fun clearNear(){
+        nearBody?.let{b->b.surfaceTile?.let{b.instance.materials[0].set(TextureAttribute.createDiffuse(it))}}
+        nearTile?.let{sectorTextures.remove(it);it.dispose()}
+        nearBody=null;nearTile=null;nearAttempt=null
+    }
+    private fun pumpNearPlanet(pose:FlightMotion.Pose){
+        if(generation!=null||pendingPlanets.isNotEmpty()||pendingCloudUpload!=null)return
+        val candidate=bodies.filter{it.appearance!=null&&it.surfaceTile!=null&&
+            it.celestial.surfaceDistance(pose)<it.celestial.radius*2.0+35_000.0}
+            .minByOrNull{it.celestial.surfaceDistance(pose)}
+        if(candidate===nearAttempt)return
+        clearNear()
+        if(candidate==null)return
+        val runtime=Runtime.getRuntime()
+        val headroom=runtime.maxMemory()-(runtime.totalMemory()-runtime.freeMemory())
+        val width=PlanetAppearance.nearWidth(headroom)
+        if(width<=1024)return
+        nearAttempt=candidate
+        warming?.cancel(true);warming=null
+        val p=requireNotNull(candidate.appearance)
+        generation=TileRequest(candidate,true,true) to planetWorker.submit<PlanetMaps.Maps>{
+            PlanetMaps.generate(p,width,0)
+        }
+    }
     private var cloudShell:Model?=null
     private val models=mutableListOf<Model>()
     private val textures=mutableListOf<Texture>()
@@ -140,6 +170,7 @@ internal class AltairSky {
     }
     private fun preparePlanets(){
         generation?.second?.cancel(true);generation=null;pendingCloudUpload=null
+        clearNear()
         prepareWarmQueue()
         pendingPlanets.clear()
         sectorTextures.forEach{it.dispose()};sectorTextures.clear()
@@ -213,8 +244,12 @@ internal class AltairSky {
             val surface=upload(maps.surface)
             sectorTextures.add(surface)
             body.instance.materials[0].set(TextureAttribute.createDiffuse(surface))
-            body.surfaceTile?.let{sectorTextures.remove(it);it.dispose()}
-            body.surfaceTile=surface
+            if(job.first.near){
+                nearBody=body;nearTile=surface
+            }else{
+                body.surfaceTile?.let{sectorTextures.remove(it);it.dispose()}
+                body.surfaceTile=surface
+            }
             val clouds=maps.clouds
             if(clouds!=null&&body.weather!=null)pendingCloudUpload=body to clouds
         }catch(e:Exception){
@@ -232,10 +267,19 @@ internal class AltairSky {
         val inner=skyRadius(body)*innerRatio;val outer=skyRadius(body)*outerRatio
         val builder=ModelBuilder();builder.begin()
         val mat=Material(ColorAttribute.createDiffuse(color),ColorAttribute.createEmissive(color.r*.35f,color.g*.35f,color.b*.35f,1f),IntAttribute.createCullFace(GL20.GL_NONE),BlendingAttribute(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA,color.a))
-        val part=builder.part("ring",GL20.GL_TRIANGLES,(VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal).toLong(),mat)
-        for(i in 0 until 128){
-            val a=i*2f*PI.toFloat()/128f;val b=(i+1)*2f*PI.toFloat()/128f
-            part.rect(Vector3(cos(a)*inner,0f,sin(a)*inner),Vector3(cos(b)*inner,0f,sin(b)*inner),Vector3(cos(b)*outer,0f,sin(b)*outer),Vector3(cos(a)*outer,0f,sin(a)*outer),Vector3.Y)
+        val part=builder.part("ring",GL20.GL_TRIANGLES,(VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal or VertexAttributes.Usage.ColorUnpacked).toLong(),mat)
+        // Fine dusty belts and real gaps, baked into a single mesh per band.
+        // No extra textures, per-strip models or hundreds of GL draw calls.
+        val width=(outer-inner)/14f
+        for(k in 0 until 14){
+            val tint=.64f+.36f*sin(k*1.73f+inner*.13f)*sin(k*1.73f+inner*.13f)
+            part.setColor(tint,tint,tint,if(k%5==1).43f else .90f)
+            val lo=inner+k*width
+            val hi=lo+width*(if(k%4==2).62f else .91f)
+            for(i in 0 until 128){
+                val a=i*2f*PI.toFloat()/128f;val b=(i+1)*2f*PI.toFloat()/128f
+                part.rect(Vector3(cos(a)*lo,0f,sin(a)*lo),Vector3(cos(b)*lo,0f,sin(b)*lo),Vector3(cos(b)*hi,0f,sin(b)*hi),Vector3(cos(a)*hi,0f,sin(a)*hi),Vector3.Y)
+            }
         }
         val model=builder.end();models.add(model);rings.add(Body(ModelInstance(model),body,1f,0f))
     }
@@ -395,9 +439,8 @@ internal class AltairSky {
         add(1,p[2],.5f)
         add(4,p[3],.2f)
         add(2,p[4],.8f)
-        ring(p[4],19f/15f,23f/15f,Color(.65f,.53f,.37f,.68f))
-        ring(p[4],24f/15f,29f/15f,Color(.78f,.65f,.48f,.48f))
-        ring(p[4],30f/15f,34f/15f,Color(.46f,.39f,.31f,.32f))
+        val ringColours=listOf(Color(.65f,.53f,.37f,.68f),Color(.78f,.65f,.48f,.48f),Color(.46f,.39f,.31f,.32f))
+        PlanetRingField.bands.forEachIndexed{i,b->ring(p[4],b.inner.toFloat(),b.outer.toFloat(),ringColours[i])}
         add(3,p[5],.4f)
         add(4,p[6],.2f)
         originalBodies.addAll(bodies);originalRings.addAll(rings);originalHalos.addAll(halos)
@@ -471,6 +514,7 @@ internal class AltairSky {
         time=(time+dt)%7200f
         planetTime+=dt.toDouble()
         pumpPlanets()
+        pumpNearPlanet(pose)
         pumpWarm()
         reportMemory()
         camera.fieldOfView=source.fieldOfView;camera.viewportWidth=source.viewportWidth;camera.viewportHeight=source.viewportHeight
@@ -496,7 +540,7 @@ internal class AltairSky {
             if(inverse!=null)b.instance.transform.rotate(inverse)
             val phase=if(system.id==0){if(b.celestial==AltairSystem.planets.last())137f else 0f}else b.phase
             if(b.kind==2&&rings.any{it.celestial==b.celestial}){
-                b.instance.transform.rotate(Vector3.Z,22f).rotate(Vector3.X,18f)
+                b.instance.transform.rotate(Vector3.Z,PlanetRingField.TILT_Z).rotate(Vector3.X,PlanetRingField.TILT_X)
             }else b.instance.transform.rotate(Vector3.Z,b.appearance?.tilt?:0f)
             b.instance.transform.rotate(Vector3.Y,(planetTime*b.spin%360.0).toFloat()+phase).scale(b.radius,b.radius,b.radius)
             val star=nearestStar(b)
@@ -540,15 +584,18 @@ internal class AltairSky {
                 batch.begin(camera);batch.render(weather,light);batch.end()
             }
         }
-        batch.begin(camera)
+        val ringBatch=ringBandBatch?:batch
+        ringBatch.begin(camera)
         for(b in rings){
             val pos=relative(b);inverse?.transform(pos)
-            if(!camera.frustum.sphereInFrustum(pos,b.radius*2.5f))continue
+            if(!camera.frustum.sphereInFrustum(pos,skyRadius(b.celestial)*2.30f))continue
             b.instance.transform.idt().translate(pos)
             if(inverse!=null)b.instance.transform.rotate(inverse)
-            b.instance.transform.rotate(Vector3.Z,22f).rotate(Vector3.X,18f).scale(b.radius,b.radius,b.radius)
-            batch.render(b.instance,light)
+            b.instance.transform.rotate(Vector3.Z,PlanetRingField.TILT_Z).rotate(Vector3.X,PlanetRingField.TILT_X).scale(b.radius,b.radius,b.radius)
+            ringBatch.render(b.instance,light)
         }
+        ringBatch.end()
+        batch.begin(camera)
         for(b in halos){
             val pos=relative(b);inverse?.transform(pos)
             val normal=pos.cpy().nor().scl(-1f)
@@ -684,9 +731,9 @@ internal class AltairSky {
         batch.end()
     }
     fun dispose(){
-        generation?.second?.cancel(true);generation=null;pendingCloudUpload=null;pendingPlanets.clear();warming?.cancel(true);warmQueue.clear();planetWorker.shutdownNow();warmCache.clear()
+        generation?.second?.cancel(true);generation=null;pendingCloudUpload=null;clearNear();pendingPlanets.clear();warming?.cancel(true);warmQueue.clear();planetWorker.shutdownNow();warmCache.clear()
         localStationInstances.clear();localStationHolograms.clear()
-        batch.dispose();reliefBatch?.dispose();coronaBatch?.dispose();atmosphereBatch?.dispose();researchVisuals.dispose();blackHoleLens.dispose()
+        batch.dispose();ringBandBatch?.dispose();reliefBatch?.dispose();coronaBatch?.dispose();atmosphereBatch?.dispose();researchVisuals.dispose();blackHoleLens.dispose()
         models.forEach{it.dispose()};sectorTextures.forEach{it.dispose()};sectorTextures.clear()
         activeNebulaTexture?.dispose();activeNebulaTexture=null;textures.forEach{it.dispose()}
     }

@@ -914,7 +914,7 @@ class GameState {
         val freight=c.freight?:return ""
         val origin=GalaxyCatalog.systems[c.originSystem]
         val pickup=if(c.kind==DynamicContracts.Kind.DELIVERY)"\nЗагрузка: "+origin.name+" · "+(origin.stations.getOrNull(contractPickupStation(c))?.name?:"Нет станции") else ""
-        return pickup+"\nДоставка: "+destination.name+" · "+destination.stations[freight.station].name
+        return pickup+"\nДоставка: "+destination.name+" · "+(destination.stations.getOrNull(freight.station)?.name?:"Станция недоступна")
     }
     fun acceptDynamicContract(id:Long,now:Long):Boolean{
         val c=dynamicContracts.all().firstOrNull{it.id==id}?:return false
@@ -1610,9 +1610,19 @@ class GameState {
     var approachWarning:String?=null
         private set
     private val collisionLatch=ShipCollision.ContactLatch()
+    private val ringCollisionField=PlanetRingField.Local()
+    private val ringAxes=listOf(TrafficPoint(1.0,0.0,0.0),TrafficPoint(0.0,1.0,0.0),TrafficPoint(0.0,0.0,1.0))
     internal fun shipCollisionObstacles(includePlayer:Boolean=false,includeCombat:Boolean=true,includeTraffic:Boolean=true):List<ShipCollision.Body>{
         val result=mutableListOf<ShipCollision.Body>()
         if(includePlayer&&hp>0)result.add(ShipCollision.player(pose))
+        val player=TrafficPoint(pose.x,pose.y,pose.z)
+        for(rock in ringCollisionField.sample(currentSystem,player)){
+            if(rock.radius<32.0||rock.centre.distance(player)>5000.0)continue
+            // Conservative core, not the empty corners of the visual envelope.
+            val r=rock.radius*.62
+            result.add(ShipCollision.Body(rock.id,"Обломок планетарного кольца",rock.centre,
+                ringAxes,TrafficPoint(r,r,r),2*r,NpcFlight.ZERO))
+        }
         if(includeTraffic)trafficContacts.forEach{result.add(ShipCollision.traffic(it))}
         if(includeCombat&&battle)targeting.targets.filter{it.hp>0}.forEach{result.add(ShipCollision.combat(it))}
         return result

@@ -625,7 +625,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 row.addView(MaterialGlyph(t,f.item),LinearLayout.LayoutParams(t.dp(40),t.dp(40)))
                 val labels=t.column()
                 labels.addView(t.text("🔒 "+f.item.label+" · "+c.reserved+" / "+f.quantity+" "+f.item.unit,12f,t.gold,true))
-                labels.addView(t.text(c.kind.label+" · "+GalaxyCatalog.systems[c.destinationSystem].name+" · "+GalaxyCatalog.systems[c.destinationSystem].stations[f.station],10f,t.white))
+                labels.addView(t.text(c.kind.label+s.contractFreightRoute(c),10f,t.white))
                 labels.addView(t.text("Недоступен производству и продаже",10f,t.muted))
                 row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
                 card.addView(row)

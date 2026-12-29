@@ -237,6 +237,7 @@ class SpaceScene:ApplicationAdapter(){
     private val glowPosition=Vector3()
     @Volatile var sector="Альтаир-7"
     private lateinit var altairSky:AltairSky
+    private lateinit var planetRings:PlanetRingVisual
     private lateinit var stars:ShapeRenderer
     private val starData=FloatArray(300).also{a->val r=kotlin.random.Random(41);for(i in a.indices)a[i]=r.nextFloat()}
     private val models=mutableMapOf<Int,Model>()
@@ -378,6 +379,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         stars=ShapeRenderer()
         altairSky=AltairSky()
+        planetRings=PlanetRingVisual()
         // Prepare the persistent player hull before the first flight frame.
         val metal=VektarModel.createMetalTexture().also{metalTexture=it}
         val art=VektarModel.createArkonTexture().also{arkonArtTexture=it}
@@ -535,7 +537,10 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
-        if(trial==null&&visualSystem.stations.isNotEmpty())altairSky.drawStations(camera,null,pose,ShipScale.sceneMetresPerUnit,stationSignals)
+        if(trial==null){
+            planetRings.draw(camera,visualSystem,pose,false)
+            if(visualSystem.stations.isNotEmpty())altairSky.drawStations(camera,null,pose,ShipScale.sceneMetresPerUnit,stationSignals)
+        }
         // The dedicated shader is used only for opaque ship geometry.
         // Keep a working default renderer on devices rejecting the shader.
         if(trial==null)current?.let{tintShield(it)}
@@ -1658,6 +1663,7 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
+        planetRings.draw(cam,visualSystem,pose,true)
         if(visualSystem.stations.isNotEmpty())altairSky.drawStations(cam,inverse,pose,ShipScale.sceneMetresPerUnit,stationSignals)
         // Actual flight hull, mounted turrets and animated launch lids in ship-local coordinates.
         val hull=bridgeHull
@@ -1939,7 +1945,7 @@ class SpaceScene:ApplicationAdapter(){
         lidModel?.dispose();lidModel=null;lidInstances.clear()
         missileRenderPool.clear();missileModel?.dispose();missileModel=null
         combatVisuals?.dispose();combatVisuals=null
-        modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();cruiseTunnel?.dispose();stars.dispose();altairSky.dispose()
+        modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();cruiseTunnel?.dispose();stars.dispose();altairSky.dispose();planetRings.dispose()
     }
 }
 
