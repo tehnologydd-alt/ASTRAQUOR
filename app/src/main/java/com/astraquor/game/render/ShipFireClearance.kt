@@ -74,10 +74,19 @@ internal object ShipFireClearance {
     }
     private class Mesh(faces:List<VektarFleet.Face>){
         private val root=if(faces.isEmpty())null else Node(faces.mapTo(ArrayList<Tri>(faces.size),::Tri))
-        fun blocks(a:Vector3,b:Vector3):Boolean{
-            val d=b.cpy().sub(a);val len=d.len()
+        fun blocks(a:Vector3,b:Vector3,d:Vector3):Boolean{
+            d.set(b).sub(a);val len=d.len()
             return len>.00005f&&root?.hit(a,d.scl(1f/len),len)==true
         }
+    }
+    private class Scratch{
+        val direction=Vector3()
+        val from=Vector3()
+        val to=Vector3()
+        val root=Vector3()
+    }
+    private val scratch=object:ThreadLocal<Scratch>(){
+        override fun initialValue()=Scratch()
     }
     private val hulls=IdentityHashMap<VektarFleet.Ship,Mesh>()
     private val weapons=mutableMapOf<TurretType,Pair<Mesh,Mesh>>()
@@ -106,27 +115,28 @@ internal object ShipFireClearance {
         if(tips.isEmpty())return false
         val m=mounts[slot];val a=bearing;val type=m.type?:return false
         val body=hull(ship,civilianIndex)
+        val work=scratch.get()!!
         fun blocked(from:Vector3,to:Vector3):Boolean{
-            if(body.blocks(from,to))return true
+            if(body.blocks(from,to,work.direction))return true
             for(j in mounts.indices){
                 if(j==slot)continue
                 val n=mounts[j];val neighborType=n.type?:continue
                 val angle=aims[j];val meshes=weapon(neighborType)
-                fun headLocal(p:Vector3):Vector3{
-                    val v=p.cpy().sub(n.x,n.y,n.z)
+                fun headLocal(p:Vector3,v:Vector3):Vector3{
+                    v.set(p).sub(n.x,n.y,n.z)
                     if(n.inverted){v.x=-v.x;v.y=-v.y}
                     return v.rotate(Vector3.Y,-angle.yaw).scl(1f/n.radius)
                 }
-                val p=headLocal(from);val q=headLocal(to)
-                if(meshes.first.blocks(p,q))return true
+                val p=headLocal(from,work.from);val q=headLocal(to,work.to)
+                if(meshes.first.blocks(p,q,work.direction))return true
                 p.rotate(Vector3.X,angle.pitch).add(0f,0f,angle.recoil)
                 q.rotate(Vector3.X,angle.pitch).add(0f,0f,angle.recoil)
-                if(meshes.second.blocks(p,q))return true
+                if(meshes.second.blocks(p,q,work.direction))return true
             }
             return false
         }
         for((i,tip) in tips.withIndex()){
-            val root=Vector3(type.tips[i].first*m.radius,0f,0f)
+            val root=work.root.set(type.tips[i].first*m.radius,0f,0f)
                 .rotate(Vector3.X,-a.pitch).rotate(Vector3.Y,a.yaw)
             if(m.inverted){root.x=-root.x;root.y=-root.y}
             root.add(m.x,m.y,m.z)
@@ -136,5 +146,5 @@ internal object ShipFireClearance {
     }
 
     // Exposed for deterministic geometry regression tests without an OpenGL context.
-    internal fun segmentBlocked(faces:List<VektarFleet.Face>,a:Vector3,b:Vector3)=Mesh(faces).blocks(a,b)
+    internal fun segmentBlocked(faces:List<VektarFleet.Face>,a:Vector3,b:Vector3)=Mesh(faces).blocks(a,b,Vector3())
 }
