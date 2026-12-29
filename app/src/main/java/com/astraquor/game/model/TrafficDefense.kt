@@ -31,8 +31,7 @@ class TrafficDefense{
             val centre=AltairTraffic.centre(c.civilian,c.modelIndex,c.faction)
             val candidates=if(c.phase==TrafficPhase.TRANSIT||c.phase==TrafficPhase.MINING)targets
                 .filter{it.hp>0&&it.faction!=c.faction}
-                .map{e->TurretRig.Candidate(e.id,Vector3(e.x,e.y,e.z).sub(origin).rotate(Vector3.Y,-c.yaw)
-                    .rotate(Vector3.X,c.pitch).scl(1f/worldScale).add(centre),origin.dst(e.x,e.y,e.z)*ShipScale.WORLD_METRES)}
+                .map{e->TurretRig.Candidate(e.id,Vector3(e.x,e.y,e.z).sub(origin).rotate(Vector3.Y,-c.yaw).rotate(Vector3.X,c.pitch).rotate(Vector3.Z,-c.roll).scl(1f/worldScale).add(centre),origin.dst(e.x,e.y,e.z)*ShipScale.WORLD_METRES)}
                 .filter{it.distance<=fit.detectionRange}.sortedBy{it.distance} else emptyList()
             val civilianIndex=if(c.civilian)c.modelIndex else null
             val installed=ship.hardpoints.map{m->m.copy(type=fit.weapon(m.id),y=m.y+if(c.civilian).04f else 0f)}
@@ -69,7 +68,7 @@ class TrafficDefense{
                     if(!ShipFireClearance.clear(ship,i,installed,rig.aims,local,tips,if(c.civilian)c.modelIndex else null))continue
                     if(!rig.power.spend(fit.shotEnergy(type)))continue
                     val muzzles=tips.map{v->
-                        v.sub(centre).scl(worldScale).rotate(Vector3.X,-c.pitch).rotate(Vector3.Y,c.yaw).add(origin)
+                        v.sub(centre).scl(worldScale).rotate(Vector3.Z,c.roll).rotate(Vector3.X,-c.pitch).rotate(Vector3.Y,c.yaw).add(origin)
                         TurretRig.Muzzle(v.x,v.y,v.z)
                     }
                     val stats=fit.weaponStats(type)

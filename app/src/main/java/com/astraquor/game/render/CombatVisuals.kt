@@ -464,9 +464,10 @@ class CombatVisuals{
                         // Reattach a sustained beam to the firing ship as it moves and turns.
                         val yaw=sourceEnemy?.yaw?:sourceNpc?.yaw?:source.yaw
                         val pitch=sourceEnemy?.pitch?:sourceNpc?.pitch?:source.pitch
+                        val roll=sourceEnemy?.roll?:sourceNpc?.roll?:source.roll
                         val muzzle=Vector3(m.x-source.origin.x,m.y-source.origin.y,m.z-source.origin.z)
-                            .rotate(Vector3.Y,-source.yaw).rotate(Vector3.X,source.pitch)
-                            .scl(mag).rotate(Vector3.X,-pitch).rotate(Vector3.Y,yaw).add(sourceCenter)
+                            .rotate(Vector3.Y,-source.yaw).rotate(Vector3.X,source.pitch).rotate(Vector3.Z,-source.roll)
+                            .scl(mag).rotate(Vector3.Z,roll).rotate(Vector3.X,-pitch).rotate(Vector3.Y,yaw).add(sourceCenter)
                         world(muzzle.x,muzzle.y,muzzle.z)
                     }else world(m.x,m.y,m.z)
                     // Bound the whole trace: beams crossing the image remain visible,
@@ -1114,7 +1115,7 @@ class CombatVisuals{
             for(f in craft){
                 val d=f.flight;val center=Vector3(d.x,d.y,d.z)
                 val forward=Vector3(d.dx,d.dy,d.dz).nor()
-                val q=com.badlogic.gdx.math.Quaternion().setFromCross(Vector3.Z,forward)
+                val q=f.rotation()
                 val ship=if(f.kind==com.astraquor.game.model.FighterWing.Kind.LIGHT)FighterGeometry.light else FighterGeometry.heavy
                 val dir=forward.cpy();if(!local)attitude.transform(dir)
                 val cp=scene(center)

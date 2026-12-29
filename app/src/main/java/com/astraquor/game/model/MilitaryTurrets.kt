@@ -36,7 +36,7 @@ class MilitaryTurrets {
                 .map{(id,point)->
                     val delta=point.cpy().sub(origin)
                     val distance=delta.len()*ShipScale.WORLD_METRES
-                    TurretRig.Candidate(id,delta.rotate(Vector3.Y,-enemy.yaw).rotate(Vector3.X,enemy.pitch).scl(1f/worldScale),distance)
+                    TurretRig.Candidate(id,delta.rotate(Vector3.Y,-enemy.yaw).rotate(Vector3.X,enemy.pitch).rotate(Vector3.Z,-enemy.roll).scl(1f/worldScale),distance)
                 }.sortedBy{it.distance}
             rig.targets=candidates.associate{it.id to it.local}
             val installed=ship.hardpoints.map{p->p.copy(type=if(enemy.loadout!=null)enemy.loadout.weapon(p.id) else p.type)}
@@ -85,7 +85,7 @@ class MilitaryTurrets {
             if(!spend(enemy.loadout?.shotEnergy(type)?:0f))continue
             val scale=ShipScale.visualScale(rig.ship)*ShipScale.sceneToWorld
             val muzzles=tips.map{p->
-                val v=p.scl(scale).rotate(Vector3.X,-enemy.pitch).rotate(Vector3.Y,enemy.yaw).add(enemy.x,enemy.y,enemy.z)
+                val v=p.scl(scale).rotate(Vector3.Z,enemy.roll).rotate(Vector3.X,-enemy.pitch).rotate(Vector3.Y,enemy.yaw).add(enemy.x,enemy.y,enemy.z)
                 TurretRig.Muzzle(v.x,v.y,v.z)
             }
             rig.cooldown[i]=stats.interval

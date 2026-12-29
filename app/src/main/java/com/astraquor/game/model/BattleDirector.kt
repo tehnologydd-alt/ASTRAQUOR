@@ -10,10 +10,10 @@ class BattleDirector {
     private fun shotAudio(type:TurretType, external:Boolean){ audioEvent?.invoke("weapons/"+type.name.lowercase().replace("impulse", "pulse")+".ogg",external) }
     data class Pulse(val targetId:Int,val incoming:Boolean,val missile:Boolean=false,
         val muzzles:List<TurretRig.Muzzle> = emptyList(),val type:TurretType?=null,val progress:Float=0f,val fixedTarget:TurretRig.Muzzle?=null,val source:ShotSource?=null,val hullContact:HullDamage.Spot?=null,val shieldContact:TurretRig.Muzzle?=null){
-        fun from(c:TrafficContact)=copy(source=ShotSource(c.id,TurretRig.Muzzle(ShipScale.fromMetres(c.position.x),ShipScale.fromMetres(c.position.y),ShipScale.fromMetres(c.position.z)),c.yaw,c.pitch))
-        fun from(c:CombatTarget)=copy(source=ShotSource(c.id,TurretRig.Muzzle(c.x,c.y,c.z),c.yaw,c.pitch))
+        fun from(c:TrafficContact)=copy(source=ShotSource(c.id,TurretRig.Muzzle(ShipScale.fromMetres(c.position.x),ShipScale.fromMetres(c.position.y),ShipScale.fromMetres(c.position.z)),c.yaw,c.pitch,c.roll))
+        fun from(c:CombatTarget)=copy(source=ShotSource(c.id,TurretRig.Muzzle(c.x,c.y,c.z),c.yaw,c.pitch,c.roll))
     }
-    data class ShotSource(val id:Int,val origin:TurretRig.Muzzle,val yaw:Float,val pitch:Float)
+    data class ShotSource(val id:Int,val origin:TurretRig.Muzzle,val yaw:Float,val pitch:Float,val roll:Float=0f)
     // Abstract game volleys: fixed world launch origins, normalized travel time and locked NPC ID.
     private data class Volley(val pulse:Pulse,val duration:Float,val damage:Int,var age:Float=0f)
     private val volleys=mutableListOf<Volley>()

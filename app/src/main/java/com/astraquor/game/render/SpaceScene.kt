@@ -1142,7 +1142,7 @@ class SpaceScene:ApplicationAdapter(){
                 val centre=AltairTraffic.centre(contact.civilian,contact.modelIndex,contact.faction)
                 instance.transform.idt().translate(position)
                 if(inverse!=null)instance.transform.rotate(inverse)
-                instance.transform.rotate(Vector3.Y,contact.yaw).rotate(Vector3.X,-contact.pitch)
+                instance.transform.rotate(contact.rotation())
                 if(derelict)instance.transform.scale(1f/unit,1f/unit,1f/unit) else instance.transform.scale(scale,scale,scale).translate(-centre.x,-centre.y,-centre.z)
                 modelBatch.render(instance,droneLight)
                 // Details smaller than 20 screen pixels only add draw calls; hull and markers stay visible.
@@ -1299,7 +1299,7 @@ class SpaceScene:ApplicationAdapter(){
                     val target=practiceTargets[enemy.id]?.takeIf{it.model===m}?:ModelInstance(m).also{practiceTargets[enemy.id]=it}
                     target.transform.idt().translate(position)
                     if(local)target.transform.rotate(pose.rotation().conjugate())
-                    target.transform.rotate(Vector3.Y,enemy.yaw).rotate(Vector3.X,-enemy.pitch).scale(scale,scale,scale)
+                    target.transform.rotate(enemy.rotation()).scale(scale,scale,scale)
                     modelBatch.render(target,environment)
                     if(enemy.id !in dyingIds){
                         val pixels=ship.radius*scale*h/(forward.coerceAtLeast(.01f)*kotlin.math.tan(cam.fieldOfView*kotlin.math.PI.toFloat()/360f))
@@ -1397,7 +1397,7 @@ class SpaceScene:ApplicationAdapter(){
         val d=f.flight;val unit=ShipScale.sceneMetresPerUnit
         val ship=if(f.kind==com.astraquor.game.model.FighterWing.Kind.LIGHT)FighterGeometry.light else FighterGeometry.heavy
         val p=Vector3(d.x,d.y,d.z).scl(1f/unit)
-        val q=com.badlogic.gdx.math.Quaternion().setFromCross(Vector3.Z,Vector3(d.dx,d.dy,d.dz).nor())
+        val q=f.rotation()
         if(!local){val attitude=pose.rotation();attitude.transform(p);q.mulLeft(attitude)}
         val depth=p.cpy().sub(cam.position).dot(cam.direction)*unit
         val magnification=ShipScale.combatMagnification(p.len()*unit,depth,ship.lengthMeters.toFloat(),cam.fieldOfView)
@@ -1511,7 +1511,7 @@ class SpaceScene:ApplicationAdapter(){
                 val transform=Matrix4().translate(p)
                 if(inverse!=null)transform.rotate(inverse)
                 val scale=ShipScale.visualScale(ship)
-                transform.rotate(Vector3.Y,c.yaw).rotate(Vector3.X,-c.pitch).scale(scale,scale,scale).translate(-centre.x,-centre.y,-centre.z)
+                transform.rotate(c.rotation()).scale(scale,scale,scale).translate(-centre.x,-centre.y,-centre.z)
                 val rock=if(c.phase==TrafficPhase.MINING)asteroids.firstOrNull{it.id==c.mineId} else null
                 val bound=if(rock!=null)position(rock.x,rock.y,rock.z) else p
                 if(!cam.frustum.sphereInFrustum(p.cpy().lerp(bound,.5f),p.dst(bound)*.5f+1500f/unit))continue
@@ -1526,7 +1526,7 @@ class SpaceScene:ApplicationAdapter(){
                 val transform=Matrix4().translate(p)
                 if(inverse!=null)transform.rotate(inverse)
                 val scale=ShipScale.visualScale(ship)
-                transform.rotate(Vector3.Y,c.yaw).rotate(Vector3.X,-c.pitch).scale(scale,scale,scale).translate(-centre.x,-centre.y,-centre.z)
+                transform.rotate(c.rotation()).scale(scale,scale,scale).translate(-centre.x,-centre.y,-centre.z)
                 val target=position(rock.x,rock.y,rock.z)
                 if(!cam.frustum.sphereInFrustum(p.cpy().lerp(target,.5f),p.dst(target)*.5f+rock.radiusMetres/unit))return@flatMap emptyList<Pair<Vector3,Vector3>>()
                 ship.miningHeads.map{head->

@@ -45,8 +45,9 @@ data class TrafficContact(
     val velocity:TrafficPoint=TrafficPoint(0.0,0.0,0.0),
     val faction:Int=loadout?.key?.faction?:SectorTraffic.OWNER_FACTION,
     val squadId:Int?=null,val squadSize:Int=0,val squadRole:String="",val tacticalTarget:Int?=null,val squadLeader:Boolean=false,val withdrawing:Boolean=false,val jumpDestination:String="",val missileMask:Int=(1 shl (loadout?.missiles?.size?.coerceAtMost(4)?:0))-1,
-    val pirate:Boolean=false,val pirateHostile:Boolean=false
+    val pirate:Boolean=false,val pirateHostile:Boolean=false,val roll:Float=0f
 ){
+    fun rotation()=FlightAttitude.rotation(-yaw,pitch,roll)
     val combatRating get()=loadout?.combatRating
     val defenseFraction get()=loadout?.let{DefenseMeters.hullArmor(hullFraction*it.maxHull,it.maxHull,armorPoints,it.maxArmor)}?:hullFraction.coerceIn(0f,1f)
     val shieldFraction get()=DefenseMeters.shield(shieldPoints,loadout?.maxShield?:0)
@@ -80,7 +81,7 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
         }
     }
     private data class Leg(val from:TrafficPoint,val to:TrafficPoint,val start:Attitude,val end:Attitude,
-        val seconds:Double,val phase:TrafficPhase,val port:TrafficPort)
+        val seconds:Double,val phase:TrafficPhase,val port:TrafficPort,val curve:TrafficPoint?=null)
     private class Trip(val vessel:TrafficCraft,val legs:List<Leg>,val offset:Double,val waypointSeconds:Double?,val miningExit:Double?,val workEnd:Double?){
         val duration=legs.sumOf{it.seconds}
         fun sample(time:Double):TrafficContact{
@@ -93,22 +94,30 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
             }
             val fraction=(t/leg.seconds).coerceIn(0.0,1.0)
             val eased=fraction*fraction*(3.0-2.0*fraction)
-            val a=leg.start.lerp(leg.end,eased)
+            val curve=leg.curve
+            val tangent=if(curve!=null)(curve-leg.from)*(1.0-eased)+(leg.to-curve)*eased else leg.to-leg.from
+            val a=if(curve!=null)orientation(tangent,leg.start.yaw) else leg.start.lerp(leg.end,eased)
+            val velocity=tangent*(6.0*fraction*(1.0-fraction)/leg.seconds*(if(curve!=null)2.0 else 1.0))
+            val point=if(curve!=null)leg.from.lerp(curve,eased).lerp(curve.lerp(leg.to,eased),eased) else leg.from.lerp(leg.to,eased)
+            val turn=FlightAttitude.wrap((leg.end.yaw-leg.start.yaw).toFloat())
+            val bank=if(leg.phase==TrafficPhase.TRANSIT)
+                (-turn/leg.seconds*1.4).coerceIn(-FlightAttitude.MAX_ROUTE_BANK.toDouble(),FlightAttitude.MAX_ROUTE_BANK.toDouble())*
+                    sin(PI*fraction).pow(2)*cos(Math.toRadians(a.pitch)).coerceIn(0.0,1.0) else 0.0
             return TrafficContact(vessel.id,vessel.name,vessel.civilian,vessel.modelIndex,vessel.hull,
-                leg.from.lerp(leg.to,eased),a.yaw.toFloat(),a.pitch.toFloat(),leg.phase,leg.port.station,leg.port.label,vessel.operation,loadout=vessel.loadout,mineId=vessel.mine?.id,miningElapsed=if(leg.phase==TrafficPhase.MINING)t else 0.0)
+                point,a.yaw.toFloat(),a.pitch.toFloat(),leg.phase,leg.port.station,leg.port.label,vessel.operation,loadout=vessel.loadout,mineId=vessel.mine?.id,miningElapsed=if(leg.phase==TrafficPhase.MINING)t else 0.0,velocity=velocity,roll=bank.toFloat())
         }
     }
-    private class Builder(start:TrafficPoint,initial:Attitude){
+    private class Builder(start:TrafficPoint,initial:Attitude,private val turnRate:Double){
         val legs=mutableListOf<Leg>()
         var position=start;var attitude=initial
         fun hold(seconds:Double,phase:TrafficPhase,port:TrafficPort){
             legs.add(Leg(position,position,attitude,attitude,seconds,phase,port))
         }
         fun turn(direction:TrafficPoint,phase:TrafficPhase,port:TrafficPort){
-            val next=orientation(direction)
+            val next=orientation(direction,attitude.yaw)
             val yawDelta=abs(((next.yaw-attitude.yaw+540.0)%360.0)-180.0)
             val angle=max(yawDelta,abs(next.pitch-attitude.pitch))
-            if(angle>.01)legs.add(Leg(position,position,attitude,next,max(1.0,angle/18.0),phase,port))
+            if(angle>.01)legs.add(Leg(position,position,attitude,next,max(1.0,1.5*angle/turnRate),phase,port))
             attitude=next
         }
         fun move(to:TrafficPoint,speed:Double,phase:TrafficPhase,port:TrafficPort,keepHeading:Boolean=false){
@@ -129,7 +138,7 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
     }
     private val trips=craft.mapIndexed{i,v->
         val start=v.source.berth(v.hull)
-        val builder=Builder(start,orientation(v.source.inward))
+        val builder=Builder(start,orientation(v.source.inward),NpcFlight.turnRate(v.hull,v.loadout).coerceAtMost(32.0))
         // Distinct high-altitude cruise lanes over station structures.
         val altitude=cruiseAltitude+(laneBase+i)*850.0
         var waypointSeconds:Double?=null
@@ -183,7 +192,22 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
         }
         journey(v.source,v.destination)
         if(v.source.key!=v.destination.key)journey(v.destination,v.source)
-        val legs=builder.legs.toList()
+        val legs=builder.legs.toMutableList()
+        // Round open-space corners without changing route clocks or port paths.
+        // Scheduled mining/patrol waypoints must remain exact for jump logic.
+        for(j in 1 until legs.lastIndex){
+            val cornerTime=legs.take(j).sumOf{it.seconds}
+            if(listOfNotNull(waypointSeconds,miningExit,workEnd).any{abs(it-cornerTime)<.001})continue
+            val a=legs[j-1];val b=legs[j];val c=legs[j+1]
+            if(listOf(a,b,c).any{it.phase!=TrafficPhase.TRANSIT||it.curve!=null}||b.from!=b.to)continue
+            val inDir=b.from-a.from;val outDir=c.to-b.to
+            if(inDir.length()<100.0||outDir.length()<100.0||inDir.unit().dot(outDir.unit())<-.90)continue
+            val trim=minOf(inDir.length()*.18,outDir.length()*.18,v.cruiseSpeed*b.seconds/3.0)
+            val entry=b.from-inDir.unit()*trim;val exit=b.to+outDir.unit()*trim
+            legs[j-1]=a.copy(to=entry)
+            legs[j]=b.copy(from=entry,to=exit,curve=b.from)
+            legs[j+1]=c.copy(from=exit)
+        }
         // At startup some ships are servicing, some moving through port
         // approaches, and others already in transit.
         val duration=legs.sumOf{it.seconds}
@@ -208,8 +232,8 @@ class SectorTraffic(val craft:List<TrafficCraft>,private val initialOffsets:Bool
     companion object{
         const val FIRST_ID=3000
         const val OWNER_FACTION=2
-        private fun orientation(d:TrafficPoint):Attitude{
-            val yaw=atan2(d.x,d.z)*180.0/PI
+        private fun orientation(d:TrafficPoint,fallbackYaw:Double=0.0):Attitude{
+            val yaw=if(hypot(d.x,d.z)>.001)atan2(d.x,d.z)*180.0/PI else fallbackYaw
             val pitch=atan2(d.y,hypot(d.x,d.z))*180.0/PI
             return Attitude(yaw,pitch)
         }
