@@ -135,6 +135,18 @@ internal class AltairSky {
             else PlanetMaps.generate(p,256,if(p.cloudy)256 else 0)
         }
     }
+    private var lastMemoryReport=0L
+    private fun reportMemory(){
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(now-lastMemoryReport<2000L)return
+        lastMemoryReport=now
+        var bytes=0L
+        for(t in sectorTextures)bytes+=t.width.toLong()*t.height*4*4/3
+        com.astraquor.game.MemoryDiagnostics.skySnapshot =
+            com.astraquor.game.MemoryDiagnostics.SkySnapshot(
+                sectorTextures.size,textures.size,models.size,pendingPlanets.size,
+                generation!=null,bytes)
+    }
     private fun pumpPlanets(){
         val job=generation?:return
         if(!job.second.isDone)return
@@ -380,6 +392,7 @@ internal class AltairSky {
         time=(time+dt)%7200f
         planetTime+=dt.toDouble()
         pumpPlanets()
+        reportMemory()
         camera.fieldOfView=source.fieldOfView;camera.viewportWidth=source.viewportWidth;camera.viewportHeight=source.viewportHeight
         // Include the scaled rings and stellar corona, even at the remote edge of the sector.
         camera.near=1f;camera.far=max(500f,(system.celestialBodies.maxOf{it.distance(pose)+it.radius*3.0}/AltairSystem.METRES_PER_SKY_UNIT).toFloat()+20f);camera.position.setZero()
