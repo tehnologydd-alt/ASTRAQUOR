@@ -10,6 +10,11 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class MemoryDiagnostics(context: Context) {
+    data class SkySnapshot(val sectorTextures: Int, val sharedTextures: Int, val models: Int,
+        val pending: Int, val generating: Boolean, val estimatedSectorTextureBytes: Long)
+    companion object {
+        @Volatile var skySnapshot: SkySnapshot? = null
+    }
     private val app = context.applicationContext
     private val directory = File(app.filesDir, "memory-diagnostics")
     private val session = System.currentTimeMillis()
@@ -61,6 +66,14 @@ class MemoryDiagnostics(context: Context) {
             put("asteroid_snapshots", world.asteroids)
             put("missile_snapshots", world.missiles)
             put("battle", world.battle)
+            skySnapshot?.let {
+                put("sky_sector_textures", it.sectorTextures)
+                put("sky_shared_texture_entries", it.sharedTextures)
+                put("sky_models", it.models)
+                put("sky_pending_planets", it.pending)
+                put("sky_generation_active", it.generating)
+                put("sky_sector_texture_estimated_bytes", it.estimatedSectorTextureBytes)
+            }
             put("gc_count", Debug.getRuntimeStat("art.gc.gc-count") ?: JSONObject.NULL)
             put("gc_time_ms", Debug.getRuntimeStat("art.gc.gc-time") ?: JSONObject.NULL)
         }
