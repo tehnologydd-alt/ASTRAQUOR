@@ -32,22 +32,26 @@ class CombatVisuals{
         vertex(a,rgb,aa);vertex(b,rgb,ab);vertex(c,rgb,ac)
     }
     private fun px(v:Vector3):Float{
-        val d=v.cpy().sub(cam.position).dot(cam.direction).coerceAtLeast(.1f)
+        val d=((v.x-cam.position.x)*cam.direction.x+(v.y-cam.position.y)*cam.direction.y+(v.z-cam.position.z)*cam.direction.z).coerceAtLeast(.1f)
         return (2f*d*tan(cam.fieldOfView*PI.toFloat()/360f)/cam.viewportHeight.coerceAtLeast(1f)).coerceIn(.002f,.35f)
     }
     private fun disk(c:Vector3,r:Float,rgb:Int,alpha:Float,steps:Int=16){
-        for(i in 0 until steps){
+        if(alpha<=.002f)return
+        val segments=when{r/px(c)<5f->min(steps,6);r/px(c)<14f->min(steps,10);else->steps}
+        for(i in 0 until segments){
             fun point(k:Int):Vector3{
-                val t=2f*PI.toFloat()*k/steps
+                val t=2f*PI.toFloat()*k/segments
                 return c.cpy().mulAdd(right,r*cos(t)).mulAdd(up,r*sin(t))
             }
             tri(c,point(i),point(i+1),rgb,alpha,0f,0f)
         }
     }
     private fun ring(c:Vector3,r:Float,width:Float,rgb:Int,a:Float){
-        for(i in 0 until 20){
+        if(a<=.002f)return
+        val segments=when{r/px(c)<6f->8;r/px(c)<16f->12;else->20}
+        for(i in 0 until segments){
             fun point(k:Int,rad:Float):Vector3{
-                val t=2f*PI.toFloat()*k/20
+                val t=2f*PI.toFloat()*k/segments
                 return c.cpy().mulAdd(right,rad*cos(t)).mulAdd(up,rad*sin(t))
             }
             val inner=(r-width).coerceAtLeast(0f)
@@ -85,13 +89,15 @@ class CombatVisuals{
     }
     /** Irregular alpha cloud with two soft concentric gradients. */
     private fun smokePuff(c:Vector3,r:Float,rgb:Int,a:Float,seed:Float){
+        if(a<=.002f)return
+        val segments=if(r/px(c)<10f)6 else 12
         fun rim(i:Int,scale:Float):Vector3{
-            val k=i%12
-            val angle=k*2f*PI.toFloat()/12f
+            val k=i%segments
+            val angle=k*2f*PI.toFloat()/segments
             val wobble=.84f+.13f*sin(k*2.41f+seed)+.09f*cos(k*4.11f-seed)
             return c.cpy().mulAdd(right,r*scale*wobble*cos(angle)).mulAdd(up,r*scale*wobble*sin(angle))
         }
-        for(i in 0 until 12){
+        for(i in 0 until segments){
             val v=rim(i,.49f);val w=rim(i+1,.49f)
             val x=rim(i,1f);val y=rim(i+1,1f)
             tri(c,v,w,rgb,a,a*.56f,a*.56f)
@@ -394,15 +400,17 @@ class CombatVisuals{
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE)
         mesh.begin(cam.combined,GL20.GL_TRIANGLES)
         try{
+            val targetById=if(pulses.isEmpty())emptyMap() else targets.associateBy{it.id}
+            val trafficById=if(pulses.isEmpty())emptyMap() else traffic.associateBy{it.id}
             for(p in pulses){
-                val enemy=targets.firstOrNull{it.id==p.targetId}
-                val npc=traffic.firstOrNull{it.id==p.targetId}
+                val enemy=targetById[p.targetId]
+                val npc=trafficById[p.targetId]
                 val enemyCenter=if(p.fixedTarget!=null)world(p.fixedTarget.x,p.fixedTarget.y,p.fixedTarget.z) else if(enemy!=null)world(enemy.x,enemy.y,enemy.z) else if(npc!=null)
                     world(ShipScale.fromMetres(npc.position.x),ShipScale.fromMetres(npc.position.y),ShipScale.fromMetres(npc.position.z)) else continue
                 val type=p.type?:continue
                 val source=p.source
-                val sourceEnemy=source?.let{src->targets.firstOrNull{it.id==src.id}}
-                val sourceNpc=source?.let{src->traffic.firstOrNull{it.id==src.id}}
+                val sourceEnemy=source?.let{src->targetById[src.id]}
+                val sourceNpc=source?.let{src->trafficById[src.id]}
                 val sourceCenter=when{
                     sourceEnemy!=null->Vector3(sourceEnemy.x,sourceEnemy.y,sourceEnemy.z)
                     sourceNpc!=null->Vector3(ShipScale.fromMetres(sourceNpc.position.x),ShipScale.fromMetres(sourceNpc.position.y),ShipScale.fromMetres(sourceNpc.position.z))

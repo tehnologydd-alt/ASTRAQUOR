@@ -889,6 +889,30 @@ class SpaceScene:ApplicationAdapter(){
     private var preparedFlightRequest=-1
     private var preparedFrames=0
     private var warmupRequest=-1
+    // Weak keys keep disposed sector meshes eligible for GC. Upload VBOs and
+    // compile lighting variants before releasing the interactive flight cover.
+    private val warmedMeshes=java.util.WeakHashMap<Model,Boolean>()
+    private val warmCamera by lazy { PerspectiveCamera(46f,32f,32f).apply{
+        near=.1f;far=1000f;position.set(0f,12f,40f);lookAt(0f,0f,0f);update()
+    } }
+    private fun warmFlightGpu(w:Int,h:Int):Boolean{
+        val candidates=models.values+weaponModels.values.flatMap{listOf(it.first,it.second)}+
+            exhaustModels.values+asteroidModels.values+fighterModels.values+
+            listOfNotNull(lidModel,missileModel,miningDroneModel,scoutModel,repairModel,dronePlume,cargoModel,pirateBaseModel)
+        val model=candidates.firstOrNull{it !in warmedMeshes}?:return true
+        val instance=ModelInstance(model)
+        Gdx.gl.glViewport(0,0,32,32)
+        try{
+            modelBatch.begin(warmCamera)
+            try{
+                modelBatch.render(instance,environment)
+                modelBatch.render(instance,droneLight)
+                if(model in exhaustModels.values||model===dronePlume)modelBatch.render(instance)
+            }finally{modelBatch.end()}
+        }finally{Gdx.gl.glViewport(0,0,w,h)}
+        warmedMeshes[model]=true
+        return false
+    }
     /** At most one ship/weapon asset per GL frame. Initial loading covers all
      * contacts in the sector's render range and all possible pirate hulls. */
     private fun prepareFlightModels(initial:Boolean):Boolean{
@@ -1089,8 +1113,9 @@ class SpaceScene:ApplicationAdapter(){
                     target.transform.rotate(Vector3.Y,enemy.yaw).rotate(Vector3.X,-enemy.pitch).scale(scale,scale,scale)
                     modelBatch.render(target,environment)
                     if(enemy.id !in dyingIds){
-                        renderMilitaryTurrets(enemy.id,ship,target.transform,militaryAims[enemy.id],miningClock,enemy.loadout)
-                        renderNpcExhaust(enemy.id,enemy.faction,target.transform,ship,750)
+                        val pixels=ship.radius*scale*h/(forward.coerceAtLeast(.01f)*kotlin.math.tan(cam.fieldOfView*kotlin.math.PI.toFloat()/360f))
+                        if(pixels>=32f)renderMilitaryTurrets(enemy.id,ship,target.transform,militaryAims[enemy.id],miningClock,enemy.loadout)
+                        if(pixels>=18f)renderNpcExhaust(enemy.id,enemy.faction,target.transform,ship,750)
                     }
                 }
                 if(enemy.id in dyingIds)continue
@@ -1520,6 +1545,10 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var menuOnly=true
     @Volatile var flightFrameRequest=0
     @Volatile var flightFrameReady=0
+    private var lastRenderMs=0.0
+    private var lastPrepareMs=0.0
+    private var lastSceneMs=0.0
+    private var lastCompositeMs=0.0
     private fun traceCamera(cam:PerspectiveCamera,kind:String){
         if(!CameraDiagnostics.enabled)return
         val raw=targetPose
@@ -1529,6 +1558,8 @@ class SpaceScene:ApplicationAdapter(){
         CameraDiagnostics.record(org.json.JSONObject().apply{
             put("timeNs",System.nanoTime());put("mode",kind);put("sector",sector)
             put("dt",Gdx.graphics.deltaTime.toDouble());put("fps",Gdx.graphics.framesPerSecond)
+            put("renderMs",lastRenderMs);put("prepareMs",lastPrepareMs);put("sceneMs",lastSceneMs);put("compositeMs",lastCompositeMs)
+            put("trafficCount",trafficContacts.size);put("combatCount",combatTargets.size);put("pulseCount",combatPulses.size);put("missileCount",missileFlights.size)
             put("rawPose",org.json.JSONArray(sample(raw)));put("framePose",org.json.JSONArray(sample(frame)))
             put("position",org.json.JSONArray(vec(cam.position)));put("direction",org.json.JSONArray(vec(cam.direction)));put("up",org.json.JSONArray(vec(cam.up)))
             put("look",org.json.JSONArray(listOf(lookYaw,lookElevation,lookZoom)))
@@ -1544,6 +1575,7 @@ class SpaceScene:ApplicationAdapter(){
     }
     override fun render(){
         FlightCrashReport.renderStage="frame start"
+        val started=System.nanoTime()
         val request=flightFrameRequest
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
         if(w<=0||h<=0)return
@@ -1585,7 +1617,11 @@ class SpaceScene:ApplicationAdapter(){
             val initial=preparedFlightRequest!=request
             val ready=prepareFlightModels(initial)
             if(initial&&!ready)return
-            if(initial)preparedFlightRequest=request
+            if(initial){
+                FlightCrashReport.renderStage="GPU warmup"
+                if(!warmFlightGpu(w.toInt(),h.toInt()))return
+                preparedFlightRequest=request
+            }
         }
         updateSunlight(trial==null,mode!=1)
         val glow=if(isShip&&(trial!=null||effects))glowPass else null
@@ -1596,24 +1632,34 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glClearColor(.005f,.009f,.018f,1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
+        val sceneStarted=System.nanoTime()
+        lastPrepareMs=(sceneStarted-started)/1_000_000.0
         if(isShip){
             // Publish a complete snapshot once per combat frame, never an interim empty list.
             if(trial!=null){targetMarks=emptyList();celestialMarks=emptyList();cargoMarks=emptyList()}
             FlightCrashReport.renderStage="external flight rendering"
             try{renderVektar(w,h,trial)}
-            finally{if(offscreen)glow?.end(w.toInt(),h.toInt(),trial==null||trial.faction==1,trial?.faction==2,trial?.faction==3)}
+            finally{
+                val sceneEnded=System.nanoTime()
+                lastSceneMs=(sceneEnded-sceneStarted)/1_000_000.0
+                if(offscreen)glow?.end(w.toInt(),h.toInt(),trial==null||trial.faction==1,trial?.faction==2,trial?.faction==3)
+                val ended=System.nanoTime()
+                lastCompositeMs=(ended-sceneEnded)/1_000_000.0;lastRenderMs=(ended-started)/1_000_000.0
+            }
             if(trial==null&&++preparedFrames>=2)flightFrameReady=request
             return
         }
         FlightCrashReport.renderStage="bridge rendering"
         renderBridge(w,h)
+        val ended=System.nanoTime()
+        lastSceneMs=(ended-sceneStarted)/1_000_000.0;lastCompositeMs=0.0;lastRenderMs=(ended-started)/1_000_000.0
         if(++preparedFrames>=2)flightFrameReady=request
     }
     override fun dispose(){
         cargoInstances.clear();cargoModel?.dispose();cargoModel=null;cargoModelFailed=false;frameCargo=emptyList();cargoContacts=emptyList();cargoMarks=emptyList()
         trafficInstances.clear();npcExhausts.clear();trafficContacts=emptyList()
         bridgeHull=null
-        models.values.forEach{it.dispose()};models.clear()
+        warmedMeshes.clear();models.values.forEach{it.dispose()};models.clear()
         pirateBaseModel?.dispose();pirateBaseModel=null;pirateBaseInstance=null
         asteroidModels.values.forEach{it.dispose()};asteroidModels.clear();asteroidInstances.clear();asteroidNear.clear()
         asteroidMaterials.values.forEach{it.dispose()};asteroidMaterials.clear()

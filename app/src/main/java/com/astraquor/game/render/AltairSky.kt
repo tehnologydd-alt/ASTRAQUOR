@@ -131,7 +131,7 @@ internal class AltairSky {
         val request=pendingPlanets.pollFirst()?:return
         val p=requireNotNull(request.body.appearance)
         generation=request to planetWorker.submit<PlanetMaps.Maps>{
-            if(request.detail)PlanetMaps.generate(p)
+            if(request.detail)PlanetMaps.generate(p,1024,if(p.cloudy)512 else 0)
             else PlanetMaps.generate(p,256,if(p.cloudy)256 else 0)
         }
     }
@@ -398,6 +398,7 @@ internal class AltairSky {
         }
         for(b in bodies){
             val pos=relative(b);inverse?.transform(pos)
+            if(!camera.frustum.sphereInFrustum(pos,b.radius*1.05f))continue
             b.instance.transform.idt().translate(pos)
             if(inverse!=null)b.instance.transform.rotate(inverse)
             val phase=if(system.id==0){if(b.celestial==AltairSystem.planets.last())137f else 0f}else b.phase
@@ -427,6 +428,7 @@ internal class AltairSky {
             val weather=b.weather?:continue
             val p=b.appearance?:continue
             val pos=relative(b);inverse?.transform(pos)
+            if(!camera.frustum.sphereInFrustum(pos,b.radius*1.05f))continue
             weather.transform.idt().translate(pos)
             if(inverse!=null)weather.transform.rotate(inverse)
             val r=b.radius*1.012f
@@ -448,6 +450,7 @@ internal class AltairSky {
         batch.begin(camera)
         for(b in rings){
             val pos=relative(b);inverse?.transform(pos)
+            if(!camera.frustum.sphereInFrustum(pos,b.radius*2.5f))continue
             b.instance.transform.idt().translate(pos)
             if(inverse!=null)b.instance.transform.rotate(inverse)
             b.instance.transform.rotate(Vector3.Z,22f).rotate(Vector3.X,18f).scale(b.radius,b.radius,b.radius)
@@ -461,6 +464,7 @@ internal class AltairSky {
             val distance=pos.len();val r=skyRadius(b.celestial)
             val correction=if(distance>r)distance/sqrt((distance*distance-r*r).coerceAtLeast(1f)) else 1f
             val size=b.radius*correction
+            if(!camera.frustum.sphereInFrustum(pos,size*1.5f))continue
             b.instance.transform.idt().translate(pos).rotate(Vector3.Z,normal)
             if(b.kind==5&&coronaBatch==null){
                 // Older GPUs still get a smooth, visible pulse without a custom shader.
@@ -476,6 +480,8 @@ internal class AltairSky {
         // per star. Terrestrial weather is rendered by its own sphere above.
         if(coronaBatch!=null&&coronaShader!=null){
             for(b in halos)if(b.kind==5){
+                val pos=relative(b);inverse?.transform(pos)
+                if(!camera.frustum.sphereInFrustum(pos,b.radius*2f))continue
                 val motion=SolarCoronaMotion.sample(time,b.phase)
                 coronaShader.cycle=motion.cycle;coronaShader.seed=motion.seed
                 coronaBatch.begin(camera);coronaBatch.render(b.instance);coronaBatch.end()
