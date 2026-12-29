@@ -45,13 +45,15 @@ object DynamicContracts {
         val status:Status=Status.AVAILABLE,
         val freight:Freight?=null,
         val reserved:Int=0,
-        val salvageContainer:Int=0
+        val salvageContainer:Int=0,
+        val rescueRepair:Int=0
     ) {
         init {
             require(id>0&&issuerId.isNotBlank())
             require(originSystem in GalaxyCatalog.systems.indices)
             require(destinationSystem in GalaxyCatalog.systems.indices)
             require(expiresAt>=0)
+            require(rescueRepair in 0..1000)
             require(reserved in 0..(freight?.quantity?:0))
             require(freight==null||freight.station in GalaxyCatalog.systems[destinationSystem].stations.indices)
         }
