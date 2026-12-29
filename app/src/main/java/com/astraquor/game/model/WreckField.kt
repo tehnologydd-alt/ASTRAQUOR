@@ -53,6 +53,22 @@ class WreckField{
         if(index>=0)entries[index]=entries[index].copy(salvageId=cargoId)
     }
     fun removeCollected(sector:Int,cargoId:Int){entries.removeAll{it.sector==sector&&it.researched&&it.salvageId==cargoId}}
+    /** Recover legacy associations only when the remaining cache is unambiguous. */
+    fun reconcileSalvage(cargo:CargoDebris){
+        val claimed=entries.mapNotNull{it.salvageId}.toMutableSet()
+        for(w in entries.toList()){
+            if(!w.researched)continue
+            val local=cargo.contacts(w.sector)
+            if(w.salvageId!=null){
+                if(local.none{it.id==w.salvageId})entries.remove(w)
+                continue
+            }
+            val expected=salvage(w)
+            val matches=local.filter{it.position==w.position&&it.lots.all{(item,n)->n<=expected[item.ordinal]}}
+            if(matches.isEmpty())entries.remove(w)
+            else if(matches.size==1&&claimed.add(matches[0].id))linkSalvage(w.sector,w.id,matches[0].id)
+        }
+    }
     fun salvage(w:Wreck):IntArray{
         val n=(w.length/100f).toInt().coerceIn(1,8)
         val bonus=if(w.kind==Kind.STATION)2 else 1
