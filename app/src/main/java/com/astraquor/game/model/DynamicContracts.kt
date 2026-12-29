@@ -29,6 +29,9 @@ object DynamicContracts {
             require(credits>0||materials.isNotEmpty()||missiles.isNotEmpty())
         }
     }
+    data class Freight(val item:CargoItem,val quantity:Int,val station:Int){
+        init{require(item in allowedMaterials&&quantity>0&&station>=0)}
+    }
     data class Contract(
         val id:Long,
         val kind:Kind,
@@ -39,13 +42,15 @@ object DynamicContracts {
         val difficulty:Difficulty,
         val reward:Reward,
         val expiresAt:Long,
-        val status:Status=Status.AVAILABLE
+        val status:Status=Status.AVAILABLE,
+        val freight:Freight?=null
     ) {
         init {
             require(id>0&&issuerId.isNotBlank())
             require(originSystem in GalaxyCatalog.systems.indices)
             require(destinationSystem in GalaxyCatalog.systems.indices)
             require(expiresAt>=0)
+            require(freight==null||freight.station in GalaxyCatalog.systems[destinationSystem].stations.indices)
         }
         fun accept(now:Long):Contract? =
             if(status==Status.AVAILABLE&&now<expiresAt)copy(status=Status.ACCEPTED) else null
