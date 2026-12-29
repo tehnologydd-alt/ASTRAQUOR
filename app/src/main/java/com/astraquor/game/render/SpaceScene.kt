@@ -1214,13 +1214,27 @@ class SpaceScene:ApplicationAdapter(){
         }
         cargoMarks=marks
     }
+    private val enemyDying=ArrayList<com.astraquor.game.model.CombatTarget>()
+    private val enemyDraw=ArrayList<com.astraquor.game.model.CombatTarget>()
+    private val enemyDyingIds=HashSet<Int>()
+    private val enemyLiveIds=HashSet<Int>()
+    private val enemyRight=Vector3()
+    private val enemyDelta=Vector3()
+    private val enemyProjected=Vector3()
+    private val enemyEdge=Vector3()
     private fun renderEnemies(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean){
         val marks=mutableListOf<com.astraquor.game.model.TargetMark>()
-        val dying=shipExplosions.filter{it.retainHull}.mapNotNull{it.combat}
-        val dyingIds=dying.map{it.id}.toSet()
-        practiceTargets.keys.retainAll((combatTargets.map{it.id}+dyingIds).toSet())
+        val dying=enemyDying;dying.clear()
+        val dyingIds=enemyDyingIds;dyingIds.clear()
+        val liveIds=enemyLiveIds;liveIds.clear()
+        val draw=enemyDraw;draw.clear()
+        for(explosion in shipExplosions)if(explosion.retainHull)explosion.combat?.let{dying.add(it);dyingIds.add(it.id);liveIds.add(it.id)}
+        for(enemy in combatTargets){liveIds.add(enemy.id);if(enemy.id !in dyingIds)draw.add(enemy)}
+        draw.addAll(dying)
+        practiceTargets.keys.retainAll(liveIds)
+        val right=enemyRight.set(cam.direction).crs(cam.up).nor()
         if(telemetry.battle||dying.isNotEmpty()){
-            for(enemy in combatTargets.filter{it.id !in dyingIds}+dying){
+            for(enemy in draw){
                 if(enemy.hp<=0&&enemy.id !in dyingIds)continue
                 val ship=ShipScale.ship(enemy.faction,enemy.shipClass)
                 val physicalScale=ShipScale.visualScale(ship)
@@ -1234,8 +1248,7 @@ class SpaceScene:ApplicationAdapter(){
                     VektarModel.create(MilitaryArmament.hull(ship),metal,art,targonArt,eliorArt,arkonArt)
                 }
                 val position=enemyPosition(enemy,local)
-                val delta=position.cpy().sub(cam.position)
-                val right=cam.direction.cpy().crs(cam.up).nor()
+                val delta=enemyDelta.set(position).sub(cam.position)
                 val forward=delta.dot(cam.direction)
                 val distance=position.len()*ShipScale.sceneMetresPerUnit
                 val magnification=ShipScale.combatMagnification(distance,forward*ShipScale.sceneMetresPerUnit,ship.lengthMeters.toFloat(),cam.fieldOfView)
@@ -1260,9 +1273,9 @@ class SpaceScene:ApplicationAdapter(){
                 var visible=forward>0f
                 if(local&&visible)visible=ArkonBridge.throughWindow(delta)
                 if(visible){
-                    val projected=cam.project(position.cpy(),0f,0f,w,h)
+                    val projected=cam.project(enemyProjected.set(position),0f,0f,w,h)
                     if(projected.z in 0f..1f&&projected.x in 0f..w&&projected.y in 0f..h){
-                        val edge=cam.project(position.cpy().mulAdd(right,ship.radius*scale*.8f),0f,0f,w,h)
+                        val edge=cam.project(enemyEdge.set(position).mulAdd(right,ship.radius*scale*.8f),0f,0f,w,h)
                         val radius=kotlin.math.abs(edge.x-projected.x).coerceIn(h*.009f,h*.029f)
                         marks.add(com.astraquor.game.model.TargetMark(enemy.id,projected.x/w,1f-projected.y/h,radius/w,radius/h,delta.len2(),
                             dx=bearing.x,dy=bearing.y,name=enemy.name,metres=metres,faction=enemy.faction,unitName=ship.name,hullFraction=enemy.defenseFraction,shieldFraction=enemy.shieldFraction))
@@ -1279,11 +1292,10 @@ class SpaceScene:ApplicationAdapter(){
             val d=f.flight;val unit=ShipScale.sceneMetresPerUnit
             val pos=Vector3(d.x,d.y,d.z).scl(1f/unit)
             if(!local)pose.rotation().transform(pos)
-            val delta=pos.cpy().sub(cam.position)
+            val delta=enemyDelta.set(pos).sub(cam.position)
             val forward=delta.dot(cam.direction)
-            val right=cam.direction.cpy().crs(cam.up).nor()
             val bearing=com.astraquor.game.model.TargetNavigation.bearing(delta.dot(right),delta.dot(cam.up),forward)
-            val p=cam.project(pos.cpy(),0f,0f,w,h)
+            val p=cam.project(enemyProjected.set(pos),0f,0f,w,h)
             var visible=forward>0f&&p.z in 0f..1f&&p.x in 0f..w&&p.y in 0f..h
             if(local&&visible)visible=ArkonBridge.throughWindow(delta)
             // No off-screen ally cards.
@@ -1291,7 +1303,7 @@ class SpaceScene:ApplicationAdapter(){
             val label=f.kind.label+"-"+(d.id%100+1)
             val ship=if(f.kind==com.astraquor.game.model.FighterWing.Kind.LIGHT)FighterGeometry.light else FighterGeometry.heavy
             val factor=ShipScale.combatMagnification(pos.len()*unit,forward*unit,ship.lengthMeters.toFloat(),cam.fieldOfView)
-            val edge=cam.project(pos.cpy().mulAdd(right,ship.radius*ShipScale.visualScale(ship)*factor*.8f),0f,0f,w,h)
+            val edge=cam.project(enemyEdge.set(pos).mulAdd(right,ship.radius*ShipScale.visualScale(ship)*factor*.8f),0f,0f,w,h)
             val radius=kotlin.math.abs(edge.x-p.x).coerceIn(h*.009f,h*.029f)
             marks.add(com.astraquor.game.model.TargetMark(1000+d.id,p.x/w,1f-p.y/h,radius/w,radius/h,delta.len2(),
                 name=label,metres=(pos.len()*unit).toInt(),allied=true,faction=4,unitName=if(f.kind==com.astraquor.game.model.FighterWing.Kind.LIGHT)"Лёгкий истребитель" else "Тяжёлый истребитель",hullFraction=(f.hull.toFloat()/f.maxHull).coerceIn(0f,1f)))
