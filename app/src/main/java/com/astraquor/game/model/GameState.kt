@@ -301,7 +301,7 @@ class GameState {
         val c=dynamicContracts.all().firstOrNull{it.id==id&&it.kind==DynamicContracts.Kind.RESCUE&&it.status==DynamicContracts.Status.ACCEPTED}?:return false
         if(battle||hp<=0||docking.locked||wormhole.active||pose.speed!=0||repairDrone.active)return false
         val contact=rescueContacts().firstOrNull{it.id==rescueId(c)}?:return false
-        if(contact.distance(pose)>1000.0)return false
+        if(contact.distance(pose)>3000.0)return false
         return repairDrone.startExternal(this,object:RepairDrone.ExternalTarget{
             override fun position():com.badlogic.gdx.math.Vector3?{
                 val target=rescueContacts().firstOrNull{it.id==rescueId(c)}?:return null
