@@ -183,17 +183,42 @@ class GameState {
     }
     private fun playerPoint()=TrafficPoint(pose.x,pose.y,pose.z)
     fun visibleDebris()=cargoDebris.nearby(currentSystem.id,playerPoint(),crewRadarRange)
-    fun canCollectDebris(id:Int)=hp>0&&!battle&&!docking.locked&&!wormhole.active&&kotlin.math.abs(pose.speed)<=100&&
-        visibleDebris().any{it.id==id&&it.position.distance(playerPoint())<=CargoDebris.PLAYER_PICKUP_RANGE&&it.lots.any{(item,n)->n>0&&cargoHold.freeUnits(item)>0}}
-    fun collectDebris(id:Int):Int{
-        if(hp<=0||battle||docking.locked||wormhole.active||kotlin.math.abs(pose.speed)>100)return 0
-        val taken=cargoDebris.collect(id,currentSystem.id,playerPoint(),CargoDebris.PLAYER_PICKUP_RANGE){item,n->
-            val count=minOf(n,cargoHold.freeUnits(item))
-            if(count>0&&cargoHold.add(item,count))count else 0
+    fun debrisInTeleportRange()=cargoDebris.nearby(currentSystem.id,playerPoint(),CargoDebris.PLAYER_PICKUP_RANGE)
+    val cargoTeleportReady get()=hp>0&&!battle&&!docking.locked&&!wormhole.active&&kotlin.math.abs(pose.speed)<=100
+    fun canCollectDebris(id:Int)=cargoTeleportReady&&debrisInTeleportRange().any{it.id==id&&it.lots.any{(item,n)->n>0&&cargoHold.freeUnits(item)>0}}
+    private val cargoTeleportFx=mutableListOf<CargoDebris.Teleport>()
+    val cargoTeleports get()=if(cargoTeleportFx.isEmpty())emptyList() else cargoTeleportFx.filter{it.sector==currentSystem.id}
+    private fun advanceCargoTeleports(dt:Float){
+        if(cargoTeleportFx.isEmpty())return
+        val sectorId=currentSystem.id
+        val step=if(dt.isFinite())dt.coerceIn(0f,.1f) else 0f
+        for(i in cargoTeleportFx.lastIndex downTo 0){
+            val fx=cargoTeleportFx[i];val age=fx.age+step
+            if(fx.sector!=sectorId||age>=CargoDebris.Teleport.DURATION)cargoTeleportFx.removeAt(i)
+            else cargoTeleportFx[i]=fx.copy(age=age)
         }
-        if(taken>0){refreshProductionPlan();log("Груз телепортирован в трюм");soundEvent?.invoke("interface/menu_open.ogg")}
-        return taken
     }
+    /** Null selection means every crate in range, nearest first. Capacity is
+     * checked for each actual item; any unaccepted goods stay in space. */
+    fun collectDebrisBatch(selection:Set<Int>?=null):CargoDebris.CollectionResult{
+        if(!cargoTeleportReady)return CargoDebris.CollectionResult(0,0)
+        val origin=playerPoint();val sectorId=currentSystem.id
+        var crates=0;var total=0
+        for(c in debrisInTeleportRange()){
+            if(selection!=null&&c.id !in selection)continue
+            val count=cargoDebris.collect(c.id,sectorId,origin,CargoDebris.PLAYER_PICKUP_RANGE){item,n->
+                val accepted=minOf(n,cargoHold.freeUnits(item))
+                if(accepted>0&&cargoHold.add(item,accepted))accepted else 0
+            }
+            if(count<=0)continue
+            crates++;total+=count
+            if(cargoTeleportFx.size>=128)cargoTeleportFx.removeAt(0)
+            cargoTeleportFx.add(CargoDebris.Teleport(c.id,sectorId,c.position))
+        }
+        if(total>0){refreshProductionPlan();log("Телепортация груза · "+crates+" конт. · "+total+" ед.");soundEvent?.invoke("interface/menu_open.ogg")}
+        return CargoDebris.CollectionResult(crates,total)
+    }
+    fun collectDebris(id:Int)=collectDebrisBatch(setOf(id)).units
     private val territoryNavigation=TerritoryNavigation(diplomacy){galaxyOwnership.owner(it.name)}
     val currentSystem get()=GalaxyCatalog.get(sector)
     val jumpRange get()=homeCampaign.jumpRange
@@ -1347,6 +1372,7 @@ class GameState {
     fun advanceFlight(dt:Float){
         advanceShipExplosions(dt)
         advanceMissileExplosions(dt)
+        advanceCargoTeleports(dt)
         collisionLatch.advance(dt)
         advanceRelic(dt)
         advanceRelicDefense(dt)
@@ -1646,7 +1672,7 @@ class GameState {
     }
     /** Start a fresh campaign while retaining device/audio preferences. */
     fun newGame(){
-        crew.reset();cargoDebris.reset();pirates.reset();pirateCombat.reset();declaredThreats.clear();cargoDemands.clear()
+        crew.reset();cargoDebris.reset();cargoTeleportFx.clear();pirates.reset();pirateCombat.reset();declaredThreats.clear();cargoDemands.clear()
         missileExplosionFx.clear();missileExplosionSector=""
         shipExplosionFx.clear();shipExplosionSector=""
         relicDecoder.reset();relicDefense.clear()

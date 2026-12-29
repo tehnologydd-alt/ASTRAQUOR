@@ -587,7 +587,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         if(trial==null)drawShieldField(camera,false)
         if(trial==null&&(telemetry.battle||combatImpacts.isNotEmpty()||combatPulses.isNotEmpty()))drawCombatPulses(camera,false)
-        if(trial==null){drawHullDamage(camera,false);drawMiningEffects(camera,false);drawShipExplosions(camera,false)}
+        if(trial==null){drawHullDamage(camera,false);drawMiningEffects(camera,false);drawShipExplosions(camera,false);drawCargoTeleport(camera,false)}
         if(showEffects&&(!playerDestroyed||trial!=null)){
             val shipTransform=current?.transform
             if(shipTransform!=null){
@@ -1175,6 +1175,7 @@ class SpaceScene:ApplicationAdapter(){
                 unitName=contact.hull.size.name+" · "+contact.status,neutral=contact.id !in storyHostiles&&contact.id !in playerAllies,allied=contact.id in playerAllies&&contact.id !in storyHostiles,hullFraction=contact.defenseFraction,shieldFraction=contact.shieldFraction))
         }
     }
+    @Volatile var cargoTeleports:List<com.astraquor.game.model.CargoDebris.Teleport> = emptyList()
     @Volatile var cargoContacts:List<com.astraquor.game.model.CargoDebris.Contact> = emptyList()
     @Volatile var cargoMarks:List<TargetMark> = emptyList()
         private set
@@ -1575,6 +1576,12 @@ class SpaceScene:ApplicationAdapter(){
             fx.drawMining(cam,pose,local,drilling,asteroids.firstOrNull{it.id==miningTargetId},miningClock)
         }
     }
+    private fun drawCargoTeleport(cam:PerspectiveCamera,local:Boolean){
+        val events=cargoTeleports
+        if(!effects||!trafficActive||events.isEmpty())return
+        val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
+        fx.drawCargoTeleports(cam,pose,local,GalaxyCatalog.get(sector).id,events)
+    }
     private fun tintShield(hull:ModelInstance){
         val data=telemetry
         val rgb=data.shieldRgb
@@ -1665,6 +1672,7 @@ class SpaceScene:ApplicationAdapter(){
         if(data.battle||combatImpacts.isNotEmpty()||combatPulses.isNotEmpty())drawCombatPulses(cam,true)
         drawHullDamage(cam,true)
         drawShipExplosions(cam,true)
+        drawCargoTeleport(cam,true)
         drawMiningEffects(cam,true)
         drawCruiseTunnel(cam,true)
         // Interior has its own meter-like scale but shares exterior lens and look direction.
@@ -1889,7 +1897,7 @@ class SpaceScene:ApplicationAdapter(){
         if(++preparedFrames>=2)flightFrameReady=request
     }
     override fun dispose(){
-        cargoInstances.clear();cargoModel?.dispose();cargoModel=null;cargoModelFailed=false;frameCargo.clear();nearCargo.clear();nearCargoIds.clear();drillingScratch.clear();cargoContacts=emptyList();cargoMarks=emptyList()
+        cargoInstances.clear();cargoModel?.dispose();cargoModel=null;cargoModelFailed=false;frameCargo.clear();nearCargo.clear();nearCargoIds.clear();drillingScratch.clear();cargoContacts=emptyList();cargoMarks=emptyList();cargoTeleports=emptyList()
         trafficInstances.clear();npcExhausts.clear();trafficContacts=emptyList()
         bridgeHull=null
         warmedMeshes.clear();models.values.forEach{it.dispose()};models.clear()

@@ -29,6 +29,35 @@ class CargoDebrisTest{
         assertEquals(0,debris.collect(beyond,0,origin,CargoDebris.PLAYER_PICKUP_RANGE){_,n->n})
         assertEquals(10,debris.collect(within,0,origin,CargoDebris.PLAYER_PICKUP_RANGE){_,n->n})
     }
+    @Test fun selectiveAndMassTeleportOnlyTakeEligibleCrates(){
+        val s=GameState();s.automaticCargo=false;s.cargo.fill(0)
+        val p=s.pose;val sector=s.currentSystem.id
+        val goods=IntArray(CargoItem.values().size).apply{this[CargoItem.STEEL.ordinal]=3}
+        val near=requireNotNull(s.cargoDebris.add(sector,TrafficPoint(p.x+100.0,p.y,p.z),goods))
+        val edge=requireNotNull(s.cargoDebris.add(sector,TrafficPoint(p.x+3000.0,p.y+4000.0,p.z),goods))
+        val far=requireNotNull(s.cargoDebris.add(sector,TrafficPoint(p.x+5001.0,p.y,p.z),goods))
+        val other=requireNotNull(s.cargoDebris.add((sector+1)%GalaxyCatalog.systems.size,TrafficPoint(p.x,p.y,p.z),goods))
+        assertEquals(CargoDebris.CollectionResult(1,3),s.collectDebrisBatch(setOf(edge,far,other)))
+        assertEquals(listOf(edge),s.cargoTeleports.map{it.id})
+        assertEquals(CargoDebris.CollectionResult(1,3),s.collectDebrisBatch())
+        assertEquals(setOf(near,edge),s.cargoTeleports.map{it.id}.toSet())
+        assertEquals(6,s.cargo[CargoItem.STEEL.ordinal])
+        assertEquals(listOf(far),s.cargoDebris.contacts(sector).map{it.id})
+        assertEquals(CargoDebris.CollectionResult(0,0),s.collectDebrisBatch())
+    }
+    @Test fun massTeleportLeavesUnacceptedCargoAndNoFalseEffects(){
+        val s=GameState();s.automaticCargo=false;s.cargo.fill(0)
+        s.cargo[CargoItem.STEEL.ordinal]=14999
+        val p=s.pose;val sector=s.currentSystem.id
+        val goods=IntArray(CargoItem.values().size).apply{this[CargoItem.STEEL.ordinal]=3}
+        val first=requireNotNull(s.cargoDebris.add(sector,TrafficPoint(p.x+100.0,p.y,p.z),goods))
+        val second=requireNotNull(s.cargoDebris.add(sector,TrafficPoint(p.x+200.0,p.y,p.z),goods))
+        assertEquals(CargoDebris.CollectionResult(1,1),s.collectDebrisBatch())
+        val remaining=s.cargoDebris.contacts(sector).associateBy{it.id}
+        assertEquals(2,remaining[first]?.lots?.get(CargoItem.STEEL))
+        assertEquals(3,remaining[second]?.lots?.get(CargoItem.STEEL))
+        assertEquals(listOf(first),s.cargoTeleports.map{it.id})
+    }
     @Test fun nearbyFiltersSectorAndRangeWithoutRemovingCargo(){
         val debris=CargoDebris()
         val origin=TrafficPoint(0.0,0.0,0.0)

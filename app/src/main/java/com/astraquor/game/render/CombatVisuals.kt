@@ -775,6 +775,85 @@ class CombatVisuals{
             Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND);Gdx.gl.glEnable(GL20.GL_CULL_FACE)
         }
     }
+    private val cargoSource=Vector3()
+    private val cargoReceiver=Vector3()
+    private val cargoHead=Vector3()
+    private val cargoTail=Vector3()
+    private val cargoParticle=Vector3()
+    /** A scanned crate collapses into a blue-white pulse, then streams into
+     * the receiver on M7. Uses the existing additive triangle batch. */
+    fun drawCargoTeleports(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,sector:Int,
+        events:List<com.astraquor.game.model.CargoDebris.Teleport>){
+        if(events.isEmpty())return
+        cam=camera;count=0
+        right.set(cam.direction).crs(cam.up).nor();up.set(cam.up).nor()
+        val unit=ShipScale.sceneMetresPerUnit
+        val rotation=pose.rotation()
+        val inverse=if(local)pose.rotation().conjugate() else null
+        // Receiver is above the dorsal hull; it follows the current ship pose.
+        cargoReceiver.set(0f,ArkonM7.flightHull.radius*.62f,0f)
+        if(!local)rotateResearchVector(cargoReceiver,rotation)
+        val cyan=0x38bfff;val violet=0x9a6dff;val ice=0xe0fbff
+        var arrival=0f
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
+        Gdx.gl.glDepthMask(false);Gdx.gl.glDisable(GL20.GL_CULL_FACE);Gdx.gl.glEnable(GL20.GL_BLEND)
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE)
+        try{
+            mesh.begin(cam.combined,GL20.GL_TRIANGLES)
+            for(f in events){
+                if(f.sector!=sector)continue
+                val age=f.age
+                cargoSource.set(((f.position.x-pose.x)/unit).toFloat(),((f.position.y-pose.y)/unit).toFloat(),((f.position.z-pose.z)/unit).toFloat())
+                rotateResearchVector(cargoSource,inverse)
+                val size=max(34f/unit,px(cargoSource)*16f)
+                if(age<.48f){
+                    val charge=(age/.48f).coerceIn(0f,1f)
+                    val fade=1f-charge
+                    ring(cargoSource,size*(1.70f-1.20f*charge),size*.095f,cyan,fade)
+                    ring(cargoSource,size*(1.15f-.80f*charge),size*.07f,violet,fade*.82f)
+                    disk(cargoSource,size*(.55f+.40f*charge),cyan,sin(charge*PI.toFloat())*.75f)
+                    for(k in 0 until 8){
+                        val angle=k*PI.toFloat()/4f+charge*3f+f.id*.37f
+                        cargoParticle.set(cargoSource).mulAdd(right,cos(angle)*size*fade).mulAdd(up,sin(angle)*size*fade)
+                        disk(cargoParticle,max(px(cargoParticle)*2.5f,size*.12f),ice,fade*.90f,8)
+                    }
+                    if(age>.16f)disk(cargoSource,size*.47f,ice,(1f-kotlin.math.abs(age-.29f)/.19f).coerceIn(0f,1f))
+                }
+                val progress=((age-.22f)/.83f).coerceIn(0f,1f)
+                if(age>=.22f&&age<1.08f){
+                    fun path(t:Float,out:Vector3):Vector3{
+                        val u=t.coerceIn(0f,1f)
+                        return out.set(cargoSource).lerp(cargoReceiver,u)
+                            .mulAdd(up,sin(u*PI.toFloat())*min(cargoSource.dst(cargoReceiver)*.035f,80f/unit))
+                    }
+                    val width=max(px(path(progress,cargoHead))*2.4f,3f/unit)
+                    val opacity=(1f-progress*.48f).coerceIn(0f,1f)
+                    for(k in 0 until 6){
+                        val head=progress-k*.036f
+                        if(head<=0f)continue
+                        path(head,cargoHead);path(head-.045f,cargoTail)
+                        val fade=opacity*(1f-k/6f)
+                        streak(cargoTail,cargoHead,width*(1.8f-k*.16f),violet,fade*.65f,0f)
+                        streak(cargoTail,cargoHead,width*.65f,cyan,fade,0f)
+                    }
+                    path(progress,cargoHead)
+                    disk(cargoHead,width*3.5f,cyan,opacity)
+                    disk(cargoHead,width*1.6f,ice,opacity)
+                }
+                val pulse=(1f-kotlin.math.abs(age-1.08f)/.36f).coerceIn(0f,1f)
+                if(age>.88f)arrival=max(arrival,pulse)
+            }
+            if(arrival>.002f){
+                val r=max(ArkonM7.flightHull.radius*.28f,px(cargoReceiver)*18f)
+                ring(cargoReceiver,r*(1.7f-arrival*.5f),r*.10f,cyan,arrival*.9f)
+                disk(cargoReceiver,r*1.2f,violet,arrival*.55f)
+                flash(cargoReceiver,r,cyan,arrival*.85f)
+            }
+            mesh.end()
+        }finally{
+            Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND);Gdx.gl.glEnable(GL20.GL_CULL_FACE)
+        }
+    }
     private val missileFxCenter=Vector3()
     private val missileFxDirection=Vector3()
     private val missileFxTail=Vector3()

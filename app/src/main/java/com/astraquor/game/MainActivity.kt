@@ -576,6 +576,7 @@ class MainActivity:AndroidApplication(){
         scene.hullPitching=kotlin.math.abs(state.motion.pitchInput)>.01f
         scene.trafficContacts=state.trafficContacts
         scene.cargoContacts=if(state.battle)emptyList() else state.visibleDebris()
+        scene.cargoTeleports=state.cargoTeleports
         scene.storyHostiles=scene.trafficContacts.filter{state.hostileToPlayer(it)}.map{it.id}.toSet()
         scene.playerAllies=scene.trafficContacts.filter{state.alliedToPlayer(it)}.map{it.id}.toSet()
         scene.stationSignals=state.stationSignals

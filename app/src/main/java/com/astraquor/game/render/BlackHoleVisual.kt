@@ -127,10 +127,13 @@ internal class BlackHoleVisual {
                 float span=1.0-smoothstep(.74,1.29,x);
                 float diskMask=smoothstep(.29,.34,r)*(1.0-smoothstep(.83,1.27,r));
                 // Fine, continuous concentric filaments, not sweeping spiral arms.
-                float swirl=a-t*3.0+u_seed;
-                float filaments=.65+.12*sin(70.0*r+.38*sin(5.0*swirl))
-                    +.12*sin(133.0*r+.42*sin(9.0*swirl))
-                    +.07*sin(219.0*r+.50*sin(7.0*swirl));
+                float swirl=a-t*8.0+u_seed+2.1*log(max(.28,r));
+                float shear=sin(5.0*swirl+19.0*r)+.48*sin(9.0*a-t*47.0+31.0*r+u_seed);
+                float filaments=.52+.17*sin(70.0*r+1.60*shear)
+                    +.15*sin(133.0*r-1.9*shear)
+                    +.08*sin(219.0*r+2.3*shear);
+                float hotKnot=pow(.5+.5*sin(4.0*swirl+14.0*r),3.0);
+                filaments*=.74+.62*hotKnot;
                 float nearSide=1.0-smoothstep(-.012,.012,p.y);
                 float visible=max(1.0-shadow,nearSide);
                 float warm=1.0-smoothstep(.33,1.14,r);
@@ -139,6 +142,9 @@ internal class BlackHoleVisual {
                 float planeY=-.018-.18*tilt-.012*(1.0-smoothstep(.20,.75,x));
                 float plane=band(p.y,planeY,.015+.065*tilt)*span*edge;
                 float planeGlow=band(p.y,planeY,.095+.04*tilt)*span*edge*.32;
+                // Advect fine luminous density waves along the projected disc.
+                float planeFlow=.76+.24*sin(22.0*p.x-t*17.0+1.2*sin(8.0*p.x+t*3.0))
+                    +.12*sin(43.0*p.x-t*29.0+u_seed);
                 // Both gravitational images are continuations of the disk.
                 // They bend above and below the shadow, then meet its hot plane.
                 vec2 top=p;
@@ -152,7 +158,9 @@ internal class BlackHoleVisual {
                 float topLines=(1.20*band(up0,0.0,.0055)+.82*band(up1,0.0,.006)+.38*band(up2,0.0,.008))*arcSpan;
                 float bottomLines=(.68*band(lo0,0.0,.005)+.37*band(lo1,0.0,.006))*arcSpan;
                 float arcGlow=(.55*band(up1,0.0,.046)+.20*band(up2,0.0,.085)+.34*band(lo1,0.0,.032))*arcSpan;
-                float shimmer=.94+.06*sin(6.0*angle+t*2.0+u_seed);
+                float arcFlow=5.0*angle+8.0*p.x-t*11.0+u_seed;
+                float shimmer=.72+.25*pow(.5+.5*sin(arcFlow),2.0)+.15*sin(11.0*angle-t*19.0+4.0*p.x);
+                float ripples=.82+.18*sin(3.0*angle-t*7.0+12.0*p.x);
                 float ring=band(d,.300,.0035)*(.18+.50*(1.0-edge));
                 // Orange outer gas, hotter golden inner plasma and white-hot cores.
                 vec3 ember=vec3(1.0,.24,.065);
@@ -161,13 +169,16 @@ internal class BlackHoleVisual {
                 float innerHeat=1.0-smoothstep(.28,.94,x);
                 float sideLight=.83+.17*smoothstep(-.82,.65,p.x);
                 vec3 light=mix(ember,gold,warm)*disk*(.60+1.10*warm)
-                    +mix(gold,whiteHot,innerHeat)*plane*(1.35+1.10*innerHeat)
+                    +mix(gold,whiteHot,innerHeat)*plane*(1.05+1.10*innerHeat)*planeFlow
                     +ember*planeGlow
                     +whiteHot*(topLines+bottomLines)*shimmer*1.63
-                    +ember*arcGlow*1.52+gold*ring;
+                    +ember*arcGlow*1.52*ripples+gold*ring;
                 float gasR=length(vec2(p.x,p.y/(.115+.60*tilt)));
                 float gasEnvelope=smoothstep(.30,.37,gasR)*(1.0-smoothstep(.92,1.29,gasR));
-                float gasThreads=.55+.18*sin(gasR*91.0+.24*sin(3.0*swirl))+.12*sin(gasR*161.0);
+                float gasAngle=atan(p.y/(.115+.60*tilt),p.x+.00001);
+                float gasSwirl=gasAngle-t*5.0+u_seed+3.0*log(max(.28,gasR));
+                float wave=sin(5.0*gasSwirl+14.0*gasR)+.45*sin(9.0*gasAngle-t*37.0+26.0*gasR);
+                float gasThreads=(.52+.21*sin(gasR*91.0+1.8*wave)+.15*sin(gasR*161.0-1.6*wave))*(.65+.55*pow(.5+.5*sin(3.0*gasSwirl),2.0));
                 float atmosphere=band(p.y,planeY,.24)*span*edge*.025;
                 atmosphere+=gasEnvelope*gasThreads*visible*edge*.22;
                 light=light*sideLight+ember*atmosphere;

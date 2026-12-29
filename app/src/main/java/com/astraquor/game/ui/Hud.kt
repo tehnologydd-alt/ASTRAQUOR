@@ -633,26 +633,65 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             "Заплатить" to {if(!s.answerPirates(true))android.widget.Toast.makeText(t.c,"Недостаточно кредитов или запрос истёк",android.widget.Toast.LENGTH_SHORT).show();changed()},
             "Отказать" to {s.answerPirates(false);changed()}),"Позже")
     }
-    private fun showSalvage(){
-        val cargo=s.visibleDebris()
+    private fun showSalvage(preselect:Int?=null){
+        val cargo=s.debrisInTeleportRange()
         val origin=TrafficPoint(s.pose.x,s.pose.y,s.pose.z)
-        if(cargo.isEmpty()){MissionUi.show(t,"Груз в космосе","АСТРА","В зоне радара нет свободных контейнеров.");return}
-        val choices=cargo.take(8).map{c->
-            val d=c.position.distance(origin)
-            (c.lots.entries.joinToString(" / "){(item,n)->item.label+" "+n+" "+item.unit}+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",d/1000)) to {showSalvageDetail(c.id)}
+        if(cargo.isEmpty()){
+            MissionUi.show(t,"Груз в космосе","АСТРА","В радиусе 5 км нет свободных грузов.");return
         }
-        MissionUi.show(t,"Груз в космосе","АСТРА","Ближайшие контейнеры: "+minOf(8,cargo.size)+" из "+cargo.size+". Телепортация груза доступна в радиусе 5 км при скорости до 100 м/с.",choices,"Закрыть")
+        val theme=t.forMenu();val dialog=android.app.Dialog(theme.c)
+        val root=MaterialRequirementsUi.root(theme)
+        root.addView(theme.text("ТЕЛЕПОРТАЦИЯ ГРУЗА",14f,theme.gold,true))
+        root.addView(theme.text("В радиусе 5 км: "+cargo.size+" · скорость до 100 м/с",10.5f,theme.muted))
+        val selected=linkedSetOf<Int>()
+        if(preselect!=null&&cargo.any{it.id==preselect})selected.add(preselect)
+        val list=theme.column()
+        val scroll=ScrollView(theme.c).apply{addView(list)}
+        fun collect(selection:Set<Int>?){
+            val result=s.collectDebrisBatch(selection)
+            dialog.dismiss();changed()
+            val message=if(result.units>0)"Телепортация: "+result.containers+" конт. · "+result.units+" ед. в трюме"
+                else "Сбор невозможен: проверьте скорость, расстояние и место в трюме."
+            Toast.makeText(theme.c,message,Toast.LENGTH_SHORT).show()
+        }
+        val picked=theme.button("Собрать выбранные"){collect(selected.toSet())}
+        fun updateSelection(){
+            picked.text="Собрать выбранные · "+selected.size
+            picked.isEnabled=selected.isNotEmpty()&&s.cargoTeleportReady
+        }
+        for(c in cargo){
+            val row=theme.row().apply{background=theme.activePanel(0xff142432.toInt(),0xff314653.toInt());setPadding(theme.dp(3),theme.dp(2),theme.dp(3),theme.dp(2))}
+            val primary=c.lots.keys.firstOrNull()
+            if(primary!=null)row.addView(MaterialGlyph(theme,primary),LinearLayout.LayoutParams(theme.dp(34),theme.dp(34)))
+            val check=CheckBox(theme.c).apply{
+                text=c.lots.entries.joinToString(" · "){(item,n)->item.label+" "+n+" "+item.unit}+
+                    "\n"+java.lang.String.format(java.util.Locale.ROOT,"%.2f км",c.position.distance(origin)/1000)
+                textSize=11f;setTextColor(theme.white)
+                buttonTintList=android.content.res.ColorStateList.valueOf(theme.gold)
+                isChecked=c.id in selected
+                setOnCheckedChangeListener{_,checked->
+                    if(checked)selected.add(c.id) else selected.remove(c.id)
+                    updateSelection()
+                }
+            }
+            row.addView(check,LinearLayout.LayoutParams(0,-2,1f))
+            list.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=theme.dp(2)})
+        }
+        root.addView(scroll,LinearLayout.LayoutParams(-1,if(cargo.size>3)theme.dp(if(theme.shortScreen)112 else 150) else -2).apply{topMargin=theme.dp(4)})
+        val actions=theme.row()
+        actions.addView(picked,LinearLayout.LayoutParams(0,theme.compactHeight(34,29),1f))
+        actions.addView(theme.goldButton("Собрать все · "+cargo.size){collect(null)}.apply{isEnabled=s.cargoTeleportReady},LinearLayout.LayoutParams(0,theme.compactHeight(34,29),1f))
+        root.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{topMargin=theme.dp(4)})
+        root.addView(theme.button("Закрыть"){dialog.dismiss()},LinearLayout.LayoutParams(-1,theme.compactHeight(34,29)).apply{topMargin=theme.dp(3)})
+        updateSelection()
+        MaterialRequirementsUi.open(theme,root,dialog)
     }
     private fun showSalvageDetail(id:Int){
         val c=s.visibleDebris().firstOrNull{it.id==id}?:return
-        val origin=TrafficPoint(s.pose.x,s.pose.y,s.pose.z)
-        val delta=c.position-origin
-        val info=java.lang.String.format(java.util.Locale.ROOT,"Расстояние %.2f км",delta.length()/1000)+"\n"+c.lots.entries.joinToString("\n"){(item,n)->item.label+" · "+n+" "+item.unit}
-        val choices:List<Pair<String,()->Unit>> = if(delta.length()<=CargoDebris.PLAYER_PICKUP_RANGE)listOf("Телепортировать в трюм" to {
-            val n=s.collectDebris(id);changed()
-            MissionUi.show(t,"Сбор груза","АСТРА",if(n>0)"Груз помещён в трюм. Остаток остаётся в контейнере." else "Сбор невозможен: проверьте расстояние, скорость и свободный объём трюма.")
-        }) else emptyList()
-        MissionUi.show(t,"Свободный груз","Телепортация · до 5 км",info,choices,"Закрыть")
+        val distance=c.position.distance(TrafficPoint(s.pose.x,s.pose.y,s.pose.z))
+        if(distance<=CargoDebris.PLAYER_PICKUP_RANGE){showSalvage(id);return}
+        val info=java.lang.String.format(java.util.Locale.ROOT,"Расстояние %.2f км · телепортация до 5 км",distance/1000)+"\n"+c.lots.entries.joinToString("\n"){(item,n)->item.label+" · "+n+" "+item.unit}
+        MissionUi.show(t,"Свободный груз","АСТРА",info)
     }
     private fun showTurretPopup(anchor:View){
         val popup=PopupWindow(t.c)

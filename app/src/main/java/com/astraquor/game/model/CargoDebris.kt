@@ -4,6 +4,10 @@ package com.astraquor.game.model
 class CargoDebris{
     companion object{ const val PICKUP_RANGE=1000.0; const val PLAYER_PICKUP_RANGE=5000.0 }
     data class Contact(val id:Int,val sector:Int,val position:TrafficPoint,val lots:Map<CargoItem,Int>)
+    data class CollectionResult(val containers:Int,val units:Int)
+    data class Teleport(val id:Int,val sector:Int,val position:TrafficPoint,val age:Float=0f){
+        companion object{const val DURATION=1.45f}
+    }
     private data class Entry(val id:Int,val sector:Int,val position:TrafficPoint,val goods:IntArray)
     private val entries=mutableListOf<Entry>()
     private var nextId=1
