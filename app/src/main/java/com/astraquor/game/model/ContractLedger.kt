@@ -1,6 +1,10 @@
 package com.astraquor.game.model
 
-import com.astraquor.game.model.DynamicContracts.*
+import com.astraquor.game.model.DynamicContracts.Contract
+import com.astraquor.game.model.DynamicContracts.Kind
+import com.astraquor.game.model.DynamicContracts.Status
+import com.astraquor.game.model.DynamicContracts.Difficulty
+import com.astraquor.game.model.DynamicContracts.Reward
 
 /** One ledger per saved game. Accepted offers never expire on the board. */
 class ContractLedger {
