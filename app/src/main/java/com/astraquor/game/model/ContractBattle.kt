@@ -5,13 +5,13 @@ object ContractBattle {
     fun waves(c:DynamicContracts.Contract)=if(c.kind==DynamicContracts.Kind.DEFENCE) minOf(3,c.difficulty.ordinal+1) else 1
     fun enemies(c:DynamicContracts.Contract)=c.difficulty.ordinal+1
     fun civilians(c:DynamicContracts.Contract)=if(c.kind==DynamicContracts.Kind.ESCORT) 2+c.difficulty.ordinal else 0
-    data class State(val wave:Int=0,val enemyHull:List<Int> = emptyList(),val civilianHull:List<Int> = emptyList(),val travelMetres:Int=0){
-        fun encode()=listOf(wave,enemyHull.joinToString(","),civilianHull.joinToString(","),travelMetres).joinToString(":")
+    data class State(val wave:Int=0,val enemyHull:List<Int> = emptyList(),val civilianHull:List<Int> = emptyList(),val travelMetres:Int=0,val departed:Boolean=false){
+        fun encode()=listOf(wave,enemyHull.joinToString(","),civilianHull.joinToString(","),travelMetres,departed).joinToString(":")
         companion object{
             fun decode(s:String):State{
-                val p=s.split(':');require(p.size==4)
+                val p=s.split(':');require(p.size in 4..5)
                 fun hulls(v:String)=if(v.isEmpty())emptyList() else v.split(',').map{it.toInt().also{n->require(n in 0..1000)}}
-                return State(p[0].toInt(),hulls(p[1]),hulls(p[2]),p[3].toInt()).also{require(it.wave in 0..3&&it.travelMetres>=0)}
+                return State(p[0].toInt(),hulls(p[1]),hulls(p[2]),p[3].toInt(),p.getOrNull(4)=="true").also{require(it.wave in 0..3&&it.travelMetres>=0)}
             }
         }
     }
