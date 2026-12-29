@@ -1632,6 +1632,9 @@ class SpaceScene:ApplicationAdapter(){
                 FlightCrashReport.renderStage="GPU warmup"
                 if(!warmFlightGpu(w.toInt(),h.toInt()))return
                 preparedFlightRequest=request
+            }else if(ready&&!telemetry.battle&&lastRenderMs<25.0){
+                FlightCrashReport.renderStage="neighbour station warmup"
+                altairSky.warmNeighbourStation()
             }
         }
         updateSunlight(trial==null,mode!=1)
