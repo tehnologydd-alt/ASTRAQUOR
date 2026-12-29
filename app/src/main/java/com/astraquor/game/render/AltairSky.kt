@@ -138,7 +138,7 @@ internal class AltairSky {
         ModelBuilder().createSphere(2f,2f,2f,96,64,mat,attrs).also{models.add(it);cloudShell=it}
     }
     private fun preparePlanets(){
-        generation?.second?.cancel(true);generation=null
+        generation?.second?.cancel(true);generation=null;pendingCloudUpload=null
         prepareWarmQueue()
         pendingPlanets.clear()
         sectorTextures.forEach{it.dispose()};sectorTextures.clear()
@@ -185,7 +185,23 @@ internal class AltairSky {
                 sectorTextures.size,textures.size,models.size,pendingPlanets.size,
                 generation!=null,bytes)
     }
+    private var pendingCloudUpload:Pair<Body,PlanetMaps.Tile>?=null
     private fun pumpPlanets(){
+        val cloudJob=pendingCloudUpload
+        if(cloudJob!=null){
+            pendingCloudUpload=null
+            try{
+                val body=cloudJob.first
+                val weather=body.weather
+                if(weather!=null){
+                    val cloud=upload(cloudJob.second);sectorTextures.add(cloud)
+                    weather.materials[0].set(TextureAttribute.createDiffuse(cloud))
+                    body.cloudTile?.let{sectorTextures.remove(it);it.dispose()}
+                    body.cloudTile=cloud
+                }
+            }catch(e:Exception){Gdx.app.error("Altair","Cloud upload failed; retaining fallback",e)}
+            return
+        }
         val job=generation?:return
         if(!job.second.isDone)return
         generation=null
@@ -197,12 +213,8 @@ internal class AltairSky {
             body.instance.materials[0].set(TextureAttribute.createDiffuse(surface))
             body.surfaceTile?.let{sectorTextures.remove(it);it.dispose()}
             body.surfaceTile=surface
-            if(maps.clouds!=null&&body.weather!=null){
-                val cloud=upload(maps.clouds);sectorTextures.add(cloud)
-                body.weather!!.materials[0].set(TextureAttribute.createDiffuse(cloud))
-                body.cloudTile?.let{sectorTextures.remove(it);it.dispose()}
-                body.cloudTile=cloud
-            }
+            val clouds=maps.clouds
+            if(clouds!=null&&body.weather!=null)pendingCloudUpload=body to clouds
         }catch(e:Exception){
             Gdx.app.error("Altair","Planet detail generation failed; using small fallback",e)
         }
@@ -655,7 +667,7 @@ internal class AltairSky {
         batch.end()
     }
     fun dispose(){
-        generation?.second?.cancel(true);generation=null;pendingPlanets.clear();warming?.cancel(true);warmQueue.clear();planetWorker.shutdownNow();warmCache.clear()
+        generation?.second?.cancel(true);generation=null;pendingCloudUpload=null;pendingPlanets.clear();warming?.cancel(true);warmQueue.clear();planetWorker.shutdownNow();warmCache.clear()
         batch.dispose();reliefBatch?.dispose();coronaBatch?.dispose();atmosphereBatch?.dispose();researchVisuals.dispose()
         models.forEach{it.dispose()};sectorTextures.forEach{it.dispose()};sectorTextures.clear()
         activeNebulaTexture?.dispose();activeNebulaTexture=null;textures.forEach{it.dispose()}
