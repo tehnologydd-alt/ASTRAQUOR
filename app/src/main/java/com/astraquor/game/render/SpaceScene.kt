@@ -974,12 +974,18 @@ class SpaceScene:ApplicationAdapter(){
         }
         return true
     }
+    private val trafficLiveIds=HashSet<Int>()
+    private val combatLiveIds=HashSet<Int>()
+    private val trafficDyingIds=HashSet<Int>()
+    private val trafficDrawContacts=ArrayList<com.astraquor.game.model.TrafficContact>()
     private fun renderTraffic(cam:PerspectiveCamera,w:Float,h:Float,local:Boolean,marks:MutableList<TargetMark>){
         reportSceneMemory()
         if(!trafficActive)return
-        val dying=shipExplosions.filter{it.retainHull}.mapNotNull{it.traffic}
-        val dyingIds=dying.map{it.id}.toSet()
-        val contacts=trafficContacts.filter{it.id !in dyingIds}+dying
+        val dyingIds=trafficDyingIds;dyingIds.clear()
+        val contacts=trafficDrawContacts;contacts.clear()
+        for(explosion in shipExplosions)if(explosion.retainHull)explosion.traffic?.let{dyingIds.add(it.id)}
+        for(contact in trafficContacts)if(contact.id !in dyingIds)contacts.add(contact)
+        for(explosion in shipExplosions)if(explosion.retainHull)explosion.traffic?.let{contacts.add(it)}
         if(trafficRenderSector!=sector){
             trafficRenderSector=sector
             // Reuse shared meshes, discard departed sector's per-ship GL instances.
@@ -987,10 +993,13 @@ class SpaceScene:ApplicationAdapter(){
             npcExhausts.keys.removeAll{it.first>=SectorTraffic.FIRST_ID}
             weaponInstances.keys.removeAll{it>=1_000_000+(1000+SectorTraffic.FIRST_ID)*64}
         }
-        val liveTraffic=contacts.map{it.id}.toSet()
+        val liveTraffic=trafficLiveIds;liveTraffic.clear()
+        for(contact in contacts)liveTraffic.add(contact.id)
         trafficInstances.keys.retainAll(liveTraffic)
-        val liveCombat=(combatTargets.map{it.id}+shipExplosions.mapNotNull{it.combat?.id}).toSet()
-        npcExhausts.keys.retainAll(npcExhausts.keys.filter{it.first in liveTraffic||it.first in liveCombat}.toSet())
+        val liveCombat=combatLiveIds;liveCombat.clear()
+        for(enemy in combatTargets)liveCombat.add(enemy.id)
+        for(explosion in shipExplosions)explosion.combat?.let{liveCombat.add(it.id)}
+        npcExhausts.keys.removeAll{it.first !in liveTraffic&&it.first !in liveCombat}
         weaponInstances.keys.removeAll{key->key>=1_000_000&&((key-1_000_000)/64).let{id->id !in liveCombat&&id-1000 !in liveTraffic}}
         val player=pose
         val unit=ShipScale.sceneMetresPerUnit
