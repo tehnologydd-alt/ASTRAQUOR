@@ -460,8 +460,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         MissionUi.show(t,title,"Условия миссии",description)
     }
     private fun refreshTaskCards(signature:String){
+        val dynamic=s.refreshDynamicContracts(System.currentTimeMillis(),listOf("representative_0","representative_1"))
+        val dynamicKey=dynamic.joinToString(","){it.id.toString()+":"+it.status.name}+s.dynamicContracts.pendingRewards().joinToString(","){it.id.toString()}
         val contractKey=FactionContract.values().joinToString(","){c->s.factionContracts.phase(c).name+":"+s.factionContracts.progress(c)+":"+s.factionOfferVisible(c)+":"+s.canContactFaction(c.faction)+":"+s.playerDiplomacy.standing(c.faction).dockingAllowed}
-        val key=signature+"|"+s.falseWarCampaign.nodeId+"|"+s.falseWarCampaign.available+"|"+s.sector+"|"+s.deadCampaign.nodeId+"|"+s.deadCampaign.available+"|"+s.huntCampaign.nodeId+"|"+s.convoyCampaign.nodeId+"|"+s.storyCampaign.nodeId+"|"+convoyFollowId()+"|"+s.dockedStation+"|"+contractKey
+        val key=signature+"|"+s.falseWarCampaign.nodeId+"|"+s.falseWarCampaign.available+"|"+s.sector+"|"+s.deadCampaign.nodeId+"|"+s.deadCampaign.available+"|"+s.huntCampaign.nodeId+"|"+s.convoyCampaign.nodeId+"|"+s.storyCampaign.nodeId+"|"+convoyFollowId()+"|"+s.dockedStation+"|"+contractKey+"|"+dynamicKey
         if(key==taskSignature&&taskCards.childCount>0)return
         taskSignature=key;taskCards.removeAllViews()
         fun card(title:String,status:String,actions:List<Pair<String,()->Unit>>,progress:Int?=null){
@@ -500,6 +502,40 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 if(s.claimFactionContract(c)){changed();taskSignature="";refreshNavigationTab();MissionUi.show(t,"Награда получена",issuer,c.title+"\nНачислено: "+c.credits+" кр.",close="ОК")}
             })
             card(c.title,issuer+" · "+phase.label+" · "+progress+"/"+c.target,actions)
+        }
+        dynamic.filter{it.status!=DynamicContracts.Status.COMPLETED||s.dynamicContracts.pendingRewards().any{p->p.id==it.id}}.forEach{c->
+            val issuer="Представитель фракции · "+c.faction.label
+            val portrait="mission_portraits/"+c.issuerId+".webp"
+            val reward=buildString{
+                if(c.reward.credits>0)append("\nКредиты: "+c.reward.credits)
+                c.reward.materials.forEach{(item,n)->append("\n"+item.label+": "+n+" "+item.unit)}
+                c.reward.missiles.forEach{(type,n)->append("\n"+type.name+": "+n+" шт.")}
+                append("\nРепутация: +"+c.difficulty.reputationPercent)
+            }
+            val detail="Система: "+GalaxyCatalog.systems[c.originSystem].name+
+                "\nНазначение: "+GalaxyCatalog.systems[c.destinationSystem].name+"\nНаграда:"+reward
+            val status=when(c.status){
+                DynamicContracts.Status.AVAILABLE->"Доступен"
+                DynamicContracts.Status.ACCEPTED->"Принят"
+                DynamicContracts.Status.COMPLETED->"Награда готова"
+                DynamicContracts.Status.FAILED->"Провален"
+                DynamicContracts.Status.EXPIRED->"Истёк"
+            }
+            val actions=mutableListOf<Pair<String,()->Unit>>("МИССИЯ" to {
+                MissionUi.show(t,c.kind.label,issuer,detail,portraitAsset=portrait)
+            })
+            if(c.status==DynamicContracts.Status.AVAILABLE)actions.add("ПРИНЯТЬ" to {
+                MissionUi.show(t,c.kind.label,issuer,detail,listOf("Принять" to {
+                    if(s.acceptDynamicContract(c.id,System.currentTimeMillis())){changed();taskSignature="";refreshNavigationTab()}
+                }),"Отказаться",portraitAsset=portrait)
+            })
+            if(c.status==DynamicContracts.Status.COMPLETED)actions.add("НАГРАДА" to {
+                if(s.claimDynamicContract(c.id)){
+                    changed();taskSignature="";refreshNavigationTab()
+                    MissionUi.show(t,"Награда получена",issuer,reward,close="ОК",portraitAsset=portrait)
+                }else MissionUi.show(t,c.kind.label,issuer,"Освободите место для награды.",portraitAsset=portrait)
+            })
+            card(c.kind.label,c.faction.label+" · "+status,actions)
         }
         val war=s.falseWarCampaign
         if(war.available&&!war.completed){
