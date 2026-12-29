@@ -1,0 +1,90 @@
+package com.astraquor.game
+
+import android.app.ActivityManager
+import android.content.Context
+import android.os.Debug
+import android.os.SystemClock
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+class MemoryDiagnostics(context: Context) {
+    private val app = context.applicationContext
+    private val directory = File(app.filesDir, "memory-diagnostics")
+    private val session = System.currentTimeMillis()
+    private val executor = Executors.newSingleThreadScheduledExecutor()
+    private val lock = Any()
+    @Volatile private var snapshot = World("", 0, 0, 0, false)
+    private var part = 0
+    private var peak = 0L
+    private var started = false
+    private data class World(val sector: String, val npc: Int, val asteroids: Int, val missiles: Int, val battle: Boolean)
+
+    fun world(sector: String, npc: Int, asteroids: Int, missiles: Int, battle: Boolean) {
+        snapshot = World(sector, npc, asteroids, missiles, battle)
+    }
+
+    @Synchronized fun start() {
+        if (started) return
+        started = true
+        executor.scheduleWithFixedDelay({
+            try { sample() } catch (e: Exception) {
+                android.util.Log.w("MemoryDiagnostics", "Sample failed", e)
+            }
+        }, 0, 2, TimeUnit.SECONDS)
+    }
+
+    private fun sample() = synchronized(lock) {
+        if (!directory.isDirectory && !directory.mkdirs()) return@synchronized
+        val runtime = Runtime.getRuntime()
+        val used = runtime.totalMemory() - runtime.freeMemory()
+        peak = maxOf(peak, used)
+        val world = snapshot
+        val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memory = Debug.MemoryInfo()
+        Debug.getMemoryInfo(memory)
+        val json = JSONObject().apply {
+            put("timestamp_ms", System.currentTimeMillis())
+            put("elapsed_ms", SystemClock.elapsedRealtime())
+            put("session", session)
+            put("java_used_bytes", used)
+            put("java_committed_bytes", runtime.totalMemory())
+            put("java_max_bytes", runtime.maxMemory())
+            put("java_peak_sampled_bytes", peak)
+            put("native_allocated_bytes", Debug.getNativeHeapAllocatedSize())
+            put("process_pss_kib", memory.totalPss)
+            put("memory_class_mib", am.memoryClass)
+            put("large_memory_class_mib", am.largeMemoryClass)
+            put("sector", world.sector)
+            put("traffic_contacts", world.npc)
+            put("asteroid_snapshots", world.asteroids)
+            put("missile_snapshots", world.missiles)
+            put("battle", world.battle)
+            put("gc_count", Debug.getRuntimeStat("art.gc.gc-count") ?: JSONObject.NULL)
+            put("gc_time_ms", Debug.getRuntimeStat("art.gc.gc-time") ?: JSONObject.NULL)
+        }
+        var file = File(directory, "memory_${session}_${part}.jsonl")
+        if (file.length() >= 2L * 1024 * 1024) {
+            part++
+            file = File(directory, "memory_${session}_${part}.jsonl")
+        }
+        file.appendText(json.toString() + "\n", Charsets.UTF_8)
+        val files = directory.listFiles()?.filter { it.name.startsWith("memory_") && it.extension == "jsonl" }
+            ?.sortedByDescending { it.lastModified() } ?: emptyList()
+        files.drop(8).forEach { it.delete() }
+    }
+
+    fun saveReports(): Int = synchronized(lock) {
+        val files = directory.listFiles()?.filter { it.name.startsWith("memory_") && it.extension == "jsonl" }
+            ?: emptyList()
+        files.forEach { file ->
+            DiagnosticFiles.save(app, file.name, "application/x-ndjson") { output ->
+                file.inputStream().use { it.copyTo(output) }
+            }
+        }
+        files.size
+    }
+
+    fun close() { executor.shutdownNow() }
+}
