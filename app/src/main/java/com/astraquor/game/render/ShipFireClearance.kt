@@ -45,7 +45,7 @@ internal object ShipFireClearance {
             return t>.00002f&&t<length-.00002f
         }
     }
-    private class Node(tris:List<Tri>){
+    private class Node(tris:MutableList<Tri>){
         val box:Bounds
         val children:Pair<Node,Node>?
         val leaf:List<Tri>
@@ -57,9 +57,12 @@ internal object ShipFireClearance {
             else{
                 val extent=hi.cpy().sub(lo)
                 val axis=if(extent.x>=extent.y&&extent.x>=extent.z)0 else if(extent.y>=extent.z)1 else 2
-                val sorted=tris.sortedBy{component(it.lo,axis)+component(it.hi,axis)}
-                val mid=sorted.size/2
-                children=Node(sorted.subList(0,mid)) to Node(sorted.subList(mid,sorted.size))
+                tris.sortWith(Comparator{a,b->
+                    java.lang.Float.compare(component(a.lo,axis)+component(a.hi,axis),
+                        component(b.lo,axis)+component(b.hi,axis))
+                })
+                val mid=tris.size/2
+                children=Node(tris.subList(0,mid)) to Node(tris.subList(mid,tris.size))
                 leaf=emptyList()
             }
         }
@@ -70,7 +73,7 @@ internal object ShipFireClearance {
         }
     }
     private class Mesh(faces:List<VektarFleet.Face>){
-        private val root=if(faces.isEmpty())null else Node(faces.map(::Tri))
+        private val root=if(faces.isEmpty())null else Node(faces.mapTo(ArrayList<Tri>(faces.size),::Tri))
         fun blocks(a:Vector3,b:Vector3):Boolean{
             val d=b.cpy().sub(a);val len=d.len()
             return len>.00005f&&root?.hit(a,d.scl(1f/len),len)==true
@@ -103,11 +106,12 @@ internal object ShipFireClearance {
         if(tips.isEmpty())return false
         val m=mounts[slot];val a=bearing;val type=m.type?:return false
         val body=hull(ship,civilianIndex)
-        val neighbors=mounts.indices.filter{it!=slot&&mounts[it].type!=null}
         fun blocked(from:Vector3,to:Vector3):Boolean{
             if(body.blocks(from,to))return true
-            for(j in neighbors){
-                val n=mounts[j];val angle=aims[j];val meshes=weapon(n.type!!)
+            for(j in mounts.indices){
+                if(j==slot)continue
+                val n=mounts[j];val neighborType=n.type?:continue
+                val angle=aims[j];val meshes=weapon(neighborType)
                 fun headLocal(p:Vector3):Vector3{
                     val v=p.cpy().sub(n.x,n.y,n.z)
                     if(n.inverted){v.x=-v.x;v.y=-v.y}
