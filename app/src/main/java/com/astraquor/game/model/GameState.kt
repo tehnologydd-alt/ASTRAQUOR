@@ -321,6 +321,8 @@ class GameState {
             if(travel>=distance){dynamicContracts.finish(c.id,true);storyCampaign.unread=true;log("Контракт · конвой прибыл к станции")}
         }
     }
+    private val contractFits=mutableMapOf<Int,NpcLoadout>()
+    private fun contractEnemy(id:Int)=id in 1_000_000_000 until 1_400_000_000&&id%20>=10
     private fun contractBattleContacts():List<TrafficContact> = localBattleContracts().flatMap{c->
         val state=c.battleState!!
         val faction=when(c.faction){GalaxyOwner.VEKTAR->0;GalaxyOwner.SIRAN->1;GalaxyOwner.TARGON->2;GalaxyOwner.ELIOR->3;else->0}
@@ -332,7 +334,7 @@ class GameState {
                     if(enemy)"Пиратский рейдер" else "Транспорт конвоя "+(i+1),!enemy,0,
                     TrafficHull(60,30.0,18.0),anchor+TrafficPoint(i*650.0,0.0,if(enemy)3500.0 else 0.0),
                     0f,0f,TrafficPhase.TRANSIT,-1,"",if(enemy)"Нападение" else "Сопровождение",
-                    faction=faction,hullFraction=hull/1000f)
+                    loadout=contractFits.getOrPut(battleContactId(c,enemy,i)){NpcShipyard.commission(battleContactId(c,enemy,i),FleetHullKey(faction,!enemy,0))},faction=faction,hullFraction=hull/1000f)
             }
         }
     }
@@ -511,10 +513,13 @@ class GameState {
     }
     private val factionWar=FactionWarCombat(diplomacy).apply{onSelfDestruct={name,fx->missileSelfDestruct(name,fx)}}
     private val pirateCombat=FactionWarCombat(diplomacy){a,b->pirates.hostile(a,b)}.apply{includeCivilians=true;onSelfDestruct={name,fx->missileSelfDestruct(name,fx)}}
+    private val contractCombat=FactionWarCombat(diplomacy){a,b->
+        (a.id-1_000_000_000)/20==(b.id-1_000_000_000)/20&&contractEnemy(a.id)!=contractEnemy(b.id)
+    }.apply{includeCivilians=true;onSelfDestruct={name,fx->missileSelfDestruct(name,fx)}}
     private val storyCombat=FactionWarCombat(diplomacy){a,b->storyCampaign.hostile(a,b)}.apply{onSelfDestruct={name,fx->missileSelfDestruct(name,fx)}}
-    val factionWarPulses get()=factionWar.pulses(sector)+storyCombat.pulses(sector)+pirateCombat.pulses(sector)
-    val factionWarAims get()=factionWar.aims(sector)+storyCombat.aims(sector)+pirateCombat.aims(sector)
-    val factionWarMissiles get()=factionWar.projectiles(sector)+storyCombat.projectiles(sector)+pirateCombat.projectiles(sector)
+    val factionWarPulses get()=factionWar.pulses(sector)+storyCombat.pulses(sector)+pirateCombat.pulses(sector)+contractCombat.pulses(sector)
+    val factionWarAims get()=factionWar.aims(sector)+storyCombat.aims(sector)+pirateCombat.aims(sector)+contractCombat.aims(sector)
+    val factionWarMissiles get()=factionWar.projectiles(sector)+storyCombat.projectiles(sector)+pirateCombat.projectiles(sector)+contractCombat.projectiles(sector)
     private fun launchWarMissile(name:String,id:Int,cell:Int):MissileType?=
         if(militaryPatrols.owns(id))militaryPatrols.launchMissile(name,id,cell)
         else if(name=="Альтаир-7")altairWorld.launchMissile(id,cell)
@@ -704,6 +709,7 @@ class GameState {
             log(message);soundEvent?.invoke("interface/menu_open.ogg")
         }
         pirateCombat.advance(time,sector,pirates::combatSector,{name->localTraffic(name)+interstellar.contacts(name)+alliedMining.contacts(name)+pirates.contacts(name)},::damageTrafficAt,{_,_->})
+        contractCombat.advance(time,sector,{if(localBattleContracts().isNotEmpty())setOf(sector) else emptySet()},{name->if(name==sector)contractBattleContacts() else emptyList()},::damageTrafficAt,{_,_->})
         storyCombat.advance(time,sector,{if(storyCampaign.contacts(sector).isNotEmpty())setOf(sector) else emptySet()},{name->scriptedFighters.contacts(storyCampaign.contacts(name))},::damageTrafficAt,{_,_->},launch={name,id,cell->if(name==storyCampaign.encounterSector)storyCampaign.launchMissile(id,cell) else null})
         val storyBefore=storyCampaign.missionResult
         if(storyCampaign.discovered&&storyCampaign.encounterSector==sector&&storyBefore.isEmpty()){
@@ -1932,7 +1938,7 @@ class GameState {
     }
     /** Start a fresh campaign while retaining device/audio preferences. */
     fun newGame(){
-        crew.reset();cargoDebris.reset();wreckField.reset();cargoTeleportFx.clear();pirates.reset();pirateCombat.reset();declaredThreats.clear();cargoDemands.clear()
+        crew.reset();cargoDebris.reset();wreckField.reset();cargoTeleportFx.clear();pirates.reset();pirateCombat.reset();contractCombat.reset();contractFits.clear();declaredThreats.clear();cargoDemands.clear()
         missileExplosionFx.clear();missileExplosionSector=""
         shipExplosionFx.clear();shipExplosionSector=""
         relicDecoder.reset();relicDefense.clear()
