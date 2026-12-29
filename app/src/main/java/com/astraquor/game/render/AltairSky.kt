@@ -412,6 +412,7 @@ internal class AltairSky {
     fun selectSector(name:String){
         val next=GalaxyCatalog.get(name)
         if(next.id==system.id)return
+        localStationInstances.clear();localStationHolograms.clear()
         system=next;profile=GalaxyEnvironment.profile(next);bodies.clear();rings.clear();halos.clear();time=0f
         val previous=activeNebulaTexture
         activeNebulaTexture=if(next.id==0)null else SectorBackdrop.create(profile)
@@ -613,6 +614,14 @@ internal class AltairSky {
         }
     }
     // Stations share the flight camera and depth buffer, not the sky camera.
+    private val stationPosition=Vector3()
+    private val stationHoloPosition=Vector3()
+    private val localStationInstances=mutableMapOf<Int,ModelInstance>()
+    private val localStationHolograms=mutableMapOf<Int,ModelInstance>()
+    private fun localStation(index:Int,kind:Int,hologram:Boolean):ModelInstance{
+        val cache=if(hologram)localStationHolograms else localStationInstances
+        return cache.getOrPut(index){ModelInstance(stationAsset(system.stationFaction?:2,kind,hologram).model)}
+    }
     fun drawStations(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,metresPerUnit:Float,signals:Map<Triple<Int,Boolean,Int>,PortSignal> = emptyMap()){
         if(system.stations.isEmpty())return
         val vektar=system.stationFaction==0
@@ -624,12 +633,12 @@ internal class AltairSky {
         system.stations.forEachIndexed{i,b->
             val kind=system.stationKind(i).ordinal
             val unit=metresPerUnit
-            val pos=Vector3(((b.x-pose.x)/unit).toFloat(),((b.y-pose.y)/unit).toFloat(),((b.z-pose.z)/unit).toFloat())
+            val pos=stationPosition.set(((b.x-pose.x)/unit).toFloat(),((b.y-pose.y)/unit).toFloat(),((b.z-pose.z)/unit).toFloat())
             inverse?.transform(pos)
             // Conservative bound includes docking structures and overhead signs.
             // No mesh/material updates or draw calls for an invisible station.
             if(!source.frustum.sphereInFrustum(pos,(b.radius/unit).toFloat()*2.5f))return@forEachIndexed
-            val instance=stationAsset(system.stationFaction?:2,kind,false)
+            val instance=localStation(i,kind,false)
             instance.transform.idt().translate(pos)
             if(inverse!=null)instance.transform.rotate(inverse)
             val size=(b.radius/unit).toFloat()/hulls[kind].radius
@@ -652,11 +661,11 @@ internal class AltairSky {
                 }
             }
             batch.render(instance,stationLight)
-            val holo=stationAsset(system.stationFaction?:2,kind,true)
+            val holo=localStation(i,kind,true)
             val layout=when{ elior->EliorStations.projectorLayout(kind);siran->SiranStations.projectorLayout(kind);vektar->VektarStations.projectorLayout(kind);else->TargonStations.projectorLayout(kind) }
             holo.transform.set(instance.transform).translate(layout.x,layout.signY,layout.z)
             // Face the viewer; gently oscillate rather than expose mirrored text.
-            val hp=Vector3();holo.transform.getTranslation(hp)
+            val hp=stationHoloPosition;holo.transform.getTranslation(hp)
             val signScale=size*(if(vektar||siran||elior)1.30f else 1f)
             holo.transform.idt().translate(hp).rotate(Vector3.Y,atan2(source.position.x-hp.x,source.position.z-hp.z)*180f/PI.toFloat()+sin(time*.7f)*18f).scale(signScale,signScale,signScale)
             if(vektar||siran||elior)for(mat in holo.materials){
@@ -668,6 +677,7 @@ internal class AltairSky {
     }
     fun dispose(){
         generation?.second?.cancel(true);generation=null;pendingCloudUpload=null;pendingPlanets.clear();warming?.cancel(true);warmQueue.clear();planetWorker.shutdownNow();warmCache.clear()
+        localStationInstances.clear();localStationHolograms.clear()
         batch.dispose();reliefBatch?.dispose();coronaBatch?.dispose();atmosphereBatch?.dispose();researchVisuals.dispose()
         models.forEach{it.dispose()};sectorTextures.forEach{it.dispose()};sectorTextures.clear()
         activeNebulaTexture?.dispose();activeNebulaTexture=null;textures.forEach{it.dispose()}
