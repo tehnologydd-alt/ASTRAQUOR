@@ -338,7 +338,7 @@ class MainActivity:AndroidApplication(){
                 val diagnostics=memoryDiagnostics
                 val app=applicationContext
                 Thread {
-                    val result=runCatching { diagnostics.saveReports() }
+                    val result=runCatching { diagnostics.saveArchive() }
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
                         android.widget.Toast.makeText(app,result.fold(
                             onSuccess={"Сохранено файлов памяти: "+it},
@@ -443,15 +443,15 @@ class MainActivity:AndroidApplication(){
     private fun showDiagnostics(){
         val actions=arrayOf(
             if(memoryDiagnostics.recording)"Остановить запись памяти" else "Начать запись памяти",
-            "Сохранить журналы памяти","Диагностика камеры","Открыть папку загрузок","Очистить внутренние журналы памяти")
+            "Сохранить все журналы (ZIP)","Диагностика камеры","Открыть папку загрузок","Очистить внутренние журналы памяти")
         android.app.AlertDialog.Builder(this).setTitle("Центр диагностики")
             .setItems(actions){_,which->
                 when(which){
                     0->{memoryDiagnostics.recording=!memoryDiagnostics.recording;showDiagnostics()}
                     1->Thread{
-                        val result=runCatching{memoryDiagnostics.saveReports()}
+                        val result=runCatching{memoryDiagnostics.saveArchive()}
                         runOnUiThread{android.widget.Toast.makeText(this,result.fold(
-                            {"Сохранено файлов: "+it+" · Download/ASTRAQUOR/Diagnostics"},
+                            {"Сохранено: "+it},
                             {"Ошибка: "+it.message}),android.widget.Toast.LENGTH_LONG).show()}
                     }.start()
                     2->com.astraquor.game.render.CameraDiagnosticDialog.show(this)
