@@ -569,7 +569,7 @@ class CombatVisuals{
                     for(i in 0 until fragments){
                         val a=i*2.399963f+h.id*.79f
                         val outward=.38f+.17f*(i%4)
-                        pulseFragmentDirection.set(n).scl(outward).mulAdd(t1,cos(a)).mulAdd(t2,sin(a)).nor()
+                        val dir=pulseFragmentDirection.set(n).scl(outward).mulAdd(t1,cos(a)).mulAdd(t2,sin(a)).nor()
                         val dist=r*(.65f+(if(h.family==WeaponFamily.KINETIC)4f else 2f)*t)*(.58f+(i%5)*.20f)
                         val head=player(pulseHead.set(p).mulAdd(dir,dist))
                         val tail=player(pulseTail.set(p).mulAdd(dir,(dist-r*(.24f+.18f*(i%3))).coerceAtLeast(0f)))
