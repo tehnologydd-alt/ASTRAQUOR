@@ -769,12 +769,20 @@ class GameState {
         if(c.kind==DynamicContracts.Kind.DELIVERY){
             val freight=c.freight?:return false
             if(dockedStation==null||!cargoHold.canAdd(freight.item,freight.quantity))return false
-            if(!cargoHold.add(freight.item,freight.quantity))return false
-            if(!dynamicContracts.accept(id,now)){
-                cargoHold.remove(freight.item,freight.quantity);return false
-            }
+            if(!dynamicContracts.accept(id,now))return false
+            check(dynamicContracts.reserve(id,freight.quantity))
         }else if(!dynamicContracts.accept(id,now))return false
         log("Контракт · "+c.kind.label+" принят")
+        return true
+    }
+    fun reserveDynamicFreight(id:Long):Boolean{
+        val c=dynamicContracts.all().firstOrNull{it.id==id}?:return false
+        val f=c.freight?:return false
+        if(c.kind!=DynamicContracts.Kind.SUPPLY||c.status!=DynamicContracts.Status.ACCEPTED)return false
+        val count=minOf(f.quantity-c.reserved,cargoHold.quantities[f.item.ordinal])
+        if(count<=0||!cargoHold.remove(f.item,count))return false
+        if(!dynamicContracts.reserve(id,count)){cargoHold.add(f.item,count);return false}
+        refreshProductionPlan()
         return true
     }
     fun deliverDynamicFreight(id:Long):Boolean{
@@ -783,11 +791,8 @@ class GameState {
         if(c.status!=DynamicContracts.Status.ACCEPTED||
             c.kind !in listOf(DynamicContracts.Kind.DELIVERY,DynamicContracts.Kind.SUPPLY)||
             currentSystem.id!=c.destinationSystem||dockedStation!=freight.station)return false
-        if(cargoHold.quantities[freight.item.ordinal]<freight.quantity)return false
-        cargoHold.remove(freight.item,freight.quantity)
-        if(!dynamicContracts.finish(id,true)){
-            cargoHold.add(freight.item,freight.quantity);return false
-        }
+        if(c.reserved!=freight.quantity)return false
+        if(!dynamicContracts.finish(id,true))return false
         refreshProductionPlan()
         storyCampaign.unread=true
         log("Контракт · груз передан · "+c.kind.label)
@@ -1923,7 +1928,7 @@ class GameState {
         motion.yawInput=steer.yaw;motion.pitchInput=steer.pitch;motion.rollInput=steer.roll
     }
     var kills = 0
-    val cargoHold=CargoHold()
+    val cargoHold=CargoHold().apply{reservedUnits={item->dynamicContracts.reserved(item)}}
     val cargo=cargoHold.quantities
     val warehouse=IntArray(CargoItem.values().size)
     fun serviceHangar():Int{
