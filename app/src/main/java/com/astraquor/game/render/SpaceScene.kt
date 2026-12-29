@@ -1627,10 +1627,21 @@ class SpaceScene:ApplicationAdapter(){
     private var framePeak=0.0
     private var frameSlow=0
     private var frameCount=0
+    private var timedJumpNs=0L
+    private val jumpStageTimes=linkedMapOf<String,Double>()
+    private inline fun <T> jumpStage(name:String,work:()->T):T{
+        val jump=com.astraquor.game.MemoryDiagnostics.jumpSnapshot
+        if(jump==null||jump.to!=sector||jump.firstFrameMs!=null)return work()
+        if(timedJumpNs!=jump.startedNs){timedJumpNs=jump.startedNs;jumpStageTimes.clear()}
+        val start=System.nanoTime()
+        try{return work()}finally{
+            jumpStageTimes[name]=(jumpStageTimes[name]?:0.0)+(System.nanoTime()-start)/1_000_000.0
+        }
+    }
     private fun reportJumpFrame(){
         val jump=com.astraquor.game.MemoryDiagnostics.jumpSnapshot?:return
         if(jump.to==sector&&jump.firstFrameMs==null){
-            com.astraquor.game.MemoryDiagnostics.jumpSnapshot=jump.copy(firstFrameMs=(System.nanoTime()-jump.startedNs)/1_000_000.0)
+            com.astraquor.game.MemoryDiagnostics.jumpSnapshot=jump.copy(firstFrameMs=(System.nanoTime()-jump.startedNs)/1_000_000.0,renderStages=if(timedJumpNs==jump.startedNs)jumpStageTimes.toMap() else emptyMap())
         }
     }
     private fun reportFrameTiming(){
@@ -1710,17 +1721,20 @@ class SpaceScene:ApplicationAdapter(){
         if(trial!=null){resourceMark=null;asteroidMarks=emptyList()}
         if(trial==null){
             FlightCrashReport.renderStage="sector sky and asteroids"
-            val name=sector;selectSky(GalaxyCatalog.get(name));altairSky.selectSector(name);prepareAsteroids()
+            val name=sector
+            jumpStage("sector_cleanup"){selectSky(GalaxyCatalog.get(name))}
+            jumpStage("sky_select"){altairSky.selectSector(name)}
+            jumpStage("asteroid_prepare"){prepareAsteroids()}
             FlightCrashReport.renderStage="cargo preparation"
-            prepareCargo(forceModel=preparedFlightRequest!=request)
+            jumpStage("cargo_prepare"){prepareCargo(forceModel=preparedFlightRequest!=request)}
             FlightCrashReport.renderStage="ship and weapon preparation"
             if(warmupRequest!=request){warmupRequest=request;preparedFrames=0}
             val initial=preparedFlightRequest!=request
-            val ready=prepareFlightModels(initial)
+            val ready=jumpStage("fleet_prepare"){prepareFlightModels(initial)}
             if(initial&&!ready)return
             if(initial){
                 FlightCrashReport.renderStage="GPU warmup"
-                if(!warmFlightGpu(w.toInt(),h.toInt()))return
+                if(!jumpStage("gpu_warmup"){warmFlightGpu(w.toInt(),h.toInt())})return
                 preparedFlightRequest=request
             }else if(ready&&!telemetry.battle&&lastRenderMs<25.0){
                 FlightCrashReport.renderStage="neighbour station warmup"
@@ -1745,7 +1759,7 @@ class SpaceScene:ApplicationAdapter(){
             // Publish a complete snapshot once per combat frame, never an interim empty list.
             if(trial!=null){targetMarks=emptyList();celestialMarks=emptyList();cargoMarks=emptyList()}
             FlightCrashReport.renderStage="external flight rendering"
-            try{renderVektar(w,h,trial)}
+            try{jumpStage("external_render"){renderVektar(w,h,trial)}}
             finally{
                 val sceneEnded=System.nanoTime()
                 lastSceneMs=(sceneEnded-sceneStarted)/1_000_000.0
@@ -1757,7 +1771,7 @@ class SpaceScene:ApplicationAdapter(){
             return
         }
         FlightCrashReport.renderStage="bridge rendering"
-        renderBridge(w,h)
+        jumpStage("bridge_render"){renderBridge(w,h)}
         val ended=System.nanoTime()
         lastSceneMs=(ended-sceneStarted)/1_000_000.0;lastCompositeMs=0.0;lastRenderMs=(ended-started)/1_000_000.0
         reportJumpFrame()
