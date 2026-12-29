@@ -16,7 +16,9 @@ class MemoryDiagnostics(context: Context) {
     data class SceneSnapshot(val models:Int,val trafficInstances:Int,val asteroidModels:Int,
         val asteroidInstances:Int,val weaponTypes:Int,val weaponInstances:Int,val warmedMeshes:Int)
     data class NeighbourSnapshot(val sector:String,val total:Int,val last:String,val fresh:Int,val syncMs:Double)
+    data class FrameSnapshot(val fps:Int,val frameMs:Double,val renderMs:Double,val prepareMs:Double,val sceneMs:Double,val compositeMs:Double,val peakMs:Double,val slowFrames:Int,val frames:Int,val sector:String)
     companion object {
+        @Volatile var frameSnapshot:FrameSnapshot?=null
         @Volatile var neighbourSnapshot: NeighbourSnapshot? = null
         @Volatile var sceneSnapshot: SceneSnapshot? = null
         @Volatile var warmSnapshot: WarmSnapshot? = null
@@ -74,6 +76,12 @@ class MemoryDiagnostics(context: Context) {
             put("asteroid_snapshots", world.asteroids)
             put("missile_snapshots", world.missiles)
             put("battle", world.battle)
+            frameSnapshot?.let {
+                put("frame_sector",it.sector);put("fps",it.fps);put("frame_ms",it.frameMs)
+                put("render_ms",it.renderMs);put("prepare_ms",it.prepareMs)
+                put("scene_ms",it.sceneMs);put("composite_ms",it.compositeMs)
+                put("frame_peak_ms",it.peakMs);put("frames_over_33ms",it.slowFrames);put("frame_sample_count",it.frames)
+            }
             neighbourSnapshot?.let {
                 put("neighbour_sector",it.sector)
                 put("neighbour_total",it.total)
