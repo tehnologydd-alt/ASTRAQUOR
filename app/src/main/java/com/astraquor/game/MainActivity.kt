@@ -21,6 +21,8 @@ class MainActivity:AndroidApplication(){
     private lateinit var hud:Hud
     private lateinit var screens:Screens
     private val scene=SpaceScene()
+    private lateinit var memoryDiagnostics:MemoryDiagnostics
+    private var lastMemorySnapshot=0L
     private val flightHandler=android.os.Handler(android.os.Looper.getMainLooper())
     private var lastFlightTick=0L
     private var audioMiningIds=emptySet<Int>()
@@ -282,6 +284,8 @@ class MainActivity:AndroidApplication(){
         com.astraquor.game.ui.MissionUi.resetDeferred()
         super.onCreate(savedInstanceState)
         FlightCrashReport.install(this)
+        memoryDiagnostics=MemoryDiagnostics(this)
+        memoryDiagnostics.start()
         FlightCrashReport.uiStage="loading saved game"
         audio=GameAudioManager(this)
         // Keep the display awake only while this game's window is visible.
@@ -330,7 +334,19 @@ class MainActivity:AndroidApplication(){
         val report=FlightCrashReport.pending(this)?:return
         MissionUi.show(Theme(this),"Диагностика вылета","ASTRAQUOR",
             "Обнаружен отчёт о предыдущем сбое. Отправьте его для проверки причины.",
-            listOf("Сохранить файл" to {
+            listOf("Сохранить диагностику памяти" to {
+                val diagnostics=memoryDiagnostics
+                val app=applicationContext
+                Thread {
+                    val result=runCatching { diagnostics.saveReports() }
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        android.widget.Toast.makeText(app,result.fold(
+                            onSuccess={"Сохранено файлов памяти: "+it},
+                            onFailure={"Ошибка сохранения: "+it.message}
+                        ),android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }.start()
+            },"Сохранить файл" to {
                 val name="crash_"+System.currentTimeMillis()+".txt"
                 val app=applicationContext
                 Thread {
@@ -555,6 +571,11 @@ class MainActivity:AndroidApplication(){
         scene.playerDestroyed=state.hp<=0
         scene.missileFlights=(state.combat.missiles.projectiles+if(state.battle)state.combat.npcMissiles.projectiles else emptyList())+state.factionWarMissiles
         scene.mode=if(state.external)1 else 0
+        val memoryNow=android.os.SystemClock.elapsedRealtime()
+        if(memoryNow-lastMemorySnapshot>=1000L){
+            lastMemorySnapshot=memoryNow
+            memoryDiagnostics.world(state.sector,scene.trafficContacts.size,scene.asteroids.size,scene.missileFlights.size,state.battle)
+        }
     }
     private fun changed(){
         audio.setEnabled(state.sound)
@@ -567,7 +588,7 @@ class MainActivity:AndroidApplication(){
     }
     @Deprecated("Legacy Android back navigation")
     override fun onBackPressed(){if(loadingFlight)return;if(activePage!=null)backPage() else openPage("Главное меню")}
-    override fun onDestroy(){gameSessionActive=false;flightHandler.removeCallbacks(flightTick);rewardDialog?.setOnDismissListener(null);rewardDialog?.dismiss();rewardDialog=null;if(::audio.isInitialized)audio.release();super.onDestroy()}
+    override fun onDestroy(){if(::memoryDiagnostics.isInitialized)memoryDiagnostics.close();gameSessionActive=false;flightHandler.removeCallbacks(flightTick);rewardDialog?.setOnDismissListener(null);rewardDialog?.dismiss();rewardDialog=null;if(::audio.isInitialized)audio.release();super.onDestroy()}
     override fun onPause(){if(::audio.isInitialized)audio.pause();flightHandler.removeCallbacks(flightTick);if(::store.isInitialized){if(::hud.isInitialized)hud.releaseCameraControls();state.motion.releaseSteering();if(!suppressSave&&(store.hasSave()||activePage!="Титульный экран"))store.save(state)};super.onPause()}
 }
 
