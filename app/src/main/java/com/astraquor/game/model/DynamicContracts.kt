@@ -2,6 +2,9 @@ package com.astraquor.game.model
 
 /** Ordinary faction contracts are independent of story campaign progress. */
 object DynamicContracts {
+    val allowedMaterials= CargoItem.values().filter{
+        it.tradeable&&!it.equipment&&it.group!=CargoGroup.PRODUCTS&&it!=CargoItem.LEGACY_COMPONENTS
+    }.toSet()
     enum class Kind(val label:String) {
         ESCORT("Сопровождение конвоя"),
         DELIVERY("Перевозка груза"),
@@ -19,11 +22,11 @@ object DynamicContracts {
     }
     /** Reward items must be validated against the existing resource and missile catalog
      * by the generator. Equipment, modules and blueprints are not reward categories. */
-    data class Reward(val credits:Long, val materials:Map<CargoItem,Int>, val missiles:Map<String,Int>) {
+    data class Reward(val credits:Long, val materials:Map<CargoItem,Int>, val missiles:Map<MissileType,Int>) {
         init {
             require(credits>=0)
-            require(materials.values.all{it>0})
-            require(missiles.all{it.key.isNotBlank()&&it.value>0})
+            require(materials.all{(item,n)->item in allowedMaterials&&n>0})
+            require(missiles.values.all{it>0})
             require(credits>0||materials.isNotEmpty()||missiles.isNotEmpty())
         }
     }
