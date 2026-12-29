@@ -1175,6 +1175,11 @@ class SpaceScene:ApplicationAdapter(){
                 unitName=contact.hull.size.name+" · "+contact.status,neutral=contact.id !in storyHostiles&&contact.id !in playerAllies,allied=contact.id in playerAllies&&contact.id !in storyHostiles,hullFraction=contact.defenseFraction,shieldFraction=contact.shieldFraction))
         }
     }
+    @Volatile var wreckContacts:List<com.astraquor.game.model.WreckField.Wreck> = emptyList()
+    @Volatile var wreckMarks:List<TargetMark> = emptyList()
+        private set
+    private val wreckVisuals=WreckVisuals()
+    private var frameWrecks:List<com.astraquor.game.model.WreckField.Wreck> = emptyList()
     @Volatile var cargoTeleports:List<com.astraquor.game.model.CargoDebris.Teleport> = emptyList()
     @Volatile var cargoContacts:List<com.astraquor.game.model.CargoDebris.Contact> = emptyList()
     @Volatile var cargoMarks:List<TargetMark> = emptyList()
@@ -1368,6 +1373,7 @@ class SpaceScene:ApplicationAdapter(){
         renderTraffic(cam,w,h,local,marks)
         FlightCrashReport.renderStage="cargo rendering"
         renderCargo(cam,w,h,local)
+        wreckMarks=if(trafficActive)wreckVisuals.draw(modelBatch,cam,droneLight,frameWrecks,pose,GalaxyCatalog.get(sector).id,local,w,h) else emptyList()
         FlightCrashReport.renderStage="flight effects"
         targetMarks=marks.toList()
         celestialMarks=if(trafficActive)altairSky.navigationMarks(cam,pose,local,w,h) else emptyList()
@@ -1845,6 +1851,8 @@ class SpaceScene:ApplicationAdapter(){
             jumpStage("asteroid_prepare"){prepareAsteroids()}
             FlightCrashReport.renderStage="cargo preparation"
             jumpStage("cargo_prepare"){prepareCargo(forceModel=preparedFlightRequest!=request)}
+            frameWrecks=wreckContacts.filter{wreck->shipExplosions.none{it.retainHull&&kotlin.math.abs(it.x-wreck.position.x)<1.0&&kotlin.math.abs(it.y-wreck.position.y)<1.0&&kotlin.math.abs(it.z-wreck.position.z)<1.0}}
+            wreckVisuals.prepare(frameWrecks,pose)
             FlightCrashReport.renderStage="ship and weapon preparation"
             if(warmupRequest!=request){warmupRequest=request;preparedFrames=0}
             val initial=preparedFlightRequest!=request
@@ -1876,7 +1884,7 @@ class SpaceScene:ApplicationAdapter(){
         lastPrepareMs=(sceneStarted-started)/1_000_000.0
         if(isShip){
             // Publish a complete snapshot once per combat frame, never an interim empty list.
-            if(trial!=null){targetMarks=emptyList();celestialMarks=emptyList();cargoMarks=emptyList()}
+            if(trial!=null){targetMarks=emptyList();celestialMarks=emptyList();cargoMarks=emptyList();wreckMarks=emptyList()}
             FlightCrashReport.renderStage="external flight rendering"
             try{jumpStage("external_render"){renderVektar(w,h,trial)}}
             finally{
@@ -1897,7 +1905,7 @@ class SpaceScene:ApplicationAdapter(){
         if(++preparedFrames>=2)flightFrameReady=request
     }
     override fun dispose(){
-        cargoInstances.clear();cargoModel?.dispose();cargoModel=null;cargoModelFailed=false;frameCargo.clear();nearCargo.clear();nearCargoIds.clear();drillingScratch.clear();cargoContacts=emptyList();cargoMarks=emptyList();cargoTeleports=emptyList()
+        cargoInstances.clear();cargoModel?.dispose();cargoModel=null;cargoModelFailed=false;frameCargo.clear();nearCargo.clear();nearCargoIds.clear();drillingScratch.clear();cargoContacts=emptyList();cargoMarks=emptyList();cargoTeleports=emptyList();wreckVisuals.dispose();frameWrecks=emptyList();wreckContacts=emptyList();wreckMarks=emptyList()
         trafficInstances.clear();npcExhausts.clear();trafficContacts=emptyList()
         bridgeHull=null
         warmedMeshes.clear();models.values.forEach{it.dispose()};models.clear()

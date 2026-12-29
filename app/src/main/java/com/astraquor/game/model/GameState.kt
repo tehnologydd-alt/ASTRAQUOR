@@ -152,6 +152,7 @@ class GameState {
     val playerDiplomacy=PlayerDiplomacy()
     val factionContracts=PlayerContracts()
     val cargoDebris=CargoDebris()
+    val wreckField=WreckField()
     private val pirates=PirateFleet()
     fun encodePirates()=pirates.encode()
     fun restorePirates(value:String?)=pirates.restore(value)
@@ -182,6 +183,25 @@ class GameState {
         else->factionWorlds[name]?.let{if(release)it.jettisonCargo(id) else it.cargoManifest(id)}
     }
     private fun playerPoint()=TrafficPoint(pose.x,pose.y,pose.z)
+    fun visibleWrecks()=wreckField.nearby(currentSystem.id,playerPoint(),crewScanRange)
+    fun canResearchWreck(id:Int):Boolean{
+        val w=wreckField.find(currentSystem.id,id)?:return false
+        return cargoTeleportReady&&!w.researched&&w.position.distance(playerPoint())<=WreckField.RESEARCH_RANGE&&energy>=scanCost
+    }
+    fun researchWreck(id:Int):Boolean{
+        if(!canResearchWreck(id))return false
+        val ok=wreckField.research(currentSystem.id,id,playerPoint()){w->
+            // Place the recovered components in a real container. Collection is a separate action.
+            cargoDebris.add(w.sector,w.position,wreckField.salvage(w))!=null
+        }
+        if(ok){
+            energy-=scanCost
+            crew.award(CrewMember.SOREN,30L)
+            log("Исследованы обломки · компоненты готовы к телепортации")
+            soundEvent?.invoke("interface/scanner_complete.ogg")
+        }
+        return ok
+    }
     fun visibleDebris()=cargoDebris.nearby(currentSystem.id,playerPoint(),crewRadarRange)
     fun debrisInTeleportRange()=cargoDebris.nearby(currentSystem.id,playerPoint(),CargoDebris.PLAYER_PICKUP_RANGE)
     val cargoTeleportReady get()=hp>0&&!battle&&!docking.locked&&!wormhole.active&&kotlin.math.abs(pose.speed)<=100
@@ -277,6 +297,7 @@ class GameState {
             val steel=CargoItem.STEEL.ordinal
             salvage[steel]=(salvage[steel]+maxOf(1,(victim.hull.length/60).toInt())).coerceAtMost(StationEconomy.LIMIT)
             cargoDebris.add(GalaxyCatalog.get(name).id,victim.position,salvage)
+            wreckField.ship(GalaxyCatalog.get(name).id,victim.name,victim.position,victim.hull.length.toFloat(),victim.faction,victim.yaw.toFloat(),victim.pitch.toFloat())
             if(name==sector){declaredThreats.remove(id);cargoDemands.remove(id)}
         }
         if(name==sector&&destroyed&&victim!=null)emitShipExplosion(victim.position.x,victim.position.y,victim.position.z,victim.hull.length.toFloat(),victim.yaw.toFloat(),victim.pitch.toFloat(),energyBurst=victim.hull.size==ShipSizeClass.L||victim.hull.size==ShipSizeClass.XL,traffic=victim)
@@ -1672,7 +1693,7 @@ class GameState {
     }
     /** Start a fresh campaign while retaining device/audio preferences. */
     fun newGame(){
-        crew.reset();cargoDebris.reset();cargoTeleportFx.clear();pirates.reset();pirateCombat.reset();declaredThreats.clear();cargoDemands.clear()
+        crew.reset();cargoDebris.reset();wreckField.reset();cargoTeleportFx.clear();pirates.reset();pirateCombat.reset();declaredThreats.clear();cargoDemands.clear()
         missileExplosionFx.clear();missileExplosionSector=""
         shipExplosionFx.clear();shipExplosionSector=""
         relicDecoder.reset();relicDefense.clear()
