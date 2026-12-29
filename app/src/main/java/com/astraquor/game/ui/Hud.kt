@@ -515,7 +515,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 append("\nРепутация: +"+c.difficulty.reputationPercent)
             }
             val detail="Система: "+GalaxyCatalog.systems[c.originSystem].name+
-                "\nНазначение: "+GalaxyCatalog.systems[c.destinationSystem].name+"\nНаграда:"+reward
+                "\nНазначение: "+GalaxyCatalog.systems[c.destinationSystem].name+(c.freight?.let{"\nСтанция: "+GalaxyCatalog.systems[c.destinationSystem].stations[it.station]+"\nГруз: "+it.item.label+" · "+it.quantity+" "+it.item.unit}?: "")+"\nНаграда:"+reward
             val status=when(c.status){
                 DynamicContracts.Status.AVAILABLE->"Доступен"
                 DynamicContracts.Status.ACCEPTED->"Принят"
@@ -528,8 +528,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             })
             if(c.status==DynamicContracts.Status.AVAILABLE)actions.add("ПРИНЯТЬ" to {
                 MissionUi.show(t,c.kind.label,issuer,detail,listOf("Принять" to {
-                    if(s.acceptDynamicContract(c.id,System.currentTimeMillis())){changed();taskSignature="";refreshNavigationTab()}
+                    if(s.acceptDynamicContract(c.id,System.currentTimeMillis())){changed();taskSignature="";refreshNavigationTab()}else MissionUi.show(t,c.kind.label,issuer,"Контракт недоступен. Для перевозки необходима стыковка и свободное место в трюме.")
                 }),"Отказаться",portraitAsset=portrait)
+            })
+            if(c.status==DynamicContracts.Status.ACCEPTED&&c.freight!=null&&
+                s.currentSystem.id==c.destinationSystem&&s.dockedStation==c.freight.station)actions.add("СДАТЬ ГРУЗ" to {
+                if(s.deliverDynamicFreight(c.id)){changed();taskSignature="";refreshNavigationTab()}
+                else MissionUi.show(t,c.kind.label,issuer,"Недостаточно требуемого груза.")
             })
             if(c.status==DynamicContracts.Status.COMPLETED)actions.add("НАГРАДА" to {
                 if(s.claimDynamicContract(c.id)){
