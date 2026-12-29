@@ -287,7 +287,7 @@ class MainActivity:AndroidApplication(){
         super.onCreate(savedInstanceState)
         FlightCrashReport.install(this)
         memoryDiagnostics=MemoryDiagnostics(this)
-        memoryDiagnostics.start()
+        com.astraquor.game.render.CameraDiagnostics.enabled=false
         FlightCrashReport.uiStage="loading saved game"
         audio=GameAudioManager(this)
         // Keep the display awake only while this game's window is visible.
@@ -451,7 +451,14 @@ class MainActivity:AndroidApplication(){
         android.app.AlertDialog.Builder(this).setTitle("Центр диагностики")
             .setItems(actions){_,which->
                 when(which){
-                    0->{memoryDiagnostics.recording=!memoryDiagnostics.recording;showDiagnostics()}
+                    0->{
+                        if(memoryDiagnostics.recording)memoryDiagnostics.stop()
+                        else{
+                            memoryDiagnostics.world(state.sector,scene.trafficContacts.size,scene.asteroids.size,scene.missileFlights.size,state.battle)
+                            memoryDiagnostics.start()
+                        }
+                        showDiagnostics()
+                    }
                     1->Thread{
                         val result=runCatching{memoryDiagnostics.saveArchive()}
                         runOnUiThread{android.widget.Toast.makeText(this,result.fold(
@@ -605,7 +612,7 @@ class MainActivity:AndroidApplication(){
         scene.missileFlights=(state.combat.missiles.projectiles+if(state.battle)state.combat.npcMissiles.projectiles else emptyList())+state.factionWarMissiles
         scene.mode=if(state.external)1 else 0
         val memoryNow=android.os.SystemClock.elapsedRealtime()
-        if(memoryNow-lastMemorySnapshot>=1000L){
+        if(memoryDiagnostics.recording&&memoryNow-lastMemorySnapshot>=1000L){
             lastMemorySnapshot=memoryNow
             memoryDiagnostics.world(state.sector,scene.trafficContacts.size,scene.asteroids.size,scene.missileFlights.size,state.battle)
         }

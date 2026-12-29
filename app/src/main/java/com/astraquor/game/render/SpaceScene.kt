@@ -168,6 +168,7 @@ class SpaceScene:ApplicationAdapter(){
         for(star in sectorStars){
             skyPoint.set(star.point);inverse?.transform(skyPoint)
             if(projectedStar.set(skyPoint).sub(cam.position).dot(cam.direction)<=0f)continue
+            altairSky.warpBackgroundStar(skyPoint,cam)
             cam.project(skyPoint,0f,0f,w,h)
             if(skyPoint.z in 0f..1f&&skyPoint.x in 0f..w&&skyPoint.y in 0f..h){
                 val c=star.colour;stars.setColor(c.r,c.g,c.b,1f)
@@ -288,13 +289,14 @@ class SpaceScene:ApplicationAdapter(){
         stars.end()
     }
     private fun drawPlayerSpace(w:Float,h:Float,cam:PerspectiveCamera){
-        altairSky.drawNebula(cam,null)
+        altairSky.drawNebula(cam,null,pose)
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
         stars.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
         stars.begin(ShapeRenderer.ShapeType.Filled)
         val oldFar=cam.far;cam.far=250f;cam.update()
         if(visualSystem.id!=0)drawSectorStars(w,h,cam,null) else for(i in bridgeStars.indices){
             skyPoint.set(bridgeStars[i])
+            altairSky.warpBackgroundStar(skyPoint,cam)
             cam.project(skyPoint,0f,0f,w,h)
             if(skyPoint.z in 0f..1f&&skyPoint.x in 0f..w&&skyPoint.y in 0f..h){
                 stars.setColor(.55f,.68f,.86f,1f)
@@ -950,6 +952,7 @@ class SpaceScene:ApplicationAdapter(){
     }
     private var lastSceneMemoryReport=0L
     private fun reportSceneMemory(){
+        if(!com.astraquor.game.MemoryDiagnostics.active)return
         val now=android.os.SystemClock.elapsedRealtime()
         if(now-lastSceneMemoryReport<2000L)return
         lastSceneMemoryReport=now
@@ -1617,7 +1620,7 @@ class SpaceScene:ApplicationAdapter(){
         projectResourceWaypoint(cam,w,h,true)
         // Star directions remain fixed in space as heading changes. Speed
         // produces a bounded parallax effect, not a claim of sector physics.
-        altairSky.drawNebula(cam,pose.rotation().conjugate())
+        altairSky.drawNebula(cam,pose.rotation().conjugate(),pose)
         skyTravel=((skyTravel+Gdx.graphics.deltaTime.coerceAtMost(.05f)*data.speed*.004f)%35f+35f)%35f
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
         stars.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
@@ -1628,6 +1631,7 @@ class SpaceScene:ApplicationAdapter(){
             skyPoint.z-=skyTravel*.10f
             inverse.transform(skyPoint)
             if(skyPoint.dot(cam.direction)<8f)continue
+            altairSky.warpBackgroundStar(skyPoint,cam)
             cam.project(skyPoint,0f,0f,w,h)
             if(skyPoint.z in 0f..1f&&skyPoint.x in 0f..w&&skyPoint.y in 0f..h){
                 val bright=i%9==0
@@ -1733,6 +1737,7 @@ class SpaceScene:ApplicationAdapter(){
     private var timedJumpNs=0L
     private val jumpStageTimes=linkedMapOf<String,Double>()
     private inline fun <T> jumpStage(name:String,work:()->T):T{
+        if(!com.astraquor.game.MemoryDiagnostics.active)return work()
         val jump=com.astraquor.game.MemoryDiagnostics.jumpSnapshot
         if(jump==null||jump.to!=sector||jump.firstFrameMs!=null)return work()
         if(timedJumpNs!=jump.startedNs){timedJumpNs=jump.startedNs;jumpStageTimes.clear()}
@@ -1742,12 +1747,14 @@ class SpaceScene:ApplicationAdapter(){
         }
     }
     private fun reportJumpFrame(){
+        if(!com.astraquor.game.MemoryDiagnostics.active)return
         val jump=com.astraquor.game.MemoryDiagnostics.jumpSnapshot?:return
         if(jump.to==sector&&jump.firstFrameMs==null){
             com.astraquor.game.MemoryDiagnostics.jumpSnapshot=jump.copy(firstFrameMs=(System.nanoTime()-jump.startedNs)/1_000_000.0,renderStages=if(timedJumpNs==jump.startedNs)jumpStageTimes.toMap() else emptyMap())
         }
     }
     private fun reportFrameTiming(){
+        if(!com.astraquor.game.MemoryDiagnostics.active){frameReportAt=0L;framePeak=0.0;frameSlow=0;frameCount=0;return}
         val ms=Gdx.graphics.deltaTime.toDouble()*1000.0
         if(!ms.isFinite())return
         framePeak=maxOf(framePeak,ms);frameCount++

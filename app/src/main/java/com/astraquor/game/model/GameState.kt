@@ -490,9 +490,9 @@ class GameState {
         val name=priority?:neighbours[neighbourSyncCursor%neighbours.size].name
         if(priority!=null)preferredNeighbour=null else neighbourSyncCursor=(neighbourSyncCursor+1)%neighbours.size
         nextNeighbourSync=now+0.5
-        val started=System.nanoTime()
+        val started=if(com.astraquor.game.MemoryDiagnostics.active)System.nanoTime() else 0L
         synchronizedMarket(name)
-        com.astraquor.game.MemoryDiagnostics.neighbourSnapshot =
+        if(started!=0L&&com.astraquor.game.MemoryDiagnostics.active)com.astraquor.game.MemoryDiagnostics.neighbourSnapshot =
             com.astraquor.game.MemoryDiagnostics.NeighbourSnapshot(sector,neighbours.size,name,
                 neighbours.count{now-galaxyEconomy.time(it.name)<=maxOf(2.0,neighbours.size*.5+1.0)},
                 (System.nanoTime()-started)/1_000_000.0)
@@ -942,9 +942,9 @@ class GameState {
         if(mining.active){mining.recall();return false}
         val hops=jumpDistanceTo(destination)
         val origin=sector
-        val jumpStarted=System.nanoTime()
+        val jumpStarted=if(com.astraquor.game.MemoryDiagnostics.active)System.nanoTime() else 0L
         sector=destination;approachWarning=null;restoreFlight(FlightMotion.Pose())
-        com.astraquor.game.MemoryDiagnostics.jumpSnapshot=com.astraquor.game.MemoryDiagnostics.JumpSnapshot(
+        if(jumpStarted!=0L&&com.astraquor.game.MemoryDiagnostics.active)com.astraquor.game.MemoryDiagnostics.jumpSnapshot=com.astraquor.game.MemoryDiagnostics.JumpSnapshot(
             origin,destination,jumpStarted,(System.nanoTime()-jumpStarted)/1_000_000.0)
         crew.award(CrewMember.CROSS,20L)
         log(if(hops>1)"Дальний прыжок «"+LongRangeJumpDrive.TITLE+"» · "+hops+" переходов · "+destination

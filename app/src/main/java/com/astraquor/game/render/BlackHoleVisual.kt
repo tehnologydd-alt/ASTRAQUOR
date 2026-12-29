@@ -30,7 +30,7 @@ internal class BlackHoleVisual {
         val axis=Vector3(.23f,1f,.41f).nor().rotate(Vector3.Z,id*19f)
         inverse?.transform(axis)
         rotation.cpy().conjugate().transform(axis)
-        val tilt=abs(axis.z).coerceIn(.12f,1f)
+        val tilt=abs(axis.z).coerceIn(.075f,1f)
         // Project the intrinsic disc normal into the apparent image.
         val len=kotlin.math.sqrt(axis.x*axis.x+axis.y*axis.y)
         val ax=if(len>.001f)axis.x/len else 0f
@@ -93,24 +93,29 @@ internal class BlackHoleVisual {
                     +.05*sin(229.0*r+4.1*swirl)+.045*sin(17.0*swirl+41.0*r);
                 detail*=.76+.24*sin(3.0*swirl+13.0*r)*sin(3.0*swirl+13.0*r);
                 float hot=1.0-smoothstep(.39,.82,r);
-                float doppler=.32+.88*smoothstep(-.8,.7,cos(a));
+                float doppler=.21+1.03*smoothstep(-.85,.87,cos(a));
                 float disk=inner*outer*clamp(detail,.10,1.0)*doppler;
-                float shadow=1.0-smoothstep(.282,.292,d);
+                float shadow=1.0-smoothstep(.286,.296,d);
                 // The near half of the disk remains in front of the shadow.
                 float visibility=max(1.0-shadow,(1.0-smoothstep(-.018,.018,p.y))*(1.0-u_tilt));
                 disk*=visibility;
-                float asym=.55+.45*(.5+.5*cos(angle-.6+t*.19));
-                float photon=band(d,.303,.0065)*asym;
-                float photonHalo=band(d,.306,.022)*.19*asym;
-                float lensWidth=.009+.006*(1.0-u_tilt);
-                float arcCurve=.365+.095*(1.0-u_tilt)*sin(angle)*sin(angle);
-                float lensed=band(d,arcCurve,lensWidth) * (.25+.75*pow(abs(sin(angle)),.6))
-                    *(.80+.20*sin(6.0*angle+t*.75+u_seed))*(1.0-.45*u_tilt);
-                float halo=band(d,.36,.11)*.14+band(r,.55,.31)*.08;
+                float asym=.38+.62*smoothstep(-.85,.8,cos(angle-.45));
+                float photon=band(d,.311,.0055)*asym;
+                float photonHalo=band(d,.313,.018)*.20*asym;
+                float side=sin(angle);
+                float edgeOn=1.0-u_tilt;
+                // The far image wraps above the shadow; the secondary lower
+                // image is thinner and dimmer, both fade into the flat disc.
+                float arch=.335+.19*edgeOn*side*side;
+                float upper=band(d,arch,.018+.024*edgeOn)*smoothstep(-.1,.78,side);
+                float lower=band(d,.325+.11*edgeOn*side*side,.009+.010*edgeOn)*smoothstep(.05,.85,-side);
+                float lensed=(upper+.46*lower)*(.70+.30*asym)*edgeOn
+                    *(.80+.20*sin(10.0*angle+t*.21+u_seed));
+                float halo=band(d,.36,.10)*.075+band(r,.55,.27)*.055;
                 halo*=1.0-shadow;
-                vec3 cool=vec3(.84,.20,.045);
-                vec3 warm=vec3(1.0,.68,.27);
-                vec3 color=mix(cool,warm,hot)*disk*.95+
+                vec3 cool=vec3(.76,.105,.025);
+                vec3 warm=vec3(1.0,.83,.48);
+                vec3 color=mix(cool,warm,pow(hot,.70))*disk*1.08+
                     vec3(1.0,.91,.73)*(photon*.96+photonHalo)+vec3(1.0,.53,.15)*lensed*.66+vec3(.68,.25,.08)*halo;
                 float alpha=clamp(max(shadow,disk*.88+photon+photonHalo+lensed*.68+halo),0.0,1.0);
                 alpha*=1.0-smoothstep(.91,1.0,d);

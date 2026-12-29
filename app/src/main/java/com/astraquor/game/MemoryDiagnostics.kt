@@ -19,6 +19,8 @@ class MemoryDiagnostics(context: Context) {
     data class FrameSnapshot(val fps:Int,val frameMs:Double,val renderMs:Double,val prepareMs:Double,val sceneMs:Double,val compositeMs:Double,val peakMs:Double,val slowFrames:Int,val frames:Int,val sector:String)
     data class JumpSnapshot(val from:String,val to:String,val startedNs:Long,val simulationMs:Double,val firstFrameMs:Double?=null,val renderStages:Map<String,Double> = emptyMap())
     companion object {
+        @Volatile var active=false
+            private set
         @Volatile var jumpSnapshot:JumpSnapshot?=null
         @Volatile var frameSnapshot:FrameSnapshot?=null
         @Volatile var neighbourSnapshot: NeighbourSnapshot? = null
@@ -28,14 +30,15 @@ class MemoryDiagnostics(context: Context) {
     }
     private val app = context.applicationContext
     private val directory = File(app.filesDir, "memory-diagnostics")
-    private val session = System.currentTimeMillis()
+    private var session = 0L
     private val executor = Executors.newSingleThreadScheduledExecutor()
     private val lock = Any()
     @Volatile private var snapshot = World("", 0, 0, 0, false)
     private var part = 0
     private var peak = 0L
-    private var started = false
-    @Volatile var recording=true
+    private var task:java.util.concurrent.ScheduledFuture<*>?=null
+    @Volatile var recording=false
+        private set
     private data class World(val sector: String, val npc: Int, val asteroids: Int, val missiles: Int, val battle: Boolean)
 
     fun world(sector: String, npc: Int, asteroids: Int, missiles: Int, battle: Boolean) {
@@ -43,16 +46,27 @@ class MemoryDiagnostics(context: Context) {
     }
 
     @Synchronized fun start() {
-        if (started) return
-        started = true
-        executor.scheduleWithFixedDelay({
+        if(recording||executor.isShutdown)return
+        synchronized(lock){
+            session=System.currentTimeMillis();part=0;peak=0L
+            jumpSnapshot=null;frameSnapshot=null;neighbourSnapshot=null
+            sceneSnapshot=null;warmSnapshot=null;skySnapshot=null
+            recording=true;active=true
+        }
+        task=executor.scheduleWithFixedDelay({
             try { if(recording)sample() } catch (e: Exception) {
                 android.util.Log.w("MemoryDiagnostics", "Sample failed", e)
             }
         }, 0, 2, TimeUnit.SECONDS)
     }
+    @Synchronized fun stop(){
+        recording=false;active=false
+        task?.cancel(false);task=null
+        synchronized(lock){jumpSnapshot=null;frameSnapshot=null;neighbourSnapshot=null;sceneSnapshot=null;warmSnapshot=null;skySnapshot=null}
+    }
 
     private fun sample() = synchronized(lock) {
+        if(!recording)return@synchronized
         if (!directory.isDirectory && !directory.mkdirs()) return@synchronized
         val runtime = Runtime.getRuntime()
         val used = runtime.totalMemory() - runtime.freeMemory()
@@ -180,5 +194,5 @@ class MemoryDiagnostics(context: Context) {
     fun clearReports():Int=synchronized(lock){
         directory.listFiles()?.count{it.name.startsWith("memory_")&&it.extension=="jsonl"&&it.delete()}?:0
     }
-    fun close() { executor.shutdownNow() }
+    fun close() { stop();executor.shutdownNow() }
 }

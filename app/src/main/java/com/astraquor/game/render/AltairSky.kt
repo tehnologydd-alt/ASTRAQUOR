@@ -33,6 +33,7 @@ import com.astraquor.game.model.PortSignal
 internal class AltairSky {
     private val batch=ModelBatch()
     private val researchVisuals=ResearchVisuals()
+    private val blackHoleLens=BlackHoleLens()
     private val reliefShader=PlanetSurfaceShader.create()
     private val reliefBatch=reliefShader?.let{ModelBatch(PlanetSurfaceShader.Provider(it))}
     private val coronaShader=SolarCoronaShader.create()
@@ -171,6 +172,7 @@ internal class AltairSky {
     }
     private var lastMemoryReport=0L
     private fun reportMemory(){
+        if(!com.astraquor.game.MemoryDiagnostics.active)return
         val now=android.os.SystemClock.elapsedRealtime()
         if(now-lastMemoryReport<2000L)return
         lastMemoryReport=now
@@ -451,13 +453,19 @@ internal class AltairSky {
     }
     private var time=0f
     private var planetTime=0.0
-    fun drawNebula(source:PerspectiveCamera,inverse:Quaternion?){
+    fun drawNebula(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose){
         camera.fieldOfView=source.fieldOfView;camera.viewportWidth=source.viewportWidth;camera.viewportHeight=source.viewportHeight
         camera.near=1f;camera.far=500f;camera.position.setZero();camera.direction.set(source.direction);camera.up.set(source.up);camera.update()
         nebula.transform.idt();if(inverse!=null)nebula.transform.rotate(inverse)
         nebula.transform.rotate(Vector3.Y,profile.yaw).rotate(Vector3.X,profile.pitch).rotate(Vector3.Z,profile.roll).scale(350f,350f,350f)
-        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthMask(true);batch.begin(camera);batch.render(nebula);batch.end();Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
+        blackHoleLens.prepare(system.researchSites,pose,inverse,camera)
+        Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthMask(true)
+        if(!blackHoleLens.drawPanorama(camera,nebula,activeNebulaTexture?:originalNebulaTexture)){
+            batch.begin(camera);batch.render(nebula);batch.end()
+        }
+        Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
     }
+    fun warpBackgroundStar(point:Vector3,source:PerspectiveCamera)=blackHoleLens.warpStar(point,source)
     fun draw(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,relicState:com.astraquor.game.model.RelicDecoder.Visual?=null){
         val dt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
         time=(time+dt)%7200f
@@ -678,7 +686,7 @@ internal class AltairSky {
     fun dispose(){
         generation?.second?.cancel(true);generation=null;pendingCloudUpload=null;pendingPlanets.clear();warming?.cancel(true);warmQueue.clear();planetWorker.shutdownNow();warmCache.clear()
         localStationInstances.clear();localStationHolograms.clear()
-        batch.dispose();reliefBatch?.dispose();coronaBatch?.dispose();atmosphereBatch?.dispose();researchVisuals.dispose()
+        batch.dispose();reliefBatch?.dispose();coronaBatch?.dispose();atmosphereBatch?.dispose();researchVisuals.dispose();blackHoleLens.dispose()
         models.forEach{it.dispose()};sectorTextures.forEach{it.dispose()};sectorTextures.clear()
         activeNebulaTexture?.dispose();activeNebulaTexture=null;textures.forEach{it.dispose()}
     }
