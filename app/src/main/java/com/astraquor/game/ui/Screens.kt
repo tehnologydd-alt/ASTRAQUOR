@@ -790,7 +790,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             if(id==null&&s.clearResourceSelection())changed()
             renderDetails()
         }
-        map.scoutProvider={s.scoutTracks()};map.resourceProvider={s.resourceContacts()}
+        map.scoutProvider={s.scoutTracks()};map.resourceProvider={s.resourceContacts()};map.tacticalProvider={TacticalContacts.scanner(s)}
         val controls=t.row()
         controls.addView(t.text("Месторождений: "+contacts.size,11f,t.gold,true).apply{maxLines=1},LinearLayout.LayoutParams(0,-2,1f))
         fun control(label:String,width:Int,primary:Boolean=false,action:()->Unit):Button{

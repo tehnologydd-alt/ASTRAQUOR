@@ -1290,6 +1290,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         scannerStatus=t.text("СКАНЕР · РЕСУРСЫ",10f,t.orange,true).apply{maxLines=1}
         scannerPanel.addView(scannerStatus)
         scannerMap=ResourceSurveyMap(t,s.pose,emptyList(),null){id->pickScanner(id)}
+        scannerMap.tacticalProvider={TacticalContacts.scanner(s)}
         val scale=t.row()
         fun scaleButton(label:String,weight:Float=1f,run:()->Unit):Button{
             val b=hudButton(label,""){run()}.apply{textSize=10f;maxLines=1}
@@ -1957,7 +1958,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
 /** The HUD radar draws only strokes and marks onto the flight surface. It is
  * read-only: the existing scan, combat recognition and input rules are untouched. */
 private class FlightMiniRadar(t:Theme,private val s:GameState):View(t.c){
-    private data class Blip(val x:Float,val y:Float,val kind:MapRelation?,val selected:Boolean=false,val angle:Float=0f,val scout:Boolean=false,val off:Boolean=false,val cargo:Boolean=false,val wreck:Boolean=false)
+    private data class Blip(val x:Float,val y:Float,val kind:MapRelation?,val selected:Boolean=false,val angle:Float=0f,val scout:Boolean=false,val off:Boolean=false,val cargo:Boolean=false,val wreck:Boolean=false,val symbol:TacticalSymbol?=null)
     private val ink=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     private val d=resources.displayMetrics.density
     private val cyan=0xff55d9ed.toInt()
@@ -1979,39 +1980,20 @@ private class FlightMiniRadar(t:Theme,private val s:GameState):View(t.c){
         range=s.crewScanRange.coerceAtLeast(1.0)
         val frame=ShipRadar.Frame(p,range)
         val next=mutableListOf<Blip>()
-        fun add(dx:Double,dy:Double,dz:Double,relation:MapRelation?,selected:Boolean=false,angle:Float=0f,scout:Boolean=false,cargo:Boolean=false,wreck:Boolean=false){
+        fun add(dx:Double,dy:Double,dz:Double,relation:MapRelation?,selected:Boolean=false,angle:Float=0f,scout:Boolean=false,cargo:Boolean=false,wreck:Boolean=false,symbol:TacticalSymbol?=null){
             val visible=frame.project(dx,dy,dz)
             val point=visible?:if(scout)frame.edge(dx,dy,dz) else return
-            next.add(Blip(point.x,point.y,relation,selected,angle,scout,visible==null,cargo,wreck))
+            next.add(Blip(point.x,point.y,relation,selected,angle,scout,visible==null,cargo,wreck,symbol))
         }
-        for(c in s.trafficContacts){
-            if(c.hullFraction<=0f||c.phase==TrafficPhase.SERVICE)continue
-            val relation=when{
-                !s.shipIdentified(c)&&!s.storyCampaign.owns(c.id)&&!s.deadCampaign.owns(c.id)->MapRelation.UNKNOWN
-                s.hostileToPlayer(c)->MapRelation.HOSTILE
-                s.alliedToPlayer(c)->MapRelation.ALLIED
-                else->MapRelation.NEUTRAL
-            }
-            add(c.position.x-p.x,c.position.y-p.y,c.position.z-p.z,relation,s.shipApproach.targetId==c.id,frame.course(c.velocity,c.yaw,c.pitch))
+        for(track in TacticalContacts.ships(s)+TacticalContacts.deck(s)){
+            val v=track.position
+            val angle=if(track.relation==MapRelation.UNKNOWN)0f else frame.course(track.velocity,track.yaw,track.pitch)
+            add(v.x-p.x,v.y-p.y,v.z-p.z,track.relation,track.selected,angle,symbol=track.symbol)
         }
-        if(s.battle)for(c in s.targeting.targets){
-            if(c.hp<=0)continue
-            val scale=com.astraquor.game.render.ShipScale.WORLD_METRES.toDouble()
-            val relation=if(ShipRadar.detects(s.targeting.distance(c).toDouble(),s.crewRadarRange))MapRelation.HOSTILE else MapRelation.UNKNOWN
-            add(c.x*scale-p.x,c.y*scale-p.y,c.z*scale-p.z,relation,s.targeting.selected?.id==c.id,frame.course(c.velocity,c.yaw,c.pitch))
-        }
-        fun drone(value:MiningDroneSnapshot,hull:Int=value.hull){
-            if(hull<=0)return
-            val v=p.rotation().transform(com.badlogic.gdx.math.Vector3(value.x,value.y,value.z))
-            add(v.x.toDouble(),v.y.toDouble(),v.z.toDouble(),MapRelation.ALLIED)
-        }
-        s.mining.snapshots().forEach{drone(it)}
         for(track in s.scoutTracks()){
             val v=track.position
-            add(v.x-p.x,v.y-p.y,v.z-p.z,MapRelation.ALLIED,angle=frame.course(track.direction,0f,0f),scout=true)
+            add(v.x-p.x,v.y-p.y,v.z-p.z,MapRelation.ALLIED,angle=frame.course(track.direction,0f,0f),scout=true,symbol=TacticalSymbol.SCOUT)
         }
-        s.repairDrone.snapshots().forEach{drone(it.flight)}
-        s.fighters.snapshots().forEach{drone(it.flight,it.hull)}
         // Geological discovery remains controlled by the existing survey.
         for(deposit in s.survey.known(s.sector)){
             if(deposit.depleted)continue
@@ -2068,6 +2050,10 @@ private class FlightMiniRadar(t:Theme,private val s:GameState):View(t.c){
                 canvas.save();val clip=android.graphics.Path().apply{addCircle(cx,cy,radius,android.graphics.Path.Direction.CW)};canvas.clipPath(clip)
                 stroke(0x7048e4a0,0.7f);canvas.drawCircle(x,y,(ScoutRecon.RANGE_METRES/range*radius).toFloat(),ink);canvas.restore()
             }
+            val symbol=b.symbol
+            if(symbol!=null&&b.kind!=null){
+                TacticalGlyph.draw(canvas,ink,symbol,x,y,4.2f*d*TacticalGlyph.sizeFactor(symbol),TacticalGlyph.colour(b.kind),b.angle)
+            }else{
             canvas.save();canvas.rotate(b.angle,x,y)
             when(b.kind){
                 MapRelation.ALLIED->triangle(x,y,3.8f*d,green)
@@ -2077,10 +2063,11 @@ private class FlightMiniRadar(t:Theme,private val s:GameState):View(t.c){
                 null->if(b.wreck){stroke(gray,1f);canvas.drawLine(x-3*d,y-3*d,x+3*d,y+3*d,ink);canvas.drawLine(x-3*d,y+3*d,x+3*d,y-3*d,ink)}else if(b.cargo){stroke(amber,1.2f);canvas.drawRect(x-3*d,y-3*d,x+3*d,y+3*d,ink)}else diamond(x,y,3*d,if(b.selected)amber else 0x9944d6bf.toInt())
             }
             canvas.restore()
+            }
             if(b.scout&&b.off){stroke(green);canvas.drawCircle(x,y,5*d,ink)}
             if(b.selected){stroke(amber,1.2f);canvas.drawCircle(x,y,5.8f*d,ink)}
         }
-        triangle(cx,cy,5*d,cyan)
+        TacticalGlyph.draw(canvas,ink,TacticalSymbol.PLAYER,cx,cy,5*d,cyan)
         label("М7",cx,cy+12*d,cyan,8.5f)
         val counts=listOf("Свои "+points.count{it.kind==MapRelation.ALLIED} to green,
             "Враги "+points.count{it.kind==MapRelation.HOSTILE} to red,

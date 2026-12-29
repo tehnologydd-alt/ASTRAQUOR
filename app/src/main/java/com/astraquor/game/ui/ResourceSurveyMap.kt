@@ -11,6 +11,7 @@ import kotlin.math.*
 class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var contacts:List<ResourceContact>,
     private var selected:Int?,private val choose:(Int?)->Unit):View(t.c){
     private var scouts=emptyList<ScoutTrack>()
+    var tacticalProvider:(()->List<TacticalTrack>)?=null
     var scoutProvider:(()->List<ScoutTrack>)?=null
     var resourceProvider:(()->List<ResourceContact>)?=null
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
@@ -78,6 +79,14 @@ class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var c
             p.pathEffect=DashPathEffect(floatArrayOf(4*density,3*density),0f)
             c.drawLine(px,py,dx,dy,p);p.pathEffect=null
         }
+        // Passive contacts are a separate overlay; resource taps still select only deposits.
+        for(track in tacticalProvider?.invoke().orEmpty()){
+            val tx=x(track.position.x);val ty=y(track.position.z)
+            if(hypot(tx-cx,ty-cy)>radius)continue
+            val r=4.2f*density*TacticalGlyph.sizeFactor(track.symbol)
+            TacticalGlyph.draw(c,p,track.symbol,tx,ty,r,TacticalGlyph.colour(track.relation),track.heading)
+            if(track.selected){p.style=Paint.Style.STROKE;p.strokeWidth=density;p.color=0xffffa733.toInt();c.drawCircle(tx,ty,r+2*density,p)}
+        }
         points.clear()
         val occupied=mutableListOf<RectF>()
         // Prioritize selected/previewed labels, never draw overlapping label text.
@@ -117,17 +126,14 @@ class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var c
                 p.style=Paint.Style.STROKE;p.strokeWidth=.8f*density;p.color=0x8848e4a0.toInt()
                 c.drawCircle(dx,dy,(ScoutRecon.RANGE_METRES/extent*radius).toFloat(),p);c.restore()
             }
-            color(0xff48e4a0.toInt());c.save();c.rotate(Math.toDegrees(atan2(scout.direction.x,scout.direction.z)).toFloat(),dx,dy)
-            val arrow=Path().apply{moveTo(dx,dy-5*density);lineTo(dx+4*density,dy+4*density);lineTo(dx-4*density,dy+4*density);close()}
-            c.drawPath(arrow,p);c.restore()
+            color(0xff48e4a0.toInt())
+            TacticalGlyph.draw(c,p,TacticalSymbol.SCOUT,dx,dy,5*density,0xff48e4a0.toInt(),Math.toDegrees(atan2(scout.direction.x,scout.direction.z)).toFloat())
             p.textSize=8*density;c.drawText("Р-"+(scout.id+1),dx+5*density,dy-3*density,p)
         }
         color(0xff55e3fa.toInt())
         val forward=pose.rotation().transform(com.badlogic.gdx.math.Vector3(0f,0f,1f))
         val angle=if(shipOutside)atan2(shipX-cx,-(shipY-cy)) else atan2(forward.x,forward.z)
-        c.save();c.translate(px,py);c.rotate(angle*180f/PI.toFloat())
-        val path=Path();path.moveTo(0f,-6*density);path.lineTo(4*density,5*density);path.lineTo(0f,3*density);path.lineTo(-4*density,5*density);path.close()
-        c.drawPath(path,p);c.restore()
+        TacticalGlyph.draw(c,p,TacticalSymbol.PLAYER,px,py,6*density,0xff55e3fa.toInt(),angle*180f/PI.toFloat())
         p.textSize=8*density;p.textAlign=Paint.Align.LEFT;p.color=0xffa3beca.toInt()
         c.drawText(scaleText()+" · "+if(sectorFocus)"Сектор" else "М7",5*density,h-4*density,p)
     }

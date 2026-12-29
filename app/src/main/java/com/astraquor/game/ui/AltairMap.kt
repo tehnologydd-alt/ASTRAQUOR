@@ -31,7 +31,7 @@ object AltairMap {
         val colour:Int,val relation:MapRelation?=null,val size:ShipSizeClass?=null,
         val body:AltairSystem.Body?=null,val station:Int?=null,val deposit:Deposit?=null,
         val traffic:TrafficContact?=null,val combat:CombatTarget?=null,val targetId:Int?=null,
-        val heading:Double=0.0,val pitch:Double=0.0,val hull:Float?=null,val signatureId:Int?=null,val site:ResearchSite?=null,val scoutRange:Double=0.0,val cargo:CargoDebris.Contact?=null){
+        val heading:Double=0.0,val pitch:Double=0.0,val hull:Float?=null,val signatureId:Int?=null,val site:ResearchSite?=null,val scoutRange:Double=0.0,val cargo:CargoDebris.Contact?=null,val symbol:TacticalSymbol?=null){
         // Only the private navigation reference is present for unknown ships.
         // The card does not receive their class, faction, loadout or name.
         val routeShipId get()=traffic?.id?:signatureId
@@ -39,10 +39,10 @@ object AltairMap {
     private fun point(b:AltairSystem.Body)=TrafficPoint(b.x,b.y,b.z)
     private fun player(s:GameState)=TrafficPoint(s.pose.x,s.pose.y,s.pose.z)
     private fun km(m:Double)=String.format(java.util.Locale.ROOT,"%.1f км",m/1000)
-    private fun unknown(key:String,p:TrafficPoint,signatureId:Int?=null)=Entry(key,ShipApproachPilot.UNKNOWN_NAME,MapKind.UNKNOWN,p,unknown,MapRelation.UNKNOWN,signatureId=signatureId)
+    private fun unknown(key:String,p:TrafficPoint,signatureId:Int?=null)=Entry(key,ShipApproachPilot.UNKNOWN_NAME,MapKind.UNKNOWN,p,TacticalGlyph.colour(MapRelation.UNKNOWN),MapRelation.UNKNOWN,signatureId=signatureId,symbol=TacticalSymbol.UNKNOWN)
     private fun snapshot(s:GameState):List<Entry>{
         val origin=player(s)
-        val entries=mutableListOf(Entry("player","М7 · Ваш корабль",MapKind.PLAYER,origin,green,MapRelation.ALLIED,ShipSizeClass.XL,heading=s.pose.heading.toDouble()))
+        val entries=mutableListOf(Entry("player","М7 · Ваш корабль",MapKind.PLAYER,origin,cyan,MapRelation.ALLIED,ShipSizeClass.XL,heading=s.pose.heading.toDouble(),symbol=TacticalSymbol.PLAYER))
         s.currentSystem.objects.forEachIndexed{i,obj->
             val b=obj.body
             val kind=when{obj.kind.stellar->MapKind.STAR;obj.kind==CelestialKind.MOON->MapKind.MOON;else->MapKind.PLANET}
@@ -64,46 +64,48 @@ object AltairMap {
         for(d in s.survey.known(s.sector)){
             entries.add(Entry("ore:${d.id}",d.name,MapKind.DEPOSIT,TrafficPoint(d.x,d.y,d.z),if(d.depleted)unknown else resource,deposit=d))
         }
-        for(c in s.visibleDebris())entries.add(Entry("cargo:"+c.id,"Контейнер "+c.id,MapKind.CARGO,c.position,orange,cargo=c))
+        for(c in s.visibleDebris())entries.add(Entry("cargo:"+c.id,"Свободный груз",MapKind.CARGO,c.position,orange,cargo=c))
         for(c in s.trafficContacts){
+            if(c.hullFraction<=0f||c.phase==TrafficPhase.SERVICE)continue
             val key="traffic:${c.id}"
-            if(!s.storyCampaign.owns(c.id)&&!s.deadCampaign.owns(c.id)&&!s.shipIdentified(c)){
-                entries.add(unknown(key,c.position,c.id));continue
-            }
+            val track=TacticalContacts.traffic(s,c)
+            if(track.relation==MapRelation.UNKNOWN){entries.add(unknown(key,c.position,c.id));continue}
             val kind=when{c.mineId!=null->MapKind.MINER;c.civilian->MapKind.TRANSPORT;else->MapKind.MILITARY}
-            entries.add(Entry(key,c.name,kind,c.position,if(s.hostileToPlayer(c))red else if(s.alliedToPlayer(c))green else neutral,if(s.hostileToPlayer(c))MapRelation.HOSTILE else if(s.alliedToPlayer(c))MapRelation.ALLIED else MapRelation.NEUTRAL,c.hull.size,traffic=c,targetId=c.id,heading=NpcFlight.yaw(c.velocity,c.yaw).toDouble(),pitch=NpcFlight.pitch(c.velocity,c.pitch).toDouble(),hull=c.hullFraction))
+            entries.add(Entry(key,c.name,kind,c.position,TacticalGlyph.colour(track.relation),track.relation,c.hull.size,
+                traffic=c,targetId=c.id,heading=track.heading.toDouble(),pitch=track.elevation.toDouble(),hull=c.hullFraction,symbol=track.symbol))
         }
         if(s.battle)for(c in s.targeting.targets.filter{it.hp>0}){
-            val p=TrafficPoint(c.x.toDouble()*ShipScale.WORLD_METRES,c.y.toDouble()*ShipScale.WORLD_METRES,c.z.toDouble()*ShipScale.WORLD_METRES)
+            val track=TacticalContacts.combat(s,c)
             val key="combat:${c.id}"
-            if(!ShipRadar.detects(p.distance(origin))){entries.add(unknown(key,p));continue}
-            val size=ShipSizeClass.forLength(ShipScale.ship(c.faction,c.shipClass).lengthMeters)
-            entries.add(Entry(key,c.name,MapKind.MILITARY,p,red,MapRelation.HOSTILE,size,combat=c,targetId=c.id,heading=NpcFlight.yaw(c.velocity,c.yaw).toDouble(),pitch=NpcFlight.pitch(c.velocity,c.pitch).toDouble(),hull=c.hp.toFloat()/c.maxHp.coerceAtLeast(1)))
+            if(track.relation==MapRelation.UNKNOWN){entries.add(unknown(key,track.position));continue}
+            entries.add(Entry(key,c.name,MapKind.MILITARY,track.position,TacticalGlyph.colour(track.relation),track.relation,track.symbol.size,combat=c,targetId=c.id,
+                heading=track.heading.toDouble(),pitch=track.elevation.toDouble(),hull=c.hp.toFloat()/c.maxHp.coerceAtLeast(1),symbol=track.symbol))
         }
         fun drone(d:MiningDroneSnapshot,id:Int,name:String,hull:Int=d.hull,maxHull:Int=d.maxHull,fighter:Boolean=false){
             if(hull<=0)return
             val v=Vector3(d.x,d.y,d.z);s.pose.rotation().transform(v)
             val direction=Vector3(d.dx,d.dy,d.dz);s.pose.rotation().transform(direction)
             entries.add(Entry("deck:$id",name,if(fighter)MapKind.MILITARY else MapKind.DRONE,
-                origin+TrafficPoint(v.x.toDouble(),v.y.toDouble(),v.z.toDouble()),green,MapRelation.ALLIED,ShipSizeClass.S,targetId=id,heading=NpcFlight.yaw(TrafficPoint(direction.x.toDouble(),direction.y.toDouble(),direction.z.toDouble())).toDouble(),hull=hull.toFloat()/maxHull.coerceAtLeast(1)))
+                origin+TrafficPoint(v.x.toDouble(),v.y.toDouble(),v.z.toDouble()),green,MapRelation.ALLIED,ShipSizeClass.S,targetId=id,heading=NpcFlight.yaw(TrafficPoint(direction.x.toDouble(),direction.y.toDouble(),direction.z.toDouble())).toDouble(),hull=hull.toFloat()/maxHull.coerceAtLeast(1),symbol=if(fighter)TacticalSymbol.FIGHTER else if(id in 2200..2299)TacticalSymbol.REPAIR else TacticalSymbol.MINER))
         }
         for(d in s.mining.snapshots())drone(d,2000+d.id,"Добыча-${d.id+1}")
         for(track in s.scoutTracks()){
             entries.add(Entry("deck:"+ (2100+track.id),"Разведчик-"+(track.id+1),MapKind.MILITARY,track.position,green,MapRelation.ALLIED,ShipSizeClass.S,
                 targetId=2100+track.id,heading=NpcFlight.yaw(track.direction).toDouble(),pitch=Math.toDegrees(kotlin.math.atan2(track.direction.y,kotlin.math.hypot(track.direction.x,track.direction.z))),
-                hull=s.scout.integrity[track.id].toFloat()/s.scout.integrity.maxHull,scoutRange=ScoutRecon.RANGE_METRES))
+                hull=s.scout.integrity[track.id].toFloat()/s.scout.integrity.maxHull,scoutRange=ScoutRecon.RANGE_METRES,symbol=TacticalSymbol.SCOUT))
         }
         for(r in s.repairDrone.snapshots())drone(r.flight,2200+r.flight.id,"Ремонт-${r.flight.id+1}")
         for(f in s.fighters.snapshots())drone(f.flight,1000+f.flight.id,f.kind.label+"-"+(f.flight.id%100+1),f.hull,f.maxHull,true)
         return entries
     }
+    private fun shipClassName(e:Entry):String?=e.traffic?.takeIf{!it.civilian}?.let{Catalog.factions.getOrNull(it.faction)?.classes?.getOrNull(it.modelIndex)}?:e.combat?.let{Catalog.factions.getOrNull(it.faction)?.classes?.getOrNull(it.shipClass)}
     private fun kindLabel(kind:MapKind)=when(kind){
         MapKind.PLAYER->"Флагман";MapKind.STAR->"Звезда";MapKind.PLANET->"Планета";MapKind.MOON->"Спутник"
         MapKind.SHIPYARD->"Верфь";MapKind.REFINERY->"Промышленная станция";MapKind.TRADE->"Торговая станция";MapKind.BASE->"Военная база"
         MapKind.DEPOSIT->"Месторождение";MapKind.CARGO->"Свободный груз";MapKind.MILITARY->"Военный корабль";MapKind.TRANSPORT->"Транспорт";MapKind.MINER->"Добывающий корабль";MapKind.DRONE->"Палубный аппарат";MapKind.UNKNOWN->"Сигнатура";MapKind.ANOMALY->"Космическая аномалия"
     }
     /** A contact silhouette mirrors the tactical map symbol, not an unrelated image. */
-    private class ContactGlyph(t:Theme,private val kind:MapKind?,private val colour:Int):View(t.c){
+    private class ContactGlyph(t:Theme,private val kind:MapKind?,private val colour:Int,private val symbol:TacticalSymbol?=null):View(t.c){
         private val p=Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(c:Canvas){
             val scale=min(width,height)/40f
@@ -112,6 +114,7 @@ object AltairMap {
             p.style=Paint.Style.FILL;p.color=0xff091822.toInt();c.drawRoundRect(-19f,-19f,19f,19f,5f,5f,p)
             p.style=Paint.Style.STROKE;p.strokeWidth=1.2f;p.color=colour
             c.drawRoundRect(-18.5f,-18.5f,18.5f,18.5f,5f,5f,p)
+            if(symbol!=null){TacticalGlyph.draw(c,p,symbol,0f,0f,13f,colour);c.restore();return}
             when(kind){
                 MapKind.PLANET,MapKind.STAR,MapKind.MOON->{
                     p.style=Paint.Style.FILL;p.shader=RadialGradient(-4f,-5f,19f,intArrayOf(0xffeeeeee.toInt(),colour,0xff142432.toInt()),floatArrayOf(0f,.45f,1f),Shader.TileMode.CLAMP)
@@ -209,6 +212,12 @@ object AltairMap {
         })
         private fun shape(c:Canvas,e:Entry,q:PointF,r:Float){
             val x=q.x;val y=q.y
+            e.symbol?.let{symbol->
+                val heading=e.heading*PI/180.0;val pitch=e.pitch*PI/180.0
+                val v=project(e.point+TrafficPoint(sin(heading)*cos(pitch)*1000.0,sin(pitch)*1000.0,cos(heading)*cos(pitch)*1000.0))
+                val angle=atan2((v.x-x).toDouble(),(y-v.y).toDouble())*180.0/PI
+                TacticalGlyph.draw(c,p,symbol,x,y,r,e.colour,angle.toFloat());return
+            }
             p.color=e.colour;p.style=Paint.Style.FILL
             val path=Path()
             when(e.kind){
@@ -473,7 +482,7 @@ object AltairMap {
         val mapBox=t.column()
         mapBox.addView(map,LinearLayout.LayoutParams(-1,0,1f))
         val legend=t.row()
-        for((label,color) in listOf("▲ Свои" to green,"▲ Нейтр." to neutral,"▲ Враг" to red,"? Неопозн." to unknown,"◆ Руда" to resource)){
+        for((label,color) in listOf("Свои" to green,"Нейтр." to neutral,"Враг" to red,"? Неопозн." to unknown,"◆ Руда" to resource)){
             legend.addView(t.text(label,if(small)8f else 9f,if(color==unknown)0xffa0a5ab.toInt() else color,true),LinearLayout.LayoutParams(0,-2,1f))
         }
         mapBox.addView(legend)
@@ -525,7 +534,7 @@ object AltairMap {
         val action=button("Выбрать цель"){
             val e=entry()
             when{
-                e?.cargo!=null->{val n=s.collectDebris(e.cargo.id);if(n>0){changed();status.text="Груз подобран"}else status.text="Подлетите на 1 км и снизьте скорость до 100 м/с"}
+                e?.cargo!=null->{val n=s.collectDebris(e.cargo.id);if(n>0){changed();status.text="Груз подобран"}else status.text="Подлетите на 5 км и снизьте скорость до 100 м/с"}
                 e?.site!=null->{if(e.site.kind==ResearchKind.WORMHOLE&&s.research.complete(e.site)){
                     if(s.startWormhole(e.site))finish() else status.text=s.researchStatus(e.site)
                 }else if(s.study(e.site)){if(s.relicDecoder.active)finish() else {changed();status.text="Кристалл получен · "+e.site.kind.artifact+" · "+s.homeCampaign.progress+"/"+HomeCampaign.REQUIRED}}else status.text=s.researchStatus(e.site)}
@@ -584,7 +593,7 @@ object AltairMap {
             if(lastChosen!=chosen){lastChosen=chosen;status.text="";scroll.scrollTo(0,0)}
             val e=entry()
             title.text=e?.name?:if(chosen==null)"Выберите объект" else "Контакт потерян"
-            typeLine.text=e?.let{listOfNotNull(kindLabel(it.kind),it.size?.name,it.relation?.label).joinToString(" · ")}?:"Карта и разведка сектора"
+            typeLine.text=e?.let{listOfNotNull(shipClassName(it)?:kindLabel(it.kind),it.size?.name,it.relation?.label).joinToString(" · ")}?:"Карта и разведка сектора"
             title.setTextColor(if(e!=null&&e.kind!=MapKind.UNKNOWN)e.colour else t.orange)
             val faction=when{
                 e?.station!=null->s.currentSystem.stationFaction?.let{Catalog.factions.getOrNull(it)}
@@ -625,7 +634,7 @@ object AltairMap {
                     e.combat?.let{c->append("\nЩит: "+c.shield)}
                     e.cargo?.let{cargo->
                         cargo.lots.forEach{(item,n)->append("\n"+item.label+": "+n+" "+item.unit)}
-                        append("\nСбор: до 1 км · скорость до 100 м/с")
+                        append("\nСбор: до 5 км · скорость до 100 м/с")
                     }
                     e.deposit?.let{dep->
                         if(dep.depleted)append("\nИСТОЩЕНО")else{
@@ -678,11 +687,11 @@ object AltairMap {
                 }
             }
             fullText=text
-            val iconKey=(e?.kind?.name?:"radar")+":"+(e?.deposit?.mineralType?:-1)+":"+(e?.colour?:cyan)
+            val iconKey=(e?.kind?.name?:"radar")+":"+(e?.deposit?.mineralType?:-1)+":"+(e?.colour?:cyan)+":"+(e?.symbol?.role?.name?:"")+":"+(e?.symbol?.role?.name?:"")
             if(glyphSignature!=iconKey){
                 glyphSignature=iconKey;glyph.removeAllViews()
                 val item=e?.deposit?.let{CargoItem.values().getOrNull(it.mineralType)}
-                glyph.addView(if(item!=null)MaterialGlyph(t,item) else ContactGlyph(t,e?.kind,e?.colour?:cyan),FrameLayout.LayoutParams(-1,-1))
+                glyph.addView(if(item!=null)MaterialGlyph(t,item) else ContactGlyph(t,e?.kind,e?.colour?:cyan,e?.symbol),FrameLayout.LayoutParams(-1,-1))
             }
             val signature=(e?.key?:"none")+":"+text+":"+s.scanCost+":"+s.survey.known(s.sector).size+":"+s.hp
             if(signature!=quickSignature){
