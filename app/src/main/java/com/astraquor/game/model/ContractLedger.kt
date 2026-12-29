@@ -27,6 +27,11 @@ class ContractLedger {
         val c=records[id]?.accept(now)?:return false
         records[id]=c;return true
     }
+    fun linkSalvage(id:Long,container:Int):Boolean{
+        val c=records[id]?:return false
+        if(c.kind!=Kind.SALVAGE||c.status!=Status.ACCEPTED||c.salvageContainer!=0||container<=0)return false
+        records[id]=c.copy(salvageContainer=container);return true
+    }
     fun reserve(id:Long,count:Int):Boolean{
         val c=records[id]?:return false
         val freight=c.freight?:return false
@@ -57,7 +62,7 @@ class ContractLedger {
             val missiles=c.reward.missiles.entries.joinToString(","){"${it.key.name}:${it.value}"}
             listOf(c.id,c.kind.name,c.faction.name,issuer,c.originSystem,c.destinationSystem,
                 c.difficulty.name,c.reward.credits,materials,missiles,c.expiresAt,c.status.name,
-                if(c.id in claimed)1 else 0,c.freight?.item?.name?:"",c.freight?.quantity?:0,c.freight?.station?:-1,c.reserved).joinToString("|")
+                if(c.id in claimed)1 else 0,c.freight?.item?.name?:"",c.freight?.quantity?:0,c.freight?.station?:-1,c.reserved,c.salvageContainer).joinToString("|")
         }
         return "1|"+header+"\n"+rows
     }
@@ -77,7 +82,7 @@ class ContractLedger {
                 next.cycles[system]=v
             }
             for(line in lines.drop(1).filter{it.isNotEmpty()}){
-                val p=line.split('|');require(p.size==13||p.size==16||p.size==17)
+                val p=line.split('|');require(p.size==13||p.size==16||p.size==17||p.size==18)
                 val issuer=p[3].chunked(2).map{require(it.length==2);it.toInt(16).toByte()}.toByteArray().decodeToString()
                 val reward=Reward(p[7].toLong(),pairs(p[8]).mapKeys{CargoItem.valueOf(it.key)},
                     pairs(p[9]).mapKeys{MissileType.valueOf(it.key)})
