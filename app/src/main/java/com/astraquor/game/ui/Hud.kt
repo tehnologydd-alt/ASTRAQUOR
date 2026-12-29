@@ -548,6 +548,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                     else MissionUi.show(t,c.kind.label,issuer,"Остановите М7 в пределах 3 км от цели. Проверьте наличие исправных ремонтных дронов и бронепластин.",portraitAsset=portrait)
                 })
             }
+            if(c.status==DynamicContracts.Status.ACCEPTED&&c.destinationSystem==s.currentSystem.id&&
+                (c.kind==DynamicContracts.Kind.RECON||c.kind==DynamicContracts.Kind.SALVAGE))
+                actions.add("ЛЕТЕТЬ К" to {if(s.routeToContractSearch(c.id))changed()})
             if(c.status==DynamicContracts.Status.ACCEPTED&&c.battleState!=null&&c.destinationSystem==s.currentSystem.id)
                 actions.add("ЛЕТЕТЬ К" to {if(s.routeToBattleContract(c.id))changed()})
             if(c.status==DynamicContracts.Status.COMPLETED)actions.add("НАГРАДА" to {
