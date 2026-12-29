@@ -11,6 +11,9 @@ internal class PirateFleet{
         const val MAX_GALAXY_RAIDS=3
         const val PLAYER_RAID_INTERVAL=480.0
         private const val INITIAL_PLAYER_GRACE=120.0
+        const val GUARD_FIRST_ID=2_500_000
+        const val GUARD_COUNT=4
+        private const val GUARD_REPLACEMENT_TIME=240.0
     }
     private enum class Phase{APPROACH,DEMAND,ATTACK,LOOT,LEAVE,PATROL}
     private class Ship(val id:Int,val faction:Int,val model:Int,var point:TrafficPoint){
@@ -31,6 +34,15 @@ internal class PirateFleet{
         var hostile=false
         var loot:Int?=null
     }
+    // The hideout has its own permanent garrison; it never consumes a raid slot.
+    private enum class GuardPhase{LAUNCH,PATROL,INTERCEPT,RETURN,BERTH,LOST}
+    private class Guard(val slot:Int,var ship:Ship){
+        var phase=GuardPhase.PATROL
+        var elapsed=0.0
+        var hostile=false
+    }
+    private val guards=mutableListOf<Guard>()
+    private val baseCentre get()=PirateBase.body.let{TrafficPoint(it.x,it.y,it.z)}
     private val raids=linkedMapOf<Int,Raid>()
     private var serial=0
     private var cooldown=45.0
@@ -38,18 +50,42 @@ internal class PirateFleet{
     private var remoteDt=0.0
     private var playerCooldown=INITIAL_PLAYER_GRACE
     private var galaxyStarted=false
-    fun reset(){raids.clear();serial=0;cooldown=45.0;seed=Random.nextInt();remoteDt=0.0;playerCooldown=INITIAL_PLAYER_GRACE;galaxyStarted=false}
+    fun reset(){raids.clear();guards.clear();serial=0;cooldown=45.0;seed=Random.nextInt();remoteDt=0.0;playerCooldown=INITIAL_PLAYER_GRACE;galaxyStarted=false}
     private fun raidFor(id:Int)=raids.values.firstOrNull{r->r.ships.any{it.id==id}}
-    fun owns(id:Int)=raidFor(id)!=null
-    fun contacts(system:String)=raids[GalaxyCatalog.get(system).id]?.let{r->
-        r.ships.filter{it.health.alive}.map{it.contact(r.phase,r.hostile&&r.target==null,r.target)}
-    }.orEmpty()
-    fun manifest(id:Int)=raidFor(id)?.ships?.firstOrNull{it.id==id}?.goods?.copyOf()
+    private fun guardFor(id:Int)=guards.firstOrNull{it.ship.id==id}
+    internal fun isBaseGuard(id:Int)=id in GUARD_FIRST_ID until GUARD_FIRST_ID+GUARD_COUNT
+    fun owns(id:Int)=guardFor(id)!=null||raidFor(id)!=null
+    fun contacts(system:String):List<TrafficContact>{
+        val raiders=raids[GalaxyCatalog.get(system).id]?.let{r->
+            r.ships.filter{it.health.alive}.map{it.contact(r.phase,r.hostile&&r.target==null,r.target)}
+        }.orEmpty()
+        return if(system==PirateBase.SECTOR)raiders+guards.filter{it.ship.health.alive&&it.phase!=GuardPhase.BERTH&&it.phase!=GuardPhase.LOST}.map{g->
+            g.ship.contact(Phase.PATROL,g.hostile,null).copy(name="Охрана Корсара · "+(g.slot+1),
+                operation=when(g.phase){
+                    GuardPhase.LAUNCH->"Вылет из убежища"
+                    GuardPhase.PATROL->"Охрана базы"
+                    GuardPhase.INTERCEPT->"Перехват"
+                    GuardPhase.RETURN->"Возвращение к базе"
+                    else->"Обслуживание"
+                })
+        } else raiders
+    }
+    fun manifest(id:Int)=(guardFor(id)?.ship?:raidFor(id)?.ships?.firstOrNull{it.id==id})?.goods?.copyOf()
     fun provoke(id:Int):Boolean{
+        guardFor(id)?.let{g->
+            if(!g.ship.health.alive||g.phase==GuardPhase.BERTH||g.phase==GuardPhase.LOST)return false
+            g.hostile=true;g.phase=GuardPhase.INTERCEPT;g.elapsed=0.0;return true
+        }
         val r=raidFor(id)?:return false
         r.target=null;r.hostile=true;r.phase=Phase.ATTACK;r.time=0.0;return true
     }
     fun damage(id:Int,n:Int):Boolean{
+        guardFor(id)?.let{g->
+            if(g.phase==GuardPhase.BERTH||g.phase==GuardPhase.LOST)return false
+            val destroyed=g.ship.health.damage(n)
+            if(destroyed){g.phase=GuardPhase.LOST;g.elapsed=0.0;g.hostile=false}
+            return destroyed
+        }
         val r=raidFor(id)?:return false
         val ship=r.ships.firstOrNull{it.id==id}?:return false
         if(r.target==null&&r.phase!=Phase.LEAVE){r.hostile=true;if(r.phase==Phase.APPROACH||r.phase==Phase.DEMAND||r.phase==Phase.PATROL){r.phase=Phase.ATTACK;r.time=0.0}}
@@ -73,6 +109,92 @@ internal class PirateFleet{
         val desired=delta.unit()*speed
         ship.velocity=ship.velocity.lerp(desired,(dt*1.7).coerceIn(0.0,1.0))
         ship.point=ship.point+ship.velocity*dt
+    }
+    private fun guardMouth(slot:Int):TrafficPoint{
+        // Three model entrances, with separated waiting lanes for the last pair.
+        val angle=when(slot){0->0.0;1->-2.08;2->2.08;else->.18}
+        return baseCentre+TrafficPoint(sin(angle),.08,cos(angle)).unit()*(PirateBase.body.radius+1800.0)
+    }
+    private fun newGuardShip(slot:Int,point:TrafficPoint)=Ship(GUARD_FIRST_ID+slot,slot%4,if(slot==0)2 else 1,point)
+    private fun guardOrbit(slot:Int,angle:Double):TrafficPoint{
+        val radius=PirateBase.body.radius+5000.0+slot*1300.0
+        return baseCentre+TrafficPoint(sin(angle)*radius,900.0*(slot-1.5),cos(angle)*radius)
+    }
+    private fun ensureGuards(){
+        if(guards.isNotEmpty())return
+        repeat(GUARD_COUNT){slot->guards.add(Guard(slot,newGuardShip(slot,guardOrbit(slot,slot*PI/2))))}
+    }
+    private fun guardMove(ship:Ship,destination:TrafficPoint,dt:Double){
+        val centre=baseCentre
+        val minimum=PirateBase.body.radius+1000.0+ship.hull.length*.5
+        val radial=ship.point-centre
+        val delta=destination-ship.point
+        val fraction=(-radial.dot(delta)/delta.dot(delta).coerceAtLeast(1.0)).coerceIn(0.0,1.0)
+        val closest=(radial+delta*fraction).length()
+        // Detour around the solid asteroid rather than fly through its core.
+        val goal=if(closest<minimum&&destination.distance(centre)>minimum){
+            val direction=radial.unit()
+            val tangent=TrafficPoint(direction.z,0.0,-direction.x).unit()
+            val side=if(tangent.dot(destination-centre)>=0.0)1.0 else -1.0
+            centre+(direction*.8+tangent*side*.6).unit()*maxOf(radial.length(),minimum+1800.0)
+        }else destination
+        move(ship,goal,dt,120.0)
+        val next=ship.point-centre
+        if(next.length()<minimum){
+            ship.point=centre+next.unit()*minimum
+            ship.velocity=TrafficPoint(0.0,0.0,0.0)
+        }
+    }
+    private fun tickGuards(dt:Double,player:TrafficPoint?){
+        ensureGuards()
+        val strength=player?.let{PirateBase.guardStrength((it.distance(baseCentre)-PirateBase.body.radius).coerceAtLeast(0.0))}?:0
+        for(g in guards){
+            g.elapsed+=dt
+            val ship=g.ship
+            val responding=g.slot<strength
+            fun set(phase:GuardPhase){g.phase=phase;g.elapsed=0.0}
+            if(g.phase==GuardPhase.LOST){
+                // Stagger replacements; no instant respawn or unlimited swarm.
+                if(g.elapsed>=GUARD_REPLACEMENT_TIME+g.slot*60.0&&strength==0){
+                    g.ship=newGuardShip(g.slot,guardMouth(g.slot));set(GuardPhase.LAUNCH)
+                }
+                continue
+            }
+            if(g.phase==GuardPhase.BERTH){
+                if(g.elapsed>=18.0||responding)set(GuardPhase.LAUNCH) else continue
+            }
+            ship.health.recover(dt)
+            g.hostile=responding
+            if(responding&&g.phase!=GuardPhase.INTERCEPT)set(GuardPhase.INTERCEPT)
+            else if(!responding&&g.phase==GuardPhase.INTERCEPT)set(GuardPhase.RETURN)
+            when(g.phase){
+                GuardPhase.LAUNCH->{
+                    val target=guardOrbit(g.slot,g.slot*PI/2)
+                    guardMove(ship,target,dt)
+                    if(ship.point.distance(target)<600.0)set(GuardPhase.PATROL)
+                }
+                GuardPhase.PATROL->{
+                    val angle=g.slot*PI/2+g.elapsed*.018
+                    guardMove(ship,guardOrbit(g.slot,angle),dt)
+                    if(g.elapsed>180.0+g.slot*60.0)set(GuardPhase.RETURN)
+                }
+                GuardPhase.INTERCEPT->{
+                    if(player!=null){
+                        val radial=(player-baseCentre).unit()
+                        val side=TrafficPoint(radial.z,0.0,-radial.x).unit()
+                        val target=player-radial*(2400.0+g.slot*350.0)+side*((g.slot-1.5)*750.0)
+                        val safe=baseCentre+(target-baseCentre).unit()*maxOf(target.distance(baseCentre),PirateBase.body.radius+2500.0)
+                        guardMove(ship,safe,dt)
+                    }
+                }
+                GuardPhase.RETURN->{
+                    val target=guardMouth(g.slot)
+                    guardMove(ship,target,dt)
+                    if(ship.point.distance(target)<450.0){set(GuardPhase.BERTH);ship.velocity=TrafficPoint(0.0,0.0,0.0)}
+                }
+                else->Unit
+            }
+        }
     }
     private fun spawn(system:GalaxySystem,player:TrafficPoint?,traffic:List<TrafficContact>,legacy:Boolean=false){
         val pirateSector=system.initialOwner==GalaxyOwner.PIRATE
@@ -126,6 +248,10 @@ internal class PirateFleet{
         }
         remoteDt+=dt
         val remote=remoteDt>=1.0
+        // Use the player's position even during battle: playerAvailable gates
+        // ransom raids, not defence of the home base.
+        if(current.name==PirateBase.SECTOR)tickGuards(dt,player)
+        else if(remote)tickGuards(remoteDt,null)
         for(r in raids.values.toList()){
             val here=r.sector==current.id
             if(!here&&!remote)continue
@@ -208,12 +334,18 @@ internal class PirateFleet{
     }
     fun encode():String{
         val head="2|"+serial+","+cooldown+","+seed+","+playerCooldown+","+(if(galaxyStarted)1 else 0)
-        return head+"|"+raids.values.joinToString("~"){r->
+        val records=raids.values.joinToString("~"){r->
             val data=listOf(r.sector,r.target?:-1,r.exit.x,r.exit.y,r.exit.z,r.phase.ordinal,r.time,if(r.hostile)1 else 0,r.loot?:-1).joinToString(",")
             data+"#"+r.ships.joinToString(";"){s->
                 listOf(s.id,s.faction,s.model,s.point.x,s.point.y,s.point.z,s.velocity.x,s.velocity.y,s.velocity.z,s.health.encode(),s.goods.joinToString(",")).joinToString(":")
             }
         }
+        val guardRecords=guards.joinToString("~"){g->
+            val s=g.ship
+            listOf(g.slot,g.phase.ordinal,g.elapsed,if(g.hostile)1 else 0,s.point.x,s.point.y,s.point.z,
+                s.velocity.x,s.velocity.y,s.velocity.z,s.health.encode()).joinToString(":")
+        }
+        return head+"|"+records+"|"+guardRecords
     }
     fun restore(value:String?){
         reset();if(value.isNullOrEmpty())return
@@ -243,6 +375,27 @@ internal class PirateFleet{
                     phase=Phase.values()[f[5].toInt()];time=f[6].toDouble();hostile=f[7]=="1";loot=f[8].toInt().takeIf{it>=0}
                 }
             }
+            // The older v2 raid-only save has no fourth field. Keep its
+            // raids and initialize the independent garrison on the next tick.
+            if(newer)runCatching{
+                val restored=rows.getOrElse(3){""}.split('~').filter{it.isNotEmpty()}.map{row->
+                    val a=row.split(':')
+                    val slot=a[0].toInt();require(slot in 0 until GUARD_COUNT)
+                    val p=TrafficPoint(a[4].toDouble(),a[5].toDouble(),a[6].toDouble())
+                    require(p.x.isFinite()&&p.y.isFinite()&&p.z.isFinite())
+                    val s=newGuardShip(slot,p)
+                    s.velocity=TrafficPoint(a[7].toDouble(),a[8].toDouble(),a[9].toDouble())
+                    require(s.velocity.x.isFinite()&&s.velocity.y.isFinite()&&s.velocity.z.isFinite())
+                    require(s.health.restore(a[10]))
+                    Guard(slot,s).apply{
+                        phase=GuardPhase.values()[a[1].toInt()]
+                        elapsed=a[2].toDouble().also{require(it.isFinite()&&it>=0.0)}
+                        hostile=a[3]=="1"
+                    }
+                }
+                require(restored.isEmpty()||restored.map{it.slot}.sorted()==(0 until GUARD_COUNT).toList())
+                guards.addAll(restored.sortedBy{it.slot})
+            }.onFailure{guards.clear()}
         }.onFailure{reset()}
     }
 }
