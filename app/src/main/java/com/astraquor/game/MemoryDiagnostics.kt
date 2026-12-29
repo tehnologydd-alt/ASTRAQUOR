@@ -12,7 +12,9 @@ import java.util.concurrent.TimeUnit
 class MemoryDiagnostics(context: Context) {
     data class SkySnapshot(val sectorTextures: Int, val sharedTextures: Int, val models: Int,
         val pending: Int, val generating: Boolean, val estimatedSectorTextureBytes: Long)
+    data class WarmSnapshot(val entries:Int,val bytes:Long,val budget:Long,val systems:Int,val pending:Int,val running:Boolean)
     companion object {
+        @Volatile var warmSnapshot: WarmSnapshot? = null
         @Volatile var skySnapshot: SkySnapshot? = null
     }
     private val app = context.applicationContext
@@ -66,6 +68,14 @@ class MemoryDiagnostics(context: Context) {
             put("asteroid_snapshots", world.asteroids)
             put("missile_snapshots", world.missiles)
             put("battle", world.battle)
+            warmSnapshot?.let {
+                put("warm_map_entries",it.entries)
+                put("warm_map_bytes",it.bytes)
+                put("warm_budget_bytes",it.budget)
+                put("warm_systems_with_cached_maps",it.systems)
+                put("warm_pending",it.pending)
+                put("warm_running",it.running)
+            }
             skySnapshot?.let {
                 put("sky_sector_textures", it.sectorTextures)
                 put("sky_shared_texture_entries", it.sharedTextures)
