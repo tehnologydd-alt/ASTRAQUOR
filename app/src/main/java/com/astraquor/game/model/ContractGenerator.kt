@@ -19,7 +19,7 @@ class ContractGenerator(private val seed:Long) {
         val neighbours=GalaxyCatalog.neighbours(system.name).filter{it.stations.isNotEmpty()}
         val kinds=mutableListOf(Kind.RECON,Kind.RESCUE,Kind.HUNT)
         if(roles.isNotEmpty()){
-            kinds.add(Kind.DEFENCE);kinds.add(Kind.SALVAGE)
+            kinds.add(Kind.SALVAGE)
             if(roles.size>1||neighbours.isNotEmpty()){
                 kinds.add(Kind.ESCORT);kinds.add(Kind.DELIVERY)
             }
