@@ -470,6 +470,22 @@ class GameState {
     private val stationLandingSignals=StationLandingSignals()
     private var signalSector=""
     val stationSignals get()=if(signalSector==sector)stationLandingSignals.snapshot else emptyMap()
+    private var neighbourSyncSector=""
+    private var neighbourSyncCursor=0
+    private var nextNeighbourSync=0.0
+    private fun synchronizeNeighbourWorld(){
+        val now=survey.activeSeconds
+        if(neighbourSyncSector!=sector||now<nextNeighbourSync-2.0){
+            neighbourSyncSector=sector;neighbourSyncCursor=0;nextNeighbourSync=now
+        }
+        if(now<nextNeighbourSync)return
+        val neighbours=GalaxyCatalog.neighbours(sector)
+        if(neighbours.isEmpty())return
+        val name=neighbours[neighbourSyncCursor%neighbours.size].name
+        neighbourSyncCursor=(neighbourSyncCursor+1)%neighbours.size
+        nextNeighbourSync=now+0.5
+        synchronizedMarket(name)
+    }
     fun advanceTraffic(dt:Float){
         updateFactionRadio()
         survey.enterSector(sector)
@@ -487,6 +503,7 @@ class GameState {
         }
         galaxyEconomy.observed(sector,survey.activeSeconds)
         galaxyEconomy.tick(survey.activeSeconds,sector,::advanceUnobservedEconomy)
+        synchronizeNeighbourWorld()
         val time=if(dt.isFinite())dt.coerceIn(0f,.1f).toDouble() else 0.0
         diplomaticDirector.advance(time,::fleetReadiness){a,b,relation,reason->
             log("Дипломатия: "+Catalog.factions[a].name+" / "+Catalog.factions[b].name+" — "+relation.label+". "+reason)
