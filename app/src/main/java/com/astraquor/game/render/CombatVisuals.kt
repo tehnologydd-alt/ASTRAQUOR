@@ -380,6 +380,14 @@ class CombatVisuals{
             }
         }finally{mesh.end();Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND)}
     }
+    private val pulseTargets=HashMap<Int,CombatTarget>()
+    private val pulseTraffic=HashMap<Int,TrafficContact>()
+    private val pulseContact=Vector3()
+    private val pulseDelta=Vector3()
+    private val pulseMid=Vector3()
+    private val pulseHead=Vector3()
+    private val pulseTail=Vector3()
+    private val pulseFragmentDirection=Vector3()
     fun draw(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,targets:List<CombatTarget>,
         pulses:List<BattleDirector.Pulse>,impacts:List<BattleDirector.Impact>,traffic:List<TrafficContact> = emptyList(),shieldRgb:Int=0x54c9ff){
         cam=camera;count=0
@@ -394,7 +402,7 @@ class CombatVisuals{
         fun player(v:Vector3):Vector3{if(!local)q.transform(v);return v}
         fun contact(v:Vector3):Vector3{
             // Approximate visible front of the distant magnified NPC; depth-tested.
-            val toCam=cam.position.cpy().sub(v)
+            val toCam=pulseContact.set(cam.position).sub(v)
             if(toCam.len2()>.001f)v.mulAdd(toCam.nor(),px(v)*14f)
             return v
         }
@@ -406,8 +414,12 @@ class CombatVisuals{
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE)
         mesh.begin(cam.combined,GL20.GL_TRIANGLES)
         try{
-            val targetById=if(pulses.isEmpty())emptyMap() else targets.associateBy{it.id}
-            val trafficById=if(pulses.isEmpty())emptyMap() else traffic.associateBy{it.id}
+            val targetById=pulseTargets;targetById.clear()
+            val trafficById=pulseTraffic;trafficById.clear()
+            if(pulses.isNotEmpty()){
+                for(target in targets)targetById[target.id]=target
+                for(contact in traffic)trafficById[contact.id]=contact
+            }
             for(p in pulses){
                 val enemy=targetById[p.targetId]
                 val npc=trafficById[p.targetId]
@@ -426,7 +438,7 @@ class CombatVisuals{
                 // The source, not the victim, owns the muzzle and any visual magnification.
                 val mag=if(sourceEnemy!=null&&sourceScene!=null)ShipScale.combatMagnification(
                     sourceScene.len()*ShipScale.sceneMetresPerUnit,
-                    sourceScene.cpy().sub(cam.position).dot(cam.direction)*ShipScale.sceneMetresPerUnit,
+                    pulseDelta.set(sourceScene).sub(cam.position).dot(cam.direction)*ShipScale.sceneMetresPerUnit,
                     ShipScale.ship(sourceEnemy.faction,sourceEnemy.shipClass).lengthMeters.toFloat(),cam.fieldOfView)else 1f
                 val hit=p.hullContact
                 val shield=p.shieldContact
@@ -455,33 +467,33 @@ class CombatVisuals{
                     }else world(m.x,m.y,m.z)
                     // Bound the whole trace: beams crossing the image remain visible,
                     // but a wholly off-screen firefight consumes no particle geometry.
-                    if(!cam.frustum.sphereInFrustum(start.cpy().lerp(end,.5f),start.dst(end)*.5f+3f))continue
-                    val v=start.cpy().lerp(end,t)
+                    if(!cam.frustum.sphereInFrustum(pulseMid.set(start).lerp(end,.5f),start.dst(end)*.5f+3f))continue
+                    val v=pulseHead.set(start).lerp(end,t)
                     val u=px(v)
                     val rgb=family.color
                     val muzzle=(1f-t/.34f).coerceIn(0f,1f)
                     when(family){
                         WeaponFamily.KINETIC->{
-                            val tail=start.cpy().lerp(end,(t-.14f).coerceAtLeast(0f))
+                            val tail=pulseTail.set(start).lerp(end,(t-.14f).coerceAtLeast(0f))
                             val width=max(.028f,u*2.0f)*tier
                             streak(tail,v,width*2.4f,0xff8a20,.34f,0f)
                             streak(tail,v,width,0xffc447,.9f,.12f)
-                            streak(tail.cpy().lerp(v,.52f),v,width*.45f,white,.98f,.20f)
+                            streak(pulseMid.set(tail).lerp(v,.52f),v,width*.45f,white,.98f,.20f)
                             disk(v,width*1.9f,0xffa62a,.75f);disk(v,width*.72f,white,1f)
                             if(muzzle>0f)flash(start,max(.23f,px(start)*10f)*tier,rgb,muzzle)
                         }
                         WeaponFamily.IMPULSE->{
-                            val tail=start.cpy().lerp(end,(t-.10f).coerceAtLeast(0f))
+                            val tail=pulseTail.set(start).lerp(end,(t-.10f).coerceAtLeast(0f))
                             val width=max(.045f,u*2.4f)*tier
                             streak(tail,v,width*2.1f,0x158dff,.32f,0f)
                             streak(tail,v,width,rgb,.85f,.05f)
-                            streak(tail.cpy().lerp(v,.38f),v,width*.37f,0xe9fbff,.95f,.2f)
+                            streak(pulseMid.set(tail).lerp(v,.38f),v,width*.37f,0xe9fbff,.95f,.2f)
                             disk(v,width*1.7f,rgb,.65f);disk(v,width*.55f,0xe9fbff,.95f)
                             if(muzzle>0f)disk(start,max(.17f,px(start)*7f)*tier,rgb,muzzle*.7f)
                         }
                         WeaponFamily.PLASMA->{
                             val size=max(.12f,u*5.2f)*tier*(1f+.08f*sin(t*28f))
-                            streak(start.cpy().lerp(end,(t-.09f).coerceAtLeast(0f)),v,size*.75f,rgb,.48f,0f)
+                            streak(pulseTail.set(start).lerp(end,(t-.09f).coerceAtLeast(0f)),v,size*.75f,rgb,.48f,0f)
                             disk(v,size*1.65f,0x8730ff,.36f)
                             disk(v,size,rgb,.82f);disk(v,size*.57f,0xe6a2ff,.85f)
                             disk(v,size*.23f,0xffebff,1f)
@@ -553,10 +565,10 @@ class CombatVisuals{
                     for(i in 0 until fragments){
                         val a=i*2.399963f+h.id*.79f
                         val outward=.38f+.17f*(i%4)
-                        val dir=n.cpy().scl(outward).mulAdd(t1,cos(a)).mulAdd(t2,sin(a)).nor()
+                        pulseFragmentDirection.set(n).scl(outward).mulAdd(t1,cos(a)).mulAdd(t2,sin(a)).nor()
                         val dist=r*(.65f+(if(h.family==WeaponFamily.KINETIC)4f else 2f)*t)*(.58f+(i%5)*.20f)
-                        val head=player(p.cpy().mulAdd(dir,dist))
-                        val tail=player(p.cpy().mulAdd(dir,(dist-r*(.24f+.18f*(i%3))).coerceAtLeast(0f)))
+                        val head=player(pulseHead.set(p).mulAdd(dir,dist))
+                        val tail=player(pulseTail.set(p).mulAdd(dir,(dist-r*(.24f+.18f*(i%3))).coerceAtLeast(0f)))
                         val energy=fade*fade*(.65f+.10f*(i%4))
                         streak(tail,head,max(.009f,px(head)*.55f),if(i%4==0)0xfff2d4 else sparkColor,energy,0f)
                     }
