@@ -1582,6 +1582,12 @@ class SpaceScene:ApplicationAdapter(){
     private var framePeak=0.0
     private var frameSlow=0
     private var frameCount=0
+    private fun reportJumpFrame(){
+        val jump=com.astraquor.game.MemoryDiagnostics.jumpSnapshot?:return
+        if(jump.to==sector&&jump.firstFrameMs==null){
+            com.astraquor.game.MemoryDiagnostics.jumpSnapshot=jump.copy(firstFrameMs=(System.nanoTime()-jump.startedNs)/1_000_000.0)
+        }
+    }
     private fun reportFrameTiming(){
         val ms=Gdx.graphics.deltaTime.toDouble()*1000.0
         if(!ms.isFinite())return
@@ -1702,13 +1708,14 @@ class SpaceScene:ApplicationAdapter(){
                 val ended=System.nanoTime()
                 lastCompositeMs=(ended-sceneEnded)/1_000_000.0;lastRenderMs=(ended-started)/1_000_000.0
             }
-            if(trial==null&&++preparedFrames>=2)flightFrameReady=request
+            if(trial==null){reportJumpFrame();if(++preparedFrames>=2)flightFrameReady=request}
             return
         }
         FlightCrashReport.renderStage="bridge rendering"
         renderBridge(w,h)
         val ended=System.nanoTime()
         lastSceneMs=(ended-sceneStarted)/1_000_000.0;lastCompositeMs=0.0;lastRenderMs=(ended-started)/1_000_000.0
+        reportJumpFrame()
         if(++preparedFrames>=2)flightFrameReady=request
     }
     override fun dispose(){
