@@ -884,6 +884,14 @@ class GameState {
     /** A real player action satisfies at most one matching accepted contract. */
     fun contractSearchPoint(c:DynamicContracts.Contract)=TrafficPoint(
         18000.0+(c.id%19)*1700.0,1000.0+(c.id%7)*600.0,22000.0+(c.id%23)*1300.0)
+    fun routeToContractSearch(id:Long):Boolean{
+        if(!routeFlightReady)return false
+        val c=dynamicContracts.all().firstOrNull{it.id==id&&it.status==DynamicContracts.Status.ACCEPTED&&
+            it.destinationSystem==currentSystem.id&&(it.kind==DynamicContracts.Kind.RECON||it.kind==DynamicContracts.Kind.SALVAGE)}?:return false
+        if(inContractSearchRange(c))return false
+        cancelAutopilot()
+        return planetRoute.startPoint("Район поиска",contractSearchPoint(c),pose,motion,sector)
+    }
     private fun inContractSearchRange(c:DynamicContracts.Contract)=
         contractSearchPoint(c).distance(playerPoint())<=minOf(crewScanRange,5000.0)
     private fun completeLocalDynamicContract(kind:DynamicContracts.Kind){
