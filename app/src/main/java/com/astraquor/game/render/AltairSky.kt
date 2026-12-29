@@ -277,7 +277,7 @@ internal class AltairSky {
             for(i in s.stations.indices){
                 val kind=s.stationKind(i).ordinal
                 for(holo in listOf(false,true)){
-                    val key=StationAsset(s.stationFaction.coerceIn(0,3),kind,holo)
+                    val key=StationAsset((s.stationFaction?:2).coerceIn(0,3),kind,holo)
                     if(key !in stationAssets){
                         lastStationWarm=now
                         stationAsset(key.faction,kind,holo)
@@ -617,7 +617,7 @@ internal class AltairSky {
             // Conservative bound includes docking structures and overhead signs.
             // No mesh/material updates or draw calls for an invisible station.
             if(!source.frustum.sphereInFrustum(pos,(b.radius/unit).toFloat()*2.5f))return@forEachIndexed
-            val instance=stationAsset(system.stationFaction,kind,false)
+            val instance=stationAsset(system.stationFaction?:2,kind,false)
             instance.transform.idt().translate(pos)
             if(inverse!=null)instance.transform.rotate(inverse)
             val size=(b.radius/unit).toFloat()/hulls[kind].radius
@@ -640,7 +640,7 @@ internal class AltairSky {
                 }
             }
             batch.render(instance,stationLight)
-            val holo=stationAsset(system.stationFaction,kind,true)
+            val holo=stationAsset(system.stationFaction?:2,kind,true)
             val layout=when{ elior->EliorStations.projectorLayout(kind);siran->SiranStations.projectorLayout(kind);vektar->VektarStations.projectorLayout(kind);else->TargonStations.projectorLayout(kind) }
             holo.transform.set(instance.transform).translate(layout.x,layout.signY,layout.z)
             // Face the viewer; gently oscillate rather than expose mirrored text.
