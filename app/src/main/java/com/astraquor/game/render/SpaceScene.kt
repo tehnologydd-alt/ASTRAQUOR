@@ -993,6 +993,10 @@ class SpaceScene:ApplicationAdapter(){
             exhaustModels.values+asteroidModels.values+fighterModels.values+
             listOfNotNull(lidModel,missileModel,miningDroneModel,scoutModel,repairModel,dronePlume,cargoModel,pirateBaseModel)
         val model=candidates.firstOrNull{it !in warmedMeshes}?:return true
+        warmModelGpu(model,w,h)
+        return false
+    }
+    private fun warmModelGpu(model:Model,w:Int,h:Int){
         val instance=ModelInstance(model)
         Gdx.gl.glViewport(0,0,32,32)
         try{
@@ -1004,7 +1008,17 @@ class SpaceScene:ApplicationAdapter(){
             }finally{modelBatch.end()}
         }finally{Gdx.gl.glViewport(0,0,w,h)}
         warmedMeshes[model]=true
-        return false
+    }
+    private var nextBackgroundGpuWarm=0L
+    private fun warmBackgroundGpu(w:Int,h:Int):Boolean{
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(now<nextBackgroundGpuWarm)return false
+        val model=warmRocks.values.firstOrNull{it !in warmedMeshes}
+            ?:models.values.firstOrNull{it !in warmedMeshes}
+            ?:return false
+        nextBackgroundGpuWarm=now+250L
+        warmModelGpu(model,w,h)
+        return true
     }
     /** At most one ship/weapon asset per GL frame. Initial loading covers all
      * contacts in the sector's render range and all possible pirate hulls. */
@@ -1784,7 +1798,7 @@ class SpaceScene:ApplicationAdapter(){
                 preparedFlightRequest=request
             }else if(ready&&!telemetry.battle&&lastRenderMs<25.0){
                 FlightCrashReport.renderStage="neighbour station warmup"
-                if(!altairSky.warmNeighbourStation()){
+                if(!warmBackgroundGpu(w.toInt(),h.toInt())&&!altairSky.warmNeighbourStation()){
                     FlightCrashReport.renderStage="neighbour fleet warmup"
                     warmNeighbourFleet()
                     warmNeighbourRock()
