@@ -470,6 +470,10 @@ class GameState {
     private val stationLandingSignals=StationLandingSignals()
     private var signalSector=""
     val stationSignals get()=if(signalSector==sector)stationLandingSignals.snapshot else emptyMap()
+    private var preferredNeighbour:String?=null
+    fun prioritizeNeighbour(name:String){
+        if(GalaxyCatalog.neighbours(sector).any{it.name==name})preferredNeighbour=name
+    }
     private var neighbourSyncSector=""
     private var neighbourSyncCursor=0
     private var nextNeighbourSync=0.0
@@ -477,14 +481,21 @@ class GameState {
         val now=survey.activeSeconds
         if(neighbourSyncSector!=sector||now<nextNeighbourSync-2.0){
             neighbourSyncSector=sector;neighbourSyncCursor=0;nextNeighbourSync=now
+            if(preferredNeighbour !in GalaxyCatalog.neighbours(sector).map{it.name})preferredNeighbour=null
         }
         if(now<nextNeighbourSync)return
         val neighbours=GalaxyCatalog.neighbours(sector)
         if(neighbours.isEmpty())return
-        val name=neighbours[neighbourSyncCursor%neighbours.size].name
-        neighbourSyncCursor=(neighbourSyncCursor+1)%neighbours.size
+        val priority=preferredNeighbour
+        val name=priority?:neighbours[neighbourSyncCursor%neighbours.size].name
+        if(priority!=null)preferredNeighbour=null else neighbourSyncCursor=(neighbourSyncCursor+1)%neighbours.size
         nextNeighbourSync=now+0.5
+        val started=System.nanoTime()
         synchronizedMarket(name)
+        com.astraquor.game.MemoryDiagnostics.neighbourSnapshot =
+            com.astraquor.game.MemoryDiagnostics.NeighbourSnapshot(sector,neighbours.size,name,
+                neighbours.count{now-galaxyEconomy.time(it.name)<=maxOf(2.0,neighbours.size*.5+1.0)},
+                (System.nanoTime()-started)/1_000_000.0)
     }
     fun advanceTraffic(dt:Float){
         updateFactionRadio()
@@ -922,6 +933,7 @@ class GameState {
     fun upgradeScanner():Boolean=upgradeModule(6,false)
     fun changeSector(destination:String):Boolean{
         if(!canJumpTo(destination))return false
+        prioritizeNeighbour(destination)
         if(repairDrone.active){repairDrone.recall();return false}
         if(fighters.active){fighters.recall();return false}
         if(scout.active){scout.recall();return false}
