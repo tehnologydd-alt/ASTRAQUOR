@@ -44,7 +44,8 @@ object DynamicContracts {
         val expiresAt:Long,
         val status:Status=Status.AVAILABLE,
         val freight:Freight?=null,
-        val reserved:Int=0
+        val reserved:Int=0,
+        val salvageContainer:Int=0
     ) {
         init {
             require(id>0&&issuerId.isNotBlank())
