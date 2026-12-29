@@ -524,7 +524,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 DynamicContracts.Status.EXPIRED->"Истёк"
             }
             val actions=mutableListOf<Pair<String,()->Unit>>("МИССИЯ" to {
-                MissionUi.show(t,c.kind.label,issuer,detail,portraitAsset=portrait)
+                s.dynamicContracts.markViewed(c.id);changed();MissionUi.show(t,c.kind.label,issuer,detail,actions=if(c.status==DynamicContracts.Status.ACCEPTED&&s.battleContractLocal(c.id))listOf("ЛЕТЕТЬ К / СЛЕДОВАТЬ" to {s.routeToBattleContract(c.id);changed()}) else emptyList(),portraitAsset=portrait)
             })
             if(c.status==DynamicContracts.Status.AVAILABLE)actions.add("ПРИНЯТЬ" to {
                 MissionUi.show(t,c.kind.label,issuer,detail,listOf("Принять" to {
@@ -551,7 +551,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             if(c.status==DynamicContracts.Status.ACCEPTED&&c.destinationSystem==s.currentSystem.id&&
                 (c.kind==DynamicContracts.Kind.RECON||c.kind==DynamicContracts.Kind.SALVAGE))
                 actions.add("ЛЕТЕТЬ К" to {if(s.routeToContractSearch(c.id))changed()})
-            if(c.status==DynamicContracts.Status.ACCEPTED&&c.battleState!=null&&c.destinationSystem==s.currentSystem.id)
+            if(c.status==DynamicContracts.Status.ACCEPTED&&c.battleState!=null&&s.battleContractLocal(c.id))
                 actions.add("ЛЕТЕТЬ К" to {if(s.routeToBattleContract(c.id))changed()})
             if(c.status==DynamicContracts.Status.COMPLETED)actions.add("НАГРАДА" to {
                 if(s.claimDynamicContract(c.id)){
@@ -1812,7 +1812,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(miningStatus.text.toString()!=info)miningStatus.text=info
     }
     fun refreshFlight(){
-        navigationTabs.getOrNull(1)?.unread=s.storyCampaign.unread
+        navigationTabs.getOrNull(1)?.unread=s.storyCampaign.unread||s.dynamicContracts.hasUnread()
         refreshMissileDots()
         if(::manualCruiseButton.isInitialized){
             val active=s.manualCruise
