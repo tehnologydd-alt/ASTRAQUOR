@@ -2458,7 +2458,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             else->c.kind.label
                         }
                         val title=c.kind.label
-                        val detail=objective+"\nСистема назначения: "+GalaxyCatalog.systems[c.destinationSystem].name+(c.freight?.let{"\nГруз: "+it.item.label+" · "+it.quantity+" "+it.item.unit}?: "")
+                        val detail=objective+"\nСистема назначения: "+GalaxyCatalog.systems[c.destinationSystem].name+(c.freight?.let{s.contractFreightRoute(c)+"\nГруз: "+it.item.label+" · "+it.quantity+" "+it.item.unit}?: "")
                         val wrapper=contractCard(contractList,c.faction.label,title,detail,status,if(ready)t.gold else t.shield,0xff40586a.toInt(),if(ready)1 else 0,1,c.reward.credits.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),c.difficulty.reputationPercent,action=if(available)"Принять" else if(ready)"Награда" else "Подробнее"){
                             s.dynamicContracts.markViewed(c.id);changed()
                             val actions=mutableListOf<Pair<String,()->Unit>>()
