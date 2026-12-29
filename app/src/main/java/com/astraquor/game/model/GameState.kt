@@ -338,6 +338,14 @@ class GameState {
             }
         }
     }
+    fun routeToBattleContract(id:Long):Boolean{
+        val c=localBattleContracts().firstOrNull{it.id==id}?:return false
+        val state=c.battleState!!
+        val enemy=state.civilianHull.none{it>0}
+        val hulls=if(enemy)state.enemyHull else state.civilianHull
+        val index=hulls.indexOfFirst{it>0}
+        return index>=0&&startShipRoute(battleContactId(c,enemy,index))
+    }
     private fun damageContractBattle(id:Int,amount:Int):Boolean?{
         for(c in localBattleContracts()){
             val state=c.battleState!!
@@ -392,7 +400,7 @@ class GameState {
     fun damageTraffic(id:Int,amount:Int):Boolean=damageTrafficAt(sector,id,amount)
     fun damagePlayerTraffic(id:Int,amount:Int):Boolean{
         val victim=trafficContacts.firstOrNull{it.id==id}
-        val eligible=victim!=null&&!victim.civilian&&!victim.pirate&&victim.faction!=0&&hostileToPlayer(victim)
+        val eligible=victim!=null&&!scriptedContact(id)&&!victim.civilian&&!victim.pirate&&victim.faction!=0&&hostileToPlayer(victim)
         val destroyed=damageTraffic(id,amount)
         if(destroyed&&victim?.pirate==true)completeLocalDynamicContract(DynamicContracts.Kind.HUNT)
         if(destroyed&&victim?.pirate==true)territoryFaction?.let{faction->
