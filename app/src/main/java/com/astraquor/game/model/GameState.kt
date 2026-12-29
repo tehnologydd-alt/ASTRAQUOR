@@ -481,7 +481,7 @@ class GameState {
         val now=survey.activeSeconds
         if(neighbourSyncSector!=sector||now<nextNeighbourSync-2.0){
             neighbourSyncSector=sector;neighbourSyncCursor=0;nextNeighbourSync=now
-            if(preferredNeighbour !in GalaxyCatalog.neighbours(sector).map{it.name})preferredNeighbour=null
+            if(GalaxyCatalog.neighbours(sector).none{it.name==preferredNeighbour})preferredNeighbour=null
         }
         if(now<nextNeighbourSync)return
         val neighbours=GalaxyCatalog.neighbours(sector)
@@ -503,8 +503,10 @@ class GameState {
         survey.advanceTime(if(dt.isFinite())dt.coerceIn(0f,.1f).toDouble() else 0.0)
         if(signalSector!=sector){stationLandingSignals.reset();signalSector=sector}
         val reserved=reservedTrafficPorts(sector)
-        val obstacles=shipCollisionObstacles(includePlayer=true,includeTraffic=false)+
-            (interstellar.contacts(sector)+militaryPatrols.contacts(sector)+alliedMining.contacts(sector)).map{ShipCollision.traffic(it)}
+        val obstacles=shipCollisionObstacles(includePlayer=true,includeTraffic=false).toMutableList()
+        for(contact in interstellar.contacts(sector))obstacles.add(ShipCollision.traffic(contact))
+        for(contact in militaryPatrols.contacts(sector))obstacles.add(ShipCollision.traffic(contact))
+        for(contact in alliedMining.contacts(sector))obstacles.add(ShipCollision.traffic(contact))
         if(sector=="Альтаир-7"){
             production.applyTargets(0,altairWorld.market)
             altairWorld.advance(dt,docking.port,survey.all(sector),obstacles,::onShipCollision,reserved,production.busyAt(0,ShipyardProduction.STATION),alliedMining.reservedMines(sector))
