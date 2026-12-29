@@ -759,6 +759,7 @@ class GameState {
         log("Контракт · "+c.kind.label+" принят")
         return true
     }
+    var dynamicRewardEvent:((DynamicContracts.Contract,Int)->Unit)?=null
     fun claimDynamicContract(id:Long):Boolean=dynamicContracts.claim(id){c->
         val r=c.reward
         if(credits.toLong()+r.credits>Int.MAX_VALUE||
@@ -776,9 +777,11 @@ class GameState {
         val faction=when(c.faction){
             GalaxyOwner.VEKTAR->0;GalaxyOwner.SIRAN->1;GalaxyOwner.TARGON->2;GalaxyOwner.ELIOR->3;else->null
         }
-        if(faction!=null)reputationNotice(faction,playerDiplomacy.change(faction,c.difficulty.reputationPercent),"Контракт")
+        val delta=if(faction!=null)playerDiplomacy.change(faction,c.difficulty.reputationPercent) else 0
+        if(faction!=null)reputationNotice(faction,delta,"Контракт")
         refreshProductionPlan()
         log("Контракт · "+c.kind.label+" · награда получена")
+        dynamicRewardEvent?.invoke(c,delta)
         true
     }
     fun acceptFactionContract(c:FactionContract):Boolean{
