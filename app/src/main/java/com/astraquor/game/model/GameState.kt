@@ -939,7 +939,11 @@ class GameState {
         if(scout.active){scout.recall();return false}
         if(mining.active){mining.recall();return false}
         val hops=jumpDistanceTo(destination)
+        val origin=sector
+        val jumpStarted=System.nanoTime()
         sector=destination;approachWarning=null;restoreFlight(FlightMotion.Pose())
+        com.astraquor.game.MemoryDiagnostics.jumpSnapshot=com.astraquor.game.MemoryDiagnostics.JumpSnapshot(
+            origin,destination,jumpStarted,(System.nanoTime()-jumpStarted)/1_000_000.0)
         crew.award(CrewMember.CROSS,20L)
         log(if(hops>1)"Дальний прыжок «"+LongRangeJumpDrive.TITLE+"» · "+hops+" переходов · "+destination
             else "Сверхсветовой прыжок: "+destination);return true
