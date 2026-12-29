@@ -866,6 +866,28 @@ class SpaceScene:ApplicationAdapter(){
                 asteroidModels.size,asteroidInstances.size,weaponModels.size,weaponInstances.size,
                 warmedMeshes.size)
     }
+    private var lastNeighbourFleetWarm=0L
+    private fun warmNeighbourFleet():Boolean{
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(now-lastNeighbourFleetWarm<1000L)return false
+        val r=Runtime.getRuntime()
+        if(r.maxMemory()-(r.totalMemory()-r.freeMemory())<maxOf(64L*1024*1024,r.maxMemory()/5))return false
+        val factions=(listOf(visualSystem)+GalaxyCatalog.neighbours(visualSystem.name))
+            .map{it.stationFaction}.filter{it in 0..3}.distinct()
+        for(index in 0 until maxOf(6,CivilianFleet.COUNT)){
+            for(race in factions){
+                for(civilian in listOf(false,true)){
+                    if(index >= (if(civilian)CivilianFleet.COUNT else RaceFleet.ships(race).size))continue
+                    if(trafficModelKey(civilian,index,race) !in models){
+                        lastNeighbourFleetWarm=now
+                        trafficModel(civilian,index,race)
+                        return true
+                    }
+                }
+            }
+        }
+        return false
+    }
     private fun trafficModelKey(civilian:Boolean,index:Int,race:Int,derelictId:Int?=null)=
         derelictId?:if(civilian)100+race*CivilianFleet.COUNT+index else race*6+index
     private fun trafficModel(civilian:Boolean,index:Int,race:Int,derelictId:Int?=null):Model{
@@ -1634,7 +1656,10 @@ class SpaceScene:ApplicationAdapter(){
                 preparedFlightRequest=request
             }else if(ready&&!telemetry.battle&&lastRenderMs<25.0){
                 FlightCrashReport.renderStage="neighbour station warmup"
-                altairSky.warmNeighbourStation()
+                if(!altairSky.warmNeighbourStation()){
+                    FlightCrashReport.renderStage="neighbour fleet warmup"
+                    warmNeighbourFleet()
+                }
             }
         }
         updateSunlight(trial==null,mode!=1)
