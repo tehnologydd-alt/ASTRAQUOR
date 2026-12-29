@@ -37,7 +37,7 @@ internal class BlackHoleVisual {
         // Stable camera-facing basis; the disc normal itself is fixed in sector space.
         val phase=(id*19.0*Math.PI/180.0)
         val c=kotlin.math.cos(phase).toFloat();val sn=kotlin.math.sin(phase).toFloat()
-        axis.set(.23f*c-sn,.23f*sn+c,.41f).nor()
+        axis.set(.08f+.14f*sn,1f,.16f*c).nor()
         rotateResearchVector(axis,inverse)
         val x=axis.dot(right);val y=axis.dot(up)
         val tilt=abs(axis.dot(normal)).coerceIn(.075f,1f)
@@ -46,8 +46,9 @@ internal class BlackHoleVisual {
         val ay=if(len>.001f)y/len else 1f
         model.idt()
         val m=model.`val`
-        m[Matrix4.M00]=right.x*radius;m[Matrix4.M10]=right.y*radius;m[Matrix4.M20]=right.z*radius
-        m[Matrix4.M01]=up.x*radius;m[Matrix4.M11]=up.y*radius;m[Matrix4.M21]=up.z*radius
+        val extent=radius*1.35f
+        m[Matrix4.M00]=right.x*extent;m[Matrix4.M10]=right.y*extent;m[Matrix4.M20]=right.z*extent
+        m[Matrix4.M01]=up.x*extent;m[Matrix4.M11]=up.y*extent;m[Matrix4.M21]=up.z*extent
         m[Matrix4.M02]=normal.x*radius;m[Matrix4.M12]=normal.y*radius;m[Matrix4.M22]=normal.z*radius
         m[Matrix4.M03]=pos.x;m[Matrix4.M13]=pos.y;m[Matrix4.M23]=pos.z
         mvp.set(camera.combined).mul(model)
@@ -97,54 +98,87 @@ internal class BlackHoleVisual {
                 float v=(x-centre)/width;
                 return exp(-v*v);
             }
+            // Smoothly joins a bent image of the far disk to its flat extensions.
+            // Signed distance approximated with the local gradient so bright
+            // filaments stay thin even at the steep shoulders.
+            float arcDistance(vec2 p,float r,float base,float stretch){
+                float q=r*r-p.x*p.x;
+                float k=.010;
+                float soft=sqrt(q*q+k*k);
+                float h=sqrt(max(.000001,.5*(q+soft)));
+                float slope=-p.x*(1.0+q/soft)/(2.0*h);
+                float delta=p.y-base-stretch*h;
+                float slope2=min(4.0,stretch*stretch*slope*slope);
+                return delta/sqrt(1.0+slope2);
+            }
             void main(){
-                vec2 p=vec2(dot(v_point,vec2(u_axis.y,-u_axis.x)),dot(v_point,u_axis));
+                vec2 p=1.35*vec2(dot(v_point,vec2(u_axis.y,-u_axis.x)),dot(v_point,u_axis));
                 float d=length(p);
+                float x=abs(p.x);
                 float t=u_time;
-                float angle=atan(p.y,p.x+0.00001);
-                float u=p.x;
-                float projectedY=p.y/u_tilt;
-                float r=length(vec2(u,projectedY));
-                float a=atan(projectedY,u+0.00001);
-                float inner=smoothstep(.30,.38,r);
-                float outer=1.0-smoothstep(.73,.94,r);
-                float swirl=a-t*5.0+.55*sin(t*3.0+r*9.0)+u_seed;
-                // Multiple fine turbulent bands rather than a handful of bright spiral arms.
-                float turbulence=sin(7.0*swirl+19.0*r)+.5*sin(13.0*swirl-36.0*r);
-                float detail=.52+.11*sin(69.0*r+2.0*swirl+.8*turbulence)
-                    +.075*sin(133.0*r-3.0*swirl+1.5*turbulence)
-                    +.05*sin(229.0*r+4.0*swirl)+.045*sin(17.0*swirl+41.0*r);
-                detail*=.76+.24*sin(3.0*swirl+13.0*r)*sin(3.0*swirl+13.0*r);
-                float hot=1.0-smoothstep(.39,.82,r);
-                float doppler=.21+1.03*smoothstep(-.85,.87,cos(a));
-                float disk=inner*outer*clamp(detail,.10,1.0)*doppler;
-                float shadow=1.0-smoothstep(.286,.296,d);
-                // The near half of the disk remains in front of the shadow.
-                float visibility=max(1.0-shadow,(1.0-smoothstep(-.018,.018,p.y))*(1.0-u_tilt));
-                disk*=visibility;
-                float asym=.38+.62*smoothstep(-.85,.8,cos(angle-.45));
-                float photon=band(d,.311,.0055)*asym;
-                float photonHalo=band(d,.313,.018)*.20*asym;
-                float side=sin(angle);
-                float edgeOn=1.0-u_tilt;
-                // The far image wraps above the shadow; the secondary lower
-                // image is thinner and dimmer, both fade into the flat disc.
-                float arch=.345+.24*edgeOn*side*side;
-                float upper=band(d,arch,.025+.045*edgeOn)*smoothstep(-.16,.52,side);
-                float upperRim=band(d,arch+.046*edgeOn,.012+.013*edgeOn)*smoothstep(-.03,.58,side);
-                float lower=band(d,.325+.11*edgeOn*side*side,.009+.010*edgeOn)*smoothstep(.05,.85,-side);
-                float lensed=(upper*1.35+upperRim*.60+.58*lower)*(.72+.28*asym)*edgeOn
-                    *(.86+.14*sin(10.0*angle+t*2.0+u_seed));
-                float halo=band(d,.36,.10)*.075+band(r,.55,.27)*.055;
-                halo*=1.0-shadow;
-                vec3 cool=vec3(.76,.105,.025);
-                vec3 warm=vec3(1.0,.83,.48);
-                vec3 color=mix(cool,warm,pow(hot,.70))*disk*1.08+
-                    vec3(1.0,.91,.73)*(photon*.78+photonHalo)+vec3(1.0,.72,.38)*lensed*.92+vec3(.68,.25,.08)*halo;
-                float alpha=clamp(max(shadow,disk*.88+photon+photonHalo+lensed*.91+halo),0.0,1.0);
-                alpha*=1.0-smoothstep(.91,1.0,d);
+                // Near-equatorial views expose the foreground disk as a thin
+                // luminous sheet; a pole-on view still opens the physical disk.
+                float tilt=.035+.965*pow(u_tilt,4.5);
+                float edge=1.0-smoothstep(.27,.90,tilt);
+                float r=length(vec2(p.x,p.y/tilt));
+                float a=atan(p.y/tilt,p.x+.00001);
+                float angle=atan(p.y,p.x+.00001);
+                float shadow=1.0-smoothstep(.288,.296,d);
+                float span=1.0-smoothstep(.74,1.29,x);
+                float diskMask=smoothstep(.29,.34,r)*(1.0-smoothstep(.83,1.27,r));
+                // Fine, continuous concentric filaments, not sweeping spiral arms.
+                float swirl=a-t*3.0+u_seed;
+                float filaments=.65+.12*sin(70.0*r+.38*sin(5.0*swirl))
+                    +.12*sin(133.0*r+.42*sin(9.0*swirl))
+                    +.07*sin(219.0*r+.50*sin(7.0*swirl));
+                float nearSide=1.0-smoothstep(-.012,.012,p.y);
+                float visible=max(1.0-shadow,nearSide);
+                float warm=1.0-smoothstep(.33,1.14,r);
+                float doppler=.78+.22*cos(a+.25);
+                float disk=diskMask*visible*filaments*doppler;
+                float planeY=-.018-.18*tilt-.012*(1.0-smoothstep(.20,.75,x));
+                float plane=band(p.y,planeY,.015+.065*tilt)*span*edge;
+                float planeGlow=band(p.y,planeY,.095+.04*tilt)*span*edge*.32;
+                // Both gravitational images are continuations of the disk.
+                // They bend above and below the shadow, then meet its hot plane.
+                vec2 top=p;
+                vec2 bottom=vec2(p.x,-p.y);
+                float up0=arcDistance(top,.309,.006,1.04);
+                float up1=arcDistance(top,.336,.010,1.09);
+                float up2=arcDistance(top,.365,.012,1.12);
+                float lo0=arcDistance(bottom,.307,.014,.96);
+                float lo1=arcDistance(bottom,.331,.018,.99);
+                float arcSpan=(1.0-smoothstep(.66,1.15,x))*edge;
+                float topLines=(1.20*band(up0,0.0,.0055)+.82*band(up1,0.0,.006)+.38*band(up2,0.0,.008))*arcSpan;
+                float bottomLines=(.68*band(lo0,0.0,.005)+.37*band(lo1,0.0,.006))*arcSpan;
+                float arcGlow=(.55*band(up1,0.0,.046)+.20*band(up2,0.0,.085)+.34*band(lo1,0.0,.032))*arcSpan;
+                float shimmer=.94+.06*sin(6.0*angle+t*2.0+u_seed);
+                float ring=band(d,.300,.0035)*(.18+.50*(1.0-edge));
+                // Orange outer gas, hotter golden inner plasma and white-hot cores.
+                vec3 ember=vec3(1.0,.24,.065);
+                vec3 gold=vec3(1.0,.60,.27);
+                vec3 whiteHot=vec3(1.0,.88,.68);
+                float innerHeat=1.0-smoothstep(.28,.94,x);
+                float sideLight=.83+.17*smoothstep(-.82,.65,p.x);
+                vec3 light=mix(ember,gold,warm)*disk*(.60+1.10*warm)
+                    +mix(gold,whiteHot,innerHeat)*plane*(1.35+1.10*innerHeat)
+                    +ember*planeGlow
+                    +whiteHot*(topLines+bottomLines)*shimmer*1.63
+                    +ember*arcGlow*1.52+gold*ring;
+                float gasR=length(vec2(p.x,p.y/(.115+.60*tilt)));
+                float gasEnvelope=smoothstep(.30,.37,gasR)*(1.0-smoothstep(.92,1.29,gasR));
+                float gasThreads=.55+.18*sin(gasR*91.0+.24*sin(3.0*swirl))+.12*sin(gasR*161.0);
+                float atmosphere=band(p.y,planeY,.24)*span*edge*.025;
+                atmosphere+=gasEnvelope*gasThreads*visible*edge*.22;
+                light=light*sideLight+ember*atmosphere;
+                // Tone-map the optical emission without replacing the black core
+                // by a flat opaque glowing ellipse.
+                vec3 colour=1.0-exp(-light*1.60);
+                float emission=max(colour.r,max(colour.g,colour.b));
+                float alpha=max(shadow,emission);
+                alpha*=1.0-smoothstep(1.25,1.35,d);
                 if(alpha<.003)discard;
-                gl_FragColor=vec4(clamp(color/max(alpha,.05),0.0,1.0),alpha);
+                gl_FragColor=vec4(colour/max(max(shadow,emission),.003),alpha);
             }
         """
     }

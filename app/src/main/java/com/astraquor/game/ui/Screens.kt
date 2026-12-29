@@ -1546,7 +1546,6 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 launch.addView(MaterialRequirementsUi.upgradeButton(t,s,1){update(page)},LinearLayout.LayoutParams(-1,0,1f))
                 add("Производство"){open("Бортовой ИИ")}
                 add("В резерв · "+s.missilePacked(item)){if(s.transferMissiles(item,9999)>0)update(page)}
-                add("Торговля · "+item.price+" кр."){android.app.AlertDialog.Builder(t.c).setTitle(item.label).setItems(arrayOf("Купить 1","Купить 8","Продать 1")){_,n->when(n){0->s.buyMissile(item);1->s.buyMissile(item,8);else->s.sellMissile(item)};update(page)}.show()}
                 body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
             }
             "Реакторы"->{
