@@ -31,6 +31,7 @@ internal class PlanetWarmCache {
             iterator.remove()
         }
     }
+    @Synchronized fun contains(profile:PlanetAppearance.Profile,width:Int,cloudWidth:Int)=entries.containsKey(Key(profile.seed,width,cloudWidth))
     @Synchronized fun take(profile:PlanetAppearance.Profile,width:Int,cloudWidth:Int):PlanetMaps.Maps? {
         val entry=entries.remove(Key(profile.seed,width,cloudWidth))?:return null
         bytes-=entry.bytes
