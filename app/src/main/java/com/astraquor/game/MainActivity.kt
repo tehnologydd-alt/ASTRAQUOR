@@ -330,7 +330,21 @@ class MainActivity:AndroidApplication(){
         val report=FlightCrashReport.pending(this)?:return
         MissionUi.show(Theme(this),"Диагностика вылета","ASTRAQUOR",
             "Обнаружен отчёт о предыдущем сбое. Отправьте его для проверки причины.",
-            listOf("Отправить отчёт" to {
+            listOf("Сохранить файл" to {
+                val name="crash_"+System.currentTimeMillis()+".txt"
+                val app=applicationContext
+                Thread {
+                    val result=runCatching {
+                        DiagnosticFiles.save(app,name,"text/plain"){it.write(report.toByteArray(Charsets.UTF_8))}
+                    }
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        android.widget.Toast.makeText(app,result.fold(
+                            onSuccess={"Сохранено: "+it+"/"+name},
+                            onFailure={"Не удалось сохранить отчёт: "+it.message}
+                        ),android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }.start()
+            },"Отправить отчёт" to {
                 val send=android.content.Intent(android.content.Intent.ACTION_SEND).apply{
                     type="text/plain";putExtra(android.content.Intent.EXTRA_SUBJECT,"ASTRAQUOR · отчёт о вылете")
                     putExtra(android.content.Intent.EXTRA_TEXT,report)
