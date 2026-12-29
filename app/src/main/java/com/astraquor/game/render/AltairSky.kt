@@ -46,7 +46,7 @@ internal class AltairSky {
     private data class TileRequest(val body:Body,val detail:Boolean)
     private val pendingPlanets=ArrayDeque<TileRequest>()
     private val warmCache=PlanetWarmCache()
-    private data class WarmRequest(val system:Int,val profile:PlanetAppearance.Profile)
+    private data class WarmRequest(val system:Int,val profile:PlanetAppearance.Profile,val detail:Boolean=false)
     private val warmQueue=ArrayDeque<WarmRequest>()
     private var warming:Future<*>?=null
     private fun prepareWarmQueue(){
@@ -59,6 +59,8 @@ internal class AltairSky {
         }}
         for(i in 0 until (requests.maxOfOrNull{it.size}?:0))
             for(list in requests)list.getOrNull(i)?.let{warmQueue.add(it)}
+        for(i in 0 until (requests.maxOfOrNull{it.size}?:0))
+            for(list in requests)list.getOrNull(i)?.let{warmQueue.add(it.copy(detail=true))}
     }
     private fun pumpWarm(){
         if(generation!=null||pendingPlanets.isNotEmpty())return
@@ -67,10 +69,11 @@ internal class AltairSky {
         val request=warmQueue.pollFirst()?:return
         warming=planetWorker.submit {
             val p=request.profile
-            val cloud=if(p.cloudy)256 else 0
-            if(!warmCache.contains(p,256,cloud)){
-                val maps=PlanetMaps.generate(p,256,cloud)
-                if(!Thread.currentThread().isInterrupted)warmCache.offer(request.system,p,256,cloud,maps)
+            val width=if(request.detail)1024 else 256
+            val cloud=if(p.cloudy){if(request.detail)512 else 256}else 0
+            if(!warmCache.contains(p,width,cloud)&&warmCache.canFit(width,cloud)){
+                val maps=PlanetMaps.generate(p,width,cloud)
+                if(!Thread.currentThread().isInterrupted)warmCache.offer(request.system,p,width,cloud,maps)
             }
         }
     }
@@ -173,6 +176,10 @@ internal class AltairSky {
         lastMemoryReport=now
         var bytes=0L
         for(t in sectorTextures)bytes+=t.width.toLong()*t.height*4*4/3
+        val cache=warmCache.stats()
+        com.astraquor.game.MemoryDiagnostics.warmSnapshot =
+            com.astraquor.game.MemoryDiagnostics.WarmSnapshot(cache.entries,cache.bytes,cache.budget,cache.systems,
+                warmQueue.size,warming?.isDone==false)
         com.astraquor.game.MemoryDiagnostics.skySnapshot =
             com.astraquor.game.MemoryDiagnostics.SkySnapshot(
                 sectorTextures.size,textures.size,models.size,pendingPlanets.size,
