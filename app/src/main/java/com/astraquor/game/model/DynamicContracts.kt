@@ -43,13 +43,15 @@ object DynamicContracts {
         val reward:Reward,
         val expiresAt:Long,
         val status:Status=Status.AVAILABLE,
-        val freight:Freight?=null
+        val freight:Freight?=null,
+        val reserved:Int=0
     ) {
         init {
             require(id>0&&issuerId.isNotBlank())
             require(originSystem in GalaxyCatalog.systems.indices)
             require(destinationSystem in GalaxyCatalog.systems.indices)
             require(expiresAt>=0)
+            require(reserved in 0..(freight?.quantity?:0))
             require(freight==null||freight.station in GalaxyCatalog.systems[destinationSystem].stations.indices)
         }
         fun accept(now:Long):Contract? =
