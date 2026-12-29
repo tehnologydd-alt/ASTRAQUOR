@@ -49,23 +49,25 @@ class MainActivity:AndroidApplication(){
         anomalyNotices.addLast(message)
         showNextReward()
     }
-    private val rewardNotices=java.util.ArrayDeque<String>()
+    private data class RewardNotice(val message:String,val reward:DynamicContracts.Reward?=null,val reputation:Int=0)
+    private val rewardNotices=java.util.ArrayDeque<RewardNotice>()
     private var rewardDialog:android.app.Dialog?=null
     private var pirateDialogueShown=false
     private fun notifyReward(message:String){
-        rewardNotices.addLast(message)
+        rewardNotices.addLast(RewardNotice(message))
         showNextReward()
     }
     private fun showNextReward(){
         if(com.astraquor.game.ui.MissionUi.dialogueOpen||rewardDialog!=null||(rewardNotices.isEmpty()&&anomalyNotices.isEmpty())||isFinishing||isDestroyed)return
         val isReward=rewardNotices.isNotEmpty()
+        val notice=if(isReward)rewardNotices.removeFirst() else RewardNotice(anomalyNotices.removeFirst())
         audio.playNotice()
         rewardDialog=com.astraquor.game.ui.MissionUi.show(
             com.astraquor.game.ui.Theme(this),
             if(isReward)"Награда получена" else "М7 · Связь с экипажем",
             if(isReward)"Получено" else "",
-            if(isReward)rewardNotices.removeFirst() else anomalyNotices.removeFirst(),
-            close="ОК",mandatory=true,onDismiss={rewardDialog=null;showNextReward()}
+            notice.message,
+            close="ОК",mandatory=true,onDismiss={rewardDialog=null;showNextReward()},reward=notice.reward,reputation=notice.reputation
         )
     }
     private val flightTick=object:Runnable{
@@ -299,6 +301,10 @@ class MainActivity:AndroidApplication(){
         volumeControlStream=android.media.AudioManager.STREAM_MUSIC
         state.soundEvent={path->audio.play("audio/"+path,"interface")}
         state.anomalyDialogueEvent={message->runOnUiThread{notifyAnomalyDialogue(message)}}
+        state.dynamicRewardEvent={contract,delta->runOnUiThread{
+            rewardNotices.addLast(RewardNotice(contract.kind.label+" · "+contract.faction.name,contract.reward,delta))
+            showNextReward()
+        }}
         state.earthRewardEvent={message->runOnUiThread{notifyReward(message)}}
         state.combat.audioEvent={path,remote->
             audio.play("audio/"+path,"weapons",distance=if(remote)1200f else 0f,cockpit=!state.external&&remote,durationMs=if(path.startsWith("weapons/laser_"))(if(remote)260L else 320L) else 0L)
