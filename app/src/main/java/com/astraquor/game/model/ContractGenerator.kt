@@ -43,8 +43,16 @@ class ContractGenerator(private val seed:Long) {
             val destination=if(kind in listOf(Kind.ESCORT,Kind.DELIVERY)&&neighbours.isNotEmpty()&&
                 (roles.size<2||random.nextBoolean()))neighbours.random(random).id else system.id
             val id=(cycle.toLong()*100+system.id)*8+index+1
+            val freight=if(kind==Kind.SUPPLY||kind==Kind.DELIVERY){
+                val target=GalaxyCatalog.systems[destination]
+                val ports=target.stations.indices.filter{index->
+                    if(kind==Kind.SUPPLY)target.stationKind(index) in listOf(StationKind.REFINERY,StationKind.SHIPYARD) else true
+                }
+                DynamicContracts.Freight(DynamicContracts.allowedMaterials.sortedBy{it.ordinal}.random(random),
+                    random.nextInt(5,16)*(difficulty.ordinal+1),ports.random(random))
+            }else null
             Contract(id,kind,owner,issuers.random(random),system.id,destination,difficulty,
-                reward(random,difficulty),now+lifetime)
+                reward(random,difficulty),now+lifetime,freight=freight)
         }
     }
     private fun reward(random:Random,difficulty:Difficulty):Reward{
