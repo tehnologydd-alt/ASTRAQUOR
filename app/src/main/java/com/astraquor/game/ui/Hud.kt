@@ -463,7 +463,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val faction=s.territoryFaction
         val issuers=if(faction==null)emptyList() else listOf("scout_"+faction,"interceptor_"+faction)
         val dynamic=s.refreshDynamicContracts(System.currentTimeMillis(),issuers)
-        val dynamicKey=dynamic.joinToString(","){it.id.toString()+":"+it.status.name}+s.dynamicContracts.pendingRewards().joinToString(","){it.id.toString()}
+        val dynamicKey=dynamic.joinToString(","){it.id.toString()+":"+it.status.name+":"+it.reserved}+s.dynamicContracts.pendingRewards().joinToString(","){it.id.toString()}
         val contractKey=FactionContract.values().joinToString(","){c->s.factionContracts.phase(c).name+":"+s.factionContracts.progress(c)+":"+s.factionOfferVisible(c)+":"+s.canContactFaction(c.faction)+":"+s.playerDiplomacy.standing(c.faction).dockingAllowed}
         val key=signature+"|"+s.falseWarCampaign.nodeId+"|"+s.falseWarCampaign.available+"|"+s.sector+"|"+s.deadCampaign.nodeId+"|"+s.deadCampaign.available+"|"+s.huntCampaign.nodeId+"|"+s.convoyCampaign.nodeId+"|"+s.storyCampaign.nodeId+"|"+convoyFollowId()+"|"+s.dockedStation+"|"+contractKey+"|"+dynamicKey
         if(key==taskSignature&&taskCards.childCount>0)return
@@ -531,7 +531,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                     if(s.acceptDynamicContract(c.id,System.currentTimeMillis())){changed();taskSignature="";refreshNavigationTab()}else MissionUi.show(t,c.kind.label,issuer,"Контракт недоступен. Для перевозки необходима стыковка и свободное место в трюме.")
                 }),"Отказаться",portraitAsset=portrait)
             })
-            if(c.status==DynamicContracts.Status.ACCEPTED&&c.freight!=null&&
+            if(c.status==DynamicContracts.Status.ACCEPTED&&c.kind==DynamicContracts.Kind.SUPPLY&&c.freight!=null&&c.reserved<c.freight.quantity)
+                actions.add("РЕЗЕРВ" to {
+                    if(s.reserveDynamicFreight(c.id)){changed();taskSignature="";refreshNavigationTab()}
+                    else MissionUi.show(t,c.kind.label,issuer,"Нет свободных ресурсов для резервирования.",portraitAsset=portrait)
+                })
+            if(c.status==DynamicContracts.Status.ACCEPTED&&c.freight!=null&&c.reserved==c.freight.quantity&&
                 s.currentSystem.id==c.destinationSystem&&s.dockedStation==c.freight.station)actions.add("СДАТЬ ГРУЗ" to {
                 if(s.deliverDynamicFreight(c.id)){changed();taskSignature="";refreshNavigationTab()}
                 else MissionUi.show(t,c.kind.label,issuer,"Недостаточно требуемого груза.")
@@ -542,7 +547,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
 
                 }else MissionUi.show(t,c.kind.label,issuer,"Освободите место для награды.",portraitAsset=portrait)
             })
-            card(c.kind.label,c.faction.label+" · "+status,actions)
+            card(c.kind.label,c.faction.label+" · "+status+(c.freight?.let{" · Резерв "+c.reserved+"/"+it.quantity+" "+it.item.unit}?:""),actions,c.freight?.let{c.reserved*100/it.quantity})
         }
         val war=s.falseWarCampaign
         if(war.available&&!war.completed){
