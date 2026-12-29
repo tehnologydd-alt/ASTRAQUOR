@@ -153,6 +153,10 @@ class CombatVisuals{
     }
     /** Multi-stage, size-dependent ship destruction. All particles are
      * reconstructed from a stable event seed and absolute elapsed time. */
+    private val explosionVertices=Array(6){Vector3()}
+    private val explosionHead=Vector3()
+    private val explosionTail=Vector3()
+    private val explosionCloud=Vector3()
     fun drawShipExplosions(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,events:List<com.astraquor.game.model.ShipExplosion>){
         cam=camera;right.set(cam.direction).crs(cam.up).nor();up.set(cam.up).nor()
         val unit=ShipScale.sceneMetresPerUnit
@@ -179,13 +183,13 @@ class CombatVisuals{
         fun energySphere(c:Vector3,r:Float,alpha:Float,seed:Int){
             // True world-space shell: translucent front/back facets and animated meridians.
             val bands=9;val slices=24
-            fun vertexAt(j:Int,i:Int):Vector3{
+            fun vertexAt(j:Int,i:Int,out:Vector3):Vector3{
                 val lat=-PI.toFloat()/2f+PI.toFloat()*j/bands
                 val az=2f*PI.toFloat()*i/slices
-                return c.cpy().add(r*cos(lat)*cos(az),r*sin(lat),r*cos(lat)*sin(az))
+                return out.set(c).add(r*cos(lat)*cos(az),r*sin(lat),r*cos(lat)*sin(az))
             }
             for(j in 0 until bands)for(i in 0 until slices){
-                val a=vertexAt(j,i);val b=vertexAt(j,i+1);val d=vertexAt(j+1,i);val e=vertexAt(j+1,i+1)
+                val a=vertexAt(j,i,explosionVertices[0]);val b=vertexAt(j,i+1,explosionVertices[1]);val d=vertexAt(j+1,i,explosionVertices[2]);val e=vertexAt(j+1,i+1,explosionVertices[3])
                 val pulse=.55f+.45f*sin(i*.8f+j*1.9f+seed*.7f)
                 val opacity=alpha*(.035f+.055f*pulse)
                 tri(a,b,e,0x64bfff,opacity);tri(a,e,d,0x9addff,opacity)
@@ -198,14 +202,14 @@ class CombatVisuals{
             if(abs(normal.dot(u))>.9f)u.set(Vector3.Z)
             u.mulAdd(normal,-u.dot(normal)).nor()
             val v=normal.cpy().crs(u).nor()
-            fun at(i:Int,rad:Float):Vector3{
+            fun at(i:Int,rad:Float,out:Vector3):Vector3{
                 val angle=2f*PI.toFloat()*i/64
-                return c.cpy().mulAdd(u,cos(angle)*rad).mulAdd(v,sin(angle)*rad)
+                return out.set(c).mulAdd(u,cos(angle)*rad).mulAdd(v,sin(angle)*rad)
             }
             for(i in 0 until 64){
-                val a=at(i,r*.70f);val b=at(i+1,r*.70f)
-                val m=at(i,r*.92f);val n=at(i+1,r*.92f)
-                val x=at(i,r);val y=at(i+1,r)
+                val a=at(i,r*.70f,explosionVertices[0]);val b=at(i+1,r*.70f,explosionVertices[1])
+                val m=at(i,r*.92f,explosionVertices[2]);val n=at(i+1,r*.92f,explosionVertices[3])
+                val x=at(i,r,explosionVertices[4]);val y=at(i+1,r,explosionVertices[5])
                 tri(a,b,n,0x44aaff,0f,0f,alpha*.52f);tri(a,n,m,0x44aaff,0f,alpha*.52f,alpha*.52f)
                 tri(m,n,y,0xffedc3,alpha,alpha,0f);tri(m,y,x,0xffedc3,alpha,0f,0f)
             }
@@ -240,7 +244,7 @@ class CombatVisuals{
                             flash(c,r*(.8f+p*1.6f),0xffb76a,(1f-p*4f).coerceAtLeast(0f))
                             for(i in 0 until f.fragments){
                                 val dir=direction(i,f.id+17);val distance=r*(.12f+p*(2f+i%5))
-                                val head=c.cpy().mulAdd(dir,distance);val tail=c.cpy().mulAdd(dir,(distance-r*.14f).coerceAtLeast(0f))
+                                val head=explosionHead.set(c).mulAdd(dir,distance);val tail=explosionTail.set(c).mulAdd(dir,(distance-r*.14f).coerceAtLeast(0f))
                                 streak(tail,head,max(px(head)*.5f,r*.006f),0xffbb67,fade*fade,0f)
                             }
                         }
@@ -258,7 +262,7 @@ class CombatVisuals{
                         if(pass==0){
                             for(j in 0 until 5){
                                 val d=direction(j+i*7,f.id)
-                                val cloud=v.cpy().mulAdd(d,rad*(.55f+p*1.55f))
+                                val cloud=explosionCloud.set(v).mulAdd(d,rad*(.55f+p*1.55f))
                                 smokePuff(cloud,rad*(.42f+p*.75f),if(j%2==0)0x38343b else 0x63514a,fade*.39f*(p*8f).coerceIn(0f,1f),j+i*.71f)
                             }
                         }else{
@@ -273,8 +277,8 @@ class CombatVisuals{
                         for(i in 0 until f.fragments){
                             val d=direction(i,f.id+31)
                             val length=r*(.33f+t*(1.6f+(i%9)*.31f))
-                            val head=c.cpy().mulAdd(d,length)
-                            val tail=c.cpy().mulAdd(d,(length-r*(.07f+.075f*(i%4))).coerceAtLeast(0f))
+                            val head=explosionHead.set(c).mulAdd(d,length)
+                            val tail=explosionTail.set(c).mulAdd(d,(length-r*(.07f+.075f*(i%4))).coerceAtLeast(0f))
                             streak(tail,head,max(px(head)*.65f,r*.008f),if(i%5==0)0xfff0d4 else 0xff8a37,(1f-t)*(1f-t),0f)
                         }
                     }
