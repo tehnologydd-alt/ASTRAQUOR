@@ -882,9 +882,13 @@ class GameState {
                 faction!=null&&playerDiplomacy.standing(faction).dockingAllowed))}
     }
     /** A real player action satisfies at most one matching accepted contract. */
+    fun contractSearchPoint(c:DynamicContracts.Contract)=TrafficPoint(
+        18000.0+(c.id%19)*1700.0,1000.0+(c.id%7)*600.0,22000.0+(c.id%23)*1300.0)
+    private fun inContractSearchRange(c:DynamicContracts.Contract)=
+        contractSearchPoint(c).distance(playerPoint())<=minOf(crewScanRange,5000.0)
     private fun completeLocalDynamicContract(kind:DynamicContracts.Kind){
         val contract=dynamicContracts.all().firstOrNull{it.kind==kind&&
-            it.status==DynamicContracts.Status.ACCEPTED&&it.destinationSystem==currentSystem.id}?:return
+            it.status==DynamicContracts.Status.ACCEPTED&&it.destinationSystem==currentSystem.id&&inContractSearchRange(it)}?:return
         if(dynamicContracts.finish(contract.id,true)){
             storyCampaign.unread=true
             log("Контракт · "+contract.kind.label+" · готов к сдаче")
@@ -2482,13 +2486,13 @@ class GameState {
             log("АСТРА: земная сигнатура подтверждена · Голос Земли")
         }
         val salvage=dynamicContracts.all().firstOrNull{it.kind==DynamicContracts.Kind.SALVAGE&&
-            it.status==DynamicContracts.Status.ACCEPTED&&it.destinationSystem==currentSystem.id&&it.salvageContainer==0&&it.freight!=null}
+            it.status==DynamicContracts.Status.ACCEPTED&&it.destinationSystem==currentSystem.id&&it.salvageContainer==0&&it.freight!=null&&inContractSearchRange(it)}
         if(salvage!=null){
             val f=salvage.freight!!
             val goods=IntArray(CargoItem.values().size)
             goods[f.item.ordinal]=f.quantity
-            val p=playerPoint()
-            cargoDebris.add(currentSystem.id,TrafficPoint(p.x+3000.0,p.y,p.z),goods)?.let{
+            val p=contractSearchPoint(salvage)
+            cargoDebris.add(currentSystem.id,p,goods)?.let{
                 dynamicContracts.linkSalvage(salvage.id,it)
                 log("Сканер · обнаружен потерянный контрактный груз")
             }
