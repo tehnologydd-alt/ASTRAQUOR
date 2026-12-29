@@ -20,6 +20,15 @@ class CargoDebrisTest{
         assertEquals(0,loaded.collect(id,0,p){_,n->n})
         assertTrue(loaded.contacts(0).isEmpty())
     }
+    @Test fun playerTeleportHasFiveKilometreBoundary(){
+        val debris=CargoDebris();val origin=TrafficPoint(0.0,0.0,0.0)
+        val goods=IntArray(CargoItem.values().size).apply{this[CargoItem.STEEL.ordinal]=10}
+        val within=requireNotNull(debris.add(0,TrafficPoint(3000.0,4000.0,0.0),goods))
+        val beyond=requireNotNull(debris.add(0,TrafficPoint(5000.01,0.0,0.0),goods))
+        assertEquals(0,debris.collect(within,0,origin){_,n->n})
+        assertEquals(0,debris.collect(beyond,0,origin,CargoDebris.PLAYER_PICKUP_RANGE){_,n->n})
+        assertEquals(10,debris.collect(within,0,origin,CargoDebris.PLAYER_PICKUP_RANGE){_,n->n})
+    }
     @Test fun nearbyFiltersSectorAndRangeWithoutRemovingCargo(){
         val debris=CargoDebris()
         val origin=TrafficPoint(0.0,0.0,0.0)

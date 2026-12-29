@@ -639,21 +639,20 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(cargo.isEmpty()){MissionUi.show(t,"Груз в космосе","АСТРА","В зоне радара нет свободных контейнеров.");return}
         val choices=cargo.take(8).map{c->
             val d=c.position.distance(origin)
-            ("Контейнер "+c.id+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",d/1000)) to {showSalvageDetail(c.id)}
+            (c.lots.entries.joinToString(" / "){(item,n)->item.label+" "+n+" "+item.unit}+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",d/1000)) to {showSalvageDetail(c.id)}
         }
-        MissionUi.show(t,"Груз в космосе","АСТРА","Ближайшие контейнеры: "+minOf(8,cargo.size)+" из "+cargo.size+". Для сбора приблизьтесь на 1 км и снизьте скорость до 100 м/с.",choices,"Закрыть")
+        MissionUi.show(t,"Груз в космосе","АСТРА","Ближайшие контейнеры: "+minOf(8,cargo.size)+" из "+cargo.size+". Телепортация груза доступна в радиусе 5 км при скорости до 100 м/с.",choices,"Закрыть")
     }
     private fun showSalvageDetail(id:Int){
         val c=s.visibleDebris().firstOrNull{it.id==id}?:return
         val origin=TrafficPoint(s.pose.x,s.pose.y,s.pose.z)
         val delta=c.position-origin
-        val bearing=(kotlin.math.atan2(delta.x,delta.z)*180.0/kotlin.math.PI+360.0)%360.0
-        val info=java.lang.String.format(java.util.Locale.ROOT,"Расстояние %.2f км · курс %03d° · высота %.0f м",delta.length()/1000,bearing.toInt(),delta.y)+"\n"+c.lots.entries.joinToString("\n"){(item,n)->item.label+" · "+n+" "+item.unit}
-        val choices:List<Pair<String,()->Unit>> = if(delta.length()<=CargoDebris.PICKUP_RANGE)listOf("Подобрать" to {
+        val info=java.lang.String.format(java.util.Locale.ROOT,"Расстояние %.2f км",delta.length()/1000)+"\n"+c.lots.entries.joinToString("\n"){(item,n)->item.label+" · "+n+" "+item.unit}
+        val choices:List<Pair<String,()->Unit>> = if(delta.length()<=CargoDebris.PLAYER_PICKUP_RANGE)listOf("Телепортировать в трюм" to {
             val n=s.collectDebris(id);changed()
             MissionUi.show(t,"Сбор груза","АСТРА",if(n>0)"Груз помещён в трюм. Остаток остаётся в контейнере." else "Сбор невозможен: проверьте расстояние, скорость и свободный объём трюма.")
         }) else emptyList()
-        MissionUi.show(t,"Контейнер "+id,"Свободный груз",info,choices,"Закрыть")
+        MissionUi.show(t,"Свободный груз","Телепортация · до 5 км",info,choices,"Закрыть")
     }
     private fun showTurretPopup(anchor:View){
         val popup=PopupWindow(t.c)

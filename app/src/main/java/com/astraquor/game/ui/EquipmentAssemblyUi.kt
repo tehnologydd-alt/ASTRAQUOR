@@ -44,9 +44,14 @@ internal object EquipmentAssemblyUi {
         }.apply{MaterialRequirementsUi.style(t,this,p.ready)},LinearLayout.LayoutParams(0,t.compactHeight(34,29),1f))
         root.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(4)})
         if(s.equipmentOrder==key){
-            root.addView(t.text("Заказ уже в плане ИИ · сборка после получения компонентов",11f,t.gold,true))
-            root.addView(t.button("Отменить заказ"){s.cancelEquipmentOrder();dialog.dismiss();done()})
-        }else if(!p.ready&&p.materials.any{it.missing>0}){
+            root.addView(t.text("В плане ИИ: ${s.equipmentOrderQuantity} шт. · сборка по мере готовности компонентов",11f,t.gold,true))
+            val orders=t.row()
+            orders.addView(t.button("Отменить заказ"){s.cancelEquipmentOrder();dialog.dismiss();done()},LinearLayout.LayoutParams(0,t.compactHeight(34,29),1f))
+            orders.addView(t.goldButton("Заказать ещё +1"){
+                if(s.increaseEquipmentOrder(key)){dialog.dismiss();done();show(t,s,key,done)}
+            }.apply{isEnabled=s.canIncreaseEquipmentOrder(key)},LinearLayout.LayoutParams(0,t.compactHeight(34,29),1f))
+            root.addView(orders)
+        }else if(M7EquipmentBlueprints.count(s,key)<999){
             root.addView(t.goldButton(if(s.equipmentOrder==null)"Заказать · план ИИ" else "Другой заказ уже активен"){
                 if(s.orderEquipment(key)){dialog.dismiss();done()}
             }.apply{isEnabled=s.equipmentOrder==null})
@@ -98,7 +103,11 @@ internal object EquipmentAssemblyUi {
             right.addView(t.text("Выход: 1 шт. · "+b.energy+" Э · запас "+M7EquipmentBlueprints.count(s,b.key),10f,t.gold,true))
             right.addView(status(t,p))
             if(s.equipmentOrder==b.key){
-                right.addView(t.button("Отменить заказ ИИ"){s.cancelEquipmentOrder();changed();render()},LinearLayout.LayoutParams(-1,t.compactHeight(34,29)))
+                right.addView(t.text("В плане ИИ: ${s.equipmentOrderQuantity} шт.",10f,t.gold,true))
+                val orders=t.row()
+                orders.addView(t.button("Отменить заказ"){s.cancelEquipmentOrder();changed();render()},LinearLayout.LayoutParams(0,t.compactHeight(34,29),1f))
+                orders.addView(t.goldButton("Заказать ещё +1"){if(s.increaseEquipmentOrder(b.key)){changed();render()}}.apply{isEnabled=s.canIncreaseEquipmentOrder(b.key)},LinearLayout.LayoutParams(0,t.compactHeight(34,29),1f))
+                right.addView(orders)
             }else if(!p.ready&&p.materials.any{it.missing>0}){
                 right.addView(t.goldButton("Заказать · план ИИ"){if(s.orderEquipment(b.key)){changed();render()}}.apply{isEnabled=s.equipmentOrder==null},LinearLayout.LayoutParams(-1,t.compactHeight(34,29)))
             }else right.addView(button(t,s,b.key){changed();render()},LinearLayout.LayoutParams(-1,t.compactHeight(34,29)))

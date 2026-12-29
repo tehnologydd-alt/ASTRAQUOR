@@ -2,7 +2,7 @@ package com.astraquor.game.model
 
 /** Loose cargo is independent of the ship and survives a sector change or save. */
 class CargoDebris{
-    companion object{ const val PICKUP_RANGE=1000.0 }
+    companion object{ const val PICKUP_RANGE=1000.0; const val PLAYER_PICKUP_RANGE=5000.0 }
     data class Contact(val id:Int,val sector:Int,val position:TrafficPoint,val lots:Map<CargoItem,Int>)
     private data class Entry(val id:Int,val sector:Int,val position:TrafficPoint,val goods:IntArray)
     private val entries=mutableListOf<Entry>()
@@ -17,9 +17,10 @@ class CargoDebris{
         val id=nextId++;entries.add(Entry(id,sector,position,goods.copyOf()));return id
     }
     /** Receiver returns actual accepted units. The remainder stays at its position. */
-    fun collect(id:Int,sector:Int,origin:TrafficPoint,receiver:(CargoItem,Int)->Int):Int{
+    fun collect(id:Int,sector:Int,origin:TrafficPoint,receiver:(CargoItem,Int)->Int):Int=collect(id,sector,origin,PICKUP_RANGE,receiver)
+    fun collect(id:Int,sector:Int,origin:TrafficPoint,range:Double,receiver:(CargoItem,Int)->Int):Int{
         val e=entries.firstOrNull{it.id==id&&it.sector==sector}?:return 0
-        if(e.position.distance(origin)>PICKUP_RANGE)return 0
+        if(e.position.distance(origin)>range)return 0
         var total=0
         for(item in CargoItem.values()){
             val n=e.goods[item.ordinal]

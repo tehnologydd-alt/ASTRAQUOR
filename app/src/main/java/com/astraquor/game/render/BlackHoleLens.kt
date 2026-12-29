@@ -14,6 +14,14 @@ import com.badlogic.gdx.math.Quaternion
 import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
 
+/** Rotate without LibGDX Quaternion.transform's shared temporary quaternions. */
+internal fun rotateResearchVector(v:Vector3,q:Quaternion?){
+    if(q==null)return
+    val x=v.x;val y=v.y;val z=v.z
+    val tx=2f*(q.y*z-q.z*y);val ty=2f*(q.z*x-q.x*z);val tz=2f*(q.x*y-q.y*x)
+    v.set(x+q.w*tx+q.y*tz-q.z*ty,y+q.w*ty+q.z*tx-q.x*tz,z+q.w*tz+q.x*ty-q.y*tx)
+}
+
 /** Bounded apparent gravitational lens of the distant sky, not flight physics.
  * Reuses the panorama and star positions; no new framebuffer or texture. */
 internal class BlackHoleLens {
@@ -38,11 +46,11 @@ internal class BlackHoleLens {
             val angle=atan2(b.radius,distance).toFloat()
             if(angle<.002f||angle<=radius)continue
             ray.set((dx/distance).toFloat(),(dy/distance).toFloat(),(dz/distance).toFloat())
-            inverse?.transform(ray)
+            rotateResearchVector(ray,inverse)
             if(ray.dot(camera.direction)<=0f)continue
             direction.set(ray).nor();radius=angle
         }
-        outerCos=cos(radius*1.35f)
+        outerCos=cos((radius*2.65f).coerceAtMost(PI.toFloat()))
     }
     /** Only background star vertices, never navigation marks or foreground. */
     fun warpStar(point:Vector3,camera:PerspectiveCamera){
@@ -87,9 +95,9 @@ internal class BlackHoleLens {
     fun dispose(){shader?.dispose();shader=null}
     companion object{
         internal fun apparentAngle(theta:Float,radius:Float):Float{
-            if(radius<=0f||theta>=radius*1.35f||theta<0f)return theta
-            val e=radius*.34f
-            val t=((theta/radius-.80f)/.55f).coerceIn(0f,1f)
+            if(radius<=0f||theta>=radius*2.65f||theta<0f)return theta
+            val e=radius*.79f
+            val t=((theta/radius-1.15f)/1.50f).coerceIn(0f,1f)
             val fade=1f-t*t*(3f-2f*t)
             return theta+(.5f*(sqrt(theta*theta+4f*e*e)-theta))*fade
         }
@@ -132,9 +140,9 @@ internal class BlackHoleLens {
                 float sine=length(tangent);
                 float theta=atan(sine,cosine);
                 vec2 uv=v_uv;
-                if(theta<u_radius*1.35 && sine>.000001){
-                    float fade=1.0-smoothstep(.80,1.35,theta/u_radius);
-                    float e=u_radius*.34;
+                if(theta<u_radius*2.65 && sine>.000001){
+                    float fade=1.0-smoothstep(1.15,2.65,theta/u_radius);
+                    float e=u_radius*.79;
                     float beta=theta-(e*e)/max(theta,u_radius*.12)*fade;
                     vec3 bent=u_lens*cos(beta)+tangent/sine*sin(beta);
                     float du=atan(bent.z,bent.x)-atan(ray.z,ray.x);

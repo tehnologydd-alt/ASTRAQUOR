@@ -2163,7 +2163,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val goals=detailPanel()
                 goals.addView(t.text("ЦЕЛЕВОЙ ЗАПАС",12f,t.gold,true))
                 s.equipmentOrder?.let{key->M7EquipmentBlueprints.find(key)?.let{order->
-                    goals.addView(t.text("Заказ: "+order.label,11f,t.gold,true))
+                    goals.addView(t.text("Заказ: "+order.label+" × "+s.equipmentOrderQuantity,11f,t.gold,true))
                     goals.addView(tabletButton(t,"Отменить заказ"){s.cancelEquipmentOrder();update(page)})
                 }}
                 goals.addView(t.text("P1 — высший · P5 — низший",9.5f,t.muted))

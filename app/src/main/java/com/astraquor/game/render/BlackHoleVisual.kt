@@ -18,6 +18,11 @@ internal class BlackHoleVisual {
     private val mesh=Mesh(true,4,6,VertexAttribute.Position())
     private val shader=ShaderProgram(VERTEX,FRAGMENT)
     private val mvp=Matrix4()
+    private val model=Matrix4()
+    private val normal=Vector3()
+    private val right=Vector3()
+    private val up=Vector3()
+    private val axis=Vector3()
     init{
         mesh.setVertices(floatArrayOf(-1f,-1f,0f,1f,-1f,0f,1f,1f,0f,-1f,1f,0f))
         mesh.setIndices(shortArrayOf(0,1,2,0,2,3))
@@ -25,23 +30,33 @@ internal class BlackHoleVisual {
     }
     fun draw(camera:PerspectiveCamera,pos:Vector3,radius:Float,inverse:Quaternion?,time:Float,id:Int):Boolean{
         if(!shader.isCompiled||pos.len2()<.0001f)return false
-        val normal=camera.position.cpy().sub(pos).nor()
-        val rotation=Quaternion().setFromCross(Vector3.Z,normal)
-        val axis=Vector3(.23f,1f,.41f).nor().rotate(Vector3.Z,id*19f)
-        inverse?.transform(axis)
-        rotation.cpy().conjugate().transform(axis)
-        val tilt=abs(axis.z).coerceIn(.075f,1f)
-        // Project the intrinsic disc normal into the apparent image.
-        val len=kotlin.math.sqrt(axis.x*axis.x+axis.y*axis.y)
-        val ax=if(len>.001f)axis.x/len else 0f
-        val ay=if(len>.001f)axis.y/len else 1f
-        mvp.set(camera.combined).translate(pos).rotate(rotation).scale(radius,radius,radius)
+        normal.set(camera.position).sub(pos).nor()
+        right.set(camera.up).crs(normal)
+        if(right.len2()<.000001f)right.set(camera.direction).crs(camera.up)
+        right.nor();up.set(normal).crs(right).nor()
+        // Stable camera-facing basis; the disc normal itself is fixed in sector space.
+        val phase=(id*19.0*Math.PI/180.0)
+        val c=kotlin.math.cos(phase).toFloat();val sn=kotlin.math.sin(phase).toFloat()
+        axis.set(.23f*c-sn,.23f*sn+c,.41f).nor()
+        rotateResearchVector(axis,inverse)
+        val x=axis.dot(right);val y=axis.dot(up)
+        val tilt=abs(axis.dot(normal)).coerceIn(.075f,1f)
+        val len=kotlin.math.sqrt(x*x+y*y)
+        val ax=if(len>.001f)x/len else 0f
+        val ay=if(len>.001f)y/len else 1f
+        model.idt()
+        val m=model.`val`
+        m[Matrix4.M00]=right.x*radius;m[Matrix4.M10]=right.y*radius;m[Matrix4.M20]=right.z*radius
+        m[Matrix4.M01]=up.x*radius;m[Matrix4.M11]=up.y*radius;m[Matrix4.M21]=up.z*radius
+        m[Matrix4.M02]=normal.x*radius;m[Matrix4.M12]=normal.y*radius;m[Matrix4.M22]=normal.z*radius
+        m[Matrix4.M03]=pos.x;m[Matrix4.M13]=pos.y;m[Matrix4.M23]=pos.z
+        mvp.set(camera.combined).mul(model)
         val gl=Gdx.gl
         gl.glEnable(GL20.GL_DEPTH_TEST);gl.glDepthFunc(GL20.GL_LEQUAL);gl.glDepthMask(false)
         gl.glDisable(GL20.GL_CULL_FACE);gl.glEnable(GL20.GL_BLEND);gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA)
         shader.bind()
         shader.setUniformMatrix("u_mvp",mvp)
-        shader.setUniformf("u_time",time%480f)
+        shader.setUniformf("u_time",(time%60f)*(2f*Math.PI.toFloat()/60f))
         shader.setUniformf("u_tilt",tilt)
         shader.setUniformf("u_axis",ax,ay)
         shader.setUniformf("u_seed",(id%97)*.137f)
@@ -63,9 +78,17 @@ internal class BlackHoleVisual {
         """
         private const val FRAGMENT="""
             #ifdef GL_ES
+            #ifdef GL_FRAGMENT_PRECISION_HIGH
+            precision highp float;
+            #else
             precision mediump float;
             #endif
+            #endif
+            #ifdef GL_ES
+            varying mediump vec2 v_point;
+            #else
             varying vec2 v_point;
+            #endif
             uniform float u_time;
             uniform float u_tilt;
             uniform vec2 u_axis;
@@ -85,12 +108,12 @@ internal class BlackHoleVisual {
                 float a=atan(projectedY,u+0.00001);
                 float inner=smoothstep(.30,.38,r);
                 float outer=1.0-smoothstep(.73,.94,r);
-                float swirl=a-t*(.52+.19/max(.30,r))+u_seed;
+                float swirl=a-t*5.0+.55*sin(t*3.0+r*9.0)+u_seed;
                 // Multiple fine turbulent bands rather than a handful of bright spiral arms.
                 float turbulence=sin(7.0*swirl+19.0*r)+.5*sin(13.0*swirl-36.0*r);
-                float detail=.52+.11*sin(69.0*r+1.3*swirl+.8*turbulence)
-                    +.075*sin(133.0*r-2.1*swirl+1.5*turbulence)
-                    +.05*sin(229.0*r+4.1*swirl)+.045*sin(17.0*swirl+41.0*r);
+                float detail=.52+.11*sin(69.0*r+2.0*swirl+.8*turbulence)
+                    +.075*sin(133.0*r-3.0*swirl+1.5*turbulence)
+                    +.05*sin(229.0*r+4.0*swirl)+.045*sin(17.0*swirl+41.0*r);
                 detail*=.76+.24*sin(3.0*swirl+13.0*r)*sin(3.0*swirl+13.0*r);
                 float hot=1.0-smoothstep(.39,.82,r);
                 float doppler=.21+1.03*smoothstep(-.85,.87,cos(a));
@@ -106,18 +129,19 @@ internal class BlackHoleVisual {
                 float edgeOn=1.0-u_tilt;
                 // The far image wraps above the shadow; the secondary lower
                 // image is thinner and dimmer, both fade into the flat disc.
-                float arch=.335+.19*edgeOn*side*side;
-                float upper=band(d,arch,.018+.024*edgeOn)*smoothstep(-.1,.78,side);
+                float arch=.345+.24*edgeOn*side*side;
+                float upper=band(d,arch,.025+.045*edgeOn)*smoothstep(-.16,.52,side);
+                float upperRim=band(d,arch+.046*edgeOn,.012+.013*edgeOn)*smoothstep(-.03,.58,side);
                 float lower=band(d,.325+.11*edgeOn*side*side,.009+.010*edgeOn)*smoothstep(.05,.85,-side);
-                float lensed=(upper+.46*lower)*(.70+.30*asym)*edgeOn
-                    *(.80+.20*sin(10.0*angle+t*.21+u_seed));
+                float lensed=(upper*1.35+upperRim*.60+.58*lower)*(.72+.28*asym)*edgeOn
+                    *(.86+.14*sin(10.0*angle+t*2.0+u_seed));
                 float halo=band(d,.36,.10)*.075+band(r,.55,.27)*.055;
                 halo*=1.0-shadow;
                 vec3 cool=vec3(.76,.105,.025);
                 vec3 warm=vec3(1.0,.83,.48);
                 vec3 color=mix(cool,warm,pow(hot,.70))*disk*1.08+
-                    vec3(1.0,.91,.73)*(photon*.96+photonHalo)+vec3(1.0,.53,.15)*lensed*.66+vec3(.68,.25,.08)*halo;
-                float alpha=clamp(max(shadow,disk*.88+photon+photonHalo+lensed*.68+halo),0.0,1.0);
+                    vec3(1.0,.91,.73)*(photon*.78+photonHalo)+vec3(1.0,.72,.38)*lensed*.92+vec3(.68,.25,.08)*halo;
+                float alpha=clamp(max(shadow,disk*.88+photon+photonHalo+lensed*.91+halo),0.0,1.0);
                 alpha*=1.0-smoothstep(.91,1.0,d);
                 if(alpha<.003)discard;
                 gl_FragColor=vec4(clamp(color/max(alpha,.05),0.0,1.0),alpha);

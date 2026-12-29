@@ -60,7 +60,7 @@ object M7EquipmentBlueprints {
         for((item,n) in p.blueprint.inputs)check(M7Workshop.consumePacked(item,n,s.cargo,s.warehouse))
         stock[key.index]++
         s.energy-=p.blueprint.energy
-        if(s.equipmentOrder==key)s.cancelEquipmentOrder()
+        s.equipmentOrderCompleted(key)
         s.refreshProductionPlan();s.workshop.wake()
         s.log("М7 · Собрано: "+p.blueprint.label+" × 1")
         return true

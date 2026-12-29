@@ -184,14 +184,14 @@ class GameState {
     private fun playerPoint()=TrafficPoint(pose.x,pose.y,pose.z)
     fun visibleDebris()=cargoDebris.nearby(currentSystem.id,playerPoint(),crewRadarRange)
     fun canCollectDebris(id:Int)=hp>0&&!battle&&!docking.locked&&!wormhole.active&&kotlin.math.abs(pose.speed)<=100&&
-        visibleDebris().any{it.id==id&&it.position.distance(playerPoint())<=CargoDebris.PICKUP_RANGE&&it.lots.any{(item,n)->n>0&&cargoHold.freeUnits(item)>0}}
+        visibleDebris().any{it.id==id&&it.position.distance(playerPoint())<=CargoDebris.PLAYER_PICKUP_RANGE&&it.lots.any{(item,n)->n>0&&cargoHold.freeUnits(item)>0}}
     fun collectDebris(id:Int):Int{
         if(hp<=0||battle||docking.locked||wormhole.active||kotlin.math.abs(pose.speed)>100)return 0
-        val taken=cargoDebris.collect(id,currentSystem.id,playerPoint()){item,n->
+        val taken=cargoDebris.collect(id,currentSystem.id,playerPoint(),CargoDebris.PLAYER_PICKUP_RANGE){item,n->
             val count=minOf(n,cargoHold.freeUnits(item))
             if(count>0&&cargoHold.add(item,count))count else 0
         }
-        if(taken>0){refreshProductionPlan();log("Подобран груз · контейнер "+id);soundEvent?.invoke("interface/menu_open.ogg")}
+        if(taken>0){refreshProductionPlan();log("Груз телепортирован в трюм");soundEvent?.invoke("interface/menu_open.ogg")}
         return taken
     }
     private val territoryNavigation=TerritoryNavigation(diplomacy){galaxyOwnership.owner(it.name)}
@@ -1656,7 +1656,7 @@ class GameState {
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy;hullDamage.clear()
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
         mined=0;scanned=false;kills=0;fighters.freshRoster();droneRosters().forEach{it.fresh()}
-        fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);productionPriorities.fill(3);prepareJumpDrive=false;equipmentOrder=null;automaticManufacturing=false;workshop.reset();automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
+        fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);productionPriorities.fill(3);prepareJumpDrive=false;equipmentOrder=null;equipmentOrderQuantity=0;automaticManufacturing=false;workshop.reset();automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
         combat.turrets.resetRoles()
         approachWarning=null;survey.reset();research.reset();homeCampaign.reset();storyCampaign.reset();convoyCampaign.reset();huntCampaign.reset();deadCampaign.reset();falseWarCampaign.reset();earthSignalDecoded=false;earthTransmissionRead=false;earthCampaignCompleted=false;routeBookmarks.clear();galaxyOwnership.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
@@ -1788,31 +1788,44 @@ class GameState {
     val workshop=WorkshopComplex()
     var equipmentOrder:M7Recycling.Key?=null
         private set
+    var equipmentOrderQuantity=0
+        private set
     private fun requirementsFor(except:M7Recycling.Key?=null):Map<CargoItem,Int>{
         val result=linkedMapOf<CargoItem,Int>()
         if(prepareJumpDrive&&homeCampaign.blueprintUnlocked&&!homeCampaign.driveInstalled)result.putAll(LongRangeJumpDrive.recipe)
         equipmentOrder?.takeIf{it!=except}?.let{key->
-            M7EquipmentBlueprints.find(key)?.inputs?.forEach{(item,n)->result[item]=(result[item]?:0)+n}
+            M7EquipmentBlueprints.find(key)?.inputs?.forEach{(item,n)->result[item]=(result[item]?:0)+n*equipmentOrderQuantity}
         }
         return result
     }
     private val technologyRequirements get()=requirementsFor()
     fun orderEquipment(key:M7Recycling.Key):Boolean{
         if(equipmentOrder!=null||M7EquipmentBlueprints.find(key)==null||M7EquipmentBlueprints.count(this,key)>=999)return false
-        equipmentOrder=key;workshop.wake();refreshProductionPlan()
+        equipmentOrder=key;equipmentOrderQuantity=1;workshop.wake();refreshProductionPlan()
         log("М7 · Заказ оснащения: "+M7EquipmentBlueprints.find(key)!!.label)
         return true
     }
-    fun cancelEquipmentOrder(){equipmentOrder=null;workshop.wake();refreshProductionPlan()}
-    fun encodeEquipmentOrder()=equipmentOrder?.let{it.source.name+":"+it.index}.orEmpty()
+    fun canIncreaseEquipmentOrder(key:M7Recycling.Key)=equipmentOrder==key&&equipmentOrderQuantity<999-M7EquipmentBlueprints.count(this,key)
+    fun increaseEquipmentOrder(key:M7Recycling.Key):Boolean{
+        if(!canIncreaseEquipmentOrder(key))return false
+        equipmentOrderQuantity++;workshop.wake();refreshProductionPlan();return true
+    }
+    internal fun equipmentOrderCompleted(key:M7Recycling.Key){
+        if(equipmentOrder!=key)return
+        equipmentOrderQuantity--
+        if(equipmentOrderQuantity<=0||M7EquipmentBlueprints.count(this,key)>=999)cancelEquipmentOrder()
+    }
+    fun cancelEquipmentOrder(){equipmentOrder=null;equipmentOrderQuantity=0;workshop.wake();refreshProductionPlan()}
+    fun encodeEquipmentOrder()=equipmentOrder?.let{it.source.name+":"+it.index+":"+equipmentOrderQuantity}.orEmpty()
     fun restoreEquipmentOrder(encoded:String?){
-        equipmentOrder=null
+        equipmentOrder=null;equipmentOrderQuantity=0
         val p=encoded.orEmpty().split(':')
-        if(p.size!=2)return
+        if(p.size !in 2..3)return
         val source=M7Recycling.Source.values().firstOrNull{it.name==p[0]}?:return
         val index=p[1].toIntOrNull()?:return
         val key=M7Recycling.Key(source,index)
-        if(M7EquipmentBlueprints.find(key)!=null)equipmentOrder=key
+        val quantity=if(p.size==2)1 else p[2].toIntOrNull()?.takeIf{it in 1..999}?:return
+        if(M7EquipmentBlueprints.find(key)!=null){equipmentOrder=key;equipmentOrderQuantity=quantity}
     }
     fun setJumpDrivePreparation(enabled:Boolean):Boolean{
         if(enabled&&(!homeCampaign.blueprintUnlocked||homeCampaign.driveInstalled))return false

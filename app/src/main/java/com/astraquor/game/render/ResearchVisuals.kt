@@ -92,7 +92,7 @@ internal class ResearchVisuals{
         for(site in sites){
             val b=site.body;val unit=AltairSystem.METRES_PER_SKY_UNIT
             val pos=Vector3(((b.x-pose.x)/unit).toFloat(),((b.y-pose.y)/unit).toFloat(),((b.z-pose.z)/unit).toFloat())
-            inverse?.transform(pos)
+            rotateResearchVector(pos,inverse)
             val normal=pos.cpy().nor().scl(-1f)
             val radius=(b.radius/unit).toFloat()
             if(site.kind==ResearchKind.BLACK_HOLE){

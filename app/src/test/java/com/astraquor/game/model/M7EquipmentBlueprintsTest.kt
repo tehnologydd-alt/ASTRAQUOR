@@ -24,6 +24,21 @@ class M7EquipmentBlueprintsTest {
         s.advanceWorkshop(.1f)
         assertEquals(1,s.engineStock[0])
     }
+    @Test fun additionalOrdersReserveComponentsAndAssembleOneAtATime(){
+        val s=GameState();s.cargo.fill(0);s.warehouse.fill(0)
+        val key=Key(Source.ENGINE,EngineType.BASIC.ordinal)
+        val b=M7EquipmentBlueprints.find(key)!!
+        assertTrue(s.orderEquipment(key));assertTrue(s.increaseEquipmentOrder(key))
+        assertEquals(2,s.equipmentOrderQuantity)
+        s.restoreEquipmentOrder(s.encodeEquipmentOrder());assertEquals(2,s.equipmentOrderQuantity)
+        for((item,n) in b.inputs){assertEquals(n*2,s.productionTarget(item));s.warehouse[item.ordinal]=n}
+        assertTrue(s.advanceWorkshop(.1f));assertEquals(1,s.equipmentOrderQuantity);assertEquals(key,s.equipmentOrder)
+        assertEquals(1,s.engineStock[0])
+        for((item,n) in b.inputs)s.warehouse[item.ordinal]=n
+        assertTrue(s.advanceWorkshop(.1f));assertEquals(0,s.equipmentOrderQuantity);assertNull(s.equipmentOrder)
+        assertEquals(2,s.engineStock[0])
+        s.restoreEquipmentOrder(key.source.name+":"+key.index);assertEquals(1,s.equipmentOrderQuantity)
+    }
     @Test fun stockEngineIsRealAndCanBeRecycledThenRebuilt(){
         val s=GameState()
         val key=Key(Source.ENGINE,EngineType.BASIC.ordinal)
