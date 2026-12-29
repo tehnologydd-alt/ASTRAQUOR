@@ -460,7 +460,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         MissionUi.show(t,title,"Условия миссии",description)
     }
     private fun refreshTaskCards(signature:String){
-        val dynamic=s.refreshDynamicContracts(System.currentTimeMillis(),listOf("representative_0","representative_1"))
+        val faction=s.territoryFaction
+        val issuers=if(faction==null)emptyList() else listOf("scout_"+faction,"interceptor_"+faction)
+        val dynamic=s.refreshDynamicContracts(System.currentTimeMillis(),issuers)
         val dynamicKey=dynamic.joinToString(","){it.id.toString()+":"+it.status.name}+s.dynamicContracts.pendingRewards().joinToString(","){it.id.toString()}
         val contractKey=FactionContract.values().joinToString(","){c->s.factionContracts.phase(c).name+":"+s.factionContracts.progress(c)+":"+s.factionOfferVisible(c)+":"+s.canContactFaction(c.faction)+":"+s.playerDiplomacy.standing(c.faction).dockingAllowed}
         val key=signature+"|"+s.falseWarCampaign.nodeId+"|"+s.falseWarCampaign.available+"|"+s.sector+"|"+s.deadCampaign.nodeId+"|"+s.deadCampaign.available+"|"+s.huntCampaign.nodeId+"|"+s.convoyCampaign.nodeId+"|"+s.storyCampaign.nodeId+"|"+convoyFollowId()+"|"+s.dockedStation+"|"+contractKey+"|"+dynamicKey
@@ -504,7 +506,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             card(c.title,issuer+" · "+phase.label+" · "+progress+"/"+c.target,actions)
         }
         dynamic.filter{it.status!=DynamicContracts.Status.COMPLETED||s.dynamicContracts.pendingRewards().any{p->p.id==it.id}}.forEach{c->
-            val issuer="Представитель фракции · "+c.faction.label
+            val issuer=(if(c.issuerId.startsWith("scout_"))"Командир разведки" else if(c.issuerId.startsWith("interceptor_"))"Командир охраны" else "Представитель фракции")+" · "+c.faction.label
             val portrait="mission_portraits/"+c.issuerId+".webp"
             val reward=buildString{
                 if(c.reward.credits>0)append("\nКредиты: "+c.reward.credits)
