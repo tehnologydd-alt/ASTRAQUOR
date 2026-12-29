@@ -1755,7 +1755,7 @@ class SpaceScene:ApplicationAdapter(){
         if(++preparedFrames>=2)flightFrameReady=request
     }
     override fun dispose(){
-        cargoInstances.clear();cargoModel?.dispose();cargoModel=null;cargoModelFailed=false;frameCargo=emptyList();cargoContacts=emptyList();cargoMarks=emptyList()
+        cargoInstances.clear();cargoModel?.dispose();cargoModel=null;cargoModelFailed=false;frameCargo.clear();nearCargo.clear();nearCargoIds.clear();drillingScratch.clear();cargoContacts=emptyList();cargoMarks=emptyList()
         trafficInstances.clear();npcExhausts.clear();trafficContacts=emptyList()
         bridgeHull=null
         warmedMeshes.clear();models.values.forEach{it.dispose()};models.clear()
