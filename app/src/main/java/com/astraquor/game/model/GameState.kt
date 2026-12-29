@@ -294,10 +294,37 @@ class GameState {
     private fun localBattleContracts()=dynamicContracts.all().filter{
         it.status==DynamicContracts.Status.ACCEPTED&&it.destinationSystem==currentSystem.id&&it.battleState!=null
     }
+    private fun contractBattleDestination(c:DynamicContracts.Contract):TrafficPoint? =
+        currentSystem.stations.indices.flatMap{stationPorts(it)}.firstOrNull()?.approach
+    private fun contractBattleOrigin(c:DynamicContracts.Contract)=TrafficPoint(16000.0+(c.id%13)*1200.0,2500.0,12000.0)
+    private fun contractBattleAnchor(c:DynamicContracts.Contract):TrafficPoint{
+        val origin=contractBattleOrigin(c)
+        val destination=contractBattleDestination(c)?:return origin
+        if(c.kind==DynamicContracts.Kind.DEFENCE)return destination+TrafficPoint(0.0,0.0,8000.0)
+        val distance=origin.distance(destination)
+        return if(distance<1.0)destination else origin+(destination-origin).unit()*minOf(distance,c.battleState!!.travelMetres.toDouble())
+    }
+    private var contractBattleClock=0.0
+    private fun advanceContractBattles(dt:Double){
+        contractBattleClock+=dt
+        if(contractBattleClock<1.0)return
+        val elapsed=contractBattleClock;contractBattleClock=0.0
+        for(c in localBattleContracts()){
+            val state=c.battleState!!
+            if(c.kind!=DynamicContracts.Kind.ESCORT||state.enemyHull.any{it>0})continue
+            val destination=contractBattleDestination(c)?:continue
+            val anchor=contractBattleAnchor(c)
+            if(anchor.distance(playerPoint())>12000.0)continue
+            val distance=contractBattleOrigin(c).distance(destination)
+            val travel=(state.travelMetres+(elapsed*180.0).toInt()).coerceAtMost(kotlin.math.ceil(distance).toInt())
+            dynamicContracts.updateBattle(c.id,state.copy(travelMetres=travel))
+            if(travel>=distance){dynamicContracts.finish(c.id,true);storyCampaign.unread=true;log("Контракт · конвой прибыл к станции")}
+        }
+    }
     private fun contractBattleContacts():List<TrafficContact> = localBattleContracts().flatMap{c->
         val state=c.battleState!!
         val faction=when(c.faction){GalaxyOwner.VEKTAR->0;GalaxyOwner.SIRAN->1;GalaxyOwner.TARGON->2;GalaxyOwner.ELIOR->3;else->0}
-        val anchor=TrafficPoint(16000.0+(c.id%13)*1200.0,2500.0,12000.0+state.travelMetres)
+        val anchor=contractBattleAnchor(c)
         listOf(false,true).flatMap{enemy->
             val hulls=if(enemy)state.enemyHull else state.civilianHull
             hulls.mapIndexedNotNull{i,hull->
@@ -651,6 +678,7 @@ class GameState {
         galaxyEconomy.tick(survey.activeSeconds,sector,::advanceUnobservedEconomy)
         synchronizeNeighbourWorld()
         val time=if(dt.isFinite())dt.coerceIn(0f,.1f).toDouble() else 0.0
+        advanceContractBattles(time)
         diplomaticDirector.advance(time,::fleetReadiness){a,b,relation,reason->
             log("Дипломатия: "+Catalog.factions[a].name+" / "+Catalog.factions[b].name+" — "+relation.label+". "+reason)
         }
@@ -770,7 +798,7 @@ class GameState {
     fun hostileToPlayer(c:TrafficContact)=if(c.id in 1_000_000_000 until 1_400_000_000) c.id%20>=10 else if(c.pirate)c.pirateHostile||c.id in declaredThreats else storyHostile(c.id)||(!scriptedContact(c.id)&&(c.id in declaredThreats||playerDiplomacy.standing(c.faction).hostile))
     fun hostileToPlayer(id:Int)=storyHostile(id)||trafficContacts.any{it.id==id&&hostileToPlayer(it)}
     fun alliedToPlayer(c:TrafficContact)=!c.pirate&&!hostileToPlayer(c)&&(c.id==910000||(!scriptedContact(c.id)&&playerDiplomacy.standing(c.faction)==PlayerStanding.ALLY))
-    private fun scriptedContact(id:Int)=storyCampaign.owns(id)||convoyCampaign.owns(id)||huntCampaign.owns(id)||deadCampaign.owns(id)||id==950000
+    private fun scriptedContact(id:Int)=id in 1_000_000_000 until 1_900_000_000||storyCampaign.owns(id)||convoyCampaign.owns(id)||huntCampaign.owns(id)||deadCampaign.owns(id)||id==950000
     fun canProvokeFaction(c:TrafficContact)=c.faction in 0..3&&!scriptedContact(c.id)&&!hostileToPlayer(c)&&c.hullFraction>0f&&shipIdentified(c)&&!battle&&!docking.locked&&hp>0
     fun canHail(c:TrafficContact)=canProvokeFaction(c)&&c.phase==TrafficPhase.TRANSIT&&ShipRadar.detects(c.distance(pose),crewRadarRange)
     fun demandCargo(id:Int):CargoDemand{
