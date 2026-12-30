@@ -27,7 +27,7 @@ class StationLandingGeometryTest {
                 .filter{it.z>lip}
             val positions=outer.map{it.z}.distinct().sorted()
             assertTrue(positions.isNotEmpty())
-            assertEquals(lip+8*.195f+.018f,positions.last(),.002f)
+            assertEquals(lip+8*.195f+StationPortLayout.HANGAR_GUIDE_RADIUS,positions.last(),.002f)
             val last=positions.last()
             assertTrue(positions.any{abs(it-(last-.195f))<.002f})
             assertFalse(positions.any{abs(it-(last-.065f))<.002f})
@@ -39,7 +39,15 @@ class StationLandingGeometryTest {
             val dockGuides=ship.faces.filter{it.stationGuide?.copy(step=0)==StationGuide(false,1)}
             assertEquals((1..8).toSet(),dockGuides.mapNotNull{it.stationGuide?.step}.toSet())
             assertTrue(dockGuides.flatMap{listOf(it.a,it.b,it.c)}.all{abs(it.z-dock.z)>.19f})
-            assertTrue(dockGuides.any{it.guideAlpha!=null})
+            val halo=dockGuides.filter{it.guideAlpha!=null}
+            assertTrue(halo.isNotEmpty())
+            assertTrue(halo.any{it.guideAlpha!!.any{a->a==0f}})
+            assertTrue(halo.any{it.guideAlpha!!.any{a->a>=.01f&&a<=.3f}})
+            assertTrue(StationPortLayout.GUIDE_RADIUS<StationPortLayout.GUIDE_HALO_RADIUS*.2f)
+            val adapter=ship.faces.filter{it.stationGuide==null&&it.surface==VektarFleet.Surface.DARK}
+            assertTrue(adapter.any{face->listOf(face.a,face.b,face.c).all{v->
+                abs(v.x-target)<.02f&&abs(v.y+.20f)<.13f&&abs(v.z-dock.z)<.18f
+            }})
         }
     }
     @Test fun everyFactionExternalContactPlaneIsTheSolidAdapterFace(){

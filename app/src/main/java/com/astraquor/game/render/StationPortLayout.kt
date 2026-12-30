@@ -12,7 +12,9 @@ object StationPortLayout{
     fun eliorOval(width:Float,height:Float)=Oval(width*.73f,height*.73f,width*.73f+.095f,height*.73f+.075f)
     const val DOCK_CONTACT_OFFSET=.145f
     const val GUIDE_STEP=.225f
-    const val GUIDE_RADIUS=.022f
+    const val GUIDE_RADIUS=.005f
+    const val HANGAR_GUIDE_RADIUS=.0045f
+    const val GUIDE_HALO_RADIUS=.032f
     const val DOCK_HALF_GUIDE_WIDTH=.24f
     data class Pier(val side:Float,val z:Float,val length:Float)
     fun hangars(kind:Int,side:Float)=when(kind){

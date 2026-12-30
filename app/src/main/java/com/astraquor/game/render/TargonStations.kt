@@ -10,7 +10,8 @@ object TargonStations {
             }
             tri(a,b,c);tri(a,c,d)
         }
-        /** Low-cost round beacon visible from every flight camera. */
+        /** Tiny emissive core plus a soft radial halo. The glow is mostly
+         * transparent rather than a solid enlarged lamp mesh. */
         fun orb(x:Float,y:Float,z:Float,r:Float){
             val n=10
             fun v(i:Int,j:Int):Vector3{
@@ -19,13 +20,21 @@ object TargonStations {
             }
             for(i in 0 until 4)for(j in 0 until n)
                 rect(v(i,j),v(i,j+1),v(i+1,j+1),v(i+1,j),Vector3())
-            val c=Vector3(x,y,z)
-            for(axis in 0..2)for(j in 0 until 12){
-                fun glow(k:Int):Vector3{
-                    val a=k*2f*PI.toFloat()/12f;val u=cos(a)*r*1.75f;val w=sin(a)*r*1.75f
+            val halo=StationPortLayout.GUIDE_HALO_RADIUS*(r/StationPortLayout.GUIDE_RADIUS)
+            val radii=floatArrayOf(0f,.19f,.49f,1f)
+            val opacity=floatArrayOf(.46f,.29f,.07f,0f)
+            // Three crossed radial gradients: no opaque disc, no hard outline.
+            for(axis in 0..2)for(j in 0 until 10){
+                fun glow(k:Int,ring:Int):Vector3{
+                    val a=k*2f*PI.toFloat()/10f
+                    val u=cos(a)*halo*radii[ring];val w=sin(a)*halo*radii[ring]
                     return when(axis){0->Vector3(x,y+u,z+w);1->Vector3(x+u,y,z+w);else->Vector3(x+u,y+w,z)}
                 }
-                faces.add(VektarFleet.Face(c,glow(j),glow(j+1),surface,guide,floatArrayOf(.18f,0f,0f)))
+                for(i in 0 until radii.lastIndex){
+                    val a=glow(j,i);val b=glow(j+1,i);val c=glow(j+1,i+1);val d=glow(j,i+1)
+                    if(i>0)faces.add(VektarFleet.Face(a,b,c,surface,guide,floatArrayOf(opacity[i],opacity[i],opacity[i+1])))
+                    faces.add(VektarFleet.Face(a,c,d,surface,guide,floatArrayOf(opacity[i],opacity[i+1],opacity[i+1])))
+                }
             }
         }
         fun box(x:Float,y:Float,z:Float,w:Float,h:Float,d:Float){
@@ -332,7 +341,7 @@ object TargonStations {
             hangarNumber++
             val approachGuide=Part(Surface.MARK,faces,com.astraquor.game.model.StationGuide(true,hangarNumber))
             for(side in listOf(-1f,1f))for(i in 0..9){
-                if(i%3==0)approachGuide.orb(x+side*w*.46f,y-h*.46f,z+d*(i/10f-.45f),.016f)
+                if(i%3==0)approachGuide.orb(x+side*w*.46f,y-h*.46f,z+d*(i/10f-.45f),.004f)
                 glass.box(x+side*w*.48f,y+h*.43f,z+d*(i/10f-.45f),.018f,.035f,.06f)
             }
             for(end in listOf(-1f,1f)){
@@ -371,7 +380,7 @@ object TargonStations {
                     val approach=zz+end*i*.195f
                     for(side in listOf(-1f,1f)){
                         val xx=x+side*w*.43f
-                        guideOrb(com.astraquor.game.model.StationGuide(true,hangarNumber,end<0),i,xx,y-h*.46f,approach,.018f,.018f,.012f,.035f,oldZ=zz+end*i*.065f)
+                        guideOrb(com.astraquor.game.model.StationGuide(true,hangarNumber,end<0),i,xx,y-h*.46f,approach,StationPortLayout.HANGAR_GUIDE_RADIUS,.018f,.012f,.035f,oldZ=zz+end*i*.065f)
                     }
                 }
                 if(!elior)for(side in listOf(-1f,1f)){
@@ -382,7 +391,7 @@ object TargonStations {
             for(side in listOf(-1f,1f))for(i in 0..3){
                 val zz=z+d*(i*.23f-.345f)
                 dark.box(x+side*w*.34f,y-h*.5f+.009f,zz,w*.25f,.018f,d*.19f)
-                if(i==0||i==3)approachGuide.orb(x+side*w*.21f,y-h*.5f+.021f,zz,.013f)
+                if(i==0||i==3)approachGuide.orb(x+side*w*.21f,y-h*.5f+.021f,zz,.0035f)
                 glass.box(x+side*w*.46f,y+h*.25f,zz,.012f,.04f,.09f)
             }
             
@@ -425,13 +434,28 @@ object TargonStations {
                 face(hull,rings[0][j],rings[0][k],rings[1][k],rings[1][j])
                 face(edge,rings[1][j],rings[1][k],rings[2][k],rings[2][j])
             }
-            val cap=rings.last()
-            // Flat face at precisely the same coordinate used by TrafficPort.
-            for(j in 1..6)face(panel,cap[0],cap[j],cap[j+1],cap[j+1])
-            // Recessed seams and a circular-looking contact rim sit just behind the face.
+            val contact=StationPortLayout.DOCK_CONTACT_OFFSET
+            // A real layered airlock face: metal rim, recessed dark gasket,
+            // door panels and a compact projecting contact flange in the middle.
+            // The centre of the flange remains exactly on the certified plane.
+            val airlock=listOf(rings.last(),ring(contact,.32f,.201f),
+                ring(contact-.013f,.284f,.174f),ring(contact-.013f,.248f,.145f),
+                ring(contact-.013f,.170f,.105f),ring(contact,.145f,.087f),
+                ring(contact,.116f,.066f))
+            val materials=listOf(edge,dark,dark,panel,edge,trim)
+            for(k in 0 until airlock.lastIndex)for(q in 0..7){
+                val next=(q+1)%8
+                face(materials[k],airlock[k][q],airlock[k][next],airlock[k+1][next],airlock[k+1][q])
+            }
+            val cap=airlock.last()
+            for(q in 1..6)face(panel,cap[0],cap[q],cap[q+1],cap[q+1])
+            // Cyan gasket markers on the visible inset ledge, and two door
+            // seams separated by the central coupling; never beyond contact.
             for(k in listOf(-1f,1f)){
-                glass.box(end+side*.103f,y+k*.124f,z,.007f,.012f,.28f)
-                glass.box(end+side*.103f,y,z+k*.19f,.007f,.17f,.012f)
+                glass.box(end+side*(contact-.006f),y+k*.094f,z,.004f,.009f,.190f)
+                glass.box(end+side*(contact-.006f),y,z+k*.151f,.004f,.100f,.009f)
+                dark.box(end+side*(contact-.011f),y,z+k*.104f,.003f,.093f,.007f)
+                trim.box(end+side*(contact-.008f),y+k*.057f,z+k*.110f,.003f,.010f,.025f)
             }
             for(k in listOf(-1f,1f)){
                 armored(end,.04f,z+k*.34f,.24f,.20f,.18f)

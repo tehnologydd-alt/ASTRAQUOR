@@ -15,7 +15,7 @@ data class StationGuide(val internal:Boolean,val number:Int,val exit:Boolean=fal
         }
     }
 }
-enum class LandingColour(val rgb:Int){STANDBY(0xffffff),CLEARED(0x18ed08),BLOCKED(0xff394b)}
+enum class LandingColour(val rgb:Int){STANDBY(0xffffff),CLEARED(0x18ed08),BLOCKED(0xff171d)}
 enum class PortOperation{ARRIVAL,OCCUPIED,DEPARTURE,BLOCKED}
 data class PortSignal(val entrance:LandingColour,val exit:LandingColour){
     fun colour(guide:StationGuide)=if(guide.exit)exit else entrance
@@ -26,12 +26,17 @@ data class PortSignal(val entrance:LandingColour,val exit:LandingColour){
         return if(entrance==LandingColour.CLEARED||exit==LandingColour.CLEARED)LandingColour.CLEARED else entrance
     }
     fun intensity(guide:StationGuide,time:Float):Float{
-        val active=displayColour(guide)==LandingColour.CLEARED
+        val colour=displayColour(guide)
+        if(colour==LandingColour.STANDBY)return .86f
+        val active=colour==LandingColour.CLEARED
         val outbound=if(guide.internal)guide.exit else exit==LandingColour.CLEARED
         val index=guide.step.coerceIn(1,8)
-        val delay=if(active)(if(outbound)index-1 else 8-index)*.18f else 0f
-        val period=if(active)2.1f else 1.65f
-        val width=if(active).64f else .76f
+        // Red warns with simultaneous pulses from both ends towards the midline.
+        // Green keeps its original one-way arrival/departure motion.
+        val delay=if(active)(if(outbound)index-1 else 8-index)*.18f
+            else minOf(index-1,8-index)*.18f
+        val period=if(active)2.1f else 1.35f
+        val width=if(active).64f else .64f
         val t=((time-delay)%period+period)%period
         if(t>=width)return 0f
         val wave=kotlin.math.sin(kotlin.math.PI*t/width).toFloat()
