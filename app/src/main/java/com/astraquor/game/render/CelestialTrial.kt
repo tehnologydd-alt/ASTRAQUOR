@@ -6,10 +6,10 @@ import kotlin.math.*
 /** A read-only observation camera over the actual production event timelines.
  * Neither the campaign position nor the saved clock is changed. */
 internal class CelestialTrial{
-    enum class Mode(val label:String){COMET("Комета"),RAIN("Метеорный дождь"),IMPACT("Падение астероида"),SOLAR("Солнечная вспышка"),PLANET("Планеты"),WEATHER("Погода"),NEBULA("Туманность")}
+    enum class Mode(val label:String){COMET("Комета"),RAIN("Метеорный дождь"),IMPACT("Падение астероида"),SOLAR("Солнечная вспышка"),PLANET("Планеты"),WEATHER("Погода"),NEBULA("Туманность"),QUASAR("Квазар")}
     data class Frame(val mode:Mode,val time:Double,val elapsed:Double,val duration:Double,
         val pose:FlightMotion.Pose,val focus:TrafficPoint,val title:String,val status:String,val paused:Boolean,
-        val cometKind:CelestialEvents.CometKind?=null,val cometCount:Int?=null,val nebula:CosmicRegions.Nebula?=null)
+        val cometKind:CelestialEvents.CometKind?=null,val cometCount:Int?=null,val nebula:CosmicRegions.Nebula?=null,val quasar:CosmicRegions.Quasar?=null)
     private val system=GalaxyCatalog.systems.first()
     private val planets=system.objects.filter{!it.kind.stellar}
     private val timeline=CelestialEvents.Timeline()
@@ -22,6 +22,7 @@ internal class CelestialTrial{
     private var paused=false
     private var planetIndex=0
     private var nebulaIndex=0
+    private var quasarIndex=0
     private val weatherPlanets=planets.filter{obj->PlanetWeather.profile(system.id,system.objects.indexOf(obj),obj.kind).let{it.storm>0f||it.aurora>0f}}
     private var weatherIndex=weatherPlanets.indexOfFirst{it.kind==CelestialKind.TERRESTRIAL}.coerceAtLeast(0)
     private var rate=1.0
@@ -59,6 +60,7 @@ internal class CelestialTrial{
             Mode.PLANET->Clip(0.0,28.0)
             Mode.WEATHER->Clip(0.0,54.0)
             Mode.NEBULA->Clip(0.0,40.0)
+            Mode.QUASAR->Clip(0.0,40.0)
         }
     }
     }
@@ -75,6 +77,7 @@ internal class CelestialTrial{
     @Synchronized fun nextCometKind(){if(mode==Mode.COMET){val kinds=CelestialEvents.CometKind.values();cometKind=kinds[(cometKind.ordinal+1)%kinds.size]}}
     @Synchronized fun nextCometCount(){if(mode==Mode.COMET)cometCount=cometCount%3+1}
     @Synchronized fun nextNebula(){if(mode==Mode.NEBULA){nebulaIndex=(nebulaIndex+1)%CosmicRegions.Gas.values().size;elapsed=0.0;paused=false}}
+    @Synchronized fun nextQuasar(){if(mode==Mode.QUASAR){quasarIndex=1-quasarIndex;elapsed=0.0;paused=false}}
     @Synchronized fun nextPlanet(){if(mode==Mode.WEATHER){weatherIndex=(weatherIndex+1)%weatherPlanets.size}else{planetIndex=(planetIndex+1)%planets.size;mode=Mode.PLANET};elapsed=0.0;solarDose=0;paused=false}
     @Synchronized fun advance(dt:Float):Frame?{
         if(!active)return null
@@ -101,7 +104,15 @@ internal class CelestialTrial{
         var title=mode.label
         var status=""
         var nebula:CosmicRegions.Nebula?=null
+        var quasar:CosmicRegions.Quasar?=null
         when(mode){
+            Mode.QUASAR->{
+                quasar=CosmicRegions.previewQuasar(quasarIndex)
+                observer=TrafficPoint(0.0,0.0,0.0)
+                focus=TrafficPoint(0.0,0.0,100_000.0)
+                title=if(quasarIndex==0)"Квазар · золотой диск" else "Квазар · фиолетовый диск"
+                status="Далёкое активное ядро галактики · аккреция и плазменные струи"
+            }
             Mode.NEBULA->{
                 val field=CosmicRegions.Nebula(0,CosmicRegions.Gas.values()[nebulaIndex],TrafficPoint(0.0,0.0,350_000.0),200_000.0,0x12345+nebulaIndex)
                 nebula=field
@@ -181,6 +192,6 @@ internal class CelestialTrial{
             }
         }
         return Frame(mode,time,elapsed,clip.duration,FlightMotion.Pose(x=observer.x,y=observer.y,z=observer.z),focus,title,status,paused,
-            if(mode==Mode.COMET)cometKind else null,if(mode==Mode.COMET)cometCount else null,nebula)
+            if(mode==Mode.COMET)cometKind else null,if(mode==Mode.COMET)cometCount else null,nebula,quasar)
     }
 }

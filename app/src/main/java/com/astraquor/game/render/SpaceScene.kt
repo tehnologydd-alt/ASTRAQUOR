@@ -1919,6 +1919,7 @@ class SpaceScene:ApplicationAdapter(){
         altairSky.drawNebula(camera,null,f.pose,f.time)
         drawTrialSpace(w,h,100f,true)
         if(f.nebula!=null)altairSky.drawLocalNebula(camera,null,f.pose,f.time,f.nebula)
+        f.quasar?.let{altairSky.drawQuasarPreview(camera,it,f.time)}
         altairSky.draw(camera,null,f.pose,null,f.time,f.cometKind,f.cometCount)
         if(f.nebula!=null)altairSky.drawNebulaForeground()
     }

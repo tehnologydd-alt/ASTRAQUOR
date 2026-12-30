@@ -32,6 +32,24 @@ object CosmicRegions {
         }
         result.toMap()
     }
+    // Quasars are remote active galactic nuclei, not replacement sector stars.
+    // Their celestial bearing is fixed (no local collision, map body or radiation damage).
+    data class Quasar(val bearing:TrafficPoint,val axis:TrafficPoint,val variant:Int,val seed:Int)
+    fun previewQuasar(variant:Int=0)=Quasar(
+        TrafficPoint(0.0,0.0,1.0),
+        TrafficPoint(if(variant==0).24 else -.38,1.0,0.0).unit(),
+        variant,123+variant*71)
+    private val quasars:Map<Int,Quasar> by lazy{
+        distribution.filterValues{it==Kind.QUASAR}.keys.sorted().mapIndexed{index,id->
+            val r=Random(0x515341+id*181)
+            val angle=r.nextDouble(0.0,2*PI)
+            val direction=TrafficPoint(cos(angle),r.nextDouble(.22,.53),sin(angle)).unit()
+            val east=TrafficPoint(-sin(angle),0.0,cos(angle))
+            val north=TrafficPoint(-direction.y*cos(angle),sqrt(direction.x*direction.x+direction.z*direction.z),-direction.y*sin(angle)).unit()
+            id to Quasar(direction,(north+east*r.nextDouble(-.45,.45)).unit(),index, r.nextInt(100,1000))
+        }.toMap()
+    }
+    fun quasar(id:Int)=quasars[id]
     private val fields:Map<Int,Nebula> by lazy{
         var colour=0
         GalaxyCatalog.systems.mapNotNull{s->
