@@ -71,7 +71,6 @@ class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var c
         }
         val shipX=x(pose.x);val shipY=y(pose.z)
         val (px,py)=clampPoint(shipX,shipY)
-        val shipOutside=hypot(shipX-cx,shipY-cy)>radius
         val route=contacts.firstOrNull{it.deposit.id==selected}
         route?.let{
             val (dx,dy)=clampPoint(x(it.deposit.x),y(it.deposit.z))
@@ -131,9 +130,8 @@ class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var c
             p.textSize=8*density;c.drawText("Р-"+(scout.id+1),dx+5*density,dy-3*density,p)
         }
         color(0xff55e3fa.toInt())
-        val forward=pose.rotation().transform(com.badlogic.gdx.math.Vector3(0f,0f,1f))
-        val angle=if(shipOutside)atan2(shipX-cx,-(shipY-cy)) else atan2(forward.x,forward.z)
-        TacticalGlyph.draw(c,p,TacticalSymbol.PLAYER,px,py,6*density,0xff55e3fa.toInt(),angle*180f/PI.toFloat())
+        val angle=TacticalSectorMap.courseAngle(TacticalSectorMap.playerBow(pose),fallback=TacticalSectorMap.compassBow(pose.heading.toDouble()))
+        TacticalGlyph.draw(c,p,TacticalSymbol.PLAYER,px,py,6*density,0xff55e3fa.toInt(),angle)
         p.textSize=8*density;p.textAlign=Paint.Align.LEFT;p.color=0xffa3beca.toInt()
         c.drawText(scaleText()+" · "+if(sectorFocus)"Сектор" else "М7",5*density,h-4*density,p)
     }

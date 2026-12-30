@@ -31,7 +31,7 @@ object AltairMap {
         val colour:Int,val relation:MapRelation?=null,val size:ShipSizeClass?=null,
         val body:AltairSystem.Body?=null,val station:Int?=null,val deposit:Deposit?=null,
         val traffic:TrafficContact?=null,val combat:CombatTarget?=null,val targetId:Int?=null,
-        val heading:Double=0.0,val pitch:Double=0.0,val hull:Float?=null,val signatureId:Int?=null,val site:ResearchSite?=null,val scoutRange:Double=0.0,val cargo:CargoDebris.Contact?=null,val symbol:TacticalSymbol?=null){
+        val heading:Double=0.0,val pitch:Double=0.0,val hull:Float?=null,val signatureId:Int?=null,val site:ResearchSite?=null,val scoutRange:Double=0.0,val cargo:CargoDebris.Contact?=null,val symbol:TacticalSymbol?=null,val bow:TrafficPoint?=null){
         // Only the private navigation reference is present for unknown ships.
         // The card does not receive their class, faction, loadout or name.
         val routeShipId get()=traffic?.id?:signatureId
@@ -41,8 +41,10 @@ object AltairMap {
     private fun km(m:Double)=String.format(java.util.Locale.ROOT,"%.1f км",m/1000)
     private fun unknown(key:String,p:TrafficPoint,signatureId:Int?=null)=Entry(key,ShipApproachPilot.UNKNOWN_NAME,MapKind.UNKNOWN,p,TacticalGlyph.colour(MapRelation.UNKNOWN),MapRelation.UNKNOWN,signatureId=signatureId,symbol=TacticalSymbol.UNKNOWN)
     private fun snapshot(s:GameState):List<Entry>{
-        val origin=player(s)
-        val entries=mutableListOf(Entry("player","М7 · Ваш корабль",MapKind.PLAYER,origin,cyan,MapRelation.ALLIED,ShipSizeClass.XL,heading=s.pose.heading.toDouble(),symbol=TacticalSymbol.PLAYER))
+        val pose=s.pose
+        val origin=TrafficPoint(pose.x,pose.y,pose.z)
+        val entries=mutableListOf(Entry("player","М7 · Ваш корабль",MapKind.PLAYER,origin,cyan,MapRelation.ALLIED,ShipSizeClass.XL,
+            heading=-pose.heading.toDouble(),symbol=TacticalSymbol.PLAYER,bow=TacticalSectorMap.playerBow(pose)))
         s.currentSystem.objects.forEachIndexed{i,obj->
             val b=obj.body
             val kind=when{obj.kind.stellar->MapKind.STAR;obj.kind==CelestialKind.MOON->MapKind.MOON;else->MapKind.PLANET}
@@ -210,24 +212,23 @@ object AltairMap {
             MapKind.DEPOSIT->5f;MapKind.UNKNOWN,MapKind.ANOMALY->6.5f;MapKind.DRONE->3.5f
             else->when(e.size){ShipSizeClass.S->3.5f;ShipSizeClass.M->4.5f;ShipSizeClass.L->5.5f;ShipSizeClass.XL->7f;null->5f}
         })
+        private fun courseAngle(e:Entry):Float{
+            val heading=Math.toRadians(e.heading);val pitch=Math.toRadians(e.pitch)
+            val horizontal=TrafficPoint(sin(heading),0.0,cos(heading))
+            val forward=e.bow?:TrafficPoint(horizontal.x*cos(pitch),sin(pitch),horizontal.z*cos(pitch))
+            return TacticalSectorMap.courseAngle(forward,if(spatial)azimuth else 0.0,if(spatial)tilt else 0.0,horizontal)
+        }
         private fun shape(c:Canvas,e:Entry,q:PointF,r:Float){
             val x=q.x;val y=q.y
             e.symbol?.let{symbol->
-                val heading=e.heading*PI/180.0;val pitch=e.pitch*PI/180.0
-                val v=project(e.point+TrafficPoint(sin(heading)*cos(pitch)*1000.0,sin(pitch)*1000.0,cos(heading)*cos(pitch)*1000.0))
-                val angle=atan2((v.x-x).toDouble(),(y-v.y).toDouble())*180.0/PI
-                TacticalGlyph.draw(c,p,symbol,x,y,r,e.colour,angle.toFloat());return
+                TacticalGlyph.draw(c,p,symbol,x,y,r,e.colour,courseAngle(e));return
             }
             p.color=e.colour;p.style=Paint.Style.FILL
             val path=Path()
             when(e.kind){
                 MapKind.STAR,MapKind.PLANET,MapKind.MOON->{c.drawCircle(x,y,r,p);if(e.kind==MapKind.STAR){p.style=Paint.Style.STROKE;p.strokeWidth=d(1f);c.drawCircle(x,y,r+d(3f),p)}}
                 MapKind.PLAYER,MapKind.MILITARY->{
-                    val heading=e.heading*PI/180.0
-                    val pitch=e.pitch*PI/180.0
-                    val v=project(e.point+TrafficPoint(sin(heading)*cos(pitch)*1000.0,sin(pitch)*1000.0,cos(heading)*cos(pitch)*1000.0))
-                    val angle=atan2((v.x-x).toDouble(),(y-v.y).toDouble())*180.0/PI
-                    c.save();c.rotate(angle.toFloat(),x,y)
+                    c.save();c.rotate(courseAngle(e),x,y)
                     path.moveTo(x,y-r);path.lineTo(x+r*.8f,y+r*.8f)
                     if(e.kind==MapKind.PLAYER)path.lineTo(x,y+r*.3f)
                     path.lineTo(x-r*.8f,y+r*.8f);path.close();c.drawPath(path,p);c.restore()
