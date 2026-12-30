@@ -6,6 +6,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DockingPilotTest{
+    @Test fun legacyApproachEndsAtNewContactAndOldDockedSaveRemainsValid(){
+        val port=StationPortLayout.allPorts.first{PlayerDockGeometry.accepts(it)}
+        val body=AltairSystem.stations[port.station]
+        val berth=PlayerDockGeometry.berth(port)
+        val old=berth-port.inward*6.0
+        val approach=PlayerDockGeometry.approach(port)
+        val center=TrafficPoint(body.x,body.y,body.z)
+        val from=center+(approach-center).unit()*(body.radius+2500.0)
+        var p=FlightMotion.Pose(x=from.x,y=from.y,z=from.z)
+        val pilot=DockingPilot()
+        assertTrue(pilot.start(port,p,body,old,approach,EngineType.BASIC.profile(0)))
+        val restored=DockingPilot()
+        assertTrue(restored.restore(pilot.encode(),p,{_,_->port},{berth}))
+        assertTrue(restored.resume())
+        var ticks=0
+        while(!restored.docked&&ticks++<15000)p=restored.advance(.1f,p){null}
+        assertTrue(restored.docked)
+        assertTrue(TrafficPoint(p.x,p.y,p.z).distance(berth)<.001)
+        val legacy=DockingPilot()
+        val oldPose=p.copy(x=old.x,y=old.y,z=old.z)
+        assertTrue(legacy.restore(restored.encode(),oldPose,{_,_->port},{berth}))
+        assertTrue(legacy.docked)
+    }
     @Test fun temporaryObstacleDoesNotRequireManualResume(){
         val port=StationPortLayout.allPorts.first{PlayerDockGeometry.accepts(it)}
         val body=AltairSystem.stations[port.station]

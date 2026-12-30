@@ -28,8 +28,8 @@ data class TrafficPort(val station:Int,val number:Int,val size:ShipSizeClass,
     val key get()=Triple(station,size.internal,number)
     val label get()=(if(size.internal)"Ангар " else "Док ")+number
     fun accepts(hull:TrafficHull)=size==hull.size&&hull.width+8.0<=width&&hull.height+8.0<=height&&hull.length+8.0<=length
-    /** Hangar centre, or the hull centre with its bow just outside the docking adapter. */
-    fun berth(hull:TrafficHull)=if(size.internal)centre else centre-inward*(hull.length*.5+6.0)
+    /** Hangar centre, or the hull centre with its bow precisely on the docking contact plane. */
+    fun berth(hull:TrafficHull)=if(size.internal)centre else centre-inward*(hull.length*.5)
 }
 
 enum class TrafficPhase(val label:String){

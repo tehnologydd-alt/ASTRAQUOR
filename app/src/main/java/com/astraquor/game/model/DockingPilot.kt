@@ -218,17 +218,26 @@ class DockingPilot(private val stationTitle:(Int)->String={AltairSystem.stations
         val p=portLookup(station,number)?.takeIf{it.size==ShipSizeClass.XL}?:return false
         val i=h[4].toIntOrNull()?:return false
         val t=h[5].toDoubleOrNull()?.takeIf{it.isFinite()&&it>=0.0}?:return false
-        val path=parts.drop(1).map{Leg.decode(it)?:return false}
+        val path=parts.drop(1).map{Leg.decode(it)?:return false}.toMutableList()
         val position=TrafficPoint(pose.x,pose.y,pose.z)
         if(mode==Phase.BRAKING){
             if(path.isNotEmpty()||i!=0||t!=0.0)return false
         }else if(mode==Phase.DOCKED){
-            if(path.isNotEmpty()||position.distance(berth(p))>2.0)return false
+            val contact=berth(p)
+            if(path.isNotEmpty()||(position.distance(contact)>2.0&&position.distance(contact-p.inward*6.0)>2.0))return false
         }else{
             val l=path.getOrNull(i)?:return false
             if(t>l.duration)return false
             val q=l.sample(t)
             if(position.distance(TrafficPoint(q.x,q.y,q.z))>2.0)return false
+        }
+        // A pre-contact-adapter save may end six metres short. Finish that
+        // saved route normally, then add a final slow contact leg.
+        if(mode==Phase.APPROACH){
+            val last=path.last().to
+            val contact=berth(p)
+            if(last.point.distance(contact-p.inward*6.0)<.1&&last.point.distance(contact)>.1)
+                path.add(Leg(last,last.copy(point=contact),2.0,1))
         }
         port=p;phase=mode;legs=path;index=i;elapsed=t
         // On restart the player confirms resumption of an interrupted manoeuvre.

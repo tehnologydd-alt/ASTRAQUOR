@@ -10,6 +10,24 @@ object TargonStations {
             }
             tri(a,b,c);tri(a,c,d)
         }
+        /** Low-cost round beacon visible from every flight camera. */
+        fun orb(x:Float,y:Float,z:Float,r:Float){
+            val n=10
+            fun v(i:Int,j:Int):Vector3{
+                val a=i*PI.toFloat()/4f;val b=j*2f*PI.toFloat()/n
+                return Vector3(x+r*sin(a)*cos(b),y+r*cos(a),z+r*sin(a)*sin(b))
+            }
+            for(i in 0 until 4)for(j in 0 until n)
+                rect(v(i,j),v(i,j+1),v(i+1,j+1),v(i+1,j),Vector3())
+            val c=Vector3(x,y,z)
+            for(axis in 0..2)for(j in 0 until 12){
+                fun glow(k:Int):Vector3{
+                    val a=k*2f*PI.toFloat()/12f;val u=cos(a)*r*1.75f;val w=sin(a)*r*1.75f
+                    return when(axis){0->Vector3(x,y+u,z+w);1->Vector3(x+u,y,z+w);else->Vector3(x+u,y+w,z)}
+                }
+                faces.add(VektarFleet.Face(c,glow(j),glow(j+1),surface,guide,floatArrayOf(.18f,0f,0f)))
+            }
+        }
         fun box(x:Float,y:Float,z:Float,w:Float,h:Float,d:Float){
             fun v(i:Int)=Vector3(x+(if(i and 1==0)-w/2 else w/2),y+(if(i and 2==0)-h/2 else h/2),z+(if(i and 4==0)-d/2 else d/2))
             for(q in listOf(intArrayOf(0,2,3,1),intArrayOf(4,5,7,6),intArrayOf(0,4,6,2),intArrayOf(1,3,7,5),intArrayOf(0,1,5,4),intArrayOf(2,6,7,3)))rect(v(q[0]),v(q[1]),v(q[2]),v(q[3]),Vector3())
@@ -270,9 +288,13 @@ object TargonStations {
         var dockNumber=0
         // The new longer lights must not rescale the physical station or move saved docks.
         var legacyGuideRadius=0f
-        fun guideBox(part:Part,x:Float,y:Float,z:Float,w:Float,h:Float,d:Float,oldX:Float=x,oldZ:Float=z){
-            part.box(x,y,z,w,h,d)
-            legacyGuideRadius=maxOf(legacyGuideRadius,Vector3(abs(oldX)+w*.5f,abs(y)+h*.5f,abs(oldZ)+d*.5f).len())
+        fun legacyGuide(x:Float,y:Float,z:Float,w:Float,h:Float,d:Float){
+            legacyGuideRadius=maxOf(legacyGuideRadius,Vector3(abs(x)+w*.5f,abs(y)+h*.5f,abs(z)+d*.5f).len())
+        }
+        fun guideOrb(guide:com.astraquor.game.model.StationGuide,step:Int,x:Float,y:Float,z:Float,r:Float,
+            w:Float,h:Float,d:Float,oldX:Float=x,oldZ:Float=z){
+            Part(Surface.MARK,faces,guide.copy(step=step)).orb(x,y,z,r)
+            legacyGuide(oldX,y,oldZ,w,h,d)
         }
         // Open hangar volumes: roof, floor and walls only, no solid core.
         fun hangar(x:Float,y:Float,z:Float,w:Float,h:Float,d:Float){
@@ -309,9 +331,8 @@ object TargonStations {
             }
             hangarNumber++
             val approachGuide=Part(Surface.MARK,faces,com.astraquor.game.model.StationGuide(true,hangarNumber))
-            val departureGuide=Part(Surface.MARK,faces,com.astraquor.game.model.StationGuide(true,hangarNumber,true))
             for(side in listOf(-1f,1f))for(i in 0..9){
-                if(i%3==0)approachGuide.box(x+side*w*.46f,y-h*.46f,z+d*(i/10f-.45f),.025f,.018f,.045f)
+                if(i%3==0)approachGuide.orb(x+side*w*.46f,y-h*.46f,z+d*(i/10f-.45f),.016f)
                 glass.box(x+side*w*.48f,y+h*.43f,z+d*(i/10f-.45f),.018f,.035f,.06f)
             }
             for(end in listOf(-1f,1f)){
@@ -350,7 +371,7 @@ object TargonStations {
                     val approach=zz+end*i*.195f
                     for(side in listOf(-1f,1f)){
                         val xx=x+side*w*.43f
-                        guideBox(if(end>0)approachGuide else departureGuide,xx,y-h*.46f,approach,.018f,.012f,.035f,oldZ=zz+end*i*.065f)
+                        guideOrb(com.astraquor.game.model.StationGuide(true,hangarNumber,end<0),i,xx,y-h*.46f,approach,.018f,.018f,.012f,.035f,oldZ=zz+end*i*.065f)
                     }
                 }
                 if(!elior)for(side in listOf(-1f,1f)){
@@ -361,10 +382,10 @@ object TargonStations {
             for(side in listOf(-1f,1f))for(i in 0..3){
                 val zz=z+d*(i*.23f-.345f)
                 dark.box(x+side*w*.34f,y-h*.5f+.009f,zz,w*.25f,.018f,d*.19f)
-                if(i==0||i==3)approachGuide.box(x+side*w*.21f,y-h*.5f+.021f,zz,.012f,.008f,d*.16f)
+                if(i==0||i==3)approachGuide.orb(x+side*w*.21f,y-h*.5f+.021f,zz,.013f)
                 glass.box(x+side*w*.46f,y+h*.25f,zz,.012f,.04f,.09f)
             }
-            for(i in 0..11 step 3)approachGuide.box(x,y-h*.5f+.008f,z+d*(i/12f-.46f),.012f,.008f,.035f)
+            
         }
         fun pier(side:Float,z:Float,length:Float){
             val x=side*(1.1f+length*.5f)
@@ -374,29 +395,58 @@ object TargonStations {
             module(x,walkwayY,z,length,.22f,.30f)
             beam(Vector3(side*1.10f,.25f,z),Vector3(side*(1.10f+length),-.08f,z),.09f)
             dockNumber++
-            val approachGuide=Part(Surface.MARK,faces,com.astraquor.game.model.StationGuide(false,dockNumber))
+            val approachGuide=com.astraquor.game.model.StationGuide(false,dockNumber)
             val end=side*(1.10f+length)
-            module(end,-.20f,z,.26f,.35f,.70f)
+            // Recessed rectangular airlock surround; the universal coupler
+            // projects into free space to the original certified contact plane.
+            val y=-.20f
+            val target=end+side*StationPortLayout.DOCK_CONTACT_OFFSET
+            dark.box(end-side*.08f,y,z,.10f,.34f,.68f)
+            for(k in listOf(-1f,1f)){
+                panel.box(end-side*.025f,y+k*.18f,z,.16f,.065f,.70f)
+                panel.box(end-side*.025f,y,z+k*.335f,.16f,.30f,.065f)
+                glass.box(end+side*.058f,y+k*.18f,z,.010f,.018f,.53f)
+                glass.box(end+side*.058f,y,z+k*.335f,.010f,.28f,.018f)
+            }
+            fun ring(offset:Float,w:Float,h:Float):List<Vector3>{
+                val cut=min(w,h)*.22f
+                val points=listOf(-w/2+cut to -h/2,w/2-cut to -h/2,w/2 to -h/2+cut,
+                    w/2 to h/2-cut,w/2-cut to h/2,-w/2+cut to h/2,-w/2 to h/2-cut,-w/2 to -h/2+cut)
+                return points.map{(u,v)->Vector3(end+side*offset,y+v,z+u)}
+            }
+            val rings=listOf(ring(-.075f,.45f,.30f),ring(.085f,.45f,.30f),
+                ring(StationPortLayout.DOCK_CONTACT_OFFSET,.36f,.235f))
+            val n=Vector3(side,0f,0f)
+            fun face(part:Part,a:Vector3,b:Vector3,c:Vector3,d:Vector3){
+                if(side>0)part.rect(d,c,b,a,n) else part.rect(a,b,c,d,n)
+            }
+            for(j in 0..7){
+                val k=(j+1)%8
+                face(hull,rings[0][j],rings[0][k],rings[1][k],rings[1][j])
+                face(edge,rings[1][j],rings[1][k],rings[2][k],rings[2][j])
+            }
+            val cap=rings.last()
+            // Flat face at precisely the same coordinate used by TrafficPort.
+            for(j in 1..6)face(panel,cap[0],cap[j],cap[j+1],cap[j+1])
+            // Recessed seams and a circular-looking contact rim sit just behind the face.
+            for(k in listOf(-1f,1f)){
+                glass.box(end+side*.103f,y+k*.124f,z,.007f,.012f,.28f)
+                glass.box(end+side*.103f,y,z+k*.19f,.007f,.17f,.012f)
+            }
             for(k in listOf(-1f,1f)){
                 armored(end,.04f,z+k*.34f,.24f,.20f,.18f)
                 light.box(end,.16f,z+k*.34f,.12f,.035f,.09f)
             }
-            for(i in 0..7 step 3)approachGuide.box(side*(1.15f+length*i/8f),walkwayY+.125f,z,.045f,.018f,.08f)
             label("DOCK "+dockNumber,end,.57f,z+.46f,.075f)
             label("DOCK "+dockNumber,end,.57f,z-.46f,.075f,true)
             label("DOCK "+dockNumber,end+side*.19f,.57f,z,.075f,false,side)
             trafficSign(end+side*.21f,.30f,z,.065f,true,side)
-            // External docking face: illuminated target frame in the YZ plane.
-            val target=end+side*.145f
-            for(k in listOf(-1f,1f)){
-                glass.box(target,-.20f+k*.16f,z,.012f,.018f,.48f)
-                glass.box(target,-.20f,z+k*.24f,.012f,.32f,.018f)
-                for(i in 1..8)guideBox(approachGuide,target+side*i*.225f,-.20f,z+k*.24f,.038f,.014f,.018f,oldX=target+side*i*.075f)
-            }
-            for(i in 1..3){
-                val xx=target+side*i*.48f
-                guideBox(approachGuide,xx,-.20f,z,.018f,.055f,.018f,oldX=target+side*i*.16f)
-            }
+            // Two synchronized side strips, no centre markers.
+            for(k in listOf(-1f,1f))for(i in 1..8)
+                guideOrb(approachGuide,i,target+side*i*StationPortLayout.GUIDE_STEP,y,z+k*StationPortLayout.DOCK_HALF_GUIDE_WIDTH,
+                    StationPortLayout.GUIDE_RADIUS,.038f,.014f,.018f,oldX=target+side*i*.075f)
+            // Preserve the old station-scale envelope even after removing the central markers.
+            for(i in 1..3)legacyGuide(target+side*i*.16f,y,z,.018f,.055f,.018f)
             for(k in listOf(-1f,1f))glass.box(end,.28f,z+k*.34f,.025f,.24f,.025f)
         }
         // Vektar habitable and industrial superstructures use tapered angular

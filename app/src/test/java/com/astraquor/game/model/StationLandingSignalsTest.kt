@@ -42,6 +42,23 @@ class StationLandingSignalsTest{
         assertTrue(StationLandingSignals.operations(listOf(c.copy(phase=TrafficPhase.TRANSIT)),null,DockingPilot.Phase.OFF,false).isEmpty())
         assertEquals(PortOperation.BLOCKED,StationLandingSignals.operations(listOf(c.copy(waiting=true)),null,DockingPilot.Phase.OFF,false)[Triple(0,true,1)])
     }
+    @Test fun externalWaveReversesAndExtinguishedBeaconsAreInvisible(){
+        val near=StationGuide(false,1,step=1)
+        val far=near.copy(step=8)
+        val arrival=PortSignal.forOperation(PortOperation.ARRIVAL)
+        val departure=PortSignal.forOperation(PortOperation.DEPARTURE)
+        assertEquals(LandingColour.CLEARED,departure.displayColour(near))
+        assertTrue(arrival.intensity(far,.32f)>.95f)
+        assertEquals(0f,arrival.intensity(near,.32f),.001f)
+        assertTrue(arrival.intensity(near,1.58f)>.95f)
+        assertTrue(departure.intensity(near,.32f)>.95f)
+        assertEquals(0f,departure.intensity(far,.32f),.001f)
+        assertTrue(departure.intensity(far,1.58f)>.95f)
+        assertEquals(PortSignal.IDLE.intensity(near,.38f),PortSignal.IDLE.intensity(far,.38f),.001f)
+        assertEquals(0f,PortSignal.IDLE.intensity(near,1.1f),.001f)
+        assertEquals(LandingColour.BLOCKED,PortSignal.forOperation(PortOperation.OCCUPIED).displayColour(near))
+        assertEquals(near,StationGuide.fromMaterialId(near.materialId))
+    }
     @Test fun materialIdIdentifiesEveryBerthAndDirection(){
         for(internal in listOf(false,true))for(n in 1..4)for(exit in listOf(false,true)){
             val guide=StationGuide(internal,n,exit)

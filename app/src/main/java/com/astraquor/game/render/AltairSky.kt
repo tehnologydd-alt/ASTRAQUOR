@@ -376,7 +376,11 @@ internal class AltairSky {
                 mat.set(ColorAttribute.createDiffuse(0f,0f,0f,1f))
                 mat.set(ColorAttribute.createEmissive(1f,.40f,.045f,1f))
             }
-            if(surface in listOf(VektarFleet.Surface.STATION_FIELD,VektarFleet.Surface.STATION_RIPPLE,VektarFleet.Surface.STATION_BEAM)){
+            if(guide!=null){
+                mat.set(BlendingAttribute(GL20.GL_SRC_ALPHA,GL20.GL_ONE,0f))
+                mat.set(DepthTestAttribute(GL20.GL_LEQUAL,false))
+                mat.set(IntAttribute.createCullFace(GL20.GL_NONE))
+            }else if(surface in listOf(VektarFleet.Surface.STATION_FIELD,VektarFleet.Surface.STATION_RIPPLE,VektarFleet.Surface.STATION_BEAM)){
                 val alpha=when(surface){
                     VektarFleet.Surface.STATION_BEAM->.065f
                     VektarFleet.Surface.STATION_RIPPLE->.64f
@@ -398,12 +402,13 @@ internal class AltairSky {
             for((index,chunk) in faces.chunked(3000).withIndex()){
                 val meshBuilder=com.badlogic.gdx.graphics.g3d.utils.MeshBuilder()
                 val isBeam=surface==VektarFleet.Surface.STATION_BEAM
-                meshBuilder.begin(if(isBeam) attrs or VertexAttributes.Usage.ColorUnpacked.toLong() else attrs,GL20.GL_TRIANGLES)
+                meshBuilder.begin(if(isBeam||guide!=null) attrs or VertexAttributes.Usage.ColorUnpacked.toLong() else attrs,GL20.GL_TRIANGLES)
                 val part=meshBuilder.part(materialId+"-"+index,GL20.GL_TRIANGLES)
                 for(f in chunk){
                     val n=f.normal()
-                    fun vertex(p:Vector3):com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder.VertexInfo{
+                    fun vertex(p:Vector3,alpha:Float=1f):com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder.VertexInfo{
                         val v=com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder.VertexInfo().setPos(p).setNor(n)
+                        if(guide!=null)v.setCol(1f,1f,1f,alpha)
                         if(isBeam){
                             val layout=when{ elior->EliorStations.projectorLayout(kind);siran->SiranStations.projectorLayout(kind);vektar->VektarStations.projectorLayout(kind);else->TargonStations.projectorLayout(kind) }
                             val fade=((layout.beamEnd-p.y)/(layout.beamEnd-layout.base)).coerceIn(0f,1f)
@@ -411,7 +416,7 @@ internal class AltairSky {
                         }
                         return v
                     }
-                    meshBuilder.triangle(vertex(f.a),vertex(f.b),vertex(f.c))
+                    meshBuilder.triangle(vertex(f.a,f.guideAlpha?.get(0)?:1f),vertex(f.b,f.guideAlpha?.get(1)?:1f),vertex(f.c,f.guideAlpha?.get(2)?:1f))
                 }
                 meshBuilder.end()
                 builder.part(part,mat)
@@ -702,7 +707,9 @@ internal class AltairSky {
                 val guide=StationGuide.fromMaterialId(mat.id)
                 if(guide!=null){
                     val signal=signals[guide.key(i)]?:PortSignal.IDLE
-                    val rgb=signal.colour(guide).rgb
+                    val rgb=signal.displayColour(guide).rgb
+                    val brightness=signal.intensity(guide,time)
+                    (mat.get(BlendingAttribute.Type) as? BlendingAttribute)?.opacity=brightness
                     (mat.get(ColorAttribute.Emissive) as? ColorAttribute)?.color?.set(
                         ((rgb shr 16) and 255)/255f,((rgb shr 8) and 255)/255f,(rgb and 255)/255f,1f)
                 }
@@ -714,6 +721,12 @@ internal class AltairSky {
                     val emissive=mat.get(ColorAttribute.Emissive) as? ColorAttribute
                     emissive?.color?.set(.22f+.04f*wave,.65f+.08f*wave,1f,1f)
                 }
+            }
+            // Skip extinguished beacons entirely, including their halo and depth.
+            // The two lights at each step share one material and one mesh.
+            for(node in instance.nodes)for(part in node.parts){
+                if(part.material.id.startsWith("STATION_GUIDE_"))
+                    part.enabled=((part.material.get(BlendingAttribute.Type) as? BlendingAttribute)?.opacity?:0f)>.001f
             }
             batch.render(instance,stationLight)
             val holo=localStation(i,kind,true)

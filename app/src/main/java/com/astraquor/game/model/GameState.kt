@@ -1389,10 +1389,15 @@ class GameState {
             if(sector!="Альтаир-7")return
             value
         }
-        docking.restore(data,pose,{station,number->
+        val restored=docking.restore(data,pose,{station,number->
             stationPorts(station).firstOrNull{it.number==number&&PlayerDockGeometry.accepts(it)&&
                 (sector=="Альтаир-7"||canReserveTrafficPort(it))}
         },{PlayerDockGeometry.berth(it)})
+        if(restored&&docking.docked){
+            val contact=PlayerDockGeometry.berth(requireNotNull(docking.port))
+            pose=motion.stationPose(pose.copy(x=contact.x,y=contact.y,z=contact.z,speed=0,thrust=0))
+            heading=pose.heading;speed=0
+        }
     }
     fun restoreWorld(economy:String?,traffic:String?){
         if(economy==null||traffic==null)return
