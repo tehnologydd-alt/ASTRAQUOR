@@ -1,0 +1,111 @@
+package com.astraquor.game.render
+
+import kotlin.math.*
+
+/** Unique port/starboard paint and decals, projected onto the real lateral
+ * armor plates. No physical holes, extra polygons or repeated windows.
+ * Alpha is a signal mask: 255 normal paint, 0 lit windows, 40 navigation. */
+object ArkonExpedition{
+    const val WIDTH=1024
+    const val HEIGHT=512
+    private const val HALF=HEIGHT/2
+    private const val Z_MIN=-7.8f
+    private const val Z_SPAN=15.6f
+    private const val Y_MIN=-1.2f
+    private const val Y_SPAN=2.4f
+    fun side(surface:VektarFleet.Surface)=surface==VektarFleet.Surface.ARKON_EXP_SIDE
+    fun uv(x:Float,y:Float,z:Float):VektarMetal.UV{
+        val u=((z-Z_MIN)/Z_SPAN).coerceIn(0f,1f)
+        val v=((y-Y_MIN)/Y_SPAN).coerceIn(.004f,.996f)
+        return VektarMetal.UV(u,(v+if(x<0f)1f else 0f)*.5f)
+    }
+    private fun hash(x:Int,y:Int):Int{
+        var h=x*374761393+y*668265263
+        h=(h xor (h ushr 13))*1274126177
+        return (h xor (h ushr 16)) and 255
+    }
+    private fun rgba(rgb:Int,alpha:Int=255)=(alpha shl 24) or rgb
+    private fun paint(rgb:Int,delta:Int):Int{
+        fun channel(s:Int)=(((rgb ushr s) and 255)+delta).coerceIn(0,255)
+        return rgba((channel(16) shl 16) or (channel(8) shl 8) or channel(0))
+    }
+    private val glyphs=mapOf(
+        'H' to "101101111101101",'A' to "010101111101101",'B' to "110101110101110",
+        'E' to "111100110100111",'N' to "101111111111101",'G' to "111100101101111",
+        'S' to "111100111001111",'V' to "101101101101010",'0' to "111101101101111",
+        '7' to "111001010010010",'3' to "111001111001111",'4' to "101101111001001",
+        '-' to "000000111000000")
+    val pixels:IntArray by lazy{
+        val data=IntArray(WIDTH*HEIGHT)
+        for(y in 0 until HEIGHT)for(x in 0 until WIDTH){
+            val row=y%HALF
+            val yy=Y_MIN+(row+.5f)/HALF*Y_SPAN
+            val zz=Z_MIN+(x+.5f)/WIDTH*Z_SPAN
+            val panel=floor((zz+7.8f)/.64f).toInt()
+            val edge=(zz+7.8f)-panel*.64f
+            val colour=when{
+                yy<-.22f->0x3c464d
+                yy<-.185f->0x252c31
+                else->0xd9d4c7
+            }
+            val noise=(hash(x,row)-128)/22+(hash(x/3,row/4)-128)/42
+            val seam=if(edge<.015f||edge>.625f)-38 else if(edge<.035f||edge>.605f)10 else 0
+            val shade=(hash(panel,7)-128)/18
+            data[y*WIDTH+x]=paint(colour,noise+seam+shade)
+        }
+        fun rect(side:Int,z:Float,y:Float,w:Float,h:Float,colour:Int){
+            val x0=floor((z-w/2-Z_MIN)/Z_SPAN*WIDTH).toInt().coerceIn(0,WIDTH-1)
+            val x1=ceil((z+w/2-Z_MIN)/Z_SPAN*WIDTH).toInt().coerceIn(0,WIDTH-1)
+            val y0=floor((y-h/2-Y_MIN)/Y_SPAN*HALF).toInt().coerceIn(0,HALF-1)
+            val y1=ceil((y+h/2-Y_MIN)/Y_SPAN*HALF).toInt().coerceIn(0,HALF-1)
+            for(yy in y0..y1)for(xx in x0..x1)data[(side*HALF+yy)*WIDTH+xx]=colour
+        }
+        fun label(side:Int,z:Float,y:Float,label:String){
+            val step=.023f
+            // Each side reads correctly when seen from outside.
+            val direction=if(side==0)-1f else 1f
+            for((i,ch) in label.withIndex()){
+                val glyph=glyphs[ch]?:continue
+                for(row in 0..4)for(col in 0..2)if(glyph[row*3+col]=='1'){
+                    val dz=(i*4+col-(label.length*4-1)/2f)*step
+                    rect(side,z+direction*dz,y+(2-row)*step,step*.72f,step*.72f,rgba(0x414a50))
+                }
+            }
+        }
+        fun window(side:Int,z:Float,y:Float,lit:Boolean){
+            rect(side,z,y,.124f,.105f,rgba(0x788087))
+            rect(side,z,y,.099f,.079f,rgba(0x242d34))
+            if(lit){
+                rect(side,z,y,.076f,.054f,rgba(0xffc983,0))
+                rect(side,z,y+.009f,.054f,.030f,rgba(0xffedc7,0))
+            }else rect(side,z,y,.073f,.052f,rgba(0x424950))
+        }
+        fun hatch(side:Int,z:Float,y:Float,name:String){
+            rect(side,z,y,.68f,.235f,rgba(0x6c7476))
+            rect(side,z,y,.64f,.204f,rgba(0x313b42))
+            rect(side,z,y,.606f,.173f,rgba(0xbebdb4))
+            rect(side,z-.27f,y,.025f,.10f,rgba(0x737e84))
+            rect(side,z+.27f,y,.025f,.10f,rgba(0x737e84))
+            label(side,z,y,name)
+            rect(side,z+.255f,y+.059f,.050f,.033f,rgba(0x69dbdf,0))
+            rect(side,z-.255f,y-.059f,.05f,.033f,rgba(0xffd396,0))
+        }
+        for(side in 0..1){
+            for(i in 0..6)window(side,4.10f+i*.20f,-.06f,(i+side*2)%4!=1)
+            for(i in 0..5)window(side,-4.15f-i*.19f,.13f,(i+side)%4!=2)
+            hatch(side,3.63f,-.13f,"HAB-07")
+            hatch(side,-5.45f,.015f,"ENG-3A")
+            hatch(side,-3.08f,-.18f,"SV-04")
+            for(z in listOf(5.82f,-5.92f)){
+                rect(side,z,-.085f,.115f,.095f,rgba(0x353e45))
+                rect(side,z,-.085f,.075f,.061f,rgba(if(side==0)0x64ffaa else 0xff6262,40))
+            }
+        }
+        data
+    }
+    fun sample(u:Float,v:Float):Int{
+        val x=(u*WIDTH).toInt().coerceIn(0,WIDTH-1)
+        val y=(v*HEIGHT).toInt().coerceIn(0,HEIGHT-1)
+        return pixels[y*WIDTH+x]
+    }
+}

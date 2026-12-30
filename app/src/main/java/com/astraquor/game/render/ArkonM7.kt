@@ -248,7 +248,7 @@ object ArkonM7 {
                 val outward=rim[j].cpy().sub(rim[i]).crs(normal)
                 val center=top[i].cpy().add(top[j]).scl(.5f).sub(at(.5f,.5f))
                 if(outward.dot(center)<0f)outward.scl(-1f)
-                val trim=if(s==Surface.ARKON_WHITE)Surface.ARKON_SEAM else Surface.ARKON_GRAPHITE
+                val trim=if(s==Surface.ARKON_WHITE||s==Surface.ARKON_EXP_IVORY)Surface.ARKON_SEAM else Surface.ARKON_GRAPHITE
                 quad(rim[i],rim[j],top[j],top[i],trim,outward)
                 quad(base[i],base[j],rim[j],rim[i],trim,outward)
             }
@@ -264,10 +264,10 @@ object ArkonM7 {
                 for(k in 0 until count){
                     val u=k.toFloat()/count;val v=(k+1f)/count
                     val color=when{
-                        (j==1||j==7)&&(i+accent)%5==2->Surface.ARKON_ORANGE
-                        j==0||j==1||j==7->Surface.ARKON_WHITE
-                        j==2||j==6->Surface.ARKON_GRAPHITE
-                        else->Surface.ARKON_DARK
+                        (j==1||j==7)&&(i+accent)%5==2->Surface.ARKON_EXP_COPPER
+                        j==0||j==1||j==7->Surface.ARKON_EXP_IVORY
+                        j==2||j==6->Surface.ARKON_EXP_SIDE
+                        else->Surface.ARKON_EXP_DARK
                     }
                     plate(a.cpy().lerp(b,u),a.cpy().lerp(b,v),d.cpy().lerp(c,v),d.cpy().lerp(c,u),n,color)
                 }
@@ -614,22 +614,22 @@ object ArkonM7 {
                 m.box(x*1.76f,-.30f,z,.04f,.041f,.065f,Surface.ARKON_AMBER)
             }
             // Broad elevated shoulders immediately in front of the reactor.
-            m.block(x*1.22f,.76f,-.77f,.46f,.20f,1.04f,Surface.ARKON_GRAPHITE)
-            m.block(x*1.28f,.91f,-.77f,.36f,.12f,.83f,Surface.ARKON_ORANGE)
+            m.block(x*1.22f,.76f,-.77f,.46f,.20f,1.04f,Surface.ARKON_EXP_GRAPHITE)
+            m.block(x*1.28f,.91f,-.77f,.36f,.12f,.83f,Surface.ARKON_EXP_COPPER)
             m.box(x*1.33f,.97f,-.33f,.30f,.07f,.045f,Surface.ARKON_GLASS)
-            m.block(x*1.39f,.53f,-4.10f,.41f,.13f,1.18f,Surface.ARKON_WHITE)
+            m.block(x*1.39f,.53f,-4.10f,.41f,.13f,1.18f,Surface.ARKON_EXP_IVORY)
             for(j in 0..5){
                 val z=-5.72f+j*.31f
                 m.box(x*(1.57f+j*.087f),-.045f,z,.05f,.05f,.21f,Surface.ARKON_BLUE)
             }
         }
         // Stepped deck and tall, wide command bridge (side/front reference).
-        m.block(0f,.72f,3.02f,.67f,.15f,2.18f,Surface.ARKON_WHITE)
-        m.block(0f,.90f,1.02f,.86f,.15f,1.45f,Surface.ARKON_GRAPHITE)
-        m.block(0f,1.05f,-1.30f,.91f,.20f,1.62f,Surface.ARKON_GRAPHITE)
-        m.block(0f,1.36f,-1.58f,.61f,.23f,.96f,Surface.ARKON_DARK)
-        m.block(0f,1.62f,-1.66f,.82f,.14f,1.18f,Surface.ARKON_WHITE)
-        m.block(0f,1.79f,-1.72f,.53f,.09f,.76f,Surface.ARKON_GRAPHITE)
+        m.block(0f,.72f,3.02f,.67f,.15f,2.18f,Surface.ARKON_EXP_IVORY)
+        m.block(0f,.90f,1.02f,.86f,.15f,1.45f,Surface.ARKON_EXP_GRAPHITE)
+        m.block(0f,1.05f,-1.30f,.91f,.20f,1.62f,Surface.ARKON_EXP_GRAPHITE)
+        m.block(0f,1.36f,-1.58f,.61f,.23f,.96f,Surface.ARKON_EXP_DARK)
+        m.block(0f,1.62f,-1.66f,.82f,.14f,1.18f,Surface.ARKON_EXP_IVORY)
+        m.block(0f,1.79f,-1.72f,.53f,.09f,.76f,Surface.ARKON_EXP_GRAPHITE)
         m.box(0f,1.55f,-1.13f,1.17f,.11f,.075f,Surface.ARKON_GLASS)
         for(j in 0..8)m.box((j-4)*.12f,1.53f,-1.087f,.075f,.044f,.018f,Surface.ARKON_BLUE)
         for(side in listOf(-1,1)){

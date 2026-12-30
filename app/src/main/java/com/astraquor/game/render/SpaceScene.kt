@@ -229,6 +229,7 @@ class SpaceScene:ApplicationAdapter(){
     private var targonArtTexture:Texture?=null
     private var eliorArtTexture:Texture?=null
     private var arkonArtTexture:Texture?=null
+    private var expeditionTexture:Texture?=null
     private val exhaustModels=mutableMapOf<Int,Model>()
     private var exhausts=emptyList<ModelInstance>()
     private var activeExhaustKey=-1
@@ -390,7 +391,8 @@ class SpaceScene:ApplicationAdapter(){
         // Prepare the persistent player hull before the first flight frame.
         val metal=VektarModel.createMetalTexture().also{metalTexture=it}
         val art=VektarModel.createArkonTexture().also{arkonArtTexture=it}
-        models[24]=VektarModel.create(ArkonM7.flightHull,metal,null,null,null,art,null)
+        val expedition=expeditionTexture?:VektarModel.createExpeditionTexture().also{expeditionTexture=it}
+        models[24]=VektarModel.create(ArkonM7.flightHull,metal,null,null,null,art,null,expedition)
         bridgeHull=ModelInstance(models.getValue(24))
         bridge=ArkonBridge()
         exhaustModels[4]=VektarExhaust.create(true,false,false)
@@ -427,7 +429,8 @@ class SpaceScene:ApplicationAdapter(){
                 3->civilianEliorTexture?:VektarModel.createCivilianTexture(4).also{civilianEliorTexture=it}
                 else->null
             }else null
-            val model=models.getOrPut(key){VektarModel.create(if(trial==null)ships[index] else if(trial.civilian)CivilianFleet.hull(ships[index],index) else MilitaryArmament.hull(ships[index]),metal,art,targonArt,eliorArt,arkonArt,civilianArt)}
+            val expedition=if(trial==null)expeditionTexture?:VektarModel.createExpeditionTexture().also{expeditionTexture=it}else null
+            val model=models.getOrPut(key){VektarModel.create(if(trial==null)ships[index] else if(trial.civilian)CivilianFleet.hull(ships[index],index) else MilitaryArmament.hull(ships[index]),metal,art,targonArt,eliorArt,arkonArt,civilianArt,expedition)}
             current=ModelInstance(model);currentIndex=key
             exhausts=emptyList()
         }
@@ -2075,6 +2078,7 @@ class SpaceScene:ApplicationAdapter(){
         targonArtTexture?.dispose();targonArtTexture=null
         eliorArtTexture?.dispose();eliorArtTexture=null
         arkonArtTexture?.dispose();arkonArtTexture=null
+        expeditionTexture?.dispose();expeditionTexture=null
         exhausts=emptyList();exhaustModels.values.forEach{it.dispose()};exhaustModels.clear()
         bridge?.dispose();bridge=null
         practiceModels.values.forEach{it.dispose()};practiceModels.clear();practiceTargets.clear();targetMarks=emptyList();celestialMarks=emptyList()
