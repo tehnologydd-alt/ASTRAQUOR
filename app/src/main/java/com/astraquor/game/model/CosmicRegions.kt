@@ -7,10 +7,10 @@ import kotlin.random.Random
 object CosmicRegions {
     enum class Kind { ORDINARY, COLOURED_NEBULA, DARK_NEBULA, BINARY, REMNANT, PULSAR, QUASAR }
     enum class Gas(val label:String,val bright:SkyRgb,val shadow:SkyRgb,val opacity:Float,val interference:Double){
-        CYAN("Голубая туманность",SkyRgb(.17f,.66f,.88f),SkyRgb(.035f,.12f,.26f),.70f,.22),
-        CRIMSON("Красная туманность",SkyRgb(.93f,.24f,.15f),SkyRgb(.23f,.035f,.07f),.75f,.25),
-        VIOLET("Фиолетовая туманность",SkyRgb(.65f,.29f,.91f),SkyRgb(.10f,.035f,.24f),.72f,.25),
-        DARK("Тёмная туманность",SkyRgb(.17f,.18f,.25f),SkyRgb(.008f,.013f,.024f),.92f,.42)
+        CYAN("Голубая туманность",SkyRgb(.23f,.77f,1f),SkyRgb(.035f,.075f,.17f),.70f,.22),
+        CRIMSON("Красная туманность",SkyRgb(1f,.32f,.19f),SkyRgb(.22f,.035f,.06f),.75f,.25),
+        VIOLET("Фиолетовая туманность",SkyRgb(.72f,.36f,1f),SkyRgb(.09f,.025f,.22f),.72f,.25),
+        DARK("Тёмная туманность",SkyRgb(.25f,.27f,.33f),SkyRgb(.006f,.009f,.018f),.92f,.42)
     }
     data class Nebula(val systemId:Int,val gas:Gas,val centre:TrafficPoint,val radius:Double,val seed:Int){
         fun density(point:TrafficPoint):Double{

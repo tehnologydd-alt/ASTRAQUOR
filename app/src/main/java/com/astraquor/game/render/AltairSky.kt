@@ -575,6 +575,7 @@ internal class AltairSky {
             if(b.kind!=5&&reliefBatch!=null&&reliefShader!=null){
                 reliefShader.sun.set(ray).scl(-1f)
                 reliefShader.lavaTime=((planetTime*.42)%(2.0*PI)).toFloat()
+                reliefShader.gasTime=planetTime.toFloat()
                 reliefShader.citySeed=((b.appearance?.seed?:0) and 4095)*.037f
                 reliefShader.cityEnabled=if(cityLights&&b.kind==1)1f else 0f
                 if(system.id==0)reliefShader.sunTint.set(.91f,.90f,.86f)

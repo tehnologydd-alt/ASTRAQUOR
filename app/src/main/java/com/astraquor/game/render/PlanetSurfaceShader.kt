@@ -16,6 +16,7 @@ import com.badlogic.gdx.math.Vector3
  * a per-pixel surface normal so craters respond to the actual star light. */
 internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
     var lavaTime=0f
+    var gasTime=0f
     var citySeed=0f
     var cityEnabled=0f
     val sun=Vector3(0f,1f,0f)
@@ -33,6 +34,7 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
         program.setUniformf("u_camera",camera.position)
         program.setUniformf("u_sunTint",sunTint)
         program.setUniformf("u_lavaTime",lavaTime)
+        program.setUniformf("u_gasTime",gasTime)
         program.setUniformf("u_citySeed",citySeed)
         program.setUniformf("u_cityEnabled",cityEnabled)
         context.setDepthTest(GL20.GL_LEQUAL)
@@ -90,7 +92,7 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
             #endif
             uniform sampler2D u_colorHeight;
             uniform vec2 u_texel;
-            uniform float u_kind,u_lavaTime,u_citySeed,u_cityEnabled;
+            uniform float u_kind,u_lavaTime,u_gasTime,u_citySeed,u_cityEnabled;
             uniform vec3 u_sun;
             uniform vec3 u_sunTint;
             uniform vec3 u_camera;
@@ -100,7 +102,23 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
             varying vec3 v_normal;
             varying vec2 v_uv;
             void main(){
-                vec4 tile=texture2D(u_colorHeight,v_uv);
+                vec2 pigmentUV=v_uv;
+                if(u_kind>1.5&&u_kind<2.5){
+                    // Smooth differential rotation: neighbouring atmospheric jets
+                    // travel east and west with different velocities.
+                    float latitude=v_uv.y;
+                    float band=sin(latitude*39.0+u_citySeed*.23);
+                    float jet=sin(latitude*22.0+u_citySeed*.11);
+                    float drift=u_gasTime*(.0012+.0022*band+.0009*jet);
+                    float longitude=v_uv.x*6.2831853;
+                    float poles=smoothstep(.015,.12,latitude)*(1.0-smoothstep(.88,.985,latitude));
+                    float eddy=sin(longitude*5.0+latitude*40.0-u_gasTime*.095+u_citySeed)
+                              +.48*sin(longitude*9.0-latitude*27.0+u_gasTime*.063);
+                    float wave=sin(longitude*3.0+latitude*19.0+u_gasTime*.042);
+                    pigmentUV.x=fract(v_uv.x+drift+.007*eddy*poles);
+                    pigmentUV.y=clamp(latitude+poles*(.0045*eddy+.0035*wave),.001,.999);
+                }
+                vec4 tile=texture2D(u_colorHeight,pigmentUV);
                 // A wider central difference smooths pixel quantization, without
                 // painting random roughness onto the flat parts of the planet.
                 vec2 du=vec2(u_texel.x*1.6,0.0);
