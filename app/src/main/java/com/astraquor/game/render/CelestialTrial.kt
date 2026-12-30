@@ -17,6 +17,7 @@ internal class CelestialTrial{
     private var active=false
     private var mode=Mode.COMET
     private var elapsed=0.0
+    private var solarDose=0
     private var paused=false
     private var planetIndex=0
     private var rate=1.0
@@ -41,19 +42,27 @@ internal class CelestialTrial{
             Mode.PLANET->Clip(0.0,28.0)
         }
     }
-    @Synchronized fun start(){active=true;mode=Mode.COMET;elapsed=0.0;paused=false;rate=1.0;planetIndex=0}
+    @Synchronized fun start(){active=true;mode=Mode.COMET;elapsed=0.0;solarDose=0;paused=false;rate=1.0;planetIndex=0}
     @Synchronized fun stop(){active=false}
-    @Synchronized fun select(value:Mode){mode=value;elapsed=0.0;paused=false}
-    @Synchronized fun replay(){elapsed=0.0;paused=false}
+    @Synchronized fun select(value:Mode){mode=value;elapsed=0.0;solarDose=0;paused=false}
+    @Synchronized fun replay(){elapsed=0.0;solarDose=0;paused=false}
     @Synchronized fun togglePause(){paused=!paused}
     @Synchronized fun toggleSlow(){rate=if(rate==1.0).35 else 1.0}
     @Synchronized fun slow()=rate<1.0
-    @Synchronized fun nextPlanet(){planetIndex=(planetIndex+1)%planets.size;mode=Mode.PLANET;elapsed=0.0;paused=false}
+    @Synchronized fun nextPlanet(){planetIndex=(planetIndex+1)%planets.size;mode=Mode.PLANET;elapsed=0.0;solarDose=0;paused=false}
     @Synchronized fun advance(dt:Float):Frame?{
         if(!active)return null
         if(!paused){
-            elapsed+=dt.coerceIn(0f,.1f)*rate
-            if(elapsed>clip(mode).duration)elapsed=0.0
+            val step=dt.coerceIn(0f,.1f)*rate
+            elapsed+=step
+            if(elapsed>clip(mode).duration){elapsed=0.0;solarDose=0}
+            else if(mode==Mode.SOLAR){
+                // A separate reference point at the inhabited sector centre.
+                // The observation camera itself is not a damageable vessel.
+                val events=SolarStorms.sample(system,clip(mode).start+elapsed)
+                val point=TrafficPoint(0.0,0.0,0.0)
+                solarDose+=events.sumOf{SolarStorms.shieldDrain(it.exposure(point),step)}
+            }
         }
         return snapshot()
     }
@@ -92,12 +101,13 @@ internal class CelestialTrial{
                 val star=system.objects.first{it.kind.stellar}.body
                 val inward=(centre(star)*(-1.0)).unit()
                 val side=cross(inward,TrafficPoint(0.0,1.0,0.0)).unit()
-                val axis=(inward*.78+side*.63).unit()
+                val axis=(inward*.78+side*.63+(e?.waveAxis?:TrafficPoint(0.0,1.0,0.0))*.50).unit()
                 focus=centre(star)
                 val distance=max(star.radius*4.0,(e?.radius?:0.0)*1.70)
                 observer=focus+axis*distance
                 title="Солнечная вспышка · "+star.name
-                status=if(e?.launched==true)"Распространение радиационного фронта" else "Выброс плазмы"
+                status=if(e?.launched==true)"Радиационный фронт" else "Выброс плазмы"
+                status+=" · Тест щитов в центре: S "+(6000-solarDose).coerceAtLeast(0)+" / M7 "+(31000-solarDose).coerceAtLeast(0)+" / XL "+(72500-solarDose).coerceAtLeast(0)
             }
             Mode.PLANET->{
                 val obj=planets[planetIndex];val b=obj.body

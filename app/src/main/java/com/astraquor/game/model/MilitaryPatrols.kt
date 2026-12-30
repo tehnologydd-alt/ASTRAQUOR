@@ -355,6 +355,7 @@ internal class MilitaryPatrols(
         if(s.phase!=Phase.PATROL||system(s)?.name!=name)return null
         return s.health.launchMissile(cell)
     }
+    internal fun drainSolarShield(id:Int,amount:Int):Int=ships[id-FIRST_ID]?.health?.drainShield(amount)?:0
     fun damage(id:Int,amount:Int):Boolean{
         val s=ships[id-FIRST_ID]?:return false
         if(!s.health.damage(amount))return false

@@ -8,11 +8,58 @@ import com.badlogic.gdx.math.Quaternion
 import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
 
-/** Thin, translucent spherical plasma fronts, not flat sprites. A single
- * indexed sphere and shader serve every star; no per-frame textures. */
+/** An expanding equatorial shock belt with spherical flanks that dissolve
+ * toward the poles. A single indexed sphere provides the curved support. */
 internal class SolarStormVisual{
     private val mesh:Mesh
     private val program=ShaderProgram(VERTEX,FRAGMENT)
+    private data class Warp(val direction:Vector3,val axis:Vector3,val angle:Float,val width:Float,val strength:Float,val phase:Float)
+    private val warps=ArrayList<Warp>(2)
+    private val ray=Vector3();private val tangent=Vector3();private val normal=Vector3()
+    fun prepareWarp(pose:FlightMotion.Pose,inverse:Quaternion?,events:List<SolarStorms.Event>){
+        warps.clear()
+        val origin=TrafficPoint(pose.x,pose.y,pose.z)
+        for(e in events){
+            if(!e.launched||e.opacity<.01f)continue
+            val offset=e.centre-origin;val distance=offset.length()
+            // The apparent tangent ring exists only outside the front.
+            if(distance<=e.radius*1.015)continue
+            val dir=offset.unit()
+            val d=Vector3(dir.x.toFloat(),dir.y.toFloat(),dir.z.toFloat())
+            val a=e.waveAxis;val axis=Vector3(a.x.toFloat(),a.y.toFloat(),a.z.toFloat())
+            if(inverse!=null){FlightAttitude.transformVector(inverse,d);FlightAttitude.transformVector(inverse,axis)}
+            val angle=asin((e.radius/distance).coerceIn(0.0,.999)).toFloat()
+            if(angle<.008f)continue
+            val width=(e.width/distance*.20).toFloat().coerceIn(.009f,.065f)
+            warps.add(Warp(d,axis,angle,width,e.opacity,e.age.toFloat()+e.seed))
+        }
+    }
+    /** Small, reversible angular ripple of distant star dots at the front.
+     * No shift to real planets, ships, collision points or HUD markers. */
+    fun warpStar(point:Vector3,cam:PerspectiveCamera){
+        for(w in warps){
+            ray.set(point).sub(cam.position)
+            val length=ray.len()
+            if(length<.001f)continue
+            ray.scl(1f/length)
+            val dot=ray.dot(w.direction).coerceIn(-1f,1f)
+            if(dot<0f)continue
+            tangent.set(ray).mulAdd(w.direction,-dot)
+            val sine=tangent.len()
+            if(sine<.00001f)continue
+            val theta=atan2(sine,dot)
+            val delta=(theta-w.angle)/w.width
+            if(abs(delta)>=1f)continue
+            normal.set(ray).scl(cos(w.angle)).sub(w.direction).nor()
+            val belt=SolarStorms.beltStrength(normal.dot(w.axis).toDouble()).toFloat()
+            if(belt<.005f)continue
+            val fade=(1f-delta*delta).pow(2)
+            val bend=.0045f*fade*belt*w.strength*sin(delta*7f+w.phase*1.7f)
+            val apparent=theta+bend
+            tangent.scl(1f/sine)
+            point.set(w.direction).scl(cos(apparent)*length).mulAdd(tangent,sin(apparent)*length).add(cam.position)
+        }
+    }
     init{
         val rows=40;val columns=64
         val vertices=FloatArray((rows+1)*(columns+1)*3)
@@ -58,6 +105,7 @@ internal class SolarStormVisual{
             }
             program.setUniformf("u_centre",centre)
             program.setUniformf("u_axis",axis)
+            program.setUniformf("u_waveAxis",vector(e.waveAxis))
             program.setUniformf("u_age",e.age.toFloat())
             program.setUniformf("u_seed",e.seed)
             program.setUniformf("u_colour",colour.r,colour.g,colour.b)
@@ -81,9 +129,9 @@ internal class SolarStormVisual{
             }
             if(e.launched&&e.opacity>.003f){
                 val exposure=e.exposure(origin)
-                layer(e.radius-e.width*.42,e.opacity*.39f,false,exposure)
-                layer(e.radius,e.opacity*.86f,false,exposure)
-                layer(e.radius+e.width*.34,e.opacity*.28f,false,exposure)
+                layer(e.radius-e.width*.42,e.opacity*.24f,false,exposure)
+                layer(e.radius,e.opacity*.96f,false,exposure)
+                layer(e.radius+e.width*.34,e.opacity*.23f,false,exposure)
             }
         }
         gl.glDepthMask(true);gl.glDisable(GL20.GL_BLEND)
@@ -100,6 +148,7 @@ internal class SolarStormVisual{
             uniform mat4 u_projView;
             uniform vec3 u_centre;
             uniform MP vec3 u_axis;
+            uniform MP vec3 u_waveAxis;
             uniform float u_radius;
             uniform MP float u_flare;
             uniform MP float u_age;
@@ -116,7 +165,11 @@ internal class SolarStormVisual{
                 float patch=smoothstep(0.60,0.99,dot(d,u_axis));
                 float ripples=0.5+0.5*sin(dot(d,vec3(19.0,8.0,14.0))+u_seed-u_age*0.65);
                 float bulge=u_flare*patch*(0.08+0.20*ripples);
-                vec3 p=u_centre+d*u_radius*(1.0+bulge);
+                float latitude=abs(dot(d,u_waveAxis));
+                float belt=1.0-smoothstep(.12,.72,latitude);
+                // Corrugated shockfront, never a perfectly smooth globe.
+                float wave=(1.0-u_flare)*belt*(.012*sin(dot(d,vec3(21.0,9.0,-18.0))+u_seed+u_age*.37)+.006*sin(dot(d,vec3(44.0,-17.0,31.0))-u_age*.51));
+                vec3 p=u_centre+d*u_radius*(1.0+bulge+wave);
                 v_normal=d;
                 v_view=normalize(-p);
                 gl_Position=u_projView*vec4(p,1.0);
@@ -134,6 +187,7 @@ internal class SolarStormVisual{
             varying vec3 v_view;
             #endif
             uniform MP vec3 u_axis;
+            uniform MP vec3 u_waveAxis;
             uniform vec3 u_colour;
             uniform MP float u_age;
             uniform MP float u_seed;
@@ -149,12 +203,19 @@ internal class SolarStormVisual{
                 float c=sin(dot(n,vec3(48.0,37.0,-23.0))+b*2.0+u_age*0.41);
                 float filament=smoothstep(0.30,0.94,0.5+0.5*sin(b*2.0+c*0.6+a*1.8));
                 float breakup=0.27+0.73*smoothstep(-0.75,0.7,a+b*0.35);
-                float front=(0.012+rim*(0.07+0.29*filament))*breakup;
-                front+=u_exposure*(0.023+0.035*filament);
+                float latitude=abs(dot(n,u_waveAxis));
+                float belt=1.0-smoothstep(.12,.72,latitude);
+                // One luminous equatorial crest with curved vapor flanks.
+                // No alpha at the poles: the visible shell never closes.
+                float crest=1.0-smoothstep(.025,.145,abs(latitude-.022*sin(b*2.3+u_age*.4)));
+                float threads=pow(filament,1.6);
+                float front=belt*(.014+rim*(.07+.20*threads))*breakup;
+                front+=crest*(.10+.47*threads)*(.42+.58*rim)*breakup;
+                front+=belt*u_exposure*(.035+.052*threads);
                 float patch=smoothstep(0.62,0.98,dot(n,u_axis));
                 float flare=patch*(0.13+0.60*filament)*(0.46+0.54*rim);
                 float alpha=mix(front,flare,u_flare)*u_strength;
-                vec3 colour=mix(u_colour,vec3(1.0,0.95,0.80),filament*(0.35+0.38*u_flare));
+                vec3 colour=mix(u_colour,vec3(1.0,0.95,0.80),filament*(0.48+0.25*u_flare));
                 gl_FragColor=vec4(colour,alpha);
             }
         """

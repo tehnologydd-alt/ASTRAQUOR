@@ -27,13 +27,43 @@ class SolarStormsTest{
                 if(p!=null&&p.launched&&e.launched&&e.age>p.age)
                     assertTrue(abs(e.radius-p.radius-e.speed*.25)<.001)
                 if(e.launched&&e.opacity>.05f){
-                    assertTrue(e.exposure(e.centre+e.axis*e.radius)>.04f)
-                    assertEquals(0f,e.exposure(e.centre+e.axis*(e.radius+e.width*2)),0f)
+                    val equator=TrafficPoint(e.waveAxis.z,0.0,-e.waveAxis.x).unit()
+                    assertTrue(e.exposure(e.centre+equator*e.radius)>.04f)
+                    assertEquals(0f,e.exposure(e.centre+equator*(e.radius+e.width*2)),0f)
+                    assertEquals(0f,e.exposure(e.centre+e.waveAxis*e.radius),0f)
                 }
             }
             previous=e
         }
         assertTrue(warned&&passed&&flare&&quiet)
+    }
+    @Test fun equalAbsoluteDrainTimesDifferentShieldCapacities(){
+        val step=.05
+        var loss=0
+        for(i in -56..56){
+            val x=i*step/2.8
+            val exposure=((1-x*x).coerceAtLeast(0.0).let{it*it}).toFloat()
+            loss+=SolarStorms.shieldDrain(exposure,step)
+        }
+        assertTrue(loss in 14_800..15_100)
+        assertTrue(6000-loss<0)
+        assertTrue(31_000-loss>15_000)
+        assertTrue(72_500-loss>57_000)
+        assertEquals(0.0,SolarStorms.beltStrength(1.0),0.0)
+        assertEquals(1.0,SolarStorms.beltStrength(0.0),0.0)
+        assertTrue(SolarStorms.beltStrength(.4) in 0.3..0.8)
+    }
+    @Test fun actualNpcDrainNeverDamagesArmorOrHull(){
+        val fit=NpcShipyard.commission(24000,FleetHullKey(0,false,0))
+        val ship=NpcMaintenance(fit)
+        val hull=ship.hull;val armor=ship.armor;val initial=ship.shield
+        assertEquals(initial,ship.drainShield(Int.MAX_VALUE))
+        assertEquals(0,ship.shield)
+        assertEquals(hull,ship.hull)
+        assertEquals(armor,ship.armor)
+        assertEquals(0,ship.drainShield(5000))
+        ship.recover((fit.shieldDelay+1f).toDouble())
+        assertTrue(ship.shield>0)
     }
     @Test fun deterministicAndIndependent(){
         for(s in GalaxyCatalog.systems){

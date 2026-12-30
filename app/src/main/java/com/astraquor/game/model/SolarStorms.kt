@@ -8,16 +8,26 @@ internal object SolarStorms{
     const val LAUNCH_DELAY=3.0
     const val FLARE_DURATION=12.0
     const val WARNING_SECONDS=8.0
+    const val SHIELD_DRAIN_PER_SECOND=5000.0
+    // Identical latitude fade for the simulation and the visible plasma belt.
+    fun beltStrength(latitude:Double)=1.0-smooth((abs(latitude)-.12)/(.72-.12))
+    fun shieldDrain(intensity:Float,seconds:Double):Int{
+        if(!seconds.isFinite()||!intensity.isFinite()||seconds<=0)return 0
+        return (SHIELD_DRAIN_PER_SECOND*intensity.coerceIn(0f,1f)*seconds.coerceAtMost(.1)).roundToInt()
+    }
     data class Event(val star:GalaxyBody,val age:Double,val speed:Double,val width:Double,
         val radius:Double,val opacity:Float,val flare:Float,val axis:TrafficPoint,val seed:Float){
         val centre get()=TrafficPoint(star.body.x,star.body.y,star.body.z)
         val launched get()=age>=LAUNCH_DELAY
+        val waveAxis get()=TrafficPoint(.11*cos(seed.toDouble()),1.0,.11*sin(seed.toDouble())).unit()
+        fun latitude(position:TrafficPoint)=(position-centre).unit().dot(waveAxis)
+        fun belt(position:TrafficPoint)=beltStrength(latitude(position))
         fun arrivalIn(position:TrafficPoint):Double=
             (position.distance(centre)-star.body.radius)/speed+LAUNCH_DELAY-age
         fun exposure(position:TrafficPoint):Float{
             if(!launched)return 0f
             val d=abs(position.distance(centre)-radius)/width
-            return (if(d>=1.0)0.0 else (1.0-d*d).pow(2)*opacity).toFloat()
+            return (if(d>=1.0)0.0 else (1.0-d*d).pow(2)*opacity*belt(position)).toFloat()
         }
     }
     data class Alert(val star:String,val seconds:Double,val intensity:Float){
@@ -56,7 +66,7 @@ internal object SolarStorms{
     fun alert(system:GalaxySystem,seconds:Double,position:TrafficPoint):Alert? =
         sample(system,seconds).mapNotNull{e->
             val exposure=e.exposure(position);val eta=e.arrivalIn(position)
-            if(exposure>.015f||eta in 0.0..WARNING_SECONDS)
+            if(exposure>.015f||(e.belt(position)>.015&&eta in 0.0..WARNING_SECONDS))
                 Alert(e.star.body.name,eta.coerceAtLeast(0.0),exposure) else null
         }.maxWithOrNull(compareBy<Alert>{it.passing}.thenBy{it.intensity}.thenBy{-it.seconds})
 }

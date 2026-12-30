@@ -80,6 +80,11 @@ internal class PirateFleet{
         val r=raidFor(id)?:return false
         r.target=null;r.hostile=true;r.phase=Phase.ATTACK;r.time=0.0;return true
     }
+    // Radiation is not an attack: no change to pirate hostility or orders.
+    internal fun drainSolarShield(id:Int,amount:Int):Int{
+        guardFor(id)?.let{return it.ship.health.drainShield(amount)}
+        return raidFor(id)?.ships?.firstOrNull{it.id==id}?.health?.drainShield(amount)?:0
+    }
     fun damage(id:Int,n:Int):Boolean{
         guardFor(id)?.let{g->
             if(g.phase==GuardPhase.BERTH||g.phase==GuardPhase.LOST)return false

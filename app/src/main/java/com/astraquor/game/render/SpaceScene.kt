@@ -276,12 +276,13 @@ class SpaceScene:ApplicationAdapter(){
     }
     private val projectedStar=Vector3()
     private val trialTarget=Vector3()
-    private fun drawTrialSpace(w:Float,h:Float,radius:Float){
+    private fun drawTrialSpace(w:Float,h:Float,radius:Float,warp:Boolean=false){
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
         stars.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
         stars.begin(ShapeRenderer.ShapeType.Filled)
         trialStars.forEachIndexed{i,point->
             projectedStar.set(point).scl(radius)
+            if(warp)altairSky.warpBackgroundStar(projectedStar,camera)
             camera.project(projectedStar,0f,0f,w,h)
             if(projectedStar.z in 0f..1f&&projectedStar.x in 0f..w&&projectedStar.y in 0f..h){
                 val bright=i%13==0
@@ -292,7 +293,7 @@ class SpaceScene:ApplicationAdapter(){
         stars.end()
     }
     private fun drawPlayerSpace(w:Float,h:Float,cam:PerspectiveCamera){
-        altairSky.drawNebula(cam,null,pose)
+        altairSky.drawNebula(cam,null,pose,celestialEventTime)
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
         stars.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
         stars.begin(ShapeRenderer.ShapeType.Filled)
@@ -1641,7 +1642,7 @@ class SpaceScene:ApplicationAdapter(){
         projectResourceWaypoint(cam,w,h,true)
         // Star directions remain fixed in space as heading changes. Speed
         // produces a bounded parallax effect, not a claim of sector physics.
-        altairSky.drawNebula(cam,pose.rotation().conjugate(),pose)
+        altairSky.drawNebula(cam,pose.rotation().conjugate(),pose,celestialEventTime)
         skyTravel=((skyTravel+Gdx.graphics.deltaTime.coerceAtMost(.05f)*data.speed*.004f)%35f+35f)%35f
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
         stars.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
@@ -1829,8 +1830,8 @@ class SpaceScene:ApplicationAdapter(){
         camera.direction.set(delta.x.toFloat(),delta.y.toFloat(),delta.z.toFloat()).nor()
         if(kotlin.math.abs(camera.direction.y)>.98f)camera.up.set(Vector3.Z)
         camera.normalizeUp();camera.update()
-        altairSky.drawNebula(camera,null,f.pose)
-        drawTrialSpace(w,h,100f)
+        altairSky.drawNebula(camera,null,f.pose,f.time)
+        drawTrialSpace(w,h,100f,true)
         altairSky.draw(camera,null,f.pose,null,f.time)
     }
     override fun render(){

@@ -137,6 +137,14 @@ class Targeting {
     }
     /** A complete combo stays on its original target; never leaks damage
      * onto the next automatically selected enemy. */
+    internal fun drainSolarShield(id:Int,amount:Int):Int{
+        val old=items.firstOrNull{it.id==id&&it.hp>0}?:return 0
+        val lost=minOf(old.shield,amount.coerceAtLeast(0))
+        if(lost<=0)return 0
+        val next=old.copy(shield=old.shield-lost,shieldDelay=old.loadout?.shieldDelay?:0f,shieldCarry=0f)
+        items=items.map{if(it.id==id)next else it}
+        return lost
+    }
     fun damage(id:Int,amount:Int,shieldBonus:Int=0):Boolean{
         val old=items.firstOrNull{it.id==id&&it.hp>0}?:return false
         val extra=shieldBonus.coerceAtLeast(0)

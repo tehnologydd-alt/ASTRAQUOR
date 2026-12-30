@@ -87,6 +87,11 @@ class StoryCampaign {
         }
         return 0
     }
+    internal fun drainSolarShield(id:Int,amount:Int):Int{
+        if(!owns(id))return 0
+        val i=id-ids.first
+        return if(health[i]>0)system(i).drainShield(amount) else 0
+    }
     fun damage(id:Int,amount:Int):Boolean{
         if(!owns(id)||amount<=0)return false
         val i=id-ids.first

@@ -760,6 +760,7 @@ class GameState {
         if(deadCampaign.completed&&!falseWarCampaign.available){falseWarCampaign.unlock(sector,diplomacy);storyCampaign.unread=true;log("АСТРА: дипломатический инцидент")}
         if(falseWarCampaign.completed&&!falseWarCampaign.settled){val reward=falseWarCampaign.settle(diplomacy);credits+=reward;storyCampaign.unread=true;log("Сюжет: "+falseWarCampaign.result+" · Награда: "+reward+" кр.")}
         scriptedFighters.advance(sector,rawScriptedContacts(sector),TrafficPoint(pose.x,pose.y,pose.z),time,::storyHostile)
+        advanceSolarShields(time)
         production.advance(time)
         val operations=StationLandingSignals.operations(trafficContacts,docking.port,docking.phase,docking.paused||docking.obstruction.isNotEmpty())
         stationLandingSignals.update(dt,reservedTrafficPorts(sector).associateWith{PortOperation.BLOCKED}+operations)
@@ -777,6 +778,41 @@ class GameState {
     private val ionStorm=IonStormField()
     val ionField get()=IonStormField.local(currentSystem.researchSites,pose)
     internal val solarStormAlert get()=SolarStorms.alert(currentSystem,survey.activeSeconds,TrafficPoint(pose.x,pose.y,pose.z))
+    private fun advanceSolarShields(seconds:Double){
+        if(seconds<=0.0)return
+        val waves=SolarStorms.sample(currentSystem,survey.activeSeconds).filter{it.launched&&it.opacity>.001f}
+        if(waves.isEmpty())return
+        fun amount(point:TrafficPoint)=waves.sumOf{SolarStorms.shieldDrain(it.exposure(point),seconds)}
+        if(hp>0&&!wormhole.active&&shield>0){
+            val lost=minOf(shield,amount(playerPoint()))
+            if(lost>0){shield-=lost;recovery.onDamage(this)}
+        }
+        // Only real shield reservoirs, never general damageTrafficAt(): no
+        // reputation, pirate hostility, cargo loss, armor wear or hull injury.
+        for(c in trafficContacts){
+            if(c.shieldPoints<=0)continue
+            val n=amount(c.position)
+            if(n<=0)continue
+            when{
+                pirates.owns(c.id)->pirates.drainSolarShield(c.id,n)
+                huntCampaign.owns(c.id)->huntCampaign.drainSolarShield(c.id,n)
+                convoyCampaign.owns(c.id)->convoyCampaign.drainSolarShield(c.id,n)
+                storyCampaign.owns(c.id)->storyCampaign.drainSolarShield(c.id,n)
+                interstellar.owns(c.id)->interstellar.drainSolarShield(c.id,n)
+                militaryPatrols.owns(c.id)->militaryPatrols.drainSolarShield(c.id,n)
+                alliedMining.owns(c.id)->alliedMining.drainSolarShield(c.id,n)
+                c.id in 1_000_000_000 until 1_900_000_000->0 // ledger-only contract hulls
+                sector=="Альтаир-7"->altairWorld.drainSolarShield(c.id,n)
+                else->factionWorld()?.drainSolarShield(c.id,n)?:0
+            }
+        }
+        if(battle)for(target in targeting.targets){
+            if(target.hp<=0||target.shield<=0)continue
+            val scale=ShipScale.WORLD_METRES.toDouble()
+            val n=amount(TrafficPoint(target.x*scale,target.y*scale,target.z*scale))
+            if(n>0)targeting.drainSolarShield(target.id,n)
+        }
+    }
     val ionDischargeActive get()=ionStorm.flashing
     val wormholeIntensity get()=wormhole.intensity
     fun canEnterWormhole(site:ResearchSite)=site in currentSystem.researchSites&&routeFlightReady&&

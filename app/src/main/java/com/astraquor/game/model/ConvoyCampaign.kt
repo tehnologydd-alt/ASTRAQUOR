@@ -69,6 +69,7 @@ class ConvoyCampaign {
     fun owns(id:Int)=id in 920000..920004
     private fun ship(id:Int)=fleet.getOrPut(id){val civilian=id<920003;NpcMaintenance(NpcShipyard.commission(id,FleetHullKey(if(civilian)0 else 1,civilian,0)))}
     fun hostileToPlayer(id:Int)=nodeId=="rescue"&&id in 920003..920004&&ship(id).hullFraction>0f
+    internal fun drainSolarShield(id:Int,amount:Int):Int=if(owns(id))ship(id).drainShield(amount) else 0
     fun damage(id:Int,amount:Int):Boolean=owns(id)&&amount>0&&ship(id).hullFraction>0f&&ship(id).damage(amount)
     fun encodeFleet()=(920000..920004).joinToString("|"){ship(it).encode()}
     fun restoreFleet(value:String){fleet.clear();value.split("|").forEachIndexed{i,v->if(i<5&&v.isNotEmpty())ship(920000+i).restore(v)}}

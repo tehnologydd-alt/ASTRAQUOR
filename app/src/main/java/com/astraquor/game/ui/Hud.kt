@@ -1858,7 +1858,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 val msg=headline+" · "+(ion.strength*100).toInt()+"%"+stress+"\nКруиз недоступен · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",ion.distance/1000.0)
                 if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
             }else if(solar!=null){
-                val msg=if(solar.passing)"РАДИАЦИОННАЯ ВОЛНА · "+solar.star+"\nПрохождение фронта · "+(solar.intensity*100).toInt()+"%"
+                val msg=if(solar.passing)"РАДИАЦИОННАЯ ВОЛНА · "+solar.star+"\n"+(if(s.shield>0)"ЩИТЫ ПОД НАГРУЗКОЙ" else "ЩИТЫ РАЗРЯЖЕНЫ")+" · "+(solar.intensity*100).toInt()+"%"
                     else "СОЛНЕЧНАЯ ВСПЫШКА · "+solar.star+"\nФронт через "+kotlin.math.ceil(solar.seconds).toInt()+" с"
                 if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
             }

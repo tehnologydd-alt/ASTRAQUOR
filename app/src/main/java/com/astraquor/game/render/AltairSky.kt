@@ -505,19 +505,22 @@ internal class AltairSky {
     }
     private var time=0f
     private var planetTime=0.0
-    fun drawNebula(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose){
+    fun drawNebula(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,eventTime:Double=0.0){
         camera.fieldOfView=source.fieldOfView;camera.viewportWidth=source.viewportWidth;camera.viewportHeight=source.viewportHeight
         camera.near=1f;camera.far=500f;camera.position.setZero();camera.direction.set(source.direction);camera.up.set(source.up);camera.update()
         nebula.transform.idt();if(inverse!=null)nebula.transform.rotate(inverse)
         nebula.transform.rotate(Vector3.Y,profile.yaw).rotate(Vector3.X,profile.pitch).rotate(Vector3.Z,profile.roll).scale(350f,350f,350f)
         blackHoleLens.prepare(system.researchSites,pose,inverse,camera)
+        solarStorms.prepareWarp(pose,inverse,SolarStorms.sample(system,eventTime))
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthMask(true)
         if(!blackHoleLens.drawPanorama(camera,nebula,activeNebulaTexture?:originalNebulaTexture)){
             batch.begin(camera);batch.render(nebula);batch.end()
         }
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
     }
-    fun warpBackgroundStar(point:Vector3,source:PerspectiveCamera)=blackHoleLens.warpStar(point,source)
+    fun warpBackgroundStar(point:Vector3,source:PerspectiveCamera){
+        blackHoleLens.warpStar(point,source);solarStorms.warpStar(point,source)
+    }
     fun draw(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,relicState:com.astraquor.game.model.RelicDecoder.Visual?=null,eventTime:Double=0.0){
         val dt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
         time=(time+dt)%7200f
