@@ -16,6 +16,8 @@ import kotlin.math.*
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.ArrayDeque
+import com.astraquor.game.model.SolarStorms
+import com.astraquor.game.model.TrafficPoint
 import com.astraquor.game.model.AltairSystem
 import com.astraquor.game.model.GalaxyCatalog
 import com.astraquor.game.model.GalaxySystem
@@ -37,6 +39,7 @@ internal class AltairSky {
     private val ringBandBatch=ringBandShader?.let{ModelBatch(PlanetRingBandShader.Provider(it))}
     private val researchVisuals=ResearchVisuals()
     private val celestialEvents=CelestialEventVisual()
+    private val solarStorms=SolarStormVisual()
     private val blackHoleLens=BlackHoleLens()
     private val reliefShader=PlanetSurfaceShader.create()
     private val reliefBatch=reliefShader?.let{ModelBatch(PlanetSurfaceShader.Provider(it))}
@@ -526,6 +529,12 @@ internal class AltairSky {
         camera.fieldOfView=source.fieldOfView;camera.viewportWidth=source.viewportWidth;camera.viewportHeight=source.viewportHeight
         // Include the scaled rings and stellar corona, even at the remote edge of the sector.
         camera.near=1f;camera.far=max(500f,(system.celestialBodies.maxOf{it.distance(pose)+it.radius*3.0}/AltairSystem.METRES_PER_SKY_UNIT).toFloat()+20f);camera.position.setZero()
+        val storms=SolarStorms.sample(system,eventTime)
+        val origin=TrafficPoint(pose.x,pose.y,pose.z)
+        for(storm in storms)if(storm.launched&&storm.opacity>.003f){
+            val extent=(storm.centre.distance(origin)+storm.radius+storm.width)/AltairSystem.METRES_PER_SKY_UNIT
+            camera.far=max(camera.far,extent.toFloat()+20f)
+        }
         camera.direction.set(source.direction);camera.up.set(source.up);camera.update()
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthMask(true)
         fun relative(b:Body):Vector3 {
@@ -634,6 +643,7 @@ internal class AltairSky {
             }
         }
         researchVisuals.draw(batch,camera,system.researchSites,pose,inverse,time,relicState)
+        solarStorms.draw(camera,pose,inverse,storms)
         celestialEvents.draw(camera,system,pose,inverse,eventTime,false)
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
@@ -751,7 +761,7 @@ internal class AltairSky {
     fun dispose(){
         generation?.second?.cancel(true);generation=null;pendingCloudUpload=null;clearNear();pendingPlanets.clear();warming?.cancel(true);warmQueue.clear();planetWorker.shutdownNow();warmCache.clear()
         localStationInstances.clear();localStationHolograms.clear()
-        batch.dispose();ringBandBatch?.dispose();reliefBatch?.dispose();coronaBatch?.dispose();atmosphereBatch?.dispose();researchVisuals.dispose();celestialEvents.dispose();blackHoleLens.dispose()
+        batch.dispose();ringBandBatch?.dispose();reliefBatch?.dispose();coronaBatch?.dispose();atmosphereBatch?.dispose();researchVisuals.dispose();celestialEvents.dispose();solarStorms.dispose();blackHoleLens.dispose()
         models.forEach{it.dispose()};sectorTextures.forEach{it.dispose()};sectorTextures.clear()
         activeNebulaTexture?.dispose();activeNebulaTexture=null;textures.forEach{it.dispose()}
     }

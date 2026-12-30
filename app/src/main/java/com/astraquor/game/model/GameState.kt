@@ -776,6 +776,7 @@ class GameState {
     }
     private val ionStorm=IonStormField()
     val ionField get()=IonStormField.local(currentSystem.researchSites,pose)
+    internal val solarStormAlert get()=SolarStorms.alert(currentSystem,survey.activeSeconds,TrafficPoint(pose.x,pose.y,pose.z))
     val ionDischargeActive get()=ionStorm.flashing
     val wormholeIntensity get()=wormhole.intensity
     fun canEnterWormhole(site:ResearchSite)=site in currentSystem.researchSites&&routeFlightReady&&

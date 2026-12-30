@@ -1829,8 +1829,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             val collision=s.approachWarning?.takeIf{it.startsWith("СТОЛКНОВЕНИЕ")||it.startsWith("ТОРМОЖЕНИЕ")}
             val gravity=s.blackHoleField
             val ion=s.ionField
+            val solar=s.solarStormAlert
             val defense=s.relicVisual?.defense
-            val show=defense!=null||s.wormhole.active||s.relicDecoder.active||danger!=null||collision!=null||gravity!=null||ion!=null
+            val show=defense!=null||s.wormhole.active||s.relicDecoder.active||danger!=null||collision!=null||gravity!=null||ion!=null||solar!=null
             dangerLabel.visibility=if(show)View.VISIBLE else View.GONE
             dangerLabel.setTextColor(if(s.relicDecoder.active&&danger==null&&collision==null&&!s.wormhole.active)0xff43ed80.toInt() else 0xffff777b.toInt())
             glass.externalReticle?.visibility=if(!show&&s.battle&&s.external)View.VISIBLE else View.GONE
@@ -1855,6 +1856,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 val headline=if(s.ionDischargeActive)"ИОННЫЙ РАЗРЯД" else "ИОННОЕ ПОЛЕ"
                 val stress=if(ion.shieldStress>0f)" · щиты под нагрузкой" else " · помехи энергии"
                 val msg=headline+" · "+(ion.strength*100).toInt()+"%"+stress+"\nКруиз недоступен · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",ion.distance/1000.0)
+                if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
+            }else if(solar!=null){
+                val msg=if(solar.passing)"РАДИАЦИОННАЯ ВОЛНА · "+solar.star+"\nПрохождение фронта · "+(solar.intensity*100).toInt()+"%"
+                    else "СОЛНЕЧНАЯ ВСПЫШКА · "+solar.star+"\nФронт через "+kotlin.math.ceil(solar.seconds).toInt()+" с"
                 if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
             }
         }
