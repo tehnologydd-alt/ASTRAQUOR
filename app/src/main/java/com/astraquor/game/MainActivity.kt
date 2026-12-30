@@ -554,11 +554,14 @@ class MainActivity:AndroidApplication(){
         scene.trafficActive=true
         syncScene()
         loadingFlight=true
+        val hyper=state.consumeInterstellarJump()
         flightRequest++
+        scene.jumpRequest=if(hyper)flightRequest else -1
         scene.flightFrameRequest=flightRequest
+        if(hyper){audio.stopEngine();audio.play("audio/engines/sector_jump.ogg","engines")}
         loadingView?.let{root.removeView(it)}
         val cover=FrameLayout(this).apply{
-            setBackgroundColor(android.graphics.Color.rgb(5,9,16))
+            setBackgroundColor(if(hyper)android.graphics.Color.TRANSPARENT else android.graphics.Color.rgb(5,9,16))
             isClickable=true;isFocusable=true
         }
         val column=android.widget.LinearLayout(this).apply{
@@ -568,10 +571,16 @@ class MainActivity:AndroidApplication(){
         fun line(value:String,size:Float,color:Int)=android.widget.TextView(this).apply{
             text=value;textSize=size;setTextColor(color);gravity=android.view.Gravity.CENTER
         }
+        if(hyper){
+            column.gravity=android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
+            column.setPadding(0,0,0,(24*resources.displayMetrics.density).toInt())
+            column.addView(line("ГИПЕРПРОСТРАНСТВО · ${state.sector}",18f,0xffc8ecff.toInt()))
+        }else{
         column.addView(line("A S T R A Q U O R",30f,0xffffa32b.toInt()))
         column.addView(android.widget.ProgressBar(this).apply{indeterminateTintList=android.content.res.ColorStateList.valueOf(0xffffa32b.toInt())})
         column.addView(line("Загрузка звёздной системы: ${state.sector}",18f,0xffd4e4ef.toInt()))
         column.addView(line("Подготовка графических ресурсов…",14f,0xff8b9bab.toInt()))
+        }
         cover.addView(column,FrameLayout.LayoutParams(-1,-1))
         loadingView=cover;root.addView(cover,FrameLayout.LayoutParams(-1,-1))
         // Publish the request only after the cover and simulation gate exist.

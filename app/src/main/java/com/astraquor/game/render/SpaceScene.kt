@@ -294,6 +294,7 @@ class SpaceScene:ApplicationAdapter(){
         stars.end()
     }
     private fun drawPlayerSpace(w:Float,h:Float,cam:PerspectiveCamera){
+        if(inHyperspace){jumpBackground(w,h);return}
         altairSky.drawNebula(cam,null,pose,celestialEventTime)
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
         stars.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
@@ -541,7 +542,7 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
-        if(trial==null){
+        if(trial==null&&!inHyperspace){
             planetRings.draw(camera,visualSystem,pose,false)
             altairSky.drawLocalEvents(camera,null,pose,celestialEventTime)
             if(visualSystem.stations.isNotEmpty())altairSky.drawStations(camera,null,pose,ShipScale.sceneMetresPerUnit,stationSignals)
@@ -588,16 +589,16 @@ class SpaceScene:ApplicationAdapter(){
             }
         }
         if(trial==null){
-            modelBatch.begin(camera);renderAsteroids(camera,false);renderMiningDrones(camera,false);modelBatch.end()
+            if(!inHyperspace){modelBatch.begin(camera);renderAsteroids(camera,false);renderMiningDrones(camera,false);modelBatch.end()}
             if(showHull){renderPlayerTurrets(camera);renderLaunchLids(camera)}
         }
-        if(trial==null){
+        if(trial==null&&!inHyperspace){
             modelBatch.begin(camera);renderEnemies(camera,w,h,false);modelBatch.end()
             if(telemetry.battle||missileFlights.isNotEmpty()||missileLaunchFx.isNotEmpty()||missileExplosions.isNotEmpty())renderMissiles(camera,false)
         }
-        if(trial==null)drawShieldField(camera,false)
-        if(trial==null&&(telemetry.battle||combatImpacts.isNotEmpty()||combatPulses.isNotEmpty()))drawCombatPulses(camera,false)
-        if(trial==null){drawHullDamage(camera,false);drawMiningEffects(camera,false);drawShipExplosions(camera,false);drawCargoTeleport(camera,false)}
+        if(trial==null&&!inHyperspace)drawShieldField(camera,false)
+        if(trial==null&&!inHyperspace&&(telemetry.battle||combatImpacts.isNotEmpty()||combatPulses.isNotEmpty()))drawCombatPulses(camera,false)
+        if(trial==null&&!inHyperspace){drawHullDamage(camera,false);drawMiningEffects(camera,false);drawShipExplosions(camera,false);drawCargoTeleport(camera,false)}
         if(showEffects&&(!playerDestroyed||trial!=null)){
             val shipTransform=current?.transform
             if(shipTransform!=null){
@@ -622,7 +623,7 @@ class SpaceScene:ApplicationAdapter(){
                 modelBatch.end()
             }
         }
-        if(trial==null)drawCruiseTunnel(camera,false)
+        if(trial==null){if(!inHyperspace)drawCruiseTunnel(camera,false);jumpExit(w,h)}
     }
     private fun renderLaunchLids(cam:PerspectiveCamera,shipTransform:Matrix4?=current?.transform){
         val transform=shipTransform?:return
@@ -1643,6 +1644,7 @@ class SpaceScene:ApplicationAdapter(){
         projectResourceWaypoint(cam,w,h,true)
         // Star directions remain fixed in space as heading changes. Speed
         // produces a bounded parallax effect, not a claim of sector physics.
+        if(inHyperspace){jumpBackground(w,h)}else{
         altairSky.drawNebula(cam,pose.rotation().conjugate(),pose,celestialEventTime)
         skyTravel=((skyTravel+Gdx.graphics.deltaTime.coerceAtMost(.05f)*data.speed*.004f)%35f+35f)%35f
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
@@ -1665,26 +1667,28 @@ class SpaceScene:ApplicationAdapter(){
         drawNavigationRefs(w,h,cam,true)
         stars.end()
         altairSky.draw(cam,inverse,pose,relicVisual,celestialEventTime)
+        }
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
+        if(!inHyperspace){
         planetRings.draw(cam,visualSystem,pose,true)
-        altairSky.drawLocalEvents(cam,inverse,pose,celestialEventTime)
-        if(visualSystem.stations.isNotEmpty())altairSky.drawStations(cam,inverse,pose,ShipScale.sceneMetresPerUnit,stationSignals)
+        altairSky.drawLocalEvents(cam,pose.rotation().conjugate(),pose,celestialEventTime)
+        if(visualSystem.stations.isNotEmpty())altairSky.drawStations(cam,pose.rotation().conjugate(),pose,ShipScale.sceneMetresPerUnit,stationSignals)
+        }
         // Actual flight hull, mounted turrets and animated launch lids in ship-local coordinates.
         val hull=bridgeHull
         hull?.let{tintShield(it)}
         engineGlow.set(0f,0f,0f,glowPosition,0f)
         modelBatch.begin(cam)
-        renderAsteroids(cam,true)
-        renderMiningDrones(cam,true)
-        renderEnemies(cam,w,h,true)
+        if(!inHyperspace){renderAsteroids(cam,true);renderMiningDrones(cam,true);renderEnemies(cam,w,h,true)}
         if(hull!=null)modelBatch.render(hull,environment)
         modelBatch.end()
         if(hull!=null){
             renderPlayerTurrets(cam,hull.transform)
             renderLaunchLids(cam,hull.transform)
         }
+        if(!inHyperspace){
         if(data.battle||missileFlights.isNotEmpty()||missileLaunchFx.isNotEmpty()||missileExplosions.isNotEmpty())renderMissiles(cam,true)
         drawShieldField(cam,true)
         if(data.battle||combatImpacts.isNotEmpty()||combatPulses.isNotEmpty())drawCombatPulses(cam,true)
@@ -1693,6 +1697,8 @@ class SpaceScene:ApplicationAdapter(){
         drawCargoTeleport(cam,true)
         drawMiningEffects(cam,true)
         drawCruiseTunnel(cam,true)
+        }
+        jumpExit(w,h)
         // Interior has its own meter-like scale but shares exterior lens and look direction.
         // Depth-only clear ensures the physical window frame and crew occlude the exterior.
         val inside=bridgeInteriorCamera
@@ -1755,6 +1761,31 @@ class SpaceScene:ApplicationAdapter(){
     }
     @Volatile var menuOnly=true
     @Volatile var flightFrameRequest=0
+    @Volatile var jumpRequest=-1
+    private var activeJumpRequest=-1
+    private var jumpTransit:HyperspaceTransit?=null
+    private var hyperspace:HyperspaceVisual?=null
+    private val inHyperspace get()=jumpTransit?.phase==HyperspaceTransit.Phase.TUNNEL
+    private fun jumpBackground(w:Float,h:Float){
+        val transit=jumpTransit?:return
+        val visual=hyperspace?:HyperspaceVisual().also{hyperspace=it}
+        visual.draw(w,h,transit.seconds)
+    }
+    private fun jumpExit(w:Float,h:Float){
+        val transit=jumpTransit?:return
+        if(transit.phase==HyperspaceTransit.Phase.EXIT){
+            val origin=if(mode==1)camera.project(Vector3(),0f,0f,w,h)else null
+            val x=if(origin!=null)(origin.x/w*2f-1f).coerceIn(-.6f,.6f)else 0f
+            val y=if(origin!=null)(origin.y/h*2f-1f).coerceIn(-.6f,.6f)else 0f
+            hyperspace?.draw(w,h,transit.seconds,transit.exit,x,y)
+        }
+    }
+    private fun drawLoadingTunnel(w:Float,h:Float){
+        if(!inHyperspace)return
+        Gdx.gl.glViewport(0,0,w.toInt(),h.toInt());Gdx.gl.glDepthMask(true)
+        Gdx.gl.glClearColor(.025f,.055f,.13f,1f);Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
+        jumpBackground(w,h)
+    }
     @Volatile var flightFrameReady=0
     private var frameReportAt=0L
     private var framePeak=0.0
@@ -1850,6 +1881,10 @@ class SpaceScene:ApplicationAdapter(){
             Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
             return
         }
+        if(activeJumpRequest!=request){
+            activeJumpRequest=request
+            jumpTransit=if(jumpRequest==request)HyperspaceTransit() else null
+        }
         reportFrameTiming()
         val fxDt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
         val target=poseTimeline.sample(sector,System.nanoTime())?:targetPose
@@ -1876,6 +1911,8 @@ class SpaceScene:ApplicationAdapter(){
             val name=sector
             jumpStage("sector_cleanup"){selectSky(GalaxyCatalog.get(name))}
             jumpStage("sky_select"){altairSky.selectSector(name)}
+            if(inHyperspace)altairSky.advanceJumpLoading()
+            jumpTransit?.advance(Gdx.graphics.deltaTime,preparedFlightRequest==request&&altairSky.jumpBaseReady)
             jumpStage("asteroid_prepare"){prepareAsteroids()}
             FlightCrashReport.renderStage="cargo preparation"
             jumpStage("cargo_prepare"){prepareCargo(forceModel=preparedFlightRequest!=request)}
@@ -1885,10 +1922,10 @@ class SpaceScene:ApplicationAdapter(){
             if(warmupRequest!=request){warmupRequest=request;preparedFrames=0}
             val initial=preparedFlightRequest!=request
             val ready=jumpStage("fleet_prepare"){prepareFlightModels(initial)}
-            if(initial&&!ready)return
+            if(initial&&!ready){drawLoadingTunnel(w,h);return}
             if(initial){
                 FlightCrashReport.renderStage="GPU warmup"
-                if(!jumpStage("gpu_warmup"){warmFlightGpu(w.toInt(),h.toInt())})return
+                if(!jumpStage("gpu_warmup"){warmFlightGpu(w.toInt(),h.toInt())}){drawLoadingTunnel(w,h);return}
                 preparedFlightRequest=request
             }else if(ready&&!telemetry.battle&&lastRenderMs<25.0){
                 FlightCrashReport.renderStage="neighbour station warmup"
@@ -1922,15 +1959,14 @@ class SpaceScene:ApplicationAdapter(){
                 val ended=System.nanoTime()
                 lastCompositeMs=(ended-sceneEnded)/1_000_000.0;lastRenderMs=(ended-started)/1_000_000.0
             }
-            if(trial==null){reportJumpFrame();if(++preparedFrames>=2)flightFrameReady=request}
+            if(trial==null&&!inHyperspace){reportJumpFrame();if(++preparedFrames>=2&&jumpTransit?.phase!=HyperspaceTransit.Phase.EXIT)flightFrameReady=request}
             return
         }
         FlightCrashReport.renderStage="bridge rendering"
         jumpStage("bridge_render"){renderBridge(w,h)}
         val ended=System.nanoTime()
         lastSceneMs=(ended-sceneStarted)/1_000_000.0;lastCompositeMs=0.0;lastRenderMs=(ended-started)/1_000_000.0
-        reportJumpFrame()
-        if(++preparedFrames>=2)flightFrameReady=request
+        if(!inHyperspace){reportJumpFrame();if(++preparedFrames>=2&&jumpTransit?.phase!=HyperspaceTransit.Phase.EXIT)flightFrameReady=request}
     }
     override fun dispose(){
         cargoInstances.clear();cargoModel?.dispose();cargoModel=null;cargoModelFailed=false;frameCargo.clear();nearCargo.clear();nearCargoIds.clear();drillingScratch.clear();cargoContacts=emptyList();cargoMarks=emptyList();cargoTeleports=emptyList();wreckVisuals.dispose();frameWrecks=emptyList();wreckContacts=emptyList();wreckMarks=emptyList()
@@ -1967,7 +2003,7 @@ class SpaceScene:ApplicationAdapter(){
         lidModel?.dispose();lidModel=null;lidInstances.clear()
         missileRenderPool.clear();missileModel?.dispose();missileModel=null
         combatVisuals?.dispose();combatVisuals=null
-        modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();cruiseTunnel?.dispose();stars.dispose();altairSky.dispose();planetRings.dispose()
+        modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();cruiseTunnel?.dispose();hyperspace?.dispose();stars.dispose();altairSky.dispose();planetRings.dispose()
     }
 }
 

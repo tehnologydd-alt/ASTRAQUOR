@@ -1300,6 +1300,10 @@ class GameState {
         restoreScanner(type);return true
     }
     fun upgradeScanner():Boolean=upgradeModule(6,false)
+    private var pendingInterstellarJump=false
+    fun consumeInterstellarJump():Boolean{
+        val pending=pendingInterstellarJump;pendingInterstellarJump=false;return pending
+    }
     fun changeSector(destination:String):Boolean{
         if(!canJumpTo(destination))return false
         prioritizeNeighbour(destination)
@@ -1311,6 +1315,7 @@ class GameState {
         val origin=sector
         val jumpStarted=if(com.astraquor.game.MemoryDiagnostics.active)System.nanoTime() else 0L
         sector=destination;approachWarning=null;restoreFlight(FlightMotion.Pose())
+        pendingInterstellarJump=true
         if(jumpStarted!=0L&&com.astraquor.game.MemoryDiagnostics.active)com.astraquor.game.MemoryDiagnostics.jumpSnapshot=com.astraquor.game.MemoryDiagnostics.JumpSnapshot(
             origin,destination,jumpStarted,(System.nanoTime()-jumpStarted)/1_000_000.0)
         crew.award(CrewMember.CROSS,20L)

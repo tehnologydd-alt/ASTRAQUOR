@@ -18,6 +18,8 @@ internal class PlanetAtmosphereShader(private val program:ShaderProgram):Shader{
     val sun=Vector3(0f,1f,0f)
     val starTint=Vector3(1f,1f,1f)
     val atmosphere=Vector3(.32f,.66f,1f)
+    var cloudPhase=0f
+    var cloudSeed=0f
     private val normalMatrix=Matrix3()
     private lateinit var context:RenderContext
     override fun init(){}
@@ -31,6 +33,8 @@ internal class PlanetAtmosphereShader(private val program:ShaderProgram):Shader{
         program.setUniformf("u_sun",sun)
         program.setUniformf("u_starTint",starTint)
         program.setUniformf("u_atmosphere",atmosphere)
+        program.setUniformf("u_cloudPhase",cloudPhase)
+        program.setUniformf("u_cloudSeed",cloudSeed)
         context.setDepthTest(GL20.GL_LEQUAL)
         context.setDepthMask(false)
         context.setCullFace(GL20.GL_BACK)
@@ -78,6 +82,7 @@ internal class PlanetAtmosphereShader(private val program:ShaderProgram):Shader{
             precision highp float;
             #endif
             uniform sampler2D u_clouds;
+            uniform float u_cloudPhase,u_cloudSeed;
             uniform vec3 u_camera;
             uniform vec3 u_sun;
             uniform vec3 u_starTint;
@@ -92,9 +97,24 @@ internal class PlanetAtmosphereShader(private val program:ShaderProgram):Shader{
                 float day=smoothstep(-.12,.22,sunshine);
                 float lit=max(0.0,sunshine);
                 float limb=pow(1.0-max(0.0,dot(n,view)),3.2);
-                vec4 cloud=texture2D(u_clouds,v_uv);
-                float ca=cloud.a*(.16+.84*day);
-                vec3 cc=cloud.rgb*(vec3(.045,.055,.075)+u_starTint*(.24+.76*lit)*day);
+                // Advect two cloud fields independently. Periodic distortion
+                // changes their silhouettes and density without resetting a clock.
+                float a=v_uv.x*6.283185;
+                float pole=sin(v_uv.y*3.141593);
+                float phase=u_cloudPhase;
+                vec2 flow=vec2(.025*sin(a*3.0+v_uv.y*15.0-phase+u_cloudSeed),
+                    .023*sin(a*5.0-v_uv.y*11.0+phase*2.0))*pole;
+                vec2 upperFlow=vec2(.040*sin(a*2.0+v_uv.y*9.0+phase*2.0),
+                    .035*sin(a*4.0+v_uv.y*17.0-phase+u_cloudSeed))*pole;
+                vec4 lower=texture2D(u_clouds,vec2(v_uv.x+flow.x,clamp(v_uv.y+flow.y,0.0,1.0)));
+                vec4 upper=texture2D(u_clouds,vec2(v_uv.x+.31+upperFlow.x+phase/6.283185,clamp(v_uv.y+upperFlow.y,0.0,1.0)));
+                float shape=.055*sin(a*9.0+v_uv.y*29.0+phase+u_cloudSeed)+.035*sin(a*3.0-v_uv.y*19.0-phase*2.0);
+                float low=smoothstep(.08,.68,lower.a+shape*pole);
+                float high=smoothstep(.12,.68,upper.a-shape*pole)*.46;
+                float density=1.0-(1.0-low*.79)*(1.0-high);
+                float ca=density*(.16+.84*day);
+                vec3 pigment=mix(lower.rgb,upper.rgb,high/max(low+high,.001));
+                vec3 cc=pigment*(vec3(.045,.055,.075)+u_starTint*(.24+.76*lit)*day);
                 float aa=(.018+.46*limb)*(.04+.96*day);
                 vec3 ac=u_atmosphere*(.10+.90*day)*(.55+.45*lit);
                 float alpha=ca+aa*(1.0-ca);

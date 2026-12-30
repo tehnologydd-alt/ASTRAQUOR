@@ -72,8 +72,13 @@ internal class AltairSky {
         for(i in 0 until (requests.maxOfOrNull{it.size}?:0))
             for(list in requests)list.getOrNull(i)?.let{warmQueue.add(it.copy(detail=true))}
     }
+    private var jumpLoading=false
+    val jumpBaseReady get()=generation?.first?.detail!=false&&pendingPlanets.none{!it.detail}&&pendingCloudUpload==null
+    fun advanceJumpLoading(){
+        jumpLoading=true;pumpPlanets();pumpWarm();reportMemory()
+    }
     private fun pumpWarm(){
-        if(generation!=null||pendingPlanets.isNotEmpty())return
+        if(generation!=null||(if(jumpLoading)pendingPlanets.any{!it.detail} else pendingPlanets.isNotEmpty()))return
         if(warming?.isDone==false)return
         warming=null
         val request=warmQueue.pollFirst()?:return
@@ -241,7 +246,7 @@ internal class AltairSky {
             }catch(e:Exception){Gdx.app.error("Altair","Cloud upload failed; retaining fallback",e)}
             return
         }
-        val job=generation?:return
+        val job=generation?:run{if(!jumpLoading||pendingPlanets.firstOrNull()?.detail==false)startPlanet();return}
         if(!job.second.isDone)return
         generation=null
         try{
@@ -261,7 +266,7 @@ internal class AltairSky {
         }catch(e:Exception){
             Gdx.app.error("Altair","Planet detail generation failed; using small fallback",e)
         }
-        startPlanet()
+        if(!jumpLoading||pendingPlanets.firstOrNull()?.detail==false)startPlanet()
     }
     private fun add(kind:Int,body:AltairSystem.Body,spin:Float){
         val mat=if(kind==5)Material(ColorAttribute.createDiffuse(1f,.77f,.38f,1f),ColorAttribute.createEmissive(1f,.65f,.22f,1f))
@@ -527,6 +532,7 @@ internal class AltairSky {
         val dt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
         time=(time+dt)%7200f
         planetTime+=dt.toDouble()
+        jumpLoading=false
         pumpPlanets()
         pumpNearPlanet(pose)
         pumpWarm()
@@ -597,6 +603,8 @@ internal class AltairSky {
             val tint=GalaxyEnvironment.colour(star.kind)
             if(atmosphereBatch!=null&&atmosphereShader!=null){
                 atmosphereShader.sun.set(ray).scl(-1f)
+                atmosphereShader.cloudPhase=((planetTime*.035)%(2.0*PI)).toFloat()
+                atmosphereShader.cloudSeed=(p.seed and 1023)*.031f
                 atmosphereShader.starTint.set(.32f+.68f*tint.r,.32f+.68f*tint.g,.32f+.68f*tint.b)
                 atmosphereShader.atmosphere.set(((p.atmosphere ushr 16) and 255)/255f,((p.atmosphere ushr 8) and 255)/255f,(p.atmosphere and 255)/255f)
                 atmosphereBatch.begin(camera);atmosphereBatch.render(weather);atmosphereBatch.end()
