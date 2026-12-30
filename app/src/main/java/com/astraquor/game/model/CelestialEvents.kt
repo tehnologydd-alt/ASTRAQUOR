@@ -21,30 +21,82 @@ internal object CelestialEvents {
     private fun phase(seconds:Double,period:Double):Double=((seconds%period)+period)%period
     private fun smooth(v:Double):Double{val t=v.coerceIn(0.0,1.0);return t*t*(3.0-2.0*t)}
     private fun cross(a:TrafficPoint,b:TrafficPoint)=TrafficPoint(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x)
-    private data class Track(val radial:TrafficPoint,val tangent:TrafficPoint,val height:Double){
-        fun point(u:Double)=radial*(150_000.0+65_000.0*u*u)+tangent*(180_000.0*u)+up*(height+17_000.0*u)
-        fun velocity(u:Double,period:Double)=(radial*(130_000.0*u)+tangent*180_000.0+up*17_000.0)*(2.0/period)
+    /** A closed, continuous path. The visible leg crosses the inhabited
+     * region; the opposite end is aligned behind an actual planet as viewed
+     * from the sector centre. Depth testing, not an opacity timer, hides it. */
+    private data class Track(val radial:TrafficPoint,val tangent:TrafficPoint,val near:Double,
+        val far:Double,val minor:Double,val occluder:AltairSystem.Body?){
+        val major=(far-near)*.5
+        val period=max(220.0,2*PI*max(major,minor)/4200.0)
+        fun point(t:Double):TrafficPoint{
+            val a=t*2*PI
+            return radial*(near+major*(1.0-cos(a)))+tangent*(minor*sin(a))
+        }
+        fun velocity(t:Double):TrafficPoint{
+            val a=t*2*PI
+            return (radial*(major*sin(a))+tangent*(minor*cos(a)))*(2*PI/period)
+        }
     }
     private fun track(system:GalaxySystem):Track?{
-        // The flyby is outside the traffic/mining area and must not cross
-        // a station, moon or other celestial envelope.
-        val start=(system.id*2.399963229728653)% (2*PI)
-        for(i in 0 until 24){
-            val a=start+i*2.399963229728653
-            val radial=TrafficPoint(cos(a),0.0,sin(a))
-            val tangent=TrafficPoint(-sin(a),0.0,cos(a))
-            val route=Track(radial,tangent,if((system.id+i)%2==0)42_000.0 else -42_000.0)
-            if((0..24).all{k->
-                val p=route.point(k/12.0-1.0)
+        val planets=system.objects.filter{!it.kind.stellar&&it.kind!=CelestialKind.MOON}
+            .sortedByDescending{it.body.radius}
+        fun clear(route:Track):Boolean{
+            // High sampling density plus a generous margin covers the curved
+            // segments between samples as well as the visible nucleus.
+            return (0..192).all{k->
+                val p=route.point(k/192.0)
                 system.bodies.all{p.distance(centre(it))>it.radius+35_000.0}
-            })return route
+            }
+        }
+        for((index,obj) in planets.withIndex()){
+            val body=obj.body;val radial=centre(body).unit()
+            val side=cross(up,radial).unit();val north=cross(radial,side).unit()
+            val near=150_000.0+(system.id%4)*8_000
+            val far=body.centreDistance+max(130_000.0,body.radius+85_000.0)
+            if(far-near<100_000.0)continue
+            for(i in 0 until 16){
+                val angle=(system.id+index)*.71+i*PI/8.0
+                val tangent=(side*cos(angle)+north*sin(angle)).unit()
+                val minor=max(120_000.0,body.radius*2.0+65_000.0)*(1.0+(i%4)*.25)
+                val route=Track(radial,tangent,near,far,minor,body)
+                if(clear(route))return route
+            }
+        }
+        // Rare crowded layouts still get a continuous, collision-free orbit;
+        // no teleport or brightness reset even if no planetary eclipse fits.
+        for(i in 0 until 16){
+            val angle=(system.id+i)*2.3999632297
+            val radial=TrafficPoint(cos(angle),0.0,sin(angle))
+            val tangent=(TrafficPoint(-sin(angle),0.0,cos(angle))*cos(i*.21)+up*sin(i*.21)).unit()
+            val r=230_000.0+(i%4)*25_000.0
+            val route=Track(radial,tangent,-r,r,r,null)
+            if(clear(route))return route
         }
         return null
     }
+    data class EclipsePreview(val start:Double,val duration:Double,val observer:TrafficPoint,val body:AltairSystem.Body)
     class Timeline {
         private var sector=-1
         private var route:Track?=null
         private var targets:List<GalaxyBody> = emptyList()
+        fun eclipsePreview(system:GalaxySystem):EclipsePreview?{
+            if(sector!=system.id)sample(system,0.0)
+            val path=route?:return null
+            val body=path.occluder?:return null
+            val observer=centre(body)*.60
+            val offset=37.0+(system.id%7)*9.0
+            val mid=phase(path.period*.5-offset,path.period)
+            fun eclipsed(t:Double):Boolean{
+                val ray=path.point(phase(t+offset,path.period)/path.period)-observer
+                val direction=ray.unit()
+                val delta=centre(body)-observer
+                val along=delta.dot(direction)
+                return along>0.0&&along<ray.length()&&(delta-direction*along).length()<body.radius
+            }
+            var ingress=mid
+            while(ingress>mid-path.period*.25&&eclipsed(ingress))ingress-=.5
+            return EclipsePreview((ingress-12.0).coerceAtLeast(0.0),36.0,observer,body)
+        }
         fun sample(system:GalaxySystem,seconds:Double):Frame{
             if(sector!=system.id){
                 sector=system.id;route=track(system)
@@ -52,17 +104,14 @@ internal object CelestialEvents {
                     .ifEmpty{system.objects.filter{!it.kind.stellar}}
             }
             val now=seconds.takeIf{it.isFinite()&&it>=0.0}?:0.0
-            val period=202.0+(system.id%7)*11.0
-            val ctime=phase(now+37.0+system.id*19.0,period)
-            val u=2.0*ctime/period-1.0
             val comet=route?.let{path->
-                val p=path.point(u)
+                val t=phase(now+37.0+(system.id%7)*9.0,path.period)/path.period
+                val p=path.point(t)
                 val star=system.objects.asSequence().filter{it.kind.stellar}.minByOrNull{p.distance(centre(it.body))}
                 val antiSun=if(star!=null)(p-centre(star.body)).unit() else p.unit()
-                val alpha=(smooth(ctime/7.0)*smooth((period-ctime)/7.0)).toFloat()
-                Comet(p,path.velocity(u,period),antiSun,470.0+(system.id%5)*75,52_000.0+(system.id%5)*6500,
-                    alpha,(now*12.0%360.0).toFloat())
-            }?.takeIf{it.opacity>.001f}
+                Comet(p,path.velocity(t),antiSun,470.0+(system.id%5)*75,52_000.0+(system.id%5)*6500,
+                    1f,(now*12.0%360.0).toFloat())
+            }
             if(targets.isEmpty())return Frame(comet,emptyList())
             val result=ArrayList<Meteor>(MAX_METEORS)
             val rainTime=now+system.id*9.7+4.0

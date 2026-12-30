@@ -34,13 +34,13 @@ class BattleDirector {
             if(t>=1f)hitEffects.removeAt(i) else hitEffects[i]=h.copy(progress=t)
         }
     }
-    private fun impact(family:WeaponFamily,tier:Int,layer:HitLayer,player:Boolean,v:Vector3,hullContact:HullDamage.Spot?=null,missileType:MissileType?=null){
+    private fun impact(family:WeaponFamily,tier:Int,layer:HitLayer,player:Boolean,v:Vector3,hullContact:HullDamage.Spot?=null,missileType:MissileType?=null,sound:Boolean=true){
         if(hitEffects.size>=32)hitEffects.removeAt(0)
         val duration=if(missileType!=null)1.1f else if(layer==HitLayer.SHIELD).72f else when(family){
             WeaponFamily.KINETIC->.48f;WeaponFamily.IMPULSE->.44f
             WeaponFamily.PLASMA->.80f;WeaponFamily.LASER->.52f
         }
-        audioEvent?.invoke(if(layer==HitLayer.SHIELD) (if(tier>=2) "combat/shield_hit_heavy.ogg" else "combat/shield_hit_light.ogg") else "combat/hull_hit_light.ogg", !player)
+        if(sound)audioEvent?.invoke(if(layer==HitLayer.SHIELD) (if(tier>=2) "combat/shield_hit_heavy.ogg" else "combat/shield_hit_light.ogg") else "combat/hull_hit_light.ogg", !player)
         hitEffects.add(Impact(nextHit++,family,tier,layer,player,v.x,v.y,v.z,duration,hullContact=hullContact,missileType=missileType))
     }
     fun collisionEffect(s:GameState,h:ShipCollision.Hit,playerShield:Boolean){
@@ -56,6 +56,17 @@ class BattleDirector {
         val direction=Vector3((body.x-pose.x).toFloat(),(body.y-pose.y).toFloat(),(body.z-pose.z).toFloat()).nor()
         pose.rotation().conjugate().transform(direction)
         impact(WeaponFamily.IMPULSE,1,if(shieldHit)HitLayer.SHIELD else HitLayer.HULL,true,direction)
+    }
+    /** A solar front excites the same shield surface as a weapon hit, but
+     * never creates a hull hit, projectile, hostility or combat encounter. */
+    fun solarShieldEffect(pose:FlightMotion.Pose,body:AltairSystem.Body){
+        val direction=Vector3((body.x-pose.x).toFloat(),(body.y-pose.y).toFloat(),(body.z-pose.z).toFloat()).nor()
+        FlightAttitude.transformVector(pose.rotation().conjugate(),direction)
+        impact(WeaponFamily.IMPULSE,2,HitLayer.SHIELD,true,direction)
+    }
+    fun solarNpcShieldEffect(position:TrafficPoint){
+        val p=Vector3(ShipScale.fromMetres(position.x),ShipScale.fromMetres(position.y),ShipScale.fromMetres(position.z))
+        impact(WeaponFamily.IMPULSE,1,HitLayer.SHIELD,false,p,sound=false)
     }
     fun relicLaserEffect(pose:FlightMotion.Pose,body:AltairSystem.Body,shieldHit:Boolean){
         val direction=Vector3((body.x-pose.x).toFloat(),(body.y-pose.y).toFloat(),(body.z-pose.z).toFloat()).nor()

@@ -20,6 +20,17 @@ class CelestialEventsTest {
         }
         assertTrue(seen>100)
     }
+    @Test fun cometHasNoOpacityTimerOrPositionJump(){
+        val system=GalaxyCatalog.systems.first()
+        val timeline=CelestialEvents.Timeline()
+        var prev=timeline.sample(system,0.0).comet!!
+        for(t in 2..1800 step 2){
+            val c=timeline.sample(system,t.toDouble()).comet!!
+            assertEquals(1f,c.opacity,0f)
+            assertTrue(c.position.distance(prev.position)<=8401.0)
+            prev=c
+        }
+    }
     @Test fun meteorsReachSurfaceAndExpire(){
         val system=GalaxyCatalog.systems.first()
         val timeline=CelestialEvents.Timeline()

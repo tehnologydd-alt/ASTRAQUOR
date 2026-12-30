@@ -17,6 +17,14 @@ class ShieldFieldTest {
         assertTrue(s.update(10,100,.05f).alpha>0f)
         assertEquals(0f,s.update(100,100,.05f).alpha,.001f)
     }
+    @Test fun healthyShieldGlowsDuringRadiationAndSettles(){
+        val state=ShieldField.State()
+        val lit=state.update(100,100,.1f,radiation=.8f)
+        assertTrue(lit.alpha>.1f)
+        assertTrue(lit.stress>.1f)
+        repeat(50){state.update(100,100,.1f)}
+        assertTrue(state.update(100,100,.1f).alpha<.01f)
+    }
     @Test fun currentsTravelAcrossTheShell(){
         val state=ShieldField.State()
         val low=state.update(8,100,.05f)

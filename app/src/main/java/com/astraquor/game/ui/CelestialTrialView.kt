@@ -12,7 +12,7 @@ internal class CelestialTrialView(private val t:Theme,private val trial:Celestia
     private val clock=t.text("",11f,t.cyan,true)
     private val pause=t.button("Пауза"){trial.togglePause();refresh()}
     private val speed=t.button("Скорость ×1"){trial.toggleSlow();refresh()}
-    private val nextPlanet=t.button("Следующая планета"){trial.nextPlanet();refresh()}
+    private val nextPlanet=t.button("Следующая планета"){if(trial.snapshot()?.mode==CelestialTrial.Mode.COMET)trial.toggleCometEclipse() else trial.nextPlanet();refresh()}
     private val updater=object:Runnable{
         override fun run(){refresh();postDelayed(this,150)}
     }
@@ -48,7 +48,8 @@ internal class CelestialTrialView(private val t:Theme,private val trial:Celestia
         clock.text="${f.elapsed.toInt()} / ${f.duration.toInt()} с · Альтаир-7"
         pause.text=if(f.paused)"Продолжить" else "Пауза"
         speed.text=if(trial.slow())"Скорость ×0.35" else "Скорость ×1"
-        nextPlanet.isEnabled=f.mode==CelestialTrial.Mode.PLANET
+        nextPlanet.isEnabled=f.mode==CelestialTrial.Mode.PLANET||(f.mode==CelestialTrial.Mode.COMET&&trial.hasCometEclipse())
+        nextPlanet.text=if(f.mode==CelestialTrial.Mode.COMET){if(trial.isCometEclipse())"Облёт кометы" else "За планетой"} else "Следующая планета"
     }
     override fun onAttachedToWindow(){super.onAttachedToWindow();post(updater)}
     override fun onDetachedFromWindow(){removeCallbacks(updater);super.onDetachedFromWindow()}

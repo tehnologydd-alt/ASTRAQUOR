@@ -8,11 +8,11 @@ import com.badlogic.gdx.math.Quaternion
 import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
 
-/** An expanding equatorial shock belt with spherical flanks that dissolve
- * toward the poles. A single indexed sphere provides the curved support. */
+/** Local flare on the star and a separate expanding annular wave. */
 internal class SolarStormVisual{
     private val mesh:Mesh
     private val program=ShaderProgram(VERTEX,FRAGMENT)
+    private val disk=SolarWaveDisk()
     private data class Warp(val direction:Vector3,val axis:Vector3,val angle:Float,val width:Float,val strength:Float,val phase:Float)
     private val warps=ArrayList<Warp>(2)
     private val ray=Vector3();private val tangent=Vector3();private val normal=Vector3()
@@ -94,8 +94,8 @@ internal class SolarStormVisual{
         gl.glEnable(GL20.GL_DEPTH_TEST);gl.glDepthFunc(GL20.GL_LEQUAL)
         gl.glDepthMask(false);gl.glDisable(GL20.GL_CULL_FACE)
         gl.glEnable(GL20.GL_BLEND);gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE)
-        program.bind();program.setUniformMatrix("u_projView",camera.combined)
         for(e in events){
+            program.bind();program.setUniformMatrix("u_projView",camera.combined)
             val centre=vector((e.centre-origin)*(1.0/unit))
             val axis=vector(e.axis)
             val colour=when(e.star.kind){
@@ -128,15 +128,13 @@ internal class SolarStormVisual{
                 layer(r*(1.27+e.age*.027),e.flare*.19f,true,0f)
             }
             if(e.launched&&e.opacity>.003f){
-                val exposure=e.exposure(origin)
-                layer(e.radius-e.width*.42,e.opacity*.24f,false,exposure)
-                layer(e.radius,e.opacity*.96f,false,exposure)
-                layer(e.radius+e.width*.34,e.opacity*.23f,false,exposure)
+                disk.draw(camera,centre,vector(e.waveAxis),(e.radius/unit).toFloat(),
+                    (e.width/unit).toFloat(),e.age.toFloat(),e.seed,e.opacity,colour)
             }
         }
         gl.glDepthMask(true);gl.glDisable(GL20.GL_BLEND)
     }
-    fun dispose(){mesh.dispose();program.dispose()}
+    fun dispose(){mesh.dispose();program.dispose();disk.dispose()}
     companion object{
         private const val VERTEX="""
             #ifdef GL_ES

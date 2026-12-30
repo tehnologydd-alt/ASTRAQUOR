@@ -21,9 +21,13 @@ internal class CelestialTrial{
     private var paused=false
     private var planetIndex=0
     private var rate=1.0
+    private var cometEclipse=false
+    private val eclipse by lazy { timeline.eclipsePreview(system) }
     private fun centre(b:AltairSystem.Body)=TrafficPoint(b.x,b.y,b.z)
     private fun cross(a:TrafficPoint,b:TrafficPoint)=TrafficPoint(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x)
-    private fun clip(m:Mode):Clip=clips.getOrPut(m){
+    private fun clip(m:Mode):Clip{
+        if(m==Mode.COMET&&cometEclipse)eclipse?.let{return Clip(it.start,it.duration)}
+        return clips.getOrPut(m){
         when(m){
             Mode.COMET->{
                 val start=(0..1000).first{timeline.sample(system,it*.25).comet?.opacity?.let{a->a>.99f}==true}*.25
@@ -42,13 +46,17 @@ internal class CelestialTrial{
             Mode.PLANET->Clip(0.0,28.0)
         }
     }
-    @Synchronized fun start(){active=true;mode=Mode.COMET;elapsed=0.0;solarDose=0;paused=false;rate=1.0;planetIndex=0}
+    }
+    @Synchronized fun start(){cometEclipse=false;active=true;mode=Mode.COMET;elapsed=0.0;solarDose=0;paused=false;rate=1.0;planetIndex=0}
     @Synchronized fun stop(){active=false}
-    @Synchronized fun select(value:Mode){mode=value;elapsed=0.0;solarDose=0;paused=false}
+    @Synchronized fun select(value:Mode){cometEclipse=false;mode=value;elapsed=0.0;solarDose=0;paused=false}
     @Synchronized fun replay(){elapsed=0.0;solarDose=0;paused=false}
     @Synchronized fun togglePause(){paused=!paused}
     @Synchronized fun toggleSlow(){rate=if(rate==1.0).35 else 1.0}
     @Synchronized fun slow()=rate<1.0
+    @Synchronized fun hasCometEclipse()=eclipse!=null
+    @Synchronized fun isCometEclipse()=cometEclipse
+    @Synchronized fun toggleCometEclipse(){if(mode==Mode.COMET&&eclipse!=null){cometEclipse=!cometEclipse;elapsed=0.0;paused=false}}
     @Synchronized fun nextPlanet(){planetIndex=(planetIndex+1)%planets.size;mode=Mode.PLANET;elapsed=0.0;solarDose=0;paused=false}
     @Synchronized fun advance(dt:Float):Frame?{
         if(!active)return null
@@ -81,6 +89,11 @@ internal class CelestialTrial{
                 focus=c.position+c.antiSun*(c.tailLength*.30)
                 observer=focus+side*78_000.0+TrafficPoint(0.0,18_000.0,0.0)
                 status="Ледяное ядро · ионный и пылевой хвосты"
+                if(cometEclipse)eclipse?.let{e->
+                    observer=e.observer;focus=centre(e.body)
+                    title="Комета · "+e.body.name
+                    status="Естественное прохождение за планетой"
+                }
             }
             Mode.RAIN,Mode.IMPACT->{
                 val body=requireNotNull(clip.target).body

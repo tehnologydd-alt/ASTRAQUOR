@@ -42,10 +42,13 @@ object ShieldField {
         private var wasAlive:Boolean?=null
         private var remaining=0f
         private var time=0f
-        fun update(shield:Int,maxShield:Int,dt:Float,reset:Boolean=false):Visual {
+        private var solarGlow=0f
+        fun update(shield:Int,maxShield:Int,dt:Float,reset:Boolean=false,radiation:Float=0f):Visual {
             val alive=shield>0&&maxShield>0
             val step=dt.coerceIn(0f,.1f)
-            if(reset){wasAlive=null;remaining=0f;time=0f}
+            if(reset){wasAlive=null;remaining=0f;time=0f;solarGlow=0f}
+            val goal=if(alive)radiation.coerceIn(0f,1f) else 0f
+            solarGlow+=(goal-solarGlow)*(1f-exp(-step*(if(goal>solarGlow)15f else 5f)))
             // The animation clock advances independently of the ship/camera.
             time+=step
             if(wasAlive==true&&!alive)remaining=BREAK_TIME
@@ -65,7 +68,10 @@ object ShieldField {
             val critical=((.17f-fraction)/.17f).coerceIn(0f,1f)
             val pulse=.78f+.13f*sin(time*8.7f)+.09f*sin(time*17.3f+.6f*sin(time*3f))
             val flutter=1f-critical*(1f-pulse)
-            return Visual(.46f*smooth*flutter,1f,smooth,time)
+            // Keep an energy-loaded healthy shield visible throughout the front.
+            val solar=solarGlow.coerceIn(0f,1f)
+            val interference=(.55f+.45f*sin(time*6.1f).let{it*it})
+            return Visual(maxOf(.46f*smooth*flutter,.62f*sqrt(solar)*interference),1f,maxOf(smooth,solar),time)
         }
     }
 }

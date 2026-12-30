@@ -254,6 +254,7 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var cruiseIntensity=0f
     @Volatile var wormholeIntensity=0f
     @Volatile var celestialEventTime=0.0
+    @Volatile var solarShieldStress=0f
     @Volatile var relicVisual:com.astraquor.game.model.RelicDecoder.Visual?=null
     private var wormholeVisual=0f
     private var cruiseVisual=0f
@@ -1852,7 +1853,7 @@ class SpaceScene:ApplicationAdapter(){
         reportFrameTiming()
         val fxDt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
         val target=poseTimeline.sample(sector,System.nanoTime())?:targetPose
-        shieldVisual=shieldField.update(telemetry.shield,telemetry.maxShield,fxDt,frameSector!=sector||trial!=null)
+        shieldVisual=shieldField.update(telemetry.shield,telemetry.maxShield,fxDt,frameSector!=sector||trial!=null,if(trial==null)solarShieldStress else 0f)
         if(frameSector!=sector){frameSector=sector;framePose=target;externalHeading=null;externalFollowPitch=null;externalHorizon.reset()}
         else framePose=target
         if(trial==null&&effects&&!playerDestroyed){

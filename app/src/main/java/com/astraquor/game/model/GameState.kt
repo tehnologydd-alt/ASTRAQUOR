@@ -778,22 +778,41 @@ class GameState {
     private val ionStorm=IonStormField()
     val ionField get()=IonStormField.local(currentSystem.researchSites,pose)
     internal val solarStormAlert get()=SolarStorms.alert(currentSystem,survey.activeSeconds,TrafficPoint(pose.x,pose.y,pose.z))
+    var solarShieldStress=0f
+        private set
+    private var solarPlayerPulseWait=0.0
+    private var solarNpcPulseWait=0.0
     private fun advanceSolarShields(seconds:Double){
         if(seconds<=0.0)return
+        solarShieldStress=0f
+        solarPlayerPulseWait=(solarPlayerPulseWait-seconds).coerceAtLeast(0.0)
+        solarNpcPulseWait=(solarNpcPulseWait-seconds).coerceAtLeast(0.0)
         val waves=SolarStorms.sample(currentSystem,survey.activeSeconds).filter{it.launched&&it.opacity>.001f}
-        if(waves.isEmpty())return
+        if(waves.isEmpty()){solarPlayerPulseWait=0.0;solarNpcPulseWait=0.0;return}
         fun amount(point:TrafficPoint)=waves.sumOf{SolarStorms.shieldDrain(it.exposure(point),seconds)}
+        val player=playerPoint()
         if(hp>0&&!wormhole.active&&shield>0){
-            val lost=minOf(shield,amount(playerPoint()))
-            if(lost>0){shield-=lost;recovery.onDamage(this)}
+            val strongest=waves.maxByOrNull{it.exposure(player)}
+            val intensity=strongest?.exposure(player)?:0f
+            val lost=minOf(shield,amount(player))
+            if(lost>0){
+                solarShieldStress=intensity
+                shield-=lost;recovery.onDamage(this)
+                if(strongest!=null&&intensity>.035f&&solarPlayerPulseWait<=0.0){
+                    combat.solarShieldEffect(pose,strongest.star.body)
+                    solarPlayerPulseWait=.58
+                }
+            }
         }
+        val npcPulse=solarNpcPulseWait<=0.0
+        var shown=0
         // Only real shield reservoirs, never general damageTrafficAt(): no
         // reputation, pirate hostility, cargo loss, armor wear or hull injury.
         for(c in trafficContacts){
             if(c.shieldPoints<=0)continue
             val n=amount(c.position)
             if(n<=0)continue
-            when{
+            val drained=when{
                 pirates.owns(c.id)->pirates.drainSolarShield(c.id,n)
                 huntCampaign.owns(c.id)->huntCampaign.drainSolarShield(c.id,n)
                 convoyCampaign.owns(c.id)->convoyCampaign.drainSolarShield(c.id,n)
@@ -805,13 +824,20 @@ class GameState {
                 sector=="Альтаир-7"->altairWorld.drainSolarShield(c.id,n)
                 else->factionWorld()?.drainSolarShield(c.id,n)?:0
             }
+            if(drained>0&&npcPulse&&shown<6&&c.position.distance(player)<20_000.0){
+                combat.solarNpcShieldEffect(c.position);shown++
+            }
         }
         if(battle)for(target in targeting.targets){
             if(target.hp<=0||target.shield<=0)continue
             val scale=ShipScale.WORLD_METRES.toDouble()
-            val n=amount(TrafficPoint(target.x*scale,target.y*scale,target.z*scale))
-            if(n>0)targeting.drainSolarShield(target.id,n)
+            val point=TrafficPoint(target.x*scale,target.y*scale,target.z*scale)
+            val n=amount(point)
+            if(n>0&&targeting.drainSolarShield(target.id,n)>0&&npcPulse&&shown<6&&point.distance(player)<20_000.0){
+                combat.solarNpcShieldEffect(point);shown++
+            }
         }
+        if(shown>0)solarNpcPulseWait=.75
     }
     val ionDischargeActive get()=ionStorm.flashing
     val wormholeIntensity get()=wormhole.intensity
