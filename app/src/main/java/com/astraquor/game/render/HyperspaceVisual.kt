@@ -14,14 +14,14 @@ internal class HyperspaceVisual{
     }
     private val shader=ShaderProgram(VERT,FRAG)
     init{if(!shader.isCompiled)Gdx.app.error("Hyperspace",shader.log)}
-    fun draw(w:Float,h:Float,time:Float,exit:Float=-1f,originX:Float=0f,originY:Float=0f){
+    fun draw(w:Float,h:Float,time:Float,exit:Float=-1f,originX:Float=0f,originY:Float=0f,portalRadius:Float=-1f,portalStrength:Float=1f){
         val gl=Gdx.gl
         gl.glDisable(GL20.GL_DEPTH_TEST);gl.glDepthMask(false);gl.glDisable(GL20.GL_CULL_FACE)
         if(!shader.isCompiled){
-            if(exit<0f){gl.glClearColor(.035f,.10f,.24f,1f);gl.glClear(GL20.GL_COLOR_BUFFER_BIT)}
+            if(exit<0f&&portalRadius<0f){gl.glClearColor(.035f,.10f,.24f,1f);gl.glClear(GL20.GL_COLOR_BUFFER_BIT)}
             gl.glDepthMask(true);return
         }
-        if(exit<0f)gl.glDisable(GL20.GL_BLEND) else{
+        if(exit<0f&&portalRadius<0f)gl.glDisable(GL20.GL_BLEND) else{
             gl.glEnable(GL20.GL_BLEND);gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA)
         }
         shader.bind()
@@ -29,6 +29,8 @@ internal class HyperspaceVisual{
         shader.setUniformf("u_time",time%160f)
         shader.setUniformf("u_exit",exit)
         shader.setUniformf("u_origin",originX,originY)
+        shader.setUniformf("u_portalRadius",portalRadius)
+        shader.setUniformf("u_portalStrength",portalStrength)
         mesh.render(shader,GL20.GL_TRIANGLE_STRIP)
         gl.glDepthMask(true);gl.glDisable(GL20.GL_BLEND)
     }
@@ -44,7 +46,7 @@ internal class HyperspaceVisual{
             precision mediump float;
             #endif
             varying mediump vec2 v_uv;
-            uniform float u_aspect,u_time,u_exit;
+            uniform float u_aspect,u_time,u_exit,u_portalRadius,u_portalStrength;
             uniform vec2 u_origin;
             float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*4375.854);}
             float noise(vec2 p){
@@ -54,6 +56,20 @@ internal class HyperspaceVisual{
             void main(){
                 vec2 p=(v_uv-u_origin)*vec2(u_aspect,1.0);
                 float r=length(p),a=atan(p.y,p.x+.00001);
+                if(u_portalRadius>0.0){
+                    float q=r/u_portalRadius;
+                    float swirl=sin(a*7.0-u_time*3.0+q*14.0)+.5*sin(a*13.0+u_time*2.0);
+                    float edge=1.0+.065*swirl;
+                    float ring=exp(-pow((q-edge)/.11,2.0));
+                    float halo=exp(-pow((q-edge)/.31,2.0));
+                    float inner=1.0-smoothstep(edge-.12,edge+.05,q);
+                    float filament=pow(.5+.5*sin(a*11.0+q*25.0-u_time*7.0+swirl),5.0);
+                    vec3 core=mix(vec3(.006,.012,.038),vec3(.10,.31,.63),filament*smoothstep(.30,.95,q));
+                    vec3 light=vec3(.16,.32,.75)*halo*.65+vec3(.40,.76,1.0)*ring*(.55+.45*filament);
+                    if(u_exit>=0.0){gl_FragColor=vec4(clamp(light,0.0,1.0),max(ring,halo*.54)*u_portalStrength);return;}
+                    gl_FragColor=vec4(clamp(core*inner+light,0.0,1.0),max(inner,max(ring,halo*.54))*u_portalStrength);
+                    return;
+                }
                 if(u_exit>=0.0){
                     float t=u_exit;
                     // Only a brief veil opens the new scene. The plasma

@@ -2782,7 +2782,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 split.addView(detailScroll,LinearLayout.LayoutParams(0,-1,2f))
                 body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
                 confirm.setOnClickListener{
-                    if(s.changeSector(selected)){changed();resumeFlight()}else notice("Прыжок недоступен. Проверьте стыковку и возвращение палубных аппаратов.")
+                    if(s.requestInterstellarJump(selected)){changed();resumeFlight()}else notice("Прыжок недоступен. Проверьте стыковку и возвращение палубных аппаратов.")
                 }
                 refreshSelection()
             }

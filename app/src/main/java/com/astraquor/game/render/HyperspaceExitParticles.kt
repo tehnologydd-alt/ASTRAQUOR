@@ -39,10 +39,10 @@ internal class HyperspaceExitParticles{
             if(radial.len2()<.0001f)radial.set(1f,0f,0f)
             radial.nor()
             p.mulAdd(radial,radius*.015f)
-            val wisp=i<38
+            val wisp=i<52
             val drift=radial.scl(radius*(.40f+rng.nextFloat()*.92f))
             drift.z=-radius*(.85f+rng.nextFloat()*2.4f)
-            Seed(p,drift,rng.nextFloat()*.24f,.72f+rng.nextFloat()*.28f,
+            Seed(p,drift,rng.nextFloat()*.12f,.72f+rng.nextFloat()*.28f,
                 radius*(if(wisp).13f+rng.nextFloat()*.19f else .008f+rng.nextFloat()*.020f),rng.nextFloat(),wisp)
         }
         if(!shader.isCompiled)Gdx.app.error("HyperspaceExit",shader.log)
@@ -81,7 +81,7 @@ internal class HyperspaceExitParticles{
             val r=.24f+seed.tint*.44f
             val g=if(seed.wisp).30f+seed.tint*.23f else .56f+seed.tint*.27f
             val b=1f
-            val alpha=fade*envelope*(if(seed.wisp).20f else .92f)
+            val alpha=fade*envelope*(if(seed.wisp).39f else .92f)
             vertex(-1f,-1f,r,g,b,alpha);vertex(1f,-1f,r,g,b,alpha);vertex(1f,1f,r,g,b,alpha)
             vertex(-1f,-1f,r,g,b,alpha);vertex(1f,1f,r,g,b,alpha);vertex(-1f,1f,r,g,b,alpha)
         }

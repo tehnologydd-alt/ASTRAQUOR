@@ -1304,17 +1304,37 @@ class GameState {
     fun consumeInterstellarJump():Boolean{
         val pending=pendingInterstellarJump;pendingInterstellarJump=false;return pending
     }
+    private var queuedInterstellarDestination:String?=null
+    val interstellarDestination get()=queuedInterstellarDestination
+    fun requestInterstellarJump(destination:String):Boolean{
+        if(queuedInterstellarDestination!=null||!prepareInterstellarJump(destination))return false
+        queuedInterstellarDestination=destination
+        return true
+    }
+    fun commitInterstellarJump():Boolean{
+        val destination=queuedInterstellarDestination?:return false
+        queuedInterstellarDestination=null
+        completeInterstellarJump(destination)
+        return true
+    }
     fun changeSector(destination:String):Boolean{
+        if(!prepareInterstellarJump(destination))return false
+        return completeInterstellarJump(destination)
+    }
+    private fun prepareInterstellarJump(destination:String):Boolean{
         if(!canJumpTo(destination))return false
         prioritizeNeighbour(destination)
         if(repairDrone.active){repairDrone.recall();return false}
         if(fighters.active){fighters.recall();return false}
         if(scout.active){scout.recall();return false}
         if(mining.active){mining.recall();return false}
+        return true
+    }
+    private fun completeInterstellarJump(destination:String):Boolean{
         val hops=jumpDistanceTo(destination)
         val origin=sector
         val jumpStarted=if(com.astraquor.game.MemoryDiagnostics.active)System.nanoTime() else 0L
-        sector=destination;approachWarning=null;restoreFlight(FlightMotion.Pose())
+        sector=destination;approachWarning=null;restoreFlight(JumpArrival.pose(GalaxyCatalog.get(origin),GalaxyCatalog.get(destination)))
         pendingInterstellarJump=true
         if(jumpStarted!=0L&&com.astraquor.game.MemoryDiagnostics.active)com.astraquor.game.MemoryDiagnostics.jumpSnapshot=com.astraquor.game.MemoryDiagnostics.JumpSnapshot(
             origin,destination,jumpStarted,(System.nanoTime()-jumpStarted)/1_000_000.0)

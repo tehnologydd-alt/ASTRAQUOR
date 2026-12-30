@@ -76,8 +76,26 @@ class MainActivity:AndroidApplication(){
             val now=android.os.SystemClock.elapsedRealtime()
             val dt=if(lastFlightTick==0L)0f else (now-lastFlightTick)/1000f
             lastFlightTick=now
+            if(loadingFlight&&state.interstellarDestination!=null&&scene.jumpEnteredRequest==flightRequest){
+                if(state.commitInterstellarJump()){
+                    state.consumeInterstellarJump()
+                    syncScene()
+                    scene.jumpDestinationReadyRequest=flightRequest
+                    if(!suppressSave)store.save(state)
+                }
+            }
+            if(loadingFlight&&jumpStatus!=null&&lastJumpAudioPhase!=scene.jumpPhase){
+                lastJumpAudioPhase=scene.jumpPhase
+                if(lastJumpAudioPhase=="ENTRY")audio.play("audio/engines/acceleration.ogg","engines")
+            }
+            if(loadingFlight)jumpStatus?.text=when(scene.jumpPhase){
+                "CHARGE"->"ЗАРЯДКА ГИПЕРДВИГАТЕЛЯ · "+jumpDestinationLabel
+                "ENTRY"->"ВХОД В ГИПЕРПРОСТРАНСТВО"
+                "EXIT"->"ВЫХОД ИЗ ГИПЕРПРОСТРАНСТВА"
+                else->"ГИПЕРПРОСТРАНСТВО · "+jumpDestinationLabel
+            }
             if(loadingFlight&&scene.flightFrameReady==flightRequest){
-                loadingView?.let{root.removeView(it)};loadingView=null
+                loadingView?.let{root.removeView(it)};loadingView=null; jumpStatus=null
                 loadingFlight=false
                 flightStarted=true
                 overlay.getChildAt(0).visibility=View.VISIBLE
@@ -542,6 +560,9 @@ class MainActivity:AndroidApplication(){
         else if(activePage!="Титульный экран")showPage("Титульный экран")
         else super.onBackPressed()
     }
+    private var jumpStatus:android.widget.TextView?=null
+    private var jumpDestinationLabel=""
+    private var lastJumpAudioPhase=""
     private fun closePage(){
         FlightCrashReport.uiStage="enter free flight"
         scene.deckGallery.stop();scene.fleetTrial.stop();scene.celestialTrial.stop()
@@ -554,8 +575,13 @@ class MainActivity:AndroidApplication(){
         scene.trafficActive=true
         syncScene()
         loadingFlight=true
-        val hyper=state.consumeInterstellarJump()
+        val queued=state.interstellarDestination
+        val alreadyMoved=state.consumeInterstellarJump()
+        val hyper=queued!=null||alreadyMoved
+        jumpDestinationLabel=queued?:state.sector
+        lastJumpAudioPhase=""
         flightRequest++
+        scene.jumpDestinationReadyRequest=if(alreadyMoved)flightRequest else -1
         scene.jumpRequest=if(hyper)flightRequest else -1
         scene.flightFrameRequest=flightRequest
         if(hyper){audio.stopEngine();audio.play("audio/engines/sector_jump.ogg","engines")}
@@ -574,7 +600,8 @@ class MainActivity:AndroidApplication(){
         if(hyper){
             column.gravity=android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
             column.setPadding(0,0,0,(24*resources.displayMetrics.density).toInt())
-            column.addView(line("ГИПЕРПРОСТРАНСТВО · ${state.sector}",18f,0xffc8ecff.toInt()))
+            val status=line("ЗАРЯДКА ГИПЕРДВИГАТЕЛЯ · ${jumpDestinationLabel}",18f,0xffc8ecff.toInt())
+            jumpStatus=status;column.addView(status)
         }else{
         column.addView(line("A S T R A Q U O R",30f,0xffffa32b.toInt()))
         column.addView(android.widget.ProgressBar(this).apply{indeterminateTintList=android.content.res.ColorStateList.valueOf(0xffffa32b.toInt())})

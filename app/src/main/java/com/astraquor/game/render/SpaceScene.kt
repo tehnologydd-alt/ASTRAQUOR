@@ -313,6 +313,7 @@ class SpaceScene:ApplicationAdapter(){
         drawNavigationRefs(w,h,cam,false)
         stars.end();cam.far=oldFar;cam.update()
         altairSky.draw(cam,null,pose,relicVisual,celestialEventTime,cityLights=settledWorlds)
+        drawJumpPortal(w,h,cam)
     }
     private fun drawCruiseTunnel(cam:PerspectiveCamera,local:Boolean){
         if(!effects||maxOf(cruiseVisual,wormholeVisual)<.015f)return
@@ -432,15 +433,15 @@ class SpaceScene:ApplicationAdapter(){
         }
         val ship=ships[index]
         val dt=Gdx.graphics.deltaTime.coerceIn(0f,.1f)
-        val flightSpeed=trial?.sample?.speed?:if(jump!=null){if(jump.phase==HyperspaceTransit.Phase.TUNNEL)1600 else (850*(1f-jump.exit)).toInt()}else kotlin.math.abs(pose.speed)
+        val flightSpeed=trial?.sample?.speed?:jump?.flightSpeed?:kotlin.math.abs(pose.speed)
         val showEffects=trial!=null||effects
         if(trial==null){
             externalYaw=if(jump!=null)jump.cameraYaw else ViewLook.approachOrbit(externalYaw,lookYaw,dt)
             externalElevation=if(jump!=null)jump.cameraElevation else ViewLook.approachElevation(externalElevation,lookElevation,dt)
-            val goal=if(jump!=null)2.35f else if(closeCombatView)2.70f else 3.10f
+            val goal=if(closeCombatView)2.70f else 3.10f
             val ease=1f-kotlin.math.exp(-12f*dt)
             externalDistanceFactor+=(goal-externalDistanceFactor)*ease
-            externalOpticalZoom+=((if(jump!=null)1.12f else lookZoom.coerceIn(.45f,1.65f))-externalOpticalZoom)*ease
+            externalOpticalZoom+=(lookZoom.coerceIn(.45f,1.65f)-externalOpticalZoom)*ease
             enginePhase=(enginePhase+dt*(3f+flightSpeed.coerceIn(0,900)/180f))%(2f*kotlin.math.PI.toFloat())
         }
         val phase=trial?.sample?.let{it.time*(3f+it.speed/180f)}?:enginePhase
@@ -625,7 +626,7 @@ class SpaceScene:ApplicationAdapter(){
                 modelBatch.end()
             }
         }
-        if(trial==null){if(!inHyperspace)drawCruiseTunnel(camera,false);jumpExit(w,h)}
+        if(trial==null){if(!inHyperspace&&jump==null)drawCruiseTunnel(camera,false);jumpExit(camera,current?.transform)}
     }
     private fun renderLaunchLids(cam:PerspectiveCamera,shipTransform:Matrix4?=current?.transform){
         val transform=shipTransform?:return
@@ -1700,7 +1701,7 @@ class SpaceScene:ApplicationAdapter(){
         drawMiningEffects(cam,true)
         drawCruiseTunnel(cam,true)
         }
-        jumpExit(w,h)
+        jumpExit(cam,hull?.transform)
         // Interior has its own meter-like scale but shares exterior lens and look direction.
         // Depth-only clear ensures the physical window frame and crew occlude the exterior.
         val inside=bridgeInteriorCamera
@@ -1764,6 +1765,10 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var menuOnly=true
     @Volatile var flightFrameRequest=0
     @Volatile var jumpRequest=-1
+    @Volatile var jumpEnteredRequest=-1
+    @Volatile var jumpDestinationReadyRequest=-1
+    @Volatile var jumpPhase=""
+    private var jumpPreparedDestination=-1
     private var activeJumpRequest=-1
     private var jumpTransit:HyperspaceTransit?=null
     private var hyperspace:HyperspaceVisual?=null
@@ -1782,17 +1787,40 @@ class SpaceScene:ApplicationAdapter(){
         val y=if(ahead!=null)(ahead.y/h*2f-1f+.12f).coerceIn(-.30f,.46f)else .12f
         visual.draw(w,h,transit.seconds,originX=x,originY=y)
     }
-    private fun jumpExit(w:Float,h:Float){
+    private fun drawJumpPortal(w:Float,h:Float,cam:PerspectiveCamera){
         val transit=jumpTransit?:return
+        // A stationary portal in front of the bow grows as the ship accelerates.
+        // The render pose travels through the origin sector, not the destination.
         if(transit.phase==HyperspaceTransit.Phase.EXIT){
-            current?.transform?.let{transform->
-                val plasma=exitPlasma?:HyperspaceExitParticles().also{exitPlasma=it}
-                plasma.draw(camera,transform,transit.exit)
+            val t=(transit.phaseSeconds/.55f).coerceIn(0f,1f)
+            if(t<1f){
+                val centre=cam.project(Vector3(),0f,0f,w,h)
+                val visual=hyperspace?:HyperspaceVisual().also{hyperspace=it}
+                visual.draw(w,h,transit.seconds,exit=t,originX=centre.x/w*2f-1f,originY=centre.y/h*2f-1f,
+                    portalRadius=1.25f*(1f-t)+.15f,portalStrength=(1f-t)*(1f-t))
             }
-            val p=camera.project(Vector3(),0f,0f,w,h)
-            val x=(p.x/w*2f-1f).coerceIn(-.6f,.6f)
-            val y=(p.y/h*2f-1f).coerceIn(-.6f,.6f)
-            hyperspace?.draw(w,h,transit.seconds,transit.exit,x,y)
+            return
+        }
+        if(!transit.departing)return
+        val radius=ArkonM7.ship.radius
+        val distance=radius*(10f-9.5f*transit.travel)
+        val centre=pose.rotation().transform(Vector3(0f,0f,distance))
+        val edge=centre.cpy().mulAdd(cam.direction.cpy().crs(cam.up).nor(),radius*2.7f)
+        cam.project(centre,0f,0f,w,h);cam.project(edge,0f,0f,w,h)
+        val x=(centre.x/w*2f-1f).coerceIn(-.8f,.8f)
+        val y=(centre.y/h*2f-1f).coerceIn(-.7f,.7f)
+        val normalRadius=(kotlin.math.abs(edge.x-centre.x)/h*2f).coerceAtLeast(.025f)
+        val opening=(.06f+.94f*transit.charge*transit.charge)
+        val engulf=(transit.entry-.62f).coerceAtLeast(0f)/.38f
+        val size=normalRadius*opening+engulf*engulf*4.5f
+        val visual=hyperspace?:HyperspaceVisual().also{hyperspace=it}
+        visual.draw(w,h,transit.seconds,originX=x,originY=y,portalRadius=size,portalStrength=(transit.charge*2.4f).coerceIn(0f,1f))
+    }
+    private fun jumpExit(cam:PerspectiveCamera,transform:Matrix4?){
+        val transit=jumpTransit?:return
+        if(transit.phase==HyperspaceTransit.Phase.EXIT&&transform!=null){
+            val plasma=exitPlasma?:HyperspaceExitParticles().also{exitPlasma=it}
+            plasma.draw(cam,transform,transit.exit)
         }
     }
     private fun drawLoadingTunnel(w:Float,h:Float){
@@ -1902,6 +1930,19 @@ class SpaceScene:ApplicationAdapter(){
         if(activeJumpRequest!=request){
             activeJumpRequest=request
             jumpTransit=if(jumpRequest==request)HyperspaceTransit() else null
+            jumpPhase=jumpTransit?.phase?.name?:""
+        }
+        val transit=jumpTransit
+        // Source warmup and destination warmup are separate barriers even
+        // though the UI retains the same jump request throughout.
+        if(transit!=null&&jumpDestinationReadyRequest==request&&jumpPreparedDestination!=request){
+            jumpPreparedDestination=request
+            preparedFlightRequest=-1;warmupRequest=-1
+        }
+        if(transit?.phase==HyperspaceTransit.Phase.TUNNEL&&jumpDestinationReadyRequest!=request){
+            jumpEnteredRequest=request
+            transit.advance(Gdx.graphics.deltaTime,false)
+            drawLoadingTunnel(w,h);return
         }
         reportFrameTiming()
         val fxDt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
@@ -1909,6 +1950,10 @@ class SpaceScene:ApplicationAdapter(){
         shieldVisual=shieldField.update(telemetry.shield,telemetry.maxShield,fxDt,frameSector!=sector||trial!=null,if(trial==null)solarShieldStress else 0f)
         if(frameSector!=sector){frameSector=sector;framePose=target;externalHeading=null;externalFollowPitch=null;externalHorizon.reset()}
         else framePose=target
+        if(trial==null&&transit?.departing==true){
+            val offset=target.rotation().transform(Vector3(0f,0f,ArkonM7.ship.radius*9.5f*transit.travel)).scl(ShipScale.sceneMetresPerUnit)
+            framePose=target.copy(x=target.x+offset.x,y=target.y+offset.y,z=target.z+offset.z)
+        }
         if(trial==null&&effects&&!playerDestroyed){
             if(!dustVisible||frameSector!=dustSector){flightDust.reset();dustSector=frameSector}
             dustVisible=true
@@ -1922,7 +1967,6 @@ class SpaceScene:ApplicationAdapter(){
         wormholeVisual+=(wormGoal-wormholeVisual)*(1f-kotlin.math.exp(-8f*fxDt))
         if(wormholeVisual<.005f)wormholeVisual=0f
         cruiseTime=(cruiseTime+fxDt*(.5f+maxOf(cruiseVisual,wormholeVisual)*3f))%1000f
-        val isShip=trial!=null||mode==1||jumpTransit?.cinematic==true
         if(trial!=null){resourceMark=null;asteroidMarks=emptyList()}
         if(trial==null){
             FlightCrashReport.renderStage="sector sky and asteroids"
@@ -1930,7 +1974,23 @@ class SpaceScene:ApplicationAdapter(){
             jumpStage("sector_cleanup"){selectSky(GalaxyCatalog.get(name))}
             jumpStage("sky_select"){altairSky.selectSector(name)}
             if(inHyperspace)altairSky.advanceJumpLoading()
-            jumpTransit?.advance(Gdx.graphics.deltaTime,preparedFlightRequest==request&&altairSky.jumpBaseReady)
+            if(transit!=null){
+                val was=transit.phase
+                val ready=preparedFlightRequest==request&&(transit.departing||jumpDestinationReadyRequest==request&&altairSky.jumpBaseReady)
+                transit.advance(Gdx.graphics.deltaTime,ready)
+                jumpPhase=transit.phase.name
+                if(was!=transit.phase&&transit.phase==HyperspaceTransit.Phase.TUNNEL){
+                    jumpEnteredRequest=request
+                    drawLoadingTunnel(w,h);return
+                }
+                if(was==HyperspaceTransit.Phase.TUNNEL&&transit.phase==HyperspaceTransit.Phase.EXIT){
+                    // Restore the player's own camera on the first destination
+                    // frame; the residual particles continue independently.
+                    externalYaw=lookYaw;externalElevation=lookElevation
+                    externalOpticalZoom=lookZoom.coerceIn(.45f,1.65f)
+                    externalDistanceFactor=if(closeCombatView)2.70f else 3.10f
+                }
+            }
             jumpStage("asteroid_prepare"){prepareAsteroids()}
             FlightCrashReport.renderStage="cargo preparation"
             jumpStage("cargo_prepare"){prepareCargo(forceModel=preparedFlightRequest!=request)}
@@ -1954,7 +2014,8 @@ class SpaceScene:ApplicationAdapter(){
                 }
             }
         }
-        updateSunlight(trial==null,mode!=1)
+        val isShip=trial!=null||mode==1||jumpTransit?.cinematic==true
+        updateSunlight(trial==null,!isShip)
         val glow=if(isShip&&(trial!=null||effects))glowPass else null
         Gdx.gl.glColorMask(true,true,true,true)
         Gdx.gl.glDisable(GL20.GL_SCISSOR_TEST)
@@ -1977,14 +2038,14 @@ class SpaceScene:ApplicationAdapter(){
                 val ended=System.nanoTime()
                 lastCompositeMs=(ended-sceneEnded)/1_000_000.0;lastRenderMs=(ended-started)/1_000_000.0
             }
-            if(trial==null&&!inHyperspace){reportJumpFrame();if(++preparedFrames>=2&&jumpTransit?.phase!=HyperspaceTransit.Phase.EXIT)flightFrameReady=request}
+            if(trial==null&&jumpTransit?.cinematic!=true){reportJumpFrame();if(++preparedFrames>=2)flightFrameReady=request}
             return
         }
         FlightCrashReport.renderStage="bridge rendering"
         jumpStage("bridge_render"){renderBridge(w,h)}
         val ended=System.nanoTime()
         lastSceneMs=(ended-sceneStarted)/1_000_000.0;lastCompositeMs=0.0;lastRenderMs=(ended-started)/1_000_000.0
-        if(!inHyperspace){reportJumpFrame();if(++preparedFrames>=2&&jumpTransit?.phase!=HyperspaceTransit.Phase.EXIT)flightFrameReady=request}
+        if(jumpTransit?.cinematic!=true){reportJumpFrame();if(++preparedFrames>=2)flightFrameReady=request}
     }
     override fun dispose(){
         cargoInstances.clear();cargoModel?.dispose();cargoModel=null;cargoModelFailed=false;frameCargo.clear();nearCargo.clear();nearCargoIds.clear();drillingScratch.clear();cargoContacts=emptyList();cargoMarks=emptyList();cargoTeleports=emptyList();wreckVisuals.dispose();frameWrecks=emptyList();wreckContacts=emptyList();wreckMarks=emptyList()
