@@ -263,7 +263,11 @@ object ArkonM7 {
                 val count=if(j==0||j==4)2 else 1
                 for(k in 0 until count){
                     val u=k.toFloat()/count;val v=(k+1f)/count
+                    val outerBevel=(j==1&&a.x+b.x>0f)||(j==7&&a.x+b.x<0f)
                     val color=when{
+                        outerBevel&&accent==2&&i==3->Surface.ARKON_EXP_HAB
+                        outerBevel&&accent==1&&i==1->Surface.ARKON_EXP_ENG
+                        outerBevel&&accent==1&&i==2->Surface.ARKON_EXP_SERVICE
                         (j==1||j==7)&&(i+accent)%5==2->Surface.ARKON_EXP_COPPER
                         j==0||j==1||j==7->Surface.ARKON_EXP_IVORY
                         j==2||j==6->Surface.ARKON_EXP_SIDE

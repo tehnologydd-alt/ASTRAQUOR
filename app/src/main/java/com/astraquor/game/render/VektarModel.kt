@@ -117,7 +117,7 @@ object VektarModel {
             val art=siranArt!=null&&SiranArmor.applies(surface)
             val targon=targonArt!=null&&TargonArmor.applies(surface)
             val elior=eliorArt!=null&&EliorArmor.applies(surface)
-            val expedition=expeditionArt!=null&&ArkonExpedition.side(surface)
+            val expedition=expeditionArt!=null&&ArkonExpedition.decal(surface)
             val arkon=expedition||arkonArt!=null&&ArkonArmor.applies(surface)
             val material=Material(if(civil)"CIV_ART_"+surface.name else if(art)"SIRAN_ART_"+surface.name else if(targon)"TARGON_ART_"+surface.name else if(elior)"ELIOR_ART_"+surface.name else if(arkon)"ARKON_ART_"+surface.name else surface.name,ColorAttribute.createDiffuse(c),
                 DepthTestAttribute(GL20.GL_LEQUAL,true),IntAttribute.createCullFace(GL20.GL_NONE))
@@ -149,7 +149,7 @@ object VektarModel {
                     val avg=if(smooth)normals[key(v)]?.cpy()?.nor()?:n else n
                     val nn=if(avg.dot(n)>.5f)avg else n
                     return MeshPartBuilder.VertexInfo().setPos(v.x,v.y,v.z).setNor(nn.x,nn.y,nn.z).apply{
-                    if(textured){val uv=if(expedition)ArkonExpedition.uv(v.x,v.y,v.z)else VektarMetal.uv(v,n);setUV(uv.u,uv.v)}
+                    if(textured){val uv=if(expedition)ArkonExpedition.uv(surface,v.x,v.y,v.z)else VektarMetal.uv(v,n);setUV(uv.u,uv.v)}
                     }
                 }
                 part.triangle(vert(face.a),vert(face.b),vert(face.c))

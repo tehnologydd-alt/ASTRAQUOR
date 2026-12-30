@@ -87,6 +87,7 @@ class MainActivity:AndroidApplication(){
             if(loadingFlight&&jumpStatus!=null&&lastJumpAudioPhase!=scene.jumpPhase){
                 lastJumpAudioPhase=scene.jumpPhase
                 if(lastJumpAudioPhase=="ENTRY")audio.play("audio/engines/acceleration.ogg","engines")
+                if(lastJumpAudioPhase=="EXIT")audio.play("audio/engines/hyperspace_exit.ogg","engines")
             }
             if(loadingFlight)jumpStatus?.text=when(scene.jumpPhase){
                 "CHARGE"->"ЗАРЯДКА ГИПЕРДВИГАТЕЛЯ · "+jumpDestinationLabel
@@ -584,7 +585,7 @@ class MainActivity:AndroidApplication(){
         scene.jumpDestinationReadyRequest=if(alreadyMoved)flightRequest else -1
         scene.jumpRequest=if(hyper)flightRequest else -1
         scene.flightFrameRequest=flightRequest
-        if(hyper){audio.stopEngine();audio.play("audio/engines/sector_jump.ogg","engines")}
+        if(hyper){audio.stopEngine();audio.prepareEffect("audio/engines/hyperspace_exit.ogg");audio.play("audio/engines/sector_jump.ogg","engines")}
         loadingView?.let{root.removeView(it)}
         val cover=FrameLayout(this).apply{
             setBackgroundColor(if(hyper)android.graphics.Color.TRANSPARENT else android.graphics.Color.rgb(5,9,16))

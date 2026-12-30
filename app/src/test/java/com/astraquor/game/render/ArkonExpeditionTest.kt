@@ -16,6 +16,18 @@ class ArkonExpeditionTest{
         }
         assertFalse(ArkonM7.launchLid.faces.any{it.surface.name.startsWith("ARKON_EXP_")})
     }
+    @Test fun largeStencilsAreOnExteriorArmor(){
+        for(surface in listOf(VektarFleet.Surface.ARKON_EXP_HAB,VektarFleet.Surface.ARKON_EXP_ENG,VektarFleet.Surface.ARKON_EXP_SERVICE)){
+            val faces=ArkonM7.flightHull.faces.filter{it.surface==surface}
+            assertTrue(faces.any{it.a.x>0f})
+            assertTrue(faces.any{it.a.x<0f})
+            for(f in faces)for(v in listOf(f.a,f.b,f.c)){
+                val uv=ArkonExpedition.uv(surface,v.x,v.y,v.z)
+                assertTrue(uv.u in 0f..1f)
+                assertTrue(uv.v in .5f..1f)
+            }
+        }
+    }
     @Test fun atlasContainsDifferentSideBeaconsAndLitUnlitWindows(){
         fun sample(x:Float,y:Float,z:Float):Int{
             val uv=ArkonExpedition.uv(x,y,z)

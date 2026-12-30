@@ -210,6 +210,7 @@ class AudioManager(private val context: Context) {
         Effect("braking", "engines", "Торможение", listOf("audio/engines/braking.ogg", "audio/engines/engine_stop.ogg")),
         Effect("cruise", "engines", "Круиз", listOf("audio/engines/cruise_enter.ogg", "audio/engines/cruise_loop.ogg", "audio/engines/cruise_exit.ogg")),
         Effect("jump", "engines", "Прыжок", listOf("audio/engines/sector_jump.ogg", "audio/engines/wormhole_transit.ogg", "audio/engines/horizon_charge.ogg")),
+        Effect("jump_exit", "engines", "Выход из гиперпространства", listOf("audio/engines/hyperspace_exit.ogg")),
         Effect("reactor", "energy", "Реактор", listOf("audio/engines/reactor_loop.ogg")),
         Effect("field", "energy", "Силовое поле", listOf("audio/combat/shield_field_loop.ogg")),
         Effect("mining", "drones", "Добывающие дроны", listOf("audio/operations/mining_drone_loop.ogg")),
@@ -376,6 +377,11 @@ class AudioManager(private val context: Context) {
         music?.setVolume(pathVolume(musicPath,"music"), pathVolume(musicPath,"music"))
     }
     fun playNotice(){play("audio/interface/menu_open.ogg","alerts",raw=true,effectOverride="ordinary_notice")}
+    fun prepareEffect(path:String){
+        if(released||sounds.containsKey(path))return
+        try{context.assets.openFd(path).use{pool.load(it,1)}.also{sounds[path]=it}}
+        catch(e:Exception){reportFailure(path,e.message?:e.javaClass.simpleName);sounds[path]=0}
+    }
     fun play(requestedPath: String, category: String, distance: Float = 0f, pan: Float = 0f, cockpit: Boolean = false, durationMs: Long = 0L, raw:Boolean=false,effectOverride:String?=null) {
         val path = if(!raw&&requestedPath in setOf("audio/interface/menu_open.ogg","audio/interface/menu_close.ogg","audio/interface/ui_click.ogg","audio/interface/ui_confirm.ogg","audio/interface/ui_cancel.ogg")) "audio/interface/ui_click.ogg" else requestedPath
         if (!active || released || !enabled) return
