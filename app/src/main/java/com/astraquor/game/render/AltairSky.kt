@@ -40,6 +40,8 @@ internal class AltairSky {
     private val researchVisuals=ResearchVisuals()
     private val celestialEvents=CelestialEventVisual()
     private val solarStorms=SolarStormVisual()
+    private val planetWeather=PlanetWeatherVisual()
+    private val weatherProfiles=mutableMapOf<Pair<Int,Int>,com.astraquor.game.model.PlanetWeather.Profile>()
     private val blackHoleLens=BlackHoleLens()
     private val reliefShader=PlanetSurfaceShader.create()
     private val reliefBatch=reliefShader?.let{ModelBatch(PlanetSurfaceShader.Provider(it))}
@@ -602,6 +604,25 @@ internal class AltairSky {
                 batch.begin(camera);batch.render(weather,light);batch.end()
             }
         }
+        val recentStorms=storms+SolarStorms.sample(system,(eventTime-12.0).coerceAtLeast(0.0))
+        for(b in bodies){
+            val index=system.objects.indexOfFirst{it.body==b.celestial}
+            if(index<0)continue
+            val obj=system.objects[index]
+            if(obj.kind.stellar||obj.kind==com.astraquor.game.model.CelestialKind.ROCK||obj.kind==com.astraquor.game.model.CelestialKind.MOON)continue
+            val p=weatherProfiles.getOrPut(system.id to index){com.astraquor.game.model.PlanetWeather.profile(system.id,index,obj.kind)}
+            if(p.atmosphere<=0f)continue
+            val pos=relative(b);inverse?.transform(pos)
+            if(!camera.frustum.sphereInFrustum(pos,b.radius*1.22f))continue
+            val rotation=inverse?.cpy()?:Quaternion()
+            if(b.kind==2&&rings.any{it.celestial==b.celestial})
+                rotation.mul(Quaternion().setFromAxis(Vector3.Z,PlanetRingField.TILT_Z)).mul(Quaternion().setFromAxis(Vector3.X,PlanetRingField.TILT_X))
+            else rotation.mul(Quaternion().setFromAxis(Vector3.Z,b.appearance?.tilt?:0f))
+            rotation.mul(Quaternion().setFromAxis(Vector3.Y,(planetTime*b.spin%360.0).toFloat()+b.phase))
+            val sun=lightRay(b,nearestStar(b).body).scl(-1f)
+            val boost=com.astraquor.game.model.PlanetWeather.solarBoost(recentStorms,TrafficPoint(b.celestial.x,b.celestial.y,b.celestial.z))
+            planetWeather.draw(camera,pos,b.radius,p,rotation,sun,eventTime,boost,obj.kind)
+        }
         val ringBatch=ringBandBatch?:batch
         ringBatch.begin(camera)
         for(b in rings){
@@ -764,7 +785,7 @@ internal class AltairSky {
     fun dispose(){
         generation?.second?.cancel(true);generation=null;pendingCloudUpload=null;clearNear();pendingPlanets.clear();warming?.cancel(true);warmQueue.clear();planetWorker.shutdownNow();warmCache.clear()
         localStationInstances.clear();localStationHolograms.clear()
-        batch.dispose();ringBandBatch?.dispose();reliefBatch?.dispose();coronaBatch?.dispose();atmosphereBatch?.dispose();researchVisuals.dispose();celestialEvents.dispose();solarStorms.dispose();blackHoleLens.dispose()
+        batch.dispose();ringBandBatch?.dispose();reliefBatch?.dispose();coronaBatch?.dispose();atmosphereBatch?.dispose();researchVisuals.dispose();celestialEvents.dispose();solarStorms.dispose();planetWeather.dispose();weatherProfiles.clear();blackHoleLens.dispose()
         models.forEach{it.dispose()};sectorTextures.forEach{it.dispose()};sectorTextures.clear()
         activeNebulaTexture?.dispose();activeNebulaTexture=null;textures.forEach{it.dispose()}
     }

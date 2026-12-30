@@ -97,7 +97,7 @@ class MainActivity:AndroidApplication(){
                 FlightCrashReport.uiStage="world simulation"
                 state.advanceFlight(dt)
                 FlightCrashReport.uiStage="flight systems"
-                val danger=state.planetaryDanger!=null||state.blackHoleField!=null||state.ionField!=null||state.solarStormAlert!=null||state.wormhole.active||state.relicVisual?.defense!=null||state.approachWarning?.let{it.startsWith("СТОЛКНОВЕНИЕ")||it.startsWith("ТОРМОЖЕНИЕ")}==true
+                val danger=state.planetaryDanger!=null||state.cometDanger!=null||state.blackHoleField!=null||state.ionField!=null||state.solarStormAlert!=null||state.wormhole.active||state.relicVisual?.defense!=null||state.approachWarning?.let{it.startsWith("СТОЛКНОВЕНИЕ")||it.startsWith("ТОРМОЖЕНИЕ")}==true
                 if(danger&&!audioPlanetDanger)audio.play("audio/interface/notification.ogg","alerts")
                 audioPlanetDanger=danger
                 val thrust=state.pose.thrust

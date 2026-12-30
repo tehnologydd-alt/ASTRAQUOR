@@ -117,14 +117,14 @@ internal class SolarWaveDisk{
                     float base=index*6.283185/32.0+u_seed*.19+side*u_age*.035;
                     float span=.15+.20*rand;
                     float arch=sin(t*3.141593);
-                    float bend=swirl*(span*(t-.5)+.08*arch*sin(t*6.283185+u_age*.33+index));
+                    float bend=swirl*(span*(t-.5)+.035*arch*sin(t*4.712389+u_age*.25+index));
                     float theta=base+bend;
                     vec2 a=vec2(cos(theta),sin(theta));
-                    float curl=swirl*(t*6.283185+u_age*.72+index*.8);
+                    float curl=swirl*(t*3.141593+u_age*.45+index*.8);
                     float height=u_radius*(.075+.145*rand)*arch;
-                    float r=u_radius+u_width*(.25*sin(curl)*arch-.56*(1.0-t));
+                    float r=u_radius+u_width*(.13*sin(curl)*arch-.56*(1.0-t));
                     r-=u_radius*(.018+.047*rand)*arch;
-                    float h=side*(height+u_width*.21*sin(curl+.9)*arch);
+                    float h=side*(height+u_width*.10*sin(curl+.9)*arch);
                     float thick=(.011+.009*rand)*u_radius*(.35+.65*arch);
                     float crossWidth=a_position.z*thick;
                     r+=crossWidth*(ribbon<.5?1.0:0.0);
@@ -149,7 +149,7 @@ internal class SolarWaveDisk{
                     // spherical wave, but extend only a short way from the disk.
                     float maxHeight=u_radius*.42;
                     h=u_sheet*v*maxHeight*(.84+.16*sin(dot(angle,vec2(11.0,-9.0))+v*7.0-u_age*.46));
-                    float twist=u_sheet*(.34*sin(dot(angle,vec2(7.0,5.0))+v*7.0-u_age*.45)+.15*sin(v*13.0+u_age*.62))*v;
+                    float twist=u_sheet*(.14*sin(dot(angle,vec2(7.0,5.0))+v*5.0-u_age*.32)+.055*sin(v*9.0+u_age*.42))*v;
                     angle=vec2(angle.x*cos(twist)-angle.y*sin(twist),angle.x*sin(twist)+angle.y*cos(twist));
                     r=sqrt(max(0.0,r*r-h*h))-u_width*.23*v;
                     r+=u_width*.13*v*sin(dot(angle,vec2(31.0,-19.0))+v*15.0-u_age*.8);
@@ -193,10 +193,10 @@ internal class SolarWaveDisk{
                     return;
                 }
                 float whirl=sin(dot(a,vec2(7.0,-11.0))+v*7.0-u_age*.44);
-                float q=sin(dot(a,vec2(19.0,29.0))+v*15.0-u_age*.83+u_seed+2.9*whirl);
-                float p=sin(dot(a,vec2(-29.0,21.0))+v*28.0+q*3.6+u_age*.64+3.8*sin(v*9.0+whirl));
+                float q=sin(dot(a,vec2(19.0,29.0))+v*15.0-u_age*.83+u_seed+1.65*whirl);
+                float p=sin(dot(a,vec2(-29.0,21.0))+v*28.0+q*2.1+u_age*.64+1.8*sin(v*7.0+whirl));
                 float f=sin(dot(a,vec2(67.0,57.0))-v*48.0+p*2.0+u_age*.35);
-                float counter=sin(dot(a,vec2(25.0,17.0))-v*23.0+3.5*sin(v*10.0-whirl)-u_age*.76);
+                float counter=sin(dot(a,vec2(25.0,17.0))-v*23.0+1.5*sin(v*7.0-whirl)-u_age*.76);
                 float thread=max(pow(.5+.5*p,4.0),.72*pow(.5+.5*counter,5.0))*(.40+.60*(.5+.5*f));
                 float turbulence=.42+.58*smoothstep(-.65,.85,q);
                 float alpha;

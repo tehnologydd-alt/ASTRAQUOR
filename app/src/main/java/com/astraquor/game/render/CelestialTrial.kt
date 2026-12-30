@@ -6,7 +6,7 @@ import kotlin.math.*
 /** A read-only observation camera over the actual production event timelines.
  * Neither the campaign position nor the saved clock is changed. */
 internal class CelestialTrial{
-    enum class Mode(val label:String){COMET("Комета"),RAIN("Метеорный дождь"),IMPACT("Падение астероида"),SOLAR("Солнечная вспышка"),PLANET("Планеты")}
+    enum class Mode(val label:String){COMET("Комета"),RAIN("Метеорный дождь"),IMPACT("Падение астероида"),SOLAR("Солнечная вспышка"),PLANET("Планеты"),WEATHER("Погода")}
     data class Frame(val mode:Mode,val time:Double,val elapsed:Double,val duration:Double,
         val pose:FlightMotion.Pose,val focus:TrafficPoint,val title:String,val status:String,val paused:Boolean,
         val cometKind:CelestialEvents.CometKind?=null,val cometCount:Int?=null)
@@ -21,6 +21,8 @@ internal class CelestialTrial{
     private var solarDose=0
     private var paused=false
     private var planetIndex=0
+    private val weatherPlanets=planets.filter{obj->PlanetWeather.profile(system.id,system.objects.indexOf(obj),obj.kind).let{it.storm>0f||it.aurora>0f}}
+    private var weatherIndex=weatherPlanets.indexOfFirst{it.kind==CelestialKind.TERRESTRIAL}.coerceAtLeast(0)
     private var rate=1.0
     private var cometEclipse=false
     private var cometKind=CelestialEvents.CometKind.ICE
@@ -47,6 +49,7 @@ internal class CelestialTrial{
                 Clip(start,55.0)
             }
             Mode.PLANET->Clip(0.0,28.0)
+            Mode.WEATHER->Clip(0.0,54.0)
         }
     }
     }
@@ -62,7 +65,7 @@ internal class CelestialTrial{
     @Synchronized fun toggleCometEclipse(){if(mode==Mode.COMET&&eclipse!=null){cometEclipse=!cometEclipse;elapsed=0.0;paused=false}}
     @Synchronized fun nextCometKind(){if(mode==Mode.COMET){val kinds=CelestialEvents.CometKind.values();cometKind=kinds[(cometKind.ordinal+1)%kinds.size]}}
     @Synchronized fun nextCometCount(){if(mode==Mode.COMET)cometCount=cometCount%3+1}
-    @Synchronized fun nextPlanet(){planetIndex=(planetIndex+1)%planets.size;mode=Mode.PLANET;elapsed=0.0;solarDose=0;paused=false}
+    @Synchronized fun nextPlanet(){if(mode==Mode.WEATHER){weatherIndex=(weatherIndex+1)%weatherPlanets.size}else{planetIndex=(planetIndex+1)%planets.size;mode=Mode.PLANET};elapsed=0.0;solarDose=0;paused=false}
     @Synchronized fun advance(dt:Float):Frame?{
         if(!active)return null
         if(!paused){
@@ -128,6 +131,18 @@ internal class CelestialTrial{
                 title="Солнечная вспышка · "+star.name
                 status=if(e?.launched==true)"Радиационный фронт" else "Выброс плазмы"
                 status+=" · Тест щитов в центре: S "+(6000-solarDose).coerceAtLeast(0)+" / M7 "+(31000-solarDose).coerceAtLeast(0)+" / XL "+(72500-solarDose).coerceAtLeast(0)
+            }
+            Mode.WEATHER->{
+                val obj=weatherPlanets[weatherIndex];val b=obj.body
+                val weather=PlanetWeather.profile(system.id,system.objects.indexOf(obj),obj.kind)
+                val star=system.objects.first{it.kind.stellar}.body
+                val sun=(centre(star)-centre(b)).unit()
+                val side=cross(sun,TrafficPoint(0.0,1.0,0.0)).unit()
+                val angle=elapsed/clip.duration*2.0*PI
+                val observerDir=(sun*(-.72*cos(angle))+side*sin(angle)+TrafficPoint(0.0,.60,0.0)).unit()
+                focus=centre(b);observer=focus+observerDir*(b.radius*2.75)
+                title=b.name+" · "+obj.kind.label
+                status=listOfNotNull(if(weather.storm>0f)"Грозовая активность" else null,if(weather.aurora>0f)"Полярные сияния" else null).joinToString(" · ")+" · "+(weatherIndex+1)+"/"+weatherPlanets.size
             }
             Mode.PLANET->{
                 val obj=planets[planetIndex];val b=obj.body

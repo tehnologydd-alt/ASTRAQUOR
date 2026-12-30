@@ -1477,6 +1477,9 @@ class GameState {
         return true
     }
     val blackHoleField get()=BlackHoleField.local(currentSystem.researchSites,pose)
+    private val cometTimeline=CelestialEvents.Timeline()
+    private var cometFrame=CelestialEvents.Frame(null,emptyList())
+    internal val cometDanger get()=CometApproach.danger(pose,cometFrame.comets)
     val planetaryDanger get()=CelestialApproach.danger(pose,currentSystem.celestialBodies)
     fun canStartPlanetRoute(body:AltairSystem.Body)=routeFlightReady&&body in currentSystem.bodies&&knownBody(body)&&currentSystem.objects.none{it.body==body&&it.kind.stellar}&&planetRoute.canStart(body,pose,sector)
     fun startPlanetRoute(body:AltairSystem.Body):Boolean{
@@ -1617,8 +1620,8 @@ class GameState {
     val canStartManualCruise get()=routeFlightReady&&blackHoleField==null&&ionField==null&&pose.speed>=0&&
         availableEnergy(EnergyPriority.ENGINES)>=maxEnergy*.25f
     val cruiseIntensity get()=if(battle&&!retreatCruising)0f else CruiseDrive.effectIntensity(pose.speed,flightProfile.forward,(manualCruise||autopilot.cruising||planetRoute.cruising||retreatCruising))
-    private fun cruiseHazard(profile:FlightProfile):String?=ManualCruiseGuard.firstObstacle(pose,profile,survey.all(sector),
-        currentSystem.bodies,trafficContacts)
+    private fun cruiseHazard(profile:FlightProfile):String?=CometApproach.limit(pose,CruiseDrive.boostProfile(profile,crew.bonus(CrewSkill.CRUISE)),cometFrame.comets,false)?.name
+        ?:ManualCruiseGuard.firstObstacle(pose,profile,survey.all(sector),currentSystem.bodies,trafficContacts)
     /** null is success. Cruise is a real sustained command, not an AP permission. */
     fun toggleManualCruise():String?{
         if(manualCruise){
@@ -1727,6 +1730,7 @@ class GameState {
         apply(hit.moving,hit.other);apply(hit.other,hit.moving)
     }
     fun advanceFlight(dt:Float){
+        cometFrame=cometTimeline.sample(currentSystem,survey.activeSeconds)
         advanceShipExplosions(dt)
         advanceMissileExplosions(dt)
         advanceCargoTeleports(dt)
@@ -1808,6 +1812,14 @@ class GameState {
         val reverse=before.speed<0||(before.speed==0&&motion.thrust<0)
         val limit=CelestialApproach.approachLimit(before,motion.profile,currentSystem.celestialBodies,reverse,
             currentSystem.researchSites.filter{it.kind==ResearchKind.BLACK_HOLE||it.kind==ResearchKind.ION_STORM}.map{it.body})
+        val cometLimit=CometApproach.limit(before,motion.profile,cometFrame.comets,reverse)
+        val cometLimiting=cometLimit!=null&&(abs(before.speed)>cometLimit.speed||abs(motion.thrust)/100f*(if(reverse)motion.profile.reverse else motion.profile.forward)>cometLimit.speed)
+        if(cometLimiting&&cometLimit!=null){
+            manualCruise=false
+            if(approachWarning?.contains("Комета")!=true)log("АСТРА: опасное сближение с кометой · защитное торможение")
+            approachWarning="ТОРМОЖЕНИЕ · "+cometLimit.name
+            if(cometLimit.speed==0f&&abs(before.speed)<=1)motion.stop()
+        }
         val commanded=abs(motion.thrust)/100f*(if(reverse)motion.profile.reverse else motion.profile.forward)
         val limiting=limit!=null&&(commanded>limit.speed||abs(before.speed)>limit.speed)
         if(limiting&&limit!=null){
@@ -1815,7 +1827,7 @@ class GameState {
             if(limit.speed==0f&&abs(before.speed)<=1)motion.stop()
         }
         var next=motion.advance(dt,autoLevel=!retreatActive&&!brakingDock&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&hp>0,
-            speedLimit=minOf(limit?.speed?:Float.POSITIVE_INFINITY,gravity?.speedLimit(normal,reverse)?:Float.POSITIVE_INFINITY))
+            speedLimit=minOf(limit?.speed?:Float.POSITIVE_INFINITY,gravity?.speedLimit(normal,reverse)?:Float.POSITIVE_INFINITY,cometLimit?.speed?:Float.POSITIVE_INFINITY))
         // Station keeping and route controllers compensate the field. Manual
         // motion has a bounded inward drift, swept against all solid objects.
         if(gravity!=null&&!brakingDock&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&motion.thrust!=0){
@@ -1825,8 +1837,16 @@ class GameState {
         val hit=AsteroidApproach.firstIntersection(before,next,survey.all(sector))
         val celestial=CelestialApproach.firstIntersection(before,next,currentSystem.bodies)
         val shipImpact=ShipCollision.firstHit(ShipCollision.player(before),ShipCollision.player(next),shipCollisionObstacles(),dt)
+        val cometHit=CometApproach.firstIntersection(before,next,cometFrame.comets,dt)
+        val cometFirst=cometHit!=null&&(hit==null||cometHit.fraction<=hit.fraction)&&(celestial==null||cometHit.fraction<=celestial.fraction)&&(shipImpact==null||cometHit.fraction<=shipImpact.fraction)
         val shipFirst=shipImpact!=null&&(hit==null||shipImpact.fraction<=hit.fraction)&&(celestial==null||shipImpact.fraction<=celestial.fraction)
-        if(shipFirst&&shipImpact!=null){
+        if(cometFirst&&cometHit!=null){
+            val f=(cometHit.fraction-.0001).coerceAtLeast(0.0)
+            pose=motion.restoreStopped(next.copy(x=before.x+(next.x-before.x)*f,y=before.y+(next.y-before.y)*f,z=before.z+(next.z-before.z)*f))
+            manualCruise=false
+            approachWarning="ТОРМОЖЕНИЕ · "+cometHit.name
+            autopilot.block(motion,cometHit.name);planetRoute.block(motion,cometHit.name);shipApproach.block(motion,cometHit.name)
+        }else if(shipFirst&&shipImpact!=null){
             val f=(shipImpact.fraction-.0001).coerceAtLeast(0.0)
             pose=motion.restoreStopped(next.copy(x=before.x+(next.x-before.x)*f,y=before.y+(next.y-before.y)*f,z=before.z+(next.z-before.z)*f))
             onShipCollision(shipImpact)
@@ -1844,10 +1864,10 @@ class GameState {
             autopilot.block(motion,hit.deposit.name);planetRoute.block(motion,hit.deposit.name);shipApproach.block(motion,hit.deposit.name)
         }else{
             pose=next
-            if(!limiting&&absSpeedAboveWarning())approachWarning=null
+            if(!limiting&&!cometLimiting&&absSpeedAboveWarning())approachWarning=null
         }
         if(brakingDock){
-            if(celestial!=null||hit!=null||shipFirst)docking.waitForClearance(approachWarning?:"Препятствие")
+            if(celestial!=null||hit!=null||shipFirst||cometFirst)docking.waitForClearance(approachWarning?:"Препятствие")
             if(pose.speed==0&&!docking.paused){
                 pose=motion.restoreStopped(pose)
                 val port=docking.port

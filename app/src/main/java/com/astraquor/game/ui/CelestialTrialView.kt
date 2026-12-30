@@ -56,7 +56,7 @@ internal class CelestialTrialView(private val t:Theme,private val trial:Celestia
         nextCount.visibility=nextKind.visibility
         nextKind.text=f.cometKind?.label?:"Тип кометы"
         nextCount.text="Группа: "+(f.cometCount?:1)
-        nextPlanet.isEnabled=f.mode==CelestialTrial.Mode.PLANET||(f.mode==CelestialTrial.Mode.COMET&&trial.hasCometEclipse())
+        nextPlanet.isEnabled=f.mode==CelestialTrial.Mode.PLANET||f.mode==CelestialTrial.Mode.WEATHER||(f.mode==CelestialTrial.Mode.COMET&&trial.hasCometEclipse())
         nextPlanet.text=if(f.mode==CelestialTrial.Mode.COMET){if(trial.isCometEclipse())"Облёт кометы" else "За планетой"} else "Следующая планета"
     }
     override fun onAttachedToWindow(){super.onAttachedToWindow();post(updater)}

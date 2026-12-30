@@ -1826,12 +1826,13 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         }
         if(::dangerLabel.isInitialized){
             val danger=s.planetaryDanger
+            val comet=s.cometDanger
             val collision=s.approachWarning?.takeIf{it.startsWith("СТОЛКНОВЕНИЕ")||it.startsWith("ТОРМОЖЕНИЕ")}
             val gravity=s.blackHoleField
             val ion=s.ionField
             val solar=s.solarStormAlert
             val defense=s.relicVisual?.defense
-            val show=defense!=null||s.wormhole.active||s.relicDecoder.active||danger!=null||collision!=null||gravity!=null||ion!=null||solar!=null
+            val show=defense!=null||s.wormhole.active||s.relicDecoder.active||danger!=null||comet!=null||collision!=null||gravity!=null||ion!=null||solar!=null
             dangerLabel.visibility=if(show)View.VISIBLE else View.GONE
             dangerLabel.setTextColor(if(s.relicDecoder.active&&danger==null&&collision==null&&!s.wormhole.active)0xff43ed80.toInt() else 0xffff777b.toInt())
             glass.externalReticle?.visibility=if(!show&&s.battle&&s.external)View.VISIBLE else View.GONE
@@ -1840,6 +1841,9 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
             }else if(collision!=null){
                 if(dangerLabel.text.toString()!=collision)dangerLabel.text=collision
+            }else if(comet!=null){
+                val msg="АСТРА · ОПАСНОЕ СБЛИЖЕНИЕ\n"+comet.name+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",comet.distance/1000.0)
+                if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
             }else if(danger!=null){
                 val msg="ОПАСНОСТЬ · "+danger.body.name+"\nДо поверхности "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",danger.distance/1000.0)
                 if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg

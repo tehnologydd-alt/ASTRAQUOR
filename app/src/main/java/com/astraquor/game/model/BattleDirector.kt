@@ -63,6 +63,15 @@ class BattleDirector {
         val direction=Vector3((body.x-pose.x).toFloat(),(body.y-pose.y).toFloat(),(body.z-pose.z).toFloat()).nor()
         FlightAttitude.transformVector(pose.rotation().conjugate(),direction)
         impact(WeaponFamily.IMPULSE,2,HitLayer.SHIELD,true,direction)
+        val phase=(nextHit*.6180339f)%1f*360f
+        val side=direction.cpy().crs(if(kotlin.math.abs(direction.y)>.85f)Vector3.X else Vector3.Y).nor()
+        val up=direction.cpy().crs(side).nor()
+        val a=phase*.017453293f
+        val flank=side.cpy().scl(kotlin.math.cos(a)).mulAdd(up,kotlin.math.sin(a)).nor()
+        val other=direction.cpy().crs(flank).nor()
+        impact(WeaponFamily.IMPULSE,1,HitLayer.SHIELD,true,flank.cpy().mulAdd(direction,.30f).nor(),sound=false)
+        impact(WeaponFamily.IMPULSE,1,HitLayer.SHIELD,true,flank.cpy().scl(-1f).mulAdd(direction,-.22f).nor(),sound=false)
+        impact(WeaponFamily.IMPULSE,1,HitLayer.SHIELD,true,other.mulAdd(direction,-.44f).nor(),sound=false)
     }
     fun solarNpcShieldEffect(position:TrafficPoint){
         val p=Vector3(ShipScale.fromMetres(position.x),ShipScale.fromMetres(position.y),ShipScale.fromMetres(position.z))

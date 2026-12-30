@@ -77,19 +77,22 @@ internal class CelestialEventVisual {
         vertex(a,tint,aa);vertex(c,tint,ac);vertex(d,tint,ad)
     }
     private fun ribbon(cam:PerspectiveCamera,points:List<Vector3>,widths:FloatArray,alphas:FloatArray,tint:Color){
-        val offsets=floatArrayOf(-1f,-.38f,0f,.38f,1f)
-        val fade=floatArrayOf(0f,.42f,1f,.42f,0f)
-        for(i in 0 until points.lastIndex){
-            val a=points[i];val b=points[i+1]
-            val line=b.cpy().sub(a)
-            if(line.len2()<1e-9f)continue
-            val side=line.crs(cam.position.cpy().sub(a)).nor()
+        val offsets=floatArrayOf(-1f,-.68f,-.36f,0f,.36f,.68f,1f)
+        val fade=floatArrayOf(0f,.12f,.48f,1f,.48f,.12f,0f)
+        var previousSide:Vector3?=null
+        val sides=points.indices.map{i->
+            val tangent=points[minOf(i+1,points.lastIndex)].cpy().sub(points[maxOf(i-1,0)])
+            val side=tangent.crs(cam.position.cpy().sub(points[i])).nor()
             if(side.len2()<.001f)side.set(cam.direction).crs(cam.up).nor()
-            fun p(v:Vector3,w:Float,k:Int)=v.cpy().mulAdd(side,w*offsets[k])
-            for(k in 0 until offsets.lastIndex)
-                quad(p(a,widths[i],k),p(a,widths[i],k+1),p(b,widths[i+1],k+1),p(b,widths[i+1],k),
-                    tint,alphas[i]*fade[k],alphas[i]*fade[k+1],alphas[i+1]*fade[k+1],alphas[i+1]*fade[k])
+            if(previousSide?.dot(side)?.let{it<0f}==true)side.scl(-1f)
+            previousSide=side
+            side
         }
+        // Adjacent strips use identical vertices at each join.
+        val edges=points.indices.map{i->Array(offsets.size){k->points[i].cpy().mulAdd(sides[i],widths[i]*offsets[k])}}
+        for(i in 0 until points.lastIndex)for(k in 0 until offsets.lastIndex)
+            quad(edges[i][k],edges[i][k+1],edges[i+1][k+1],edges[i+1][k],
+                tint,alphas[i]*fade[k],alphas[i]*fade[k+1],alphas[i+1]*fade[k+1],alphas[i+1]*fade[k])
     }
     private fun glow(cam:PerspectiveCamera,p:Vector3,r:Float,tint:Color,opacity:Float){
         if(r<=0f||opacity<=.001f)return
@@ -161,7 +164,7 @@ internal class CelestialEventVisual {
             val tail=comet.tailLength*1.18
             val ion=tint(comet.kind.ion)
             val dustTint=tint(comet.kind.dust)
-            val coreTint=ion.cpy().lerp(Color.WHITE,.65f)
+            val coreTint=ion.cpy().lerp(Color.WHITE,.32f)
             val extent=(tail/unit).toFloat()
             val middle=point(comet.position+comet.antiSun*(tail*.45))
             if(cam.frustum.sphereInFrustum(middle,extent*.92f)){
@@ -174,7 +177,7 @@ internal class CelestialEventVisual {
                 // A broad dusty tail and a narrower, brighter ion stream
                 // have independent soft falloff and no hard outline.
                 for(dust in listOf(false,true)){
-                    val divisions=20
+                    val divisions=44
                     val positions=ArrayList<Vector3>(divisions+1)
                     val widths=FloatArray(divisions+1);val alphas=FloatArray(divisions+1)
                     for(i in 0..divisions){
@@ -184,7 +187,7 @@ internal class CelestialEventVisual {
                         positions.add(point(comet.position+comet.antiSun*length+backwards*bend))
                         widths[i]=(((comet.radius*(if(dust)1.8 else 1.0)+tail*(if(dust).104 else .042)*t)/unit)*boost*comet.kind.width).toFloat()
                         alphas[i]=(comet.opacity*(1.0-t).pow(1.0)*(if(dust).49 else .82)*
-                            (.94+.06*sin(t*31.0-time*.85))).toFloat()
+                            (.97+.03*sin(t*19.0-time*.65))).toFloat()
                     }
                     ribbon(cam,positions,widths,alphas,if(dust)dustTint else ion)
                     if(!dust){
