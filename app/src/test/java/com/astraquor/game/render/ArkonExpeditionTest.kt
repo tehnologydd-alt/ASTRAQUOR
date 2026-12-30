@@ -9,6 +9,8 @@ class ArkonExpeditionTest{
         val faces=ArkonM7.flightHull.faces
         assertTrue(faces.any{it.surface==VektarFleet.Surface.ARKON_EXP_SIDE})
         assertTrue(faces.any{it.surface==VektarFleet.Surface.ARKON_EXP_IVORY})
+        assertTrue(faces.any{it.surface==VektarFleet.Surface.ARKON_EXP_HANGAR_LAMP})
+        assertTrue(faces.any{it.surface==VektarFleet.Surface.ARKON_EXP_ROOF})
         assertTrue(faces.any{it.surface==VektarFleet.Surface.ARKON_NOZZLE_METAL})
         assertTrue(faces.any{it.surface==VektarFleet.Surface.ARKON_EXHAUST_RING})
         for(type in TurretType.values()){
@@ -17,7 +19,7 @@ class ArkonExpeditionTest{
         assertFalse(ArkonM7.launchLid.faces.any{it.surface.name.startsWith("ARKON_EXP_")})
     }
     @Test fun largeStencilsAreOnExteriorArmor(){
-        for(surface in listOf(VektarFleet.Surface.ARKON_EXP_HAB,VektarFleet.Surface.ARKON_EXP_ENG,VektarFleet.Surface.ARKON_EXP_SERVICE)){
+        for(surface in listOf(VektarFleet.Surface.ARKON_EXP_HAB,VektarFleet.Surface.ARKON_EXP_ENG,VektarFleet.Surface.ARKON_EXP_ROOF,VektarFleet.Surface.ARKON_EXP_STRIPE)){
             val faces=ArkonM7.flightHull.faces.filter{it.surface==surface}
             assertTrue(faces.any{it.a.x>0f})
             assertTrue(faces.any{it.a.x<0f})

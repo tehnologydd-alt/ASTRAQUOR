@@ -102,6 +102,7 @@ class VektarSurfaceShader(private val program:ShaderProgram,private val sunlight
             VektarFleet.Surface.ARKON_BLUE,VektarFleet.Surface.ARKON_EXHAUST_RING->2.5f
             VektarFleet.Surface.ARKON_SHIELD->1f
             VektarFleet.Surface.ARKON_AMBER->1.5f
+            VektarFleet.Surface.ARKON_EXP_HANGAR_LAMP->.85f
             VektarFleet.Surface.SIDE_LIGHT,VektarFleet.Surface.LIGHT,VektarFleet.Surface.SIRAN_LIGHT->2.7f
             VektarFleet.Surface.ENGINE,VektarFleet.Surface.SIRAN_ENGINE->1.8f
             else->0f
