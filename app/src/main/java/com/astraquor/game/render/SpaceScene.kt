@@ -252,6 +252,7 @@ class SpaceScene:ApplicationAdapter(){
     private var enginePhase=0f
     @Volatile var cruiseIntensity=0f
     @Volatile var wormholeIntensity=0f
+    @Volatile var celestialEventTime=0.0
     @Volatile var relicVisual:com.astraquor.game.model.RelicDecoder.Visual?=null
     private var wormholeVisual=0f
     private var cruiseVisual=0f
@@ -306,7 +307,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         drawNavigationRefs(w,h,cam,false)
         stars.end();cam.far=oldFar;cam.update()
-        altairSky.draw(cam,null,pose,relicVisual)
+        altairSky.draw(cam,null,pose,relicVisual,celestialEventTime)
     }
     private fun drawCruiseTunnel(cam:PerspectiveCamera,local:Boolean){
         if(!effects||maxOf(cruiseVisual,wormholeVisual)<.015f)return
@@ -539,6 +540,7 @@ class SpaceScene:ApplicationAdapter(){
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
         if(trial==null){
             planetRings.draw(camera,visualSystem,pose,false)
+            altairSky.drawLocalEvents(camera,null,pose,celestialEventTime)
             if(visualSystem.stations.isNotEmpty())altairSky.drawStations(camera,null,pose,ShipScale.sceneMetresPerUnit,stationSignals)
         }
         // The dedicated shader is used only for opaque ship geometry.
@@ -1659,11 +1661,12 @@ class SpaceScene:ApplicationAdapter(){
         }
         drawNavigationRefs(w,h,cam,true)
         stars.end()
-        altairSky.draw(cam,inverse,pose,relicVisual)
+        altairSky.draw(cam,inverse,pose,relicVisual,celestialEventTime)
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
         planetRings.draw(cam,visualSystem,pose,true)
+        altairSky.drawLocalEvents(cam,inverse,pose,celestialEventTime)
         if(visualSystem.stations.isNotEmpty())altairSky.drawStations(cam,inverse,pose,ShipScale.sceneMetresPerUnit,stationSignals)
         // Actual flight hull, mounted turrets and animated launch lids in ship-local coordinates.
         val hull=bridgeHull

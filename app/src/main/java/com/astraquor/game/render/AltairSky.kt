@@ -36,6 +36,7 @@ internal class AltairSky {
     private val ringBandShader=PlanetRingBandShader.create()
     private val ringBandBatch=ringBandShader?.let{ModelBatch(PlanetRingBandShader.Provider(it))}
     private val researchVisuals=ResearchVisuals()
+    private val celestialEvents=CelestialEventVisual()
     private val blackHoleLens=BlackHoleLens()
     private val reliefShader=PlanetSurfaceShader.create()
     private val reliefBatch=reliefShader?.let{ModelBatch(PlanetSurfaceShader.Provider(it))}
@@ -514,7 +515,7 @@ internal class AltairSky {
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
     }
     fun warpBackgroundStar(point:Vector3,source:PerspectiveCamera)=blackHoleLens.warpStar(point,source)
-    fun draw(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,relicState:com.astraquor.game.model.RelicDecoder.Visual?=null){
+    fun draw(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,relicState:com.astraquor.game.model.RelicDecoder.Visual?=null,eventTime:Double=0.0){
         val dt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
         time=(time+dt)%7200f
         planetTime+=dt.toDouble()
@@ -633,8 +634,12 @@ internal class AltairSky {
             }
         }
         researchVisuals.draw(batch,camera,system.researchSites,pose,inverse,time,relicState)
+        celestialEvents.draw(camera,system,pose,inverse,eventTime,false)
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
+    }
+    fun drawLocalEvents(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,eventTime:Double){
+        celestialEvents.draw(source,system,pose,inverse,eventTime,true)
     }
     /** Hit regions use the very same cameras and scales as the rendered
      * objects. Sky objects use the origin-centred sky camera; stations the
@@ -746,7 +751,7 @@ internal class AltairSky {
     fun dispose(){
         generation?.second?.cancel(true);generation=null;pendingCloudUpload=null;clearNear();pendingPlanets.clear();warming?.cancel(true);warmQueue.clear();planetWorker.shutdownNow();warmCache.clear()
         localStationInstances.clear();localStationHolograms.clear()
-        batch.dispose();ringBandBatch?.dispose();reliefBatch?.dispose();coronaBatch?.dispose();atmosphereBatch?.dispose();researchVisuals.dispose();blackHoleLens.dispose()
+        batch.dispose();ringBandBatch?.dispose();reliefBatch?.dispose();coronaBatch?.dispose();atmosphereBatch?.dispose();researchVisuals.dispose();celestialEvents.dispose();blackHoleLens.dispose()
         models.forEach{it.dispose()};sectorTextures.forEach{it.dispose()};sectorTextures.clear()
         activeNebulaTexture?.dispose();activeNebulaTexture=null;textures.forEach{it.dispose()}
     }

@@ -579,6 +579,7 @@ class MainActivity:AndroidApplication(){
         scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects;scene.playerEngine=state.engine
         scene.sector=state.sector
         scene.pose=state.pose
+        scene.celestialEventTime=state.survey.activeSeconds
         scene.hullTurning=kotlin.math.abs(state.motion.yawInput)>.01f
         scene.hullPitching=kotlin.math.abs(state.motion.pitchInput)>.01f
         scene.trafficContacts=state.trafficContacts

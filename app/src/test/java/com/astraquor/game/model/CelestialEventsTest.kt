@@ -1,0 +1,58 @@
+package com.astraquor.game.model
+
+import org.junit.Assert.*
+import org.junit.Test
+import kotlin.math.abs
+
+class CelestialEventsTest {
+    @Test fun cometHasStableTrackAndTail(){
+        val system=GalaxyCatalog.systems.first()
+        val timeline=CelestialEvents.Timeline()
+        val star=system.objects.first{it.kind.stellar}.body
+        var seen=0
+        for(t in 0..300){
+            val c=timeline.sample(system,t.toDouble()).comet?:continue
+            seen++
+            assertTrue(c.antiSun.dot((c.position-TrafficPoint(star.x,star.y,star.z)).unit())>.9999)
+            assertTrue(c.velocity.length()>0)
+            assertTrue(c.opacity in 0f..1f)
+            for(b in system.bodies)assertTrue(c.position.distance(TrafficPoint(b.x,b.y,b.z))>b.radius+30_000)
+        }
+        assertTrue(seen>100)
+    }
+    @Test fun meteorsReachSurfaceAndExpire(){
+        val system=GalaxyCatalog.systems.first()
+        val timeline=CelestialEvents.Timeline()
+        var smallFlight=false;var largeFlight=false;var smallImpact=false;var largeImpact=false;var quiet=false
+        for(t in 0..1200){
+            val f=timeline.sample(system,t*.25)
+            assertTrue(f.meteors.size<=CelestialEvents.MAX_METEORS)
+            if(f.meteors.isEmpty())quiet=true
+            for(m in f.meteors){
+                val surface=m.position.distance(TrafficPoint(m.body.x,m.body.y,m.body.z))-m.body.radius
+                assertTrue(surface>=-.00001)
+                if(m.flash>0){
+                    assertTrue(abs(surface)<.00001)
+                    assertEquals(0f,m.opacity,0f)
+                    if(m.major)largeImpact=true else smallImpact=true
+                }else if(m.opacity>0){
+                    assertTrue(surface>0)
+                    if(m.major)largeFlight=true else smallFlight=true
+                }
+            }
+        }
+        assertTrue(smallFlight&&largeFlight&&smallImpact&&largeImpact&&quiet)
+    }
+    @Test fun reproducibleAcrossSectorChanges(){
+        val timeline=CelestialEvents.Timeline()
+        val system=GalaxyCatalog.systems.first()
+        val expected=timeline.sample(system,160.25)
+        for(other in GalaxyCatalog.systems){
+            val a=timeline.sample(other,160.25)
+            val b=CelestialEvents.Timeline().sample(other,160.25)
+            assertEquals(a,b)
+            assertTrue(a.meteors.size<=CelestialEvents.MAX_METEORS)
+        }
+        assertEquals(expected,timeline.sample(system,160.25))
+    }
+}
