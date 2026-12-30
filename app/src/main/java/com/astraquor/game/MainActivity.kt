@@ -516,8 +516,11 @@ class MainActivity:AndroidApplication(){
         else if(page=="Главное меню"||testMode&&page=="Полигон")gameSessionActive=true
         scene.trafficActive=false
         val theme=Theme(this)
-        scene.deckGallery.stop()
-        if(page=="Палубная группа"){
+        scene.deckGallery.stop();scene.celestialTrial.stop()
+        if(page=="Наблюдение космоса"){
+            scene.fleetTrial.stop();scene.celestialTrial.start()
+            overlay.addView(CelestialTrialView(theme,scene.celestialTrial,::backPage),FrameLayout.LayoutParams(-1,-1))
+        }else if(page=="Палубная группа"){
             scene.fleetTrial.stop();scene.deckGallery.start()
             overlay.addView(DeckGalleryView(theme.forMenu(),scene.deckGallery,::backPage,{openPage("Ангарные отсеки")},{openPage("Дроны")}),FrameLayout.LayoutParams(-1,-1))
         }else if(page.startsWith("Тест гражданского флота ")){
@@ -541,7 +544,7 @@ class MainActivity:AndroidApplication(){
     }
     private fun closePage(){
         FlightCrashReport.uiStage="enter free flight"
-        scene.deckGallery.stop();scene.fleetTrial.stop()
+        scene.deckGallery.stop();scene.fleetTrial.stop();scene.celestialTrial.stop()
         pageHistory.clear();fromFlight=false
         screens.rememberScrolls()
         if(overlay.childCount>1)overlay.removeViewAt(1)

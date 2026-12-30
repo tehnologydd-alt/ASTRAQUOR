@@ -30,7 +30,7 @@ internal object PlanetAppearance{
         val colours=intArrayOf(0x52a9ff,0x52c7d8,0x649fff,0x79b0ed,0xa5c5e9)
         return Profile(seed,kind,style,land.water+random.nextFloat()*.024f-.012f,
             land.scale*(.88f+random.nextFloat()*.24f),9f+style*5f+random.nextFloat()*6f,
-            .70f+random.nextFloat()*.23f,.015f+random.nextFloat()*.105f,
+            .64f+random.nextFloat()*.29f,(-.018f+style*.023f)+random.nextFloat()*.055f,
             (.55f+random.nextFloat()*.95f)*(if(random.nextBoolean())1f else -1f),
             -23f+random.nextFloat()*46f,random.nextFloat()*360f,colours[style])
     }
@@ -128,28 +128,34 @@ internal object PlanetMaps{
                 CelestialKind.TERRESTRIAL->{
                     val coast=n-sea
                     val shelf=blend(oceanShades[k],shelfShades[k],band(-.14f,-.006f,coast))
-                    val moisture=noise.fbm(x*5f+40f,y*5f,z*5f,3)-abs(y)*.15f+(if(k==4)-.18f else .08f)
+                    val moisture=noise.fbm(x*5f+40f,y*5f,z*5f,3)-abs(y)*.19f+(if(k==4)-.23f else if(k==0).14f else .06f)
+                    val dunes=noise.value(x*21f+detail*1.7f,y*21f,z*21f)
                     val climate=band(-.24f,.14f,moisture)
                     var land=blend(dryShades[k],forestShades[k],climate)
-                    land=shade(land,1f+detail*.12f+grain*.035f)
+                    land=shade(land,1f+detail*.15f+grain*.040f+dunes*(1f-climate)*.09f)
+                    val sand=band(.32f,.64f,abs(y))*band(.40f,.72f,1f-climate)
+                    land=blend(land,shade(dryShades[k],1.14f+dunes*.12f),sand*.55f)
                     val shore=blend(0xa99c78,land,band(.008f,.050f,coast))
-                    val mountain=PlanetRelief.mountain(coast.coerceAtLeast(0f),noise.value(x*15f,y*15f,z*15f))*band(0f,.05f,coast)
+                    val folded=1f-abs(noise.value(x*10f+n*2f,y*12f,z*10f-n*2f))
+                    val mountain=PlanetRelief.mountain(coast.coerceAtLeast(0f),folded*folded)*band(0f,.05f,coast)
                     elevation=PlanetRelief.terrestrial(coast,mountain)
                     val ridge=1f-abs(noise.value(x*42f+13f,y*42f,z*42f))
-                    val highlands=blend(0x777a71,0xb0a394,ridge)
+                    val highlands=blend(0x777a71,0xc3b8a6,ridge)
+                    val mountainSnow=band(.48f,.83f,mountain+abs(y)*.46f)*band(.065f,.19f,coast)
                     val ground=blend(blend(shelf,shore,band(-.006f,.010f,coast)),highlands,mountain*.66f)
                     val snow=band(p.iceLatitude-.035f,p.iceLatitude+.025f,abs(y)-n*.15f+detail*.015f)
-                    blend(ground,0xe3ecf1,snow)
+                    blend(ground,0xe3ecf1,max(snow,mountainSnow*.83f))
                 }
                 CelestialKind.VOLCANIC->{
-                    val ridge=abs(noise.value(x*p.faultScale+n*2.6f,y*p.faultScale,z*p.faultScale))
+                    val ridge=abs(noise.value(x*p.faultScale+n*3.4f+detail*.22f,y*p.faultScale+n*.8f,z*p.faultScale-detail*.22f))
                     val distance=ridge*(if(k==2)1.60f else if(k==0).70f else 1f)
                     val core=PlanetRelief.channelCore(distance)
                     val trough=PlanetRelief.channelTrough(distance)
                     val basin=if(k==0||k==4)band(.14f,.33f,n)*band(-.45f,.15f,detail) else 0f
                     val lava=max(core*(.58f+n).coerceIn(0f,1f),basin*.85f)
                     elevation=PlanetRelief.volcanic(n,crater,trough,core)-basin*.055f
-                    val rock=shade(volcanicRock[k],(1f+n*.45f+detail*.18f+grain*.045f+crater*.7f-trough*.18f).coerceAtLeast(.2f))
+                    val basalt=blend(volcanicRock[k],0x58453b,band(.04f,.36f,n)*(if(k==1||k==4).48f else .23f))
+                    val rock=shade(basalt,(1f+n*.45f+detail*.23f+grain*.055f+crater*.7f-trough*.22f).coerceAtLeast(.2f))
                     blend(rock,volcanicFire[k],lava)
                 }
                 CelestialKind.GAS->{
@@ -175,7 +181,9 @@ internal object PlanetMaps{
                     val core=PlanetRelief.channelCore(distance)
                     val trough=PlanetRelief.channelTrough(distance)
                     elevation=PlanetRelief.ice(n,trough,core)
-                    val frost=shade(iceShades[k],1f+n*.16f+detail*.065f+grain*.025f-trough*.065f)
+                    val glacier=band(-.22f,.18f,n+noise.value(x*12f+4f,y*18f,z*12f)*.18f)
+                    val iceBase=blend(iceShades[k],if(k==0||k==2)0x4d8cac else 0xc4c9ce,glacier*.40f)
+                    val frost=shade(iceBase,1f+n*.18f+detail*.09f+grain*.035f-trough*.10f)
                     val plates=if(k==3||k==4)blend(frost,0x7c8c96,band(-.30f,-.10f,-n)*.30f) else frost
                     blend(plates,iceFault[k],trough*.24f+core*.46f)
                 }
@@ -189,11 +197,13 @@ internal object PlanetMaps{
         }
         fun cloud(x:Float,y:Float,z:Float):Int{
             val w=noise.value(x*3.2f+73f,y*3.2f,z*3.2f)
-            val flow=noise.fbm(x*8f+w*1.8f+91f,y*10f+w*.9f,z*8f-w*1.5f,5)
+            val jet=sin(y*(9f+p.style*2.5f)+w*2f)*(.8f+p.style*.21f)
+            val scale=6.8f+p.style*.8f
+            val flow=noise.fbm(x*scale+w*2.4f+jet+91f,y*(scale+2f)+w*1.2f,z*scale-w*2.0f-jet,5)
             val filaments=noise.value(x*38f+72f+w*2f,y*46f,z*38f-w*3f)*.075f
-            val bands=(1f-abs(y))*.025f+.026f*cos(y*19f+w*4f)
+            val bands=(1f-abs(y))*.028f+.041f*cos(y*(15f+p.style*2f)+w*4f)
             val density=band(p.cloudBias-.045f,p.cloudBias+.21f,flow+filaments+bands)
-            val c=mix(.72f,1f,density)
+            val c=mix(.68f,1f,density)
             return (rgb(c,c,minOf(1f,c+.025f)) shl 8) or byte(density*.85f)
         }
     }

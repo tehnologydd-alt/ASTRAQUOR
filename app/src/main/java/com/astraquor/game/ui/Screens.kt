@@ -950,6 +950,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         when(page){
             "Полигон"->{
                 section(body,"ИСПЫТАТЕЛЬНЫЙ ПОЛИГОН",if(testMode)"Изолированное тестовое сохранение" else "Для испытаний откройте отдельный тестовый режим")
+                t.addButton(body,"НАБЛЮДЕНИЕ КОСМОСА · КОМЕТЫ, ПЛАНЕТЫ, ВСПЫШКИ"){open("Наблюдение космоса")}
                 if(!testMode){t.addButton(body,"Запустить тестовый режим",toggleTest)}
                 else{
                     t.addButton(body,"БАЗА ДАННЫХ · ОСМОТР ОБЪЕКТОВ"){open("База данных")}

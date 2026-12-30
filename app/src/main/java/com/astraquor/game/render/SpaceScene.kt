@@ -31,6 +31,7 @@ import kotlin.math.max
 
 class SpaceScene:ApplicationAdapter(){
     val fleetTrial=FleetTrial()
+    internal val celestialTrial=CelestialTrial()
     val deckGallery=DeckGallery()
     private val galleryInstances=mutableMapOf<DeckGallery.Craft,ModelInstance>()
     @Volatile var mode=0
@@ -1817,12 +1818,28 @@ class SpaceScene:ApplicationAdapter(){
             put("turning",hullTurning);put("pitching",hullPitching);put("fov",cam.fieldOfView.toDouble())
         }.toString())
     }
+    private fun renderCelestialTrial(w:Float,h:Float,f:CelestialTrial.Frame){
+        altairSky.selectSector("Альтаир-7")
+        Gdx.gl.glColorMask(true,true,true,true);Gdx.gl.glDisable(GL20.GL_SCISSOR_TEST)
+        Gdx.gl.glViewport(0,0,w.toInt(),h.toInt());Gdx.gl.glDepthMask(true)
+        Gdx.gl.glClearColor(.005f,.009f,.018f,1f);Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
+        camera.viewportWidth=w;camera.viewportHeight=h;camera.fieldOfView=53f;camera.near=.5f;camera.far=250f
+        camera.position.setZero();camera.up.set(Vector3.Y)
+        val delta=f.focus-com.astraquor.game.model.TrafficPoint(f.pose.x,f.pose.y,f.pose.z)
+        camera.direction.set(delta.x.toFloat(),delta.y.toFloat(),delta.z.toFloat()).nor()
+        if(kotlin.math.abs(camera.direction.y)>.98f)camera.up.set(Vector3.Z)
+        camera.normalizeUp();camera.update()
+        altairSky.drawNebula(camera,null,f.pose)
+        drawTrialSpace(w,h,100f)
+        altairSky.draw(camera,null,f.pose,null,f.time)
+    }
     override fun render(){
         FlightCrashReport.renderStage="frame start"
         val started=System.nanoTime()
         val request=flightFrameRequest
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
         if(w<=0||h<=0)return
+        celestialTrial.advance(Gdx.graphics.deltaTime)?.let{dustVisible=false;renderCelestialTrial(w,h,it);return}
         deckGallery.advance(Gdx.graphics.deltaTime)?.let{dustVisible=false;updateSunlight(false,false);renderDeckGallery(w,h,it);return}
         val trial=fleetTrial.advance(Gdx.graphics.deltaTime)
         if(menuOnly&&trial==null){

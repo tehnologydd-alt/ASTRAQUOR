@@ -27,6 +27,7 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
         program.bind()
         program.setUniformMatrix("u_projView",camera.combined)
         program.setUniformf("u_sun",sun)
+        program.setUniformf("u_camera",camera.position)
         program.setUniformf("u_sunTint",sunTint)
         context.setDepthTest(GL20.GL_LEQUAL)
         context.setDepthMask(true)
@@ -65,13 +66,16 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
             uniform mat4 u_world;
             uniform mat3 u_normalMatrix;
             varying vec3 v_local;
+            varying vec3 v_worldPos;
             varying vec3 v_normal;
             varying vec2 v_uv;
             void main(){
                 v_local=normalize(a_position);
                 v_normal=normalize(u_normalMatrix*a_normal);
                 v_uv=a_texCoord0;
-                gl_Position=u_projView*u_world*vec4(a_position,1.0);
+                vec4 world=u_world*vec4(a_position,1.0);
+                v_worldPos=world.xyz;
+                gl_Position=u_projView*world;
             }
         """
         private const val FRAGMENT="""
@@ -83,8 +87,10 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
             uniform float u_kind;
             uniform vec3 u_sun;
             uniform vec3 u_sunTint;
+            uniform vec3 u_camera;
             uniform mat3 u_normalMatrix;
             varying vec3 v_local;
+            varying vec3 v_worldPos;
             varying vec3 v_normal;
             varying vec2 v_uv;
             void main(){
@@ -106,7 +112,8 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
                 vec3 bitangent=normalize(u_normalMatrix*south);
                 // Limit slopes, not elevation: trenches and crater rims keep their
                 // shape but cannot turn into exaggerated waves or glitter.
-                vec2 slope=strength*vec2(sx*smoothstep(.05,.30,polar),sy);
+                float resolution=clamp(1.0/(1024.0*u_texel.x),0.5,2.0);
+                vec2 slope=resolution*strength*vec2(sx*smoothstep(.05,.30,polar),sy);
                 slope*=min(1.0,.39/max(length(slope),.00001));
                 n=normalize(n-slope.x*tangent-slope.y*bitangent);
                 float lit=max(0.0,dot(n,normalize(u_sun)));
@@ -125,6 +132,15 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
                 if(u_kind<.5){
                     float lava=smoothstep(.18,.48,tile.r-tile.g);
                     color+=tile.rgb*lava*.38;
+                }
+                if(u_kind>.5&&u_kind<1.5){
+                    // Ocean glint follows real stellar illumination and observer.
+                    float water=(1.0-smoothstep(.465,.490,tile.a))*smoothstep(.012,.095,tile.b-tile.r);
+                    vec3 view=normalize(u_camera-v_worldPos);
+                    vec3 halfRay=normalize(normalize(u_sun)+view);
+                    float spec=pow(max(0.0,dot(normalize(v_normal),halfRay)),45.0);
+                    float fresnel=pow(1.0-max(0.0,dot(normalize(v_normal),view)),4.0);
+                    color+=water*day*(u_sunTint*spec*.20+vec3(.025,.055,.075)*fresnel);
                 }
                 color+=tile.rgb*.025*macro;
                 gl_FragColor=vec4(clamp(color,0.0,1.0),1.0);
