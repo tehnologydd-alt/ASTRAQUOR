@@ -155,28 +155,41 @@ internal class CelestialEventVisual {
         if(!shader.isCompiled)return
         if(comet!=null){
             val p=point(comet.position)
-            val extent=(comet.tailLength/unit).toFloat()
-            val middle=point(comet.position+comet.antiSun*(comet.tailLength*.45))
-            if(cam.frustum.sphereInFrustum(middle,extent*.8f)){
-                glow(cam,p,(comet.radius*5.6/unit).toFloat(),ICE,comet.opacity*.68f)
-                glow(cam,p,(comet.radius*2.5/unit).toFloat(),WHITE,comet.opacity*.48f)
+            // A modest, continuous distance correction keeps the comet legible
+            // in free flight without enlarging its physical nucleus or trajectory.
+            val distance=comet.position.distance(origin)
+            val boost=CometVisibility.scale(distance)
+            val tail=comet.tailLength*1.18
+            val extent=(tail/unit).toFloat()
+            val middle=point(comet.position+comet.antiSun*(tail*.45))
+            if(cam.frustum.sphereInFrustum(middle,extent*.92f)){
+                glow(cam,p,(comet.radius*7.0*boost/unit).toFloat(),COMET_ICE,comet.opacity*.77f)
+                // The bright coma lies just in front of the nucleus, not behind
+                // its opaque depth, while remaining occluded by other bodies.
+                val front=p.cpy().mulAdd(cam.position.cpy().sub(p).nor(),(comet.radius*1.25/unit).toFloat())
+                glow(cam,front,(comet.radius*2.8*boost/unit).toFloat(),COMET_CORE,comet.opacity*.82f)
                 val backwards=comet.velocity.unit()*(-1.0)
-                // Ion tail points away from the actual star. The warmer dust
-                // tail curves back along the orbit, with a broader envelope.
+                // A broad dusty tail and a narrower, brighter ion stream
+                // have independent soft falloff and no hard outline.
                 for(dust in listOf(false,true)){
-                    val divisions=16
+                    val divisions=20
                     val positions=ArrayList<Vector3>(divisions+1)
                     val widths=FloatArray(divisions+1);val alphas=FloatArray(divisions+1)
                     for(i in 0..divisions){
                         val t=i.toDouble()/divisions
-                        val bend=if(dust)comet.tailLength*.39*t*t else comet.tailLength*.035*t*t
-                        val length=comet.tailLength*(if(dust).74 else 1.0)*t
+                        val bend=if(dust)tail*.39*t*t else tail*.035*t*t
+                        val length=tail*(if(dust).74 else 1.0)*t
                         positions.add(point(comet.position+comet.antiSun*length+backwards*bend))
-                        widths[i]=((comet.radius*(if(dust)1.5 else .7)+comet.tailLength*(if(dust).105 else .036)*t)/unit).toFloat()
-                        alphas[i]=(comet.opacity*(1.0-t).pow(1.35)*(if(dust).36 else .69)*
-                            (.91+.09*sin(t*31.0-time*.85))).toFloat()
+                        widths[i]=(((comet.radius*(if(dust)1.8 else 1.0)+tail*(if(dust).104 else .042)*t)/unit)*boost).toFloat()
+                        alphas[i]=(comet.opacity*(1.0-t).pow(1.0)*(if(dust).49 else .82)*
+                            (.94+.06*sin(t*31.0-time*.85))).toFloat()
                     }
-                    ribbon(cam,positions,widths,alphas,if(dust)DUST else ICE)
+                    ribbon(cam,positions,widths,alphas,if(dust)COMET_DUST else COMET_ICE)
+                    if(!dust){
+                        val spine=FloatArray(widths.size){widths[it]*.30f}
+                        val light=FloatArray(alphas.size){alphas[it]*.34f}
+                        ribbon(cam,positions,spine,light,COMET_CORE)
+                    }
                 }
             }
         }
@@ -216,7 +229,9 @@ internal class CelestialEventVisual {
     fun dispose(){batch.dispose();mesh.dispose();shader.dispose();cometModel?.dispose();rockModel?.dispose()}
     companion object{
         private const val LOCAL_RANGE=26_000.0
-        private val ICE=Color(.25f,.68f,1f,1f)
+        private val COMET_ICE=Color(.36f,.76f,1f,1f)
+        private val COMET_CORE=Color(.79f,.92f,1f,1f)
+        private val COMET_DUST=Color(.86f,.79f,.65f,1f)
         private val WHITE=Color(1f,.96f,.86f,1f)
         private val DUST=Color(.71f,.68f,.55f,1f)
         private val FIRE=Color(1f,.39f,.09f,1f)
