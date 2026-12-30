@@ -1769,6 +1769,7 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var flightFrameRequest=0
     @Volatile var jumpRequest=-1
     @Volatile var jumpEnteredRequest=-1
+    @Volatile var jumpExitedRequest=-1
     @Volatile var jumpDestinationReadyRequest=-1
     @Volatile var jumpPhase=""
     private var jumpPreparedDestination=-1
@@ -1987,6 +1988,7 @@ class SpaceScene:ApplicationAdapter(){
                     drawLoadingTunnel(w,h);return
                 }
                 if(was==HyperspaceTransit.Phase.TUNNEL&&transit.phase==HyperspaceTransit.Phase.EXIT){
+                    jumpExitedRequest=request
                     // Restore the player's own camera on the first destination
                     // frame; the residual particles continue independently.
                     externalYaw=lookYaw;externalElevation=lookElevation

@@ -33,7 +33,10 @@ class ArkonM7Test{
         assertTrue(v.maxOf{it.y}>2.2f)
         assertTrue(s.nozzles.first().radius>s.nozzles[1].radius)
         assertTrue(s.nozzles.first().z<s.nozzles[1].z)
-        assertTrue(s.faces.count{it.surface==VektarFleet.Surface.ARKON_WHITE}>300)
+        // Hybrid livery changes the material, not the hull profile.
+        assertTrue(s.faces.count{it.surface in setOf(VektarFleet.Surface.ARKON_WHITE,
+            VektarFleet.Surface.ARKON_EXP_IVORY,VektarFleet.Surface.ARKON_EXP_ROOF,
+            VektarFleet.Surface.ARKON_EXP_STRIPE)}>300)
     }
     @Test fun exhaustAperturesAndMarkingsAreNotCovered(){
         val s=ArkonM7.ship

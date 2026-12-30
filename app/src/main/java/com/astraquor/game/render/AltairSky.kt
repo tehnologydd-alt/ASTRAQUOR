@@ -73,7 +73,7 @@ internal class AltairSky {
             for(list in requests)list.getOrNull(i)?.let{warmQueue.add(it.copy(detail=true))}
     }
     private var jumpLoading=false
-    val jumpBaseReady get()=generation?.first?.detail!=false&&pendingPlanets.none{!it.detail}&&pendingCloudUpload==null
+    val jumpBaseReady get()=generation?.first?.detail!=false&&pendingPlanets.none{!it.detail}
     fun advanceJumpLoading(){
         jumpLoading=true;pumpPlanets();pumpWarm();reportMemory()
     }
@@ -85,7 +85,7 @@ internal class AltairSky {
         warming=planetWorker.submit {
             val p=request.profile
             val width=if(request.detail)1024 else 256
-            val cloud=if(p.cloudy){if(request.detail)512 else 256}else 0
+            val cloud=0 // live shader: no per-world baked cloud map
             if(!warmCache.contains(p,width,cloud)&&warmCache.canFit(width,cloud)){
                 val maps=PlanetMaps.generate(p,width,cloud)
                 if(!Thread.currentThread().isInterrupted)warmCache.offer(request.system,p,width,cloud,maps)
@@ -105,7 +105,7 @@ internal class AltairSky {
         nearBody=null;nearTile=null;nearAttempt=null
     }
     private fun pumpNearPlanet(pose:FlightMotion.Pose){
-        if(generation!=null||pendingPlanets.isNotEmpty()||pendingCloudUpload!=null)return
+        if(generation!=null||pendingPlanets.isNotEmpty())return
         val candidate=bodies.filter{it.appearance!=null&&it.surfaceTile!=null&&
             it.celestial.surfaceDistance(pose)<it.celestial.radius*2.0+35_000.0}
             .minByOrNull{it.celestial.surfaceDistance(pose)}
@@ -134,7 +134,7 @@ internal class AltairSky {
     }
     private data class Body(val instance:ModelInstance,val celestial:AltairSystem.Body,val radius:Float,val spin:Float,val kind:Int=-1,val phase:Float=0f,
         var appearance:PlanetAppearance.Profile?=null,var weather:ModelInstance?=null,
-        var surfaceTile:Texture?=null,var cloudTile:Texture?=null)
+        var surfaceTile:Texture?=null)
     private fun skyRadius(body:AltairSystem.Body)=(body.radius/AltairSystem.METRES_PER_SKY_UNIT).toFloat()
     private val bodies=mutableListOf<Body>()
     private val rings=mutableListOf<Body>()
@@ -171,8 +171,19 @@ internal class AltairSky {
         upload(PlanetMaps.generate(PlanetAppearance.profile(0,kind,type),256,0).surface).also{textures.add(it)}
     }
     private fun shell():Model=cloudShell?:run{
-        val p=PlanetAppearance.profile(0,2,CelestialKind.TERRESTRIAL)
-        val t=upload(requireNotNull(PlanetMaps.generate(p,32,256).clouds))
+        // A tiny shared random lattice, not an image of clouds. Both
+        // weather fields are synthesized and advected entirely in the shader.
+        val lattice=Pixmap(128,128,Pixmap.Format.RGBA8888)
+        lattice.setBlending(Pixmap.Blending.None)
+        for(y in 0 until 128)for(x in 0 until 128){
+            var h=x*374761393+y*668265263
+            h=(h xor (h ushr 13))*1274126177
+            val n=(h xor (h ushr 16)) and 255
+            lattice.drawPixel(x,y,(n shl 24) or (n shl 16) or (n shl 8) or 255)
+        }
+        val t=try{Texture(lattice,false)}finally{lattice.dispose()}
+        t.setFilter(Texture.TextureFilter.Linear,Texture.TextureFilter.Linear)
+        t.setWrap(Texture.TextureWrap.Repeat,Texture.TextureWrap.Repeat)
         textures.add(t)
         val mat=Material("PLANET_WEATHER",TextureAttribute.createDiffuse(t),ColorAttribute.createDiffuse(Color.WHITE),
             BlendingAttribute(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA,1f),
@@ -180,7 +191,7 @@ internal class AltairSky {
         ModelBuilder().createSphere(2f,2f,2f,96,64,mat,attrs).also{models.add(it);cloudShell=it}
     }
     private fun preparePlanets(){
-        generation?.second?.cancel(true);generation=null;pendingCloudUpload=null
+        generation?.second?.cancel(true);generation=null
         clearNear()
         prepareWarmQueue()
         pendingPlanets.clear()
@@ -192,9 +203,9 @@ internal class AltairSky {
             val b=bodies[i]
             val p=PlanetAppearance.profile(system.id,i,obj.kind)
             b.appearance=p
-            b.surfaceTile=null;b.cloudTile=null
+            b.surfaceTile=null
             b.instance.materials[0].set(TextureAttribute.createDiffuse(fallback(b.kind)))
-            b.weather=if(p.cloudy)ModelInstance(shell()) else null
+            b.weather=if(p.cloudy&&atmosphereShader!=null)ModelInstance(shell()) else null
             planets.add(b)
         }
         // Give every body its individual map quickly, then refine to full 2K.
@@ -208,7 +219,7 @@ internal class AltairSky {
         val p=requireNotNull(request.body.appearance)
         generation=request to planetWorker.submit<PlanetMaps.Maps>{
             val width=if(request.detail)1024 else 256
-            val cloud=if(p.cloudy){if(request.detail)512 else 256}else 0
+            val cloud=0 // live shader: no per-world baked cloud map
             warmCache.take(p,width,cloud)?:PlanetMaps.generate(p,width,cloud)
         }
     }
@@ -229,23 +240,7 @@ internal class AltairSky {
                 sectorTextures.size,textures.size,models.size,pendingPlanets.size,
                 generation!=null,bytes)
     }
-    private var pendingCloudUpload:Pair<Body,PlanetMaps.Tile>?=null
     private fun pumpPlanets(){
-        val cloudJob=pendingCloudUpload
-        if(cloudJob!=null){
-            pendingCloudUpload=null
-            try{
-                val body=cloudJob.first
-                val weather=body.weather
-                if(weather!=null){
-                    val cloud=upload(cloudJob.second);sectorTextures.add(cloud)
-                    weather.materials[0].set(TextureAttribute.createDiffuse(cloud))
-                    body.cloudTile?.let{sectorTextures.remove(it);it.dispose()}
-                    body.cloudTile=cloud
-                }
-            }catch(e:Exception){Gdx.app.error("Altair","Cloud upload failed; retaining fallback",e)}
-            return
-        }
         val job=generation?:run{if(!jumpLoading||pendingPlanets.firstOrNull()?.detail==false)startPlanet();return}
         if(!job.second.isDone)return
         generation=null
@@ -261,8 +256,6 @@ internal class AltairSky {
                 body.surfaceTile?.let{sectorTextures.remove(it);it.dispose()}
                 body.surfaceTile=surface
             }
-            val clouds=maps.clouds
-            if(clouds!=null&&body.weather!=null)pendingCloudUpload=body to clouds
         }catch(e:Exception){
             Gdx.app.error("Altair","Planet detail generation failed; using small fallback",e)
         }
@@ -607,6 +600,7 @@ internal class AltairSky {
                 atmosphereShader.sun.set(ray).scl(-1f)
                 atmosphereShader.cloudPhase=((planetTime*.018)%(2.0*PI)).toFloat()
                 atmosphereShader.cloudSeed=(p.seed and 1023)*.031f
+                atmosphereShader.cloudBias=p.cloudBias
                 atmosphereShader.starTint.set(.32f+.68f*tint.r,.32f+.68f*tint.g,.32f+.68f*tint.b)
                 atmosphereShader.atmosphere.set(((p.atmosphere ushr 16) and 255)/255f,((p.atmosphere ushr 8) and 255)/255f,(p.atmosphere and 255)/255f)
                 atmosphereBatch.begin(camera);atmosphereBatch.render(weather);atmosphereBatch.end()
@@ -796,7 +790,7 @@ internal class AltairSky {
         batch.end()
     }
     fun dispose(){
-        generation?.second?.cancel(true);generation=null;pendingCloudUpload=null;clearNear();pendingPlanets.clear();warming?.cancel(true);warmQueue.clear();planetWorker.shutdownNow();warmCache.clear()
+        generation?.second?.cancel(true);generation=null;clearNear();pendingPlanets.clear();warming?.cancel(true);warmQueue.clear();planetWorker.shutdownNow();warmCache.clear()
         localStationInstances.clear();localStationHolograms.clear()
         batch.dispose();ringBandBatch?.dispose();reliefBatch?.dispose();coronaBatch?.dispose();atmosphereBatch?.dispose();researchVisuals.dispose();celestialEvents.dispose();solarStorms.dispose();planetWeather.dispose();weatherProfiles.clear();blackHoleLens.dispose()
         models.forEach{it.dispose()};sectorTextures.forEach{it.dispose()};sectorTextures.clear()

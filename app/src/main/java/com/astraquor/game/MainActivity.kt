@@ -87,7 +87,12 @@ class MainActivity:AndroidApplication(){
             if(loadingFlight&&jumpStatus!=null&&lastJumpAudioPhase!=scene.jumpPhase){
                 lastJumpAudioPhase=scene.jumpPhase
                 if(lastJumpAudioPhase=="ENTRY")audio.play("audio/engines/acceleration.ogg","engines")
-                if(lastJumpAudioPhase=="EXIT")audio.play("audio/engines/hyperspace_exit.ogg","engines")
+            }
+            // The renderer latches the exit event independently of the HUD.
+            // Even if the loading view disappears, its sound is not lost.
+            if(flightRequest>0&&scene.jumpExitedRequest==flightRequest&&lastJumpExitRequest!=flightRequest){
+                lastJumpExitRequest=flightRequest
+                audio.playHyperspaceExit()
             }
             if(loadingFlight)jumpStatus?.text=when(scene.jumpPhase){
                 "CHARGE"->"ЗАРЯДКА ГИПЕРДВИГАТЕЛЯ · "+jumpDestinationLabel
@@ -564,6 +569,7 @@ class MainActivity:AndroidApplication(){
     private var jumpStatus:android.widget.TextView?=null
     private var jumpDestinationLabel=""
     private var lastJumpAudioPhase=""
+    private var lastJumpExitRequest=-1
     private fun closePage(){
         FlightCrashReport.uiStage="enter free flight"
         scene.deckGallery.stop();scene.fleetTrial.stop();scene.celestialTrial.stop()
@@ -585,7 +591,7 @@ class MainActivity:AndroidApplication(){
         scene.jumpDestinationReadyRequest=if(alreadyMoved)flightRequest else -1
         scene.jumpRequest=if(hyper)flightRequest else -1
         scene.flightFrameRequest=flightRequest
-        if(hyper){audio.stopEngine();audio.prepareEffect("audio/engines/hyperspace_exit.ogg");audio.play("audio/engines/sector_jump.ogg","engines")}
+        if(hyper){audio.stopEngine();audio.play("audio/engines/sector_jump.ogg","engines")}
         loadingView?.let{root.removeView(it)}
         val cover=FrameLayout(this).apply{
             setBackgroundColor(if(hyper)android.graphics.Color.TRANSPARENT else android.graphics.Color.rgb(5,9,16))

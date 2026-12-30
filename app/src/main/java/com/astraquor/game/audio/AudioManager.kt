@@ -187,7 +187,7 @@ class AudioManager(private val context: Context) {
         pending.remove(id)?.invoke()
     } }
     data class Effect(val id:String,val category:String,val title:String,val paths:List<String>)
-    val categoryLabels = linkedMapOf("weapons" to "Вооружение", "combat" to "Боевые эффекты", "engines" to "Двигатели", "energy" to "Энергосистемы", "drones" to "Дроны и авиация", "environment" to "Станции и логистика", "anomalies" to "Аномалии", "interface" to "Интерфейс и кабина", "alerts" to "Предупреждения", "music" to "Музыка")
+    val categoryLabels = linkedMapOf("weapons" to "Вооружение", "combat" to "Боевые эффекты", "engines" to "Двигатели", "hyperspace" to "Гиперпространство", "energy" to "Энергосистемы", "drones" to "Дроны и авиация", "environment" to "Станции и логистика", "anomalies" to "Аномалии", "interface" to "Интерфейс и кабина", "alerts" to "Предупреждения", "music" to "Музыка")
     val categories = categoryLabels.keys.toList()
     val effects = listOf(
         Effect("laser", "weapons", "Лазерные пушки", listOf("audio/weapons/laser_s.ogg", "audio/weapons/laser_m.ogg", "audio/weapons/laser_l.ogg")),
@@ -210,7 +210,7 @@ class AudioManager(private val context: Context) {
         Effect("braking", "engines", "Торможение", listOf("audio/engines/braking.ogg", "audio/engines/engine_stop.ogg")),
         Effect("cruise", "engines", "Круиз", listOf("audio/engines/cruise_enter.ogg", "audio/engines/cruise_loop.ogg", "audio/engines/cruise_exit.ogg")),
         Effect("jump", "engines", "Прыжок", listOf("audio/engines/sector_jump.ogg", "audio/engines/wormhole_transit.ogg", "audio/engines/horizon_charge.ogg")),
-        Effect("jump_exit", "engines", "Выход из гиперпространства", listOf("audio/engines/hyperspace_exit.ogg")),
+        Effect("jump_exit", "hyperspace", "Выход из гиперпространства", listOf("audio/engines/hyperspace_exit.ogg")),
         Effect("reactor", "energy", "Реактор", listOf("audio/engines/reactor_loop.ogg")),
         Effect("field", "energy", "Силовое поле", listOf("audio/combat/shield_field_loop.ogg")),
         Effect("mining", "drones", "Добывающие дроны", listOf("audio/operations/mining_drone_loop.ogg")),
@@ -263,9 +263,22 @@ class AudioManager(private val context: Context) {
         edit.apply()
         refreshMusicVolume()
     }
+    private var hyperspaceDuckUntil=0L
+    private fun musicGain(path:String)=pathVolume(path,"music")*
+        (if(SystemClock.elapsedRealtime()<hyperspaceDuckUntil).35f else 1f)
     private fun refreshMusicVolume(){
-        val gain=pathVolume(musicPath,"music")
+        val gain=musicGain(musicPath)
         music?.setVolume(gain,gain)
+    }
+    fun playHyperspaceExit(){
+        val path="audio/engines/hyperspace_exit.ogg"
+        val gain=pathVolume(path,"hyperspace")
+        if(gain<=0f||!active||released||!enabled)return
+        if(playMedia(path,gain,0L)){
+            hyperspaceDuckUntil=SystemClock.elapsedRealtime()+3400L
+            refreshMusicVolume()
+            handler.postDelayed({refreshMusicVolume()},3450L)
+        }
     }
     private fun pathVolume(path:String,category:String):Float {
         val e=byPath[path]?:return volume(category)
@@ -285,7 +298,7 @@ class AudioManager(private val context: Context) {
     fun stopPreview(){
         handler.removeCallbacks(stopPreviewTask)
         previewPlayer?.release();previewPlayer=null;previewPath=""
-        music?.setVolume(pathVolume(musicPath,"music"),pathVolume(musicPath,"music"))
+        refreshMusicVolume()
     }
     fun preview(path:String,effectId:String?=null){
         if(!active||released||!enabled)return
@@ -312,7 +325,7 @@ class AudioManager(private val context: Context) {
     }
     fun masterVolume(): Float = prefs.getFloat("master", 1f).coerceIn(0f, 1f)
     fun categoryVolume(category: String): Float =
-        prefs.getFloat(category, when(category){"music"->.04f;"engines"->.11f;"energy","anomalies"->1f;else->.75f}).coerceIn(0f, 1f)
+        prefs.getFloat(category, when(category){"music"->.04f;"engines"->.11f;"hyperspace"->.92f;"energy","anomalies"->1f;else->.75f}).coerceIn(0f, 1f)
     private var enabled = true
     fun setEnabled(value: Boolean) {
         if(!prefs.contains("sound.enabled")||savedEnabled(!value)!=value)prefs.edit().putBoolean("sound.enabled",value).apply()
@@ -343,7 +356,7 @@ class AudioManager(private val context: Context) {
         return "Медиагромкость: "+(media*100/max)+"% · "+if(ok)"Тестовый звук запущен" else "Ошибка: "+lastAudioError
     }
     private fun playMedia(path:String,gain:Float,durationMs:Long):Boolean{
-        if(!active||!enabled||released||gain<=0f||transient.size>=8)return false
+        if(!active||!enabled||released||gain<=0f||(transient.size>=8&&path!="audio/engines/hyperspace_exit.ogg"))return false
         val player=MediaPlayer()
         return try{
             player.setAudioAttributes(attributes)
@@ -366,7 +379,7 @@ class AudioManager(private val context: Context) {
     }
     fun setMasterVolume(value: Float) {
         prefs.edit().putFloat("master", value.coerceIn(0f, 1f)).apply()
-        music?.setVolume(pathVolume(musicPath,"music"), pathVolume(musicPath,"music"))
+        refreshMusicVolume()
     }
     fun setVolume(category: String, value: Float) {
         if (category !in categories) return
@@ -374,7 +387,7 @@ class AudioManager(private val context: Context) {
         val editor = prefs.edit().putFloat(category, v)
         if (isLinked(category)) categories.filter { isLinked(it) }.forEach { editor.putFloat(it, v) }
         editor.apply()
-        music?.setVolume(pathVolume(musicPath,"music"), pathVolume(musicPath,"music"))
+        refreshMusicVolume()
     }
     fun playNotice(){play("audio/interface/menu_open.ogg","alerts",raw=true,effectOverride="ordinary_notice")}
     fun prepareEffect(path:String){
@@ -415,7 +428,7 @@ class AudioManager(private val context: Context) {
                 player.setAudioAttributes(attributes)
                 context.assets.openFd(path).use { player.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
                 player.prepare()
-                player.setVolume(pathVolume(path,"music"), pathVolume(path,"music"))
+                player.setVolume(musicGain(path),musicGain(path))
                 player.isLooping = battleMusic
                 player.setOnCompletionListener { finished ->
                     if (music === finished) { music = null; finished.release(); if (active&&enabled) handler.postDelayed(nextTrack, 2500L) }
