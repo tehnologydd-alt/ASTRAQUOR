@@ -50,6 +50,20 @@ object CosmicRegions {
         }.toMap()
     }
     fun quasar(id:Int)=quasars[id]
+    // Three stable, remote neutron-star beacons. Their magnetic poles rotate
+    // in three dimensions; the ordinary local stars and routes stay intact.
+    data class Pulsar(val bearing:TrafficPoint,val variant:Int,val seed:Int,val period:Double)
+    private val pulsars:Map<Int,Pulsar> by lazy{
+        distribution.filterValues{it==Kind.PULSAR}.keys.sorted().mapIndexed{index,id->
+            val r=Random(0x50554c+id*193)
+            val angle=r.nextDouble(0.0,2*PI)
+            val direction=TrafficPoint(cos(angle),r.nextDouble(.24,.52),sin(angle)).unit()
+            id to Pulsar(direction,index,r.nextInt(100,1000),listOf(3.8,5.2,6.4)[index])
+        }.toMap()
+    }
+    fun pulsar(id:Int)=pulsars[id]
+    fun previewPulsar(variant:Int=0)=Pulsar(TrafficPoint(0.0,0.0,1.0),variant,0,
+        listOf(3.8,5.2,6.4)[variant])
     private val fields:Map<Int,Nebula> by lazy{
         var colour=0
         GalaxyCatalog.systems.mapNotNull{s->
