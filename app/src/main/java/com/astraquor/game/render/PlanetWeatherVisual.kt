@@ -94,7 +94,8 @@ internal class PlanetWeatherVisual{
             attribute vec3 a_position;
             uniform mat4 u_proj;
             uniform vec3 u_centre,u_normal,u_side,u_north;
-            uniform float u_radius,u_progress,u_dust,u_atmo;
+            uniform float u_radius;
+            uniform mediump float u_progress,u_dust,u_atmo;
             varying mediump vec2 v_uv;
             varying mediump vec3 v_dir;
             void main(){
@@ -117,7 +118,7 @@ internal class PlanetWeatherVisual{
             precision mediump float;
             #endif
             uniform vec3 u_sun;
-            uniform float u_progress,u_strength,u_dust,u_atmo;
+            uniform mediump float u_progress,u_strength,u_dust,u_atmo;
             varying mediump vec2 v_uv;
             varying mediump vec3 v_dir;
             void main(){
