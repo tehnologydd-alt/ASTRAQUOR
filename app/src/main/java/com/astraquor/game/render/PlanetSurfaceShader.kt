@@ -16,6 +16,7 @@ import com.badlogic.gdx.math.Vector3
  * a per-pixel surface normal so craters respond to the actual star light. */
 internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
     var lavaTime=0f
+    var citySeed=0f
     val sun=Vector3(0f,1f,0f)
     val sunTint=Vector3(.91f,.90f,.86f)
     private val normalMatrix=Matrix3()
@@ -31,6 +32,7 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
         program.setUniformf("u_camera",camera.position)
         program.setUniformf("u_sunTint",sunTint)
         program.setUniformf("u_lavaTime",lavaTime)
+        program.setUniformf("u_citySeed",citySeed)
         context.setDepthTest(GL20.GL_LEQUAL)
         context.setDepthMask(true)
         context.setCullFace(GL20.GL_BACK)
@@ -86,7 +88,7 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
             #endif
             uniform sampler2D u_colorHeight;
             uniform vec2 u_texel;
-            uniform float u_kind,u_lavaTime;
+            uniform float u_kind,u_lavaTime,u_citySeed;
             uniform vec3 u_sun;
             uniform vec3 u_sunTint;
             uniform vec3 u_camera;
@@ -137,6 +139,24 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
                     color+=tile.rgb*lava*(.30+.38*flow);
                 }
                 if(u_kind>.5&&u_kind<1.5){
+                    // Cities follow land and the actual terminator, never the camera.
+                    // Low-frequency clusters plus irregular street-sized lights.
+                    float night=1.0-smoothstep(-.28,-.04,dot(normalize(v_normal),normalize(u_sun)));
+                    if(night>.003){
+                        float land=smoothstep(-.025,.08,tile.r-tile.b)*smoothstep(.448,.464,tile.a);
+                        land*=1.0-smoothstep(.75,.97,abs(q.y));
+                        float cluster=.5+.5*sin(q.x*30.0+q.z*19.0+u_citySeed+2.2*sin(q.y*16.0+q.z*8.0));
+                        cluster*=.60+.40*sin(q.y*37.0-q.z*23.0+u_citySeed*1.7);
+                        float urban=smoothstep(.43,.81,cluster)*land;
+                        vec3 grid=q*vec3(310.0,270.0,290.0)+vec3(sin(q.z*42.0),sin(q.x*36.0),sin(q.y*48.0))*2.8;
+                        vec3 cell=floor(grid);
+                        float rand=fract(sin(dot(cell,vec3(12.9898,78.233,43.71))+u_citySeed)*43758.5453);
+                        vec3 offset=fract(grid)-vec3(.25+.50*rand,.30+.40*fract(rand*7.3),.25+.50*fract(rand*11.7));
+                        float point=1.0-smoothstep(.09,.31,length(offset));
+                        float roads=pow(max(0.0,1.0-min(abs(offset.x),abs(offset.y))*11.0),3.0)*.20;
+                        float glow=urban*(.075+point*1.05*step(.28,rand)+roads*.30);
+                        color+=vec3(1.0,.66,.22)*night*glow;
+                    }
                     // Ocean glint follows real stellar illumination and observer.
                     float water=(1.0-smoothstep(.465,.490,tile.a))*smoothstep(.012,.095,tile.b-tile.r);
                     vec3 view=normalize(u_camera-v_worldPos);

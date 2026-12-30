@@ -52,23 +52,22 @@ internal class HyperspaceVisual{
                 return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
             }
             void main(){
-                vec2 p=(v_uv-(u_exit>=0.0?u_origin:vec2(0.0)))*vec2(u_aspect,1.0);
-                float r=length(p),a=atan(p.y,p.x);
+                vec2 p=(v_uv-u_origin)*vec2(u_aspect,1.0);
+                float r=length(p),a=atan(p.y,p.x+.00001);
                 if(u_exit>=0.0){
                     float t=u_exit;
-                    float radius=.22+1.7*t;
-                    float width=.19+.30*t;
-                    float ring=exp(-pow((r-radius)/width,2.0));
-                    float n=noise(vec2(a*4.3,r*9.0-t*3.0))+noise(p*12.0-vec2(t*2.0,0.0))*.5;
-                    float streak=pow(.5+.5*sin(a*19.0+n*5.0),3.0);
-                    float smoke=ring*smoothstep(.25,.96,n)*(1.0-t)*(1.0-t)*(.65+.35*streak);
-                    float flash=(1.0-smoothstep(0.0,.22,t))*exp(-r*r*2.3);
-                    vec3 colour=mix(vec3(.12,.37,.72),vec3(.86,.96,1.0),clamp(n*.57+flash,0.0,1.0));
-                    float veil=1.0-smoothstep(0.0,.28,t);
-                    colour=mix(colour,vec3(.18,.35,.65)+vec3(.14,.24,.35)*n,veil);
-                    gl_FragColor=vec4(colour,clamp(max(veil,smoke*.85+flash*.55),0.0,1.0));return;
+                    // Only a brief veil opens the new scene. The plasma
+                    // left by the ship is drawn as 3D particles, not an overlay.
+                    float veil=1.0-smoothstep(0.0,.18,t);
+                    float n=noise(p*8.0);
+                    float flash=(1.0-smoothstep(0.0,.12,t))*exp(-r*r*2.3);
+                    vec3 colour=mix(vec3(.035,.06,.16),vec3(.40,.65,1.0),clamp(n*.44+flash*.30,0.0,1.0));
+                    gl_FragColor=vec4(colour,veil);return;
                 }
-                float z=1.0/(.36+r);
+                // A deep, dark opening ahead, with the plasma walls receding into it.
+                float hole=.30+.025*sin(u_time*.8);
+                float radial=max(0.0,r-hole);
+                float z=1.0/(.29+radial);
                 float flow=z*5.5+u_time*2.25;
                 float wave=sin(a*5.0+flow*.68+1.5*sin(a*3.0-flow*.42));
                 float stream=pow(.5+.5*sin(a*13.0+wave*2.2+flow*.7),5.0);
@@ -77,7 +76,11 @@ internal class HyperspaceVisual{
                 vec3 base=mix(vec3(.045,.065,.18),vec3(.12,.36,.64),smoothstep(.15,.84,cloud));
                 base+=vec3(.10,.39,.68)*stream*(.45+.55*cloud)+vec3(.23,.47,.66)*arc*.47;
                 base+=vec3(.23,.08,.33)*pow(.5+.5*sin(a*2.0+flow*.3),3.0);
-                base+=vec3(.18,.29,.40)*exp(-r*r*3.5);
+                float wall=smoothstep(hole*.92,hole*1.55,r);
+                float rim=(r-hole*1.35)/.11;
+                float lip=exp(-rim*rim);
+                base+=vec3(.06,.18,.32)*lip*(.35+.65*cloud);
+                base=mix(vec3(.006,.009,.028),base,wall);
                 gl_FragColor=vec4(clamp(base,0.0,1.0),1.0);
             }
         """

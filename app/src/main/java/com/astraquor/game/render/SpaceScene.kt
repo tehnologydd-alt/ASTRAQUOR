@@ -294,7 +294,7 @@ class SpaceScene:ApplicationAdapter(){
         stars.end()
     }
     private fun drawPlayerSpace(w:Float,h:Float,cam:PerspectiveCamera){
-        if(inHyperspace){jumpBackground(w,h);return}
+        if(inHyperspace){jumpBackground(w,h,cam);return}
         altairSky.drawNebula(cam,null,pose,celestialEventTime)
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
         stars.projectionMatrix=Matrix4().setToOrtho2D(0f,0f,w,h)
@@ -402,7 +402,8 @@ class SpaceScene:ApplicationAdapter(){
         fighterModels[DeckGallery.Craft.HEAVY]=FighterMaterials.create(FighterGeometry.heavy,grain)
         dronePlume=VektarExhaust.create(blue=true)
     }
-    private fun renderVektar(w:Float,h:Float,trial:FleetTrial.Frame?=null){
+    private fun renderVektar(w:Float,h:Float,trial:FleetTrial.Frame?=null,loadingOnly:Boolean=false){
+        val jump=jumpTransit?.takeIf{trial==null&&it.cinematic}
         val race=trial?.faction?:4
         val engine=if(trial==null)playerEngine else EngineType.BASIC
         val rgb=engine.exhaustRgb
@@ -430,15 +431,15 @@ class SpaceScene:ApplicationAdapter(){
         }
         val ship=ships[index]
         val dt=Gdx.graphics.deltaTime.coerceIn(0f,.1f)
-        val flightSpeed=trial?.sample?.speed?:kotlin.math.abs(pose.speed)
+        val flightSpeed=trial?.sample?.speed?:if(jump!=null){if(jump.phase==HyperspaceTransit.Phase.TUNNEL)1600 else (850*(1f-jump.exit)).toInt()}else kotlin.math.abs(pose.speed)
         val showEffects=trial!=null||effects
         if(trial==null){
-            externalYaw=ViewLook.approachOrbit(externalYaw,lookYaw,dt)
-            externalElevation=ViewLook.approachElevation(externalElevation,lookElevation,dt)
-            val goal=if(closeCombatView)2.70f else 3.10f
+            externalYaw=if(jump!=null)jump.cameraYaw else ViewLook.approachOrbit(externalYaw,lookYaw,dt)
+            externalElevation=if(jump!=null)jump.cameraElevation else ViewLook.approachElevation(externalElevation,lookElevation,dt)
+            val goal=if(jump!=null)2.35f else if(closeCombatView)2.70f else 3.10f
             val ease=1f-kotlin.math.exp(-12f*dt)
             externalDistanceFactor+=(goal-externalDistanceFactor)*ease
-            externalOpticalZoom+=(lookZoom.coerceIn(.45f,1.65f)-externalOpticalZoom)*ease
+            externalOpticalZoom+=((if(jump!=null)1.12f else lookZoom.coerceIn(.45f,1.65f))-externalOpticalZoom)*ease
             enginePhase=(enginePhase+dt*(3f+flightSpeed.coerceIn(0,900)/180f))%(2f*kotlin.math.PI.toFloat())
         }
         val phase=trial?.sample?.let{it.time*(3f+it.speed/180f)}?:enginePhase
@@ -590,7 +591,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         if(trial==null){
             if(!inHyperspace){modelBatch.begin(camera);renderAsteroids(camera,false);renderMiningDrones(camera,false);modelBatch.end()}
-            if(showHull){renderPlayerTurrets(camera);renderLaunchLids(camera)}
+            if(showHull&&!loadingOnly){renderPlayerTurrets(camera);renderLaunchLids(camera)}
         }
         if(trial==null&&!inHyperspace){
             modelBatch.begin(camera);renderEnemies(camera,w,h,false);modelBatch.end()
@@ -1765,18 +1766,31 @@ class SpaceScene:ApplicationAdapter(){
     private var activeJumpRequest=-1
     private var jumpTransit:HyperspaceTransit?=null
     private var hyperspace:HyperspaceVisual?=null
+    private var exitPlasma:HyperspaceExitParticles?=null
     private val inHyperspace get()=jumpTransit?.phase==HyperspaceTransit.Phase.TUNNEL
-    private fun jumpBackground(w:Float,h:Float){
+    private fun jumpBackground(w:Float,h:Float,cam:PerspectiveCamera?=null){
         val transit=jumpTransit?:return
         val visual=hyperspace?:HyperspaceVisual().also{hyperspace=it}
-        visual.draw(w,h,transit.seconds)
+        // The dark vanishing opening lies ahead of the actual bow. It
+        // shifts with the tracking camera, rather than locking to the screen.
+        val ahead=if(cam!=null){
+            val p=pose.rotation().transform(Vector3(0f,0f,ArkonM7.ship.radius*5.2f))
+            cam.project(p,0f,0f,w,h)
+        }else null
+        val x=if(ahead!=null)(ahead.x/w*2f-1f).coerceIn(-.78f,.78f)else 0f
+        val y=if(ahead!=null)(ahead.y/h*2f-1f+.12f).coerceIn(-.30f,.46f)else .12f
+        visual.draw(w,h,transit.seconds,originX=x,originY=y)
     }
     private fun jumpExit(w:Float,h:Float){
         val transit=jumpTransit?:return
         if(transit.phase==HyperspaceTransit.Phase.EXIT){
-            val origin=if(mode==1)camera.project(Vector3(),0f,0f,w,h)else null
-            val x=if(origin!=null)(origin.x/w*2f-1f).coerceIn(-.6f,.6f)else 0f
-            val y=if(origin!=null)(origin.y/h*2f-1f).coerceIn(-.6f,.6f)else 0f
+            current?.transform?.let{transform->
+                val plasma=exitPlasma?:HyperspaceExitParticles().also{exitPlasma=it}
+                plasma.draw(camera,transform,transit.exit)
+            }
+            val p=camera.project(Vector3(),0f,0f,w,h)
+            val x=(p.x/w*2f-1f).coerceIn(-.6f,.6f)
+            val y=(p.y/h*2f-1f).coerceIn(-.6f,.6f)
             hyperspace?.draw(w,h,transit.seconds,transit.exit,x,y)
         }
     }
@@ -1784,7 +1798,10 @@ class SpaceScene:ApplicationAdapter(){
         if(!inHyperspace)return
         Gdx.gl.glViewport(0,0,w.toInt(),h.toInt());Gdx.gl.glDepthMask(true)
         Gdx.gl.glClearColor(.025f,.055f,.13f,1f);Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
-        jumpBackground(w,h)
+        // Even when the destination still needs fleet/VBO preparation,
+        // the already available player hull stays in the tracking shot.
+        updateSunlight(false,false)
+        renderVektar(w,h,loadingOnly=true)
     }
     @Volatile var flightFrameReady=0
     private var frameReportAt=0L
@@ -1904,7 +1921,7 @@ class SpaceScene:ApplicationAdapter(){
         wormholeVisual+=(wormGoal-wormholeVisual)*(1f-kotlin.math.exp(-8f*fxDt))
         if(wormholeVisual<.005f)wormholeVisual=0f
         cruiseTime=(cruiseTime+fxDt*(.5f+maxOf(cruiseVisual,wormholeVisual)*3f))%1000f
-        val isShip=trial!=null||mode==1
+        val isShip=trial!=null||mode==1||jumpTransit?.cinematic==true
         if(trial!=null){resourceMark=null;asteroidMarks=emptyList()}
         if(trial==null){
             FlightCrashReport.renderStage="sector sky and asteroids"
@@ -2003,7 +2020,7 @@ class SpaceScene:ApplicationAdapter(){
         lidModel?.dispose();lidModel=null;lidInstances.clear()
         missileRenderPool.clear();missileModel?.dispose();missileModel=null
         combatVisuals?.dispose();combatVisuals=null
-        modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();cruiseTunnel?.dispose();hyperspace?.dispose();stars.dispose();altairSky.dispose();planetRings.dispose()
+        modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();cruiseTunnel?.dispose();hyperspace?.dispose();exitPlasma?.dispose();stars.dispose();altairSky.dispose();planetRings.dispose()
     }
 }
 

@@ -577,6 +577,7 @@ internal class AltairSky {
             if(b.kind!=5&&reliefBatch!=null&&reliefShader!=null){
                 reliefShader.sun.set(ray).scl(-1f)
                 reliefShader.lavaTime=((planetTime*.42)%(2.0*PI)).toFloat()
+                reliefShader.citySeed=((b.appearance?.seed?:0) and 4095)*.037f
                 if(system.id==0)reliefShader.sunTint.set(.91f,.90f,.86f)
                 else reliefShader.sunTint.set(.32f+.59f*tint.r,.32f+.59f*tint.g,.32f+.59f*tint.b)
                 reliefBatch.begin(camera);reliefBatch.render(b.instance);reliefBatch.end()
@@ -597,13 +598,13 @@ internal class AltairSky {
             if(inverse!=null)weather.transform.rotate(inverse)
             val r=b.radius*1.012f
             weather.transform.rotate(Vector3.Z,p.tilt)
-                .rotate(Vector3.Y,b.phase+PlanetAppearance.cloudRotation(p,b.spin,planetTime)).scale(r,r,r)
+                .rotate(Vector3.Y,b.phase+PlanetAppearance.cloudRotation(p,b.spin-p.wind*.4f,planetTime)).scale(r,r,r)
             val star=nearestStar(b)
             val ray=lightRay(b,star.body)
             val tint=GalaxyEnvironment.colour(star.kind)
             if(atmosphereBatch!=null&&atmosphereShader!=null){
                 atmosphereShader.sun.set(ray).scl(-1f)
-                atmosphereShader.cloudPhase=((planetTime*.035)%(2.0*PI)).toFloat()
+                atmosphereShader.cloudPhase=((planetTime*.018)%(2.0*PI)).toFloat()
                 atmosphereShader.cloudSeed=(p.seed and 1023)*.031f
                 atmosphereShader.starTint.set(.32f+.68f*tint.r,.32f+.68f*tint.g,.32f+.68f*tint.b)
                 atmosphereShader.atmosphere.set(((p.atmosphere ushr 16) and 255)/255f,((p.atmosphere ushr 8) and 255)/255f,(p.atmosphere and 255)/255f)
