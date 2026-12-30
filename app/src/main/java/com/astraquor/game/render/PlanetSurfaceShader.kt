@@ -15,6 +15,7 @@ import com.badlogic.gdx.math.Vector3
 /** Height is kept in the diffuse texture's alpha, not opacity. Calculate
  * a per-pixel surface normal so craters respond to the actual star light. */
 internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
+    var lavaTime=0f
     val sun=Vector3(0f,1f,0f)
     val sunTint=Vector3(.91f,.90f,.86f)
     private val normalMatrix=Matrix3()
@@ -29,6 +30,7 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
         program.setUniformf("u_sun",sun)
         program.setUniformf("u_camera",camera.position)
         program.setUniformf("u_sunTint",sunTint)
+        program.setUniformf("u_lavaTime",lavaTime)
         context.setDepthTest(GL20.GL_LEQUAL)
         context.setDepthMask(true)
         context.setCullFace(GL20.GL_BACK)
@@ -84,7 +86,7 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
             #endif
             uniform sampler2D u_colorHeight;
             uniform vec2 u_texel;
-            uniform float u_kind;
+            uniform float u_kind,u_lavaTime;
             uniform vec3 u_sun;
             uniform vec3 u_sunTint;
             uniform vec3 u_camera;
@@ -131,7 +133,8 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
                 vec3 color=pigment*(vec3(.12,.13,.15)+u_sunTint*lit*day);
                 if(u_kind<.5){
                     float lava=smoothstep(.18,.48,tile.r-tile.g);
-                    color+=tile.rgb*lava*.38;
+                    float flow=.72+.28*sin(q.x*11.0+q.z*17.0+sin(q.y*13.0)-u_lavaTime);
+                    color+=tile.rgb*lava*(.30+.38*flow);
                 }
                 if(u_kind>.5&&u_kind<1.5){
                     // Ocean glint follows real stellar illumination and observer.

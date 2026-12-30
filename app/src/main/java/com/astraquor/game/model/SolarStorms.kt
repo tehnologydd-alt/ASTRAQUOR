@@ -39,16 +39,17 @@ internal object SolarStorms{
         val result=ArrayList<Event>(2)
         for((index,obj) in system.objects.withIndex()){
             if(!obj.kind.stellar)continue
+            val period=900.0+(system.id%7)*90.0+index*133.0
+            val clock=now+system.id*173.7+index*331.3+117.0
+            val cycle=floor(clock/period).toLong()
+            val age=clock%period
+            if(age>70.0)continue
             val b=obj.body;val centre=TrafficPoint(b.x,b.y,b.z)
             val range=system.bodies.maxOf{centre.distance(TrafficPoint(it.x,it.y,it.z))+it.radius}+180_000.0
             // Compressed game time: the plasma front crosses the entire system
             // in about 35–50 seconds, irrespective of its physical extent.
             val speed=max(32_000.0,(range-b.radius)/(39.0+(system.id+index)%10))
             val width=speed*2.8
-            val period=142.0+(system.id%7)*9.0+index*13.0
-            val clock=now+system.id*13.7+index*41.3+7.0
-            val cycle=floor(clock/period).toLong()
-            val age=clock%period
             val radius=b.radius+speed*(age-LAUNCH_DELAY).coerceAtLeast(0.0)
             if(radius>range+width&&age>FLARE_DURATION)continue
             val flare=(smooth(age/1.5)*smooth((FLARE_DURATION-age)/5.0)).toFloat()

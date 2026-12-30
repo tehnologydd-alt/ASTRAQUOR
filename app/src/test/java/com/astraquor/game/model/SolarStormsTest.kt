@@ -10,13 +10,14 @@ class SolarStormsTest{
         val origin=TrafficPoint(0.0,0.0,0.0)
         var warned=false;var passed=false;var flare=false;var quiet=false
         var previous:SolarStorms.Event?=null
-        for(t in 0..800){
+        var quietTicks=0
+        for(t in 0..4200){
             val time=t*.25
             val events=SolarStorms.sample(s,time)
             val alert=SolarStorms.alert(s,time,origin)
             warned=warned||alert?.passing==false
             passed=passed||alert?.passing==true
-            if(events.isEmpty())quiet=true
+            if(events.isEmpty()){quiet=true;quietTicks++}
             val e=events.firstOrNull()
             if(e!=null){
                 flare=flare||e.flare>.5f
@@ -36,6 +37,7 @@ class SolarStormsTest{
             previous=e
         }
         assertTrue(warned&&passed&&flare&&quiet)
+        assertTrue(quietTicks>3800)
     }
     @Test fun equalAbsoluteDrainTimesDifferentShieldCapacities(){
         val step=.05
@@ -72,11 +74,12 @@ class SolarStormsTest{
             for(e in a)assertTrue(e.star.kind.stellar)
         }
         val binary=GalaxyCatalog.systems.first{it.type==SystemType.BINARY}
-        var different=false
-        for(t in 0..200){
-            val e=SolarStorms.sample(binary,t.toDouble())
-            if(e.size==2){assertNotEquals(e[0].age,e[1].age);different=true}
+        val firstByStar=mutableMapOf<String,Int>()
+        for(t in 0..2100){
+            for(e in SolarStorms.sample(binary,t.toDouble()))if(e.age<2.0)
+                firstByStar.putIfAbsent(e.star.body.name,t)
         }
-        assertTrue(different)
+        assertEquals(2,firstByStar.size)
+        assertEquals(2,firstByStar.values.distinct().size)
     }
 }

@@ -89,10 +89,12 @@ internal object PlanetMaps{
     private val iceFault=intArrayOf(0x345878,0x687c8c,0x21475e,0x51638e,0x376f79)
     private val gasDark=intArrayOf(0x885443,0x516a82,0x8c7361,0x526e60,0x584f72)
     private val gasLight=intArrayOf(0xf0d6ad,0xbfddf2,0xf4e8ce,0xc8e2bf,0xd6cbdf)
+    private val oreShades=intArrayOf(0x9d6851,0x657989,0xc5b28a,0x684f43,0xc5c2af)
     private val rockShades=intArrayOf(0x90877d,0x787e88,0xb5a28c,0x8e6f61,0xb0b4b5)
 
     private class Surface(private val p:PlanetAppearance.Profile){
         val noise=Noise(p.seed)
+        private val vents=if(p.kind==CelestialKind.VOLCANIC)PlanetGeology.sites(p.seed) else emptyList()
         private val stormRandom=Random(p.seed xor 0x53544f52)
         private val stormY=stormRandom.nextFloat()*.8f-.4f
         private val stormLon=stormRandom.nextFloat()*2f*PI.toFloat()
@@ -152,10 +154,18 @@ internal object PlanetMaps{
                     val core=PlanetRelief.channelCore(distance)
                     val trough=PlanetRelief.channelTrough(distance)
                     val basin=if(k==0||k==4)band(.14f,.33f,n)*band(-.45f,.15f,detail) else 0f
-                    val lava=max(core*(.58f+n).coerceIn(0f,1f),basin*.85f)
-                    elevation=PlanetRelief.volcanic(n,crater,trough,core)-basin*.055f
+                    var vent=0f
+                    var cone=0f
+                    for(i in vents.indices){
+                        val v=vents[i]
+                        val d=(1f-(x*v.x+y*v.y+z*v.z)).coerceAtLeast(0f)
+                        vent=max(vent,1f-band(.00012f,.0007f,d))
+                        cone=max(cone,band(.00012f,.00065f,d)*(1f-band(.001f,.009f,d)))
+                    }
+                    val lava=max(max(core*(.58f+n).coerceIn(0f,1f),basin*.85f),vent*.95f)
+                    elevation=PlanetRelief.volcanic(n,crater,trough,core)-basin*.055f+cone*.14f-vent*.03f
                     val basalt=blend(volcanicRock[k],0x58453b,band(.04f,.36f,n)*(if(k==1||k==4).48f else .23f))
-                    val rock=shade(basalt,(1f+n*.45f+detail*.23f+grain*.055f+crater*.7f-trough*.22f).coerceAtLeast(.2f))
+                    val rock=shade(blend(basalt,0x282021,cone*.38f),(1f+n*.45f+detail*.23f+grain*.055f+crater*.7f-trough*.22f).coerceAtLeast(.2f))
                     blend(rock,volcanicFire[k],lava)
                 }
                 CelestialKind.GAS->{
@@ -189,8 +199,20 @@ internal object PlanetMaps{
                 }
                 else->{
                     val strata=noise.value(x*(15f+k*3f),y*(15f+k*3f),z*(15f+k*3f))
-                    elevation=PlanetRelief.airless(n,crater)
-                    shade(rockShades[k],1f+n*.40f+strata*.07f+detail*.08f+grain*.025f+crater*.70f)
+                    if(p.kind==CelestialKind.ROCK){
+                        val fault=abs(noise.value(x*p.faultScale+n*3f,y*p.faultScale+n*2f,z*p.faultScale-n*3f))
+                        val canyon=PlanetRelief.channelTrough(fault)*(if(k==0||k==3)1f else .48f)
+                        val fold=1f-abs(noise.value(x*12f+strata*1.4f,y*12f,z*12f))
+                        val mountain=band(.05f,.38f,n)*fold*fold
+                        val mineral=band(-.18f,.25f,strata+n*.54f)
+                        val ore=oreShades[k]
+                        elevation=PlanetRelief.airless(n,crater)+mountain*.18f-canyon*.16f
+                        val ground=blend(rockShades[k],ore,mineral*.58f)
+                        shade(ground,1f+n*.42f+strata*.13f+detail*.11f+grain*.035f+crater*.85f+mountain*.22f-canyon*.32f)
+                    }else{
+                        elevation=PlanetRelief.airless(n,crater)
+                        shade(rockShades[k],1f+n*.40f+strata*.07f+detail*.08f+grain*.025f+crater*.70f)
+                    }
                 }
             }
             return (colour shl 8) or byte(elevation.coerceIn(.03f,.97f))
@@ -222,7 +244,7 @@ internal object PlanetMaps{
         val surface=Surface(p)
         val craters=if(p.kind==CelestialKind.VOLCANIC||p.kind==CelestialKind.MOON||p.kind==CelestialKind.ROCK)
             PlanetCraters.height(width,width/2,p.seed xor 0x434154,
-                if(p.kind==CelestialKind.VOLCANIC).35f+p.style*.12f else .55f+p.style*.22f) else null
+                if(p.kind==CelestialKind.VOLCANIC).35f+p.style*.12f else .55f+p.style*.22f,p.kind==CelestialKind.ROCK) else null
         val terrain=tile(width){x,y,z,ix->surface.pixel(x,y,z,craters?.get(ix)?:0f)}
         val cloud=if(p.cloudy&&cloudWidth>0)tile(cloudWidth){x,y,z,_->surface.cloud(x,y,z)} else null
         return Maps(terrain,cloud)

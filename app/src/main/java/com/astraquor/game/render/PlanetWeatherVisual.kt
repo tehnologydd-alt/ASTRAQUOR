@@ -12,11 +12,13 @@ import kotlin.math.*
 internal class PlanetWeatherVisual{
     private val stormShader=ShaderProgram(STORM_VERTEX,STORM_FRAGMENT)
     private val auroraShader=ShaderProgram(AURORA_VERTEX,AURORA_FRAGMENT)
+    private val geologyShader=ShaderProgram(GEO_VERTEX,GEO_FRAGMENT)
     private val patch=grid(16,16)
     private val curtain=grid(96,12)
     init{
         if(!stormShader.isCompiled)Gdx.app.error("PlanetStorm",stormShader.log)
         if(!auroraShader.isCompiled)Gdx.app.error("Aurora",auroraShader.log)
+        if(!geologyShader.isCompiled)Gdx.app.error("PlanetGeology",geologyShader.log)
     }
     private fun grid(cols:Int,rows:Int):Mesh{
         val v=FloatArray((cols+1)*(rows+1)*3);val ix=ShortArray(cols*rows*6)
@@ -64,8 +66,80 @@ internal class PlanetWeatherVisual{
         }
         gl.glDepthMask(true);gl.glDisable(GL20.GL_BLEND)
     }
-    fun dispose(){patch.dispose();curtain.dispose();stormShader.dispose();auroraShader.dispose()}
+    fun drawGeology(cam:PerspectiveCamera,centre:Vector3,radius:Float,seed:Int,kind:CelestialKind,
+        atmosphere:Float,rotation:Quaternion,sun:Vector3,time:Double){
+        if(!geologyShader.isCompiled||!cam.frustum.sphereInFrustum(centre,radius*1.20f)||radius/centre.len().coerceAtLeast(radius)<.024f)return
+        val a=PlanetGeology.activity(seed,kind,atmosphere,time)?:return
+        if(a.strength<.005f)return
+        val normal=rotation.transform(Vector3(a.site.x,a.site.y,a.site.z)).nor()
+        val view=cam.position.cpy().sub(centre).nor()
+        if(normal.dot(view)<-.17f)return
+        val side=normal.cpy().crs(view).nor()
+        if(side.len2()<.001f)side.set(normal).crs(if(abs(normal.y)>.9f)Vector3.X else Vector3.Y).nor()
+        val north=normal.cpy().crs(side).nor()
+        val gl=Gdx.gl
+        gl.glEnable(GL20.GL_DEPTH_TEST);gl.glDepthFunc(GL20.GL_LEQUAL);gl.glDepthMask(false);gl.glDisable(GL20.GL_CULL_FACE)
+        gl.glEnable(GL20.GL_BLEND);gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA)
+        val s=geologyShader;s.bind();s.setUniformMatrix("u_proj",cam.combined)
+        s.setUniformf("u_centre",centre);s.setUniformf("u_radius",radius);s.setUniformf("u_normal",normal)
+        s.setUniformf("u_side",side);s.setUniformf("u_north",north);s.setUniformf("u_sun",sun)
+        s.setUniformf("u_progress",a.progress);s.setUniformf("u_strength",a.strength)
+        s.setUniformf("u_dust",if(a.dust)1f else 0f);s.setUniformf("u_atmo",atmosphere)
+        patch.render(s,GL20.GL_TRIANGLES)
+        gl.glDepthMask(true);gl.glDisable(GL20.GL_BLEND)
+    }
+    fun dispose(){patch.dispose();curtain.dispose();stormShader.dispose();auroraShader.dispose();geologyShader.dispose()}
     companion object{
+        private const val GEO_VERTEX="""
+            attribute vec3 a_position;
+            uniform mat4 u_proj;
+            uniform vec3 u_centre,u_normal,u_side,u_north;
+            uniform float u_radius,u_progress,u_dust,u_atmo;
+            varying mediump vec2 v_uv;
+            varying mediump vec3 v_dir;
+            void main(){
+                float x=a_position.x*2.0-1.0;
+                float h=a_position.y;
+                vec3 d;
+                if(u_dust>.5){
+                    d=normalize(u_normal+u_side*(x*.18+u_progress*.18)+u_north*((h-.5)*.22))*1.016;
+                }else{
+                    float rise=h*(.025+.092*u_progress)*(u_atmo>.01?1.0:.72);
+                    float width=(.006+h*h*.043)*(.6+u_progress*.7);
+                    d=u_normal*(1.008+rise)+u_side*(x*width+h*h*.023*sin(u_progress*3.14159));
+                }
+                v_uv=vec2(x,h);v_dir=normalize(d);
+                gl_Position=u_proj*vec4(u_centre+d*u_radius,1.0);
+            }
+        """
+        private const val GEO_FRAGMENT="""
+            #ifdef GL_ES
+            precision mediump float;
+            #endif
+            uniform vec3 u_sun;
+            uniform float u_progress,u_strength,u_dust,u_atmo;
+            varying mediump vec2 v_uv;
+            varying mediump vec3 v_dir;
+            void main(){
+                float x=v_uv.x;float h=v_uv.y;
+                float day=.20+.80*max(0.0,dot(normalize(v_dir),u_sun));
+                float noise=.56+.44*sin(x*13.0+h*22.0-u_progress*9.0+2.0*sin(h*15.0+x*5.0));
+                noise*=.68+.32*sin(x*29.0-h*17.0+u_progress*7.0);
+                float edge=1.0-smoothstep(.35,1.0,abs(x));
+                if(u_dust>.5){
+                    float cloud=edge*(1.0-smoothstep(.30,.5,abs(h-.5)))*noise;
+                    gl_FragColor=vec4(vec3(.62,.43,.25)*day,cloud*u_strength*.49);
+                }else{
+                    float fade=1.0-smoothstep(.57,1.0,h);
+                    float jet=exp(-x*x*9.0)*exp(-h*4.9);
+                    float ash=edge*fade*noise*(.24+.55*u_atmo);
+                    vec3 hot=mix(vec3(1.0,.19,.025),vec3(1.0,.86,.38),jet);
+                    vec3 dust=mix(vec3(.22,.15,.13),vec3(.52,.36,.24),day);
+                    float fire=clamp(jet*(1.0+.3*sin(h*41.0-u_progress*16.0)),0.0,1.0);
+                    gl_FragColor=vec4(mix(dust,hot,fire),u_strength*max(ash,fire)*fade);
+                }
+            }
+        """
         private const val STORM_VERTEX="""
             attribute vec3 a_position;
             uniform mat4 u_proj;

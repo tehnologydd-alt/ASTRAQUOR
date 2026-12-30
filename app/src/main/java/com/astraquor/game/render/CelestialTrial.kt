@@ -32,20 +32,27 @@ internal class CelestialTrial{
     private fun cross(a:TrafficPoint,b:TrafficPoint)=TrafficPoint(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x)
     private fun clip(m:Mode):Clip{
         if(m==Mode.COMET&&cometEclipse)eclipse?.let{return Clip(it.start,it.duration)}
+        if(m==Mode.PLANET){
+            val obj=planets[planetIndex];val i=system.objects.indexOf(obj)
+            val p=PlanetAppearance.profile(system.id,i,obj.kind)
+            val weather=PlanetWeather.profile(system.id,i,obj.kind)
+            if(obj.kind==CelestialKind.VOLCANIC||obj.kind==CelestialKind.ROCK&&weather.atmosphere>0f)
+                return Clip(PlanetGeology.previewStart(p.seed,obj.kind==CelestialKind.ROCK)+.1,28.0)
+        }
         return clips.getOrPut(m){
         when(m){
             Mode.COMET->{
-                val start=(0..1000).first{timeline.sample(system,it*.25).comet?.opacity?.let{a->a>.99f}==true}*.25
+                val start=(0..1000).first{timeline.sample(system,it*.25,previewCount=1).comet?.opacity?.let{a->a>.99f}==true}*.25
                 Clip(start,24.0)
             }
             Mode.RAIN,Mode.IMPACT->{
                 val major=m==Mode.IMPACT
-                val start=(0..1300).first{tick->timeline.sample(system,tick*.25).meteors.any{it.major==major&&it.elapsed in .01..1.0&&it.opacity>.01f}}*.25
+                val start=(0..10000).first{tick->timeline.sample(system,tick*.25).meteors.any{it.major==major&&it.elapsed in .01..1.0&&it.opacity>.01f}}*.25
                 val event=timeline.sample(system,start).meteors.first{it.major==major&&it.elapsed in .01..1.0&&it.opacity>.01f}
                 Clip(start,if(major)27.0 else 24.0,system.objects.first{it.body==event.body},event.normal)
             }
             Mode.SOLAR->{
-                val start=(0..1000).first{tick->SolarStorms.sample(system,tick*.25).any{it.age<.26}}*.25
+                val start=(0..6400).first{tick->SolarStorms.sample(system,tick*.25).any{it.age<.26}}*.25
                 Clip(start,55.0)
             }
             Mode.PLANET->Clip(0.0,28.0)
@@ -154,7 +161,11 @@ internal class CelestialTrial{
                 focus=centre(b)
                 observer=focus+vector*(b.radius*2.9)
                 title=b.name+" · "+obj.kind.label
-                status="Поверхность, рельеф и атмосфера · "+(planetIndex+1)+"/"+planets.size
+                val i=system.objects.indexOf(obj)
+                val p=PlanetAppearance.profile(system.id,i,obj.kind)
+                val atmo=PlanetWeather.profile(system.id,i,obj.kind).atmosphere
+                val activity=PlanetGeology.activity(p.seed,obj.kind,atmo,time)
+                status=(if(activity!=null)if(activity.dust)"Пылевая буря" else "Вулканическая активность" else "Поверхность, рельеф и атмосфера")+" · "+(planetIndex+1)+"/"+planets.size
             }
         }
         return Frame(mode,time,elapsed,clip.duration,FlightMotion.Pose(x=observer.x,y=observer.y,z=observer.z),focus,title,status,paused,

@@ -570,6 +570,7 @@ internal class AltairSky {
             if(system.id==0)sunLight.color.set(1f,.91f,.79f,1f) else sunLight.color.set(tint.r,tint.g,tint.b,1f)
             if(b.kind!=5&&reliefBatch!=null&&reliefShader!=null){
                 reliefShader.sun.set(ray).scl(-1f)
+                reliefShader.lavaTime=((planetTime*.42)%(2.0*PI)).toFloat()
                 if(system.id==0)reliefShader.sunTint.set(.91f,.90f,.86f)
                 else reliefShader.sunTint.set(.32f+.59f*tint.r,.32f+.59f*tint.g,.32f+.59f*tint.b)
                 reliefBatch.begin(camera);reliefBatch.render(b.instance);reliefBatch.end()
@@ -609,9 +610,9 @@ internal class AltairSky {
             val index=system.objects.indexOfFirst{it.body==b.celestial}
             if(index<0)continue
             val obj=system.objects[index]
-            if(obj.kind.stellar||obj.kind==com.astraquor.game.model.CelestialKind.ROCK||obj.kind==com.astraquor.game.model.CelestialKind.MOON)continue
+            if(obj.kind.stellar||obj.kind==com.astraquor.game.model.CelestialKind.MOON)continue
             val p=weatherProfiles.getOrPut(system.id to index){com.astraquor.game.model.PlanetWeather.profile(system.id,index,obj.kind)}
-            if(p.atmosphere<=0f)continue
+            if(p.atmosphere<=0f&&obj.kind!=com.astraquor.game.model.CelestialKind.VOLCANIC)continue
             val pos=relative(b);inverse?.transform(pos)
             if(!camera.frustum.sphereInFrustum(pos,b.radius*1.22f))continue
             val rotation=inverse?.cpy()?:Quaternion()
@@ -623,6 +624,7 @@ internal class AltairSky {
             val sun=lightRay(b,nearestStar(b).body).scl(-1f)
             val boost=com.astraquor.game.model.PlanetWeather.solarBoost(recentStorms,TrafficPoint(b.celestial.x,b.celestial.y,b.celestial.z))
             planetWeather.draw(camera,pos,b.radius,p,rotation,polarRotation,sun,eventTime,planetTime,boost,obj.kind)
+            b.appearance?.let{planetWeather.drawGeology(camera,pos,b.radius,it.seed,obj.kind,p.atmosphere,rotation,sun,eventTime)}
         }
         val ringBatch=ringBandBatch?:batch
         ringBatch.begin(camera)

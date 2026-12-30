@@ -15,6 +15,7 @@ internal object PlanetWeather{
             CelestialKind.GAS->.85f+r.nextFloat()*.15f
             CelestialKind.ICE->if((systemId==0&&index==5)||r.nextFloat()<.43f).20f+r.nextFloat()*.42f else 0f
             CelestialKind.VOLCANIC->if((systemId==0&&index==1)||r.nextFloat()<.66f).40f+r.nextFloat()*.55f else 0f
+            CelestialKind.ROCK->if(r.nextFloat()<.29f).16f+r.nextFloat()*.34f else 0f
             else->0f
         }
         val magnetic=if(atmosphere==0f)0f else when(kind){

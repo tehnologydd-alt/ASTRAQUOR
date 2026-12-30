@@ -57,11 +57,11 @@ class CelestialEventsTest {
     @Test fun meteorsReachSurfaceAndExpire(){
         val system=GalaxyCatalog.systems.first()
         val timeline=CelestialEvents.Timeline()
-        var smallFlight=false;var largeFlight=false;var smallImpact=false;var largeImpact=false;var quiet=false
-        for(t in 0..1200){
+        var quietFrames=0;var smallFlight=false;var largeFlight=false;var smallImpact=false;var largeImpact=false;var quiet=false
+        for(t in 0..1500*4){
             val f=timeline.sample(system,t*.25)
             assertTrue(f.meteors.size<=CelestialEvents.MAX_METEORS)
-            if(f.meteors.isEmpty())quiet=true
+            if(f.meteors.isEmpty()){quiet=true;quietFrames++}
             for(m in f.meteors){
                 val surface=m.position.distance(TrafficPoint(m.body.x,m.body.y,m.body.z))-m.body.radius
                 assertTrue(surface>=-.00001)
@@ -76,6 +76,18 @@ class CelestialEventsTest {
             }
         }
         assertTrue(smallFlight&&largeFlight&&smallImpact&&largeImpact&&quiet)
+        assertTrue(quietFrames>5400)
+    }
+    @Test fun productionCometsSpendMostOfOrbitBeyondLocalSpace(){
+        val s=GalaxyCatalog.systems.first()
+        val timeline=CelestialEvents.Timeline()
+        var distant=0;var nearby=0
+        for(t in 0..7200 step 15){
+            val comet=timeline.sample(s,t.toDouble()).comet!!
+            if(comet.position.length()>1_450_000.0)distant++ else nearby++
+        }
+        assertTrue(distant>nearby)
+        assertTrue(nearby>0)
     }
     @Test fun reproducibleAcrossSectorChanges(){
         val timeline=CelestialEvents.Timeline()

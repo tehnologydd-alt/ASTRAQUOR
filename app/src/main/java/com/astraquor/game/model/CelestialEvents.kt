@@ -7,8 +7,8 @@ import kotlin.random.Random
  * active-game clock. No spawns depend on frame rate or on looking at a planet. */
 internal object CelestialEvents {
     const val MAX_METEORS=8
-    const val RAIN_PERIOD=74.0
-    const val IMPACT_PERIOD=151.0
+    const val RAIN_PERIOD=540.0
+    const val IMPACT_PERIOD=1500.0
     enum class CometKind(val label:String,val ion:Int,val dust:Int,val nucleus:Int,
         val size:Double,val length:Double,val width:Double,val bend:Double,val shape:Double){
         ICE("Ледяная",0x60C9FF,0xD1C5A8,0xB1C9DC,1.0,1.0,1.0,1.0,1.16),
@@ -48,14 +48,15 @@ internal object CelestialEvents {
             return (radial*(major*sin(a))+tangent*(minor*cos(a)))*(2*PI/period)
         }
     }
-    private fun track(system:GalaxySystem):Track?{
+    private fun track(system:GalaxySystem,outer:Boolean=false):Track?{
         val planets=system.objects.filter{!it.kind.stellar&&it.kind!=CelestialKind.MOON}
             .sortedByDescending{it.body.radius}
         fun clear(route:Track):Boolean{
             // High sampling density plus a generous margin covers the curved
             // segments between samples as well as the visible nucleus.
-            return (0..192).all{k->
-                val p=route.point(k/192.0)
+            val steps=(2*PI*max(route.major,route.minor)/18_000.0).toInt().coerceIn(192,2400)
+            return (0..steps).all{k->
+                val p=route.point(k.toDouble()/steps)
                 system.bodies.all{p.distance(centre(it))>it.radius+35_000.0}
             }
         }
@@ -63,12 +64,12 @@ internal object CelestialEvents {
             val body=obj.body;val radial=centre(body).unit()
             val side=cross(up,radial).unit();val north=cross(radial,side).unit()
             val near=150_000.0+(system.id%4)*8_000
-            val far=body.centreDistance+max(130_000.0,body.radius+85_000.0)
+            val far=if(outer)max(3_800_000.0,system.overviewRadius*2.8) else body.centreDistance+max(130_000.0,body.radius+85_000.0)
             if(far-near<100_000.0)continue
             for(i in 0 until 16){
                 val angle=(system.id+index)*.71+i*PI/8.0
                 val tangent=(side*cos(angle)+north*sin(angle)).unit()
-                val minor=max(120_000.0,body.radius*2.0+65_000.0)*(1.0+(i%4)*.25)
+                val minor=if(outer)(far-near)*(.25+(i%4)*.055) else max(120_000.0,body.radius*2.0+65_000.0)*(1.0+(i%4)*.25)
                 val route=Track(radial,tangent,near,far,minor,body)
                 if(clear(route))return route
             }
@@ -80,7 +81,7 @@ internal object CelestialEvents {
             val radial=TrafficPoint(cos(angle),0.0,sin(angle))
             val tangent=(TrafficPoint(-sin(angle),0.0,cos(angle))*cos(i*.21)+up*sin(i*.21)).unit()
             val r=230_000.0+(i%4)*25_000.0
-            val route=Track(radial,tangent,-r,r,r,null)
+            val route=if(outer)Track(radial,tangent,-r,max(3_800_000.0,system.overviewRadius*2.8),max(950_000.0,system.overviewRadius*.75),null) else Track(radial,tangent,-r,r,r,null)
             if(clear(route))return route
         }
         return null
@@ -89,10 +90,12 @@ internal object CelestialEvents {
     class Timeline {
         private var sector=-1
         private var route:Track?=null
+        private var previewRoute:Track?=null
+        private var previewReady=false
         private var targets:List<GalaxyBody> = emptyList()
         fun eclipsePreview(system:GalaxySystem):EclipsePreview?{
-            if(sector!=system.id)sample(system,0.0)
-            val path=route?:return null
+            sample(system,0.0,previewCount=1)
+            val path=previewRoute?:return null
             val body=path.occluder?:return null
             val observer=centre(body)*.60
             val offset=37.0+(system.id%7)*9.0
@@ -110,19 +113,22 @@ internal object CelestialEvents {
         }
         fun sample(system:GalaxySystem,seconds:Double,previewKind:CometKind?=null,previewCount:Int?=null):Frame{
             if(sector!=system.id){
-                sector=system.id;route=track(system)
+                sector=system.id;route=track(system,true);previewRoute=null;previewReady=false
                 targets=system.objects.filter{!it.kind.stellar&&it.kind!=CelestialKind.GAS&&it.kind!=CelestialKind.MOON}
                     .ifEmpty{system.objects.filter{!it.kind.stellar}}
             }
             val now=seconds.takeIf{it.isFinite()&&it>=0.0}?:0.0
-            val comets=route?.let{path->
+            val preview=previewKind!=null||previewCount!=null
+            if((preview||route==null)&&!previewReady){previewRoute=track(system);previewReady=true}
+            val comets=(if(preview)previewRoute else route?:previewRoute)?.let{path->
                 val count=(previewCount?:cometCount(system.id)).coerceIn(1,3)
                 val kinds=CometKind.values()
                 List(count){index->
                     // The fragments follow the same safe ellipse at fixed,
                     // separate phase offsets. No teleport at the orbital seam.
                     val delay=if(index==0)0.0 else if(index==1)10.0 else 23.0
-                    val t=phase(now+37.0+(system.id%7)*9.0-delay,path.period)/path.period
+                    val offset=if(preview)37.0+(system.id%7)*9.0 else path.period*((.17+system.id*.3819660113)%1.0)
+                    val t=phase(now+offset-delay,path.period)/path.period
                     val p=path.point(t)
                     val star=system.objects.asSequence().filter{it.kind.stellar}.minByOrNull{p.distance(centre(it.body))}
                     val antiSun=if(star!=null)(p-centre(star.body)).unit() else p.unit()
@@ -138,17 +144,19 @@ internal object CelestialEvents {
             val companions=comets.drop(1)
             if(targets.isEmpty())return Frame(comet,emptyList(),companions)
             val result=ArrayList<Meteor>(MAX_METEORS)
-            val rainTime=now+system.id*9.7+4.0
-            val rainCycle=floor(rainTime/RAIN_PERIOD).toLong()
-            val rainPhase=phase(rainTime,RAIN_PERIOD)
+            val rainPeriod=RAIN_PERIOD+(system.id%7)*65.0
+            val rainTime=now+system.id*137.7+4.0
+            val rainCycle=floor(rainTime/rainPeriod).toLong()
+            val rainPhase=phase(rainTime,rainPeriod)
             val rainTarget=targets[(rainCycle%targets.size).toInt()]
             for(i in 0 until 7){
                 val age=rainPhase-i*1.45
                 if(age>=0.0&&age<14.0)meteor(system.id,rainCycle,i,rainTarget,age,false)?.let(result::add)
             }
-            val impactTime=now+system.id*13.4+24.0
-            val impactCycle=floor(impactTime/IMPACT_PERIOD).toLong()
-            val impactPhase=phase(impactTime,IMPACT_PERIOD)
+            val impactPeriod=IMPACT_PERIOD+(system.id%7)*125.0
+            val impactTime=now+system.id*231.4+310.0
+            val impactCycle=floor(impactTime/impactPeriod).toLong()
+            val impactPhase=phase(impactTime,impactPeriod)
             val impactTarget=targets[((impactCycle+1)%targets.size).toInt()]
             if(impactPhase<27.0)meteor(system.id,impactCycle,7,impactTarget,impactPhase,true)?.let(result::add)
             return Frame(comet,result,companions)

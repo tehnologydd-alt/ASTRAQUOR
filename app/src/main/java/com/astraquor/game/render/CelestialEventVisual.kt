@@ -128,7 +128,10 @@ internal class CelestialEventVisual {
             return v
         }
         fun point(p:TrafficPoint)=direction((p-origin)*(1.0/unit))
-        val comets=events.comets.filter{(it.position.distance(origin)<LOCAL_RANGE)==local}
+        val comets=events.comets.filter{
+            val distance=it.position.distance(origin)
+            (distance<LOCAL_RANGE)==local && distance/unit<cam.far+it.tailLength*2/unit && distance<1_450_000.0
+        }
         if(comets.isEmpty()&&(local||events.meteors.isEmpty()))return
         used=0
         // Opaque cores share the lighting and the ordinary depth buffer.
@@ -161,6 +164,7 @@ internal class CelestialEventVisual {
             // in free flight without enlarging its physical nucleus or trajectory.
             val distance=comet.position.distance(origin)
             val boost=CometVisibility.scale(distance)
+            val visibility=(1.0-((distance-1_000_000.0)/450_000.0).coerceIn(0.0,1.0)).let{(it*it*(3.0-2.0*it)).toFloat()}
             val tail=comet.tailLength*1.18
             val ion=tint(comet.kind.ion)
             val dustTint=tint(comet.kind.dust)
@@ -168,11 +172,11 @@ internal class CelestialEventVisual {
             val extent=(tail/unit).toFloat()
             val middle=point(comet.position+comet.antiSun*(tail*.45))
             if(cam.frustum.sphereInFrustum(middle,extent*.92f)){
-                glow(cam,p,(comet.radius*7.0*boost/unit).toFloat(),ion,comet.opacity*.77f)
+                glow(cam,p,(comet.radius*7.0*boost/unit).toFloat(),ion,comet.opacity*visibility*.77f)
                 // The bright coma lies just in front of the nucleus, not behind
                 // its opaque depth, while remaining occluded by other bodies.
                 val front=p.cpy().mulAdd(cam.position.cpy().sub(p).nor(),(comet.radius*1.25/unit).toFloat())
-                glow(cam,front,(comet.radius*2.8*boost/unit).toFloat(),coreTint,comet.opacity*.82f)
+                glow(cam,front,(comet.radius*2.8*boost/unit).toFloat(),coreTint,comet.opacity*visibility*.82f)
                 val backwards=comet.velocity.unit()*(-1.0)
                 // A broad dusty tail and a narrower, brighter ion stream
                 // have independent soft falloff and no hard outline.
@@ -186,7 +190,7 @@ internal class CelestialEventVisual {
                         val length=tail*(if(dust).74 else 1.0)*t
                         positions.add(point(comet.position+comet.antiSun*length+backwards*bend))
                         widths[i]=(((comet.radius*(if(dust)1.8 else 1.0)+tail*(if(dust).104 else .042)*t)/unit)*boost*comet.kind.width).toFloat()
-                        alphas[i]=(comet.opacity*(1.0-t).pow(1.0)*(if(dust).49 else .82)*
+                        alphas[i]=(comet.opacity*visibility*(1.0-t).pow(1.0)*(if(dust).49 else .82)*
                             (.97+.03*sin(t*19.0-time*.65))).toFloat()
                     }
                     ribbon(cam,positions,widths,alphas,if(dust)dustTint else ion)
