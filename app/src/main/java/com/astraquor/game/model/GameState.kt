@@ -381,12 +381,29 @@ class GameState {
         return null
     }
     private fun rescueId(c:DynamicContracts.Contract)=1_500_000_000+(c.id%400_000_000L).toInt()
+    private fun rescueOrigin(c:DynamicContracts.Contract)=TrafficPoint(12000.0+(c.id%17)*900.0,2000.0,8000.0+(c.id%11)*700.0)
+    private fun rescueDirection(c:DynamicContracts.Contract)=rescueOrigin(c).let{TrafficPoint(it.x,4000.0,it.z).unit()}
+    private fun rescuePosition(c:DynamicContracts.Contract)=rescueOrigin(c)+rescueDirection(c)*c.rescueTravelMetres
     private fun rescueContacts():List<TrafficContact> = dynamicContracts.all().filter{
-        it.kind==DynamicContracts.Kind.RESCUE&&it.status==DynamicContracts.Status.ACCEPTED&&it.destinationSystem==currentSystem.id
+        it.kind==DynamicContracts.Kind.RESCUE&&it.destinationSystem==currentSystem.id&&
+        (it.status==DynamicContracts.Status.ACCEPTED||it.status==DynamicContracts.Status.COMPLETED&&it.rescueRepair==1000&&
+            (it.rescueTravelMetres<160_000.0||rescuePosition(it).distance(playerPoint())<40_000.0))
     }.map{c->
         val faction=when(c.faction){GalaxyOwner.VEKTAR->0;GalaxyOwner.SIRAN->1;GalaxyOwner.TARGON->2;GalaxyOwner.ELIOR->3;else->0}
-        val position=TrafficPoint(12000.0+(c.id%17)*900.0,2000.0,8000.0+(c.id%11)*700.0)
-        TrafficContact(rescueId(c),"Повреждённый транспорт",true,0,TrafficHull(60,30.0,18.0),position,0f,0f,TrafficPhase.TRANSIT,-1,"","Сигнал бедствия",faction=faction,hullFraction=.3f+.7f*c.rescueRepair/1000f)
+        val repaired=c.status==DynamicContracts.Status.COMPLETED
+        val velocity=if(repaired&&c.rescueTravelMetres in 0.1..159999.9)rescueDirection(c)*rescueSpeed(c) else NpcFlight.ZERO
+        TrafficContact(rescueId(c),if(repaired)"Транспорт" else "Повреждённый транспорт",true,0,TrafficHull(60,30.0,18.0),
+            rescuePosition(c),NpcFlight.yaw(rescueDirection(c),0f),NpcFlight.pitch(rescueDirection(c),0f),TrafficPhase.TRANSIT,-1,"",if(repaired)"Возвращение в строй" else "Сигнал бедствия",
+            faction=faction,hullFraction=.3f+.7f*c.rescueRepair/1000f,velocity=velocity).withTravelHeading()
+    }
+    private fun rescueSpeed(c:DynamicContracts.Contract)=minOf(260.0,kotlin.math.sqrt(2.0*18.0*c.rescueTravelMetres.coerceAtLeast(1.0)))
+    private fun advanceRescueShips(dt:Double){
+        if(dt<=0.0)return
+        for(c in dynamicContracts.all())if(c.kind==DynamicContracts.Kind.RESCUE&&c.status==DynamicContracts.Status.COMPLETED&&
+            c.rescueRepair==1000&&c.destinationSystem==currentSystem.id&&c.rescueTravelMetres<160_000.0&&
+            (!repairDrone.active||c.rescueTravelMetres>0.0)){
+            dynamicContracts.advanceRescue(c.id,rescueSpeed(c)*dt)
+        }
     }
     fun routeToRescue(id:Long):Boolean{
         val c=dynamicContracts.all().firstOrNull{it.id==id&&it.kind==DynamicContracts.Kind.RESCUE&&it.status==DynamicContracts.Status.ACCEPTED&&it.destinationSystem==currentSystem.id}?:return false
@@ -705,6 +722,7 @@ class GameState {
         synchronizeNeighbourWorld()
         val time=if(dt.isFinite())dt.coerceIn(0f,.1f).toDouble() else 0.0
         advanceContractBattles(time)
+        advanceRescueShips(time)
         diplomaticDirector.advance(time,::fleetReadiness){a,b,relation,reason->
             log("Дипломатия: "+Catalog.factions[a].name+" / "+Catalog.factions[b].name+" — "+relation.label+". "+reason)
         }
@@ -1139,7 +1157,7 @@ class GameState {
         return true
     }
     fun scoutReported(id:Int)=scoutRecon.knows(sector,id)
-    val crewRadarRange get()=ShipRadar.RANGE_METRES*(100+crew.bonus(CrewSkill.RADAR))/100.0
+    val crewRadarRange get()=ShipRadar.RANGE_METRES*(100+crew.bonus(CrewSkill.RADAR))/100.0*CosmicRegions.sensorFactor(currentSystem.id,playerPoint())
     fun shipIdentified(contact:TrafficContact)=ShipRadar.detects(contact.distance(pose),crewRadarRange)||scoutReported(contact.id)
     fun shipRecognitionRange(id:Int)=if(scoutReported(id))Double.POSITIVE_INFINITY else crewRadarRange
     /** Only contacts detected directly by M7's radar can activate the warning.
@@ -1280,7 +1298,7 @@ class GameState {
     var scanner=ScannerType.BASIC
         private set
     val scannerStock=IntArray(ScannerType.values().size)
-    val crewScanRange get()=TacticalSectorMap.identificationRange(scanner.resolution).toDouble()*(100+crew.bonus(CrewSkill.SCAN_RANGE))/100.0
+    val crewScanRange get()=TacticalSectorMap.identificationRange(scanner.resolution).toDouble()*(100+crew.bonus(CrewSkill.SCAN_RANGE))/100.0*CosmicRegions.sensorFactor(currentSystem.id,playerPoint())
     val studyEnergy get()=ResearchSite.STUDY_ENERGY*(100-crew.bonus(CrewSkill.RESEARCH))/100
     val scanCost get()=(scanner.cost*(100-upgrades[6].coerceIn(0,10)*3)*(if(deadCampaign.echoUnlocked)85 else 100)/10000*(100-crew.bonus(CrewSkill.SCANNER_EFFICIENCY))/100).coerceAtLeast(1)
     fun restoreScanner(type:ScannerType){scanner=type;installed[6]=type!=ScannerType.BASIC}

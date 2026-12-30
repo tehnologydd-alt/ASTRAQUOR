@@ -313,6 +313,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         drawNavigationRefs(w,h,cam,false)
         stars.end();cam.far=oldFar;cam.update()
+        altairSky.drawLocalNebula(cam,null,pose,celestialEventTime)
         altairSky.draw(cam,null,pose,relicVisual,celestialEventTime,cityLights=settledWorlds)
         drawJumpPortal(w,h,cam)
     }
@@ -629,6 +630,7 @@ class SpaceScene:ApplicationAdapter(){
                 modelBatch.end()
             }
         }
+        if(trial==null&&!inHyperspace)altairSky.drawNebulaForeground()
         if(trial==null){if(!inHyperspace&&jump==null)drawCruiseTunnel(camera,false);jumpExit(camera,current?.transform)}
     }
     private fun renderLaunchLids(cam:PerspectiveCamera,shipTransform:Matrix4?=current?.transform){
@@ -1672,6 +1674,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         drawNavigationRefs(w,h,cam,true)
         stars.end()
+        altairSky.drawLocalNebula(cam,inverse,pose,celestialEventTime)
         altairSky.draw(cam,inverse,pose,relicVisual,celestialEventTime,cityLights=settledWorlds)
         }
         Gdx.gl.glDepthMask(true)
@@ -1702,6 +1705,7 @@ class SpaceScene:ApplicationAdapter(){
         drawShipExplosions(cam,true)
         drawCargoTeleport(cam,true)
         drawMiningEffects(cam,true)
+        altairSky.drawNebulaForeground()
         drawCruiseTunnel(cam,true)
         }
         jumpExit(cam,hull?.transform)
@@ -1914,7 +1918,9 @@ class SpaceScene:ApplicationAdapter(){
         camera.normalizeUp();camera.update()
         altairSky.drawNebula(camera,null,f.pose,f.time)
         drawTrialSpace(w,h,100f,true)
+        if(f.nebula!=null)altairSky.drawLocalNebula(camera,null,f.pose,f.time,f.nebula)
         altairSky.draw(camera,null,f.pose,null,f.time,f.cometKind,f.cometCount)
+        if(f.nebula!=null)altairSky.drawNebulaForeground()
     }
     override fun render(){
         FlightCrashReport.renderStage="frame start"

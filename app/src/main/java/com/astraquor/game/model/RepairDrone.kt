@@ -125,7 +125,7 @@ class RepairDrone{
     fun startExternal(s:GameState,target:ExternalTarget):Boolean=startInternal(s,target)
     private fun startInternal(s:GameState,target:ExternalTarget?):Boolean{
         if(active||integrity.available==0||s.pose.speed!=0)return false
-        if(target==null&&!needsWork(s)||target!=null&&(!target.needsRepair()||target.position()==null||s.warehouse[CargoItem.ARMOR_PANEL.ordinal]<=0))return false
+        if(target==null&&(s.battle||s.hp<=0||s.hp>=s.maxHull&&s.armor>=s.maxArmor||s.warehouse[CargoItem.ARMOR_PANEL.ordinal]<=0)||target!=null&&(!target.needsRepair()||target.position()==null||s.warehouse[CargoItem.ARMOR_PANEL.ordinal]<=0))return false
         val unit=ShipScale.sceneMetresPerUnit
         val inv=s.pose.rotation().conjugate()
         val rocks=s.survey.all(s.sector).map{r->inv.transform(Vector3((r.x-s.pose.x).toFloat(),(r.y-s.pose.y).toFloat(),(r.z-s.pose.z).toFloat())) to (r.radiusMetres+10f)}
@@ -150,10 +150,11 @@ class RepairDrone{
             for(compact in listOf(false,true)){
                 val sweep=if(target==null)sweep(side,row,compact)?:continue else {
                     val center=target.position()?:return false
-                    val offset=Vector3(side*24f,row*8f,0f)
+                    val offset=Vector3(side*36f,(row-1)*8f,0f)
                     val p=center.cpy().add(offset)
                     val q=p.cpy().add(0f,0f,12f)
-                    Sweep(listOf(WorkPoint(p,center.cpy()),WorkPoint(q,center.cpy()),WorkPoint(p.cpy(),center.cpy())),floatArrayOf(0f,12f,24f))
+                    fun hit(from:Vector3)=from.cpy().sub(center).nor().scl(14f).add(center)
+                    Sweep(listOf(WorkPoint(p,hit(p)),WorkPoint(q,hit(q)),WorkPoint(p.cpy(),hit(p))),floatArrayOf(0f,12f,24f))
                 }
                 val work=sweep.points.first().position
                 val approach=Vector3(side*lane,work.y,work.z)

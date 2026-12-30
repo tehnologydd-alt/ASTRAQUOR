@@ -2744,13 +2744,12 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     current.text="Текущий: "+s.sector
                     destination.text=selected
                     val target=GalaxyCatalog.get(selected)
-                    val sky=GalaxyEnvironment.profile(target)
                     val route=GalaxyCatalog.route(s.sector,selected)
                     val jumps=(route.size-1).coerceAtLeast(0)
                     val faction=s.galaxyOwnership.owner(selected)
                     emblem.setImageDrawable(galaxyOwnerBadge(faction));emblem.contentDescription="Владелец: "+faction.label
                     ownerName.text=faction.label;ownerName.setTextColor(faction.colour)
-                    systemType.text=target.type.label;nebula.text=sky.style.title
+                    systemType.text=target.type.label;nebula.text=CosmicRegions.nebula(target.id)?.gas?.label?:"Нет газового облака"
                     stars.text=target.objects.count{it.kind.stellar}.toString()
                     planets.text=target.objects.count{!it.kind.stellar&&it.kind!=CelestialKind.MOON}.toString()
                     stations.text=target.stations.size.toString()

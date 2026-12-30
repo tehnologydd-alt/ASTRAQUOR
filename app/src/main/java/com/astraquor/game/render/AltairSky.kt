@@ -43,6 +43,7 @@ internal class AltairSky {
     private val planetWeather=PlanetWeatherVisual()
     private val weatherProfiles=mutableMapOf<Pair<Int,Int>,com.astraquor.game.model.PlanetWeather.Profile>()
     private val blackHoleLens=BlackHoleLens()
+    private val localNebula=NebulaVolume()
     private val reliefShader=PlanetSurfaceShader.create()
     private val reliefBatch=reliefShader?.let{ModelBatch(PlanetSurfaceShader.Provider(it))}
     private val coronaShader=SolarCoronaShader.create()
@@ -505,6 +506,10 @@ internal class AltairSky {
     }
     private var time=0f
     private var planetTime=0.0
+    fun drawLocalNebula(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,eventTime:Double,preview:com.astraquor.game.model.CosmicRegions.Nebula?=null){
+        localNebula.draw(source,inverse,pose,preview?:com.astraquor.game.model.CosmicRegions.nebula(system.id),eventTime)
+    }
+    fun drawNebulaForeground(){localNebula.foreground()}
     fun drawNebula(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,eventTime:Double=0.0){
         camera.fieldOfView=source.fieldOfView;camera.viewportWidth=source.viewportWidth;camera.viewportHeight=source.viewportHeight
         camera.near=1f;camera.far=500f;camera.position.setZero();camera.direction.set(source.direction);camera.up.set(source.up);camera.update()
@@ -792,7 +797,7 @@ internal class AltairSky {
     fun dispose(){
         generation?.second?.cancel(true);generation=null;clearNear();pendingPlanets.clear();warming?.cancel(true);warmQueue.clear();planetWorker.shutdownNow();warmCache.clear()
         localStationInstances.clear();localStationHolograms.clear()
-        batch.dispose();ringBandBatch?.dispose();reliefBatch?.dispose();coronaBatch?.dispose();atmosphereBatch?.dispose();researchVisuals.dispose();celestialEvents.dispose();solarStorms.dispose();planetWeather.dispose();weatherProfiles.clear();blackHoleLens.dispose()
+        batch.dispose();ringBandBatch?.dispose();reliefBatch?.dispose();coronaBatch?.dispose();atmosphereBatch?.dispose();researchVisuals.dispose();celestialEvents.dispose();solarStorms.dispose();planetWeather.dispose();weatherProfiles.clear();blackHoleLens.dispose();localNebula.dispose()
         models.forEach{it.dispose()};sectorTextures.forEach{it.dispose()};sectorTextures.clear()
         activeNebulaTexture?.dispose();activeNebulaTexture=null;textures.forEach{it.dispose()}
     }
