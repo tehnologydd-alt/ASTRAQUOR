@@ -408,7 +408,7 @@ class SpaceScene:ApplicationAdapter(){
         fighterModels[DeckGallery.Craft.HEAVY]=FighterMaterials.create(FighterGeometry.heavy,grain)
         dronePlume=VektarExhaust.create(blue=true)
     }
-    private fun renderVektar(w:Float,h:Float,trial:FleetTrial.Frame?=null,loadingOnly:Boolean=false){
+    private fun renderVektar(w:Float,h:Float,trial:FleetTrial.Frame?=null,loadingOnly:Boolean=false,sceneTarget:VektarGlow?=null){
         val jump=jumpTransit?.takeIf{trial==null&&it.cinematic}
         val race=trial?.faction?:4
         val engine=if(trial==null)playerEngine else EngineType.BASIC
@@ -545,9 +545,10 @@ class SpaceScene:ApplicationAdapter(){
             else if(race==3)engineGlow.set(.64f,.12f,1f,glowPosition,intensity)
             else engineGlow.set(1f,.055f,.025f,glowPosition,intensity)
         }
-        // Sky effects may use their own offscreen target and viewport.
-        // Restore the full flight target before any near-field geometry.
-        Gdx.gl.glViewport(0,0,w.toInt(),h.toInt())
+        // Restore the actual render target, not the display dimensions:
+        // bloom's offscreen scene is only 80% of the screen.
+        if(sceneTarget!=null)sceneTarget.restoreSceneTarget()
+        else Gdx.gl.glViewport(0,0,w.toInt(),h.toInt())
         Gdx.gl.glColorMask(true,true,true,true)
         Gdx.gl.glDisable(GL20.GL_SCISSOR_TEST)
         Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0)
@@ -2057,7 +2058,7 @@ class SpaceScene:ApplicationAdapter(){
             // Publish a complete snapshot once per combat frame, never an interim empty list.
             if(trial!=null){targetMarks=emptyList();celestialMarks=emptyList();cargoMarks=emptyList();wreckMarks=emptyList()}
             FlightCrashReport.renderStage="external flight rendering"
-            try{jumpStage("external_render"){renderVektar(w,h,trial)}}
+            try{jumpStage("external_render"){renderVektar(w,h,trial,sceneTarget=if(offscreen)glow else null)}}
             finally{
                 val sceneEnded=System.nanoTime()
                 lastSceneMs=(sceneEnded-sceneStarted)/1_000_000.0
