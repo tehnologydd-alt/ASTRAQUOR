@@ -14,11 +14,17 @@ class StellarEvolutionTest {
         assertEquals(4,remnants.map{CosmicRegions.remnant(it.id)!!.remnantIndex}.distinct().size)
         for(s in pulsars+remnants){
             val star=s.objects.filter{it.kind.stellar}.single().body
-            assertTrue(star.radius<=22_000.0)
+            assertTrue(star.radius<=4_500.0)
+            assertNotEquals(SystemType.BINARY,s.type)
             assertTrue(SolarStorms.sample(s,100.0).isEmpty())
             CosmicRegions.remnant(s.id)?.let{field->
                 assertEquals(TrafficPoint(star.x,star.y,star.z),field.centre)
-                assertTrue(field.radius>star.radius*10)
+                assertTrue(field.radius>=star.radius*2.0)
+                assertTrue(field.radius<=125_000.0)
+                for(b in s.bodies.filter{it!=star}){
+                    val ring=s.objects.any{it.body==b&&it.rings}
+                    assertTrue(field.centre.distance(TrafficPoint(b.x,b.y,b.z))>field.radius+b.radius*(if(ring)2.5 else 1.0))
+                }
             }
         }
     }

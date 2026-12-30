@@ -68,7 +68,8 @@ internal class PulsarVisual{
         up.set(right).crs(camera.direction).nor()
         val lens=tan(camera.fieldOfView*PI.toFloat()/360f)
         val aspect=camera.viewportWidth/camera.viewportHeight
-        val scale=if(localPosition!=null)(localRadius/position.len().coerceAtLeast(localRadius*1.05f)/.245f).coerceAtMost(.9f) else if(preview).142f else .062f
+        // Keep the solid star on its own mesh; constrain the glow's angular extent.
+        val scale=if(localPosition!=null)(localRadius/position.len().coerceAtLeast(localRadius*1.05f)/.245f).coerceAtMost(.12f) else if(preview).142f else .062f
         val cx=centre.dot(right)/(depth*lens*aspect)
         val cy=centre.dot(up)/(depth*lens)
         // Conservative bounds; keeps fill rate low even at the edge of view.

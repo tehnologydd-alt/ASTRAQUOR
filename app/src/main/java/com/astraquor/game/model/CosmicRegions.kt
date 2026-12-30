@@ -25,12 +25,21 @@ object CosmicRegions {
         val ids=types.indices
         val random=Random(0x4e454255)
         val binary=ids.filter{it>=6&&types[it]==SystemType.BINARY}.shuffled(random).take(8)
-        val remaining=ids.filter{it>=6&&it !in binary}.shuffled(random)
+        val remaining=ids.filter{it>=6&&it !in binary}.shuffled(random).toMutableList()
         val result=ids.associateWith{Kind.ORDINARY}.toMutableMap()
         binary.forEach{result[it]=Kind.BINARY}
         var i=0
         for((kind,count) in listOf(Kind.COLOURED_NEBULA to 12,Kind.DARK_NEBULA to 6,Kind.REMNANT to 4,Kind.PULSAR to 3,Kind.QUASAR to 2)){
-            repeat(count){result[remaining[i++]]=kind}
+            repeat(count){
+                // Compact remnants belong to single-star sectors.
+                if((kind==Kind.REMNANT||kind==Kind.PULSAR)&&types[remaining[i]]==SystemType.BINARY){
+                    val replacement=(i+1 until remaining.size).firstOrNull{types[remaining[it]]!=SystemType.BINARY}
+                    if(replacement!=null){
+                        val old=remaining[i];remaining[i]=remaining[replacement];remaining[replacement]=old
+                    }
+                }
+                result[remaining[i++]]=kind
+            }
         }
         return result.toMap()
     }
@@ -69,10 +78,18 @@ object CosmicRegions {
         listOf(3.8,5.2,6.4)[variant])
     private val remnants:Map<Int,Nebula> by lazy{
         distribution.filterValues{it==Kind.REMNANT}.keys.sorted().mapIndexed{index,id->
-            val star=GalaxyCatalog.systems[id].objects.first{it.kind.stellar}.body
+            val system=GalaxyCatalog.systems[id]
+            val star=system.objects.first{it.kind.stellar}.body
+            val centre=TrafficPoint(star.x,star.y,star.z)
+            // Confine the envelope to the compact star's neighbourhood.
+            val clearance=system.bodies.filter{it!=star}.minOfOrNull{b->
+                val ring=system.objects.any{it.body==b&&it.rings}
+                centre.distance(TrafficPoint(b.x,b.y,b.z))-b.radius*(if(ring)2.5 else 1.0)
+            }?:Double.POSITIVE_INFINITY
+            val radius=minOf(listOf(112_000.0,98_000.0,125_000.0,105_000.0)[index],clearance*.60)
+                .coerceAtLeast(star.radius*2.0)
             val gas=listOf(Gas.CRIMSON,Gas.CYAN,Gas.VIOLET,Gas.CRIMSON)[index]
-            id to Nebula(id,gas,TrafficPoint(star.x,star.y,star.z),
-                listOf(350_000.0,310_000.0,390_000.0,330_000.0)[index],0x52454d+id*193,index)
+            id to Nebula(id,gas,centre,radius,0x52454d+id*193,index)
         }.toMap()
     }
     fun remnant(id:Int)=remnants[id]

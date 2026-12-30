@@ -545,6 +545,12 @@ class SpaceScene:ApplicationAdapter(){
             else if(race==3)engineGlow.set(.64f,.12f,1f,glowPosition,intensity)
             else engineGlow.set(1f,.055f,.025f,glowPosition,intensity)
         }
+        // Sky effects may use their own offscreen target and viewport.
+        // Restore the full flight target before any near-field geometry.
+        Gdx.gl.glViewport(0,0,w.toInt(),h.toInt())
+        Gdx.gl.glColorMask(true,true,true,true)
+        Gdx.gl.glDisable(GL20.GL_SCISSOR_TEST)
+        Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0)
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glDisable(GL20.GL_BLEND)
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
@@ -1678,6 +1684,12 @@ class SpaceScene:ApplicationAdapter(){
         altairSky.drawLocalNebula(cam,inverse,pose,celestialEventTime)
         altairSky.draw(cam,inverse,pose,relicVisual,celestialEventTime,cityLights=settledWorlds)
         }
+        Gdx.gl.glViewport(0,0,w.toInt(),h.toInt())
+        Gdx.gl.glColorMask(true,true,true,true)
+        Gdx.gl.glDisable(GL20.GL_SCISSOR_TEST)
+        Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0)
+        Gdx.gl.glDisable(GL20.GL_BLEND)
+        Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)

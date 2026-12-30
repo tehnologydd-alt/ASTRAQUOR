@@ -9,6 +9,7 @@ import com.badlogic.gdx.graphics.glutils.FrameBuffer
 import com.badlogic.gdx.graphics.glutils.ShaderProgram
 import com.badlogic.gdx.math.Quaternion
 import com.badlogic.gdx.math.Vector3
+import com.badlogic.gdx.utils.BufferUtils
 import kotlin.math.*
 
 /** One low-resolution ray-marched gas volume, with smooth boundaries.
@@ -26,6 +27,11 @@ internal class NebulaVolume{
     private val forward=Vector3()
     private val up=Vector3()
     private val right=Vector3()
+    private val glState=BufferUtils.newIntBuffer(4)
+    private fun currentFramebuffer():Int{
+        glState.clear();Gdx.gl.glGetIntegerv(GL20.GL_FRAMEBUFFER_BINDING,glState)
+        return glState.get(0)
+    }
     private fun init():Boolean{
         if(attempted)return volume!=null&&composite!=null
         attempted=true
@@ -56,16 +62,31 @@ internal class NebulaVolume{
         val radius=region.radius
         origin.set(((pose.x-region.centre.x)/radius).toFloat(),((pose.y-region.centre.y)/radius).toFloat(),((pose.z-region.centre.z)/radius).toFloat())
         val distance=origin.len()
+        val remnant=region.remnantIndex>=0
         if(distance>24f)return
+        // Fade the distant shell when the camera approaches or enters it.
+        val visibility=if(remnant){
+            val t=((distance-.45f)/1.05f).coerceIn(0f,1f)
+            .16f+.84f*t*t*(3f-2f*t)
+        }else 1f
         forward.set(cam.direction);up.set(cam.up)
         val q=inverse?.cpy()?.conjugate()
         rotateResearchVector(forward,q);rotateResearchVector(up,q)
         right.set(forward).crs(up).nor();up.set(right).crs(forward).nor()
         if(distance>2f&&forward.dot(origin)>distance*.70f)return
+        if(remnant&&distance>1.1f){
+            val aspect=cam.viewportWidth/cam.viewportHeight.coerceAtLeast(1f)
+            val diagonal=atan(tan(cam.fieldOfView*PI.toFloat()/360f)*sqrt(1f+aspect*aspect))
+            val angularRadius=asin((1f/distance).coerceIn(0f,1f))
+            if(-forward.dot(origin)/distance<cos(diagonal+angularRadius))return
+        }
         if(!init())return
         selectAtlas(if(region.remnantIndex>=0)4+region.remnantIndex else region.gas.ordinal)
-        val width=minOf(560,maxOf(160,cam.viewportWidth.toInt()/3))
+        val width=minOf(if(remnant)448 else 560,maxOf(160,cam.viewportWidth.toInt()/3))
         val height=maxOf(90,(width*cam.viewportHeight/cam.viewportWidth).toInt())
+        val previousFramebuffer=currentFramebuffer()
+        glState.clear();Gdx.gl.glGetIntegerv(GL20.GL_VIEWPORT,glState)
+        val vx=glState.get(0);val vy=glState.get(1);val vw=glState.get(2);val vh=glState.get(3)
         if(buffer?.width!=width||buffer?.height!=height){
             buffer?.dispose();buffer=FrameBuffer(Pixmap.Format.RGBA8888,width,height,false)
             buffer!!.colorBufferTexture.setFilter(Texture.TextureFilter.Linear,Texture.TextureFilter.Linear)
@@ -74,6 +95,8 @@ internal class NebulaVolume{
         val half=tan(cam.fieldOfView*PI.toFloat()/360f)
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthMask(false);Gdx.gl.glDisable(GL20.GL_CULL_FACE);Gdx.gl.glDisable(GL20.GL_BLEND)
         b.begin()
+        Gdx.gl.glDisable(GL20.GL_SCISSOR_TEST);Gdx.gl.glColorMask(true,true,true,true)
+        try{
         atlas!!.bind(0);s.bind()
         s.setUniformi("u_atlas",0)
         s.setUniformf("u_origin",origin);s.setUniformf("u_forward",forward)
@@ -82,25 +105,32 @@ internal class NebulaVolume{
         val g=region.gas
         s.setUniformf("u_bright",g.bright.r,g.bright.g,g.bright.b)
         s.setUniformf("u_shadow",g.shadow.r,g.shadow.g,g.shadow.b)
-        s.setUniformf("u_opacity",if(region.remnantIndex>=0)1.05f else g.opacity)
+        s.setUniformf("u_opacity",if(remnant).77f else g.opacity)
         s.setUniformf("u_remnant",if(region.remnantIndex>=0)1f else 0f)
         s.setUniformf("u_time",(time%6283.185).toFloat()*.001f)
         val angle=if(region.systemId==0)0f else (region.seed%6283)*.001f
         s.setUniformf("u_rotation",cos(angle),sin(angle))
         s.setUniformf("u_dark",if(g==CosmicRegions.Gas.DARK)1f else 0f)
         mesh!!.render(s,GL20.GL_TRIANGLES)
-        b.end()
-        overlay(1f)
-        foreground=if(region.remnantIndex>=0)(.14f*(1f-abs(distance-.72f)/.32f).coerceIn(0f,1f)) else (region.density(TrafficPoint(pose.x,pose.y,pose.z))*.32).toFloat()
+        }finally{
+            b.end()
+            Gdx.gl.glBindFramebuffer(GL20.GL_FRAMEBUFFER,previousFramebuffer)
+            Gdx.gl.glViewport(vx,vy,vw,vh)
+        }
+        overlay(visibility)
+        // Remnants are distant sky volumes, never layers over nearby ships.
+        foreground=if(remnant)0f else (region.density(TrafficPoint(pose.x,pose.y,pose.z))*.32).toFloat()
     }
     fun foreground(){if(foreground>.002f)overlay(foreground)}
     private fun overlay(amount:Float){
         val b=buffer?:return;val shader=composite?:return
         Gdx.gl.glDisable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthMask(false);Gdx.gl.glDisable(GL20.GL_CULL_FACE)
-        Gdx.gl.glEnable(GL20.GL_BLEND);Gdx.gl.glBlendFunc(GL20.GL_ONE,GL20.GL_ONE_MINUS_SRC_ALPHA)
+        Gdx.gl.glEnable(GL20.GL_BLEND);Gdx.gl.glBlendEquation(GL20.GL_FUNC_ADD)
+        Gdx.gl.glBlendFunc(GL20.GL_ONE,GL20.GL_ONE_MINUS_SRC_ALPHA)
         b.colorBufferTexture.bind(0);shader.bind();shader.setUniformi("u_texture",0);shader.setUniformf("u_amount",amount)
         mesh!!.render(shader,GL20.GL_TRIANGLES)
         Gdx.gl.glDisable(GL20.GL_BLEND);Gdx.gl.glDepthMask(true);Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
+        Gdx.gl.glDepthFunc(GL20.GL_LEQUAL);Gdx.gl.glColorMask(true,true,true,true);Gdx.gl.glActiveTexture(GL20.GL_TEXTURE0)
     }
     fun dispose(){volume?.dispose();composite?.dispose();mesh?.dispose();atlas?.dispose();buffer?.dispose()}
     companion object{

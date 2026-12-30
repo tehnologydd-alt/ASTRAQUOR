@@ -126,7 +126,7 @@ internal class CelestialTrial{
                 val p=CosmicRegions.pulsar(target.id)!!
                 focus=centre(star)
                 val side=TrafficPoint(-p.bearing.z,0.0,p.bearing.x).unit()
-                observer=focus+(side+TrafficPoint(0.0,.26,0.0)).unit()*(star.radius*28.0)
+                observer=focus+(side+TrafficPoint(0.0,.26,0.0)).unit()*(star.radius*24.0)
                 title="Пульсар · "+target.name
                 status="Нейтронная звезда · вращение магнитных полюсов · "+(pulsarIndex+1)+"/3"
             }
@@ -135,7 +135,7 @@ internal class CelestialTrial{
                 val field=CosmicRegions.remnant(target.id)!!
                 focus=field.centre
                 val angle=elapsed/clip.duration*1.25
-                observer=focus+TrafficPoint(cos(angle),.18,sin(angle)).unit()*(field.radius*2.5)
+                observer=focus+TrafficPoint(cos(angle),.18,sin(angle)).unit()*(field.radius*3.1)
                 title="Остаток сверхновой · "+target.name
                 status="Разорванная газовая оболочка вокруг звёздного остатка · "+(remnantIndex+1)+"/"+remnantSystems.size
             }

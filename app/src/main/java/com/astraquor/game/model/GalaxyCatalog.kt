@@ -94,10 +94,13 @@ object GalaxyCatalog{
                         original.mapIndexed{i,obj->
                             if(i!=primary)obj else obj.copy(kind=CelestialKind.WHITE_STAR,
                                 body=obj.body.copy(name=(if(pulsar)"Пульсар · " else "Звёздный остаток · ")+name,
-                                    radius=if(pulsar)22_000.0 else 17_000.0))
+                                    radius=if(pulsar)4_500.0 else 3_500.0))
                         }
                     }
-                    else->if(type==SystemType.BINARY)pairStars(original) else original
+                    else->if(type==SystemType.BINARY)pairStars(original).map{obj->
+                        // Keep the pair positions and reduce only their angular footprint.
+                        if(obj.kind.stellar)obj.copy(body=obj.body.copy(radius=obj.body.radius*.85)) else obj
+                    } else original
                 }
                 GalaxySystem(id,name,p.first,p.second,owner,type,objects)
             }
