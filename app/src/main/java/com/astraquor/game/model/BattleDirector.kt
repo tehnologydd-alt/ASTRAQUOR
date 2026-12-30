@@ -73,6 +73,9 @@ class BattleDirector {
         impact(WeaponFamily.IMPULSE,1,HitLayer.SHIELD,true,flank.cpy().scl(-1f).mulAdd(direction,-.22f).nor(),sound=false)
         impact(WeaponFamily.IMPULSE,1,HitLayer.SHIELD,true,other.mulAdd(direction,-.44f).nor(),sound=false)
     }
+    fun cometDustEffect(direction:Vector3,shieldHit:Boolean,spot:HullDamage.Spot?=null,sound:Boolean=true){
+        impact(WeaponFamily.KINETIC,2,if(shieldHit)HitLayer.SHIELD else HitLayer.HULL,true,direction,hullContact=spot,sound=sound)
+    }
     fun solarNpcShieldEffect(position:TrafficPoint){
         val p=Vector3(ShipScale.fromMetres(position.x),ShipScale.fromMetres(position.y),ShipScale.fromMetres(position.z))
         impact(WeaponFamily.IMPULSE,1,HitLayer.SHIELD,false,p,sound=false)

@@ -31,7 +31,7 @@ internal class PlanetWeatherVisual{
     }
     private fun rgb(s:ShaderProgram,name:String,c:Int)=s.setUniformf(name,((c ushr 16) and 255)/255f,((c ushr 8) and 255)/255f,(c and 255)/255f)
     fun draw(cam:PerspectiveCamera,centre:Vector3,radius:Float,p:PlanetWeather.Profile,
-        rotation:Quaternion,sun:Vector3,time:Double,boost:Float,kind:CelestialKind){
+        rotation:Quaternion,polarRotation:Quaternion,sun:Vector3,time:Double,visualTime:Double,boost:Float,kind:CelestialKind){
         if(p.atmosphere<=0f||!cam.frustum.sphereInFrustum(centre,radius*1.22f)||radius/centre.len().coerceAtLeast(radius)<.011f)return
         val gl=Gdx.gl
         gl.glEnable(GL20.GL_DEPTH_TEST);gl.glDepthFunc(GL20.GL_LEQUAL);gl.glDepthMask(false);gl.glDisable(GL20.GL_CULL_FACE)
@@ -53,11 +53,11 @@ internal class PlanetWeatherVisual{
             }
         }
         if(auroraShader.isCompiled&&p.aurora>0f){
-            val magnetic=rotation.cpy().mul(Quaternion().setFromAxis(Vector3.Z,p.magneticTilt))
+            val magnetic=polarRotation.cpy().mul(Quaternion().setFromAxis(Vector3.Z,p.magneticTilt))
             val s=auroraShader;s.bind();s.setUniformMatrix("u_proj",cam.combined);s.setUniformf("u_centre",centre);s.setUniformf("u_radius",radius)
             s.setUniformf("u_pole",magnetic.transform(Vector3.Y.cpy()).nor());s.setUniformf("u_east",magnetic.transform(Vector3.X.cpy()).nor())
             s.setUniformf("u_north",magnetic.transform(Vector3.Z.cpy()).nor());s.setUniformf("u_sun",sun)
-            s.setUniformf("u_time",t);s.setUniformf("u_seed",(p.seed and 1023)*.031f)
+            s.setUniformf("u_time",((visualTime*.055)%(2.0*PI)).toFloat());s.setUniformf("u_seed",(p.seed and 1023)*.031f)
             s.setUniformf("u_strength",(p.aurora*(.86f+boost*1.5f)).coerceAtMost(1.35f));s.setUniformf("u_boost",boost)
             rgb(s,"u_low",p.colour);rgb(s,"u_high",p.upperColour)
             for(sign in floatArrayOf(-1f,1f)){s.setUniformf("u_sign",sign);curtain.render(s,GL20.GL_TRIANGLES)}
@@ -119,11 +119,11 @@ internal class PlanetWeatherVisual{
             varying mediump vec3 v_dir;
             void main(){
                 float a=a_position.x*6.283185;float h=a_position.y;
-                float wave=.045*sin(a*5.0-u_time*.22+u_seed)+.025*sin(a*11.0+u_time*.17);
-                float lat=1.12-u_boost*.10+wave+.05*h*sin(a*8.0+u_time*.4);
+                float wave=.045*sin(a*5.0-u_time+u_seed)+.025*sin(a*11.0+u_time);
+                float lat=1.12-u_boost*.10+wave+.05*h*sin(a*8.0+u_time*2.0);
                 vec3 equator=u_east*cos(a)+u_north*sin(a);
                 vec3 d=equator*cos(lat)+u_pole*(sin(lat)*u_sign);
-                float r=u_radius*(1.025+h*(.10+.045*sin(a*4.0+u_time*.28+u_seed)));
+                float r=u_radius*(1.025+h*(.10+.045*sin(a*4.0+u_time+u_seed)));
                 v_angle=vec2(cos(a),sin(a));v_height=h;v_dir=d;
                 gl_Position=u_proj*vec4(u_centre+d*r,1.0);
             }
@@ -143,8 +143,8 @@ internal class PlanetWeatherVisual{
             varying mediump vec3 v_dir;
             void main(){
                 vec2 a=normalize(v_angle);float h=v_height;
-                float curtain=.42+.58*pow(.5+.5*sin(dot(a,vec2(27.0,19.0))+1.4*sin(dot(a,vec2(8.0,-9.0))-u_time*.4)+u_seed),3.0);
-                float flow=.58+.42*sin(dot(a,vec2(-10.0,15.0))+u_time*.32+h*8.0);
+                float curtain=.42+.58*pow(.5+.5*sin(dot(a,vec2(27.0,19.0))+1.4*sin(dot(a,vec2(8.0,-9.0))-u_time*2.0)+u_seed),3.0);
+                float flow=.58+.42*sin(dot(a,vec2(-10.0,15.0))+u_time+h*8.0);
                 float fade=smoothstep(0.0,.10,h)*pow(max(0.0,1.0-h),1.8);
                 float night=1.0-.80*smoothstep(-.18,.6,dot(normalize(v_dir),u_sun));
                 gl_FragColor=vec4(mix(u_low,u_high,smoothstep(.27,.88,h)),fade*curtain*flow*night*u_strength*.86);

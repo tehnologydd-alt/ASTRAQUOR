@@ -127,7 +127,7 @@ internal object CelestialEvents {
                     val star=system.objects.asSequence().filter{it.kind.stellar}.minByOrNull{p.distance(centre(it.body))}
                     val antiSun=if(star!=null)(p-centre(star.body)).unit() else p.unit()
                     val main=previewKind?:kinds[system.id%kinds.size]
-                    val kind=kinds[(main.ordinal+index*2)%kinds.size]
+                    val kind=main
                     val size=if(index==0)1.0 else if(index==1).75 else .61
                     Comet(p,path.velocity(t),antiSun,(470.0+(system.id%5)*75)*kind.size*size,
                         (52_000.0+(system.id%5)*6500)*kind.length*sqrt(size),

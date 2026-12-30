@@ -110,10 +110,12 @@ internal class SolarWaveDisk{
                 if(u_sheet>1.5){
                     float index=floor(a_position.x*.5);
                     float ribbon=mod(a_position.x,2.0);
-                    float t=a_position.y;
+                    float raw=a_position.y;
                     float side=mod(index,2.0)<.5?1.0:-1.0;
                     float swirl=mod(floor(index*.5),2.0)<.5?1.0:-1.0;
                     float rand=fract(sin(index*17.31+u_seed*3.9)*137.13);
+                    // Free-floating pieces of magnetic loops, not bridges from rim to rim.
+                    float t=mix(.16+.08*rand,.77+.10*rand,raw);
                     float base=index*6.283185/32.0+u_seed*.19+side*u_age*.035;
                     float span=.15+.20*rand;
                     float arch=sin(t*3.141593);
@@ -130,7 +132,7 @@ internal class SolarWaveDisk{
                     r+=crossWidth*(ribbon<.5?1.0:0.0);
                     h+=crossWidth*(ribbon<.5?0.0:1.0);
                     vec3 p=u_centre+(u_east*a.x+u_north*a.y)*r+u_pole*h;
-                    v_angle=vec2(cos(base),sin(base));v_span=t;v_cross=a_position.z;
+                    v_angle=vec2(cos(base),sin(base));v_span=raw;v_cross=a_position.z;
                     gl_Position=u_projView*vec4(p,1.0);
                     return;
                 }
@@ -186,8 +188,11 @@ internal class SolarWaveDisk{
                     float edge=pow(max(0.0,1.0-abs(v_cross)),2.5);
                     float phase=dot(a,vec2(13.0,19.0))+u_seed;
                     float wave=.48+.52*pow(.5+.5*sin(t*17.0-u_age*1.15+phase),2.0);
-                    float envelope=smoothstep(0.0,.13,t)*(1.0-smoothstep(.84,1.0,t));
-                    float strength=edge*envelope*wave*(.22+.48*arch);
+                    float split=.46+.09*sin(phase*1.7);
+                    float first=smoothstep(.0,.15,t)*(1.0-smoothstep(split-.12,split-.035,t));
+                    float second=smoothstep(split+.07,split+.18,t)*(1.0-smoothstep(.83,1.0,t));
+                    float envelope=max(first,second*(.60+.40*sin(phase)*sin(phase)));
+                    float strength=edge*envelope*wave*(.18+.39*arch);
                     vec3 colour=mix(u_colour,vec3(1.0,.96,.88),.32+.60*edge);
                     gl_FragColor=vec4(colour,strength*u_strength);
                     return;
@@ -209,8 +214,9 @@ internal class SolarWaveDisk{
                     // equator and no smooth bubble-shaped sheet.
                     float broken=smoothstep(.30,.82,.5+.5*q);
                     float fade=pow(max(0.0,1.0-v),2.85)*(1.0-smoothstep(.45,1.0,v));
-                    float base=(1.0-smoothstep(.015,.15,v))*.20;
-                    alpha=fade*(base+broken*(.025+.46*thread))*turbulence;
+                    float base=(1.0-smoothstep(.015,.15,v))*.07;
+                    float gaps=smoothstep(.08,.42,.5+.5*sin(dot(a,vec2(13.0,-17.0))+v*11.0-u_age*.21));
+                    alpha=fade*(base+broken*(.025+.40*thread))*turbulence*gaps;
                 }
                 vec3 colour=mix(u_colour,vec3(1.0,.96,.84),.18+.67*thread);
                 gl_FragColor=vec4(colour,alpha*u_strength);

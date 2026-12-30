@@ -31,14 +31,15 @@ class CelestialEventsTest {
             prev=c
         }
     }
-    @Test fun cometGroupsKeepDistinctColoursAndContinuousOrbits(){
+    @Test fun cometGroupsShareColourButKeepDistinctSizeAndContinuousOrbits(){
         val system=GalaxyCatalog.systems.first()
         val timeline=CelestialEvents.Timeline()
         for(kind in CelestialEvents.CometKind.values()){
             val first=timeline.sample(system,0.0,kind,3).comets
             assertEquals(3,first.size)
             assertEquals(kind,first.first().kind)
-            assertEquals(3,first.map{it.kind}.distinct().size)
+            assertEquals(1,first.map{it.kind}.distinct().size)
+            assertEquals(3,first.map{it.radius}.distinct().size)
             assertEquals(3,first.map{it.position}.distinct().size)
             var prior=first
             for(t in 2..1000 step 2){

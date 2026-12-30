@@ -1479,6 +1479,11 @@ class GameState {
     val blackHoleField get()=BlackHoleField.local(currentSystem.researchSites,pose)
     private val cometTimeline=CelestialEvents.Timeline()
     private var cometFrame=CelestialEvents.Frame(null,emptyList())
+    private val cometGuard=CometApproach.Guard()
+    private var cometDustCharge=0.0
+    private var cometDustTime=0.0
+    internal val cometOverride get()=cometGuard.overridden
+    internal val cometStopped get()=cometGuard.phase==CometApproach.Guard.Phase.STOPPED
     internal val cometDanger get()=CometApproach.danger(pose,cometFrame.comets)
     val planetaryDanger get()=CelestialApproach.danger(pose,currentSystem.celestialBodies)
     fun canStartPlanetRoute(body:AltairSystem.Body)=routeFlightReady&&body in currentSystem.bodies&&knownBody(body)&&currentSystem.objects.none{it.body==body&&it.kind.stellar}&&planetRoute.canStart(body,pose,sector)
@@ -1600,6 +1605,14 @@ class GameState {
         val result=mining.start(sector,target,pose,com.astraquor.game.render.ShipScale.sceneMetresPerUnit,cargoHold)
         if(result){pose=motion.restoreStopped(pose);log("Добыча: выпуск дронов · "+target.name)}
         return result
+    }
+    fun manualThrottleInput(){
+        manualFlightInput()
+        if(!wormhole.active&&!docking.locked&&hp>0&&cometGuard.request(cometDanger?.distance)){
+            manualCruise=false
+            approachWarning="КОМЕТА · ОПАСНАЯ ЗОНА"
+            log("АСТРА: защитное торможение снято вручную. Опасность повреждения щитов, брони и корпуса.")
+        }
     }
     fun manualFlightInput(){if(wormhole.active||docking.locked)return;cancelRetreat();cancelFlightRoutes();if(mining.active)mining.recall();if(fighters.active)fighters.recall();if(repairDrone.active)repairDrone.recall()}
     fun advanceMining(dt:Float):Boolean{
@@ -1731,6 +1744,8 @@ class GameState {
     }
     fun advanceFlight(dt:Float){
         cometFrame=cometTimeline.sample(currentSystem,survey.activeSeconds)
+        cometGuard.update(sector,cometDanger?.distance)
+        if(!cometGuard.overridden){cometDustCharge=0.0;cometDustTime=0.0}
         advanceShipExplosions(dt)
         advanceMissileExplosions(dt)
         advanceCargoTeleports(dt)
@@ -1812,13 +1827,21 @@ class GameState {
         val reverse=before.speed<0||(before.speed==0&&motion.thrust<0)
         val limit=CelestialApproach.approachLimit(before,motion.profile,currentSystem.celestialBodies,reverse,
             currentSystem.researchSites.filter{it.kind==ResearchKind.BLACK_HOLE||it.kind==ResearchKind.ION_STORM}.map{it.body})
-        val cometLimit=CometApproach.limit(before,motion.profile,cometFrame.comets,reverse)
+        val deliberateCometApproach=cometGuard.overridden&&!retreatActive&&!brakingDock&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!manualCruise
+        val cometLimit=if(deliberateCometApproach)null else CometApproach.limit(before,motion.profile,cometFrame.comets,reverse)
         val cometLimiting=cometLimit!=null&&(abs(before.speed)>cometLimit.speed||abs(motion.thrust)/100f*(if(reverse)motion.profile.reverse else motion.profile.forward)>cometLimit.speed)
         if(cometLimiting&&cometLimit!=null){
             manualCruise=false
             if(approachWarning?.contains("Комета")!=true)log("АСТРА: опасное сближение с кометой · защитное торможение")
             approachWarning="ТОРМОЖЕНИЕ · "+cometLimit.name
-            if(cometLimit.speed==0f&&abs(before.speed)<=1)motion.stop()
+            if(cometLimit.speed<=1f&&abs(before.speed)<=1){
+                motion.stop()
+                if((cometDanger?.distance?:Double.MAX_VALUE)<=CometApproach.REARM_DISTANCE){
+                    if(!cometStopped)log("АСТРА: защитная остановка. Повторный ввод тяги отключит защиту.")
+                    cometGuard.stop()
+                    autopilot.block(motion,cometLimit.name);planetRoute.block(motion,cometLimit.name);shipApproach.block(motion,cometLimit.name)
+                }
+            }
         }
         val commanded=abs(motion.thrust)/100f*(if(reverse)motion.profile.reverse else motion.profile.forward)
         val limiting=limit!=null&&(commanded>limit.speed||abs(before.speed)>limit.speed)
@@ -1837,14 +1860,23 @@ class GameState {
         val hit=AsteroidApproach.firstIntersection(before,next,survey.all(sector))
         val celestial=CelestialApproach.firstIntersection(before,next,currentSystem.bodies)
         val shipImpact=ShipCollision.firstHit(ShipCollision.player(before),ShipCollision.player(next),shipCollisionObstacles(),dt)
-        val cometHit=CometApproach.firstIntersection(before,next,cometFrame.comets,dt)
+        val cometHit=CometApproach.firstIntersection(before,next,cometFrame.comets,dt,if(deliberateCometApproach)CometApproach.CORE_CLEARANCE else CometApproach.CLEARANCE)
         val cometFirst=cometHit!=null&&(hit==null||cometHit.fraction<=hit.fraction)&&(celestial==null||cometHit.fraction<=celestial.fraction)&&(shipImpact==null||cometHit.fraction<=shipImpact.fraction)
         val shipFirst=shipImpact!=null&&(hit==null||shipImpact.fraction<=hit.fraction)&&(celestial==null||shipImpact.fraction<=celestial.fraction)
         if(cometFirst&&cometHit!=null){
             val f=(cometHit.fraction-.0001).coerceAtLeast(0.0)
             pose=motion.restoreStopped(next.copy(x=before.x+(next.x-before.x)*f,y=before.y+(next.y-before.y)*f,z=before.z+(next.z-before.z)*f))
             manualCruise=false
-            approachWarning="ТОРМОЖЕНИЕ · "+cometHit.name
+            if(deliberateCometApproach){
+                val damage=(7000+abs(before.speed)*2).coerceAtMost(30_000)
+                applyCometDamage(cometHit.comet,damage)
+                approachWarning="СТОЛКНОВЕНИЕ · "+cometHit.name
+                log("АСТРА: столкновение с ядром кометы")
+            }else{
+                cometGuard.stop()
+                approachWarning="ТОРМОЖЕНИЕ · "+cometHit.name
+                log("АСТРА: защитная остановка. Повторный ввод тяги отключит защиту.")
+            }
             autopilot.block(motion,cometHit.name);planetRoute.block(motion,cometHit.name);shipApproach.block(motion,cometHit.name)
         }else if(shipFirst&&shipImpact!=null){
             val f=(shipImpact.fraction-.0001).coerceAtLeast(0.0)
@@ -1866,6 +1898,19 @@ class GameState {
             pose=next
             if(!limiting&&!cometLimiting&&absSpeedAboveWarning())approachWarning=null
         }
+        if(cometGuard.overridden&&hp>0){
+            val exposure=CometApproach.exposure(pose,cometFrame.comets)
+            if(exposure!=null){
+                val step=dt.coerceIn(0f,.1f).toDouble()
+                cometDustTime+=step;cometDustCharge+=exposure.rate*step
+                approachWarning="КОМЕТА · ОПАСНАЯ ЗОНА"
+                if(cometDustTime>=.45){
+                    val damage=cometDustCharge.toInt()
+                    cometDustCharge-=damage;cometDustTime=0.0
+                    applyCometDamage(exposure.comet,damage)
+                }
+            }else{cometDustCharge=0.0;cometDustTime=0.0}
+        }
         if(brakingDock){
             if(celestial!=null||hit!=null||shipFirst||cometFirst)docking.waitForClearance(approachWarning?:"Препятствие")
             if(pose.speed==0&&!docking.paused){
@@ -1878,6 +1923,20 @@ class GameState {
             }
         }else autopilot.validateArrival(sector,navigationContact,pose,motion)
         heading=pose.heading;speed=pose.speed
+    }
+    private fun applyCometDamage(comet:CelestialEvents.Comet,damage:Int){
+        if(damage<=0||hp<=0)return
+        recovery.onDamage(this)
+        val v=Vector3((comet.position.x-pose.x).toFloat(),(comet.position.y-pose.y).toFloat(),(comet.position.z-pose.z).toFloat()).nor()
+        pose.rotation().conjugate().transform(v)
+        if(v.len2()<.001f)v.set(0f,0f,1f)
+        val absorbed=minOf(shield,damage)
+        if(absorbed>0){shield-=absorbed;combat.cometDustEffect(v,true)}
+        if(damage>absorbed){
+            val spot=applyHullImpact(damage-absorbed,v)
+            combat.cometDustEffect(v,false,spot,absorbed==0)
+        }
+        if(hp==0){combat.missiles.cancelPending(this);combat.npcMissiles.reset();battle=false;stopFlight();log("Комета: корабль потерял боеспособность")}
     }
     private fun applyIonDischarge(field:IonStormField.Local?,dt:Float){
         val pulse=ionStorm.advance(field,dt)?:return

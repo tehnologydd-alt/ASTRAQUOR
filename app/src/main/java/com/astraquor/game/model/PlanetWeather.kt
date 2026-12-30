@@ -56,6 +56,6 @@ internal object PlanetWeather{
     }
     fun solarBoost(events:List<SolarStorms.Event>,position:TrafficPoint):Float=events.maxOfOrNull{e->
         val since=-e.arrivalIn(position)
-        if(!e.launched||since<0.0||since>32.0)0f else ((1.0-since/32.0)*e.belt(position)).toFloat()
+        if(!e.launched||since<0.0||since>32.0)0f else ((since/3.0).coerceIn(0.0,1.0)*(1.0-since/32.0)*e.belt(position)).toFloat()
     }?:0f
 }

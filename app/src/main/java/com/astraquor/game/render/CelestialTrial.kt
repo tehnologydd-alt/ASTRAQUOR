@@ -98,11 +98,11 @@ internal class CelestialTrial{
                 val centre=group.fold(TrafficPoint(0.0,0.0,0.0)){sum,member->sum+member.position}*(1.0/group.size)
                 focus=centre+c.antiSun*(c.tailLength*.30)
                 observer=focus+side*(78_000.0+(group.size-1)*38_000.0)+TrafficPoint(0.0,18_000.0,0.0)
-                status=group.joinToString(" · "){it.kind.label}
+                status=c.kind.label+" · "+group.size+" комет"
                 if(cometEclipse)eclipse?.let{e->
                     observer=e.observer;focus=centre(e.body)
                     title="Комета · "+e.body.name
-                    status="Естественное прохождение за планетой · "+group.joinToString(" / "){it.kind.label}
+                    status="Естественное прохождение за планетой · "+c.kind.label+" · "+group.size+" комет"
                 }
             }
             Mode.RAIN,Mode.IMPACT->{

@@ -618,10 +618,11 @@ internal class AltairSky {
             if(b.kind==2&&rings.any{it.celestial==b.celestial})
                 rotation.mul(Quaternion().setFromAxis(Vector3.Z,PlanetRingField.TILT_Z)).mul(Quaternion().setFromAxis(Vector3.X,PlanetRingField.TILT_X))
             else rotation.mul(Quaternion().setFromAxis(Vector3.Z,b.appearance?.tilt?:0f))
+            val polarRotation=rotation.cpy()
             rotation.mul(Quaternion().setFromAxis(Vector3.Y,(planetTime*b.spin%360.0).toFloat()+b.phase))
             val sun=lightRay(b,nearestStar(b).body).scl(-1f)
             val boost=com.astraquor.game.model.PlanetWeather.solarBoost(recentStorms,TrafficPoint(b.celestial.x,b.celestial.y,b.celestial.z))
-            planetWeather.draw(camera,pos,b.radius,p,rotation,sun,eventTime,boost,obj.kind)
+            planetWeather.draw(camera,pos,b.radius,p,rotation,polarRotation,sun,eventTime,planetTime,boost,obj.kind)
         }
         val ringBatch=ringBandBatch?:batch
         ringBatch.begin(camera)

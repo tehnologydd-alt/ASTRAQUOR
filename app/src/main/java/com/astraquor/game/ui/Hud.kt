@@ -1450,7 +1450,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         bigStick=FlightStick(t,{s.manualFlightInput()}){input->
             if(!s.wormhole.active&&!s.docking.locked){s.motion.yawInput=input.yaw; s.motion.pitchInput=input.pitch; s.motion.rollInput=input.roll}
         }
-        thrustSlider=VerticalFlightControl(t,"ТЯГА","up",green,false,{s.manualFlightInput()}){v->if(!s.wormhole.active&&!s.docking.locked)s.motion.thrust=if(kotlin.math.abs(v)<=3)0 else v}
+        thrustSlider=VerticalFlightControl(t,"ТЯГА","up",green,false,{s.manualThrottleInput()}){v->if(!s.wormhole.active&&!s.docking.locked)s.motion.thrust=if(kotlin.math.abs(v)<=3)0 else v}
         // Both flight controls are real, independent touch surfaces anchored to the screen.
         // Keeping their height out of the bottom row preserves the central tactical viewport.
         hudRoot.addView(bigStick,FrameLayout.LayoutParams(t.dp(controlLayout.stickSize),t.dp(controlLayout.stickSize),Gravity.LEFT or Gravity.BOTTOM).apply{
@@ -1839,10 +1839,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             if(s.wormhole.active){
                 val msg=s.wormhole.status+"\n"+(s.wormhole.destination?.let{GalaxyCatalog.systems[it.systemId].name}?:"")
                 if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
-            }else if(collision!=null){
+            }else if(collision!=null&&(!s.cometStopped||!collision.contains("Комета"))){
                 if(dangerLabel.text.toString()!=collision)dangerLabel.text=collision
             }else if(comet!=null){
-                val msg="АСТРА · ОПАСНОЕ СБЛИЖЕНИЕ\n"+comet.name+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",comet.distance/1000.0)
+                val msg=(if(s.cometOverride)"АСТРА · ОПАСНАЯ ЗОНА · ЗАЩИТА СНЯТА" else if(s.cometStopped)"АСТРА · ЗАЩИТНАЯ ОСТАНОВКА" else "АСТРА · ОПАСНОЕ СБЛИЖЕНИЕ")+"\n"+comet.name+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",comet.distance/1000.0)+(if(s.cometStopped)" · Повторная тяга опасна" else "")
                 if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
             }else if(danger!=null){
                 val msg="ОПАСНОСТЬ · "+danger.body.name+"\nДо поверхности "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",danger.distance/1000.0)
