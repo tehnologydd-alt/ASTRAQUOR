@@ -76,6 +76,7 @@ object GalaxyCatalog{
         // Preserve the five original sector names and IDs on old saves.
         val types=(List(49){SystemType.PLANETARY}+List(15){SystemType.BINARY}+List(15){SystemType.BELT}+
             List(10){SystemType.RED_DWARF}+List(5){SystemType.BLUE_GIANT}+List(5){SystemType.ANOMALOUS}).shuffled(Random(0x10A57))
+        val cosmic=CosmicRegions.distributionFor(listOf(SystemType.PLANETARY)+types)
         val base=order.mapIndexed{id,cell->
             val owner=GalaxyOwner.values()[owners[cell]]
             val name=if(id<6)homeNames[oldOrder[id]] else prefixes[(id-6)/suffixes.size]+suffixes[(id-6)%suffixes.size]
@@ -84,7 +85,22 @@ object GalaxyCatalog{
             if(id==0){
                 val kinds=listOf(CelestialKind.STAR,CelestialKind.VOLCANIC,CelestialKind.TERRESTRIAL,CelestialKind.MOON,CelestialKind.GAS,CelestialKind.ICE,CelestialKind.MOON)
                 GalaxySystem(id,name,p.first,p.second,owner,type,AltairSystem.planets.mapIndexed{i,b->GalaxyBody(b,kinds[i],i==4,if(i==6)137f else 0f)},AltairSystem.stations)
-            }else GalaxySystem(id,name,p.first,p.second,owner,type,generate(id,name,type))
+            }else{
+                val original=generate(id,name,type)
+                val objects=when(cosmic[id]){
+                    CosmicRegions.Kind.PULSAR,CosmicRegions.Kind.REMNANT->{
+                        val pulsar=cosmic[id]==CosmicRegions.Kind.PULSAR
+                        val primary=original.indexOfFirst{it.kind.stellar}
+                        original.mapIndexed{i,obj->
+                            if(i!=primary)obj else obj.copy(kind=CelestialKind.WHITE_STAR,
+                                body=obj.body.copy(name=(if(pulsar)"Пульсар · " else "Звёздный остаток · ")+name,
+                                    radius=if(pulsar)22_000.0 else 17_000.0))
+                        }
+                    }
+                    else->if(type==SystemType.BINARY)pairStars(original) else original
+                }
+                GalaxySystem(id,name,p.first,p.second,owner,type,objects)
+            }
         }
         // Exactly thirty distinct systems: five unusual systems and twenty-five
         // other systems chosen independently of faction ownership. Altair stays intact.
@@ -103,6 +119,34 @@ object GalaxyCatalog{
                 else->if(s.id!=0&&s.id in stationCounts)discovered.copy(stations=StationDistribution.place(discovered,stationCounts.getValue(s.id))) else discovered
             }
         }
+    }
+    /** Two distinct stars in a compact, stable pair. No planet or body ID moves.
+     * Keep the barycentre near the previous primary position and check clearances
+     * against the already generated planets, moons and rings. */
+    private fun pairStars(objects:List<GalaxyBody>):List<GalaxyBody>{
+        val stars=objects.withIndex().filter{it.value.kind.stellar}
+        if(stars.size!=2)return objects
+        val first=stars[0];val second=stars[1];val a=first.value.body;val b=second.value.body
+        val angle=atan2(b.z-a.z,b.x-a.x)
+        val separation=(a.radius+b.radius)*1.95
+        val massA=a.radius.pow(1.4);val massB=b.radius.pow(1.4)
+        val fraction=massB/(massA+massB)
+        fun safe(s:AltairSystem.Body)=s.centreDistance-s.radius>150_000.0&&objects.none{other->
+            if(other.kind.stellar)false else {
+                val q=other.body
+                sqrt((q.x-s.x).pow(2)+(q.y-s.y).pow(2)+(q.z-s.z).pow(2))<=s.radius+q.radius*(if(other.rings)2.5 else 1.0)+20_000.0
+            }
+        }
+        for(i in 0 until 24){
+            val theta=angle+i*PI/12.0
+            val x=cos(theta)*separation;val z=sin(theta)*separation
+            val aa=a.copy(x=a.x-x*fraction,z=a.z-z*fraction)
+            val bb=b.copy(x=a.x+x*(1.0-fraction),y=a.y,z=a.z+z*(1.0-fraction))
+            if(safe(aa)&&safe(bb))return objects.mapIndexed{index,obj->
+                when(index){first.index->obj.copy(body=aa);second.index->obj.copy(body=bb);else->obj}
+            }
+        }
+        return objects
     }
     private fun generate(id:Int,name:String,type:SystemType):List<GalaxyBody>{
         val r=Random(0x150000+id*7919)

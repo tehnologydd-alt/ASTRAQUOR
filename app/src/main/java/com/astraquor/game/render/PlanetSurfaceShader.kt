@@ -21,6 +21,9 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
     var cityEnabled=0f
     val sun=Vector3(0f,1f,0f)
     val sunTint=Vector3(.91f,.90f,.86f)
+    val secondSun=Vector3(0f,1f,0f)
+    val secondTint=Vector3()
+    var secondStrength=0f
     private val normalMatrix=Matrix3()
     private lateinit var context:RenderContext
     override fun init(){}
@@ -33,6 +36,9 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
         program.setUniformf("u_sun",sun)
         program.setUniformf("u_camera",camera.position)
         program.setUniformf("u_sunTint",sunTint)
+        program.setUniformf("u_secondSun",secondSun)
+        program.setUniformf("u_secondTint",secondTint)
+        program.setUniformf("u_secondStrength",secondStrength)
         program.setUniformf("u_lavaTime",lavaTime)
         program.setUniformf("u_gasTime",gasTime)
         program.setUniformf("u_citySeed",citySeed)
@@ -94,7 +100,8 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
             uniform vec2 u_texel;
             uniform float u_kind,u_lavaTime,u_gasTime,u_citySeed,u_cityEnabled;
             uniform vec3 u_sun;
-            uniform vec3 u_sunTint;
+            uniform vec3 u_sunTint,u_secondSun,u_secondTint;
+            uniform float u_secondStrength;
             uniform vec3 u_camera;
             uniform mat3 u_normalMatrix;
             varying vec3 v_local;
@@ -152,7 +159,9 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
                 float landTint=smoothstep(.02,.14,tile.g-tile.b);
                 float amplitude=u_kind<.5?.040:(u_kind<1.5?.012+.027*landTint:(u_kind<2.5?.008:.026));
                 vec3 pigment=tile.rgb*(1.0+amplitude*(speckle*.7+fleck*.3));
-                vec3 color=pigment*(vec3(.12,.13,.15)+u_sunTint*lit*day);
+                float secondDay=smoothstep(-.08,.10,dot(normalize(v_normal),normalize(u_secondSun)))*u_secondStrength;
+                float secondLit=max(0.0,dot(n,normalize(u_secondSun)));
+                vec3 color=pigment*(vec3(.12,.13,.15)+u_sunTint*lit*day+u_secondTint*secondLit*secondDay);
                 if(u_kind<.5){
                     float lava=smoothstep(.18,.48,tile.r-tile.g);
                     float flow=.72+.28*sin(q.x*11.0+q.z*17.0+sin(q.y*13.0)-u_lavaTime);
@@ -162,6 +171,7 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
                     // Cities follow land and the actual terminator, never the camera.
                     // Low-frequency clusters plus irregular street-sized lights.
                     float night=1.0-smoothstep(-.28,-.04,dot(normalize(v_normal),normalize(u_sun)));
+                    night*=1.0-clamp(secondDay*2.0,0.0,1.0);
                     if(night>.003&&u_cityEnabled>.5){
                         float land=smoothstep(-.025,.08,tile.r-tile.b)*smoothstep(.448,.464,tile.a);
                         land*=1.0-smoothstep(.75,.97,abs(q.y));

@@ -35,6 +35,9 @@ internal object SolarStorms{
     }
     private fun smooth(x:Double):Double{val t=x.coerceIn(0.0,1.0);return t*t*(3-2*t)}
     fun sample(system:GalaxySystem,seconds:Double):List<Event>{
+        // A compact stellar remnant is not a normal photospheric flare source.
+        val region=CosmicRegions.distribution[system.id]
+        if(region==CosmicRegions.Kind.PULSAR||region==CosmicRegions.Kind.REMNANT)return emptyList()
         val now=seconds.takeIf{it.isFinite()&&it>=0.0}?:0.0
         val result=ArrayList<Event>(2)
         for((index,obj) in system.objects.withIndex()){

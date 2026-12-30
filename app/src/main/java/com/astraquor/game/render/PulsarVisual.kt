@@ -20,6 +20,8 @@ internal class PulsarVisual{
     private val tangent=Vector3()
     private val bitangent=Vector3()
     private val beam=Vector3()
+    private val position=Vector3()
+    private val front=Vector3()
     private val east=Vector3()
     private val right=Vector3()
     private val up=Vector3()
@@ -35,7 +37,7 @@ internal class PulsarVisual{
         }
         return true
     }
-    fun draw(camera:PerspectiveCamera,inverse:Quaternion?,q:CosmicRegions.Pulsar?,time:Double,preview:Boolean=false){
+    fun draw(camera:PerspectiveCamera,inverse:Quaternion?,q:CosmicRegions.Pulsar?,time:Double,preview:Boolean=false,localPosition:Vector3?=null,localRadius:Float=0f){
         if(q==null)return
         centre.set(q.bearing.x.toFloat(),q.bearing.y.toFloat(),q.bearing.z.toFloat())
         // Construct the spin frame in world space, so the beam never follows the camera.
@@ -49,6 +51,16 @@ internal class PulsarVisual{
         val phase=((time/q.period%1.0)*2.0*PI).toFloat()+q.seed*.017f
         val tilt=when(q.variant){0->.64f;1->.83f;else->.51f}
         beam.set(spin).scl(cos(tilt)).mulAdd(tangent,sin(tilt)*cos(phase)).mulAdd(bitangent,sin(tilt)*sin(phase)).nor()
+        if(localPosition!=null){
+            // The spin frame above is absolute. Only the view basis changes
+            // with the observer's position relative to the actual star.
+            position.set(localPosition)
+            centre.set(position).nor()
+            axis.set(Vector3.Y).mulAdd(centre,-centre.y).nor()
+            if(axis.len2()<.001f)axis.set(Vector3.Z).mulAdd(centre,-centre.z).nor()
+            east.set(axis).crs(centre).nor()
+            inverse?.transform(position)
+        }
         inverse?.transform(centre);inverse?.transform(axis);inverse?.transform(east);inverse?.transform(beam)
         val depth=centre.dot(camera.direction)
         if(depth<.40f)return
@@ -56,7 +68,7 @@ internal class PulsarVisual{
         up.set(right).crs(camera.direction).nor()
         val lens=tan(camera.fieldOfView*PI.toFloat()/360f)
         val aspect=camera.viewportWidth/camera.viewportHeight
-        val scale=if(preview).142f else .062f
+        val scale=if(localPosition!=null)(localRadius/position.len().coerceAtLeast(localRadius*1.05f)/.245f).coerceAtMost(.9f) else if(preview).142f else .062f
         val cx=centre.dot(right)/(depth*lens*aspect)
         val cy=centre.dot(up)/(depth*lens)
         // Conservative bounds; keeps fill rate low even at the edge of view.
@@ -64,11 +76,19 @@ internal class PulsarVisual{
         if(abs(cx)>1f+margin/aspect||abs(cy)>1f+margin)return
         if(!init())return
         val s=shader?:return
-        Gdx.gl.glDisable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthMask(false)
+        if(localPosition!=null){
+            Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
+        }else Gdx.gl.glDisable(GL20.GL_DEPTH_TEST)
+        Gdx.gl.glDepthMask(false)
         Gdx.gl.glDisable(GL20.GL_CULL_FACE);Gdx.gl.glEnable(GL20.GL_BLEND)
         Gdx.gl.glBlendFunc(GL20.GL_ONE,GL20.GL_ONE)
         s.bind()
         s.setUniformf("u_bounds",cx,cy,margin/aspect,margin)
+        val z=if(localPosition!=null){
+            front.set(position).mulAdd(centre,-localRadius*1.10f)
+            (camera.project(front).z*2f-1f).coerceIn(-1f,1f)
+        }else 0f
+        s.setUniformf("u_depth",z)
         s.setUniformf("u_forward",camera.direction);s.setUniformf("u_right",right);s.setUniformf("u_up",up)
         s.setUniformf("u_centre",centre);s.setUniformf("u_axis",axis);s.setUniformf("u_east",east)
         s.setUniformf("u_lens",lens*aspect,lens)
@@ -83,10 +103,11 @@ internal class PulsarVisual{
         private const val VERTEX="""
 attribute vec3 a_position;
 uniform vec4 u_bounds;
+uniform float u_depth;
 varying vec2 v_screen;
 void main(){
     v_screen=u_bounds.xy+a_position.xy*u_bounds.zw;
-    gl_Position=vec4(v_screen,0.0,1.0);
+    gl_Position=vec4(v_screen,u_depth,1.0);
 }
 """
         private const val FRAGMENT="""

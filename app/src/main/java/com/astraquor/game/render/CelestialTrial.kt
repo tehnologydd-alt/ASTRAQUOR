@@ -6,10 +6,10 @@ import kotlin.math.*
 /** A read-only observation camera over the actual production event timelines.
  * Neither the campaign position nor the saved clock is changed. */
 internal class CelestialTrial{
-    enum class Mode(val label:String){COMET("Комета"),RAIN("Метеорный дождь"),IMPACT("Падение астероида"),SOLAR("Солнечная вспышка"),PLANET("Планеты"),WEATHER("Погода"),NEBULA("Туманность"),QUASAR("Квазар"),PULSAR("Пульсар")}
+    enum class Mode(val label:String){COMET("Комета"),RAIN("Метеорный дождь"),IMPACT("Падение астероида"),SOLAR("Солнечная вспышка"),PLANET("Планеты"),WEATHER("Погода"),NEBULA("Туманность"),QUASAR("Квазар"),PULSAR("Пульсар"),REMNANT("Сверхновая"),BINARY("Двойные звёзды")}
     data class Frame(val mode:Mode,val time:Double,val elapsed:Double,val duration:Double,
         val pose:FlightMotion.Pose,val focus:TrafficPoint,val title:String,val status:String,val paused:Boolean,
-        val cometKind:CelestialEvents.CometKind?=null,val cometCount:Int?=null,val nebula:CosmicRegions.Nebula?=null,val quasar:CosmicRegions.Quasar?=null,val pulsar:CosmicRegions.Pulsar?=null)
+        val cometKind:CelestialEvents.CometKind?=null,val cometCount:Int?=null,val nebula:CosmicRegions.Nebula?=null,val quasar:CosmicRegions.Quasar?=null,val pulsar:CosmicRegions.Pulsar?=null,val sector:String="Альтаир-7")
     private val system=GalaxyCatalog.systems.first()
     private val planets=system.objects.filter{!it.kind.stellar}
     private val timeline=CelestialEvents.Timeline()
@@ -24,6 +24,11 @@ internal class CelestialTrial{
     private var nebulaIndex=0
     private var quasarIndex=0
     private var pulsarIndex=0
+    private var remnantIndex=0
+    private var binaryIndex=0
+    private val pulsarSystems by lazy{GalaxyCatalog.systems.filter{CosmicRegions.pulsar(it.id)!=null}}
+    private val remnantSystems by lazy{GalaxyCatalog.systems.filter{CosmicRegions.remnant(it.id)!=null}}
+    private val binarySystems by lazy{GalaxyCatalog.systems.filter{it.type==SystemType.BINARY}}
     private val weatherPlanets=planets.filter{obj->PlanetWeather.profile(system.id,system.objects.indexOf(obj),obj.kind).let{it.storm>0f||it.aurora>0f}}
     private var weatherIndex=weatherPlanets.indexOfFirst{it.kind==CelestialKind.TERRESTRIAL}.coerceAtLeast(0)
     private var rate=1.0
@@ -63,6 +68,8 @@ internal class CelestialTrial{
             Mode.NEBULA->Clip(0.0,40.0)
             Mode.QUASAR->Clip(0.0,40.0)
             Mode.PULSAR->Clip(0.0,32.0)
+            Mode.REMNANT->Clip(0.0,40.0)
+            Mode.BINARY->Clip(0.0,40.0)
         }
     }
     }
@@ -79,6 +86,8 @@ internal class CelestialTrial{
     @Synchronized fun nextCometKind(){if(mode==Mode.COMET){val kinds=CelestialEvents.CometKind.values();cometKind=kinds[(cometKind.ordinal+1)%kinds.size]}}
     @Synchronized fun nextCometCount(){if(mode==Mode.COMET)cometCount=cometCount%3+1}
     @Synchronized fun nextNebula(){if(mode==Mode.NEBULA){nebulaIndex=(nebulaIndex+1)%CosmicRegions.Gas.values().size;elapsed=0.0;paused=false}}
+    @Synchronized fun nextRemnant(){if(mode==Mode.REMNANT){remnantIndex=(remnantIndex+1)%remnantSystems.size;elapsed=0.0;paused=false}}
+    @Synchronized fun nextBinary(){if(mode==Mode.BINARY){binaryIndex=(binaryIndex+1)%binarySystems.size;elapsed=0.0;paused=false}}
     @Synchronized fun nextPulsar(){if(mode==Mode.PULSAR){pulsarIndex=(pulsarIndex+1)%3;elapsed=0.0;paused=false}}
     @Synchronized fun nextQuasar(){if(mode==Mode.QUASAR){quasarIndex=1-quasarIndex;elapsed=0.0;paused=false}}
     @Synchronized fun nextPlanet(){if(mode==Mode.WEATHER){weatherIndex=(weatherIndex+1)%weatherPlanets.size}else{planetIndex=(planetIndex+1)%planets.size;mode=Mode.PLANET};elapsed=0.0;solarDose=0;paused=false}
@@ -109,13 +118,37 @@ internal class CelestialTrial{
         var nebula:CosmicRegions.Nebula?=null
         var quasar:CosmicRegions.Quasar?=null
         var pulsar:CosmicRegions.Pulsar?=null
+        var sector=system.name
         when(mode){
             Mode.PULSAR->{
-                pulsar=CosmicRegions.previewPulsar(pulsarIndex)
-                observer=TrafficPoint(0.0,0.0,0.0)
-                focus=TrafficPoint(0.0,0.0,100_000.0)
-                title="Пульсар · "+listOf("голубой","фиолетовый","бирюзовый")[pulsarIndex]
-                status="Вращение магнитных полюсов · "+(pulsarIndex+1)+"/3"
+                val target=pulsarSystems[pulsarIndex];sector=target.name
+                val star=target.objects.first{it.kind.stellar}.body
+                val p=CosmicRegions.pulsar(target.id)!!
+                focus=centre(star)
+                val side=TrafficPoint(-p.bearing.z,0.0,p.bearing.x).unit()
+                observer=focus+(side+TrafficPoint(0.0,.26,0.0)).unit()*(star.radius*28.0)
+                title="Пульсар · "+target.name
+                status="Нейтронная звезда · вращение магнитных полюсов · "+(pulsarIndex+1)+"/3"
+            }
+            Mode.REMNANT->{
+                val target=remnantSystems[remnantIndex];sector=target.name
+                val field=CosmicRegions.remnant(target.id)!!
+                focus=field.centre
+                val angle=elapsed/clip.duration*1.25
+                observer=focus+TrafficPoint(cos(angle),.18,sin(angle)).unit()*(field.radius*2.5)
+                title="Остаток сверхновой · "+target.name
+                status="Разорванная газовая оболочка вокруг звёздного остатка · "+(remnantIndex+1)+"/"+remnantSystems.size
+            }
+            Mode.BINARY->{
+                val target=binarySystems[binaryIndex];sector=target.name
+                val stars=target.objects.filter{it.kind.stellar}
+                val a=centre(stars[0].body);val b=centre(stars[1].body)
+                val axis=(b-a).unit();val side=cross(axis,TrafficPoint(0.0,1.0,0.0)).unit()
+                focus=(a+b)*.5
+                val angle=elapsed/clip.duration*1.0
+                observer=focus+(side*cos(angle)+axis*(sin(angle)*.55)+TrafficPoint(0.0,.22,0.0)).unit()*(a.distance(b)*1.75)
+                title="Двойная звезда · "+target.name
+                status=stars.joinToString(" + "){it.kind.label}+" · "+(binaryIndex+1)+"/"+binarySystems.size
             }
             Mode.QUASAR->{
                 quasar=CosmicRegions.previewQuasar(quasarIndex)
@@ -203,6 +236,6 @@ internal class CelestialTrial{
             }
         }
         return Frame(mode,time,elapsed,clip.duration,FlightMotion.Pose(x=observer.x,y=observer.y,z=observer.z),focus,title,status,paused,
-            if(mode==Mode.COMET)cometKind else null,if(mode==Mode.COMET)cometCount else null,nebula,quasar,pulsar)
+            if(mode==Mode.COMET)cometKind else null,if(mode==Mode.COMET)cometCount else null,nebula,quasar,pulsar,sector)
     }
 }

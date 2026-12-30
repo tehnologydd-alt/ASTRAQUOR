@@ -63,7 +63,7 @@ internal class NebulaVolume{
         right.set(forward).crs(up).nor();up.set(right).crs(forward).nor()
         if(distance>2f&&forward.dot(origin)>distance*.70f)return
         if(!init())return
-        selectAtlas(region.gas.ordinal)
+        selectAtlas(if(region.remnantIndex>=0)4+region.remnantIndex else region.gas.ordinal)
         val width=minOf(560,maxOf(160,cam.viewportWidth.toInt()/3))
         val height=maxOf(90,(width*cam.viewportHeight/cam.viewportWidth).toInt())
         if(buffer?.width!=width||buffer?.height!=height){
@@ -82,7 +82,8 @@ internal class NebulaVolume{
         val g=region.gas
         s.setUniformf("u_bright",g.bright.r,g.bright.g,g.bright.b)
         s.setUniformf("u_shadow",g.shadow.r,g.shadow.g,g.shadow.b)
-        s.setUniformf("u_opacity",g.opacity)
+        s.setUniformf("u_opacity",if(region.remnantIndex>=0)1.05f else g.opacity)
+        s.setUniformf("u_remnant",if(region.remnantIndex>=0)1f else 0f)
         s.setUniformf("u_time",(time%6283.185).toFloat()*.001f)
         val angle=if(region.systemId==0)0f else (region.seed%6283)*.001f
         s.setUniformf("u_rotation",cos(angle),sin(angle))
@@ -90,7 +91,7 @@ internal class NebulaVolume{
         mesh!!.render(s,GL20.GL_TRIANGLES)
         b.end()
         overlay(1f)
-        foreground=(region.density(TrafficPoint(pose.x,pose.y,pose.z))*.32).toFloat()
+        foreground=if(region.remnantIndex>=0)(.14f*(1f-abs(distance-.72f)/.32f).coerceIn(0f,1f)) else (region.density(TrafficPoint(pose.x,pose.y,pose.z))*.32).toFloat()
     }
     fun foreground(){if(foreground>.002f)overlay(foreground)}
     private fun overlay(amount:Float){
@@ -117,7 +118,7 @@ varying vec2 v_uv;
 uniform sampler2D u_atlas;
 uniform vec3 u_origin,u_forward,u_right,u_up,u_bright,u_shadow;
 uniform vec2 u_lens,u_rotation;
-uniform float u_time,u_opacity,u_dark;
+uniform float u_time,u_opacity,u_dark,u_remnant;
 // 96 slices packed as 12x8 tiles of 98px (one duplicated border).
 // Two bilinear samples implement continuous trilinear volume sampling.
 vec3 sliceAt(vec2 p,float layer){
@@ -155,6 +156,10 @@ void main(){
         float lit=pow(clamp(light*.78+filament*.34,0.0,1.0),1.35);
         vec3 color=mix(u_shadow,u_bright,lit)*(.45+.72*light);
         color+=u_bright*(filament*filament*.25)*(1.0-.4*u_dark);
+        if(u_remnant>.5){
+            color=mix(color,vec3(.24,.67,.97)*(.55+.7*light),filament*.65);
+            color+=u_bright*light*light*.24;
+        }
         total.rgb+=(1.0-total.a)*color*alpha;
         total.a+=(1.0-total.a)*alpha;
         if(total.a>.985)break;

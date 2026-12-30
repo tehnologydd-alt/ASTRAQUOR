@@ -3,7 +3,7 @@ package com.astraquor.game.model
 import kotlin.math.*
 import kotlin.random.Random
 
-/** Stable region layout; no changes to system IDs, ownership or existing stars. */
+/** Stable region layout; preserves system IDs and ownership. */
 object CosmicRegions {
     enum class Kind { ORDINARY, COLOURED_NEBULA, DARK_NEBULA, BINARY, REMNANT, PULSAR, QUASAR }
     enum class Gas(val label:String,val bright:SkyRgb,val shadow:SkyRgb,val opacity:Float,val interference:Double){
@@ -12,26 +12,29 @@ object CosmicRegions {
         VIOLET("Фиолетовая туманность",SkyRgb(.72f,.36f,1f),SkyRgb(.09f,.025f,.22f),.72f,.25),
         DARK("Тёмная туманность",SkyRgb(.25f,.27f,.33f),SkyRgb(.006f,.009f,.018f),.92f,.42)
     }
-    data class Nebula(val systemId:Int,val gas:Gas,val centre:TrafficPoint,val radius:Double,val seed:Int){
+    data class Nebula(val systemId:Int,val gas:Gas,val centre:TrafficPoint,val radius:Double,val seed:Int,val remnantIndex:Int=-1){
         fun density(point:TrafficPoint):Double{
             val t=(1.0-centre.distance(point)/radius).coerceIn(0.0,1.0)
             return t*t*(3.0-2.0*t)
         }
         fun sensorFactor(point:TrafficPoint)=1.0-gas.interference*density(point)
     }
-    val distribution:Map<Int,Kind> by lazy{
-        val systems=GalaxyCatalog.systems
+    // Pure selection from the original system-type sequence. GalaxyCatalog can
+    // use this before constructing bodies; no recursive catalog initialization.
+    internal fun distributionFor(types:List<SystemType>):Map<Int,Kind>{
+        val ids=types.indices
         val random=Random(0x4e454255)
-        val binary=systems.filter{it.id>=6&&it.type==SystemType.BINARY}.shuffled(random).take(8).map{it.id}
-        val remaining=systems.filter{it.id>=6&&it.id !in binary}.shuffled(random).map{it.id}
-        val result=systems.associate{it.id to Kind.ORDINARY}.toMutableMap()
+        val binary=ids.filter{it>=6&&types[it]==SystemType.BINARY}.shuffled(random).take(8)
+        val remaining=ids.filter{it>=6&&it !in binary}.shuffled(random)
+        val result=ids.associateWith{Kind.ORDINARY}.toMutableMap()
         binary.forEach{result[it]=Kind.BINARY}
         var i=0
         for((kind,count) in listOf(Kind.COLOURED_NEBULA to 12,Kind.DARK_NEBULA to 6,Kind.REMNANT to 4,Kind.PULSAR to 3,Kind.QUASAR to 2)){
             repeat(count){result[remaining[i++]]=kind}
         }
-        result.toMap()
+        return result.toMap()
     }
+    val distribution:Map<Int,Kind> by lazy{distributionFor(GalaxyCatalog.systems.map{it.type})}
     // Quasars are remote active galactic nuclei, not replacement sector stars.
     // Their celestial bearing is fixed (no local collision, map body or radiation damage).
     data class Quasar(val bearing:TrafficPoint,val axis:TrafficPoint,val variant:Int,val seed:Int)
@@ -50,8 +53,8 @@ object CosmicRegions {
         }.toMap()
     }
     fun quasar(id:Int)=quasars[id]
-    // Three stable, remote neutron-star beacons. Their magnetic poles rotate
-    // in three dimensions; the ordinary local stars and routes stay intact.
+    // Three stable spin profiles for local neutron stars. The bearing is a
+    // fixed spin-frame reference, not a second star on the background.
     data class Pulsar(val bearing:TrafficPoint,val variant:Int,val seed:Int,val period:Double)
     private val pulsars:Map<Int,Pulsar> by lazy{
         distribution.filterValues{it==Kind.PULSAR}.keys.sorted().mapIndexed{index,id->
@@ -64,6 +67,15 @@ object CosmicRegions {
     fun pulsar(id:Int)=pulsars[id]
     fun previewPulsar(variant:Int=0)=Pulsar(TrafficPoint(0.0,0.0,1.0),variant,0,
         listOf(3.8,5.2,6.4)[variant])
+    private val remnants:Map<Int,Nebula> by lazy{
+        distribution.filterValues{it==Kind.REMNANT}.keys.sorted().mapIndexed{index,id->
+            val star=GalaxyCatalog.systems[id].objects.first{it.kind.stellar}.body
+            val gas=listOf(Gas.CRIMSON,Gas.CYAN,Gas.VIOLET,Gas.CRIMSON)[index]
+            id to Nebula(id,gas,TrafficPoint(star.x,star.y,star.z),
+                listOf(350_000.0,310_000.0,390_000.0,330_000.0)[index],0x52454d+id*193,index)
+        }.toMap()
+    }
+    fun remnant(id:Int)=remnants[id]
     private val fields:Map<Int,Nebula> by lazy{
         var colour=0
         GalaxyCatalog.systems.mapNotNull{s->

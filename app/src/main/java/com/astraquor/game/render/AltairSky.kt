@@ -509,10 +509,9 @@ internal class AltairSky {
     private var time=0f
     private var planetTime=0.0
     fun drawLocalNebula(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,eventTime:Double,preview:com.astraquor.game.model.CosmicRegions.Nebula?=null){
-        localNebula.draw(source,inverse,pose,preview?:com.astraquor.game.model.CosmicRegions.nebula(system.id),eventTime)
+        localNebula.draw(source,inverse,pose,preview?:com.astraquor.game.model.CosmicRegions.nebula(system.id)?:com.astraquor.game.model.CosmicRegions.remnant(system.id),eventTime)
         if(preview==null){
             quasarVisual.draw(source,inverse,com.astraquor.game.model.CosmicRegions.quasar(system.id),eventTime)
-            pulsarVisual.draw(source,inverse,com.astraquor.game.model.CosmicRegions.pulsar(system.id),eventTime)
         }
     }
     fun drawQuasarPreview(source:PerspectiveCamera,q:com.astraquor.game.model.CosmicRegions.Quasar,time:Double){quasarVisual.draw(source,null,q,time,true)}
@@ -559,6 +558,8 @@ internal class AltairSky {
             return Vector3(((b.celestial.x-pose.x)/unit).toFloat(),((b.celestial.y-pose.y)/unit).toFloat(),((b.celestial.z-pose.z)/unit).toFloat())
         }
         val luminous=system.objects.filter{it.kind.stellar}
+        val localPulsar=com.astraquor.game.model.CosmicRegions.pulsar(system.id)
+        val compactStar=localPulsar!=null||com.astraquor.game.model.CosmicRegions.remnant(system.id)!=null
         fun nearestStar(b:Body)=luminous.minByOrNull{obj->(obj.body.x-b.celestial.x).pow(2)+(obj.body.y-b.celestial.y).pow(2)+(obj.body.z-b.celestial.z).pow(2)}!!
         fun lightRay(b:Body,sun:AltairSystem.Body):Vector3{
             val ray=Vector3((b.celestial.x-sun.x).toFloat(),(b.celestial.y-sun.y).toFloat(),(b.celestial.z-sun.z).toFloat()).nor()
@@ -588,12 +589,30 @@ internal class AltairSky {
                 reliefShader.cityEnabled=if(cityLights&&b.kind==1)1f else 0f
                 if(system.id==0)reliefShader.sunTint.set(.91f,.90f,.86f)
                 else reliefShader.sunTint.set(.32f+.59f*tint.r,.32f+.59f*tint.g,.32f+.59f*tint.b)
+                val secondary=luminous.firstOrNull{it!=star}
+                reliefShader.secondStrength=0f
+                if(secondary!=null){
+                    reliefShader.secondSun.set(lightRay(b,secondary.body)).scl(-1f)
+                    val other=GalaxyEnvironment.colour(secondary.kind)
+                    reliefShader.secondTint.set(.32f+.59f*other.r,.32f+.59f*other.g,.32f+.59f*other.b)
+                    fun flux(obj:com.astraquor.game.model.GalaxyBody):Double{
+                        val q=obj.body
+                        val distance=((q.x-b.celestial.x).pow(2)+(q.y-b.celestial.y).pow(2)+(q.z-b.celestial.z).pow(2)).coerceAtLeast(1.0)
+                        return q.radius*q.radius/distance
+                    }
+                    reliefShader.secondStrength=(.65*flux(secondary)/flux(star)).coerceIn(.07,.80).toFloat()
+                    reliefShader.sunTint.scl(1f-.35f*reliefShader.secondStrength)
+                }
                 reliefBatch.begin(camera);reliefBatch.render(b.instance);reliefBatch.end()
             }else{
                 batch.begin(camera)
                 if(b.kind==5&&system.id!=0)batch.render(b.instance) else batch.render(b.instance,light)
                 batch.end()
             }
+        }
+        if(localPulsar!=null){
+            val star=bodies.firstOrNull{it.kind==5}
+            if(star!=null)pulsarVisual.draw(camera,inverse,localPulsar,eventTime,localPosition=relative(star),localRadius=star.radius)
         }
         // Draw transparent shells after all opaque planets so their silhouettes
         // are depth-correct, even when one world passes behind another.
@@ -657,6 +676,7 @@ internal class AltairSky {
         ringBatch.end()
         batch.begin(camera)
         for(b in halos){
+            if(compactStar&&b.kind==5)continue
             val pos=relative(b);inverse?.transform(pos)
             val normal=pos.cpy().nor().scl(-1f)
             // A close sphere's apparent limb expands faster than a flat disk.
@@ -679,7 +699,7 @@ internal class AltairSky {
         // The animated solar coronas share one shader, with an independent phase
         // per star. Terrestrial weather is rendered by its own sphere above.
         if(coronaBatch!=null&&coronaShader!=null){
-            for(b in halos)if(b.kind==5){
+            for(b in halos)if(b.kind==5&&!compactStar){
                 val pos=relative(b);inverse?.transform(pos)
                 if(!camera.frustum.sphereInFrustum(pos,b.radius*2f))continue
                 val motion=SolarCoronaMotion.sample(time,b.phase)

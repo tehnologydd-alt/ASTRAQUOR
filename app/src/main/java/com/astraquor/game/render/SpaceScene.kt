@@ -32,6 +32,7 @@ import kotlin.math.max
 class SpaceScene:ApplicationAdapter(){
     val fleetTrial=FleetTrial()
     internal val celestialTrial=CelestialTrial()
+    private var celestialTrialRendered=false
     val deckGallery=DeckGallery()
     private val galleryInstances=mutableMapOf<DeckGallery.Craft,ModelInstance>()
     @Volatile var mode=0
@@ -1906,7 +1907,7 @@ class SpaceScene:ApplicationAdapter(){
         }.toString())
     }
     private fun renderCelestialTrial(w:Float,h:Float,f:CelestialTrial.Frame){
-        altairSky.selectSector("Альтаир-7")
+        altairSky.selectSector(f.sector)
         Gdx.gl.glColorMask(true,true,true,true);Gdx.gl.glDisable(GL20.GL_SCISSOR_TEST)
         Gdx.gl.glViewport(0,0,w.toInt(),h.toInt());Gdx.gl.glDepthMask(true)
         Gdx.gl.glClearColor(.005f,.009f,.018f,1f);Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT or GL20.GL_DEPTH_BUFFER_BIT)
@@ -1918,11 +1919,11 @@ class SpaceScene:ApplicationAdapter(){
         camera.normalizeUp();camera.update()
         altairSky.drawNebula(camera,null,f.pose,f.time)
         drawTrialSpace(w,h,100f,true)
-        if(f.nebula!=null)altairSky.drawLocalNebula(camera,null,f.pose,f.time,f.nebula)
+        if(f.nebula!=null||f.mode==CelestialTrial.Mode.REMNANT)altairSky.drawLocalNebula(camera,null,f.pose,f.time,f.nebula)
         f.quasar?.let{altairSky.drawQuasarPreview(camera,it,f.time)}
         f.pulsar?.let{altairSky.drawPulsarPreview(camera,it,f.time)}
         altairSky.draw(camera,null,f.pose,null,f.time,f.cometKind,f.cometCount)
-        if(f.nebula!=null)altairSky.drawNebulaForeground()
+        if(f.nebula!=null||f.mode==CelestialTrial.Mode.REMNANT)altairSky.drawNebulaForeground()
     }
     override fun render(){
         FlightCrashReport.renderStage="frame start"
@@ -1930,7 +1931,8 @@ class SpaceScene:ApplicationAdapter(){
         val request=flightFrameRequest
         val w=Gdx.graphics.width.toFloat();val h=Gdx.graphics.height.toFloat()
         if(w<=0||h<=0)return
-        celestialTrial.advance(Gdx.graphics.deltaTime)?.let{dustVisible=false;renderCelestialTrial(w,h,it);return}
+        celestialTrial.advance(Gdx.graphics.deltaTime)?.let{celestialTrialRendered=true;dustVisible=false;renderCelestialTrial(w,h,it);return}
+        if(celestialTrialRendered){celestialTrialRendered=false;altairSky.selectSector(visualSystem.name)}
         deckGallery.advance(Gdx.graphics.deltaTime)?.let{dustVisible=false;updateSunlight(false,false);renderDeckGallery(w,h,it);return}
         val trial=fleetTrial.advance(Gdx.graphics.deltaTime)
         if(menuOnly&&trial==null){
