@@ -263,24 +263,25 @@ internal class AltairSky {
         val m=ModelBuilder().createSphere(2f,2f,2f,144,96,mat,attrs);models.add(m)
         bodies.add(Body(ModelInstance(m),body,skyRadius(body),spin,kind))
     }
-    private fun ring(body:AltairSystem.Body,innerRatio:Float,outerRatio:Float,color:Color){
-        val inner=skyRadius(body)*innerRatio;val outer=skyRadius(body)*outerRatio
+    private fun ring(body:AltairSystem.Body,color:Color){
         val builder=ModelBuilder();builder.begin()
-        val mat=Material(ColorAttribute.createDiffuse(color),ColorAttribute.createEmissive(color.r*.35f,color.g*.35f,color.b*.35f,1f),IntAttribute.createCullFace(GL20.GL_NONE),BlendingAttribute(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA,color.a))
+        val mat=Material(ColorAttribute.createDiffuse(color),IntAttribute.createCullFace(GL20.GL_NONE),
+            BlendingAttribute(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA,color.a),DepthTestAttribute(GL20.GL_LEQUAL,false))
         val part=builder.part("ring",GL20.GL_TRIANGLES,(VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal or VertexAttributes.Usage.ColorUnpacked).toLong(),mat)
-        // Fine dusty belts and real gaps, baked into a single mesh per band.
-        // No extra textures, per-strip models or hundreds of GL draw calls.
-        val width=(outer-inner)/14f
-        for(k in 0 until 14){
-            val tint=.64f+.36f*sin(k*1.73f+inner*.13f)*sin(k*1.73f+inner*.13f)
-            part.setColor(tint,tint,tint,if(k%5==1).43f else .90f)
-            val lo=inner+k*width
-            val hi=lo+width*(if(k%4==2).62f else .91f)
-            for(i in 0 until 128){
-                val a=i*2f*PI.toFloat()/128f;val b=(i+1)*2f*PI.toFloat()/128f
-                part.rect(Vector3(cos(a)*lo,0f,sin(a)*lo),Vector3(cos(b)*lo,0f,sin(b)*lo),Vector3(cos(b)*hi,0f,sin(b)*hi),Vector3(cos(a)*hi,0f,sin(a)*hi),Vector3.Y)
+        val rows=64;val sides=120
+        val vertices=Array(rows+1){k->
+            val ratio=PlanetRingField.DUST_INNER+(PlanetRingField.DUST_OUTER-PlanetRingField.DUST_INNER)*k/rows
+            val r=skyRadius(body)*ratio.toFloat()
+            Array(sides+1){i->
+                val angle=i*2f*PI.toFloat()/sides
+                val tint=(.91f+.06f*sin(ratio.toFloat()*27f)+.03f*sin(angle*7f+ratio.toFloat()*17f)).coerceIn(.75f,1f)
+                val alpha=(PlanetRingField.dustDensity(ratio)*(.95+.05*sin(angle*9.0+ratio*27))).toFloat()
+                com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder.VertexInfo().setPos(cos(angle)*r,0f,sin(angle)*r)
+                    .setNor(0f,1f,0f).setCol(tint,tint,tint,alpha)
             }
         }
+        for(k in 0 until rows)for(i in 0 until sides)
+            part.rect(vertices[k][i],vertices[k][i+1],vertices[k+1][i+1],vertices[k+1][i])
         val model=builder.end();models.add(model);rings.add(Body(ModelInstance(model),body,1f,0f))
     }
     private fun cloudTexture():Texture {
@@ -439,8 +440,7 @@ internal class AltairSky {
         add(1,p[2],.5f)
         add(4,p[3],.2f)
         add(2,p[4],.8f)
-        val ringColours=listOf(Color(.65f,.53f,.37f,.68f),Color(.78f,.65f,.48f,.48f),Color(.46f,.39f,.31f,.32f))
-        PlanetRingField.bands.forEachIndexed{i,b->ring(p[4],b.inner.toFloat(),b.outer.toFloat(),ringColours[i])}
+        ring(p[4],Color(.67f,.60f,.50f,.59f))
         add(3,p[5],.4f)
         add(4,p[6],.2f)
         originalBodies.addAll(bodies);originalRings.addAll(rings);originalHalos.addAll(halos)
@@ -588,7 +588,7 @@ internal class AltairSky {
         ringBatch.begin(camera)
         for(b in rings){
             val pos=relative(b);inverse?.transform(pos)
-            if(!camera.frustum.sphereInFrustum(pos,skyRadius(b.celestial)*2.30f))continue
+            if(!camera.frustum.sphereInFrustum(pos,skyRadius(b.celestial)*PlanetRingField.DUST_OUTER.toFloat()))continue
             b.instance.transform.idt().translate(pos)
             if(inverse!=null)b.instance.transform.rotate(inverse)
             b.instance.transform.rotate(Vector3.Z,PlanetRingField.TILT_Z).rotate(Vector3.X,PlanetRingField.TILT_X).scale(b.radius,b.radius,b.radius)

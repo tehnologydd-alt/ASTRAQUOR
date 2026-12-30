@@ -5,6 +5,17 @@ import org.junit.Test
 import kotlin.math.abs
 
 class PlanetRingFieldTest {
+    @Test fun distantDustHasSoftEdgesAndNonzeroGaps(){
+        val field=PlanetRingField
+        assertEquals(0.0,field.dustDensity(field.DUST_INNER),0.0)
+        assertEquals(0.0,field.dustDensity(field.DUST_OUTER),0.0)
+        assertTrue(field.dustDensity(23.5/15)>0.0)
+        assertTrue(field.dustDensity(1.4)>field.dustDensity(23.5/15))
+        for(i in 0 until 1200){
+            val r=1.2+i*.001
+            assertTrue(kotlin.math.abs(field.dustDensity(r+.001)-field.dustDensity(r))<.05)
+        }
+    }
     @Test fun ringPlaneMatchesBothTilts(){
         val p=TrafficPoint(135.0,-73.0,819.0)
         assertTrue(p.distance(PlanetRingField.toPlane(PlanetRingField.toWorld(p)))<1e-8)

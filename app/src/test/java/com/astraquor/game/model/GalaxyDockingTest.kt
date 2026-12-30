@@ -51,7 +51,9 @@ class GalaxyDockingTest{
             var ticks=0
             while(!pilot.docked&&!pilot.paused&&ticks++<15000){
                 val before=p
-                p=pilot.advance(.1f,p){next->CelestialApproach.firstIntersection(before,next,system.bodies)?.body?.name}
+                p=pilot.advance(.1f,p){next->
+                    val bodies=if(DockingPilot.inReservedCorridor(before,next,berth,approach))system.bodies.filterNot{it==body} else system.bodies
+                    CelestialApproach.firstIntersection(before,next,bodies)?.body?.name}
             }
             assertTrue(name+" "+pilot.status,pilot.docked)
             assertTrue(TrafficPoint(p.x,p.y,p.z).distance(berth)<.01)
@@ -60,7 +62,9 @@ class GalaxyDockingTest{
             ticks=0
             while(pilot.locked&&!pilot.paused&&ticks++<15000){
                 val before=p
-                p=pilot.advance(.1f,p){next->CelestialApproach.firstIntersection(before,next,system.bodies)?.body?.name}
+                p=pilot.advance(.1f,p){next->
+                    val bodies=if(DockingPilot.inReservedCorridor(before,next,berth,approach))system.bodies.filterNot{it==body} else system.bodies
+                    CelestialApproach.firstIntersection(before,next,bodies)?.body?.name}
             }
             assertFalse(name+" "+pilot.status,pilot.locked)
             assertTrue(TrafficPoint(p.x,p.y,p.z).distance(approach)<.01)

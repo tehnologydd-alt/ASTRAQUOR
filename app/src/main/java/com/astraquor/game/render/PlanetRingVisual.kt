@@ -10,7 +10,7 @@ import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder
 import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
 
-/** Four reusable faceted ice/rock models and a fixed instance pool. The local
+/** Four reusable smooth-shaded ice/rock models and a fixed instance pool. The local
  * layer uses the ordinary flight camera, so nearby chunks have real parallax
  * and depth against M7, stations, NPC ships and one another. */
 internal class PlanetRingVisual {
@@ -28,26 +28,30 @@ internal class PlanetRingVisual {
         val tones=arrayOf(Color(.60f,.69f,.75f,1f),Color(.40f,.43f,.46f,1f),Color(.72f,.76f,.79f,1f),Color(.49f,.43f,.36f,1f))
         val builder=ModelBuilder();builder.begin()
         val part=builder.part("ring-rock",GL20.GL_TRIANGLES,
-            (VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal).toLong(),
+            (VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal or VertexAttributes.Usage.ColorUnpacked).toLong(),
             Material(ColorAttribute.createDiffuse(tones[variant])))
+        val rows=16;val sides=24
         fun direction(i:Int,j:Int):Vector3{
-            val theta=PI.toFloat()*i/7f;val phi=2f*PI.toFloat()*j/10f
+            val theta=PI.toFloat()*i/rows;val phi=2f*PI.toFloat()*j/sides
             return Vector3(sin(theta)*cos(phi),cos(theta),sin(theta)*sin(phi))
         }
-        fun point(i:Int,j:Int):Vector3{
+        fun point(d:Vector3)=d.cpy().scl(AsteroidModel.radial(d,800+variant))
+        val vertices=Array(rows+1){i->Array(sides+1){j->
             val d=direction(i,j)
-            return d.scl(AsteroidModel.radial(d,800+variant))
-        }
-        fun face(a:Vector3,b:Vector3,c:Vector3){
-            val n=b.cpy().sub(a).crs(c.cpy().sub(a)).nor()
-            if(n.len2()<.001f)return
-            fun v(p:Vector3)=MeshPartBuilder.VertexInfo().setPos(p).setNor(n)
-            if(n.dot(a)<0f){n.scl(-1f);part.triangle(v(a),v(c),v(b))} else part.triangle(v(a),v(b),v(c))
-        }
-        for(i in 0 until 7)for(j in 0 until 10){
-            val a=point(i,j);val b=point(i+1,j);val c=point(i,j+1);val d=point(i+1,j+1)
-            if(i>0)face(a,b,c)
-            if(i<6)face(c,b,d)
+            val tangent=if(abs(d.y)>.99f)Vector3.X.cpy() else Vector3.Y.cpy().crs(d).nor()
+            val u=tangent.mulAdd(d,-tangent.dot(d)).nor()
+            val w=d.cpy().crs(u).nor()
+            fun derivative(t:Vector3)=point(d.cpy().mulAdd(t,.008f).nor()).sub(point(d.cpy().mulAdd(t,-.008f).nor()))
+            val n=derivative(u).crs(derivative(w)).nor()
+            if(n.dot(d)<0f)n.scl(-1f)
+            n.lerp(d,.22f).nor()
+            val shade=(.91f+.09f*sin(d.x*14f+d.y*8f+d.z*11f)*sin(d.z*16f-d.y*7f)).coerceIn(.78f,1f)
+            MeshPartBuilder.VertexInfo().setPos(point(d)).setNor(n).setCol(shade,shade,shade,1f)
+        }}
+        for(i in 0 until rows)for(j in 0 until sides){
+            val a=vertices[i][j];val b=vertices[i+1][j];val c=vertices[i][j+1];val d=vertices[i+1][j+1]
+            if(i>0)part.triangle(a,c,b)
+            if(i<rows-1)part.triangle(c,d,b)
         }
         return builder.end()
     }

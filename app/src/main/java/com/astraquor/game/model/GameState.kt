@@ -761,7 +761,7 @@ class GameState {
         if(falseWarCampaign.completed&&!falseWarCampaign.settled){val reward=falseWarCampaign.settle(diplomacy);credits+=reward;storyCampaign.unread=true;log("Сюжет: "+falseWarCampaign.result+" · Награда: "+reward+" кр.")}
         scriptedFighters.advance(sector,rawScriptedContacts(sector),TrafficPoint(pose.x,pose.y,pose.z),time,::storyHostile)
         production.advance(time)
-        val operations=StationLandingSignals.operations(trafficContacts,docking.port,docking.phase,docking.paused)
+        val operations=StationLandingSignals.operations(trafficContacts,docking.port,docking.phase,docking.paused||docking.obstruction.isNotEmpty())
         stationLandingSignals.update(dt,reservedTrafficPorts(sector).associateWith{PortOperation.BLOCKED}+operations)
     }
     val survey=SectorSurvey()
@@ -1637,7 +1637,7 @@ class GameState {
             pose=motion.restoreStopped(pose);speed=0;heading=pose.heading
             approachWarning="СТОЛКНОВЕНИЕ · "+other.name
             autopilot.block(motion,other.name);planetRoute.block(motion,other.name);shipApproach.block(motion,other.name)
-            docking.block(approachWarning!!)
+            docking.waitForClearance(approachWarning!!)
             if(fresh)log(approachWarning!!)
         }
         if(!fresh)return
@@ -1681,17 +1681,20 @@ class GameState {
         if(docking.locked&&!brakingDock){
             val phase=docking.phase
             val before=pose
-            var shipImpact:ShipCollision.Hit?=null
             val next=docking.advance(dt,before){candidate->
                 val asteroid=AsteroidApproach.firstIntersection(before,candidate,survey.all(sector))
-                val celestial=CelestialApproach.firstIntersection(before,candidate,currentSystem.bodies)
+                val port=docking.port
+                val station=port?.let{currentSystem.stations.getOrNull(it.station)}
+                val corridor=port!=null&&DockingPilot.inReservedCorridor(before,candidate,
+                    PlayerDockGeometry.berth(port),PlayerDockGeometry.approach(port))
+                val bodies=if(corridor&&station!=null)currentSystem.bodies.filterNot{it==station} else currentSystem.bodies
+                val celestial=CelestialApproach.firstIntersection(before,candidate,bodies)
                 val h=ShipCollision.firstHit(ShipCollision.player(before),ShipCollision.player(candidate),shipCollisionObstacles(),dt)
                 if(h!=null&&(asteroid==null||h.fraction<=asteroid.fraction)&&(celestial==null||h.fraction<=celestial.fraction)){
-                    shipImpact=h;h.other.name
+                    h.other.name
                 }else celestial?.body?.name?:asteroid?.deposit?.name
             }
             pose=motion.stationPose(next);heading=pose.heading;speed=pose.speed
-            shipImpact?.let{onShipCollision(it)}
             if(phase!=docking.phase){
                 if(docking.docked)log("Стыковка завершена · "+docking.stationName)
                 else if(!docking.locked)log("Диспетчер: выход из зоны дока")
@@ -1776,7 +1779,7 @@ class GameState {
             if(!limiting&&absSpeedAboveWarning())approachWarning=null
         }
         if(brakingDock){
-            if(celestial!=null||hit!=null||shipFirst)docking.block(approachWarning?:"Препятствие")
+            if(celestial!=null||hit!=null||shipFirst)docking.waitForClearance(approachWarning?:"Препятствие")
             if(pose.speed==0&&!docking.paused){
                 pose=motion.restoreStopped(pose)
                 val port=docking.port

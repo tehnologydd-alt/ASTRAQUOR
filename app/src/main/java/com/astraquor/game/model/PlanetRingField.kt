@@ -13,6 +13,19 @@ internal object PlanetRingField {
     const val MAX_ROCKS=192
     data class Band(val inner:Double,val outer:Double,val density:Double)
     val bands=listOf(Band(19.0/15,23.0/15,.96),Band(24.0/15,29.0/15,.74),Band(30.0/15,34.0/15,.54))
+    // Dust remains continuous between the denser rocky belts.
+    const val DUST_INNER=1.21
+    const val DUST_OUTER=2.34
+    private fun fade(a:Double,b:Double,x:Double):Double{
+        val t=((x-a)/(b-a)).coerceIn(0.0,1.0)
+        return t*t*(3-2*t)
+    }
+    fun dustDensity(ratio:Double):Double{
+        if(ratio<=DUST_INNER||ratio>=DUST_OUTER)return 0.0
+        val envelope=fade(DUST_INNER,1.29,ratio)*(1.0-fade(2.24,DUST_OUTER,ratio))
+        val main=bands.sumOf{b->b.density*fade(b.inner-.055,b.inner+.055,ratio)*(1.0-fade(b.outer-.055,b.outer+.055,ratio))}
+        return (envelope*(.15+.73*main)*(.92+.08*sin(ratio*87))).coerceIn(0.0,1.0)
+    }
     private val cx=cos(Math.toRadians(TILT_X.toDouble()));private val sx=sin(Math.toRadians(TILT_X.toDouble()))
     private val cz=cos(Math.toRadians(TILT_Z.toDouble()));private val sz=sin(Math.toRadians(TILT_Z.toDouble()))
     fun toWorld(p:TrafficPoint):TrafficPoint {

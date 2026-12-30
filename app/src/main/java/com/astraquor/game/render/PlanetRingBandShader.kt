@@ -65,8 +65,8 @@ internal class PlanetRingBandShader(private val program:ShaderProgram):Shader {
             varying vec4 v_color;
             varying vec3 v_relative;
             void main(){
-                // Near 2–7 km the actual rock shapes replace the flat dust.
-                float farDust=smoothstep(4.0,14.0,length(v_relative));
+                // Near 2.5–10 km the actual rock shapes replace the flat dust.
+                float farDust=smoothstep(5.0,20.0,length(v_relative));
                 gl_FragColor=vec4(u_tint.rgb*v_color.rgb,u_tint.a*v_color.a*farDust);
             }
         """
