@@ -6,7 +6,8 @@ import kotlin.random.Random
 enum class GalaxyOwner(val label:String,val colour:Int){
     TARGON("Таргоны",0xffffc873.toInt()), VEKTAR("Вектары",0xffff656c.toInt()),
     SIRAN("Сираны",0xff54dfff.toInt()), ELIOR("Элиоры",0xffb58cff.toInt()),
-    NEUTRAL("Нейтральные",0xffa1a9b2.toInt()), PIRATE("Пираты",0xffe17e44.toInt())
+    NEUTRAL("Нейтральные",0xffa1a9b2.toInt()), PIRATE("Пираты",0xffe17e44.toInt());
+    val hasSettledWorlds get()=this==TARGON||this==VEKTAR||this==SIRAN||this==ELIOR
 }
 enum class SystemType(val label:String){
     PLANETARY("Планетарная"), BINARY("Двойная звезда"), BELT("Астероидная"),

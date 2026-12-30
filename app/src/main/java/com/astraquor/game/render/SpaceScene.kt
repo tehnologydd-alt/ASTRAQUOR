@@ -237,6 +237,7 @@ class SpaceScene:ApplicationAdapter(){
     private val engineGlow=PointLight()
     private val glowPosition=Vector3()
     @Volatile var sector="Альтаир-7"
+    @Volatile var settledWorlds=false
     private lateinit var altairSky:AltairSky
     private lateinit var planetRings:PlanetRingVisual
     private lateinit var stars:ShapeRenderer
@@ -311,7 +312,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         drawNavigationRefs(w,h,cam,false)
         stars.end();cam.far=oldFar;cam.update()
-        altairSky.draw(cam,null,pose,relicVisual,celestialEventTime)
+        altairSky.draw(cam,null,pose,relicVisual,celestialEventTime,cityLights=settledWorlds)
     }
     private fun drawCruiseTunnel(cam:PerspectiveCamera,local:Boolean){
         if(!effects||maxOf(cruiseVisual,wormholeVisual)<.015f)return
@@ -1667,7 +1668,7 @@ class SpaceScene:ApplicationAdapter(){
         }
         drawNavigationRefs(w,h,cam,true)
         stars.end()
-        altairSky.draw(cam,inverse,pose,relicVisual,celestialEventTime)
+        altairSky.draw(cam,inverse,pose,relicVisual,celestialEventTime,cityLights=settledWorlds)
         }
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)

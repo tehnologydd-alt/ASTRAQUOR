@@ -17,6 +17,7 @@ import com.badlogic.gdx.math.Vector3
 internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
     var lavaTime=0f
     var citySeed=0f
+    var cityEnabled=0f
     val sun=Vector3(0f,1f,0f)
     val sunTint=Vector3(.91f,.90f,.86f)
     private val normalMatrix=Matrix3()
@@ -33,6 +34,7 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
         program.setUniformf("u_sunTint",sunTint)
         program.setUniformf("u_lavaTime",lavaTime)
         program.setUniformf("u_citySeed",citySeed)
+        program.setUniformf("u_cityEnabled",cityEnabled)
         context.setDepthTest(GL20.GL_LEQUAL)
         context.setDepthMask(true)
         context.setCullFace(GL20.GL_BACK)
@@ -88,7 +90,7 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
             #endif
             uniform sampler2D u_colorHeight;
             uniform vec2 u_texel;
-            uniform float u_kind,u_lavaTime,u_citySeed;
+            uniform float u_kind,u_lavaTime,u_citySeed,u_cityEnabled;
             uniform vec3 u_sun;
             uniform vec3 u_sunTint;
             uniform vec3 u_camera;
@@ -142,7 +144,7 @@ internal class PlanetSurfaceShader(private val program:ShaderProgram):Shader{
                     // Cities follow land and the actual terminator, never the camera.
                     // Low-frequency clusters plus irregular street-sized lights.
                     float night=1.0-smoothstep(-.28,-.04,dot(normalize(v_normal),normalize(u_sun)));
-                    if(night>.003){
+                    if(night>.003&&u_cityEnabled>.5){
                         float land=smoothstep(-.025,.08,tile.r-tile.b)*smoothstep(.448,.464,tile.a);
                         land*=1.0-smoothstep(.75,.97,abs(q.y));
                         float cluster=.5+.5*sin(q.x*30.0+q.z*19.0+u_citySeed+2.2*sin(q.y*16.0+q.z*8.0));

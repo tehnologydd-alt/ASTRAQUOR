@@ -528,7 +528,7 @@ internal class AltairSky {
     fun warpBackgroundStar(point:Vector3,source:PerspectiveCamera){
         blackHoleLens.warpStar(point,source);solarStorms.warpStar(point,source)
     }
-    fun draw(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,relicState:com.astraquor.game.model.RelicDecoder.Visual?=null,eventTime:Double=0.0,cometKind:com.astraquor.game.model.CelestialEvents.CometKind?=null,cometCount:Int?=null){
+    fun draw(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,relicState:com.astraquor.game.model.RelicDecoder.Visual?=null,eventTime:Double=0.0,cometKind:com.astraquor.game.model.CelestialEvents.CometKind?=null,cometCount:Int?=null,cityLights:Boolean=system.initialOwner.hasSettledWorlds){
         val dt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
         time=(time+dt)%7200f
         planetTime+=dt.toDouble()
@@ -578,6 +578,7 @@ internal class AltairSky {
                 reliefShader.sun.set(ray).scl(-1f)
                 reliefShader.lavaTime=((planetTime*.42)%(2.0*PI)).toFloat()
                 reliefShader.citySeed=((b.appearance?.seed?:0) and 4095)*.037f
+                reliefShader.cityEnabled=if(cityLights&&b.kind==1)1f else 0f
                 if(system.id==0)reliefShader.sunTint.set(.91f,.90f,.86f)
                 else reliefShader.sunTint.set(.32f+.59f*tint.r,.32f+.59f*tint.g,.32f+.59f*tint.b)
                 reliefBatch.begin(camera);reliefBatch.render(b.instance);reliefBatch.end()

@@ -590,6 +590,7 @@ class MainActivity:AndroidApplication(){
         scene.faction=state.faction;scene.shipClass=state.shipClass
         scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects;scene.playerEngine=state.engine
         scene.sector=state.sector
+        scene.settledWorlds=state.galaxyOwnership.owner(state.sector).hasSettledWorlds
         scene.pose=state.pose
         scene.celestialEventTime=state.survey.activeSeconds
         scene.solarShieldStress=state.solarShieldStress
