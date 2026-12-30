@@ -1833,7 +1833,7 @@ class SpaceScene:ApplicationAdapter(){
         camera.normalizeUp();camera.update()
         altairSky.drawNebula(camera,null,f.pose,f.time)
         drawTrialSpace(w,h,100f,true)
-        altairSky.draw(camera,null,f.pose,null,f.time)
+        altairSky.draw(camera,null,f.pose,null,f.time,f.cometKind,f.cometCount)
     }
     override fun render(){
         FlightCrashReport.renderStage="frame start"

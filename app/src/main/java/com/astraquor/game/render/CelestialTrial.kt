@@ -8,7 +8,8 @@ import kotlin.math.*
 internal class CelestialTrial{
     enum class Mode(val label:String){COMET("Комета"),RAIN("Метеорный дождь"),IMPACT("Падение астероида"),SOLAR("Солнечная вспышка"),PLANET("Планеты")}
     data class Frame(val mode:Mode,val time:Double,val elapsed:Double,val duration:Double,
-        val pose:FlightMotion.Pose,val focus:TrafficPoint,val title:String,val status:String,val paused:Boolean)
+        val pose:FlightMotion.Pose,val focus:TrafficPoint,val title:String,val status:String,val paused:Boolean,
+        val cometKind:CelestialEvents.CometKind?=null,val cometCount:Int?=null)
     private val system=GalaxyCatalog.systems.first()
     private val planets=system.objects.filter{!it.kind.stellar}
     private val timeline=CelestialEvents.Timeline()
@@ -22,6 +23,8 @@ internal class CelestialTrial{
     private var planetIndex=0
     private var rate=1.0
     private var cometEclipse=false
+    private var cometKind=CelestialEvents.CometKind.ICE
+    private var cometCount=1
     private val eclipse by lazy { timeline.eclipsePreview(system) }
     private fun centre(b:AltairSystem.Body)=TrafficPoint(b.x,b.y,b.z)
     private fun cross(a:TrafficPoint,b:TrafficPoint)=TrafficPoint(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x)
@@ -47,7 +50,7 @@ internal class CelestialTrial{
         }
     }
     }
-    @Synchronized fun start(){cometEclipse=false;active=true;mode=Mode.COMET;elapsed=0.0;solarDose=0;paused=false;rate=1.0;planetIndex=0}
+    @Synchronized fun start(){cometKind=CelestialEvents.CometKind.ICE;cometCount=1;cometEclipse=false;active=true;mode=Mode.COMET;elapsed=0.0;solarDose=0;paused=false;rate=1.0;planetIndex=0}
     @Synchronized fun stop(){active=false}
     @Synchronized fun select(value:Mode){cometEclipse=false;mode=value;elapsed=0.0;solarDose=0;paused=false}
     @Synchronized fun replay(){elapsed=0.0;solarDose=0;paused=false}
@@ -57,6 +60,8 @@ internal class CelestialTrial{
     @Synchronized fun hasCometEclipse()=eclipse!=null
     @Synchronized fun isCometEclipse()=cometEclipse
     @Synchronized fun toggleCometEclipse(){if(mode==Mode.COMET&&eclipse!=null){cometEclipse=!cometEclipse;elapsed=0.0;paused=false}}
+    @Synchronized fun nextCometKind(){if(mode==Mode.COMET){val kinds=CelestialEvents.CometKind.values();cometKind=kinds[(cometKind.ordinal+1)%kinds.size]}}
+    @Synchronized fun nextCometCount(){if(mode==Mode.COMET)cometCount=cometCount%3+1}
     @Synchronized fun nextPlanet(){planetIndex=(planetIndex+1)%planets.size;mode=Mode.PLANET;elapsed=0.0;solarDose=0;paused=false}
     @Synchronized fun advance(dt:Float):Frame?{
         if(!active)return null
@@ -84,15 +89,17 @@ internal class CelestialTrial{
         var status=""
         when(mode){
             Mode.COMET->{
-                val c=timeline.sample(system,time).comet?:timeline.sample(system,clip.start).comet!!
+                val group=timeline.sample(system,time,cometKind,cometCount).comets
+                val c=group.first()
                 val side=cross(c.antiSun,TrafficPoint(0.0,1.0,0.0)).unit()
-                focus=c.position+c.antiSun*(c.tailLength*.30)
-                observer=focus+side*78_000.0+TrafficPoint(0.0,18_000.0,0.0)
-                status="Ледяное ядро · ионный и пылевой хвосты"
+                val centre=group.fold(TrafficPoint(0.0,0.0,0.0)){sum,member->sum+member.position}*(1.0/group.size)
+                focus=centre+c.antiSun*(c.tailLength*.30)
+                observer=focus+side*(78_000.0+(group.size-1)*38_000.0)+TrafficPoint(0.0,18_000.0,0.0)
+                status=group.joinToString(" · "){it.kind.label}
                 if(cometEclipse)eclipse?.let{e->
                     observer=e.observer;focus=centre(e.body)
                     title="Комета · "+e.body.name
-                    status="Естественное прохождение за планетой"
+                    status="Естественное прохождение за планетой · "+group.joinToString(" / "){it.kind.label}
                 }
             }
             Mode.RAIN,Mode.IMPACT->{
@@ -135,6 +142,7 @@ internal class CelestialTrial{
                 status="Поверхность, рельеф и атмосфера · "+(planetIndex+1)+"/"+planets.size
             }
         }
-        return Frame(mode,time,elapsed,clip.duration,FlightMotion.Pose(x=observer.x,y=observer.y,z=observer.z),focus,title,status,paused)
+        return Frame(mode,time,elapsed,clip.duration,FlightMotion.Pose(x=observer.x,y=observer.y,z=observer.z),focus,title,status,paused,
+            if(mode==Mode.COMET)cometKind else null,if(mode==Mode.COMET)cometCount else null)
     }
 }

@@ -521,7 +521,7 @@ internal class AltairSky {
     fun warpBackgroundStar(point:Vector3,source:PerspectiveCamera){
         blackHoleLens.warpStar(point,source);solarStorms.warpStar(point,source)
     }
-    fun draw(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,relicState:com.astraquor.game.model.RelicDecoder.Visual?=null,eventTime:Double=0.0){
+    fun draw(source:PerspectiveCamera,inverse:Quaternion?,pose:FlightMotion.Pose,relicState:com.astraquor.game.model.RelicDecoder.Visual?=null,eventTime:Double=0.0,cometKind:com.astraquor.game.model.CelestialEvents.CometKind?=null,cometCount:Int?=null){
         val dt=Gdx.graphics.deltaTime.coerceIn(0f,.05f)
         time=(time+dt)%7200f
         planetTime+=dt.toDouble()
@@ -647,7 +647,7 @@ internal class AltairSky {
         }
         researchVisuals.draw(batch,camera,system.researchSites,pose,inverse,time,relicState)
         solarStorms.draw(camera,pose,inverse,storms)
-        celestialEvents.draw(camera,system,pose,inverse,eventTime,false)
+        celestialEvents.draw(camera,system,pose,inverse,eventTime,false,cometKind,cometCount)
         Gdx.gl.glDepthMask(true)
         Gdx.gl.glClear(GL20.GL_DEPTH_BUFFER_BIT)
     }

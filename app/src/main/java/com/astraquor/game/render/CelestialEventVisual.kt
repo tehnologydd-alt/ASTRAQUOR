@@ -14,37 +14,39 @@ import com.badlogic.gdx.math.Vector3
 import kotlin.math.*
 
 /** Real world-space trajectories with an inexpensive, shared mesh for all
- * soft trails, comae and impact flashes. Two reusable solid nucleus models. */
+ * soft trails, comae and impact flashes. Five lazily cached comet nuclei and one reusable meteor core. */
 internal class CelestialEventVisual {
     private val timeline=CelestialEvents.Timeline()
     private var lastSector=-1
     private var lastTime=Double.NaN
     private var frame=CelestialEvents.Frame(null,emptyList())
-    private val mesh=Mesh(false,16384,0,VertexAttribute.Position(),VertexAttribute.ColorUnpacked())
+    private var lastKind:CelestialEvents.CometKind?=null
+    private var lastCount:Int?=null
+    private val mesh=Mesh(false,32768,0,VertexAttribute.Position(),VertexAttribute.ColorUnpacked())
     private val shader=ShaderProgram(VERTEX,FRAGMENT)
-    private val data=FloatArray(16384*7)
+    private val data=FloatArray(32768*7)
     private var used=0
     private val batch=ModelBatch()
-    private var cometModel:Model?=null
+    private val cometModels=mutableMapOf<CelestialEvents.CometKind,Model>()
+    private val cometInstances=mutableMapOf<CelestialEvents.CometKind,ModelInstance>()
     private var rockModel:Model?=null
-    private var cometInstance:ModelInstance?=null
     private var rockInstance:ModelInstance?=null
     private val sun=DirectionalLight().set(1f,.91f,.79f,-1f,-.2f,0f)
     private val light=Environment().apply{
         set(ColorAttribute(ColorAttribute.AmbientLight,.31f,.34f,.39f,1f));add(sun)
     }
     init{if(!shader.isCompiled)Gdx.app.error("CelestialEvents",shader.log)}
-    private fun core(ice:Boolean):Model{
+    private fun core(ice:Boolean,kind:CelestialEvents.CometKind=CelestialEvents.CometKind.ICE):Model{
         val b=ModelBuilder();b.begin()
-        val colour=if(ice)Color(.67f,.76f,.84f,1f) else Color(.42f,.34f,.29f,1f)
+        val colour=if(ice)tint(kind.nucleus) else Color(.42f,.34f,.29f,1f)
         val attrs=(VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal).toLong()
         val part=b.part("nucleus",GL20.GL_TRIANGLES,attrs,Material(ColorAttribute.createDiffuse(colour)))
         val rows=12;val sides=18
         val points=Array(rows+1){i->Array(sides+1){j->
             val theta=PI.toFloat()*i/rows;val phi=2f*PI.toFloat()*j/sides
             val d=Vector3(sin(theta)*cos(phi),cos(theta),sin(theta)*sin(phi))
-            val p=d.cpy().scl(AsteroidModel.radial(d,if(ice)261 else 262))
-            if(ice)p.scl(1.16f,.84f,1f)
+            val p=d.cpy().scl(AsteroidModel.radial(d,if(ice)261+kind.ordinal*17 else 262))
+            if(ice)p.scl(kind.shape.toFloat(),(1.0/sqrt(kind.shape)*.92).toFloat(),1f)
             MeshPartBuilder.VertexInfo().setPos(p).setNor(d)
         }}
         for(i in 0 until rows)for(j in 0 until sides){
@@ -54,17 +56,14 @@ internal class CelestialEventVisual {
         }
         return b.end()
     }
-    private fun nucleus(ice:Boolean):ModelInstance{
-        if(ice){
-            if(cometInstance==null){val m=core(true);cometModel=m;cometInstance=ModelInstance(m)}
-            return requireNotNull(cometInstance)
-        }
+    private fun nucleus(ice:Boolean,kind:CelestialEvents.CometKind=CelestialEvents.CometKind.ICE):ModelInstance{
+        if(ice)return cometInstances.getOrPut(kind){ModelInstance(cometModels.getOrPut(kind){core(true,kind)})}
         if(rockInstance==null){val m=core(false);rockModel=m;rockInstance=ModelInstance(m)}
         return requireNotNull(rockInstance)
     }
-    private fun sample(system:GalaxySystem,time:Double):CelestialEvents.Frame{
-        if(lastSector!=system.id||lastTime!=time){
-            lastSector=system.id;lastTime=time;frame=timeline.sample(system,time)
+    private fun sample(system:GalaxySystem,time:Double,kind:CelestialEvents.CometKind?,count:Int?):CelestialEvents.Frame{
+        if(lastSector!=system.id||lastTime!=time||lastKind!=kind||lastCount!=count){
+            lastSector=system.id;lastTime=time;lastKind=kind;lastCount=count;frame=timeline.sample(system,time,kind,count)
         }
         return frame
     }
@@ -116,8 +115,8 @@ internal class CelestialEventVisual {
             quad(ring(j,.94f),ring(j+1,.94f),ring(j+1,1.06f),ring(j,1.06f),tint,opacity,opacity,0f,0f)
         }
     }
-    fun draw(cam:PerspectiveCamera,system:GalaxySystem,pose:FlightMotion.Pose,inverse:Quaternion?,time:Double,local:Boolean){
-        val events=sample(system,time)
+    fun draw(cam:PerspectiveCamera,system:GalaxySystem,pose:FlightMotion.Pose,inverse:Quaternion?,time:Double,local:Boolean,kind:CelestialEvents.CometKind?=null,count:Int?=null){
+        val events=sample(system,time,kind,count)
         val origin=TrafficPoint(pose.x,pose.y,pose.z)
         val unit=if(local)ShipScale.sceneMetresPerUnit.toDouble() else AltairSystem.METRES_PER_SKY_UNIT
         fun direction(p:TrafficPoint):Vector3{
@@ -126,16 +125,16 @@ internal class CelestialEventVisual {
             return v
         }
         fun point(p:TrafficPoint)=direction((p-origin)*(1.0/unit))
-        val comet=events.comet?.takeIf{(it.position.distance(origin)<LOCAL_RANGE)==local}
-        if(comet==null&&(local||events.meteors.isEmpty()))return
+        val comets=events.comets.filter{(it.position.distance(origin)<LOCAL_RANGE)==local}
+        if(comets.isEmpty()&&(local||events.meteors.isEmpty()))return
         used=0
         // Opaque cores share the lighting and the ordinary depth buffer.
         batch.begin(cam)
-        if(comet!=null){
+        for(comet in comets){
             val p=point(comet.position)
             val radius=(comet.radius/unit).toFloat()
-            if(cam.frustum.sphereInFrustum(p,radius*1.4f)){
-                val instance=nucleus(true)
+            if(cam.frustum.sphereInFrustum(p,radius*1.7f)){
+                val instance=nucleus(true,comet.kind)
                 instance.transform.idt().translate(p).rotate(Vector3.Y,comet.spin).rotate(Vector3.X,comet.spin*.27f).scale(radius,radius,radius)
                 sun.direction.set(direction(comet.antiSun)).nor()
                 batch.render(instance,light)
@@ -153,21 +152,24 @@ internal class CelestialEventVisual {
         }
         batch.end()
         if(!shader.isCompiled)return
-        if(comet!=null){
+        for(comet in comets){
             val p=point(comet.position)
             // A modest, continuous distance correction keeps the comet legible
             // in free flight without enlarging its physical nucleus or trajectory.
             val distance=comet.position.distance(origin)
             val boost=CometVisibility.scale(distance)
             val tail=comet.tailLength*1.18
+            val ion=tint(comet.kind.ion)
+            val dustTint=tint(comet.kind.dust)
+            val coreTint=ion.cpy().lerp(Color.WHITE,.65f)
             val extent=(tail/unit).toFloat()
             val middle=point(comet.position+comet.antiSun*(tail*.45))
             if(cam.frustum.sphereInFrustum(middle,extent*.92f)){
-                glow(cam,p,(comet.radius*7.0*boost/unit).toFloat(),COMET_ICE,comet.opacity*.77f)
+                glow(cam,p,(comet.radius*7.0*boost/unit).toFloat(),ion,comet.opacity*.77f)
                 // The bright coma lies just in front of the nucleus, not behind
                 // its opaque depth, while remaining occluded by other bodies.
                 val front=p.cpy().mulAdd(cam.position.cpy().sub(p).nor(),(comet.radius*1.25/unit).toFloat())
-                glow(cam,front,(comet.radius*2.8*boost/unit).toFloat(),COMET_CORE,comet.opacity*.82f)
+                glow(cam,front,(comet.radius*2.8*boost/unit).toFloat(),coreTint,comet.opacity*.82f)
                 val backwards=comet.velocity.unit()*(-1.0)
                 // A broad dusty tail and a narrower, brighter ion stream
                 // have independent soft falloff and no hard outline.
@@ -177,18 +179,18 @@ internal class CelestialEventVisual {
                     val widths=FloatArray(divisions+1);val alphas=FloatArray(divisions+1)
                     for(i in 0..divisions){
                         val t=i.toDouble()/divisions
-                        val bend=if(dust)tail*.39*t*t else tail*.035*t*t
+                        val bend=if(dust)tail*.39*comet.kind.bend*t*t else tail*.035*comet.kind.bend*t*t
                         val length=tail*(if(dust).74 else 1.0)*t
                         positions.add(point(comet.position+comet.antiSun*length+backwards*bend))
-                        widths[i]=(((comet.radius*(if(dust)1.8 else 1.0)+tail*(if(dust).104 else .042)*t)/unit)*boost).toFloat()
+                        widths[i]=(((comet.radius*(if(dust)1.8 else 1.0)+tail*(if(dust).104 else .042)*t)/unit)*boost*comet.kind.width).toFloat()
                         alphas[i]=(comet.opacity*(1.0-t).pow(1.0)*(if(dust).49 else .82)*
                             (.94+.06*sin(t*31.0-time*.85))).toFloat()
                     }
-                    ribbon(cam,positions,widths,alphas,if(dust)COMET_DUST else COMET_ICE)
+                    ribbon(cam,positions,widths,alphas,if(dust)dustTint else ion)
                     if(!dust){
                         val spine=FloatArray(widths.size){widths[it]*.30f}
                         val light=FloatArray(alphas.size){alphas[it]*.34f}
-                        ribbon(cam,positions,spine,light,COMET_CORE)
+                        ribbon(cam,positions,spine,light,coreTint)
                     }
                 }
             }
@@ -226,12 +228,10 @@ internal class CelestialEventVisual {
         mesh.setVertices(data,0,used);mesh.render(shader,GL20.GL_TRIANGLES,0,used/7)
         gl.glDepthMask(true);gl.glDisable(GL20.GL_BLEND)
     }
-    fun dispose(){batch.dispose();mesh.dispose();shader.dispose();cometModel?.dispose();rockModel?.dispose()}
+    fun dispose(){batch.dispose();mesh.dispose();shader.dispose();cometModels.values.forEach{it.dispose()};rockModel?.dispose()}
     companion object{
         private const val LOCAL_RANGE=26_000.0
-        private val COMET_ICE=Color(.36f,.76f,1f,1f)
-        private val COMET_CORE=Color(.79f,.92f,1f,1f)
-        private val COMET_DUST=Color(.86f,.79f,.65f,1f)
+        private fun tint(rgb:Int)=Color(((rgb shr 16) and 255)/255f,((rgb shr 8) and 255)/255f,(rgb and 255)/255f,1f)
         private val WHITE=Color(1f,.96f,.86f,1f)
         private val DUST=Color(.71f,.68f,.55f,1f)
         private val FIRE=Color(1f,.39f,.09f,1f)

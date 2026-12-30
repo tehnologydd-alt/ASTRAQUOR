@@ -31,6 +31,28 @@ class CelestialEventsTest {
             prev=c
         }
     }
+    @Test fun cometGroupsKeepDistinctColoursAndContinuousOrbits(){
+        val system=GalaxyCatalog.systems.first()
+        val timeline=CelestialEvents.Timeline()
+        for(kind in CelestialEvents.CometKind.values()){
+            val first=timeline.sample(system,0.0,kind,3).comets
+            assertEquals(3,first.size)
+            assertEquals(kind,first.first().kind)
+            assertEquals(3,first.map{it.kind}.distinct().size)
+            assertEquals(3,first.map{it.position}.distinct().size)
+            var prior=first
+            for(t in 2..1000 step 2){
+                val group=timeline.sample(system,t.toDouble(),kind,3).comets
+                for(i in group.indices){
+                    assertEquals(prior[i].kind,group[i].kind)
+                    assertEquals(1f,group[i].opacity,0f)
+                    assertTrue(group[i].position.distance(prior[i].position)<=8401.0)
+                }
+                prior=group
+            }
+        }
+        assertEquals(setOf(1,2,3),(0..99).map{CelestialEvents.cometCount(it)}.toSet())
+    }
     @Test fun meteorsReachSurfaceAndExpire(){
         val system=GalaxyCatalog.systems.first()
         val timeline=CelestialEvents.Timeline()

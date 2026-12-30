@@ -13,6 +13,8 @@ internal class CelestialTrialView(private val t:Theme,private val trial:Celestia
     private val pause=t.button("Пауза"){trial.togglePause();refresh()}
     private val speed=t.button("Скорость ×1"){trial.toggleSlow();refresh()}
     private val nextPlanet=t.button("Следующая планета"){if(trial.snapshot()?.mode==CelestialTrial.Mode.COMET)trial.toggleCometEclipse() else trial.nextPlanet();refresh()}
+    private val nextKind=t.button("Тип кометы"){trial.nextCometKind();refresh()}
+    private val nextCount=t.button("Группа: 1"){trial.nextCometCount();refresh()}
     private val updater=object:Runnable{
         override fun run(){refresh();postDelayed(this,150)}
     }
@@ -38,6 +40,8 @@ internal class CelestialTrialView(private val t:Theme,private val trial:Celestia
         controls.addView(t.button("Повтор"){trial.replay();refresh()},LinearLayout.LayoutParams(0,t.dp(37),1f))
         controls.addView(speed,LinearLayout.LayoutParams(0,t.dp(37),1f))
         controls.addView(nextPlanet,LinearLayout.LayoutParams(0,t.dp(37),1f))
+        controls.addView(nextKind,LinearLayout.LayoutParams(0,t.dp(37),1f))
+        controls.addView(nextCount,LinearLayout.LayoutParams(0,t.dp(37),1f))
         footer.addView(controls)
         addView(footer,LayoutParams(-1,-2,Gravity.BOTTOM).apply{setMargins(t.dp(6),0,t.dp(6),t.dp(5))})
         refresh()
@@ -48,6 +52,10 @@ internal class CelestialTrialView(private val t:Theme,private val trial:Celestia
         clock.text="${f.elapsed.toInt()} / ${f.duration.toInt()} с · Альтаир-7"
         pause.text=if(f.paused)"Продолжить" else "Пауза"
         speed.text=if(trial.slow())"Скорость ×0.35" else "Скорость ×1"
+        nextKind.visibility=if(f.mode==CelestialTrial.Mode.COMET)android.view.View.VISIBLE else android.view.View.GONE
+        nextCount.visibility=nextKind.visibility
+        nextKind.text=f.cometKind?.label?:"Тип кометы"
+        nextCount.text="Группа: "+(f.cometCount?:1)
         nextPlanet.isEnabled=f.mode==CelestialTrial.Mode.PLANET||(f.mode==CelestialTrial.Mode.COMET&&trial.hasCometEclipse())
         nextPlanet.text=if(f.mode==CelestialTrial.Mode.COMET){if(trial.isCometEclipse())"Облёт кометы" else "За планетой"} else "Следующая планета"
     }
