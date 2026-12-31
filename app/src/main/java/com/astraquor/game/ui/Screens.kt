@@ -115,11 +115,11 @@ internal class TabletNav(private val t:Theme,private val open:(String)->Unit,pri
     private val left=listOf("Корабль" to "Ангар","Вооружение" to "Вооружение","Защита" to "Генераторы щитов","Двигатели" to "Двигатели","Журнал" to "Журнал")
     private val right=listOf("Дроны" to "Дроны","Авиация" to "Ангарные отсеки","Производство" to "Бортовой ИИ","Экипаж" to "Экипаж","Фракции" to "Фракции")
     private val lower=listOf("Карта" to "Карта сектора","Задания" to "Задания","Трюм" to "Грузовой трюм","Настройки" to "Настройки")
-    private val groups=listOf(listOf("Ангар","Модули","Улучшения","Реакторы","Инвентарь"),listOf("Вооружение","Ракеты"),listOf("Генераторы щитов","Бронепластины"),listOf("Двигатели"),listOf("Журнал","База данных"),listOf("Дроны"),listOf("Ангарные отсеки","Палубная группа"),listOf("Бортовой ИИ","План производства","Производственные линии","Переработка","Лаборатория"),listOf("Экипаж"),listOf("Фракции"),listOf("Карта сектора","Карта","Сканер","Сканеры"),listOf("Задания"),listOf("Грузовой трюм","Склад","Распределение трюма"),listOf("Настройки","Звук","Звуковые эффекты","Управление","Полигон"))
+    private val groups=listOf(listOf("Ангар","Модули","Улучшения","Реакторы","Инвентарь"),listOf("Вооружение","Ракеты"),listOf("Генераторы щитов","Бронепластины"),listOf("Двигатели"),listOf("Журнал","База данных"),listOf("Дроны"),listOf("Ангарные отсеки","Палубная группа","Модернизация авиации"),listOf("Бортовой ИИ","План производства","Производственные линии","Переработка","Лаборатория"),listOf("Экипаж"),listOf("Фракции"),listOf("Карта сектора","Карта","Сканер","Сканеры"),listOf("Задания"),listOf("Грузовой трюм","Склад","Распределение трюма"),listOf("Настройки","Звук","Звуковые эффекты","Управление","Полигон"))
     private val all=left+right+lower
     private val active=groups.indexOfFirst{page in it}
     private fun short(dest:String)=when(dest){
-        "Вооружение"->"Турели";"Генераторы щитов"->"Щиты";"Бронепластины"->"Броня";"Бортовой ИИ"->"Чертежи";"План производства"->"План ИИ";"Производственные линии"->"Линии";"Ангарные отсеки"->"Отсеки";"Палубная группа"->"3D-осмотр";"Грузовой трюм"->"Трюм";"Распределение трюма"->"Отсеки";"Магазин"->"Торговля";"Звуковые эффекты"->"Эффекты";"Карта сектора"->"Сектор";"Карта"->"Галактика";"Сканер"->"Ресурсы";"Сканеры"->"Сканеры";else->dest
+        "Вооружение"->"Турели";"Генераторы щитов"->"Щиты";"Бронепластины"->"Броня";"Бортовой ИИ"->"Чертежи";"План производства"->"План ИИ";"Производственные линии"->"Линии";"Ангарные отсеки"->"Отсеки";"Палубная группа"->"3D-осмотр";"Модернизация авиации"->"Модернизация";"Грузовой трюм"->"Трюм";"Распределение трюма"->"Отсеки";"Магазин"->"Торговля";"Звуковые эффекты"->"Эффекты";"Карта сектора"->"Сектор";"Карта"->"Галактика";"Сканер"->"Ресурсы";"Сканеры"->"Сканеры";else->dest
     }
     val railWidth get()=t.dp((t.c.resources.configuration.screenWidthDp*.115f).toInt().coerceIn(70,104))
     fun action(label:String,dest:String,run:()->Unit)=tabletButton(t,label,all.getOrNull(active)?.second==dest,run).apply{
@@ -970,7 +970,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             TabletNav(t,open,page).subnav()?.let{center.addView(it)}
         }
         val body=t.column()
-        val fixed=page in listOf("Модули","Улучшения","Карта","Карта сектора","Ангар","Вооружение","Инвентарь","Склад","Грузовой трюм","Распределение трюма","Бортовой ИИ","План производства","Производственные линии","Переработка","Лаборатория","Двигатели","Реакторы","Бронепластины","Генераторы щитов","Сканеры","Ракеты","Сканер","Экипаж","Задания","Ангарные отсеки","Звук","Звуковые эффекты","Управление","Настройки","База данных") || (tablet!=null&&page in listOf("Дроны","Фракции"))
+        val fixed=page in listOf("Модули","Улучшения","Карта","Карта сектора","Ангар","Вооружение","Инвентарь","Склад","Грузовой трюм","Распределение трюма","Бортовой ИИ","План производства","Производственные линии","Переработка","Лаборатория","Двигатели","Реакторы","Бронепластины","Генераторы щитов","Сканеры","Ракеты","Сканер","Экипаж","Задания","Ангарные отсеки","Модернизация авиации","Звук","Звуковые эффекты","Управление","Настройки","База данных") || (tablet!=null&&page in listOf("Дроны","Фракции"))
         if(fixed)center.addView(body,LinearLayout.LayoutParams(-1,0,1f))
         else{
             val scroll=ScrollView(t.c).apply{isFillViewport=true;addView(body)}
@@ -1101,7 +1101,63 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 info.addView(t.text("Габариты и парковочные места. Управление вылетом — в разделе авиации.",10f,t.muted))
                 split.addView(info,LinearLayout.LayoutParams(0,-1,1f))
                 body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
-                val actions=t.row();smallAction(actions,"Назад в ангар"){open("Ангар")};smallAction(actions,"Управление авиацией"){open("Дроны")};smallAction(actions,"3D-осмотр"){open("Палубная группа")};body.addView(actions)
+                val actions=t.row();smallAction(actions,"Назад в ангар"){open("Ангар")};smallAction(actions,"Управление авиацией"){open("Дроны")};smallAction(actions,"3D-осмотр"){open("Палубная группа")};smallAction(actions,"Модернизация"){open("Модернизация авиации")};body.addView(actions)
+            }
+            "Модернизация авиации"->{
+                val tech=s.technology.level(TechTrack.AVIATION)
+                body.addView(t.text("АВИАЦИЯ М7 · "+if(s.prologue.active)"исследование "+tech+" / 3" else "все чертежи доступны",12f,t.gold,true))
+                val pair=t.row()
+                for(kind in FighterWing.Kind.values()){
+                    val item=if(kind==FighterWing.Kind.LIGHT)CargoItem.LIGHT_FIGHTER else CargoItem.HEAVY_FIGHTER
+                    val card=detailPanel()
+                    val mark=s.fighters.mark(kind)
+                    val next=(mark+1).coerceAtMost(FighterWing.MAX_MARK)
+                    val header=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
+                    header.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(46),t.dp(37)))
+                    val names=t.column()
+                    names.addView(t.text(kind.label+" · Модификация "+mark+" / 3",13f,t.gold,true))
+                    names.addView(t.text("В составе: "+s.fighters.total(kind)+" / "+FighterWing.COUNT_PER_KIND+" · готовых в запасе: "+s.productionQuantity(item),10f,t.white))
+                    header.addView(names,LinearLayout.LayoutParams(0,-2,1f));card.addView(header)
+                    fun stat(label:String,current:Int,after:Int,suffix:String){
+                        val delta=if(mark<FighterWing.MAX_MARK)"  →  "+after+suffix else ""
+                        card.addView(t.text(label+": "+current+suffix+delta,10.5f,t.white,true))
+                    }
+                    stat("Скорость",s.fighters.flightSpeed(kind).toInt(),(kind.speed*(100+s.fighters.speedBonus(kind,next))/100f).toInt()," м/с")
+                    stat("Урон основного оружия",s.fighters.weaponDamage(kind,kind.gun),kind.gun.damage*(100+s.fighters.damageBonus(kind,next))/100,"")
+                    stat("Снижение входящего урона",s.fighters.protectionBonus(kind),s.fighters.protectionBonus(kind,next),"%")
+                    val materialList=t.column()
+                    materialList.addView(t.text(if(mark==FighterWing.MAX_MARK)"Все модификации установлены" else "КОМПЛЕКТ МОДЕРНИЗАЦИИ · "+next,10f,t.gold,true))
+                    s.fighterUpgradeMaterials(kind).forEach{need->
+                        val row=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
+                        row.addView(MaterialGlyph(t,need.item),LinearLayout.LayoutParams(t.dp(19),t.dp(19)))
+                        row.addView(t.text(need.item.label,10f,t.white).apply{maxLines=2},LinearLayout.LayoutParams(0,-2,1f))
+                        row.addView(t.text(need.available.toString()+" / "+need.required,10f,if(need.missing>0)0xffff777d.toInt() else 0xff70e5a8.toInt(),true))
+                        materialList.addView(row)
+                    }
+                    card.addView(ScrollView(t.c).apply{addView(materialList);isFillViewport=false},LinearLayout.LayoutParams(-1,0,1f))
+                    val block=s.fighterUpgradeBlock(kind)
+                    val ready=s.canUpgradeFighter(kind)
+                    card.addView(t.text(block?:if(ready)"Комплект готов · применится ко всему классу" else "Не хватает свободных комплектующих",9.5f,if(ready)0xff70e5a8.toInt() else t.muted).apply{maxLines=2})
+                    card.addView(tabletButton(t,if(mark>=FighterWing.MAX_MARK)"Установлено" else "Установить модификацию "+next,ready){
+                        if(s.upgradeFighter(kind))update(page)else notice("Проверьте материалы и готовность ангара")
+                    }.apply{isEnabled=ready},LinearLayout.LayoutParams(-1,t.compactHeight(33,28)))
+                    val actions=t.row()
+                    actions.addView(tabletButton(t,if(s.productTechAllowed(item))"Изготовить" else "Изучить чертёж"){
+                        if(s.productTechAllowed(item)){
+                            productionFilter=3;productionChoice=ProductionPlanner.targets.indexOf(item).coerceAtLeast(0);productionPages["catalog"]=0;open("Бортовой ИИ")
+                        }else open("Лаборатория")
+                    },LinearLayout.LayoutParams(0,t.compactHeight(34,29),1f))
+                    actions.addView(tabletButton(t,"Пополнить"){
+                        if(s.replenishHangar(item,Int.MAX_VALUE)>0)update(page)else notice("Нет готовых аппаратов или М7 не остановлен")
+                    }.apply{isEnabled=s.replaceableAirframes(item)>0},LinearLayout.LayoutParams(0,t.compactHeight(34,29),1f))
+                    card.addView(actions)
+                    pair.addView(card,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(t.dp(2),0,t.dp(2),0)})
+                }
+                body.addView(pair,LinearLayout.LayoutParams(-1,0,1f))
+                val row=t.row()
+                smallAction(row,"Лаборатория"){open("Лаборатория")}
+                smallAction(row,"Управление вылетом"){droneTab=0;open("Дроны")}
+                body.addView(row)
             }
             "Фракции"->{
                 if(prefs.getBoolean("experimental",false)||s.prologue.active){
@@ -2671,7 +2727,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                                 val light=kind==FighterWing.Kind.LIGHT
                                 val item=if(light)CargoItem.LIGHT_FIGHTER else CargoItem.HEAVY_FIGHTER
                                 val card=panel()
-                                card.addView(t.text(kind.label.uppercase(),13f,t.orange,true))
+                                card.addView(t.text(kind.label.uppercase()+" · МК "+s.fighters.mark(kind),13f,t.orange,true))
                                 card.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(-1,0,1f))
                                 card.addView(t.text(if(light)"Кинетические пулемёты" else "Лазеры + ракеты",11f,t.white))
                                 val available=s.fighters.available(kind)
@@ -2698,6 +2754,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                                 pair.addView(card,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(t.dp(2),0,t.dp(2),0)})
                             }
                             content.addView(pair,LinearLayout.LayoutParams(-1,0,1f))
+                            content.addView(flat("Модернизация / производство"){open("Модернизация авиации")},LinearLayout.LayoutParams(-1,t.compactHeight(30,25)))
                         }else{
                             val item=when(selected){1->CargoItem.MINING_DRONE;2->CargoItem.PROBE;else->CargoItem.REPAIR_DRONE}
                             val active=when(selected){1->s.mining.active;2->s.scout.active;else->s.repairDrone.active}

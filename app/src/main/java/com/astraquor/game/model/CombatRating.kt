@@ -63,11 +63,11 @@ object CombatRatings {
         val light=s.fighters.total(FighterWing.Kind.LIGHT)
         val heavy=s.fighters.total(FighterWing.Kind.HEAVY)
         val l=FighterWing.Kind.LIGHT;val h=FighterWing.Kind.HEAVY
-        val missile=FighterWing.Weapon.MISSILE.damage*FighterWing.HEAVY_MISSILES/WINDOW
+        val missile=s.fighters.weaponDamage(h,FighterWing.Weapon.MISSILE)*FighterWing.HEAVY_MISSILES/WINDOW
         // One launchable wing, not drones in the warehouse. Allow for sortie
         // launch time and manoeuvring instead of crediting constant firing.
-        return FIGHTER_PARTICIPATION*(light*gunOutput(l.gun.damage,l.gunInterval,l.gun.range.toDouble())+
-            heavy*(gunOutput(h.gun.damage,h.gunInterval,h.gun.range.toDouble())+missile))
+        return FIGHTER_PARTICIPATION*(light*gunOutput(s.fighters.weaponDamage(l,l.gun),l.gunInterval,l.gun.range.toDouble())+
+            heavy*(gunOutput(s.fighters.weaponDamage(h,h.gun),h.gunInterval,h.gun.range.toDouble())+missile))
     }
 
     fun player(s:GameState):CombatRating {

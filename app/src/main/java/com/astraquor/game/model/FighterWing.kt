@@ -26,7 +26,7 @@ class FighterWing {
     }
     data class Shot(val weapon:Weapon,val start:Vector3,val end:Vector3,val progress:Float,val impact:Boolean,val id:Int)
     private data class Enemy(val id:Int,val name:String,val position:Vector3,val training:Boolean)
-    private class Round(val id:Int,val weapon:Weapon,val target:Int,val training:Boolean,
+    private class Round(val id:Int,val weapon:Weapon,val damage:Int,val target:Int,val training:Boolean,
         val start:Vector3,var end:Vector3,val duration:Float){
         var age=0f;var hit=false;var impactAge=0f
         val missile=if(weapon==Weapon.MISSILE)FighterMissileFlight(start,end) else null
@@ -38,6 +38,7 @@ class FighterWing {
     }
     companion object {
         const val COUNT_PER_KIND=8
+        const val MAX_MARK=3
         const val HEAVY_MISSILES=4
         const val MISSILE_INTERVAL=6f
         const val OPERATING_RADIUS=12000f
@@ -54,6 +55,22 @@ class FighterWing {
     private fun vector(p:TrafficPoint)=Vector3(p.x.toFloat(),p.y.toFloat(),p.z.toFloat())
     private data class HostileFire(val id:Int,val start:Vector3,val end:Vector3,var age:Float=0f)
     private val hostile=mutableListOf<HostileFire>()
+    // Each mark is a workshop standard for one class, applied to present
+    // and newly assembled airframes; it never changes the NPC fighter fit.
+    private val marks=IntArray(Kind.values().size){1}
+    fun mark(kind:Kind)=marks[kind.ordinal]
+    fun restoreMark(kind:Kind,value:Int){marks[kind.ordinal]=value.coerceIn(1,MAX_MARK)}
+    fun resetMarks(){marks.fill(1)}
+    internal fun installNextMark(kind:Kind):Boolean{
+        if(active||total(kind)==0||mark(kind)>=MAX_MARK)return false
+        marks[kind.ordinal]++;rosterDirty=true;return true
+    }
+    fun speedBonus(kind:Kind,mark:Int=mark(kind))=(mark.coerceIn(1,MAX_MARK)-1)*(if(kind==Kind.LIGHT)10 else 6)
+    fun damageBonus(kind:Kind,mark:Int=mark(kind))=(mark.coerceIn(1,MAX_MARK)-1)*(if(kind==Kind.LIGHT)10 else 12)
+    fun protectionBonus(kind:Kind,mark:Int=mark(kind))=(mark.coerceIn(1,MAX_MARK)-1)*(if(kind==Kind.LIGHT)8 else 12)
+    fun flightSpeed(kind:Kind)=kind.speed*(100+speedBonus(kind))/100f
+    fun weaponDamage(kind:Kind,weapon:Weapon)=weapon.damage*(100+damageBonus(kind))/100
+    fun protectedDamage(kind:Kind,damage:Int)=((damage.coerceAtLeast(0).toLong()*(100-protectionBonus(kind)))/100).toInt()
     private val hulls=Array(Kind.values().size){k->IntArray(COUNT_PER_KIND){Kind.values()[k].maxHull}}
     private var rosterDirty=false
     fun hull(kind:Kind,index:Int)=hulls[kind.ordinal][index]
@@ -75,7 +92,7 @@ class FighterWing {
         }
         return restored
     }
-    fun freshRoster(){reset();for(kind in Kind.values())hulls[kind.ordinal].fill(kind.maxHull);rosterDirty=true}
+    fun freshRoster(){reset();resetMarks();for(kind in Kind.values())hulls[kind.ordinal].fill(kind.maxHull);rosterDirty=true}
     fun consumeRosterChange():Boolean{val dirty=rosterDirty;rosterDirty=false;return dirty}
     private var nextShot=0
     private var sector=""
@@ -162,7 +179,7 @@ class FighterWing {
         }
         val start=FlightAttitude.rotation(-c.yaw,NpcFlight.pitch(point(c.dir)),c.roll).transform(origin).add(c.pos)
         val duration=if(w==Weapon.LASER).18f else (start.dst(end)/w.speed).coerceAtLeast(.15f)
-        rounds.add(Round(nextShot++,w,t.id,t.training,start,end.cpy(),duration))
+        rounds.add(Round(nextShot++,w,weaponDamage(c.kind,w),t.id,t.training,start,end.cpy(),duration))
     }
     fun interceptAttack(s:GameState,attacker:CombatTarget,damage:Int,muzzles:List<TurretRig.Muzzle> = emptyList()):Boolean{
         val from=localTarget(s,attacker)
@@ -181,7 +198,7 @@ class FighterWing {
         val c=craft.firstOrNull{it.id==id}?:return false
         val index=id%100
         val protection=100+s.crew.bonus(CrewSkill.FIGHTER_HULL)
-        val incoming=(damage.coerceAtLeast(0).toLong()*(100-s.crew.bonus(CrewSkill.FIGHTER_SHIELD))/protection).toInt()
+        val incoming=(protectedDamage(c.kind,damage).toLong()*(100-s.crew.bonus(CrewSkill.FIGHTER_SHIELD))/protection).toInt()
         val left=(hull(c.kind,index)-incoming).coerceAtLeast(0)
         if(left==hull(c.kind,index))return false
         restoreHull(c.kind,index,left);rosterDirty=true
@@ -192,7 +209,7 @@ class FighterWing {
         val delta=goal.cpy().sub(c.pos)
         val distance=delta.len()
         if(distance<1f){c.pos.set(goal);return true}
-        val step=min(distance,c.kind.speed*dt)
+        val step=min(distance,flightSpeed(c.kind)*dt)
         val direct=delta.nor()
         val safe=rocks+listOf(Vector3() to 535f)
         val radial=c.pos.cpy().nor()
@@ -246,7 +263,7 @@ class FighterWing {
             }
             if(target==null){shots.remove();continue}
             r.hit=true
-            val damage=r.weapon.damage*(100+s.crew.bonus(CrewSkill.FIGHTER_DAMAGE))/100
+            val damage=r.damage*(100+s.crew.bonus(CrewSkill.FIGHTER_DAMAGE))/100
             val destroyed=if(target.training)s.targeting.damage(target.id,damage) else s.damagePlayerTraffic(target.id,damage)
             s.crew.award(CrewMember.WALD,if(destroyed)25L else 2L)
             if(destroyed){s.kills++;s.log("Палубная группа: уничтожен "+target.name)}
@@ -258,7 +275,7 @@ class FighterWing {
         val patrolGoals=mutableMapOf<Int,Vector3>()
         for((kind,members) in formation){
             val group=members.sortedBy{it.id}
-            patrolAngles[kind.ordinal]=(patrolAngles[kind.ordinal]+dt*kind.speed*.82/10000.0)%(2*Math.PI)
+            patrolAngles[kind.ordinal]=(patrolAngles[kind.ordinal]+dt*flightSpeed(kind)*.82/10000.0)%(2*Math.PI)
             group.forEachIndexed{i,c->patrolGoals[c.id]=vector(fighterPatrolPoint(patrolAngles[kind.ordinal],i))}
             for((index,pair) in group.chunked(2).withIndex()){
                 val lead=pair.first()

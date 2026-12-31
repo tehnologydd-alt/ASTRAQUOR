@@ -2322,7 +2322,7 @@ class GameState {
     }
     /** Only StateStore invokes this for a new normal campaign; test fixtures and old saves keep their loadout. */
     fun initializePrologue(){
-        prologue.start();technology.reset()
+        prologue.start();technology.reset();fighters.resetMarks()
         sector=PrologueProgress.START_SECTOR
         restoreFlight(motion.restoreStopped(pose));speed=0
         credits=0
@@ -2370,6 +2370,7 @@ class GameState {
         CargoItem.values().filter{cargo[it.ordinal]>0||warehouse[it.ordinal]>0||productionGoals[it.ordinal]>0}.forEach{technology.grant(M7Tech.product(it))}
         workshop.jobs.filterNotNull().forEach{technology.grant(M7Tech.product(it.item))}
         if(fighters.total(FighterWing.Kind.HEAVY)>0)technology.grant(M7Tech.product(CargoItem.HEAVY_FIGHTER))
+        FighterWing.Kind.values().forEach{technology.grant(TechRequirement(TechTrack.AVIATION,fighters.mark(it)))}
     }
     val prologueRepairActive get()=when(prologue.stage){
         PrologueProgress.Stage.SCAN,PrologueProgress.Stage.MINE,PrologueProgress.Stage.PIRATES,PrologueProgress.Stage.SALVAGE,PrologueProgress.Stage.RESTORE->true
@@ -2704,6 +2705,40 @@ class GameState {
         }
         return workshop.advance(this,dt)||moved
     }
+    /** Class-specific workshop refit. Uses unreserved parts only, and
+     * applies to all present and future fighters of this class. */
+    fun fighterUpgradeRecipe(kind:FighterWing.Kind):Map<CargoItem,Int>{
+        val tier=fighters.mark(kind)
+        if(tier>=FighterWing.MAX_MARK)return emptyMap()
+        val heavy=if(kind==FighterWing.Kind.HEAVY)2 else 1
+        return linkedMapOf(CargoItem.MOTOR to heavy*tier,CargoItem.CONTROL to heavy*tier,
+            CargoItem.ARMOR_PANEL to 2*heavy*tier,CargoItem.CHIP to 4*heavy*tier)
+    }
+    fun fighterUpgradeBlock(kind:FighterWing.Kind):String?{
+        val next=fighters.mark(kind)+1
+        if(next>FighterWing.MAX_MARK)return "Максимальная модификация"
+        techBlock(TechRequirement(TechTrack.AVIATION,next))?.let{return it}
+        if(fighters.total(kind)==0)return "Сначала изготовьте и пополните хотя бы один истребитель"
+        if(!jumpDriveAssemblySafe)return "Остановите М7, завершите бой и верните палубные аппараты"
+        return null
+    }
+    fun fighterUpgradeMaterials(kind:FighterWing.Kind):List<M7Workshop.MaterialAvailability>{
+        val reserved=workshop.reservationsFor(null,productionReservations())
+        return fighterUpgradeRecipe(kind).map{(item,n)->
+            val held=reserved[item.ordinal].coerceAtLeast(0).toLong()
+            M7Workshop.MaterialAvailability(item,n.toLong(),(M7Workshop.stock(item,cargo,warehouse)-held).coerceAtLeast(0),held)
+        }
+    }
+    fun canUpgradeFighter(kind:FighterWing.Kind)=fighterUpgradeBlock(kind)==null&&fighterUpgradeMaterials(kind).all{it.missing==0L}
+    fun upgradeFighter(kind:FighterWing.Kind):Boolean{
+        if(!canUpgradeFighter(kind))return false
+        val recipe=fighterUpgradeRecipe(kind)
+        if(!fighters.installNextMark(kind))return false
+        for((item,n) in recipe)check(M7Workshop.consumePacked(item,n,cargo,warehouse))
+        refreshProductionPlan()
+        log("М7 · Авиация: "+kind.label+" · модификация "+fighters.mark(kind))
+        return true
+    }
     fun lostAirframes(item:CargoItem)=when(item){
         CargoItem.MINING_DRONE->mining.integrity.count-mining.integrity.available
         CargoItem.PROBE->scout.integrity.count-scout.integrity.available
@@ -2712,7 +2747,7 @@ class GameState {
         CargoItem.HEAVY_FIGHTER->FighterWing.COUNT_PER_KIND-fighters.total(FighterWing.Kind.HEAVY)
         else->0
     }
-    fun replaceableAirframes(item:CargoItem)=if(jumpDriveAssemblySafe)
+    fun replaceableAirframes(item:CargoItem)=if(jumpDriveAssemblySafe&&productTechAllowed(item))
         minOf(lostAirframes(item).toLong(),unreservedPacked(item)).toInt() else 0
     fun replenishHangar(item:CargoItem,requested:Int=1):Int{
         val count=minOf(requested,replaceableAirframes(item))

@@ -2,6 +2,46 @@ package com.astraquor.game.model
 import org.junit.Assert.*
 import org.junit.Test
 class FighterWingTest{
+    @Test fun classRefitRequiresResearchAndConsumesFreeParts(){
+        val s=GameState()
+        val light=FighterWing.Kind.LIGHT;val heavy=FighterWing.Kind.HEAVY
+        s.prologue.restore("COMPLETE:0")
+        assertFalse(s.canUpgradeFighter(light))
+        s.technology.grant(TechRequirement(TechTrack.AVIATION,2))
+        assertFalse(s.canUpgradeFighter(light))
+        val recipe=s.fighterUpgradeRecipe(light)
+        for((item,n) in recipe)s.warehouse[item.ordinal]=n
+        assertTrue(s.canUpgradeFighter(light))
+        val baseRating=s.combatRating.firepower
+        assertTrue(s.upgradeFighter(light))
+        assertEquals(2,s.fighters.mark(light))
+        assertEquals(1,s.fighters.mark(heavy))
+        for((item,_) in recipe)assertEquals(0,s.warehouse[item.ordinal])
+        assertEquals(935f,s.fighters.flightSpeed(light),.01f)
+        assertEquals(231,s.fighters.weaponDamage(light,FighterWing.Weapon.KINETIC))
+        assertEquals(920,s.fighters.protectedDamage(light,1000))
+        assertTrue(s.combatRating.firepower>baseRating)
+        assertFalse(s.canUpgradeFighter(light))
+        assertTrue(s.toggleFighters(light,1))
+        assertTrue(s.fighters.damageFighter(s,0,1000))
+        assertEquals(light.maxHull-920,s.fighters.hull(light,0))
+        s.fighters.reset()
+        assertEquals(2,s.fighters.mark(light))
+        s.fighters.freshRoster()
+        assertEquals(1,s.fighters.mark(light))
+    }
+    @Test fun markThreeUnlocksThroughAviationResearch(){
+        val lab=TechnologyLab()
+        assertEquals(1,lab.level(TechTrack.AVIATION))
+        lab.grant(TechRequirement(TechTrack.AVIATION,2))
+        assertTrue(lab.observe("A1",6))
+        assertTrue(lab.start(TechTrack.AVIATION))
+        repeat(360){lab.advance(.25f)}
+        assertEquals(3,lab.level(TechTrack.AVIATION))
+        val copy=TechnologyLab()
+        assertTrue(copy.restore(lab.encode()))
+        assertEquals(3,copy.level(TechTrack.AVIATION))
+    }
     @Test fun launchCountsAndIndependentClasses(){
         val s=GameState()
         assertFalse(s.toggleFighters(FighterWing.Kind.LIGHT,0))

@@ -8,7 +8,7 @@ enum class TechTrack(val label:String,val maxLevel:Int,val second:String,val thi
     PROPULSION("Двигатели",3,"Универсальные и маневровые двигатели","Маршевые и тяговые двигатели"),
     ENERGY("Энергетика",3,"Универсальные и накопительные реакторы","Импульсные и тяжёлые реакторы"),
     SENSORS("Сенсоры и спецсистемы",3,"Геологический сканер, спецмодули","Спектральный сканер"),
-    AVIATION("Авиация",2,"Тяжёлый палубный истребитель","")
+    AVIATION("Авиация",3,"Тяжёлый палубный истребитель HF-7, модификация II для обоих классов","Модификация III для L-F7 и HF-7")
 }
 data class TechRequirement(val track:TechTrack,val level:Int){
     val label get()=track.label+" · уровень "+level

@@ -106,6 +106,7 @@ class StateStore internal constructor(private val p:SharedPreferences,private va
         restoreFlight(FlightMotion.Pose(
             qx=p.getFloat("pose_qx",0f),qy=p.getFloat("pose_qy",0f),qz=p.getFloat("pose_qz",0f),qw=p.getFloat("pose_qw",1f),
             x=coordinate("pose_x"),y=coordinate("pose_y"),z=coordinate("pose_z"),heading=p.getInt("pose_heading",0)))
+        for(kind in FighterWing.Kind.values())fighters.restoreMark(kind,p.getInt("fighter_mark_"+kind.name,1))
         val legacyFighters=!p.getBoolean("fighter_hull_schema_2",false)
         for(kind in FighterWing.Kind.values())for(i in 0 until FighterWing.COUNT_PER_KIND){
             val old=p.getInt("fighter_hull_"+kind.name+"_"+i,if(legacyFighters)kind.legacyHull else kind.maxHull)
@@ -244,6 +245,7 @@ class StateStore internal constructor(private val p:SharedPreferences,private va
             .putFloat("pose_qx",s.pose.qx).putFloat("pose_qy",s.pose.qy).putFloat("pose_qz",s.pose.qz).putFloat("pose_qw",s.pose.qw)
         e.putString("prologue_v1",s.prologue.encode()).putString("m7_technology_v1",s.technology.encode())
         e.putBoolean("fighter_hull_schema_2",true)
+        for(kind in FighterWing.Kind.values())e.putInt("fighter_mark_"+kind.name,s.fighters.mark(kind))
         for(kind in FighterWing.Kind.values())for(i in 0 until FighterWing.COUNT_PER_KIND)e.putInt("fighter_hull_"+kind.name+"_"+i,s.fighters.hull(kind,i))
         s.droneRosters().forEachIndexed{k,r->for(i in 0 until r.count)e.putInt("drone_hull_"+k+"_"+i,r[i])}
         e.putBoolean("cargo_schema_2",true).putBoolean("cargo_automatic",s.automaticCargo)
