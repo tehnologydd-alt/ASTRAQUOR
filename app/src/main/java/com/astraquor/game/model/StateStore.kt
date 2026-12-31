@@ -201,6 +201,8 @@ class StateStore(private val context: Context,private val namespace:String="astr
         restoreShipDisputes(p.getString("ship_disputes_v1",null))
         restoreFleetProduction(p.getString("fleet_production_v1",null))
         restoreDocking(p.getString("player_docking_v1","")?:"")
+        prologue.restore(p.getString("prologue_v1",null))
+        if(namespace=="astraquor.v1"&&!p.contains("credits"))initializePrologue()
     }
     fun save(s: GameState, immediate:Boolean=false):Boolean {
         // Never overwrite a playable slot with a destroyed M7, even on pause or exit.
@@ -215,6 +217,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
             .putLong("pose_x",s.pose.x.toBits()).putLong("pose_y",s.pose.y.toBits()).putLong("pose_z",s.pose.z.toBits())
             .putInt("pose_heading",s.pose.heading)
             .putFloat("pose_qx",s.pose.qx).putFloat("pose_qy",s.pose.qy).putFloat("pose_qz",s.pose.qz).putFloat("pose_qw",s.pose.qw)
+        e.putString("prologue_v1",s.prologue.encode())
         e.putBoolean("fighter_hull_schema_2",true)
         for(kind in FighterWing.Kind.values())for(i in 0 until FighterWing.COUNT_PER_KIND)e.putInt("fighter_hull_"+kind.name+"_"+i,s.fighters.hull(kind,i))
         s.droneRosters().forEachIndexed{k,r->for(i in 0 until r.count)e.putInt("drone_hull_"+k+"_"+i,r[i])}

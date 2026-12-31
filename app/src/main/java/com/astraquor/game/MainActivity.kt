@@ -68,6 +68,19 @@ class MainActivity:AndroidApplication(){
             close="ОК",mandatory=true,onDismiss={rewardDialog=null;showNextReward()}
         )
     }
+    private fun showPrologueBriefing(){
+        val progress=state.prologue
+        if(testMode||!progress.briefingPending||state.hp<=0||rewardDialog!=null||
+            state.battle||com.astraquor.game.ui.MissionUi.dialogueOpen||isFinishing||isDestroyed)return
+        val stage=progress.stage
+        audio.playNotice()
+        rewardDialog=MissionUi.show(Theme(this),"М7 · "+stage.title,stage.speaker,stage.briefing,
+            close="ОК",mandatory=true,onClose={
+                progress.acknowledge()
+                if(!suppressSave)store.save(state,true)
+                hud.refresh()
+            },onDismiss={rewardDialog=null;showNextReward()})
+    }
     private val flightTick=object:Runnable{
         override fun run(){
             FlightCrashReport.uiStage="flight tick"
@@ -87,6 +100,10 @@ class MainActivity:AndroidApplication(){
             // that command pages remain live; only the actual loading barrier pauses.
             if(gameSessionActive&&!loadingFlight&&(flightStarted||testMode)){
                 showNextReward()
+                if(!testMode){
+                    if(state.advancePrologue()&&!suppressSave)store.save(state,true)
+                    showPrologueBriefing()
+                }
                 val wasAlive=state.hp>0
                 val wasBattle=state.battle
                 val wasDocking=state.docking.phase

@@ -9,6 +9,26 @@ import com.astraquor.game.model.*
 
 object HomeCampaignView{
     fun add(t:Theme,body:LinearLayout,s:GameState,refresh:()->Unit){
+        if(s.prologue.active){
+            val stage=s.prologue.stage
+            val opening=t.column().apply{
+                background=t.panel(0xff102637.toInt(),t.gold)
+                setPadding(t.dp(10),t.dp(8),t.dp(10),t.dp(8))
+            }
+            opening.addView(t.text("ПРОЛОГ · "+stage.title,14f,t.gold,true))
+            opening.addView(t.text(stage.speaker+" · "+stage.objective,12f,t.white))
+            val detail=when(stage){
+                PrologueProgress.Stage.REPAIR->"Корпус: "+s.hp+" / "+(PrologueProgress.initialHull(s.maxHull)+PrologueProgress.REPAIR_POINTS)
+                PrologueProgress.Stage.MINE->"Добыто: "+s.mined.coerceAtMost(PrologueProgress.MINED_TARGET)+" / "+PrologueProgress.MINED_TARGET+" т"
+                PrologueProgress.Stage.RESTORE->"Корпус: "+s.hp+" / "+s.maxHull+" · Броня: "+s.armor+" / "+s.maxArmor
+                else->""
+            }
+            if(detail.isNotEmpty())opening.addView(t.text(detail,11f,t.muted))
+            opening.addView(t.button("Доклад экипажа"){
+                MissionUi.show(t,stage.title,stage.speaker,stage.briefing,close="ОК")
+            })
+            body.addView(opening,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(8)})
+        }
         val mission=s.homeCampaign
         val color=if(mission.completed)0xff59e4ab.toInt() else t.gold
         val card=t.column().apply{
