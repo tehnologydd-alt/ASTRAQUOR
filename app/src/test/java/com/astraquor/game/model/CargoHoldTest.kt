@@ -45,4 +45,30 @@ class CargoHoldTest{
         assertFalse(s.receiveMinedCargo(CargoItem.FRAME,1))
         s.newGame();assertArrayEquals(before,s.cargo);assertEquals(0,s.mined)
     }
+    @Test fun bulkTransfersConserveStockAndAllowNonTradeBatch(){
+        val s=GameState();val i=CargoItem.ARMOR_PANEL.ordinal
+        s.cargo[i]=27;s.warehouse[i]=11
+        assertEquals(27,s.maxTransfer(i,true));assertEquals(11,s.maxTransfer(i,false))
+        assertTrue(s.transfer(i,true,15));assertEquals(12,s.cargo[i]);assertEquals(26,s.warehouse[i])
+        assertTrue(s.transfer(i,false,7));assertEquals(19,s.cargo[i]);assertEquals(19,s.warehouse[i])
+        assertFalse(s.transfer(i,true,20));assertFalse(s.transfer(i,false,20))
+        assertFalse(s.transfer(i,true,0));assertFalse(s.transfer(i,false,-1))
+        assertEquals(19,s.cargo[i]);assertEquals(19,s.warehouse[i])
+        val ore=CargoItem.IRON_ORE.ordinal;val before=s.cargo[ore]
+        assertTrue(s.transfer(ore,true,3));assertEquals(before-3,s.cargo[ore])
+        assertEquals(3,s.warehouse[ore])
+    }
+    @Test fun bulkTransferHonorsCapacityAndCombat(){
+        val s=GameState();s.cargo.fill(0);s.warehouse.fill(0)
+        val i=CargoItem.IRON_ORE.ordinal
+        s.cargo[i]=10;s.warehouse[i]=4998
+        assertEquals(2,s.maxTransfer(i,true))
+        assertFalse(s.transfer(i,true,3));assertTrue(s.transfer(i,true,2))
+        assertEquals(8,s.cargo[i]);assertEquals(5000,s.warehouse[i])
+        s.cargoHold.restoreAllocation(intArrayOf(0,0,0,0,0,0,0,0,0))
+        assertEquals(0,s.maxTransfer(i,false));assertFalse(s.transfer(i,false,1))
+        s.battle=true
+        assertEquals(0,s.maxTransfer(i,true));assertFalse(s.transfer(i,true,1))
+        assertEquals(8,s.cargo[i]);assertEquals(5000,s.warehouse[i])
+    }
 }

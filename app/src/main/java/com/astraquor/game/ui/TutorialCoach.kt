@@ -56,8 +56,8 @@ internal object TutorialCoach{
                     step("Лаборатория","Откройте лабораторию и выберите первое доступное исследование.",*TechTrack.values().filter{s.canStartTechnology(it)}.map{"research:"+it.name}.toTypedArray())
                 s.repairDrone.active&&s.warehouse[plates]>0->wait("Ремонт продолжается. Дождитесь восстановления либо займитесь производством.")
                 s.warehouse[plates]>0->repair(s)
-                s.cargo[plates]>=CargoItem.ARMOR_PANEL.tradeBatch->
-                    step("Грузовой трюм","Переместите бронепластины из трюма на склад.","plates-transfer","plates-row","cargo-components")
+                s.maxTransfer(plates,true)>0->
+                    step("Грузовой трюм","Выберите бронепластины, задайте количество и нажмите «На склад».","plates-quantity","plates-transfer","plates-row","cargo-components")
                 s.workshop.jobs.any{it!=null}->wait("Мастерская работает. Проверьте очередь в разделе «Линии».")
                 s.canStartProductionPlan()->step("План производства","Откройте «Производство» → «План ИИ» и запустите план.","start-plan")
                 else->mining(s)

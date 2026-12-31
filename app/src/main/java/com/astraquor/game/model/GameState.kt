@@ -2966,18 +2966,32 @@ class GameState {
         if(!installed[i]) return false
         installed[i] = false; stock[i]++; return true
     }
-    fun transfer(i: Int, toWarehouse: Boolean): Boolean {
+    /** Maximum transferable loose stock, constrained by the destination capacity. */
+    fun maxTransfer(i:Int,toWarehouse:Boolean):Int{
+        val item=CargoItem.values().getOrNull(i)?:return 0
+        if(battle)return 0
+        if(!toWarehouse)return minOf(warehouse[i].coerceAtLeast(0),cargoHold.freeUnits(item))
+        val byMass=(M7Workshop.WAREHOUSE_MASS_LIMIT-M7Workshop.warehouseMass(warehouse)).coerceAtLeast(0L)/item.kg
+        val byVolume=(M7Workshop.WAREHOUSE_VOLUME_LIMIT-M7Workshop.warehouseVolume(warehouse)).coerceAtLeast(0L)/item.litres
+        return minOf(cargo[i].toLong(),byMass,byVolume,Int.MAX_VALUE.toLong()-warehouse[i]).coerceAtLeast(0L).toInt()
+    }
+    fun transfer(i:Int,toWarehouse:Boolean):Boolean{
         val item=CargoItem.values().getOrNull(i)?:return false
-        val batch=item.tradeBatch
-        if(battle)return false
+        return transfer(i,toWarehouse,item.tradeBatch)
+    }
+    fun transfer(i:Int,toWarehouse:Boolean,count:Int):Boolean{
+        val item=CargoItem.values().getOrNull(i)?:return false
+        if(count<=0||count>maxTransfer(i,toWarehouse))return false
         if(toWarehouse){
-            if(!M7Workshop.canStore(item,batch,warehouse)||!cargoHold.remove(item,batch))return false
-            warehouse[i]+=batch
+            if(!M7Workshop.canStore(item,count,warehouse)||!cargoHold.remove(item,count))return false
+            warehouse[i]+=count
         }else{
-            if(warehouse[i]<batch||!cargoHold.add(item,batch))return false
-            warehouse[i]-=batch
+            if(warehouse[i]<count||!cargoHold.add(item,count))return false
+            warehouse[i]-=count
         }
-        refreshProductionPlan();log("Торговля: перемещение "+item.label);return true
+        refreshProductionPlan()
+        log("Перемещение: "+item.label+" · "+count+" "+item.unit+" → "+(if(toWarehouse)"склад" else "трюм"))
+        return true
     }
     fun throttle(delta: Int) { speed = (speed + delta).coerceIn(0,flightProfile.forward.toInt()) }
     fun mine() { if(!toggleMining())log("Добыча: выберите месторождение и остановитесь в зоне запуска") }

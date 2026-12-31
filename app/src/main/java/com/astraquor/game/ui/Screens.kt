@@ -688,16 +688,38 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         pair.addView(left,LinearLayout.LayoutParams(0,-1,1.4f).apply{rightMargin=t.dp(4)})
         val detail=detailPanel()
         if(selected!=null){
-            val item=selected;val n=item.ordinal;val qty=s.cargo[n];val batch=item.tradeBatch
+            val item=selected;val n=item.ordinal;val qty=s.cargo[n]
             detail.addView(t.text(item.label,15f,t.white,true))
             detail.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(-1,0,1f))
             detail.addView(t.text(item.description,10f,t.muted))
             detail.addView(t.text("Трюм: "+qty+" "+item.unit+" · склад: "+s.warehouse[n]+" "+item.unit,11f,t.white,true))
             detail.addView(t.text((if(warehouse)"На складе" else "В трюме")+": "+CargoHold.volumeText(item.litres.toLong()*store[n])+" · "+CargoHold.massText(item.kg.toLong()*store[n]),10f,t.muted))
             detail.addView(t.text(if(item.group.ordinal<6)"Основное место: трюм · сырьё для переработки." else "Основное место: склад · запасы для производства и использования.",9f,t.gold))
+            val toStore=s.maxTransfer(n,true);val toCargo=s.maxTransfer(n,false)
+            val maximum=maxOf(toStore,toCargo);val minimum=if(maximum>0)1 else 0
+            val guidePlates=!warehouse&&item==CargoItem.ARMOR_PANEL
+            val quantity=QuantityStepper(t,minimum,maximum,minimum,"Количество · "+item.unit,true)
+            if(guidePlates&&toStore>1)quantity.tutorial("plates-quantity")
+            val amountRow=t.row()
+            amountRow.addView(t.text("Количество · "+item.unit,10f,t.gold,true),LinearLayout.LayoutParams(0,-2,1f))
+            amountRow.addView(quantity,LinearLayout.LayoutParams(0,-2,1.55f))
+            detail.addView(amountRow)
+            detail.addView(t.text("Доступно: на склад "+toStore+" · в трюм "+toCargo,9f,t.muted))
             val row=t.row()
-            row.addView(tabletButton(t,"На склад +"+batch){if(s.transfer(n,true))update(page)}.apply{isEnabled=!s.battle&&qty>=batch&&M7Workshop.canStore(item,batch,s.warehouse);if(!warehouse&&item==CargoItem.ARMOR_PANEL)tutorial("plates-transfer")},LinearLayout.LayoutParams(0,t.compactHeight(33,28),1f))
-            row.addView(tabletButton(t,"В трюм +"+batch){if(s.transfer(n,false))update(page)}.apply{isEnabled=!s.battle&&s.warehouse[n]>=batch&&s.cargoHold.canAdd(item,batch)},LinearLayout.LayoutParams(0,t.compactHeight(33,28),1f))
+            val storeButton=tabletButton(t,"На склад"){if(s.transfer(n,true,quantity.value))update(page)}
+            val cargoButton=tabletButton(t,"В трюм"){if(s.transfer(n,false,quantity.value))update(page)}
+            if(guidePlates)storeButton.tutorial("plates-transfer")
+            fun refreshTransferButtons(){
+                storeButton.isEnabled=quantity.value in 1..toStore
+                cargoButton.isEnabled=quantity.value in 1..toCargo
+            }
+            quantity.onChange={
+                refreshTransferButtons()
+                if(guidePlates)quantity.tag=if(storeButton.isEnabled)null else "astra-guide:plates-quantity"
+            }
+            refreshTransferButtons()
+            row.addView(storeButton,LinearLayout.LayoutParams(0,t.compactHeight(33,28),1f))
+            row.addView(cargoButton,LinearLayout.LayoutParams(0,t.compactHeight(33,28),1f))
             detail.addView(row)
             if(M7Recycling.entries(s).any{it.key==M7Recycling.Key(M7Recycling.Source.PACKED,n)}){
                 detail.addView(tabletButton(t,"Переработать"){recyclingChoice=M7Recycling.Key(M7Recycling.Source.PACKED,n);open("Переработка")},LinearLayout.LayoutParams(-1,t.compactHeight(31,26)).apply{topMargin=t.dp(2)})
