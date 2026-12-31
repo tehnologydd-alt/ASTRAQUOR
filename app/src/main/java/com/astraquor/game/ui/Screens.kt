@@ -56,7 +56,7 @@ internal fun drawMissileCard(c:android.graphics.Canvas,width:Int,height:Int,kind
         }
         c.restore()
 }
-private class TabletGlyph(private val kind:String,private val color:Int):android.graphics.drawable.Drawable(){
+internal class TabletGlyph(private val kind:String,private val color:Int):android.graphics.drawable.Drawable(){
     private val p=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply{style=android.graphics.Paint.Style.STROKE;strokeWidth=1.5f;strokeCap=android.graphics.Paint.Cap.ROUND;strokeJoin=android.graphics.Paint.Join.ROUND}
     override fun draw(c:android.graphics.Canvas){
         c.save();c.translate(bounds.left.toFloat(),bounds.top.toFloat());c.scale(bounds.width()/24f,bounds.height()/24f);p.color=color
@@ -65,6 +65,9 @@ private class TabletGlyph(private val kind:String,private val color:Int):android
         fun rect(x:Float,y:Float,r:Float,d:Float){c.drawRect(x,y,r,d,p)}
         when(kind){
             "Ангар"-> {line(3f,12f,12f,3f,21f,12f,21f,21f,3f,21f,3f,12f);rect(9f,13f,15f,21f)}
+            "Исследование оружия"->{rect(3f,18f,21f,21f);line(6f,18f,6f,12f,9f,9f,16f,9f,19f,12f,19f,18f);rect(10f,5f,13f,12f);rect(15f,3f,18f,12f)}
+            "Реактор исследования"->{circle(12f,12f,9f);line(13f,4f,7f,13f,12f,13f,11f,20f,17f,10f,12f,10f,13f,4f)}
+            "Модуль исследования"->{rect(6f,6f,18f,18f);rect(9f,9f,15f,15f);for(i in listOf(8f,12f,16f)){line(i,2f,i,6f);line(i,18f,i,22f);line(2f,i,6f,i);line(18f,i,22f,i)}}
             "Вооружение"->{circle(12f,12f,7f);line(12f,2f,12f,8f);line(12f,16f,12f,22f);line(2f,12f,8f,12f);line(16f,12f,22f,12f)}
             "Генераторы щитов"->line(12f,3f,21f,6f,20f,14f,16f,19f,12f,22f,8f,19f,4f,14f,3f,6f,12f,3f)
             "Двигатели"->{line(8f,3f,16f,3f,19f,15f,5f,15f,8f,3f);line(8f,18f,8f,21f);line(12f,18f,12f,23f);line(16f,18f,16f,21f)}
@@ -120,6 +123,7 @@ internal class TabletNav(private val t:Theme,private val open:(String)->Unit,pri
     }
     val railWidth get()=t.dp((t.c.resources.configuration.screenWidthDp*.115f).toInt().coerceIn(70,104))
     fun action(label:String,dest:String,run:()->Unit)=tabletButton(t,label,all.getOrNull(active)?.second==dest,run).apply{
+        tutorial("nav:$dest")
         val icon=TabletGlyph(dest,0xffffb96d.toInt());icon.setBounds(0,0,t.dp(15),t.dp(15))
         setCompoundDrawables(icon,null,null,null);compoundDrawablePadding=t.dp(3)
         textSize=10.5f;maxLines=2
@@ -136,12 +140,12 @@ internal class TabletNav(private val t:Theme,private val open:(String)->Unit,pri
     }
     fun bottom()=t.row().apply{
         lower.forEach{(label,dest)->addView(card(label,dest,false),LinearLayout.LayoutParams(0,t.compactHeight(37,30),1f).apply{setMargins(t.dp(2),t.dp(3),t.dp(2),0)})}
-        flight?.let{resume->addView(t.goldButton("▶ Полёт",resume).apply{textSize=11f},LinearLayout.LayoutParams(0,t.compactHeight(37,30),1.1f).apply{setMargins(t.dp(2),t.dp(3),t.dp(2),0)})}
+        flight?.let{resume->addView(t.goldButton("▶ Полёт",resume).apply{textSize=11f;tutorial("flight")},LinearLayout.LayoutParams(0,t.compactHeight(37,30),1.1f).apply{setMargins(t.dp(2),t.dp(3),t.dp(2),0)})}
     }
     fun subnav():LinearLayout?{
         val group=groups.getOrNull(active)?:return null
         if(group.size<2)return null
-        return t.row().apply{group.forEach{dest->addView(tabletButton(t,short(dest),dest==page){if(dest!=page)open(dest)},LinearLayout.LayoutParams(0,t.compactHeight(31,26),1f).apply{setMargins(t.dp(1),0,t.dp(1),t.dp(3))})}}
+        return t.row().apply{group.forEach{dest->addView(tabletButton(t,short(dest),dest==page){if(dest!=page)open(dest)}.tutorial("nav:$dest"),LinearLayout.LayoutParams(0,t.compactHeight(31,26),1f).apply{setMargins(t.dp(1),0,t.dp(1),t.dp(3))})}}
     }
     fun header(credits:Int,back:()->Unit,save:(()->Unit)?=null,creditView:TextView?=null,sector:String="")=t.row().apply{
         background=menuSurface(t);setPadding(t.dp(5),0,t.dp(3),0)
@@ -626,7 +630,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         labels.forEach{(i,label)->
             filter.addView(tabletButton(t,label,tab==i){
                 if(warehouse){warehouseTab=i;warehouseChoice=0}else{cargoTab=i;cargoChoice=0};open(page)
-            },LinearLayout.LayoutParams(0,t.compactHeight(30,25),1f))
+            }.apply{if(!warehouse&&i==2)tutorial("cargo-components")},LinearLayout.LayoutParams(0,t.compactHeight(30,25),1f))
         }
         parent.addView(filter)
         if(!warehouse&&tab==5){
@@ -668,6 +672,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         val list=t.column();val scroll=ScrollView(t.c).apply{addView(list)}
         items.forEachIndexed{index,item->
             val r=t.row().apply{background=menuSurface(t,item==selected);setOnClickListener{if(warehouse)warehouseChoice=index else cargoChoice=index;open(page)}}
+            if(!warehouse&&item==CargoItem.ARMOR_PANEL)r.tutorial("plates-row")
             val name=t.row();name.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(30),t.dp(30)));name.addView(t.text(item.label,11f,t.white).apply{maxLines=2},LinearLayout.LayoutParams(0,-2,1f))
             r.addView(name,LinearLayout.LayoutParams(0,-2,1.7f))
             r.addView(t.text(store[item.ordinal].toString()+" "+item.unit,11f,t.white,true),LinearLayout.LayoutParams(0,-2,.7f))
@@ -687,7 +692,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             detail.addView(t.text((if(warehouse)"На складе" else "В трюме")+": "+CargoHold.volumeText(item.litres.toLong()*store[n])+" · "+CargoHold.massText(item.kg.toLong()*store[n]),10f,t.muted))
             detail.addView(t.text(if(item.group.ordinal<6)"Основное место: трюм · сырьё для переработки." else "Основное место: склад · запасы для производства и использования.",9f,t.gold))
             val row=t.row()
-            row.addView(tabletButton(t,"На склад +"+batch){if(s.transfer(n,true))update(page)}.apply{isEnabled=!s.battle&&qty>=batch&&M7Workshop.canStore(item,batch,s.warehouse)},LinearLayout.LayoutParams(0,t.compactHeight(33,28),1f))
+            row.addView(tabletButton(t,"На склад +"+batch){if(s.transfer(n,true))update(page)}.apply{isEnabled=!s.battle&&qty>=batch&&M7Workshop.canStore(item,batch,s.warehouse);if(!warehouse&&item==CargoItem.ARMOR_PANEL)tutorial("plates-transfer")},LinearLayout.LayoutParams(0,t.compactHeight(33,28),1f))
             row.addView(tabletButton(t,"В трюм +"+batch){if(s.transfer(n,false))update(page)}.apply{isEnabled=!s.battle&&s.warehouse[n]>=batch&&s.cargoHold.canAdd(item,batch)},LinearLayout.LayoutParams(0,t.compactHeight(33,28),1f))
             detail.addView(row)
             if(M7Recycling.entries(s).any{it.key==M7Recycling.Key(M7Recycling.Source.PACKED,n)}){
@@ -799,13 +804,13 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             return b
         }
         val scan=control("Скан · "+s.scanCost+" Э",95,true){if(s.scan())update(page)else notice("Недостаточно энергии или активен бой")}
-        scan.isEnabled=!s.battle&&s.hp>0&&s.energy>=s.scanCost
+        scan.tutorial("scan");scan.isEnabled=!s.battle&&s.hp>0&&s.energy>=s.scanCost
         val focus=control("Сектор",50){map.toggleFocus()}
         focus.setOnClickListener{map.toggleFocus();focus.text=if(map.sectorFocus)"Сектор" else "М7"}
         control("−",29){map.zoom(false)}
         control("+",29){map.zoom(true)}
         control("Обзор",48){map.resetZoom()}
-        val pick=control("Объекты ▾",72){}
+        val pick=control("Объекты ▾",72){}.tutorial("resource-pick")
         pick.setOnClickListener{
             val choices=contacts.sortedBy{it.distance}.map{c->
                 NeonPopup.Entry(c.deposit.name+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",c.distance/1000)){
@@ -819,7 +824,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         if(s.prologueRepairActive)body.addView(t.text(s.prologueResourceSummary(),10.5f,t.gold,true))
         val split=t.row().apply{gravity=android.view.Gravity.TOP}
         val mapPanel=t.column()
-        mapPanel.addView(map,LinearLayout.LayoutParams(-1,0,1f))
+        mapPanel.addView(map.tutorial("resource-map"),LinearLayout.LayoutParams(-1,0,1f))
         val legend=t.row()
         listOf("◆ По плану ИИ" to t.gold,"◆ Прочие" to 0xff36d2c6.toInt(),"◆ Истощено" to t.muted).forEach{(label,color)->
             legend.addView(t.text(label,9f,color,true).apply{maxLines=1},LinearLayout.LayoutParams(0,-2,1f))
@@ -840,8 +845,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         val ore=t.column()
         val scroll=ScrollView(t.c).apply{addView(ore);isFillViewport=false}
         detail.addView(scroll,LinearLayout.LayoutParams(-1,0,1f).apply{topMargin=t.dp(3)})
-        val route=tabletButton(t,"Отметить цель"){}
-        val auto=t.goldButton("Лететь к цели"){}.apply{textSize=11f}
+        val route=tabletButton(t,"Отметить цель"){}.tutorial("resource-mark")
+        val auto=t.goldButton("Лететь к цели"){}.apply{textSize=11f;tutorial("resource-auto")}
         val info=tabletButton(t,"Подробнее"){
             val contact=contacts.firstOrNull{it.deposit.id==candidate}
             contact?.deposit?.let{d->
@@ -932,6 +937,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             header.addView(t.button("‹ Назад",close),LinearLayout.LayoutParams(t.dp(72),t.dp(34)))
             root.addView(header)
         }
+        val coach=TutorialCoach.hint(t);root.addView(coach)
         val workspace=t.row().apply{gravity=android.view.Gravity.TOP}
         val rail=t.column().apply{background=t.panel();setPadding(t.dp(3),t.dp(3),t.dp(3),t.dp(3))}
         val navScroll=ScrollView(t.c).apply{addView(rail)}
@@ -945,6 +951,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 setCompoundDrawables(null,icon,null,null);gravity=android.view.Gravity.CENTER
                 setPadding(0,t.dp(2),0,0);contentDescription=label
             }else t.iconButton(label,t.navGlyph(n)){if(n!=page)open(n)}
+            button.tutorial("nav:$n")
             if(n==page){button.setTextColor(t.orange);button.background=t.buttonSurface(t.orange,true)}
             rail.addView(button,LinearLayout.LayoutParams(-1,if(scannerLayout)t.dp(((t.c.resources.configuration.screenHeightDp-53)/11-1).coerceIn(18,31)) else t.compactHeight(32,25)).apply{bottomMargin=t.dp(1)})
         }
@@ -2275,7 +2282,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     if(s.startProductionPlan())notice("План запущен · выполняется автоматически")
                     else notice(planState)
                     update(page)
-                }.apply{isEnabled=ready&&!complete&&!noGoals}
+                }.apply{isEnabled=ready&&!complete&&!noGoals;tutorial("start-plan")}
                 foot.addView(planButton,LinearLayout.LayoutParams(t.dp(135),t.compactHeight(32,27)))
                 body.addView(foot,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(3)})
             }
@@ -2352,7 +2359,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 orderedMissionIds.forEach{index->
                     val title=titles[index]
                     if(finished[index]&&missionChoice!=index)return@forEach
-                    rail.addView(tabletButton(t,if(index==7&&s.dynamicContracts.hasUnread())"● "+title else title,index==missionChoice){missionChoice=index;open(page)}.apply{setTextColor(if(index==missionChoice)t.gold else if(available[index])t.white else t.muted);textSize=10.5f},LinearLayout.LayoutParams(-1,0,1f).apply{bottomMargin=t.dp(2)})
+                    rail.addView(tabletButton(t,if(index==7&&s.dynamicContracts.hasUnread())"● "+title else title,index==missionChoice){missionChoice=index;open(page)}.apply{setTextColor(if(index==missionChoice)t.gold else if(available[index])t.white else t.muted);textSize=10.5f;if(index==0)tutorial("task-home")},LinearLayout.LayoutParams(-1,0,1f).apply{bottomMargin=t.dp(2)})
                 }
                 pair.addView(rail,LinearLayout.LayoutParams(0,-1,1f).apply{rightMargin=t.dp(4)})
                 val dossier=detailPanel()
@@ -2369,6 +2376,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     if(missionChoice in 0..6&&!finished[missionChoice])missionTrackingButton(body,MissionTracking.campaign(missionChoice),page)
                     when(missionChoice){
                     0->{
+                if(s.prologue.markTutorialTasksSeen())changed()
                 HomeCampaignView.add(t,body,s){update(page)}
                     }
                     1->{
@@ -2646,7 +2654,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     fun render(){
                         tabs.removeAllViews();content.removeAllViews()
                         listOf("Истребители","Добывающие","Разведчики","Ремонтные").forEachIndexed{i,label->
-                            tabs.addView(flat(label,i==selected){selected=i;droneTab=i;render()},LinearLayout.LayoutParams(0,t.compactHeight(32,25),1f).apply{setMargins(t.dp(1),0,t.dp(1),t.dp(3))})
+                            tabs.addView(flat(label,i==selected){selected=i;droneTab=i;render()}.tutorial("drone-tab:$i"),LinearLayout.LayoutParams(0,t.compactHeight(32,25),1f).apply{setMargins(t.dp(1),0,t.dp(1),t.dp(3))})
                         }
                         fun panel()=t.column().apply{background=surface();setPadding(t.dp(6),t.dp(4),t.dp(6),t.dp(4))}
                         if(selected==0){
@@ -2701,7 +2709,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             info.addView(flat(if(active)"ОТОЗВАТЬ" else "ВЫПУСТИТЬ",true){
                                 val ok=when(selected){1->s.toggleMining();2->s.toggleScout();else->s.toggleRepairDrone()}
                                 if(ok){changed();resumeFlight()}else notice(s.droneLaunchBlock(item)?:"Вылет недоступен: проверьте свободный путь")
-                            }.apply{MaterialRequirementsUi.style(t,this,enabled)},LinearLayout.LayoutParams(-1,t.compactHeight(34,27)))
+                            }.apply{MaterialRequirementsUi.style(t,this,enabled);tutorial("drone-launch:$selected")},LinearLayout.LayoutParams(-1,t.compactHeight(34,27)))
                             pair.addView(info,LinearLayout.LayoutParams(0,-1,1f))
                             content.addView(pair,LinearLayout.LayoutParams(-1,0,1f))
                         }
@@ -2726,7 +2734,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     if(s.lostAirframes(item)>0)row.addView(t.button("Пополнить"){
                         if(s.replenishHangar(item,Int.MAX_VALUE)>0)update(page)else notice("Нужны готовые аппараты и остановка М7")
                     }.apply{isEnabled=s.replaceableAirframes(item)>0;textSize=9f},LinearLayout.LayoutParams(t.dp(84),t.dp(32)))
-                    row.addView(t.button(if(active)"Отозвать" else "Выпустить"){if(action()){changed();resumeFlight()}else notice("Вылет недоступен: проверьте позицию и путь")}.apply{isEnabled=enabled},LinearLayout.LayoutParams(t.dp(90),t.dp(32)))
+                    row.addView(t.button(if(active)"Отозвать" else "Выпустить"){if(action()){changed();resumeFlight()}else notice("Вылет недоступен: проверьте позицию и путь")}.apply{isEnabled=enabled;tutorial("drone-launch:"+when(item){CargoItem.MINING_DRONE->1;CargoItem.PROBE->2;else->3})},LinearLayout.LayoutParams(t.dp(90),t.dp(32)))
                     body.addView(row,LinearLayout.LayoutParams(-1,t.dp(48)))
                 }
                 craftRow(CargoItem.MINING_DRONE,s.mining.status,s.mining.active,s.mining.active||s.canLaunchDrones,s::toggleMining)
@@ -2774,7 +2782,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val current=t.text("",12f,t.muted,true)
                 val destination=t.text("",18f,t.cyan,true)
                 val status=t.text("",11f,t.muted)
-                val confirm=t.goldButton("ПРЫЖОК"){}
+                val confirm=t.goldButton("ПРЫЖОК"){}.tutorial("jump")
                 details.addView(t.text("НАВИГАЦИЯ",11f,t.gold,true))
                 details.addView(current)
                 val ownership=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL;background=menuSurface(t);setPadding(t.dp(4),t.dp(4),t.dp(4),t.dp(4))}
@@ -2832,7 +2840,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     confirm.text=if(selected==s.sector)"ТЕКУЩАЯ СИСТЕМА" else if(s.inJumpRange(selected))if(jumps>1)"ДАЛЬНИЙ ПРЫЖОК" else "ПРЫЖОК" else "ВНЕ ДАЛЬНОСТИ"
                 }
                 val map=SectorMap(t,selected,{s.sector},s.galaxyOwnership::owner,s.jumpRange,fog,{name->fog==null||s.prologue.visited(name)||name==s.sector}){n->selected=n;refreshSelection()}
-                mapPanel.addView(map.build(),LinearLayout.LayoutParams(-1,0,1f))
+                mapPanel.addView(map.build().tutorial("galaxy-map"),LinearLayout.LayoutParams(-1,0,1f))
                 val toolsRow=t.row()
                 smallAction(toolsRow,"−"){map.scaleBy(.8f)};smallAction(toolsRow,"Обзор"){map.reset()};smallAction(toolsRow,"+"){map.scaleBy(1.25f)}
                 mapPanel.addView(toolsRow)
@@ -2984,6 +2992,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
             }
         }
+        TutorialCoach.watch(frame,coach,t,s,page)
         return frame
     }
 }
@@ -3053,6 +3062,7 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
         body.background=menuSurface(t,root=true)
         val nav=TabletNav(t,open,"Главное меню",flight)
         body.addView(nav.header(s.credits,{open("Титульный экран")},{save();Unit},sector=s.sector),LinearLayout.LayoutParams(-1,t.compactHeight(42,35)))
+        val coach=TutorialCoach.hint(t);body.addView(coach)
         val workspace=t.row().apply{gravity=android.view.Gravity.TOP}
         workspace.addView(nav.side(true),LinearLayout.LayoutParams(nav.railWidth,-1))
         val center=t.column().apply{background=menuSurface(t);setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
@@ -3087,6 +3097,7 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
         workspace.addView(nav.side(false),LinearLayout.LayoutParams(nav.railWidth,-1))
         body.addView(workspace,LinearLayout.LayoutParams(-1,0,1f))
         body.addView(nav.bottom())
+        TutorialCoach.watch(root,coach,t,s,"Главное меню")
         return root
     }
 }

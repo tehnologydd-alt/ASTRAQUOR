@@ -3,6 +3,7 @@ package com.astraquor.game.ui
 import android.widget.LinearLayout
 import android.widget.Button
 import android.widget.TextView
+import android.widget.ImageView
 import com.astraquor.game.model.*
 
 /** A single live research slot; time only advances with the simulation. */
@@ -26,10 +27,25 @@ internal object TechnologyLabUi{
             val row=t.row()
             for(track in group){
                 val card=t.column().apply{background=menuSurface(t);setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
-                card.addView(t.text(track.label,12f,t.gold,true))
-                val rank=t.text("",10.5f,t.white,true);card.addView(rank)
+                val heading=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
+                val icon=ImageView(t.c).apply{
+                    setImageDrawable(TabletGlyph(when(track){
+                        TechTrack.WEAPONS->"Исследование оружия"
+                        TechTrack.DEFENSE->"Генераторы щитов"
+                        TechTrack.PROPULSION->"Двигатели"
+                        TechTrack.ENERGY->"Реактор исследования"
+                        TechTrack.SENSORS->"Модуль исследования"
+                        TechTrack.AVIATION->"Ангарные отсеки"
+                    },t.gold))
+                    scaleType=ImageView.ScaleType.FIT_CENTER
+                }
+                heading.addView(icon,LinearLayout.LayoutParams(t.dp(32),t.dp(32)).apply{rightMargin=t.dp(5)})
+                val titles=t.column()
+                titles.addView(t.text(track.label,12f,t.gold,true))
+                val rank=t.text("",10.5f,t.white,true);titles.addView(rank)
+                heading.addView(titles,LinearLayout.LayoutParams(0,-2,1f));card.addView(heading)
                 val detail=t.text("",10.5f,t.white);card.addView(detail,LinearLayout.LayoutParams(-1,0,1f))
-                val action=tabletButton(t,"Изучить"){if(s.startTechnology(track))changed()}
+                val action=tabletButton(t,"Изучить"){if(s.startTechnology(track))changed()}.tutorial("research:"+track.name)
                 card.addView(action,LinearLayout.LayoutParams(-1,t.compactHeight(35,30)))
                 cards.add(Card(track,rank,detail,action))
                 row.addView(card,LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),t.dp(2))})

@@ -29,6 +29,12 @@ class PrologueProgress {
             return ((hullDeficit.coerceAtLeast(0)+hull-1)/hull+(armorDeficit.coerceAtLeast(0)+armor-1)/armor).coerceAtMost(ProductionPlanner.MAX_TARGET)
         }
     }
+    var tutorialTasksSeen=false
+        private set
+    fun markTutorialTasksSeen():Boolean{
+        if(stage!=Stage.REPAIR||tutorialTasksSeen)return false
+        tutorialTasksSeen=true;return true
+    }
     var stage=Stage.LEGACY
         private set
     var briefingPending=false
@@ -67,7 +73,7 @@ class PrologueProgress {
         if(stage==Stage.READY){stage=Stage.COMPLETE;briefingPending=false}
         return true
     }
-    fun start(){visited.clear();contacted.clear();pirateLootId=null;pirateSalvaged=false;pirateIntroduced=false;pirateWaitUntil=null;stage=Stage.INTRO;briefingPending=true;visit(START_SECTOR)}
+    fun start(){tutorialTasksSeen=false;visited.clear();contacted.clear();pirateLootId=null;pirateSalvaged=false;pirateIntroduced=false;pirateWaitUntil=null;stage=Stage.INTRO;briefingPending=true;visit(START_SECTOR)}
     fun acknowledge(){
         if(!briefingPending)return
         briefingPending=false
@@ -94,7 +100,7 @@ class PrologueProgress {
         }?:return false
         stage=next;if(next==Stage.PIRATES)pirateIntroduced=true;briefingPending=true;return true
     }
-    fun encode()=stage.name+":"+(if(briefingPending)"1" else "0")+":"+visited.mapNotNull{GalaxyCatalog.find(it)?.id}.sorted().joinToString(",")+":"+contacted.sorted().joinToString(",")+":"+(pirateLootId?:-1)+":"+(if(pirateSalvaged)1 else 0)+":"+(if(pirateIntroduced)1 else 0)+":"+(pirateWaitUntil?:-1.0)
+    fun encode()=stage.name+":"+(if(briefingPending)"1" else "0")+":"+visited.mapNotNull{GalaxyCatalog.find(it)?.id}.sorted().joinToString(",")+":"+contacted.sorted().joinToString(",")+":"+(pirateLootId?:-1)+":"+(if(pirateSalvaged)1 else 0)+":"+(if(pirateIntroduced)1 else 0)+":"+(pirateWaitUntil?:-1.0)+":"+(if(tutorialTasksSeen)1 else 0)
     fun restore(value:String?){
         val parts=value?.split(':').orEmpty()
         stage=Stage.values().firstOrNull{it.name==parts.firstOrNull()}?:Stage.LEGACY
@@ -103,6 +109,7 @@ class PrologueProgress {
         pirateSalvaged=parts.getOrNull(5)=="1"
         pirateIntroduced=parts.getOrNull(6)=="1"||stage==Stage.PIRATES||stage==Stage.SALVAGE
         pirateWaitUntil=parts.getOrNull(7)?.toDoubleOrNull()?.takeIf{it.isFinite()&&it>=0.0}
+        tutorialTasksSeen=parts.getOrNull(8)?.let{it=="1"}?: (stage!=Stage.INTRO&&stage!=Stage.REPAIR)
         visited.clear();contacted.clear()
         if(active){
             visit(START_SECTOR)

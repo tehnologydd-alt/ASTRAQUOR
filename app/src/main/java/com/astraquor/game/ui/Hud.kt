@@ -743,7 +743,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         root.addView(theme.text("ТЕЛЕПОРТАЦИЯ ГРУЗА",14f,theme.gold,true))
         root.addView(theme.text("В радиусе 5 км: "+cargo.size+" · скорость до 100 м/с",10.5f,theme.muted))
         val selected=linkedSetOf<Int>()
-        if(preselect!=null&&cargo.any{it.id==preselect})selected.add(preselect)
+        val recommended=preselect?:s.prologue.pirateLootId.takeIf{s.prologue.stage==PrologueProgress.Stage.SALVAGE}
+        if(recommended!=null&&cargo.any{it.id==recommended})selected.add(recommended)
         val list=theme.column()
         val scroll=ScrollView(theme.c).apply{addView(list)}
         fun collect(selection:Set<Int>?){
@@ -757,6 +758,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         fun updateSelection(){
             picked.text="Собрать выбранные · "+selected.size
             picked.isEnabled=selected.isNotEmpty()&&s.cargoTeleportReady
+            if(s.prologue.stage==PrologueProgress.Stage.SALVAGE)picked.foreground=if(picked.isEnabled)TutorialCoach.outline(theme) else null
         }
         for(c in cargo){
             val row=theme.row().apply{background=theme.activePanel(0xff142432.toInt(),0xff314653.toInt());setPadding(theme.dp(3),theme.dp(2),theme.dp(3),theme.dp(2))}
@@ -1028,12 +1030,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val brand=FlightBrand(t)
         root.addView(brand,LinearLayout.LayoutParams(-1,t.dp(18)))
         val top=t.row().apply { background=edgePanel();setPadding(t.dp(3),t.dp(2),t.dp(3),t.dp(2)) }
-        val menu=hudButton("☰",""){}.apply{contentDescription="Выпадающее меню"}
+        val menu=hudButton("☰",""){}.apply{contentDescription="Выпадающее меню";tutorial("menu")}
         menu.setOnClickListener{
             val names=listOf("Главное меню","Ангар","Модули","Вооружение","Фракции","Задания","Инвентарь","Грузовой трюм","Бортовой ИИ","Карта сектора","Дроны","Настройки")
             val items=names.map{n->NeonPopup.Entry(if(n=="Главное меню")"Командный центр" else if(n=="Дроны")"Палубная группа" else if(n=="Карта сектора")"Карта" else n,t.navGlyph(n)){open(n)}}.toMutableList()
             if(!s.battle)items.add(NeonPopup.Entry("Учебная атака","battle"){s.beginBattle();changed()})
-            NeonPopup.show(t,menu,"КОМАНДНОЕ МЕНЮ",items,2)
+            NeonPopup.show(t,menu,"КОМАНДНОЕ МЕНЮ",items,2,TutorialCoach.popupLabel(s))
         }
         menu.background=glassPanel();menu.textSize=17f
         top.addView(menu,LinearLayout.LayoutParams(t.dp(40),t.dp(compactHeight)))
@@ -1054,6 +1056,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         camera.background=glassPanel()
         top.addView(camera,LinearLayout.LayoutParams(t.dp(if(shortScreen)76 else 90),t.dp(compactHeight)))
         root.addView(top)
+        val coach=TutorialCoach.hint(t);root.addView(coach)
         val mid=t.row().apply { gravity=Gravity.TOP }
         val center=t.column().apply{gravity=Gravity.CENTER_HORIZONTAL}
         wallet=t.text("",10.5f,t.white,true).apply{gravity=Gravity.CENTER}
@@ -1187,7 +1190,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         // Drawer/tab sizing is unchanged: they overlay the corner controls only when opened.
         val tabHeight=((screenHeight-(18+compactHeight+8)-controlLayout.drawerReserve-22)/4).coerceIn(30,62)
         listOf("ЦЕЛЬ","ЗАДАНИЯ","МАРШРУТ","ПЕРЕХОД").forEachIndexed{i,label->
-            val b=FlightEdgeTab(t,label,true){selectNavigationTab(i)}
+            val b=FlightEdgeTab(t,label,true){selectNavigationTab(i)}.tutorial("target-tab:$i")
             navigationTabs.add(b);tabs.addView(b,LinearLayout.LayoutParams(-1,t.dp(tabHeight)).apply{bottomMargin=t.dp(1)})
         }
         // Only the contents of the existing left target drawer change.
@@ -1220,11 +1223,11 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         targetContent.addView(targetActions)
         hailButton=hudButton("СВЯЗЬ С КОРАБЛЁМ",""){glass.inspectedId?.let{showShipHail(it)}}.apply{textSize=9f;visibility=View.GONE}
         targetContent.addView(hailButton,LinearLayout.LayoutParams(-1,t.dp(27)))
-        salvageButton=hudButton("ГРУЗ В КОСМОСЕ",""){showSalvage()}.apply{textSize=9f;visibility=View.GONE}
+        salvageButton=hudButton("ГРУЗ В КОСМОСЕ",""){showSalvage()}.apply{textSize=9f;visibility=View.GONE;tutorial("salvage")}
         targetContent.addView(salvageButton,LinearLayout.LayoutParams(-1,t.dp(27)))
         wreckButton=hudButton("ОБЛОМКИ И РУИНЫ",""){showWrecks()}.apply{textSize=9f;visibility=View.GONE}
         targetContent.addView(wreckButton,LinearLayout.LayoutParams(-1,t.dp(27)))
-        pirateButton=hudButton("ПИРАТЫ · ВХОДЯЩАЯ СВЯЗЬ",""){showPirateDemand()}.apply{textSize=9f;visibility=View.GONE}
+        pirateButton=hudButton("ПИРАТЫ · ВХОДЯЩАЯ СВЯЗЬ",""){showPirateDemand()}.apply{textSize=9f;visibility=View.GONE;tutorial("pirate-demand")}
         targetContent.addView(pirateButton,LinearLayout.LayoutParams(-1,t.dp(27)))
         targetLocation=hudButton("Координаты ▾",""){
             targetCoordinatesOpen=!targetCoordinatesOpen
@@ -1583,6 +1586,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         dockingPrompt.addView(dockingActions,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(4)})
         hudRoot.addView(dockingPrompt,FrameLayout.LayoutParams(t.dp(minOf(330,(screenWidth*.46f).toInt()).coerceAtLeast(240)),-2,Gravity.CENTER))
         refresh()
+        TutorialCoach.watch(hudRoot,coach,t,s,"Полёт")
         return hudRoot
     }
     private fun placeCompass(){
@@ -1606,7 +1610,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             val bottomRow=t.row().apply{gravity=Gravity.BOTTOM}
             val row=t.row().apply{gravity=Gravity.CENTER_VERTICAL}
             fun control(label:String,glyph:String,color:Int,weight:Float,description:String=label,action:()->Unit){
-                val button=combatIcon(hudButton(label,"",color,action),glyph.ifEmpty{"stop"}).apply{contentDescription=description}
+                val button=combatIcon(hudButton(label,"",color,action),glyph.ifEmpty{"stop"}).apply{contentDescription=description;if(label=="СТОП")tutorial("stop")}
                 row.addView(button,LinearLayout.LayoutParams(0,t.dp(controlHeight),weight).apply{setMargins(t.dp(2),0,t.dp(2),0)})
             }
             // Width-only reserves align the combat bar with the enlarged corner controls.
@@ -1619,6 +1623,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                     s.combat.automatic=!s.combat.automatic
                     refreshAutoFireControl()
                 },"play",green)
+                battleToggle?.tutorial("auto-fire")
                 row.addView(battleToggle,LinearLayout.LayoutParams(0,t.dp(controlHeight),1.05f))
                 fire=combatIcon(hudButton("ОГОНЬ ▾","",0xffff7885.toInt()){},"crosshair")
                 fire!!.setOnClickListener{showTurretPopup(fire!!)}

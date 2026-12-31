@@ -9,7 +9,7 @@ import android.widget.*
 /** Focusable opaque in-game popup, bounded to the available landscape viewport. */
 object NeonPopup{
     data class Entry(val label:String,val glyph:String="",val enabled:Boolean=true,val run:()->Unit)
-    fun show(t:Theme,anchor:View,title:String,items:List<Entry>,columns:Int=2){
+    fun show(t:Theme,anchor:View,title:String,items:List<Entry>,columns:Int=2,highlightLabel:String?=null){
         val popup=PopupWindow(t.c)
         val frame=t.column().apply{background=t.activePanel(0xff0a131e.toInt(),t.orange);setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
         val heading=t.row()
@@ -20,7 +20,7 @@ object NeonPopup{
         items.chunked(columns).forEach{group->
             val row=t.row()
             group.forEach{entry->
-                val b=t.iconButton(entry.label,entry.glyph){popup.dismiss();entry.run()}.apply{textSize=11f;isEnabled=entry.enabled;maxLines=2}
+                val b=t.iconButton(entry.label,entry.glyph){popup.dismiss();entry.run()}.apply{textSize=11f;isEnabled=entry.enabled;maxLines=2;if(entry.enabled&&entry.label==highlightLabel)foreground=TutorialCoach.outline(t)}
                 row.addView(b,LinearLayout.LayoutParams(0,t.compactHeight(35,30),1f).apply{setMargins(t.dp(2),t.dp(1),t.dp(2),t.dp(1))})
             }
             repeat(columns-group.size){row.addView(View(t.c),LinearLayout.LayoutParams(0,1,1f))}
