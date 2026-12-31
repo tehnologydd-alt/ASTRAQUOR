@@ -405,18 +405,27 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         labels.setOnClickListener{details()}
         card.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
         val button=t.goldButton(action?:"Подробнее"){if(action!=null&&perform!=null)perform() else details()}.apply{isEnabled=action==null||enabled;textSize=10f;maxLines=2}
-        card.addView(button,LinearLayout.LayoutParams(t.dp(if(t.shortScreen)96 else 116),t.compactHeight(34,29)).apply{leftMargin=t.dp(4)})
+        card.addView(button,LinearLayout.LayoutParams(t.dp(if(t.shortScreen)100 else 120),t.compactHeight(44,40)).apply{leftMargin=t.dp(4)})
         val wrapper=t.column()
         wrapper.addView(card)
         parent.addView(wrapper,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(3)})
         return wrapper
     }
+    private fun missionAction(label:String,action:()->Unit)=t.button(label,action).apply{
+        minimumHeight=t.compactHeight(44,40);minHeight=minimumHeight
+    }
     private fun missionTrackingButton(parent:LinearLayout,key:String,page:String){
         if(key !in s.activeMissionTrackingKeys())return
         val tracked=s.missionTracking.contains(key)
-        parent.addView(tabletButton(t,if(tracked)"✓ В полёте · снять отметку" else "Отслеживать в полёте",tracked){
-            if(s.toggleMissionTracking(key))update(page)
-        }.apply{textSize=10f;maxLines=2},LinearLayout.LayoutParams(-1,t.compactHeight(30,26)).apply{topMargin=t.dp(2)})
+        parent.addView(CheckBox(t.c).apply{
+            text="Отображать задание в полёте";textSize=11.5f;setTextColor(t.white)
+            buttonTintList=android.content.res.ColorStateList.valueOf(t.gold)
+            background=menuSurface(t);setPadding(t.dp(8),0,t.dp(6),0)
+            isChecked=tracked
+            setOnCheckedChangeListener{_,checked->
+                if(checked!=s.missionTracking.contains(key)&&s.toggleMissionTracking(key))update(page)
+            }
+        },LinearLayout.LayoutParams(-1,t.compactHeight(44,40)).apply{topMargin=t.dp(3);bottomMargin=t.dp(3)})
     }
     private fun factionContractCard(parent:LinearLayout,c:FactionContract,page:String){
         val holder=t.column()
@@ -768,6 +777,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     }
     /** Fixed landscape workspace: only the ore list scrolls, never the map or actions. */
     private fun scannerWorkspace(body:LinearLayout,page:String){
+        s.suggestRepairDeposit()
         val contacts=s.resourceContacts()
         var candidate=s.navigationContact?.id
         val buttonH=t.compactHeight(30,25)
@@ -803,6 +813,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             if(choices.isNotEmpty())NeonPopup.show(t,pick,"МЕСТОРОЖДЕНИЯ",choices,2)
         }
         body.addView(controls,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(3)})
+        if(s.prologueRepairActive)body.addView(t.text(s.prologueResourceSummary(),10.5f,t.gold,true))
         val split=t.row().apply{gravity=android.view.Gravity.TOP}
         val mapPanel=t.column()
         mapPanel.addView(map,LinearLayout.LayoutParams(-1,0,1f))
@@ -2043,9 +2054,12 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 editor.addView(t.text("ЦЕЛЕВОЙ ЗАПАС · количество изделий, не партий",10f,t.gold,true))
                 val edit=t.row()
                 edit.addView(goalInput,LinearLayout.LayoutParams(0,-2,1f).apply{rightMargin=t.dp(3)})
-                edit.addView(t.goldButton("Сохранить цель"){
-                    if(s.setProductionGoal(selected,goalInput.value)){changed();notice("Цель сохранена");open(page)}
-                },LinearLayout.LayoutParams(0,t.compactHeight(32,28),1f))
+                edit.addView(t.goldButton("Сохранить / изготовить"){
+                    if(s.setProductionGoal(selected,goalInput.value)){
+                        val started=s.startProductionPlan()
+                        changed();notice(if(started)"Цель сохранена · производство запущено" else "Цель сохранена · проверьте сырьё и линии в «План ИИ»");open(page)
+                    }
+                },LinearLayout.LayoutParams(0,t.compactHeight(42,38),1f))
                 editor.addView(edit)
                 val batchStatus=t.text("",9f,t.muted,true).apply{maxLines=2}
                 val batchRow=t.row()
@@ -2142,16 +2156,18 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val plan=s.refreshProductionPlan()
                 val targets=ProductionPlanner.targets
                 val active=targets.filter{s.productionGoals[it.ordinal]>0}.sortedBy{s.productionPriorities[it.ordinal]}
+                val repairGoal=s.prologueRepairPlates>s.productionGoals[CargoItem.ARMOR_PANEL.ordinal]
                 val fulfilled=active.count{s.productionQuantity(it)>=s.productionGoals[it.ordinal]}
                 val green=0xff70e5a8.toInt()
                 val summary=t.row()
-                summary.addView(t.text("Цели: "+fulfilled+" / "+active.size+" обеспечены",11f,t.gold,true),LinearLayout.LayoutParams(0,-2,1f))
+                summary.addView(t.text("Цели: "+(fulfilled+if(repairGoal&&s.productionQuantity(CargoItem.ARMOR_PANEL)>=s.prologueRepairPlates)1 else 0)+" / "+(active.size+if(repairGoal)1 else 0)+" обеспечены",11f,t.gold,true),LinearLayout.LayoutParams(0,-2,1f))
                 summary.addView(t.text(if(s.automaticCargo)"● Автологистика" else "○ Ручная логистика",10.5f,if(s.automaticCargo)green else t.muted,true))
                 if(s.homeCampaign.blueprintUnlocked)summary.addView(tabletButton(t,"Горизонт"){JumpDriveWorkshop.show(t,s){update(page)}},LinearLayout.LayoutParams(t.dp(86),t.compactHeight(29,25)).apply{leftMargin=t.dp(4)})
                 body.addView(summary,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(3)})
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
                 val goals=detailPanel()
                 goals.addView(t.text("ЦЕЛЕВОЙ ЗАПАС",12f,t.gold,true))
+                if(repairGoal)goals.addView(t.text("АСТРА · запас для ремонта М7",10f,t.gold,true))
                 s.equipmentOrder?.let{key->M7EquipmentBlueprints.find(key)?.let{order->
                     goals.addView(t.text("Заказ: "+order.label+" × "+s.equipmentOrderQuantity,11f,t.gold,true))
                     goals.addView(tabletButton(t,"Отменить заказ"){s.cancelEquipmentOrder();update(page)})
@@ -2173,6 +2189,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     return card
                 }
                 active.forEach{item->goalRows.add{goalRow(item,s.productionGoals[item.ordinal],true)}}
+                if(repairGoal)goalRows.add{goalRow(CargoItem.ARMOR_PANEL,s.prologueRepairPlates,false)}
                 if(s.prepareJumpDrive&&s.homeCampaign.blueprintUnlocked&&!s.homeCampaign.driveInstalled)
                     LongRangeJumpDrive.recipe.forEach{(item,_)->goalRows.add{goalRow(item,s.productionTarget(item),false)}}
                 s.equipmentOrder?.let{key->M7EquipmentBlueprints.find(key)?.inputs?.forEach{(item,_)->goalRows.add{goalRow(item,s.productionTarget(item),false)}}}
@@ -2180,7 +2197,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
 
                 val steps=detailPanel()
                 val red=0xffff777d.toInt()
-                val noGoals=active.isEmpty()&&s.equipmentOrder==null&&!(s.prepareJumpDrive&&s.homeCampaign.blueprintUnlocked&&!s.homeCampaign.driveInstalled)
+                val noGoals=active.isEmpty()&&!repairGoal&&s.equipmentOrder==null&&!(s.prepareJumpDrive&&s.homeCampaign.blueprintUnlocked&&!s.homeCampaign.driveInstalled)
                 val complete=!noGoals&&plan.craft.isEmpty()&&plan.raw.isEmpty()
                 val ready=s.canStartProductionPlan()
                 steps.addView(t.text("МАТЕРИАЛЫ И ПЛАН ИИ",12f,t.gold,true))
@@ -2338,7 +2355,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val dialogue=s.storyCampaign.current
                 missionSpeaker(body,dialogue)
                 dialogue.choices.forEachIndexed{i,choice->
-                    body.addView(t.button(choice.text){if(s.storyCampaign.choose(i))update(page)})
+                    body.addView(missionAction(choice.text){if(s.storyCampaign.choose(i))update(page)})
                 }
                 if(dialogue.outcome.isNotEmpty())body.addView(t.text(dialogue.outcome+" · решение сохранено",12f,t.gold))
 
@@ -2347,10 +2364,10 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     2->{
                 section(body,ConvoyCampaign.TITLE,"Сюжетная кампания")
                 if(s.convoyCampaign.result.isNotEmpty())body.addView(t.text(s.convoyCampaign.result,14f,t.gold,true))
-                else if(s.convoyCampaign.escorting){body.addView(t.text("Сопровождение до станции",13f,t.gold));s.convoyCampaign.leaderId?.let{id->body.addView(t.button("Следовать за конвоем"){if(s.startShipRoute(id))update(page)})}}
+                else if(s.convoyCampaign.escorting){body.addView(t.text("Сопровождение до станции",13f,t.gold));s.convoyCampaign.leaderId?.let{id->body.addView(missionAction("Следовать за конвоем"){if(s.startShipRoute(id))update(page)})}}
                 val convoy=s.convoyCampaign.current
                 missionSpeaker(body,convoy)
-                convoy.choices.forEachIndexed{i,choice->body.addView(t.button(choice.text){if(s.convoyCampaign.choose(i)){s.convoyCampaign.beginSearch(s.sector,s.pose);update(page)}})}
+                convoy.choices.forEachIndexed{i,choice->body.addView(missionAction(choice.text){if(s.convoyCampaign.choose(i)){s.convoyCampaign.beginSearch(s.sector,s.pose);update(page)}})}
                 if(s.convoyCampaign.nodeId=="search")body.addView(t.text("Сектор поиска: "+s.convoyCampaign.sector+" · найдите ионную аномалию и активируйте сканер",12f,t.gold))
                 if(convoy.outcome.isNotEmpty())body.addView(t.text(convoy.outcome,12f,t.gold))
                     }
@@ -2409,15 +2426,15 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         body.addView(t.text("Начисленная награда: "+s.huntCampaign.paidReward+" кр.",13f,t.gold))
                     }
                     val refund=s.huntCampaign.paidReward
-                    body.addView(t.button("Повторить миссию"){MissionUi.show(t,HuntCampaign.TITLE,"Повтор миссии","Возврат награды: "+refund+" кр. Остальной прогресс сохранится. За новую победу начисляется 80 000 кр.",listOf("Повторить" to {if(s.credits>=refund&&s.huntCampaign.replay()){s.credits-=refund;s.storyCampaign.unread=true;update(page)}}),"Отмена")}.apply{isEnabled=s.credits>=refund})
+                    body.addView(missionAction("Повторить миссию"){MissionUi.show(t,HuntCampaign.TITLE,"Повтор миссии","Возврат награды: "+refund+" кр. Остальной прогресс сохранится. За новую победу начисляется 80 000 кр.",listOf("Повторить" to {if(s.credits>=refund&&s.huntCampaign.replay()){s.credits-=refund;s.storyCampaign.unread=true;update(page)}}),"Отмена")}.apply{isEnabled=s.credits>=refund})
                     if(s.huntCampaign.nodeId=="ally"&&s.huntCampaign.result.isEmpty()){
                         s.huntCampaign.prepareProtection(s.sector)
                         body.addView(t.text("Система защиты: "+s.huntCampaign.protectionSector,13f,t.cyan))
-                        body.addView(t.button("Заключить соглашение о защите"){if(s.huntCampaign.acceptProtection(s.sector,s.dockedStation!=null)){s.log("Сюжет: "+s.huntCampaign.result);update(page)}}.apply{isEnabled=s.sector==s.huntCampaign.protectionSector&&s.dockedStation!=null})
+                        body.addView(missionAction("Заключить соглашение о защите"){if(s.huntCampaign.acceptProtection(s.sector,s.dockedStation!=null)){s.log("Сюжет: "+s.huntCampaign.result);update(page)}}.apply{isEnabled=s.sector==s.huntCampaign.protectionSector&&s.dockedStation!=null})
                     }
                     val hunt=s.huntCampaign.current
                     missionSpeaker(body,hunt)
-                    hunt.choices.forEachIndexed{i,choice->body.addView(t.button(choice.text){if(s.huntCampaign.choose(i))update(page)})}
+                    hunt.choices.forEachIndexed{i,choice->body.addView(missionAction(choice.text){if(s.huntCampaign.choose(i))update(page)})}
                     if(hunt.outcome.isNotEmpty())body.addView(t.text(hunt.outcome,12f,t.gold))
                 }
                     }

@@ -2226,7 +2226,46 @@ class GameState {
         journal.clear();log("Главная миссия: Путь домой");log("АСТРА: аварийное прибытие · "+sector)
         refreshProductionPlan()
     }
-    fun advancePrologue()=prologue.advance(hp,maxHull,armor,maxArmor,scanned,mined)
+    val prologueRepairActive get()=when(prologue.stage){
+        PrologueProgress.Stage.SCAN,PrologueProgress.Stage.MINE,PrologueProgress.Stage.RESTORE->true
+        else->false
+    }
+    val prologueRepairPlates get()=if(prologueRepairActive)PrologueProgress.repairPlates(maxHull-hp,maxArmor-armor,crew.bonus(CrewSkill.REPAIR)) else 0
+    private fun effectiveProductionGoals()=productionGoals.copyOf().apply{
+        val i=CargoItem.ARMOR_PANEL.ordinal
+        this[i]=maxOf(this[i],prologueRepairPlates)
+    }
+    fun prologueRepairPlan():ProductionPlan{
+        val goals=IntArray(CargoItem.values().size)
+        goals[CargoItem.ARMOR_PANEL.ordinal]=prologueRepairPlates
+        val available=cargo.copyOf()
+        CargoItem.values().take(6).forEach{item->available[item.ordinal]=(available[item.ordinal]-dynamicContracts.reserved(item)).coerceAtLeast(0)}
+        return ProductionPlanner.calculate(goals,available,warehouse)
+    }
+    fun recommendedRepairDeposit():ResourceContact?=if(prologueRepairActive)
+        survey.contacts(sector,pose,prologueRepairPlan().raw,cargoHold).firstOrNull{it.useful>0} else null
+    /** Mark only discovered ore; do not move the ship or replace a player's route. */
+    fun suggestRepairDeposit(){
+        if(!prologueRepairActive||battle||wormhole.active||docking.locked||mining.active||autopilot.active||planetRoute.active||shipApproach.active)return
+        if(navigationContact?.depleted==false)return
+        recommendedRepairDeposit()?.let{survey.select(sector,it.deposit.id)}
+    }
+    fun prologueResourceSummary():String{
+        if(!prologueRepairActive)return ""
+        val plan=prologueRepairPlan()
+        val raw=plan.raw.entries.joinToString(" · "){it.key.label+": "+it.value+" "+it.key.unit}
+        val target=recommendedRepairDeposit()
+        return "АСТРА · нужно пластин: "+prologueRepairPlates+"; на складе: "+warehouse[CargoItem.ARMOR_PANEL.ordinal]+
+            "\n"+(if(raw.isEmpty())"Сырьё обеспечено. Проверьте «План ИИ» и ремонтные дроны." else "Добыть: "+raw)+
+            (target?.let{"\nРекомендуемое месторождение: "+it.deposit.name+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",it.distance/1000)+" · "+it.need.keys.joinToString(", "){item->item.label}}?:"")+
+            (if(raw.isNotEmpty()&&target==null)"\nОткройте «Карта» → «Ресурсы» и нажмите «Скан»." else "")
+    }
+    fun prologueBriefing()=prologue.stage.briefing+prologueResourceSummary().let{if(it.isEmpty())"" else "\n\n"+it}
+    fun advancePrologue():Boolean{
+        if(!prologue.advance(hp,maxHull,armor,maxArmor,scanned,mined))return false
+        refreshProductionPlan();workshop.wake();suggestRepairDeposit()
+        return true
+    }
     /** Start a fresh campaign while retaining device/audio preferences. */
     fun newGame(){
         prologue.restore(null)
@@ -2353,8 +2392,9 @@ class GameState {
             result[item.ordinal]=priority
             ProductionPlanner.recipeFor(item)?.inputs?.keys?.forEach{inherit(it,priority)}
         }
+        val goals=effectiveProductionGoals()
         for(item in CargoItem.values()){
-            if(productionGoals[item.ordinal]>0&&productionQuantity(item)<productionGoals[item.ordinal])
+            if(goals[item.ordinal]>0&&productionQuantity(item)<goals[item.ordinal])
                 inherit(item,productionPriorities[item.ordinal].coerceIn(1,5))
             if((technologyRequirements[item]?:0)>0&&productionQuantity(item)<productionTarget(item))
                 inherit(item,3)
@@ -2434,12 +2474,12 @@ class GameState {
     fun productionPlan():ProductionPlan{
         val available=warehouse.copyOf()
         MissileType.values().forEach{type->available[missileProduct(type).ordinal]+=missileTotal(type)}
-        return ProductionPlanner.calculate(productionGoals,cargo,available,technologyRequirements)
+        return ProductionPlanner.calculate(effectiveProductionGoals(),cargo,available,technologyRequirements)
     }
     fun productionQuantity(item:CargoItem)=M7Workshop.stock(item,cargo,warehouse)+(MissileType.values().firstOrNull{missileProduct(it)==item}?.let{missileTotal(it)}?:0)
-    fun productionTarget(item:CargoItem)=ProductionPlanner.requirements(productionGoals,technologyRequirements)[item.ordinal]
+    fun productionTarget(item:CargoItem)=ProductionPlanner.requirements(effectiveProductionGoals(),technologyRequirements)[item.ordinal]
     val workshopReady get()=hp>0&&!battle&&!wormhole.active&&(!docking.locked||docking.docked)
-    internal fun productionReservations(except:M7Recycling.Key?=null)=ProductionPlanner.requirements(productionGoals,requirementsFor(except))
+    internal fun productionReservations(except:M7Recycling.Key?=null)=ProductionPlanner.requirements(effectiveProductionGoals(),requirementsFor(except))
     /** Reserve the carrier's emergency ten percent and honour the selected
      * propulsion/shield priority. The workshop never drains that reserve. */
     val workshopAvailableEnergy get()=(availableEnergy(EnergyPriority.BALANCED)-maxEnergy/10).coerceAtLeast(0)
@@ -2765,6 +2805,7 @@ class GameState {
             }
         }
         completeLocalDynamicContract(DynamicContracts.Kind.RECON)
+        if(prologueRepairActive){refreshProductionPlan();suggestRepairDeposit()}
         log("Сканер: "+sector+" · обнаружено "+survey.known(sector).size+" месторождений · "+research.known(currentSystem).size+" аномальных сигнатур")
         return true
     }

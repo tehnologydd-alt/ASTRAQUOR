@@ -24,9 +24,11 @@ object HomeCampaignView{
                 else->""
             }
             if(detail.isNotEmpty())opening.addView(t.text(detail,11f,t.muted))
+            val resources=s.prologueResourceSummary()
+            if(resources.isNotEmpty())opening.addView(t.text(resources,11f,t.gold))
             opening.addView(t.button("Доклад экипажа"){
-                MissionUi.show(t,stage.title,stage.speaker,stage.briefing,close="ОК")
-            })
+                MissionUi.show(t,stage.title,stage.speaker,s.prologueBriefing(),close="ОК")
+            },LinearLayout.LayoutParams(-1,t.compactHeight(44,40)).apply{topMargin=t.dp(5)})
             body.addView(opening,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(8)})
         }
         val mission=s.homeCampaign

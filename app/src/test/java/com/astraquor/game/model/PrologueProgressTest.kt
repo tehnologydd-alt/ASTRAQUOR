@@ -55,4 +55,26 @@ class PrologueProgressTest {
         assertTrue(s.survey.known(s.sector).isEmpty())
         assertTrue(s.survey.all(s.sector).isNotEmpty())
     }
+    @Test fun repairPlanUsesRealRecipesAndLeavesManualGoalsIntact(){
+        val s=GameState()
+        s.initializePrologue()
+        s.prologue.restore("RESTORE:0")
+        s.hp=s.maxHull-120
+        s.armor=s.maxArmor-180
+        s.cargo.fill(0);s.warehouse.fill(0)
+        assertEquals(2,s.prologueRepairPlates)
+        val plan=s.prologueRepairPlan()
+        assertEquals(4,plan.raw[CargoItem.IRON_ORE])
+        assertEquals(2,plan.raw[CargoItem.NICKEL_ORE])
+        assertEquals(2,s.productionTarget(CargoItem.ARMOR_PANEL))
+        assertEquals(0,s.productionGoals[CargoItem.ARMOR_PANEL.ordinal])
+        assertNull(s.recommendedRepairDeposit())
+        s.survey.discover(s.sector,1)
+        assertNotNull(s.recommendedRepairDeposit())
+        s.setProductionGoal(CargoItem.ARMOR_PANEL,5)
+        assertEquals(5,s.productionTarget(CargoItem.ARMOR_PANEL))
+        s.prologue.restore("READY:0")
+        assertEquals(5,s.productionTarget(CargoItem.ARMOR_PANEL))
+        assertEquals(0,s.prologueRepairPlates)
+    }
 }

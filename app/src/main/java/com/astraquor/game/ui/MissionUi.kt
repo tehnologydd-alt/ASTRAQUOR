@@ -15,7 +15,7 @@ object MissionUi {
         block.addView(t.text(title,if(compact)10f else 15f,t.orange,true))
         block.addView(t.text(status,if(compact)9.5f else 13f,t.white))
         val row=t.row()
-        actions.forEach{(label,action)->row.addView(tabletButton(t,label,false,action).apply{textSize=if(compact)10f else 11f},LinearLayout.LayoutParams(0,t.dp(if(compact)25 else 36),1f).apply{setMargins(t.dp(1),t.dp(3),t.dp(1),0)})}
+        actions.forEach{(label,action)->row.addView(tabletButton(t,label,false,action).apply{textSize=if(compact)10f else 11f},LinearLayout.LayoutParams(0,t.compactHeight(if(compact)40 else 44,if(compact)36 else 40),1f).apply{setMargins(t.dp(1),t.dp(3),t.dp(1),0)})}
         if(actions.isNotEmpty())block.addView(row)
         return block
     }
@@ -53,12 +53,12 @@ object MissionUi {
             }
             if(reputation>0)rewardRow(t.text("◆",18f,t.gold,true),"Репутация фракции","+"+reputation)
         }
-        actions.forEach{(label,action)->content.addView(tabletButton(t,label){if(!keepActions)dialog.dismiss();action()},LinearLayout.LayoutParams(-1,t.dp(34)).apply{topMargin=t.dp(4)})}
+        actions.forEach{(label,action)->content.addView(tabletButton(t,label){if(!keepActions)dialog.dismiss();action()},LinearLayout.LayoutParams(-1,t.compactHeight(44,40)).apply{topMargin=t.dp(4)})}
         val scroll=ScrollView(t.c).apply{addView(content);isFillViewport=false}
         // Measure the natural content height first; the scroll area receives only
         // the remaining space if a long dialogue exceeds the landscape viewport.
         root.addView(scroll,LinearLayout.LayoutParams(-1,-2))
-        root.addView(t.goldButton(close){onClose?.invoke();dialog.dismiss()},LinearLayout.LayoutParams(-1,t.dp(34)).apply{topMargin=t.dp(6)})
+        root.addView(t.goldButton(close){onClose?.invoke();dialog.dismiss()},LinearLayout.LayoutParams(-1,t.compactHeight(44,40)).apply{topMargin=t.dp(6)})
         dialog.setContentView(root)
         dialog.setCancelable(!mandatory&&close!="Позже")
         dialog.setCanceledOnTouchOutside(!mandatory&&close!="Позже")

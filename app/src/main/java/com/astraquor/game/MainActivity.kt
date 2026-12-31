@@ -76,7 +76,7 @@ class MainActivity:AndroidApplication(){
             state.battle||com.astraquor.game.ui.MissionUi.dialogueOpen||isFinishing||isDestroyed)return
         val stage=progress.stage
         audio.playNotice()
-        rewardDialog=MissionUi.show(Theme(this),"М7 · "+stage.title,stage.speaker,stage.briefing,
+        rewardDialog=MissionUi.show(Theme(this),"М7 · "+stage.title,stage.speaker,state.prologueBriefing(),
             close="ОК",mandatory=true,onClose={
                 progress.acknowledge()
                 if(!suppressSave)store.save(state,true)
