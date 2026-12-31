@@ -572,7 +572,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             card("Сигнал из пустоты",story.current.outcome.ifEmpty{"Входящая связь"},actions)
         }
         val home=s.homeCampaign
-        if(MissionTracking.campaign(0) in tracked && s.prologue.active && s.prologue.stage!=PrologueProgress.Stage.READY)card("Пролог · "+s.prologue.stage.title,s.prologue.stage.objective,listOf("ДОКЛАД" to {missionDialog(s.prologue.stage.title,s.prologueBriefing())}))
+        if(MissionTracking.campaign(0) in tracked && s.prologue.active && s.prologue.stage!=PrologueProgress.Stage.COMPLETE)card("Пролог · "+s.prologue.stage.title,s.prologue.stage.objective,listOf("ДОКЛАД" to {missionDialog(s.prologue.stage.title,s.prologueBriefing())}))
         else if(MissionTracking.campaign(0) in tracked)card(HomeCampaign.TITLE+" · "+home.progress+"/"+HomeCampaign.REQUIRED,home.status,listOf("МИССИЯ" to {missionDialog(HomeCampaign.TITLE,"Исследуйте аномалии и соберите "+HomeCampaign.REQUIRED+" кристаллов для определения координат Земли.\nСобрано: "+home.progress+"/"+HomeCampaign.REQUIRED+"\n"+home.status)}),home.progress,HomeCampaign.REQUIRED)
         if(MissionTracking.campaign(3) in tracked){
             val status=when{

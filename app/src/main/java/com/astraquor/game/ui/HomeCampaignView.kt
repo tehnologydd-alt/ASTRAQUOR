@@ -9,7 +9,7 @@ import com.astraquor.game.model.*
 
 object HomeCampaignView{
     fun add(t:Theme,body:LinearLayout,s:GameState,refresh:()->Unit){
-        if(s.prologue.active){
+        if(s.prologue.active&&s.prologue.stage!=PrologueProgress.Stage.COMPLETE){
             val stage=s.prologue.stage
             val opening=t.column().apply{
                 background=t.panel(0xff102637.toInt(),t.gold)

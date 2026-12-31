@@ -12,9 +12,11 @@ import kotlin.math.*
 
 /** One canvas for 100 systems. Touch to inspect, pinch to zoom, drag to pan. */
 class SectorMap(private val t:Theme,private var selected:String,private val current:()->String,
-    private val owner:(String)->GalaxyOwner,private val jumpRange:Int=1,private val select:(String)->Unit):View(t.c){
+    private val owner:(String)->GalaxyOwner,private val jumpRange:Int=1,
+    private val visible:Set<String>?=null,private val charted:(String)->Boolean={true},private val select:(String)->Unit):View(t.c){
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     private val systems=GalaxyCatalog.systems
+    private fun isVisible(s:GalaxySystem)=visible==null||s.name in visible
     private val badges=GalaxyOwner.values().associateWith{galaxyOwnerBadge(it)}
     private var zoom=1f
     private var offX=0f;private var offY=0f
@@ -51,11 +53,12 @@ class SectorMap(private val t:Theme,private var selected:String,private val curr
             val x=width*.5f+p+offX;val y=height*.5f+p+offY
             canvas.drawLine(x,0f,x,height.toFloat(),paint);canvas.drawLine(0f,y,width.toFloat(),y,paint)
         }
-        val now=current();val available=GalaxyCatalog.reachable(now,jumpRange).map{it.id}.toSet()
+        val now=current();val available=GalaxyCatalog.reachable(now,jumpRange).filter{isVisible(it)}.map{it.id}.toSet()
         val origin=GalaxyCatalog.get(now).id
         val route=GalaxyCatalog.route(now,selected).map{it.id}
         val path=route.zipWithNext().map{minOf(it.first,it.second) to maxOf(it.first,it.second)}.toSet()
         for(link in GalaxyCatalog.links){
+            if(!isVisible(systems[link.a])||!isVisible(systems[link.b])||(!charted(systems[link.a].name)&&!charted(systems[link.b].name)))continue
             val active=link.a==origin||link.b==origin
             val marked=(link.a to link.b) in path
             paint.color=if(marked)t.gold else if(active)t.shield else 0x554b6d82
@@ -64,12 +67,16 @@ class SectorMap(private val t:Theme,private var selected:String,private val curr
         }
         val r=t.dp(3).toFloat().coerceAtMost(mapSize()/32f)
         for(s in systems){
+            if(!isVisible(s))continue
             val x=px(s);val y=py(s)
             if(x<0||y<0||x>width||y>height)continue
-            val faction=owner(s.name)
+            val known=charted(s.name)
+            val faction=if(known)owner(s.name) else GalaxyOwner.NEUTRAL
             val highlighted=s.id==origin||s.name==selected
             val markerRadius=if(highlighted)r*1.55f else r
-            if(zoom>=1.6f||highlighted){
+            if(!known){
+                paint.style=Paint.Style.FILL;paint.color=0xffa6b2bc.toInt();canvas.drawCircle(x,y,markerRadius,paint)
+            }else if(zoom>=1.6f||highlighted){
                 val size=(markerRadius*2.4f).toInt().coerceAtLeast(2)
                 val badge=badges.getValue(faction)
                 badge.setBounds((x-size/2f).toInt(),(y-size/2f).toInt(),(x+size/2f).toInt(),(y+size/2f).toInt())
@@ -89,7 +96,7 @@ class SectorMap(private val t:Theme,private var selected:String,private val curr
             }
         }
         paint.style=Paint.Style.FILL;paint.color=t.muted;paint.textSize=t.dp(10).toFloat()
-        canvas.drawText("100 систем · "+available.size+" в дальности",t.dp(7).toFloat(),t.dp(15).toFloat(),paint)
+        canvas.drawText((visible?.size?.let{"Обнаружено: "+it}?: "100 систем")+" · "+available.size+" в дальности",t.dp(7).toFloat(),t.dp(15).toFloat(),paint)
     }
     override fun onTouchEvent(e:MotionEvent):Boolean{
         scaleDetector.onTouchEvent(e)
@@ -105,7 +112,7 @@ class SectorMap(private val t:Theme,private var selected:String,private val curr
             }
             MotionEvent.ACTION_UP->{
                 if(!moved&&!pinched){
-                    val nearest=systems.minByOrNull{hypot(px(it)-e.x,py(it)-e.y)}
+                    val nearest=systems.filter{isVisible(it)}.minByOrNull{hypot(px(it)-e.x,py(it)-e.y)}
                     if(nearest!=null&&hypot(px(nearest)-e.x,py(nearest)-e.y)<=max(t.dp(13).toFloat(),mapSize()/25f)){
                         selected=nearest.name;invalidate();select(nearest.name);performClick()
                     }

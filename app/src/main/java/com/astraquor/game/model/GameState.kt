@@ -281,7 +281,8 @@ class GameState {
     val jumpRange get()=homeCampaign.jumpRange
     fun jumpDistanceTo(destination:String)=GalaxyCatalog.jumpDistance(sector,destination)
     fun inJumpRange(destination:String)=jumpDistanceTo(destination) in 1..jumpRange
-    fun canJumpTo(destination:String)=!wormhole.active&&!battle&&hp>0&&!docking.locked&&inJumpRange(destination)
+    fun canJumpTo(destination:String)=!wormhole.active&&!battle&&hp>0&&!docking.locked&&prologue.navigationUnlocked&&
+        (!prologue.active||destination in prologue.visibleSystems(sector))&&inJumpRange(destination)
     var altairWorld=AltairWorld()
         private set
     private val factionWorlds=mutableMapOf<String,FactionSectorWorld>()
@@ -1119,7 +1120,23 @@ class GameState {
         GalaxyOwner.VEKTAR->0;GalaxyOwner.SIRAN->1;GalaxyOwner.TARGON->2;GalaxyOwner.ELIOR->3;else->null
     }
     /** Contact is local to the actual territorial owner, not the station's flag. */
-    fun canContactFaction(faction:Int)=hp>0&&!wormhole.active&&faction in 0..3&&territoryFaction==faction
+    fun canContactFaction(faction:Int)=hp>0&&!wormhole.active&&faction in 0..3&&territoryFaction==faction&&prologue.factionKnown(faction)
+    fun pendingFirstContact():Int?=territoryFaction?.takeIf{prologue.active&&prologue.navigationUnlocked&&!prologue.briefingPending&&!prologue.factionKnown(it)&&hp>0&&!battle&&!wormhole.active}
+    fun firstContactMessage(faction:Int):String=when(faction){
+        0->"Неопознанное судно. Вы вошли в контролируемое пространство Векторов. Назовите принадлежность и цель присутствия. Не приближайтесь к военным объектам."
+        1->"Незнакомая сигнатура. Это территория Сиранов. Мы не знаем ваших намерений. Объясните причину появления."
+        2->"Чужой корабль, вы нарушили нашу границу. Назовите себя. Любое враждебное действие будет расценено как угроза."
+        else->"Мы обнаружили вас, незнакомцы. Вы на территории Элиоров. Сообщите, почему оказались здесь. Мы не давали разрешения на вход."
+    }
+    fun respondFirstContact(faction:Int,peaceful:Boolean):Boolean{
+        if(pendingFirstContact()!=faction||!prologue.contact(faction))return false
+        val delta=playerDiplomacy.change(faction,if(peaceful)1 else -1)
+        val name=Catalog.factions[faction].name
+        log("Первый контакт · "+name+" · "+(if(peaceful)"Намерения приняты к сведению. Оставайтесь под наблюдением." else "Ваш отказ отмечен. Не приближайтесь к охраняемым объектам.")+" · репутация "+(if(delta>0)"+" else "")+delta)
+        radioSector=null;radioFaction=null
+        storyCampaign.unread=true
+        return true
+    }
     fun factionOfferVisible(c:FactionContract)=factionContracts.phase(c)!=ContractPhase.AVAILABLE||
         (canContactFaction(c.faction)&&playerDiplomacy.standing(c.faction).dockingAllowed)
     fun factionReparationCost(faction:Int)=if(canContactFaction(faction))playerDiplomacy.reparationCost(faction) else 0
@@ -1374,7 +1391,7 @@ class GameState {
         val hops=jumpDistanceTo(destination)
         val origin=sector
         val jumpStarted=if(com.astraquor.game.MemoryDiagnostics.active)System.nanoTime() else 0L
-        sector=destination;approachWarning=null;restoreFlight(JumpArrival.pose(GalaxyCatalog.get(origin),GalaxyCatalog.get(destination)))
+        sector=destination;prologue.visit(sector);approachWarning=null;restoreFlight(JumpArrival.pose(GalaxyCatalog.get(origin),GalaxyCatalog.get(destination)))
         pendingInterstellarJump=true
         if(jumpStarted!=0L&&com.astraquor.game.MemoryDiagnostics.active)com.astraquor.game.MemoryDiagnostics.jumpSnapshot=com.astraquor.game.MemoryDiagnostics.JumpSnapshot(
             origin,destination,jumpStarted,(System.nanoTime()-jumpStarted)/1_000_000.0)
@@ -2211,6 +2228,7 @@ class GameState {
     fun initializePrologue(){
         prologue.start()
         sector=PrologueProgress.START_SECTOR
+        restoreFlight(motion.restoreStopped(pose));speed=0
         credits=0
         hp=PrologueProgress.initialHull(maxHull);armor=maxArmor*55/100;shield=0;energy=maxEnergy/2
         recovery.reset();reconcileHullDamage()
@@ -2262,7 +2280,8 @@ class GameState {
     }
     fun prologueBriefing()=prologue.stage.briefing+prologueResourceSummary().let{if(it.isEmpty())"" else "\n\n"+it}
     fun advancePrologue():Boolean{
-        if(!prologue.advance(hp,maxHull,armor,maxArmor,scanned,mined))return false
+        val discovered=prologue.visit(sector)
+        if(!prologue.advance(hp,maxHull,armor,maxArmor,scanned,mined))return discovered
         refreshProductionPlan();workshop.wake();suggestRepairDeposit()
         return true
     }

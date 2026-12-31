@@ -83,6 +83,22 @@ class MainActivity:AndroidApplication(){
                 hud.refresh()
             },onDismiss={rewardDialog=null;showNextReward()})
     }
+    private fun showFirstContact(){
+        if(testMode||rewardDialog!=null||MissionUi.dialogueOpen||isFinishing||isDestroyed)return
+        val faction=state.pendingFirstContact()?:return
+        fun reply(peaceful:Boolean){
+            if(!state.respondFirstContact(faction,peaceful))return
+            if(!suppressSave)store.save(state,true)
+            hud.refresh()
+            android.widget.Toast.makeText(this,if(peaceful)"Намерения приняты к сведению. Репутация +1" else "Отказ отмечен. Репутация −1",android.widget.Toast.LENGTH_LONG).show()
+        }
+        audio.playNotice()
+        rewardDialog=MissionUi.show(Theme(this),"Первый контакт · "+Catalog.factions[faction].name,"Представитель фракции",
+            state.firstContactMessage(faction)+"\n\nАСТРА: Капитан, мы на чужой территории. Рекомендую сообщить о мирных намерениях.",
+            actions=listOf("Мы прибыли случайно. Наши намерения мирные." to {reply(true)}),
+            close="Не раскрывать намерения",mandatory=true,onClose={reply(false)},
+            onDismiss={rewardDialog=null;showNextReward()})
+    }
     private val flightTick=object:Runnable{
         override fun run(){
             FlightCrashReport.uiStage="flight tick"
@@ -129,6 +145,7 @@ class MainActivity:AndroidApplication(){
                 if(!testMode){
                     if(state.advancePrologue()&&!suppressSave)store.save(state,true)
                     showPrologueBriefing()
+                    showFirstContact()
                 }
                 val wasAlive=state.hp>0
                 val wasBattle=state.battle

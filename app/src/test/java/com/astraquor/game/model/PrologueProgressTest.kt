@@ -77,4 +77,26 @@ class PrologueProgressTest {
         assertEquals(5,s.productionTarget(CargoItem.ARMOR_PANEL))
         assertEquals(0,s.prologueRepairPlates)
     }
+    @Test fun chartRevealsOnlyVisitedSystemsAndNeighbours(){
+        val p=PrologueProgress();p.start()
+        val start=PrologueProgress.START_SECTOR
+        val neighbours=GalaxyCatalog.neighbours(start)
+        assertEquals(neighbours.map{it.name}.toSet()+start,p.visibleSystems(start))
+        assertFalse(p.navigationUnlocked)
+        val next=neighbours.first().name
+        assertFalse(p.visited(next))
+        assertTrue(p.visit(next));assertTrue(p.visited(next))
+        assertTrue(p.visibleSystems(next).containsAll(GalaxyCatalog.neighbours(next).map{it.name}))
+        val restored=PrologueProgress();restored.restore(p.encode())
+        assertTrue(restored.visited(next));assertEquals(p.visibleSystems(next),restored.visibleSystems(next))
+    }
+    @Test fun contactIsRememberedAndDoesNotRepeat(){
+        val p=PrologueProgress();p.restore("READY:0")
+        assertTrue(p.navigationUnlocked);assertFalse(p.factionKnown(2))
+        assertTrue(p.contact(2));assertEquals(PrologueProgress.Stage.COMPLETE,p.stage)
+        assertFalse(p.contact(2))
+        val restored=PrologueProgress();restored.restore(p.encode())
+        assertTrue(restored.factionKnown(2));assertFalse(restored.factionKnown(0))
+        assertTrue(restored.contact(0))
+    }
 }

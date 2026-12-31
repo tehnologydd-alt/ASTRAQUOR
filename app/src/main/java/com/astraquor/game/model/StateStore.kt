@@ -223,6 +223,7 @@ class StateStore internal constructor(private val p:SharedPreferences,private va
         missionTracking.restore(p.getString("mission_tracking_v1",null))
         trackedMissionKeys()
         prologue.restore(p.getString("prologue_v1",null))
+        prologue.visit(sector)
         if(namespace=="astraquor.v1"&&!p.contains("credits"))initializePrologue()
     }
     fun save(s: GameState, immediate:Boolean=false):Boolean {

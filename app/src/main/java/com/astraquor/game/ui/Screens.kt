@@ -1091,7 +1091,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val actions=t.row();smallAction(actions,"Назад в ангар"){open("Ангар")};smallAction(actions,"Управление авиацией"){open("Дроны")};smallAction(actions,"3D-осмотр"){open("Палубная группа")};body.addView(actions)
             }
             "Фракции"->{
-                if(prefs.getBoolean("experimental",false)){
+                if(prefs.getBoolean("experimental",false)||s.prologue.active){
                     fun surface(fill:Int=0xff142331.toInt())=t.panel(fill)
                     fun flat(label:String,active:Boolean=false,run:()->Unit)=tabletButton(t,label,active,run)
 
@@ -1105,7 +1105,15 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     var dossier=-1
                     fun render(){
                         rail.removeAllViews();content.removeAllViews()
+                        val known=(0..3).filter{s.prologue.factionKnown(it)}
+                        if(known.isEmpty()){
+                            content.addView(t.text("Данных о цивилизациях пока нет",16f,t.gold,true))
+                            content.addView(t.text("Посетите соседние системы и установите связь с местной фракцией. АСТРА добавит сведения после первого контакта.",13f,t.white))
+                            return
+                        }
+                        if(racePreview !in known)racePreview=known.first()
                         Catalog.factions.take(4).forEachIndexed{i,f->
+                            if(i !in known)return@forEachIndexed
                             val card=t.column().apply{background=surface(if(i==racePreview)0xff30404e.toInt() else 0xff142331.toInt());setPadding(t.dp(3),t.dp(2),t.dp(3),t.dp(2));setOnClickListener{racePreview=i;dossier=-1;render()}}
                             card.addView(factionTitle(i,f.name,12f))
                             card.addView(portrait(i),LinearLayout.LayoutParams(-1,0,1f))
@@ -1123,9 +1131,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             info.addView(t.text(f.epithet,15f,f.color,true));info.addView(t.text(f.history,13f,t.white))
                             info.addView(t.text("ОСОБЕННОСТИ",12f,t.orange,true))
                             f.traits.forEach{info.addView(t.text("• "+it,12f,t.white))}
-                            info.addView(t.text("ИСТОРИЯ ВСЕЛЕННОЙ",12f,t.orange,true))
-                            info.addView(t.text(Catalog.universeHistory,12f,t.white))
-                            Catalog.universeTimeline.forEach{(date,event)->info.addView(t.text(date+" · "+event,11f,t.muted))}
+                            if(known.size==4){
+                                info.addView(t.text("ИСТОРИЯ ВСЕЛЕННОЙ",12f,t.orange,true))
+                                info.addView(t.text(Catalog.universeHistory,12f,t.white))
+                                Catalog.universeTimeline.forEach{(date,event)->info.addView(t.text(date+" · "+event,11f,t.muted))}
+                            }
                             scroll.addView(info);content.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
                         }else if(tab==1||tab==2){
                             val civilian=tab==2
@@ -2733,7 +2743,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 AltairMap.show(t,body,s,changed,{open("Карта")},resume=resumeFlight,inspect=inspectMapContact,embedded=body)
             }
             "Карта"->{
-                body.addView(t.text("100 звёздных систем · дальность: "+s.jumpRange+" переходов за прыжок",10.5f,t.muted))
+                val fog=if(s.prologue.active&&!testMode)s.prologue.visibleSystems(s.sector) else null
+                body.addView(t.text((fog?.let{"Обнаружено систем: "+it.size}?: "100 звёздных систем")+" · дальность: "+s.jumpRange+" переходов за прыжок",10.5f,t.muted))
                 if(tablet==null)t.addButton(body,"Карта текущего сектора"){open("Карта сектора")}
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
                 val mapPanel=detailPanel()
@@ -2780,28 +2791,32 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     val target=GalaxyCatalog.get(selected)
                     val route=GalaxyCatalog.route(s.sector,selected)
                     val jumps=(route.size-1).coerceAtLeast(0)
+                    val charted=fog==null||s.prologue.visited(selected)||selected==s.sector
                     val faction=s.galaxyOwnership.owner(selected)
-                    emblem.setImageDrawable(galaxyOwnerBadge(faction));emblem.contentDescription="Владелец: "+faction.label
-                    ownerName.text=faction.label;ownerName.setTextColor(faction.colour)
-                    systemType.text=target.type.label;nebula.text=CosmicRegions.nebula(target.id)?.gas?.label?:"Нет газового облака"
-                    stars.text=target.objects.count{it.kind.stellar}.toString()
-                    planets.text=target.objects.count{!it.kind.stellar&&it.kind!=CelestialKind.MOON}.toString()
-                    stations.text=target.stations.size.toString()
+                    emblem.visibility=if(charted)View.VISIBLE else View.GONE
+                    if(charted){emblem.setImageDrawable(galaxyOwnerBadge(faction));emblem.contentDescription="Владелец: "+faction.label}
+                    ownerName.text=if(charted)faction.label else "Неисследованная система";ownerName.setTextColor(if(charted)faction.colour else t.muted)
+                    systemType.text=if(charted)target.type.label else "Тип неизвестен"
+                    nebula.text=if(charted)CosmicRegions.nebula(target.id)?.gas?.label?:"Нет газового облака" else "Данные отсутствуют"
+                    stars.text=if(charted)target.objects.count{it.kind.stellar}.toString() else "?"
+                    planets.text=if(charted)target.objects.count{!it.kind.stellar&&it.kind!=CelestialKind.MOON}.toString() else "?"
+                    stations.text=if(charted)target.stations.size.toString() else "?"
                     status.text=when{
                             selected==s.sector->"Вы находитесь здесь"
+                            !s.prologue.navigationUnlocked->"Восстановите М7 для межзвёздного прыжка"
                             s.inJumpRange(selected)->if(jumps==1)"Один прыжок · доступно" else "Дальний прыжок · "+jumps+" переходов · доступно"
                             else->"Прыжков: "+((jumps+s.jumpRange-1)/s.jumpRange)+" · следующий: "+(route.getOrNull(s.jumpRange)?.name?:"—")
                         }
                     confirm.isEnabled=s.canJumpTo(selected)
                     confirm.text=if(selected==s.sector)"ТЕКУЩАЯ СИСТЕМА" else if(s.inJumpRange(selected))if(jumps>1)"ДАЛЬНИЙ ПРЫЖОК" else "ПРЫЖОК" else "ВНЕ ДАЛЬНОСТИ"
                 }
-                val map=SectorMap(t,selected,{s.sector},s.galaxyOwnership::owner,s.jumpRange){n->selected=n;refreshSelection()}
+                val map=SectorMap(t,selected,{s.sector},s.galaxyOwnership::owner,s.jumpRange,fog,{name->fog==null||s.prologue.visited(name)||name==s.sector}){n->selected=n;refreshSelection()}
                 mapPanel.addView(map.build(),LinearLayout.LayoutParams(-1,0,1f))
                 val toolsRow=t.row()
                 smallAction(toolsRow,"−"){map.scaleBy(.8f)};smallAction(toolsRow,"Обзор"){map.reset()};smallAction(toolsRow,"+"){map.scaleBy(1.25f)}
                 mapPanel.addView(toolsRow)
                 val legend=t.row()
-                GalaxyOwner.values().forEach{owner->
+                GalaxyOwner.values().filter{owner->fog==null||owner==GalaxyOwner.NEUTRAL||fog.any{name->s.prologue.visited(name)&&s.galaxyOwnership.owner(name)==owner}}.forEach{owner->
                     legend.addView(t.text(owner.label,8.5f,owner.colour).apply{
                         val badge=galaxyOwnerBadge(owner);badge.setBounds(0,0,t.dp(12),t.dp(12))
                         setCompoundDrawables(badge,null,null,null);compoundDrawablePadding=t.dp(2);maxLines=1
@@ -2809,7 +2824,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     },LinearLayout.LayoutParams(0,t.dp(18),1f))
                 }
                 mapPanel.addView(legend)
-                mapPanel.addView(t.text("Бирюзовый контур — в дальности прыжка · оранжевый — маршрут",10f,t.muted))
+                mapPanel.addView(t.text(if(fog==null)"Бирюзовый контур — в дальности прыжка · оранжевый — маршрут" else "Серые метки — неисследованные системы · бирюзовый контур — дальность прыжка",10f,t.muted))
                 split.addView(mapPanel,LinearLayout.LayoutParams(0,-1,3f).apply{rightMargin=t.dp(6)})
                 val detailScroll=ScrollView(t.c).apply{isFillViewport=true;addView(details,FrameLayout.LayoutParams(-1,-2))}
                 split.addView(detailScroll,LinearLayout.LayoutParams(0,-1,2f))
