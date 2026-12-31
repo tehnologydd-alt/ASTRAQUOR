@@ -49,7 +49,8 @@ internal class PulsarVisual{
         tangent.set(east)
         bitangent.set(spin).crs(tangent).nor()
         val phase=((time/q.period%1.0)*2.0*PI).toFloat()+q.seed*.017f
-        val tilt=when(q.variant){0->.64f;1->.83f;else->.51f}
+        // A narrower magnetic wobble avoids a lighthouse-like sweeping beam.
+        val tilt=when(q.variant){0->.24f;1->.31f;else->.20f}
         beam.set(spin).scl(cos(tilt)).mulAdd(tangent,sin(tilt)*cos(phase)).mulAdd(bitangent,sin(tilt)*sin(phase)).nor()
         if(localPosition!=null){
             // The spin frame above is absolute. Only the view basis changes

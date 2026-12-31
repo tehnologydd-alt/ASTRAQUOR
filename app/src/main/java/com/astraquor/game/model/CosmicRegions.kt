@@ -70,12 +70,12 @@ object CosmicRegions {
             val r=Random(0x50554c+id*193)
             val angle=r.nextDouble(0.0,2*PI)
             val direction=TrafficPoint(cos(angle),r.nextDouble(.24,.52),sin(angle)).unit()
-            id to Pulsar(direction,index,r.nextInt(100,1000),listOf(3.8,5.2,6.4)[index])
+            id to Pulsar(direction,index,r.nextInt(100,1000),listOf(18.0,24.0,30.0)[index])
         }.toMap()
     }
     fun pulsar(id:Int)=pulsars[id]
     fun previewPulsar(variant:Int=0)=Pulsar(TrafficPoint(0.0,0.0,1.0),variant,0,
-        listOf(3.8,5.2,6.4)[variant])
+        listOf(18.0,24.0,30.0)[variant])
     private val remnants:Map<Int,Nebula> by lazy{
         distribution.filterValues{it==Kind.REMNANT}.keys.sorted().mapIndexed{index,id->
             val system=GalaxyCatalog.systems[id]

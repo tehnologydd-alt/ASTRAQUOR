@@ -94,7 +94,7 @@ object GalaxyCatalog{
                         original.mapIndexed{i,obj->
                             if(i!=primary)obj else obj.copy(kind=CelestialKind.WHITE_STAR,
                                 body=obj.body.copy(name=(if(pulsar)"Пульсар · " else "Звёздный остаток · ")+name,
-                                    radius=if(pulsar)4_500.0 else 3_500.0))
+                                    radius=if(pulsar)36_000.0 else 3_500.0))
                         }
                     }
                     else->if(type==SystemType.BINARY)pairStars(original).map{obj->

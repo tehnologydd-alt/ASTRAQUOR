@@ -23,6 +23,20 @@ class CameraHorizonTest {
             }
         }
     }
+    @Test fun externalFramingMovesHullDownWithoutSidewaysDrift(){
+        for(yaw in -180..180 step 30){
+            val dir=ViewLook.orbitDirection(Vector3(),yaw.toFloat(),10f,0f)
+            val target=dir.cpy()
+            val up=CameraHorizon().update(dir,.016f,Vector3())
+            val right=dir.cpy().crs(up).nor()
+            ViewLook.frameBelowCentre(dir,up,46f,1f,false)
+            val vertical=target.dot(up)/(target.dot(dir)*tan(46f*PI.toFloat()/360f))
+            assertEquals(-.46f,vertical,.0002f)
+            assertEquals(0f,target.dot(right),.0002f)
+            assertEquals(0f,dir.dot(up),.0002f)
+            assertEquals(1f,dir.len(),.0002f)
+        }
+    }
     @Test fun crossingVerticalNeverFlipsUpBetweenFrames(){
         val horizon=CameraHorizon()
         val up=Vector3()
