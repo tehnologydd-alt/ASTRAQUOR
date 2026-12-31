@@ -99,4 +99,21 @@ class PirateFleetTest{
         restored.advanceGalaxy(1.0,system,origin,false,{emptyList()},debris,{_,_->null},{})
         assertEquals(4,restored.contacts(PirateBase.SECTOR).count{restored.isBaseGuard(it.id)})
     }
+    @Test fun tutorialRaidSurvivesSaveAndStaysHostileDuringBattle(){
+        val fleet=PirateFleet()
+        val system=GalaxyCatalog.get(PrologueProgress.START_SECTOR)
+        val origin=TrafficPoint(0.0,0.0,0.0)
+        assertTrue(fleet.spawnTutorial(system,origin))
+        assertFalse(fleet.spawnTutorial(system,origin))
+        val raider=fleet.contacts(system.name).single()
+        assertEquals(PirateFleet.TUTORIAL_ID,raider.id)
+        assertTrue(raider.pirateHostile)
+        assertEquals(40,fleet.manifest(raider.id)!![CargoItem.ARMOR_PANEL.ordinal])
+        val restored=PirateFleet();restored.restore(fleet.encode())
+        val debris=CargoDebris()
+        repeat(200){restored.advanceGalaxy(1.0,system,origin,false,{emptyList()},debris,{_,_->null},true,{})}
+        assertTrue(restored.contacts(system.name).single().pirateHostile)
+        assertTrue(restored.damage(raider.id,Int.MAX_VALUE))
+        assertTrue(restored.contacts(system.name).isEmpty())
+    }
 }

@@ -47,4 +47,13 @@ class TechnologyLabTest{
         assertTrue(s.buyTurret(TurretType.PLASMA_S))
         assertTrue(s.setProductionGoal(CargoItem.HEAVY_FIGHTER,1))
     }
+    @Test fun pirateObservationCanBeUsedBeforeJumpAndPersists(){
+        val s=GameState();s.initializePrologue();s.prologue.restore("SALVAGE:0")
+        s.awardTechnologyData("P0",3)
+        s.awardTechnologyData("P0",3)
+        assertEquals(3,s.technology.data)
+        assertTrue(s.canStartTechnology(TechTrack.WEAPONS))
+        val copy=TechnologyLab();assertTrue(copy.restore(s.technology.encode()))
+        assertFalse(copy.observe("P0",3))
+    }
 }

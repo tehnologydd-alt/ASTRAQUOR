@@ -11,6 +11,7 @@ internal class PirateFleet{
         const val MAX_GALAXY_RAIDS=3
         const val PLAYER_RAID_INTERVAL=480.0
         private const val INITIAL_PLAYER_GRACE=120.0
+        const val TUTORIAL_ID=2_499_999
         const val GUARD_FIRST_ID=2_500_000
         const val GUARD_COUNT=4
         private const val GUARD_REPLACEMENT_TIME=240.0
@@ -23,7 +24,7 @@ internal class PirateFleet{
         var yaw=0f;var pitch=0f;var roll=0f
         val goods=IntArray(CargoItem.values().size)
         val mass get()=CargoItem.values().sumOf{it.kg.toLong()*goods[it.ordinal]}
-        fun contact(phase:Phase,hostile:Boolean,target:Int?)=TrafficContact(id,"Пират · "+(id-FIRST_ID+1),false,model,hull,point,
+        fun contact(phase:Phase,hostile:Boolean,target:Int?)=TrafficContact(id,if(id==TUTORIAL_ID)"Пират · налётчик" else "Пират · "+(id-FIRST_ID+1),false,model,hull,point,
             NpcFlight.yaw(velocity,yaw),NpcFlight.pitch(velocity,pitch),
             TrafficPhase.TRANSIT,-1,"",when(phase){Phase.APPROACH->"Сближение";Phase.DEMAND->"Вымогательство";Phase.ATTACK->"Налёт";Phase.LOOT->"Сбор добычи";Phase.LEAVE->"Отход";Phase.PATROL->"Поиск добычи"},
             freightKg=mass,loadout=health.fit,hullFraction=health.hullFraction,armorPoints=health.armor,shieldPoints=health.shield,
@@ -206,6 +207,22 @@ internal class PirateFleet{
             }
         }
     }
+    /** A single weakened raider; its normal combat and cargo persist in the raid save. */
+    fun spawnTutorial(system:GalaxySystem,player:TrafficPoint):Boolean{
+        if(raids[system.id]!=null)return false
+        val approach=TrafficPoint(.85,.4,.3).unit()
+        val ship=Ship(TUTORIAL_ID,0,0,player+approach*5700.0)
+        val health=ship.health
+        val fit=health.fit
+        val armorDamage=(health.armor.toLong()*100/(100-fit.armorResistance).coerceIn(1,100)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        health.damage((health.shield.toLong()+armorDamage+health.hull/3).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        for(cell in 0 until 4)health.launchMissile(cell)
+        mapOf(CargoItem.IRON_ORE to 40,CargoItem.NICKEL_ORE to 20,CargoItem.STEEL to 16,CargoItem.NICKEL_ALLOY to 8,
+            CargoItem.ARMOR_PANEL to 40,CargoItem.FRAME to 2,CargoItem.MOTOR to 3,CargoItem.DRILL to 1,
+            CargoItem.CONTROL to 2,CargoItem.CELL to 2,CargoItem.CONTAINER to 2,CargoItem.CHIP to 20).forEach{(item,n)->ship.goods[item.ordinal]=n}
+        raids[system.id]=Raid(system.id,null,player+approach*45000.0,listOf(ship)).apply{phase=Phase.ATTACK;hostile=true}
+        return true
+    }
     private fun spawn(system:GalaxySystem,player:TrafficPoint?,traffic:List<TrafficContact>,legacy:Boolean=false){
         val pirateSector=system.initialOwner==GalaxyOwner.PIRATE
         val victims=traffic.filter{it.civilian&&it.freightKg>0&&it.phase==TrafficPhase.TRANSIT&&
@@ -240,15 +257,18 @@ internal class PirateFleet{
         raids[system.id]?.let{tick(it,dt,if(playerAvailable)player else null,traffic,debris,release,notify)}
     }
     fun advanceGalaxy(dt:Double,current:GalaxySystem,player:TrafficPoint,playerAvailable:Boolean,traffic:(String)->List<TrafficContact>,
-        debris:CargoDebris,release:(String,Int)->IntArray?,notify:(String)->Unit){
+        debris:CargoDebris,release:(String,Int)->IntArray?,notify:(String)->Unit)=
+        advanceGalaxy(dt,current,player,playerAvailable,traffic,debris,release,false,notify)
+    fun advanceGalaxy(dt:Double,current:GalaxySystem,player:TrafficPoint,playerAvailable:Boolean,traffic:(String)->List<TrafficContact>,
+        debris:CargoDebris,release:(String,Int)->IntArray?,protectPrologue:Boolean,notify:(String)->Unit){
         if(dt<=0)return
         if(!galaxyStarted){galaxyStarted=true;cooldown=maxOf(cooldown,90.0)}
         cooldown-=dt
         playerCooldown=(playerCooldown-dt).coerceAtLeast(0.0)
         if(cooldown<=0&&raids.size<MAX_GALAXY_RAIDS){
             val random=Random(seed xor (serial*65537))
-            val choices=GalaxyCatalog.systems.filter{it.id !in raids}
-            val playerRaid=playerAvailable&&playerCooldown<=0.0&&current.id !in raids&&random.nextInt(10)==0
+            val choices=GalaxyCatalog.systems.filter{it.id !in raids&&(!protectPrologue||it.id!=current.id)}
+            val playerRaid=!protectPrologue&&playerAvailable&&playerCooldown<=0.0&&current.id !in raids&&random.nextInt(10)==0
             val chosen=if(playerRaid)current else choices.randomOrNull(random)
             if(chosen!=null){
                 spawn(chosen,player.takeIf{playerRaid},traffic(chosen.name))
@@ -267,7 +287,7 @@ internal class PirateFleet{
             if(!here&&!remote)continue
             val name=GalaxyCatalog.systems[r.sector].name
             val before=r.phase
-            tick(r,if(here)dt else remoteDt,player.takeIf{here&&playerAvailable},traffic(name),debris,{release(name,it)},if(here)notify else {_:String->},allowPlayerTarget=here&&playerAvailable&&playerCooldown<=0.0)
+            tick(r,if(here)dt else remoteDt,player.takeIf{here&&(playerAvailable||r.ships.any{it.id==TUTORIAL_ID})},traffic(name),debris,{release(name,it)},if(here)notify else {_:String->},allowPlayerTarget=here&&playerAvailable&&!protectPrologue&&playerCooldown<=0.0)
             if(here&&before==Phase.PATROL&&r.phase==Phase.APPROACH&&r.target==null)playerCooldown=PLAYER_RAID_INTERVAL
         }
         if(remote)remoteDt=0.0
@@ -307,7 +327,7 @@ internal class PirateFleet{
                         val goods=release(victim.id);val id=goods?.let{debris.add(r.sector,target,it)}
                         if(id!=null){r.loot=id;set(Phase.LOOT)}
                     }
-                    if(r.time>180.0)set(Phase.LEAVE)
+                    if(r.time>180.0&&live.none{it.id==TUTORIAL_ID})set(Phase.LEAVE)
                 }
             }
             Phase.PATROL->{

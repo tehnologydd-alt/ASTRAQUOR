@@ -59,7 +59,7 @@ class TechnologyLab{
     fun cost(track:TechTrack)=if(level(track)==1)3 else 6
     fun duration(track:TechTrack)=if(level(track)==1)45f else 90f
     fun observe(key:String,amount:Int):Boolean{
-        if(amount<=0||!key.matches(Regex("[SAF][0-9]{1,3}"))||!observations.add(key))return false
+        if(amount<=0||!key.matches(Regex("[SAFP][0-9]{1,3}"))||!observations.add(key))return false
         data=(data+amount).coerceAtMost(10000);return true
     }
     fun start(track:TechTrack):Boolean{
@@ -91,7 +91,7 @@ class TechnologyLab{
         val time=p[4].toFloatOrNull()?.takeIf{it.isFinite()&&it>=0f}?:return false
         values.forEachIndexed{i,v->levels[i]=v}
         data=count;active=task;elapsed=if(task==null)0f else time.coerceAtMost(duration(task))
-        p[5].split(',').filter{it.matches(Regex("[SAF][0-9]{1,3}"))}.forEach{observations.add(it)}
+        p[5].split(',').filter{it.matches(Regex("[SAFP][0-9]{1,3}"))}.forEach{observations.add(it)}
         return true
     }
 }

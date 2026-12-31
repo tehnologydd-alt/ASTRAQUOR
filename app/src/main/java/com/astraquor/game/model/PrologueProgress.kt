@@ -9,6 +9,8 @@ class PrologueProgress {
         REPAIR("Аварийный ремонт","Виктор Крамер","Капитан, уцелел один ремонтный дрон. На складе есть аварийный запас бронепластин. \n1. М7 неподвижен после перехода. Если вы уже начали движение, нажмите «СТОП».\n2. Откройте командный центр → «Дроны» → «Ремонтные».\n3. Нажмите «ВЫПУСТИТЬ». Дрон начнёт ремонт корпуса, расходуя бронепластины со склада.\n4. Дождитесь восстановления первых 600 единиц корпуса.","Восстановите не менее 600 единиц корпуса."),
         SCAN("Разведка системы","Лея Сорен","У нас нет достоверной карты местности. \n1. Откройте командный центр → «Карта» → «Ресурсы».\n2. Нажмите «Скан» (расход энергии указан на кнопке). Месторождения появятся на карте.\n3. Для дополнительной разведки: «Дроны» → «Разведчики» → «ВЫПУСТИТЬ».\nАСТРА рассчитает материалы и выделит подходящие месторождения золотым цветом.","Выполните сканирование системы."),
         MINE("Первые ресурсы","Нора Хейл","Нам понадобится сырьё для восстановления корабля. \n1. Откройте «Карта» → «Ресурсы». АСТРА отметит подходящее месторождение.\n2. Выберите золотую метку, при необходимости нажмите «Отметить цель», затем «Лететь к цели».\n3. После остановки откройте «Дроны» → «Добывающие» → «ВЫПУСТИТЬ» или нажмите «Выпустить дроны» на карте ресурсов.\n4. Дрон доставит руду в трюм. Первые 10 тонн завершат этап добычи; продолжайте собирать сырьё по плану АСТРЫ.","Доставьте в трюм не менее 10 тонн руды."),
+        PIRATES("Первый налёт","Кира Восс","Капитан, на радаре неизвестный вооружённый корабль. Перехват связи: «Чужак. Груз наш. Сопротивление — уничтожение».\n\nЭто пираты. Они идут к нам.\n1. Подтвердите доклад и вернитесь в «Полёт».\n2. Нажмите «СТОП»; при необходимости отзовите добывающий дрон.\n3. Выберите красную цель на радаре или в пространстве. Включите «АВТООГОНЬ». Используйте установленные турели; при необходимости — ракеты.\n4. Уничтожьте налётчика. После боя мы проверим его груз.","Отразите нападение пирата."),
+        SALVAGE("Трофеи первого боя","Эрик Вальд","Налётчик уничтожен. Но долго находиться на одном месте нельзя: сигнал могли принять другие пираты. Нам нужно ускорить восстановление М7.\n\nАСТРА обнаружила груз с бронепластинами, рудой и деталями для дронов.\n1. Остановитесь в пределах 5 км от контейнера.\n2. В полёте откройте список целей → «Груз в космосе». Выберите контейнер и нажмите «Собрать выбранные».\n3. В «Трюм» переместите бронепластины на склад для ремонтного дрона.\n4. Из трофейных компонентов в «Производство» изготовьте дополнительные дроны. В «Лаборатории» будут доступны данные об оборудовании пирата.","Соберите трофейный груз."),
         RESTORE("Восстановление М7","Виктор Крамер","Теперь мы можем обеспечить себя материалами. \n1. Откройте «Производство» → «План ИИ». АСТРА рассчитала запас бронепластин.\n2. Проверьте недостающее сырьё. Добудьте железную и никелевую руду через «Карта» → «Ресурсы».\n3. Нажмите «Запустить план», когда есть материалы. Мастерская изготовит сталь, никелевый сплав и пластины. В «Линии» виден ход работы.\n4. Остановите М7 → «Дроны» → «Ремонтные» → «ВЫПУСТИТЬ». Повторяйте до полного восстановления корпуса и брони.","Восстановите корпус и броню до 100%."),
         READY("В неизвестность","АСТРА","Основные повреждения устранены. М7 готов к межзвёздному перелёту.\n1. Отзовите все дроны и истребители и дождитесь их возвращения в ангар.\n2. Откройте командный центр → «Карта» → «Галактика». Серые метки — неисследованные соседние системы, бирюзовый контур — доступность прыжка.\n3. Выберите соседнюю систему и нажмите «ПРЫЖОК». После прибытия откроются её сведения и новые соседи.\n4. Используйте «Карта» → «Ресурсы» → «Скан», чтобы найти месторождения и сигнатуры. Если обнаружим цивилизацию, постараемся установить связь.\n5. Научные данные поступают в «Производство» → «Лаборатория». Выберите направление, чтобы изучить новые технологии М7.","Совершите прыжок и установите первый контакт с цивилизацией."),
         COMPLETE("Первый контакт установлен","АСТРА","Мы установили связь с местной цивилизацией. Теперь изучайте галактику, разрешения, задания фракций и аномалии. Наша главная цель — найти путь домой.","Продолжайте главную миссию «Путь домой».")
@@ -29,6 +31,12 @@ class PrologueProgress {
         private set
     var briefingPending=false
         private set
+    var pirateLootId:Int?=null
+        private set
+    var pirateSalvaged=false
+        private set
+    private var pirateIntroduced=false
+    val laboratoryUnlocked get()=navigationUnlocked||stage==Stage.SALVAGE||stage==Stage.RESTORE
     val active get()=stage!=Stage.LEGACY
     private val visited=linkedSetOf<String>()
     private val contacted=linkedSetOf<Int>()
@@ -47,28 +55,41 @@ class PrologueProgress {
         if(stage==Stage.READY){stage=Stage.COMPLETE;briefingPending=false}
         return true
     }
-    fun start(){visited.clear();contacted.clear();stage=Stage.INTRO;briefingPending=true;visit(START_SECTOR)}
+    fun start(){visited.clear();contacted.clear();pirateLootId=null;pirateSalvaged=false;pirateIntroduced=false;stage=Stage.INTRO;briefingPending=true;visit(START_SECTOR)}
     fun acknowledge(){
         if(!briefingPending)return
         briefingPending=false
         if(stage==Stage.INTRO){stage=Stage.REPAIR;briefingPending=true}
+    }
+    fun pirateDefeated(lootId:Int?):Boolean{
+        if(stage!=Stage.PIRATES)return false
+        pirateLootId=lootId;pirateSalvaged=lootId==null;pirateIntroduced=true
+        stage=Stage.SALVAGE;briefingPending=true;return true
+    }
+    fun pirateLootCollected(id:Int):Boolean{
+        if(id!=pirateLootId||pirateSalvaged)return false
+        pirateSalvaged=true;return true
     }
     fun advance(hp:Int,maxHull:Int,armor:Int,maxArmor:Int,scanned:Boolean,mined:Int):Boolean{
         if(briefingPending||hp<=0)return false
         val next=when(stage){
             Stage.REPAIR->if(hp>=initialHull(maxHull)+REPAIR_POINTS)Stage.SCAN else null
             Stage.SCAN->if(scanned)Stage.MINE else null
-            Stage.MINE->if(mined>=MINED_TARGET)Stage.RESTORE else null
-            Stage.RESTORE->if(hp>=maxHull&&armor>=maxArmor)Stage.READY else null
+            Stage.MINE->if(mined>=MINED_TARGET)Stage.PIRATES else null
+            Stage.SALVAGE->if(pirateSalvaged)Stage.RESTORE else null
+            Stage.RESTORE->if(hp>=maxHull&&armor>=maxArmor)Stage.READY else if(!pirateIntroduced&&mined>=MINED_TARGET)Stage.PIRATES else null
             else->null
         }?:return false
-        stage=next;briefingPending=true;return true
+        stage=next;if(next==Stage.PIRATES)pirateIntroduced=true;briefingPending=true;return true
     }
-    fun encode()=stage.name+":"+(if(briefingPending)"1" else "0")+":"+visited.mapNotNull{GalaxyCatalog.find(it)?.id}.sorted().joinToString(",")+":"+contacted.sorted().joinToString(",")
+    fun encode()=stage.name+":"+(if(briefingPending)"1" else "0")+":"+visited.mapNotNull{GalaxyCatalog.find(it)?.id}.sorted().joinToString(",")+":"+contacted.sorted().joinToString(",")+":"+(pirateLootId?:-1)+":"+(if(pirateSalvaged)1 else 0)+":"+(if(pirateIntroduced)1 else 0)
     fun restore(value:String?){
         val parts=value?.split(':').orEmpty()
         stage=Stage.values().firstOrNull{it.name==parts.firstOrNull()}?:Stage.LEGACY
         briefingPending=active&&parts.getOrNull(1)=="1"
+        pirateLootId=parts.getOrNull(4)?.toIntOrNull()?.takeIf{it>0}
+        pirateSalvaged=parts.getOrNull(5)=="1"
+        pirateIntroduced=parts.getOrNull(6)=="1"||stage==Stage.PIRATES||stage==Stage.SALVAGE
         visited.clear();contacted.clear()
         if(active){
             visit(START_SECTOR)

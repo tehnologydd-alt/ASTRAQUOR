@@ -40,7 +40,7 @@ internal object TechnologyLabUi{
             header.text="ЛАБОРАТОРИЯ М7 · Научные данные: "+lab.data+" · один проект одновременно"
             val active=lab.active
             status.text=when{
-                !s.prologue.navigationUnlocked->"Лаборатория начнёт работу после полного восстановления М7."
+                !s.prologue.laboratoryUnlocked->"Лаборатория начнёт работу после первого столкновения с пиратами."
                 active==null->"Выберите направление исследования."
                 else->active.label+" · уровень "+(lab.level(active)+1)+" · "+kotlin.math.ceil((lab.duration(active)-lab.elapsed).coerceAtLeast(0f)).toInt()+" с"+if(s.workshopReady)"" else " · пауза"
             }

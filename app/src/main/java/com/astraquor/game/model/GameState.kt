@@ -268,6 +268,7 @@ class GameState {
                 }else if(accepted>0&&cargoHold.add(item,accepted))accepted else 0
             }
             if(count<=0)continue
+            if(prologue.pirateLootCollected(c.id))awardTechnologyData("P0",3)
             if(count==c.lots.values.sum())wreckField.removeCollected(sectorId,c.id)
             crates++;total+=count
             if(cargoTeleportFx.size>=128)cargoTeleportFx.removeAt(0)
@@ -471,10 +472,11 @@ class GameState {
         val manifest=if(victim!=null&&victim.freightKg>0L&&!scriptedContact(id))actualManifest(name,id) else null
         val destroyed=damageTrafficInternal(name,id,amount)
         if(destroyed&&victim!=null){
-            val salvage=manifest?.let{goods->IntArray(goods.size){i->goods[i]/2+goods[i]%2}}?:IntArray(CargoItem.values().size)
+            val salvage=manifest?.let{goods->if(id==PirateFleet.TUTORIAL_ID)goods.copyOf() else IntArray(goods.size){i->goods[i]/2+goods[i]%2}}?:IntArray(CargoItem.values().size)
             val steel=CargoItem.STEEL.ordinal
             salvage[steel]=(salvage[steel]+maxOf(1,(victim.hull.length/60).toInt())).coerceAtMost(StationEconomy.LIMIT)
-            cargoDebris.add(GalaxyCatalog.get(name).id,victim.position,salvage)
+            val salvageId=cargoDebris.add(GalaxyCatalog.get(name).id,victim.position,salvage)
+            if(id==PirateFleet.TUTORIAL_ID&&name==sector)prologue.pirateDefeated(salvageId)
             wreckField.ship(GalaxyCatalog.get(name).id,victim.name,victim.position,victim.hull.length.toFloat(),victim.faction,victim.yaw.toFloat(),victim.pitch.toFloat())
             if(name==sector){declaredThreats.remove(id);cargoDemands.remove(id)}
         }
@@ -769,7 +771,7 @@ class GameState {
                 if(name!=sector&&(survey.activeSeconds-galaxyEconomy.time(name)>=2.0||
                     (name!="Альтаир-7"&&name !in factionWorlds)))synchronizedMarket(name)
                 localTraffic(name)+interstellar.contacts(name)+alliedMining.contacts(name)
-            },cargoDebris,{name,id->actualManifest(name,id,true)}){message->
+            },cargoDebris,{name,id->actualManifest(name,id,true)},protectPrologue=prologue.active&&!prologue.navigationUnlocked){message->
             log(message);soundEvent?.invoke("interface/menu_open.ogg")
         }
         pirateCombat.advance(time,sector,pirates::combatSector,{name->localTraffic(name)+interstellar.contacts(name)+alliedMining.contacts(name)+pirates.contacts(name)},::damageTrafficAt,{_,_->})
@@ -2254,7 +2256,7 @@ class GameState {
     fun awardTechnologyData(key:String,amount:Int){
         if(prologue.active&&technology.observe(key,amount))log("Лаборатория М7 · научные данные +"+amount)
     }
-    fun canStartTechnology(track:TechTrack)=prologue.active&&prologue.navigationUnlocked&&workshopReady&&technology.active==null&&
+    fun canStartTechnology(track:TechTrack)=prologue.active&&prologue.laboratoryUnlocked&&workshopReady&&technology.active==null&&
         technology.level(track)<track.maxLevel&&technology.data>=technology.cost(track)
     fun startTechnology(track:TechTrack):Boolean{
         if(!canStartTechnology(track)||!technology.start(track))return false
@@ -2279,7 +2281,7 @@ class GameState {
         if(fighters.total(FighterWing.Kind.HEAVY)>0)technology.grant(M7Tech.product(CargoItem.HEAVY_FIGHTER))
     }
     val prologueRepairActive get()=when(prologue.stage){
-        PrologueProgress.Stage.SCAN,PrologueProgress.Stage.MINE,PrologueProgress.Stage.RESTORE->true
+        PrologueProgress.Stage.SCAN,PrologueProgress.Stage.MINE,PrologueProgress.Stage.PIRATES,PrologueProgress.Stage.SALVAGE,PrologueProgress.Stage.RESTORE->true
         else->false
     }
     val prologueRepairPlates get()=if(prologueRepairActive)PrologueProgress.repairPlates(maxHull-hp,maxArmor-armor,crew.bonus(CrewSkill.REPAIR)) else 0
@@ -2315,6 +2317,9 @@ class GameState {
     fun prologueBriefing()=prologue.stage.briefing+prologueResourceSummary().let{if(it.isEmpty())"" else "\n\n"+it}
     fun advancePrologue():Boolean{
         val discovered=prologue.visit(sector)
+        if(prologue.stage==PrologueProgress.Stage.PIRATES&&!prologue.briefingPending&&hp>0&&!docking.locked&&!wormhole.active&&sector==PrologueProgress.START_SECTOR&&!pirates.owns(PirateFleet.TUTORIAL_ID)&&pirates.spawnTutorial(currentSystem,playerPoint())){
+            log("ПРОЛОГ · пиратский налёт");return true
+        }
         if(!prologue.advance(hp,maxHull,armor,maxArmor,scanned,mined))return discovered
         refreshProductionPlan();workshop.wake();suggestRepairDeposit()
         return true
@@ -2573,7 +2578,7 @@ class GameState {
     }
     fun advanceWorkshop(dt:Float):Boolean{
         var moved=false
-        if(prologue.active&&prologue.navigationUnlocked&&workshopReady)technology.advance(dt)?.let{track->
+        if(prologue.active&&prologue.laboratoryUnlocked&&workshopReady)technology.advance(dt)?.let{track->
             log("Лаборатория М7 · изучено: "+track.label+" · уровень "+technology.level(track));soundEvent?.invoke("interface/menu_open.ogg");moved=true
         }
         if(automaticManufacturing)MissileType.values().forEach{type->
