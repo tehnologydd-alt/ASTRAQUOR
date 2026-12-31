@@ -88,6 +88,12 @@ class FactionSectorWorld(val sector:String,private val route:SectorTraffic=Facti
         contacts=contacts.map{if(it.id==id)it.copy(freightKg=0L) else it}
         return result
     }
+    internal fun drainSolarShield(id:Int,amount:Int):Int{
+        val h=conditions[id]?:return 0
+        val lost=h.drainShield(amount)
+        if(lost>0)contacts=contacts.map{if(it.id==id)it.copy(shieldPoints=h.shield) else it}
+        return lost
+    }
     fun damage(id:Int,amount:Int):Boolean{
         val h=conditions[id]?:return false
         if(!h.alive)return false

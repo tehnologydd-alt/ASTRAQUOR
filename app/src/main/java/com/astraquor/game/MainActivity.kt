@@ -49,23 +49,25 @@ class MainActivity:AndroidApplication(){
         anomalyNotices.addLast(message)
         showNextReward()
     }
-    private val rewardNotices=java.util.ArrayDeque<String>()
+    private data class RewardNotice(val message:String,val reward:DynamicContracts.Reward?=null,val reputation:Int=0)
+    private val rewardNotices=java.util.ArrayDeque<RewardNotice>()
     private var rewardDialog:android.app.Dialog?=null
     private var pirateDialogueShown=false
     private fun notifyReward(message:String){
-        rewardNotices.addLast(message)
+        rewardNotices.addLast(RewardNotice(message))
         showNextReward()
     }
     private fun showNextReward(){
         if(com.astraquor.game.ui.MissionUi.dialogueOpen||rewardDialog!=null||(rewardNotices.isEmpty()&&anomalyNotices.isEmpty())||isFinishing||isDestroyed)return
         val isReward=rewardNotices.isNotEmpty()
+        val notice=if(isReward)rewardNotices.removeFirst() else RewardNotice(anomalyNotices.removeFirst())
         audio.playNotice()
         rewardDialog=com.astraquor.game.ui.MissionUi.show(
             com.astraquor.game.ui.Theme(this),
             if(isReward)"Награда получена" else "М7 · Связь с экипажем",
             if(isReward)"Получено" else "",
-            if(isReward)rewardNotices.removeFirst() else anomalyNotices.removeFirst(),
-            close="ОК",mandatory=true,onDismiss={rewardDialog=null;showNextReward()}
+            notice.message,
+            close="ОК",mandatory=true,onDismiss={rewardDialog=null;showNextReward()},reward=notice.reward,reputation=notice.reputation
         )
     }
     private fun showPrologueBriefing(){
@@ -87,8 +89,32 @@ class MainActivity:AndroidApplication(){
             val now=android.os.SystemClock.elapsedRealtime()
             val dt=if(lastFlightTick==0L)0f else (now-lastFlightTick)/1000f
             lastFlightTick=now
+            if(loadingFlight&&state.interstellarDestination!=null&&scene.jumpEnteredRequest==flightRequest){
+                if(state.commitInterstellarJump()){
+                    state.consumeInterstellarJump()
+                    syncScene()
+                    scene.jumpDestinationReadyRequest=flightRequest
+                    if(!suppressSave)store.save(state)
+                }
+            }
+            if(loadingFlight&&jumpStatus!=null&&lastJumpAudioPhase!=scene.jumpPhase){
+                lastJumpAudioPhase=scene.jumpPhase
+                if(lastJumpAudioPhase=="ENTRY")audio.play("audio/engines/acceleration.ogg","engines")
+            }
+            // The renderer latches the exit event independently of the HUD.
+            // Even if the loading view disappears, its sound is not lost.
+            if(flightRequest>0&&scene.jumpExitedRequest==flightRequest&&lastJumpExitRequest!=flightRequest){
+                lastJumpExitRequest=flightRequest
+                audio.playHyperspaceExit()
+            }
+            if(loadingFlight)jumpStatus?.text=when(scene.jumpPhase){
+                "CHARGE"->"ЗАРЯДКА ГИПЕРДВИГАТЕЛЯ · "+jumpDestinationLabel
+                "ENTRY"->"ВХОД В ГИПЕРПРОСТРАНСТВО"
+                "EXIT"->"ВЫХОД ИЗ ГИПЕРПРОСТРАНСТВА"
+                else->"ГИПЕРПРОСТРАНСТВО · "+jumpDestinationLabel
+            }
             if(loadingFlight&&scene.flightFrameReady==flightRequest){
-                loadingView?.let{root.removeView(it)};loadingView=null
+                loadingView?.let{root.removeView(it)};loadingView=null; jumpStatus=null
                 loadingFlight=false
                 flightStarted=true
                 overlay.getChildAt(0).visibility=View.VISIBLE
@@ -112,7 +138,7 @@ class MainActivity:AndroidApplication(){
                 FlightCrashReport.uiStage="world simulation"
                 state.advanceFlight(dt)
                 FlightCrashReport.uiStage="flight systems"
-                val danger=state.planetaryDanger!=null||state.blackHoleField!=null||state.ionField!=null||state.wormhole.active||state.relicVisual?.defense!=null||state.approachWarning?.let{it.startsWith("СТОЛКНОВЕНИЕ")||it.startsWith("ТОРМОЖЕНИЕ")}==true
+                val danger=state.planetaryDanger!=null||state.cometDanger!=null||state.blackHoleField!=null||state.ionField!=null||state.solarStormAlert!=null||state.wormhole.active||state.relicVisual?.defense!=null||state.approachWarning?.let{it.startsWith("СТОЛКНОВЕНИЕ")||it.startsWith("ТОРМОЖЕНИЕ")}==true
                 if(danger&&!audioPlanetDanger)audio.play("audio/interface/notification.ogg","alerts")
                 audioPlanetDanger=danger
                 val thrust=state.pose.thrust
@@ -317,6 +343,10 @@ class MainActivity:AndroidApplication(){
         volumeControlStream=android.media.AudioManager.STREAM_MUSIC
         state.soundEvent={path->audio.play("audio/"+path,"interface")}
         state.anomalyDialogueEvent={message->runOnUiThread{notifyAnomalyDialogue(message)}}
+        state.dynamicRewardEvent={contract,delta->runOnUiThread{
+            rewardNotices.addLast(RewardNotice(contract.kind.label+" · "+contract.faction.name,contract.reward,delta))
+            showNextReward()
+        }}
         state.earthRewardEvent={message->runOnUiThread{notifyReward(message)}}
         state.combat.audioEvent={path,remote->
             audio.play("audio/"+path,"weapons",distance=if(remote)1200f else 0f,cockpit=!state.external&&remote,durationMs=if(path.startsWith("weapons/laser_"))(if(remote)260L else 320L) else 0L)
@@ -557,8 +587,11 @@ class MainActivity:AndroidApplication(){
         else if(page=="Главное меню"||testMode&&page=="Полигон")gameSessionActive=true
         scene.trafficActive=false
         val theme=Theme(this)
-        scene.deckGallery.stop()
-        if(page=="Палубная группа"){
+        scene.deckGallery.stop();scene.celestialTrial.stop()
+        if(page=="Наблюдение космоса"){
+            scene.fleetTrial.stop();scene.celestialTrial.start()
+            overlay.addView(CelestialTrialView(theme,scene.celestialTrial,::backPage),FrameLayout.LayoutParams(-1,-1))
+        }else if(page=="Палубная группа"){
             scene.fleetTrial.stop();scene.deckGallery.start()
             overlay.addView(DeckGalleryView(theme.forMenu(),scene.deckGallery,::backPage,{openPage("Ангарные отсеки")},{openPage("Дроны")}),FrameLayout.LayoutParams(-1,-1))
         }else if(page.startsWith("Тест гражданского флота ")){
@@ -580,10 +613,14 @@ class MainActivity:AndroidApplication(){
         else if(activePage!="Титульный экран")showPage("Титульный экран")
         else super.onBackPressed()
     }
+    private var jumpStatus:android.widget.TextView?=null
+    private var jumpDestinationLabel=""
+    private var lastJumpAudioPhase=""
+    private var lastJumpExitRequest=-1
     private fun closePage(){
         if(!gameSessionActive&&!testMode&&!store.hasSave()){showPage("Титульный экран");return}
         FlightCrashReport.uiStage="enter free flight"
-        scene.deckGallery.stop();scene.fleetTrial.stop()
+        scene.deckGallery.stop();scene.fleetTrial.stop();scene.celestialTrial.stop()
         pageHistory.clear();fromFlight=false
         screens.rememberScrolls()
         if(overlay.childCount>1)overlay.removeViewAt(1)
@@ -593,11 +630,19 @@ class MainActivity:AndroidApplication(){
         scene.trafficActive=true
         syncScene()
         loadingFlight=true
+        val queued=state.interstellarDestination
+        val alreadyMoved=state.consumeInterstellarJump()
+        val hyper=queued!=null||alreadyMoved
+        jumpDestinationLabel=queued?:state.sector
+        lastJumpAudioPhase=""
         flightRequest++
+        scene.jumpDestinationReadyRequest=if(alreadyMoved)flightRequest else -1
+        scene.jumpRequest=if(hyper)flightRequest else -1
         scene.flightFrameRequest=flightRequest
+        if(hyper){audio.stopEngine();audio.play("audio/engines/sector_jump.ogg","engines")}
         loadingView?.let{root.removeView(it)}
         val cover=FrameLayout(this).apply{
-            setBackgroundColor(android.graphics.Color.rgb(5,9,16))
+            setBackgroundColor(if(hyper)android.graphics.Color.TRANSPARENT else android.graphics.Color.rgb(5,9,16))
             isClickable=true;isFocusable=true
         }
         val column=android.widget.LinearLayout(this).apply{
@@ -607,10 +652,17 @@ class MainActivity:AndroidApplication(){
         fun line(value:String,size:Float,color:Int)=android.widget.TextView(this).apply{
             text=value;textSize=size;setTextColor(color);gravity=android.view.Gravity.CENTER
         }
+        if(hyper){
+            column.gravity=android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
+            column.setPadding(0,0,0,(24*resources.displayMetrics.density).toInt())
+            val status=line("ЗАРЯДКА ГИПЕРДВИГАТЕЛЯ · ${jumpDestinationLabel}",18f,0xffc8ecff.toInt())
+            jumpStatus=status;column.addView(status)
+        }else{
         column.addView(line("A S T R A Q U O R",30f,0xffffa32b.toInt()))
         column.addView(android.widget.ProgressBar(this).apply{indeterminateTintList=android.content.res.ColorStateList.valueOf(0xffffa32b.toInt())})
         column.addView(line("Загрузка звёздной системы: ${state.sector}",18f,0xffd4e4ef.toInt()))
         column.addView(line("Подготовка графических ресурсов…",14f,0xff8b9bab.toInt()))
+        }
         cover.addView(column,FrameLayout.LayoutParams(-1,-1))
         loadingView=cover;root.addView(cover,FrameLayout.LayoutParams(-1,-1))
         // Publish the request only after the cover and simulation gate exist.
@@ -620,7 +672,10 @@ class MainActivity:AndroidApplication(){
         scene.faction=state.faction;scene.shipClass=state.shipClass
         scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects;scene.playerEngine=state.engine
         scene.sector=state.sector
+        scene.settledWorlds=state.galaxyOwnership.owner(state.sector).hasSettledWorlds
         scene.pose=state.pose
+        scene.celestialEventTime=state.survey.activeSeconds
+        scene.solarShieldStress=state.solarShieldStress
         scene.hullTurning=kotlin.math.abs(state.motion.yawInput)>.01f
         scene.hullPitching=kotlin.math.abs(state.motion.pitchInput)>.01f
         scene.trafficContacts=state.trafficContacts

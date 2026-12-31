@@ -72,6 +72,20 @@ object ViewLook {
         val factor=if(zoom.isFinite())zoom.coerceIn(.45f,1.65f) else 1f
         return (2.0*atan(tan(base*Math.PI/360.0)/factor)*180.0/Math.PI).toFloat()
     }
+    /** Frame the hull below screen centre along the actual optical up axis,
+     * independent of orbit angle, ship attitude and focal length. The default
+     * hull pivot sits at 73% of the screen height (top to bottom). */
+    fun frameBelowCentre(direction:com.badlogic.gdx.math.Vector3,up:com.badlogic.gdx.math.Vector3,
+                         fov:Float,zoom:Float,closeCombat:Boolean){
+        // Leave room for a magnified hull and combat controls.
+        val zoomMargin=((zoom-1f)/.65f).coerceIn(0f,1f)*.16f
+        val offset=if(closeCombat).30f-zoomMargin*.5f else .46f-zoomMargin
+        val angle=atan(tan(fov*PI.toFloat()/360f)*offset)
+        val c=cos(angle);val s=sin(angle)
+        val dx=direction.x;val dy=direction.y;val dz=direction.z
+        direction.scl(c).mulAdd(up,s)
+        up.set(up.x*c-dx*s,up.y*c-dy*s,up.z*c-dz*s)
+    }
     // Aim above the hull by 9 degrees to leave clear space ahead.
     const val CHASE_FRAMING=9f
     /** Ship-local chase camera: +Z is bow, -Z is stern. */

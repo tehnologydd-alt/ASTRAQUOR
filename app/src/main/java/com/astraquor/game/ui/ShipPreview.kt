@@ -50,7 +50,8 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null,
     }
     private val prepared=ship.faces.map{f->
         val n=f.normal()
-        Prepared(f,n,VektarMetal.applies(f.surface),VektarMetal.uv(f.a,n),VektarMetal.uv(f.b,n),VektarMetal.uv(f.c,n))
+        fun uv(v:Vector3)=if(com.astraquor.game.render.ArkonExpedition.decal(f.surface))com.astraquor.game.render.ArkonExpedition.uv(f.surface,v.x,v.y,v.z)else VektarMetal.uv(v,n)
+        Prepared(f,n,VektarMetal.applies(f.surface),uv(f.a),uv(f.b),uv(f.c))
     }
     init{contentDescription=if(staticImage)"Изображение: "+ship.name else "3D-модель: "+ship.name+". Перетаскивайте для вращения.";isClickable=!staticImage}
     private fun rebuild(target:ShipDepthBuffer){
@@ -109,7 +110,7 @@ class ShipPreview(t:Theme,index:Int,faction:Int=0,custom:VektarFleet.Ship?=null,
                 val q=((surface.rgb ushr shift)and 255)/255.0;q*q
             }).toFloat()/.76f
             target.triangle(vertex(f.face.a,f.uvA),vertex(f.face.b,f.uvB),vertex(f.face.c,f.uvC),color,f.textured,art,
-                (intensity+highlight/180f+rim/140f).coerceIn(.22f,1.45f),tint.coerceIn(.60f,1.38f),targon&&com.astraquor.game.render.TargonArmor.applies(surface),elior&&com.astraquor.game.render.EliorArmor.applies(surface),arkon&&com.astraquor.game.render.ArkonArmor.applies(surface),civil)
+                (intensity+highlight/180f+rim/140f).coerceIn(.22f,1.45f),tint.coerceIn(.60f,1.38f),targon&&com.astraquor.game.render.TargonArmor.applies(surface),elior&&com.astraquor.game.render.EliorArmor.applies(surface),arkon&&com.astraquor.game.render.ArkonArmor.applies(surface),civil,expeditionSide=com.astraquor.game.render.ArkonExpedition.decal(surface))
         }
     }
     override fun onDraw(canvas:Canvas){

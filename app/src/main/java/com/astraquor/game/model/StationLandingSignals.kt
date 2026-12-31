@@ -1,23 +1,47 @@
 package com.astraquor.game.model
 
 /** A guide is independent of the permanent green ENTRY/red EXIT sign. */
-data class StationGuide(val internal:Boolean,val number:Int,val exit:Boolean=false){
-    val materialId get()="STATION_GUIDE_"+(if(internal)"H" else "D")+"_"+number+"_"+(if(exit)"OUT" else "IN")
+data class StationGuide(val internal:Boolean,val number:Int,val exit:Boolean=false,val step:Int=0){
+    val materialId get()="STATION_GUIDE_"+(if(internal)"H" else "D")+"_"+number+"_"+(if(exit)"OUT" else "IN")+(if(step>0)"_"+step else "")
     fun key(station:Int)=Triple(station,internal,number)
     companion object{
         fun fromMaterialId(id:String):StationGuide?{
             if(!id.startsWith("STATION_GUIDE_"))return null
             val fields=id.removePrefix("STATION_GUIDE_").split('_')
-            if(fields.size!=3||fields[0] !in listOf("H","D")||fields[2] !in listOf("IN","OUT"))return null
+            if(fields.size !in 3..4||fields[0] !in listOf("H","D")||fields[2] !in listOf("IN","OUT"))return null
             val number=fields[1].toIntOrNull()?.takeIf{it>0}?:return null
-            return StationGuide(fields[0]=="H",number,fields[2]=="OUT")
+            val step=if(fields.size==4)fields[3].toIntOrNull()?.takeIf{it in 1..8}?:return null else 0
+            return StationGuide(fields[0]=="H",number,fields[2]=="OUT",step)
         }
     }
 }
-enum class LandingColour(val rgb:Int){STANDBY(0xffffff),CLEARED(0x18ed08),BLOCKED(0xff394b)}
+enum class LandingColour(val rgb:Int){STANDBY(0xffffff),CLEARED(0x18ed08),BLOCKED(0xff171d)}
 enum class PortOperation{ARRIVAL,OCCUPIED,DEPARTURE,BLOCKED}
 data class PortSignal(val entrance:LandingColour,val exit:LandingColour){
     fun colour(guide:StationGuide)=if(guide.exit)exit else entrance
+    /** Exterior docks reuse the same two strips in both directions. */
+    fun displayColour(guide:StationGuide):LandingColour{
+        if(entrance==LandingColour.CLEARED&&exit==LandingColour.STANDBY)return LandingColour.STANDBY
+        if(guide.internal)return colour(guide)
+        return if(entrance==LandingColour.CLEARED||exit==LandingColour.CLEARED)LandingColour.CLEARED else entrance
+    }
+    fun intensity(guide:StationGuide,time:Float):Float{
+        val colour=displayColour(guide)
+        if(colour==LandingColour.STANDBY)return .86f
+        val active=colour==LandingColour.CLEARED
+        val outbound=if(guide.internal)guide.exit else exit==LandingColour.CLEARED
+        val index=guide.step.coerceIn(1,8)
+        // Red warns with simultaneous pulses from both ends towards the midline.
+        // Green keeps its original one-way arrival/departure motion.
+        val delay=if(active)(if(outbound)index-1 else 8-index)*.18f
+            else minOf(index-1,8-index)*.18f
+        val period=if(active)2.1f else 1.35f
+        val width=if(active).64f else .64f
+        val t=((time-delay)%period+period)%period
+        if(t>=width)return 0f
+        val wave=kotlin.math.sin(kotlin.math.PI*t/width).toFloat()
+        return wave*wave
+    }
     companion object{
         val IDLE=PortSignal(LandingColour.STANDBY,LandingColour.STANDBY)
         fun forOperation(operation:PortOperation)=when(operation){

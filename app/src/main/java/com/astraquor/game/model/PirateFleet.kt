@@ -20,13 +20,14 @@ internal class PirateFleet{
         val health=NpcMaintenance(NpcShipyard.commission(id,FleetHullKey(faction,false,model)))
         val hull=AltairTraffic.hull(AltairTraffic.ship(false,model,faction))
         var velocity=TrafficPoint(0.0,0.0,1.0)
+        var yaw=0f;var pitch=0f;var roll=0f
         val goods=IntArray(CargoItem.values().size)
         val mass get()=CargoItem.values().sumOf{it.kg.toLong()*goods[it.ordinal]}
         fun contact(phase:Phase,hostile:Boolean,target:Int?)=TrafficContact(id,"Пират · "+(id-FIRST_ID+1),false,model,hull,point,
-            (atan2(velocity.x,velocity.z)*180/PI).toFloat(),(atan2(velocity.y,hypot(velocity.x,velocity.z))*180/PI).toFloat(),
+            NpcFlight.yaw(velocity,yaw),NpcFlight.pitch(velocity,pitch),
             TrafficPhase.TRANSIT,-1,"",when(phase){Phase.APPROACH->"Сближение";Phase.DEMAND->"Вымогательство";Phase.ATTACK->"Налёт";Phase.LOOT->"Сбор добычи";Phase.LEAVE->"Отход";Phase.PATROL->"Поиск добычи"},
             freightKg=mass,loadout=health.fit,hullFraction=health.hullFraction,armorPoints=health.armor,shieldPoints=health.shield,
-            velocity=velocity,faction=faction,tacticalTarget=target,missileMask=health.missileMask,pirate=true,pirateHostile=hostile)
+            velocity=velocity,faction=faction,tacticalTarget=target,missileMask=health.missileMask,pirate=true,pirateHostile=hostile,roll=roll)
     }
     private class Raid(val sector:Int,var target:Int?,val exit:TrafficPoint,val ships:List<Ship>){
         var phase=Phase.APPROACH
@@ -79,6 +80,11 @@ internal class PirateFleet{
         val r=raidFor(id)?:return false
         r.target=null;r.hostile=true;r.phase=Phase.ATTACK;r.time=0.0;return true
     }
+    // Radiation is not an attack: no change to pirate hostility or orders.
+    internal fun drainSolarShield(id:Int,amount:Int):Int{
+        guardFor(id)?.let{return it.ship.health.drainShield(amount)}
+        return raidFor(id)?.ships?.firstOrNull{it.id==id}?.health?.drainShield(amount)?:0
+    }
     fun damage(id:Int,n:Int):Boolean{
         guardFor(id)?.let{g->
             if(g.phase==GuardPhase.BERTH||g.phase==GuardPhase.LOST)return false
@@ -106,8 +112,12 @@ internal class PirateFleet{
     private fun move(ship:Ship,to:TrafficPoint,dt:Double,stop:Double=0.0){
         val delta=to-ship.point
         val speed=minOf(ship.health.fit.cruiseSpeed.toDouble().coerceIn(180.0,1100.0),(delta.length()-stop).coerceAtLeast(0.0)*1.7)
-        val desired=delta.unit()*speed
-        ship.velocity=ship.velocity.lerp(desired,(dt*1.7).coerceIn(0.0,1.0))
+        val oldYaw=NpcFlight.yaw(ship.velocity,ship.yaw)
+        val oldPitch=NpcFlight.pitch(ship.velocity,ship.pitch)
+        val eased=ship.velocity.length()+(speed-ship.velocity.length())*(1.0-exp(-dt*1.7))
+        ship.velocity=NpcFlight.steer(ship.velocity,oldYaw,oldPitch,delta,eased,NpcFlight.turnRate(ship.hull,ship.health.fit),dt)
+        ship.yaw=NpcFlight.yaw(ship.velocity,oldYaw);ship.pitch=NpcFlight.pitch(ship.velocity,oldPitch)
+        ship.roll=NpcFlight.bank(ship.roll,oldYaw,ship.yaw,ship.pitch,dt)
         ship.point=ship.point+ship.velocity*dt
     }
     private fun guardMouth(slot:Int):TrafficPoint{

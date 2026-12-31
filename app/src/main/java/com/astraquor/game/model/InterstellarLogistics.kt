@@ -275,6 +275,7 @@ internal class InterstellarLogistics(
         cancelTrade(s);s.manifest.fill(0)
         return result
     }
+    internal fun drainSolarShield(id:Int,amount:Int):Int=ships[id-FIRST_ID]?.health?.drainShield(amount)?:0
     fun damage(id:Int,amount:Int):Boolean{
         val s=ships[id-FIRST_ID]?:return false
         if(!s.health.alive)return false

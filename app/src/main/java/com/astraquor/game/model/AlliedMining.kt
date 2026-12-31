@@ -181,6 +181,7 @@ internal class AlliedMining(
         val goods=ships[id]?.manifest?:return null
         val result=goods.copyOf();goods.fill(0);return result
     }
+    internal fun drainSolarShield(id:Int,amount:Int):Int=ships[id]?.health?.drainShield(amount)?:0
     fun damage(id:Int,amount:Int):Boolean{
         val s=ships[id]?:return false
         if(!s.health.damage(amount))return false

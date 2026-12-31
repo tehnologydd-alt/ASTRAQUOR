@@ -10,6 +10,39 @@ internal object NpcFlight {
     fun pitch(v:TrafficPoint,fallback:Float=0f):Float =
         if(v.length()>.001) Math.toDegrees(atan2(v.y,hypot(v.x,v.z))).toFloat() else fallback
 
+    /** Positive traffic yaw turns toward +X, opposite the M7 heading sign.
+     * Bank around the local +Z nose, with the same limit as M7 autopilot. */
+    fun bank(previous:Float,oldYaw:Float,newYaw:Float,pitch:Float,dt:Double):Float {
+        if(dt<=0.0)return previous
+        val rate=FlightAttitude.wrap(newYaw-oldYaw)/dt
+        val target=(-rate*1.4).coerceIn(-FlightAttitude.MAX_ROUTE_BANK.toDouble(),FlightAttitude.MAX_ROUTE_BANK.toDouble())*
+            cos(Math.toRadians(pitch.toDouble())).coerceIn(0.0,1.0)
+        val delta=(target-previous)*(1.0-exp(-3.0*dt))
+        return (previous+delta.coerceIn(-55.0*dt,55.0*dt)).toFloat()
+    }
+
+    fun turnRate(hull:TrafficHull,fit:NpcLoadout?):Double =
+        FleetMobility.forLength(hull.length).turn.toDouble()*(fit?.turnFactor?.toDouble()?:1.0).coerceIn(.65,1.5)
+
+    fun forward(yaw:Float,pitch:Float):TrafficPoint {
+        val y=Math.toRadians(yaw.toDouble());val p=Math.toRadians(pitch.toDouble())
+        return TrafficPoint(sin(y)*cos(p),sin(p),cos(y)*cos(p))
+    }
+
+    /** At rest keep the nose, rather than snapping to the next waypoint. */
+    fun steer(previous:TrafficPoint,yaw:Float,pitch:Float,desired:TrafficPoint,speed:Double,rate:Double,dt:Double):TrafficPoint =
+        velocity(if(previous.length()>.001)previous else forward(yaw,pitch),desired,speed,rate,dt)
+
+    /** Slow down near precise rally/stop points while actively steering. */
+    fun arrival(previous:TrafficPoint,yaw:Float,pitch:Float,desired:TrafficPoint,speed:Double,rate:Double,dt:Double):TrafficPoint {
+        val distance=desired.length()
+        if(distance<.001||dt<=0.0)return ZERO
+        val direction=steer(previous,yaw,pitch,desired,1.0,rate,dt)
+        val alignment=direction.dot(desired.unit()).coerceIn(0.0,1.0)
+        val cap=minOf(speed,distance/dt,maxOf(1.0,distance*rate*.015))
+        return direction*(cap*alignment).coerceAtLeast(.01)
+    }
+
     /** Steer the actual velocity, not just the rendered hull. No waypoint snap. */
     fun velocity(previous:TrafficPoint,desired:TrafficPoint,speed:Double,rate:Double,dt:Double):TrafficPoint {
         if(speed<=0.0||dt<=0.0)return ZERO
@@ -30,6 +63,10 @@ internal object NpcFlight {
 }
 
 internal fun TrafficContact.withTravelHeading()=copy(yaw=NpcFlight.yaw(velocity,yaw),pitch=NpcFlight.pitch(velocity,pitch))
+internal fun TrafficContact.withFlightVelocity(v:TrafficPoint,dt:Double):TrafficContact {
+    val y=NpcFlight.yaw(v,yaw);val p=NpcFlight.pitch(v,pitch)
+    return copy(velocity=v,yaw=y,pitch=p,roll=NpcFlight.bank(roll,yaw,y,p,dt))
+}
 
 /** Fly past the target, then follow a wide continuous U-turn in sector space. */
 internal class FighterPass {
@@ -100,14 +137,14 @@ internal fun fighterEngineGain(distance:Float):Float {
 /** Runtime flight positions for scripted enemy aircraft; the campaign still
  * owns health, weapons, reward and persistent encounter state. */
 internal class NpcFighterSorties {
-    private data class Craft(val pass:FighterPass,var position:TrafficPoint,var velocity:TrafficPoint)
+    private data class Craft(val pass:FighterPass,var position:TrafficPoint,var velocity:TrafficPoint,var yaw:Float,var pitch:Float,var roll:Float)
     private val flights=mutableMapOf<Int,Craft>()
     private var sector=""
     fun reset(){flights.clear();sector=""}
     fun contacts(raw:List<TrafficContact>)=raw.map{c->
         val f=flights[c.id]?:return@map c
         val v=f.velocity
-        c.copy(position=f.position,velocity=v).withTravelHeading()
+        c.copy(position=f.position,velocity=v,yaw=f.yaw,pitch=f.pitch,roll=f.roll)
     }
     fun advance(name:String,raw:List<TrafficContact>,player:TrafficPoint,seconds:Double,hostile:(Int)->Boolean){
         if(sector!=name){reset();sector=name}
@@ -118,14 +155,16 @@ internal class NpcFighterSorties {
         for((group,wing) in active.groupBy{it.id/1000}){
             for((index,pair) in wing.chunked(2).withIndex()){
                 val lead=pair.first()
-                val leader=flights.getOrPut(lead.id){Craft(FighterPass(),lead.position,lead.velocity)}
+                val leader=flights.getOrPut(lead.id){Craft(FighterPass(),lead.position,lead.velocity,lead.yaw,lead.pitch,lead.roll)}
                 val leg=leader.pass.leg(leader.position,player,1200.0,4800.0,index+group)
                 for((slot,c) in pair.withIndex()){
-                    val f=flights.getOrPut(c.id){Craft(FighterPass(),c.position,c.velocity)}
+                    val f=flights.getOrPut(c.id){Craft(FighterPass(),c.position,c.velocity,c.yaw,c.pitch,c.roll)}
                     val goal=leg.goal+leg.right*(slot*360.0)-leg.forward*(slot*450.0)
                     val delta=goal-f.position
                     val speed=c.loadout!!.cruiseSpeed.toDouble()
-                    f.velocity=NpcFlight.velocity(f.velocity,delta,speed,32.0*c.loadout!!.turnFactor.toDouble().coerceIn(.65,1.5),dt)
+                    f.velocity=NpcFlight.steer(f.velocity,f.yaw,f.pitch,delta,speed,NpcFlight.turnRate(c.hull,c.loadout),dt)
+                    val y=NpcFlight.yaw(f.velocity,f.yaw);val p=NpcFlight.pitch(f.velocity,f.pitch)
+                    f.roll=NpcFlight.bank(f.roll,f.yaw,y,p,dt);f.yaw=y;f.pitch=p
                     f.position+=f.velocity*dt
                 }
             }

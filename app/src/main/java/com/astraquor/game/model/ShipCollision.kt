@@ -25,7 +25,7 @@ object ShipCollision {
             point(q.transform(Vector3(0f,0f,p.speed.toFloat()))))
     }
     fun traffic(t:TrafficContact)=box(t.id,t.name,t.hull,t.position,
-        Quaternion().setFromAxis(Vector3.Y,t.yaw).mul(Quaternion().setFromAxis(Vector3.X,-t.pitch)),t.velocity)
+        t.rotation(),t.velocity)
     private data class Geometry(val hull:TrafficHull,val offset:Vector3)
     private val combatGeometry=mutableMapOf<Pair<Int,Int>,Geometry>()
     fun combat(t:CombatTarget):Body{
@@ -33,7 +33,7 @@ object ShipCollision {
             val ship=ShipScale.ship(t.faction,t.shipClass)
             Geometry(AltairTraffic.hull(ship),CarrierHangar.bounds(ship).center.scl(ship.lengthMeters/ship.longitudinalSpan))
         }
-        val q=Quaternion().setFromAxis(Vector3.Y,t.yaw).mul(Quaternion().setFromAxis(Vector3.X,-t.pitch))
+        val q=t.rotation()
         val centre=TrafficPoint(t.x.toDouble(),t.y.toDouble(),t.z.toDouble())*ShipScale.WORLD_METRES.toDouble()
         return box(t.id,t.name,g.hull,centre+point(q.transform(g.offset.cpy())),q,t.velocity)
     }

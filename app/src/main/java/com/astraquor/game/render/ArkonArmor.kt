@@ -9,7 +9,9 @@ object ArkonArmor {
     const val SCALE=.64f
     fun applies(s:VektarFleet.Surface)=when(s){
         VektarFleet.Surface.ARKON_WHITE,VektarFleet.Surface.ARKON_GRAPHITE,
-        VektarFleet.Surface.ARKON_ORANGE,VektarFleet.Surface.ARKON_DARK->true
+        VektarFleet.Surface.ARKON_ORANGE,VektarFleet.Surface.ARKON_DARK,
+        VektarFleet.Surface.ARKON_EXP_IVORY,VektarFleet.Surface.ARKON_EXP_GRAPHITE,
+        VektarFleet.Surface.ARKON_EXP_COPPER,VektarFleet.Surface.ARKON_EXP_DARK->true
         else->false
     }
     private fun hash(x:Int,y:Int):Int{

@@ -85,7 +85,7 @@ class DockingPilot(private val stationTitle:(Int)->String={AltairSystem.stations
     private var elapsed=0.0
     val locked get()=phase!=Phase.OFF
     val docked get()=phase==Phase.DOCKED
-    val status get()=if(paused)"ПАУЗА"+(if(obstruction.isNotEmpty())" · "+obstruction else "") else phase.label
+    val status get()=if(paused)"ПАУЗА"+(if(obstruction.isNotEmpty())" · "+obstruction else "") else phase.label+(if(obstruction.isNotEmpty())" · ОЖИДАНИЕ: "+obstruction else "")
     val stationName get()=port?.let{stationTitle(it.station)}?:""
     private fun activate(p:TrafficPort,mode:Phase,path:List<Leg>){
         port=p;phase=mode;legs=path;index=0;elapsed=0.0;paused=false;obstruction=""
@@ -93,6 +93,8 @@ class DockingPilot(private val stationTitle:(Int)->String={AltairSystem.stations
     fun reset(){phase=Phase.OFF;port=null;legs=emptyList();index=0;elapsed=0.0;paused=false;obstruction=""}
     fun pause(){if(locked&&!docked){paused=true;obstruction=""}}
     fun block(reason:String){if(locked&&!docked){paused=true;obstruction=reason}}
+    /** A moving obstacle is not a manual pause: retry on the next flight tick. */
+    fun waitForClearance(reason:String){if(locked&&!docked&&!paused)obstruction=reason}
     /** Hold the berth while real flight physics brakes the ship. */
     fun reserveForBraking(port:TrafficPort):Boolean{
         if(locked||port.size!=ShipSizeClass.XL)return false
@@ -169,7 +171,8 @@ class DockingPilot(private val stationTitle:(Int)->String={AltairSystem.stations
         val nextTime=(elapsed+dt.coerceIn(0f,.1f)).coerceAtMost(l.duration)
         val next=l.sample(nextTime)
         val hit=obstacle(next)
-        if(hit!=null){paused=true;obstruction=hit;return pose.copy(speed=0,thrust=0)}
+        if(hit!=null){waitForClearance(hit);return pose.copy(speed=0,thrust=0)}
+        obstruction=""
         elapsed=nextTime
         if(elapsed>=l.duration-1e-9){
             index++;elapsed=0.0
@@ -187,6 +190,18 @@ class DockingPilot(private val stationTitle:(Int)->String={AltairSystem.stations
     }
     companion object{
         // Range is measured from the station's outer envelope, not its centre.
+        /** Only the reserved final berth axis is cleared by station control. */
+        fun inReservedCorridor(before:FlightMotion.Pose,next:FlightMotion.Pose,berth:TrafficPoint,approach:TrafficPoint):Boolean{
+            val length=berth.distance(approach)
+            if(length<.01)return false
+            val axis=(approach-berth).unit()
+            fun inside(p:FlightMotion.Pose):Boolean{
+                val delta=TrafficPoint(p.x,p.y,p.z)-berth
+                val along=delta.dot(axis)
+                return along>=-2.0&&along<=length+2.0&&(delta-axis*along).length()<=2.0
+            }
+            return inside(before)&&inside(next)
+        }
         const val OFFER_RANGE=3_000.0
         const val OFFER_CLEARANCE=650.0
         fun surfaceDistance(body:AltairSystem.Body,pose:FlightMotion.Pose)=body.distance(pose)-body.radius
@@ -203,17 +218,26 @@ class DockingPilot(private val stationTitle:(Int)->String={AltairSystem.stations
         val p=portLookup(station,number)?.takeIf{it.size==ShipSizeClass.XL}?:return false
         val i=h[4].toIntOrNull()?:return false
         val t=h[5].toDoubleOrNull()?.takeIf{it.isFinite()&&it>=0.0}?:return false
-        val path=parts.drop(1).map{Leg.decode(it)?:return false}
+        val path=parts.drop(1).map{Leg.decode(it)?:return false}.toMutableList()
         val position=TrafficPoint(pose.x,pose.y,pose.z)
         if(mode==Phase.BRAKING){
             if(path.isNotEmpty()||i!=0||t!=0.0)return false
         }else if(mode==Phase.DOCKED){
-            if(path.isNotEmpty()||position.distance(berth(p))>2.0)return false
+            val contact=berth(p)
+            if(path.isNotEmpty()||(position.distance(contact)>2.0&&position.distance(contact-p.inward*6.0)>2.0))return false
         }else{
             val l=path.getOrNull(i)?:return false
             if(t>l.duration)return false
             val q=l.sample(t)
             if(position.distance(TrafficPoint(q.x,q.y,q.z))>2.0)return false
+        }
+        // A pre-contact-adapter save may end six metres short. Finish that
+        // saved route normally, then add a final slow contact leg.
+        if(mode==Phase.APPROACH){
+            val last=path.last().to
+            val contact=berth(p)
+            if(last.point.distance(contact-p.inward*6.0)<.1&&last.point.distance(contact)>.1)
+                path.add(Leg(last,last.copy(point=contact),2.0,1))
         }
         port=p;phase=mode;legs=path;index=i;elapsed=t
         // On restart the player confirms resumption of an interrupted manoeuvre.

@@ -24,6 +24,25 @@ object TacticalSectorMap {
         val z=d.x*sin(yaw)+d.z*cos(yaw)
         return ScreenPoint(x,-(z*cos(pitch)+d.y*sin(pitch)))
     }
+    /** Canvas angle of a true world-space bow, projected with the same axes
+     * as routes. No compass sign, camera orbit or screen-scale conversion. */
+    fun courseAngle(direction:TrafficPoint,azimuth:Double=0.0,tilt:Double=0.0,
+        fallback:TrafficPoint=TrafficPoint(0.0,0.0,1.0)):Float{
+        val origin=TrafficPoint(0.0,0.0,0.0)
+        var v=project(direction,origin,azimuth,tilt)
+        if(hypot(v.x,v.y)<.0001)v=project(fallback,origin,azimuth,tilt)
+        return if(hypot(v.x,v.y)<.0001)0f else Math.toDegrees(atan2(v.x,-v.y)).toFloat()
+    }
+    /** Physical M7 bow is local +Z, transformed by the flight quaternion.
+     * Compass heading uses the opposite yaw sign to map azimuth. */
+    fun playerBow(pose:FlightMotion.Pose):TrafficPoint{
+        val v=FlightAttitude.transformVector(pose.rotation(),com.badlogic.gdx.math.Vector3(0f,0f,1f))
+        return TrafficPoint(v.x.toDouble(),v.y.toDouble(),v.z.toDouble())
+    }
+    fun compassBow(heading:Double):TrafficPoint{
+        val angle=Math.toRadians(heading)
+        return TrafficPoint(-sin(angle),0.0,cos(angle))
+    }
     fun visible(kind:MapKind,relation:MapRelation?,layers:Set<MapLayer>):Boolean=when(kind){
         MapKind.PLAYER->true
         MapKind.STAR,MapKind.PLANET,MapKind.MOON,MapKind.ANOMALY->MapLayer.NAVIGATION in layers

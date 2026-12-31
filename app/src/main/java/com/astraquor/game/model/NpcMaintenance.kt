@@ -121,6 +121,13 @@ class NpcMaintenance(private val original:NpcLoadout){
     val platesNeeded get()=if(!damaged)0 else (fit.maxHull-hull+fit.maxArmor-armor+HangarService.HULL_PER_PLATE-1)/HangarService.HULL_PER_PLATE
     val nextRefit get()=next
     val hullFraction get()=hull.toFloat()/fit.maxHull.coerceAtLeast(1)
+    /** Environmental drain: never passes an excess point to armor or hull. */
+    fun drainShield(amount:Int):Int{
+        if(!alive||amount<=0||shield<=0)return 0
+        val lost=minOf(shield,amount)
+        shield-=lost;shieldDelay=fit.shieldDelay.toDouble();shieldCarry=0.0
+        return lost
+    }
     fun damage(amount:Int):Boolean{
         if(!alive||amount<=0)return false
         shieldDelay=fit.shieldDelay.toDouble();shieldCarry=0.0

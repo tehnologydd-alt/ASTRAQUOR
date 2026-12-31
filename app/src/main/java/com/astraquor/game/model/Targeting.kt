@@ -8,7 +8,8 @@ import kotlin.math.*
 data class CombatTarget(val id:Int,val name:String,val x:Float,val y:Float,val z:Float,
     val hp:Int=33000,val maxHp:Int=33000,val yaw:Float=0f,val faction:Int=0,val shipClass:Int=0,val shield:Int=0,
     val loadout:NpcLoadout?=null,val armor:Int=0,val energy:Float=0f,
-    val shieldDelay:Float=0f,val shieldCarry:Float=0f,val velocity:TrafficPoint=TrafficPoint(0.0,0.0,0.0),val pitch:Float=0f){
+    val shieldDelay:Float=0f,val shieldCarry:Float=0f,val velocity:TrafficPoint=TrafficPoint(0.0,0.0,0.0),val pitch:Float=0f,val roll:Float=0f){
+    fun rotation()=FlightAttitude.rotation(-yaw,pitch,roll)
     val distanceSquared get()=x*x+y*y+z*z
     val combatRating get()=loadout?.combatRating
     val defenseFraction get()=DefenseMeters.hullArmor(hp.toFloat(),maxHp,armor,loadout?.maxArmor?:0)
@@ -89,7 +90,7 @@ class Targeting {
             val acceleration=90f*(fit?.accelerationFactor?:factionDrive.acceleration)
             val speed=((flightSpeeds[t.id]?:0f)+acceleration*dt).coerceAtMost(mobility.speed)
             flightSpeeds[t.id]=speed
-            val course=NpcFlight.velocity(t.velocity,delta,if(isFighter)speed.toDouble() else minOf(speed.toDouble(),delta.length()/dt.coerceAtLeast(.001f)),mobility.turn.toDouble().coerceAtLeast(if(isFighter)24.0 else 8.0),dt.toDouble())
+            val course=NpcFlight.steer(t.velocity,t.yaw,t.pitch,delta,if(isFighter)speed.toDouble() else minOf(speed.toDouble(),delta.length()/dt.coerceAtLeast(.001f)),mobility.turn.toDouble().coerceAtLeast(if(isFighter)24.0 else 8.0),dt.toDouble())
             val moved=course*dt.toDouble()
             pos.add(ShipScale.fromMetres(moved.x),ShipScale.fromMetres(moved.y),ShipScale.fromMetres(moved.z))
             val toPlayer=player.cpy().sub(pos)
@@ -100,11 +101,11 @@ class Targeting {
             if(timer<=0f&&jam<=0f&&(leg==null||leg.attacking)&&toPlayer.len()< (fit?.detectionRange?.div(ShipScale.WORLD_METRES)?:43f)){
                 attacks.add(t.id);attackTimers[t.id]=3.2f+t.id*.25f
             }else attackTimers[t.id]=timer.coerceAtLeast(0f)
-            var updated=t.copy(x=pos.x,y=pos.y,z=pos.z,yaw=yaw,pitch=pitch,velocity=course)
+            var updated=t.copy(x=pos.x,y=pos.y,z=pos.z,yaw=yaw,pitch=pitch,velocity=course,roll=NpcFlight.bank(t.roll,t.yaw,yaw,pitch,dt.toDouble()))
             if(onImpact!=null){
                 val from=bodies.getValue(t.id)
                 val hit=ShipCollision.firstHit(from,ShipCollision.combat(updated),obstacles+bodies.values,dt)
-                if(hit!=null){hits.add(hit);updated=t.copy(velocity=NpcFlight.ZERO);flightSpeeds[t.id]=0f}
+                if(hit!=null){hits.add(hit);updated=t.copy(velocity=NpcFlight.ZERO,roll=NpcFlight.bank(t.roll,t.yaw,t.yaw,t.pitch,dt.toDouble()));flightSpeeds[t.id]=0f}
                 val velocity=if(dt>0f)TrafficPoint((updated.x-t.x).toDouble(),(updated.y-t.y).toDouble(),(updated.z-t.z).toDouble())*(ShipScale.WORLD_METRES.toDouble()/dt) else TrafficPoint(0.0,0.0,0.0)
                 updated=updated.copy(velocity=velocity);bodies[t.id]=ShipCollision.combat(updated)
             }
@@ -136,6 +137,14 @@ class Targeting {
     }
     /** A complete combo stays on its original target; never leaks damage
      * onto the next automatically selected enemy. */
+    internal fun drainSolarShield(id:Int,amount:Int):Int{
+        val old=items.firstOrNull{it.id==id&&it.hp>0}?:return 0
+        val lost=minOf(old.shield,amount.coerceAtLeast(0))
+        if(lost<=0)return 0
+        val next=old.copy(shield=old.shield-lost,shieldDelay=old.loadout?.shieldDelay?:0f,shieldCarry=0f)
+        items=items.map{if(it.id==id)next else it}
+        return lost
+    }
     fun damage(id:Int,amount:Int,shieldBonus:Int=0):Boolean{
         val old=items.firstOrNull{it.id==id&&it.hp>0}?:return false
         val extra=shieldBonus.coerceAtLeast(0)

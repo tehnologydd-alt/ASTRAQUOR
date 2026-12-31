@@ -216,11 +216,11 @@ object ArkonM7 {
             v(x+w,y+h*.34f,z),v(x+w,y-h*.37f,z),
             v(x+w*.62f,y-h,z),v(x-w*.62f,y-h,z),
             v(x-w,y-h*.37f,z),v(x-w,y+h*.34f,z))
-        fun loft(rings:List<List<Vector3>>,s:Surface,pattern:Boolean=false){
+        fun loft(rings:List<List<Vector3>>,s:Surface,pattern:Boolean=false,topSurface:Surface?=null){
             for(i in 0 until rings.lastIndex)for(j in 0..7){
                 val a=rings[i][j];val b=rings[i][(j+1)%8];val c=rings[i+1][(j+1)%8];val d=rings[i+1][j]
                 val n=b.cpy().sub(a).crs(d.cpy().sub(a)).scl(-1f)
-                val mat=if(!pattern)s else when(j){
+                val mat=if(j==0&&topSurface!=null)topSurface else if(!pattern)s else when(j){
                     0->Surface.ARKON_WHITE
                     1,7->if(i%3==0)Surface.ARKON_ORANGE else Surface.ARKON_WHITE
                     2,6->Surface.ARKON_GRAPHITE
@@ -236,26 +236,26 @@ object ArkonM7 {
         }
         // Closed inset armor tiles: independently beveled, on actual
         // sloping face coordinates rather than floating rectangular boxes.
-        fun plate(a:Vector3,b:Vector3,c:Vector3,d:Vector3,n:Vector3,s:Surface){
+        fun plate(a:Vector3,b:Vector3,c:Vector3,d:Vector3,n:Vector3,s:Surface,paintSurface:Surface=s){
             val normal=n.cpy().nor()
             fun at(u:Float,t:Float)=a.cpy().lerp(b,u).lerp(d.cpy().lerp(c,u),t)
             val base=listOf(at(.012f,.012f),at(.988f,.012f),at(.988f,.988f),at(.012f,.988f))
             val rim=base.map{it.cpy().mulAdd(normal,.014f)}
             val top=listOf(at(.041f,.04f),at(.959f,.04f),at(.959f,.96f),at(.041f,.96f)).map{it.mulAdd(normal,.055f)}
-            quad(top[0],top[1],top[2],top[3],s,normal)
+            quad(top[0],top[1],top[2],top[3],paintSurface,normal)
             for(i in 0..3){
                 val j=(i+1)%4
                 val outward=rim[j].cpy().sub(rim[i]).crs(normal)
                 val center=top[i].cpy().add(top[j]).scl(.5f).sub(at(.5f,.5f))
                 if(outward.dot(center)<0f)outward.scl(-1f)
-                val trim=if(s==Surface.ARKON_WHITE)Surface.ARKON_SEAM else Surface.ARKON_GRAPHITE
+                val trim=when(s){Surface.ARKON_EXP_COPPER->Surface.ARKON_EXP_COPPER;Surface.ARKON_WHITE,Surface.ARKON_EXP_IVORY,Surface.ARKON_EXP_STRIPE->Surface.ARKON_SEAM;else->Surface.ARKON_GRAPHITE}
                 quad(rim[i],rim[j],top[j],top[i],trim,outward)
                 quad(base[i],base[j],rim[j],rim[i],trim,outward)
             }
             quad(base[3],base[2],base[1],base[0],Surface.ARKON_DARK,normal.cpy().scl(-1f))
         }
         fun skin(rings:List<List<Vector3>>,accent:Int=0){
-            loft(rings,Surface.ARKON_SEAM)
+            loft(rings,Surface.ARKON_EXP_GRAPHITE)
             for(i in 0 until rings.lastIndex)for(j in 0..7){
                 val a=rings[i][j];val b=rings[i][(j+1)%8]
                 val c=rings[i+1][(j+1)%8];val d=rings[i+1][j]
@@ -263,19 +263,32 @@ object ArkonM7 {
                 val count=if(j==0||j==4)2 else 1
                 for(k in 0 until count){
                     val u=k.toFloat()/count;val v=(k+1f)/count
+                    val nose=(a.z+d.z)*.5f>=6.15f
                     val color=when{
-                        (j==1||j==7)&&(i+accent)%5==2->Surface.ARKON_ORANGE
-                        j==0||j==1||j==7->Surface.ARKON_WHITE
-                        j==2||j==6->Surface.ARKON_GRAPHITE
-                        else->Surface.ARKON_DARK
+                        nose->Surface.ARKON_EXP_COPPER
+                        accent==2&&i==3&&j==0->Surface.ARKON_EXP_STRIPE
+                        (j==1||j==7)&&(i+accent)%5==2->Surface.ARKON_EXP_COPPER
+                        j==0||j==1||j==7->Surface.ARKON_EXP_IVORY
+                        j==2||j==6->Surface.ARKON_EXP_SIDE
+                        else->Surface.ARKON_EXP_DARK
                     }
-                    plate(a.cpy().lerp(b,u),a.cpy().lerp(b,v),d.cpy().lerp(c,v),d.cpy().lerp(c,u),n,color)
+                    // Only the face of an existing upper shoulder tile changes material.
+                    // The original rim, hull contour and armor geometry are unchanged.
+                    // Each shoulder is a separate ring set. Its inner bevel
+                    // must retain plain armor; only its outward bevel has lettering.
+                    val outerShoulder=if(rings[i][0].x+rings[i][1].x>0f)j==1 else j==7
+                    val paintSurface=when{
+                        i==2&&outerShoulder&&accent==2->Surface.ARKON_EXP_HAB
+                        i==2&&outerShoulder&&accent==1->Surface.ARKON_EXP_ENG
+                        else->color
+                    }
+                    plate(a.cpy().lerp(b,u),a.cpy().lerp(b,v),d.cpy().lerp(c,v),d.cpy().lerp(c,u),n,color,paintSurface)
                 }
             }
         }
-        fun block(x:Float,y:Float,z:Float,w:Float,h:Float,l:Float,s:Surface){
+        fun block(x:Float,y:Float,z:Float,w:Float,h:Float,l:Float,s:Surface,topSurface:Surface?=null){
             loft(listOf(ring(x,y,z-l*.5f,w*.76f,h*.76f),ring(x,y,z-l*.35f,w,h),
-                ring(x,y,z+l*.35f,w,h),ring(x,y,z+l*.5f,w*.76f,h*.76f)),s)
+                ring(x,y,z+l*.35f,w,h),ring(x,y,z+l*.5f,w*.76f,h*.76f)),s,topSurface=topSurface)
         }
         // Closed low-poly circular decorative cover on the X axis.
         fun hingeCover(x:Float,r:Float,width:Float,s:Surface){
@@ -342,11 +355,11 @@ object ArkonM7 {
             val x=side*1.68f
             // Bay mouth sits inside the broad midship shoulder.
             box(x,-.62f,.62f,1.04f,.17f,2.02f,Surface.ARKON_GRAPHITE)
-            block(x,.65f,.62f,.55f,.14f,2.12f,Surface.ARKON_WHITE)
+            block(x,.65f,.62f,.55f,.14f,2.12f,Surface.ARKON_EXP_IVORY,Surface.ARKON_EXP_ROOF)
             box(side*1.20f,.03f,.62f,.13f,1.10f,2.04f,Surface.ARKON_DARK)
             for(z in listOf(-.39f,1.63f)){
                 block(x,.02f,z,.56f,.66f,.25f,Surface.ARKON_GRAPHITE)
-                box(side*2.20f,.04f,z,.06f,.91f,.08f,Surface.ARKON_AMBER)
+                box(side*2.20f,.04f,z,.06f,.91f,.08f,Surface.ARKON_EXP_HANGAR_LAMP)
             }
             // Tapered landing lip and recessed ribbed bay interior.
             val sign=side.toFloat()
@@ -356,12 +369,12 @@ object ArkonM7 {
                 ring(sign*1.96f,-.70f,1.55f,.28f,.10f)),Surface.ARKON_GRAPHITE)
             for(j in 0..6){
                 val z=-.20f+j*.25f
-                box(x,-.523f,z,.92f,.018f,.043f,Surface.ARKON_ORANGE)
+                box(x,-.523f,z,.92f,.018f,.043f,Surface.ARKON_EXP_COPPER)
                 box(side*1.31f,.02f,z,.08f,1.01f,.085f,Surface.ARKON_GRAPHITE)
-                box(side*1.77f,.50f,z,.60f,.025f,.075f,Surface.ARKON_AMBER)
+                box(side*1.77f,.50f,z,.60f,.025f,.075f,Surface.ARKON_EXP_HANGAR_LAMP)
             }
-            box(side*2.18f,-.51f,.62f,.065f,.03f,1.70f,Surface.ARKON_AMBER)
-            box(side*2.18f,.49f,.62f,.065f,.03f,1.70f,Surface.ARKON_AMBER)
+            box(side*2.18f,-.51f,.62f,.065f,.03f,1.70f,Surface.ARKON_EXP_HANGAR_LAMP)
+            box(side*2.18f,.49f,.62f,.065f,.03f,1.70f,Surface.ARKON_EXP_HANGAR_LAMP)
             // Two parking levels, matching the measured berth plan.
             val bay=CarrierHangar
             val mid=side*(bay.INNER+bay.OUTER)/2
@@ -375,17 +388,48 @@ object ArkonM7 {
             for(b in bay.berths.filter{it.side==side&&it.deck==deck}){
                 val y=b.y+.009f
                 for(sign in listOf(-1,1)){
-                    box(b.x+sign*(bay.width/2-.018f),y,b.z,.012f,.008f,bay.length-.06f,Surface.ARKON_AMBER)
-                    box(b.x,y,b.z+sign*(bay.length/2-.025f),bay.width-.036f,.008f,.012f,Surface.ARKON_AMBER)
+                    box(b.x+sign*(bay.width/2-.018f),y,b.z,.012f,.008f,bay.length-.06f,Surface.ARKON_EXP_HANGAR_LAMP)
+                    box(b.x,y,b.z+sign*(bay.length/2-.025f),bay.width-.036f,.008f,.012f,Surface.ARKON_EXP_HANGAR_LAMP)
                 }
+            }
+        }
+        // Project dark paint onto the original hull inside the reactor aperture.
+        // Split only intersected triangles; their positions remain on the mesh.
+        fun paintReactorCore(side:Int){
+            val old=faces.toList()
+            faces.clear()
+            val radius=.91f
+            val planes=mutableListOf<(Vector3)->Float>({q->1.42f-side*q.x})
+            for(j in 0 until 24){
+                val a=2f*PI.toFloat()*(j+.5f)/24
+                val dy=sin(a);val dz=cos(a)
+                planes.add{q->q.y*dy+(q.z+1.92f)*dz-radius*cos(PI.toFloat()/24)}
+            }
+            for(f in old){
+                val pts=listOf(f.a,f.b,f.c)
+                if(pts.maxOf{side*it.x}<1.42f||pts.minOf{it.z}>-1.92f+radius||pts.maxOf{it.z}< -1.92f-radius||
+                    pts.minOf{it.y}>radius||pts.maxOf{it.y}< -radius){faces.add(f);continue}
+                if(f.surface.emissive){faces.add(f);continue}
+                var inside=pts
+                for(plane in planes){inside=clip(inside,plane,true);if(inside.size<3)break}
+                if(inside.size<3){faces.add(f);continue}
+                val n=f.normal()
+                var remain=pts
+                for(plane in planes){
+                    if(remain.size<3)break
+                    val outside=clip(remain,plane,false)
+                    for(k in 1 until outside.lastIndex)tri(outside[0],outside[k],outside[k+1],f.surface,n)
+                    remain=clip(remain,plane,true)
+                }
+                for(k in 1 until remain.lastIndex)tri(remain[0],remain[k],remain[k+1],Surface.ARKON_EXP_DARK,n)
             }
         }
         // Lateral reactor assembly with three stepped concentric rings.
         fun reactor(side:Int){
             val radii=floatArrayOf(1.19f,1.10f,.94f,.81f,.70f,.58f,.43f,.29f)
             val xs=floatArrayOf(1.40f,2.04f,2.36f,2.39f,2.31f,2.34f,2.25f,2.22f)
-            val mats=listOf(Surface.ARKON_SEAM,Surface.ARKON_WHITE,Surface.ARKON_GRAPHITE,
-                Surface.ARKON_SHIELD,Surface.ARKON_DARK,Surface.ARKON_SHIELD,Surface.ARKON_GRAPHITE)
+            val mats=listOf(Surface.ARKON_EXP_IVORY,Surface.ARKON_EXP_IVORY,Surface.ARKON_EXP_GRAPHITE,
+                Surface.ARKON_SHIELD,Surface.ARKON_EXP_DARK,Surface.ARKON_SHIELD,Surface.ARKON_EXP_DARK)
             fun pt(k:Int,j:Int):Vector3{
                 val a=2f*PI.toFloat()*j/64
                 return v(side*xs[k],sin(a)*radii[k],-1.92f+cos(a)*radii[k])
@@ -393,7 +437,10 @@ object ArkonM7 {
             val n=v(side.toFloat(),0f,0f)
             for(k in mats.indices)for(j in 0 until 64)
                 quad(pt(k,j),pt(k,(j+1)%64),pt(k+1,(j+1)%64),pt(k+1,j),
-                    if(k==1&&j%8<2)Surface.ARKON_ORANGE else if(k==3&&j%8==0)Surface.ARKON_DARK else mats[k],n)
+                    if(k<=1&&(j+2)%16<4)Surface.ARKON_EXP_COPPER else if(k==3&&j%8==0)Surface.ARKON_DARK else mats[k],n)
+            // Paint the original shoulder wherever it emerges through the
+            // opening, even when it is physically in front of the ring hub.
+            // The shoulder is retained, never hidden behind a new disc.
             // Visible mechanical spokes and central hub in the deep ring.
             for(j in 0..11){
                 val a=2f*PI.toFloat()*j/12
@@ -481,8 +528,6 @@ object ArkonM7 {
             }
             mounts.add(Hardpoint("M7_"+id,x,y+.18f,z,r))
         }
-        // Geometric trace of the triangular, segmented ASTRAQUOR logo.
-        // White M7 registration is drawn with polygon strokes, not a font.
         fun marking(side:Int){
             // Fit a single clean nameplate to the real forebody envelope.
             // Evaluate clipped triangles, not just their vertices, so no
@@ -590,16 +635,17 @@ object ArkonM7 {
                 m.ring(x*.54f,-.29f,5.27f,.40f,.25f),
                 m.ring(x*.30f,-.18f,7.35f,.12f,.09f)),Surface.ARKON_DARK)
             for(j in 0..4){
+                if(j==2||j==3)continue // leave the HAB painted marking unobstructed
                 val z=2.54f+j*.78f
                 val rx=1.73f-j*.205f
                 m.block(x*(rx-.10f),.11f-j*.035f,z,.17f,.13f,.58f,Surface.ARKON_GRAPHITE)
                 m.box(x*rx,.095f-j*.035f,z,.065f,.085f,.47f,Surface.ARKON_BLUE)
                 m.box(x*(rx-.17f),-.45f+j*.047f,z,.05f,.06f,.43f,Surface.ARKON_AMBER)
             }
-            m.hangar(side);m.reactor(side)
+            m.hangar(side);m.paintReactorCore(side);m.reactor(side)
             // Large sloped cooling banks below the forward flank and
             // service grilles on the aft shoulder.
-            for((z,rx,y) in listOf(Triple(1.97f,1.65f,-.62f),Triple(-3.60f,2.04f,.17f),Triple(-4.70f,1.87f,.13f))){
+            for((z,rx,y) in listOf(Triple(1.97f,1.65f,-.62f),Triple(-3.60f,2.04f,.17f))){
                 m.block(x*(rx-.14f),y,z,.26f,.24f,.82f,Surface.ARKON_GRAPHITE)
                 m.box(x*rx,y,z,.09f,.35f,.72f,Surface.ARKON_DARK)
                 for(k in 0..5){
@@ -614,22 +660,22 @@ object ArkonM7 {
                 m.box(x*1.76f,-.30f,z,.04f,.041f,.065f,Surface.ARKON_AMBER)
             }
             // Broad elevated shoulders immediately in front of the reactor.
-            m.block(x*1.22f,.76f,-.77f,.46f,.20f,1.04f,Surface.ARKON_GRAPHITE)
-            m.block(x*1.28f,.91f,-.77f,.36f,.12f,.83f,Surface.ARKON_ORANGE)
+            m.block(x*1.22f,.76f,-.77f,.46f,.20f,1.04f,Surface.ARKON_EXP_GRAPHITE)
+            m.block(x*1.28f,.91f,-.77f,.36f,.12f,.83f,Surface.ARKON_EXP_COPPER)
             m.box(x*1.33f,.97f,-.33f,.30f,.07f,.045f,Surface.ARKON_GLASS)
-            m.block(x*1.39f,.53f,-4.10f,.41f,.13f,1.18f,Surface.ARKON_WHITE)
+            m.block(x*1.39f,.53f,-4.10f,.41f,.13f,1.18f,Surface.ARKON_EXP_IVORY)
             for(j in 0..5){
                 val z=-5.72f+j*.31f
                 m.box(x*(1.57f+j*.087f),-.045f,z,.05f,.05f,.21f,Surface.ARKON_BLUE)
             }
         }
         // Stepped deck and tall, wide command bridge (side/front reference).
-        m.block(0f,.72f,3.02f,.67f,.15f,2.18f,Surface.ARKON_WHITE)
-        m.block(0f,.90f,1.02f,.86f,.15f,1.45f,Surface.ARKON_GRAPHITE)
-        m.block(0f,1.05f,-1.30f,.91f,.20f,1.62f,Surface.ARKON_GRAPHITE)
-        m.block(0f,1.36f,-1.58f,.61f,.23f,.96f,Surface.ARKON_DARK)
-        m.block(0f,1.62f,-1.66f,.82f,.14f,1.18f,Surface.ARKON_WHITE)
-        m.block(0f,1.79f,-1.72f,.53f,.09f,.76f,Surface.ARKON_GRAPHITE)
+        m.block(0f,.72f,3.02f,.67f,.15f,2.18f,Surface.ARKON_EXP_IVORY)
+        m.block(0f,.90f,1.02f,.86f,.15f,1.45f,Surface.ARKON_EXP_GRAPHITE)
+        m.block(0f,1.05f,-1.30f,.91f,.20f,1.62f,Surface.ARKON_EXP_GRAPHITE)
+        m.block(0f,1.36f,-1.58f,.61f,.23f,.96f,Surface.ARKON_EXP_DARK)
+        m.block(0f,1.62f,-1.66f,.82f,.14f,1.18f,Surface.ARKON_EXP_IVORY)
+        m.block(0f,1.79f,-1.72f,.53f,.09f,.76f,Surface.ARKON_EXP_GRAPHITE)
         m.box(0f,1.55f,-1.13f,1.17f,.11f,.075f,Surface.ARKON_GLASS)
         for(j in 0..8)m.box((j-4)*.12f,1.53f,-1.087f,.075f,.044f,.018f,Surface.ARKON_BLUE)
         for(side in listOf(-1,1)){
@@ -666,7 +712,7 @@ object ArkonM7 {
         m.engine(0f,-.06f,-6.93f,.73f)
         m.engine(-1.18f,-.08f,-6.06f,.52f)
         m.engine(1.18f,-.08f,-6.06f,.52f)
-        m.marking(-1);m.marking(1)
+        for(side in listOf(-1,1))m.marking(side)
         val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
         return Ship(NAME,LENGTH,m.faces.toList(),radius,m.nozzles.toList(),m.mounts.toList())
     }

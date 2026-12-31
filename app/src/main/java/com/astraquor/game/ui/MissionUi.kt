@@ -19,7 +19,7 @@ object MissionUi {
         if(actions.isNotEmpty())block.addView(row)
         return block
     }
-    fun show(theme:Theme,title:String,subtitle:String,message:String,actions:List<Pair<String,()->Unit>> = emptyList(),close:String="Закрыть",mandatory:Boolean=false,onDismiss:(()->Unit)?=null,portraitAsset:String?=null,reuse:Dialog?=null,keepActions:Boolean=false,onClose:(()->Unit)?=null):Dialog{
+    fun show(theme:Theme,title:String,subtitle:String,message:String,actions:List<Pair<String,()->Unit>> = emptyList(),close:String="Закрыть",mandatory:Boolean=false,onDismiss:(()->Unit)?=null,portraitAsset:String?=null,reuse:Dialog?=null,keepActions:Boolean=false,onClose:(()->Unit)?=null,reward:com.astraquor.game.model.DynamicContracts.Reward?=null,reputation:Int=0):Dialog{
         val t=theme.forMenu()
         val dialog=reuse?:Dialog(t.c).apply{requestWindowFeature(Window.FEATURE_NO_TITLE)}
         val root=t.column().apply{background=menuSurface(t,root=true);setPadding(t.dp(12),t.dp(10),t.dp(12),t.dp(10))}
@@ -37,6 +37,22 @@ object MissionUi {
         if(bitmap!=null)header.addView(android.widget.ImageView(t.c).apply{setImageBitmap(bitmap);scaleType=android.widget.ImageView.ScaleType.FIT_CENTER;contentDescription=subtitle},LinearLayout.LayoutParams(t.dp(100),t.dp(100)))
         header.addView(t.text(message,13f,t.white),LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=t.dp(6)})
         content.addView(header)
+        if(reward!=null){
+            fun rewardRow(icon:android.view.View,label:String,amount:String){
+                val row=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL;setPadding(t.dp(3),t.dp(2),t.dp(3),t.dp(2));background=menuSurface(t)}
+                row.addView(icon,LinearLayout.LayoutParams(t.dp(34),t.dp(32)))
+                row.addView(t.text(label,12f,t.white),LinearLayout.LayoutParams(0,-2,1f))
+                row.addView(t.text(amount,12f,0xff54cba3.toInt(),true))
+                content.addView(row,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(2)})
+            }
+            if(reward.credits>0)rewardRow(t.text("◈",20f,t.gold,true),"Кредиты","+"+reward.credits+" кр.")
+            reward.materials.forEach{(item,n)->rewardRow(MaterialGlyph(t,item),item.label,"+"+n+" "+item.unit)}
+            reward.missiles.forEach{(type,n)->
+                val item=com.astraquor.game.model.CargoItem.values()[com.astraquor.game.model.CargoItem.MISSILE_LIGHT.ordinal+type.ordinal]
+                rewardRow(MissileCardArt(t,type.ordinal),item.label,"+"+n+" шт.")
+            }
+            if(reputation>0)rewardRow(t.text("◆",18f,t.gold,true),"Репутация фракции","+"+reputation)
+        }
         actions.forEach{(label,action)->content.addView(tabletButton(t,label){if(!keepActions)dialog.dismiss();action()},LinearLayout.LayoutParams(-1,t.dp(34)).apply{topMargin=t.dp(4)})}
         val scroll=ScrollView(t.c).apply{addView(content);isFillViewport=false}
         // Measure the natural content height first; the scroll area receives only

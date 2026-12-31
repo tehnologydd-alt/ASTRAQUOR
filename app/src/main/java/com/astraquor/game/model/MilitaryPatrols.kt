@@ -42,9 +42,10 @@ internal class MilitaryPatrols(
         val attackPass=FighterPass()
         var attackTarget:Int?=null
         var raidVelocity=TrafficPoint(0.0,0.0,0.0)
+        var raidYaw:Float?=null;var raidPitch=0f;var raidRoll=0f
         fun clear(){
             phase=if(health.alive)Phase.IDLE else Phase.LOST
-            route=emptyList();step=0;port=null;path=null;clock=0.0;jointJump=null;withdrawing=false;escapePoint=null;raidPosition=null;raidVelocity=TrafficPoint(0.0,0.0,0.0)
+            route=emptyList();step=0;port=null;path=null;clock=0.0;jointJump=null;withdrawing=false;escapePoint=null;raidPosition=null;raidVelocity=TrafficPoint(0.0,0.0,0.0);raidYaw=null;raidPitch=0f;raidRoll=0f
         }
     }
     private val ships=linkedMapOf<Int,Ship>()
@@ -260,7 +261,7 @@ internal class MilitaryPatrols(
         for((id,jump) in SquadJumps.prepare(candidates)){
             val s=ships.getValue(id-FIRST_ID)
             val c=contact(s)!!
-            s.raidPosition=c.position;s.raidVelocity=c.velocity
+            setRaidFlight(s,c)
             s.jointJump=jump;s.clock=0.0
         }
     }
@@ -301,7 +302,11 @@ internal class MilitaryPatrols(
         s.escapePoint=CombatManeuvers.escape(before,enemyTargets(s).minByOrNull{it.position.distance(before.position)})
     }
     internal fun patrolSectors()=ships.values.filter{it.phase==Phase.PATROL}.map{it.route[it.step].name}.toSet()
-    private fun clearRaid(s:Ship){s.attackPass.reset();s.attackTarget=null;s.escapePoint=null;s.raidPosition=null;s.raidVelocity=TrafficPoint(0.0,0.0,0.0)}
+    private fun clearRaid(s:Ship){s.attackPass.reset();s.attackTarget=null;s.escapePoint=null;s.raidPosition=null;s.raidVelocity=TrafficPoint(0.0,0.0,0.0);s.raidYaw=null;s.raidPitch=0f;s.raidRoll=0f}
+    private fun setRaidFlight(s:Ship,c:TrafficContact){
+        s.raidPosition=c.position;s.raidVelocity=c.velocity
+        s.raidYaw=c.yaw;s.raidPitch=c.pitch;s.raidRoll=c.roll
+    }
     private fun contact(s:Ship,time:Double=s.clock):TrafficContact?{
         val h=s.health
         val base=if(s.phase==Phase.PATROL){
@@ -312,8 +317,8 @@ internal class MilitaryPatrols(
             val velocity=if(raid!=null)s.raidVelocity else delta*(1.0/duration)
             val heading=if(velocity.length()>.001)velocity else delta
             TrafficContact(s.id,s.name,false,s.model,s.hull,raid?:a.lerp(b,(time/duration).coerceIn(0.0,1.0)),
-                (atan2(heading.x,heading.z)*180.0/PI).toFloat(),(atan2(heading.y,hypot(heading.x,heading.z))*180.0/PI).toFloat(),TrafficPhase.TRANSIT,-1,"",
-                (if(raid==null)"Межсистемный патруль · " else "Боевой рейд · ")+s.home.name,loadout=h.fit,velocity=velocity)
+                if(raid!=null)s.raidYaw?:NpcFlight.yaw(heading) else NpcFlight.yaw(heading),if(raid!=null&&s.raidYaw!=null)s.raidPitch else NpcFlight.pitch(heading),TrafficPhase.TRANSIT,-1,"",
+                (if(raid==null)"Межсистемный патруль · " else "Боевой рейд · ")+s.home.name,loadout=h.fit,velocity=velocity,roll=if(raid!=null)s.raidRoll else 0f)
         }else{
             val p=s.path?:return null
             val waiting=s.phase==Phase.WAIT_HOME
@@ -350,6 +355,7 @@ internal class MilitaryPatrols(
         if(s.phase!=Phase.PATROL||system(s)?.name!=name)return null
         return s.health.launchMissile(cell)
     }
+    internal fun drainSolarShield(id:Int,amount:Int):Int=ships[id-FIRST_ID]?.health?.drainShield(amount)?:0
     fun damage(id:Int,amount:Int):Boolean{
         val s=ships[id-FIRST_ID]?:return false
         if(!s.health.damage(amount))return false
@@ -416,12 +422,12 @@ internal class MilitaryPatrols(
                 if(s.withdrawing){
                     val goal=s.escapePoint?:CombatManeuvers.escape(before,null).also{s.escapePoint=it}
                     val delta=goal-before.position
-                    val move=delta.unit()*minOf(delta.length(),s.health.fit.cruiseSpeed*dt)
-                    val next=before.copy(position=before.position+move,velocity=move*(1.0/dt))
+                    val move=NpcFlight.arrival(before.velocity,before.yaw,before.pitch,delta,s.health.fit.cruiseSpeed.toDouble(),NpcFlight.turnRate(s.hull,s.health.fit),dt)*dt
+                    val next=before.withFlightVelocity(move*(1.0/dt),dt).copy(position=before.position+move)
                     val hit=if(system(s)?.name==active&&impact!=null&&move.length()>.001)
                         ShipCollision.firstHit(ShipCollision.traffic(before),ShipCollision.traffic(next),obstacles(),dt.toFloat()) else null
-                    if(hit!=null){impact?.invoke(hit);if(!s.health.alive)return;s.raidPosition=before.position;s.raidVelocity=TrafficPoint(0.0,0.0,0.0)}
-                    else{s.raidPosition=next.position;s.raidVelocity=next.velocity}
+                    if(hit!=null){impact?.invoke(hit);if(!s.health.alive)return;setRaidFlight(s,before.withFlightVelocity(NpcFlight.ZERO,dt))}
+                    else{setRaidFlight(s,next)}
                     s.clock+=dt
                     if(s.clock>=CombatManeuvers.ESCAPE_LIMIT||
                         (s.clock>=CombatManeuvers.ESCAPE_SECONDS&&s.raidPosition!!.distance(goal)<15.0)){
@@ -432,12 +438,12 @@ internal class MilitaryPatrols(
                 val jump=s.jointJump
                 if(jump!=null){
                     val delta=jump.rally-before.position
-                    val move=delta.unit()*minOf(delta.length(),s.health.fit.cruiseSpeed*dt)
-                    val after=before.copy(position=before.position+move,velocity=move*(1.0/dt))
+                    val move=NpcFlight.arrival(before.velocity,before.yaw,before.pitch,delta,s.health.fit.cruiseSpeed.toDouble(),NpcFlight.turnRate(s.hull,s.health.fit),dt)*dt
+                    val after=before.withFlightVelocity(move*(1.0/dt),dt).copy(position=before.position+move)
                     val hit=if(system(s)?.name==active&&impact!=null&&move.length()>.001)
                         ShipCollision.firstHit(ShipCollision.traffic(before),ShipCollision.traffic(after),obstacles(),dt.toFloat()) else null
-                    if(hit!=null){impact?.invoke(hit);if(!s.health.alive)return;s.raidPosition=before.position;s.raidVelocity=TrafficPoint(0.0,0.0,0.0)}
-                    else{s.raidPosition=after.position;s.raidVelocity=after.velocity}
+                    if(hit!=null){impact?.invoke(hit);if(!s.health.alive)return;setRaidFlight(s,before.withFlightVelocity(NpcFlight.ZERO,dt))}
+                    else{setRaidFlight(s,after)}
                     s.clock=(s.clock+dt).coerceAtMost(SquadJumps.GATHER_LIMIT)
                     return // release is evaluated only once all ships have moved
                 }
@@ -452,15 +458,14 @@ internal class MilitaryPatrols(
                     }else tactical
                     val delta=flightOrder.waypoint-before.position
                     val speed=if(enemy!=null)flightOrder.speed else if(delta.length()<=15.0)0.0 else minOf(flightOrder.speed,delta.length()/dt)
-                    val course=NpcFlight.velocity(before.velocity,delta,speed,
-                        (if(s.model<=1)32.0 else 12.0)*s.health.fit.turnFactor.toDouble().coerceIn(.65,1.5),dt)
+                    val course=NpcFlight.steer(before.velocity,before.yaw,before.pitch,delta,speed,NpcFlight.turnRate(s.hull,s.health.fit),dt)
                     val position=before.position+course*dt
                     val move=position-before.position
-                    val after=before.copy(position=position,velocity=move*(1.0/dt))
+                    val after=before.withFlightVelocity(course,dt).copy(position=position)
                     val hit=if(system(s)?.name==active&&impact!=null&&move.length()>.001)
                         ShipCollision.firstHit(ShipCollision.traffic(before),ShipCollision.traffic(after),obstacles(),dt.toFloat()) else null
-                    if(hit!=null){impact?.invoke(hit);if(!s.health.alive)return;s.raidPosition=before.position;s.raidVelocity=TrafficPoint(0.0,0.0,0.0)}
-                    else{s.raidPosition=position;s.raidVelocity=after.velocity}
+                    if(hit!=null){impact?.invoke(hit);if(!s.health.alive)return;setRaidFlight(s,before.withFlightVelocity(NpcFlight.ZERO,dt))}
+                    else{setRaidFlight(s,after)}
                     s.clock+=dt
                     val limit=tacticalLimit(s,tactical)
                     if(s.clock>=limit){clearRaid(s);s.phase=Phase.JUMP;s.clock=0.0}
@@ -478,14 +483,14 @@ internal class MilitaryPatrols(
                     val gap=if(passGoal!=null)0.0 else 1700.0
                     val move=if(delta!=null&&distance>gap){
                         val speed=if(passGoal!=null)s.health.fit.cruiseSpeed.toDouble() else minOf((distance-gap)/dt,s.health.fit.cruiseSpeed.toDouble())
-                        NpcFlight.velocity(before.velocity,delta,speed,(if(s.model<=1)32.0 else 12.0)*s.health.fit.turnFactor.toDouble().coerceIn(.65,1.5),dt)*dt
+                        NpcFlight.steer(before.velocity,before.yaw,before.pitch,delta,speed,NpcFlight.turnRate(s.hull,s.health.fit),dt)*dt
                     }else NpcFlight.ZERO
-                    val after=before.copy(position=current+move,velocity=move*(1.0/dt))
+                    val after=before.withFlightVelocity(move*(1.0/dt),dt).copy(position=current+move)
                     if(system(s)?.name==active&&impact!=null&&move.length()>.001){
                         val hit=ShipCollision.firstHit(ShipCollision.traffic(before),ShipCollision.traffic(after),obstacles(),dt.toFloat())
-                        if(hit!=null){impact(hit);if(!s.health.alive)return;s.raidPosition=before.position;s.raidVelocity=NpcFlight.ZERO}
-                        else{s.raidPosition=after.position;s.raidVelocity=after.velocity}
-                    }else{s.raidPosition=after.position;s.raidVelocity=after.velocity}
+                        if(hit!=null){impact(hit);if(!s.health.alive)return;setRaidFlight(s,before.withFlightVelocity(NpcFlight.ZERO,dt))}
+                        else{setRaidFlight(s,after)}
+                    }else{setRaidFlight(s,after)}
                     s.clock+=dt
                     if(s.clock>=RAID_LIMIT||(target==null&&s.clock>=patrolDuration(s))){
                         clearRaid(s);s.phase=Phase.JUMP;s.clock=0.0

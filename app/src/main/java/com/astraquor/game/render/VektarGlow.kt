@@ -57,6 +57,13 @@ class VektarGlow{
         fbo?.begin()
         return true
     }
+    /** A sky pass can bind its own FBO. Restore this actual scene target,
+     * not a window-sized viewport inside the 80%-resolution texture. */
+    fun restoreSceneTarget(){
+        val target=fbo?:return
+        target.bind()
+        Gdx.gl.glViewport(0,0,target.width,target.height)
+    }
     fun end(w:Int,h:Int,blue:Boolean=false,amber:Boolean=false,violet:Boolean=false){
         val buffer=fbo?:return
         val halo=bloom?:return

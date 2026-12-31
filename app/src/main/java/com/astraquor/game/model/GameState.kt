@@ -8,6 +8,7 @@ import com.badlogic.gdx.math.Vector3
 import com.astraquor.game.render.ShipScale
 
 class GameState {
+    val survey=SectorSurvey()
     val crew=CrewProgress()
     val prologue=PrologueProgress()
     var credits = 1248000
@@ -152,6 +153,33 @@ class GameState {
     val diplomacy=FactionDiplomacy()
     val playerDiplomacy=PlayerDiplomacy()
     val factionContracts=PlayerContracts()
+    val missionTracking=MissionTracking()
+    var dynamicContracts=ContractLedger()
+        private set
+    fun restoreDynamicContracts(encoded:String?){
+        dynamicContracts=ContractLedger()
+        if(encoded!=null)dynamicContracts.restore(encoded)
+    }
+    fun generalMissionProgress(index:Int)=when(index){0->kills;1->if(scanned)1 else 0;2->mined;else->0}
+    /** Shared eligibility for the command centre, HUD and saved selection. */
+    fun activeMissionTrackingKeys():Set<String> = buildSet {
+        if(!homeCampaign.completed)add(MissionTracking.campaign(0))
+        if((storyCampaign.discovered||storyCampaign.nodeId!="start")&&storyCampaign.missionResult.isEmpty())add(MissionTracking.campaign(1))
+        if(convoyCampaign.result.isEmpty())add(MissionTracking.campaign(2))
+        if(falseWarCampaign.settled&&!earthCampaignCompleted)add(MissionTracking.campaign(3))
+        if(falseWarCampaign.available&&!falseWarCampaign.completed)add(MissionTracking.campaign(4))
+        if(deadCampaign.available&&!deadCampaign.completed)add(MissionTracking.campaign(5))
+        if(huntCampaign.available&&huntCampaign.result.isEmpty())add(MissionTracking.campaign(6))
+        for(c in FactionContract.values())if(factionContracts.phase(c)==ContractPhase.ACTIVE)add(MissionTracking.faction(c))
+        for(c in dynamicContracts.all())if(c.status==DynamicContracts.Status.ACCEPTED)add(MissionTracking.dynamic(c.id))
+        for(i in MissionTracking.generalTargets.indices)if(!claimed[i]&&generalMissionProgress(i)<MissionTracking.generalTargets[i])add(MissionTracking.general(i))
+    }
+    fun trackedMissionKeys()=missionTracking.retain(activeMissionTrackingKeys())
+    fun toggleMissionTracking(key:String):Boolean{
+        val active=activeMissionTrackingKeys()
+        missionTracking.retain(active)
+        return missionTracking.toggle(key,active)
+    }
     val cargoDebris=CargoDebris()
     val wreckField=WreckField()
     private val pirates=PirateFleet()
@@ -232,7 +260,11 @@ class GameState {
             if(selection!=null&&c.id !in selection)continue
             val count=cargoDebris.collect(c.id,sectorId,origin,CargoDebris.PLAYER_PICKUP_RANGE){item,n->
                 val accepted=minOf(n,cargoHold.freeUnits(item))
-                if(accepted>0&&cargoHold.add(item,accepted))accepted else 0
+                val contract=dynamicContracts.all().firstOrNull{it.status==DynamicContracts.Status.ACCEPTED&&it.kind==DynamicContracts.Kind.SALVAGE&&it.salvageContainer==c.id}
+                if(contract!=null){
+                    val amount=minOf(accepted,(contract.freight?.quantity?:0)-contract.reserved)
+                    if(item==contract.freight?.item&&amount>0&&dynamicContracts.reserve(contract.id,amount))amount else 0
+                }else if(accepted>0&&cargoHold.add(item,accepted))accepted else 0
             }
             if(count<=0)continue
             if(count==c.lots.values.sum())wreckField.removeCollected(sectorId,c.id)
@@ -245,7 +277,7 @@ class GameState {
     }
     fun collectDebris(id:Int)=collectDebrisBatch(setOf(id)).units
     private val territoryNavigation=TerritoryNavigation(diplomacy){galaxyOwnership.owner(it.name)}
-    val currentSystem get()=GalaxyCatalog.get(sector)
+    val currentSystem get()=BinaryOrbit.at(GalaxyCatalog.get(sector),survey.activeSeconds)
     val jumpRange get()=homeCampaign.jumpRange
     fun jumpDistanceTo(destination:String)=GalaxyCatalog.jumpDistance(sector,destination)
     fun inJumpRange(destination:String)=jumpDistanceTo(destination) in 1..jumpRange
@@ -279,12 +311,151 @@ class GameState {
         if(name=="Альтаир-7")altairWorld.contacts else factionWorld(name)?.contacts.orEmpty()
     private val scriptedFighters=NpcFighterSorties()
     private fun rawScriptedContacts(name:String)=storyCampaign.contacts(name)+convoyCampaign.contacts(name)+huntCampaign.contacts(name)
-    val trafficContacts:List<TrafficContact> get()=localTraffic()+interstellar.contacts(sector)+militaryPatrols.contacts(sector)+alliedMining.contacts(sector)+scriptedFighters.contacts(rawScriptedContacts(sector))+deadCampaign.contacts(sector)+falseWarCampaign.contacts(sector)+pirates.contacts(sector)
+    val trafficContacts:List<TrafficContact> get()=contractBattleContacts()+rescueContacts()+localTraffic()+interstellar.contacts(sector)+militaryPatrols.contacts(sector)+alliedMining.contacts(sector)+scriptedFighters.contacts(rawScriptedContacts(sector))+deadCampaign.contacts(sector)+falseWarCampaign.contacts(sector)+pirates.contacts(sector)
+    private fun battleContactId(c:DynamicContracts.Contract,enemy:Boolean,index:Int)=
+        1_000_000_000+((c.id%20_000_000L)*20).toInt()+(if(enemy)10 else 0)+index
+    private fun localBattleContracts()=dynamicContracts.all().filter{
+        it.status==DynamicContracts.Status.ACCEPTED&&it.battleState!=null&&
+            (if(it.kind==DynamicContracts.Kind.ESCORT&&!it.battleState.departed)it.originSystem else it.destinationSystem)==currentSystem.id
+    }
+    private fun contractBattleDestination(c:DynamicContracts.Contract):TrafficPoint? =
+        currentSystem.stations.indices.flatMap{stationPorts(it)}.firstOrNull()?.approach
+    private fun contractBattleOrigin(c:DynamicContracts.Contract)=TrafficPoint(16000.0+(c.id%13)*1200.0,2500.0,12000.0)
+    private fun contractBattleAnchor(c:DynamicContracts.Contract):TrafficPoint{
+        val origin=contractBattleOrigin(c)
+        val destination=contractBattleDestination(c)?:return origin
+        if(c.kind==DynamicContracts.Kind.DEFENCE)return destination+TrafficPoint(0.0,0.0,8000.0)
+        val distance=origin.distance(destination)
+        return if(distance<1.0)destination else origin+(destination-origin).unit()*minOf(distance,c.battleState!!.travelMetres.toDouble())
+    }
+    private fun contractAmbushActive(c:DynamicContracts.Contract):Boolean{
+        val state=c.battleState?:return false
+        if(state.ambushAt==0||state.departed)return true
+        val destination=contractBattleDestination(c)?:return false
+        return state.travelMetres>=contractBattleOrigin(c).distance(destination)*state.ambushAt/100.0
+    }
+    private var contractBattleClock=0.0
+    private fun advanceContractBattles(dt:Double){
+        contractBattleClock+=dt
+        if(contractBattleClock<1.0)return
+        val elapsed=contractBattleClock;contractBattleClock=0.0
+        for(c in localBattleContracts()){
+            val state=c.battleState!!
+            if(c.kind!=DynamicContracts.Kind.ESCORT||(contractAmbushActive(c)&&state.enemyHull.any{it>0}))continue
+            val destination=contractBattleDestination(c)?:continue
+            val anchor=contractBattleAnchor(c)
+            if(anchor.distance(playerPoint())>12000.0)continue
+            val distance=contractBattleOrigin(c).distance(destination)
+            val travel=(state.travelMetres+(elapsed*300.0).toInt()).coerceAtMost(kotlin.math.ceil(distance).toInt())
+            dynamicContracts.updateBattle(c.id,state.copy(travelMetres=travel))
+            if(travel>=distance||anchor.distance(destination)<=300.0){
+                if(c.originSystem!=c.destinationSystem&&!state.departed){
+                    dynamicContracts.updateBattle(c.id,state.copy(travelMetres=0,departed=true))
+                    log("Контракт · конвой перешёл в систему "+GalaxyCatalog.systems[c.destinationSystem].name)
+                }else{dynamicContracts.finish(c.id,true);storyCampaign.unread=true;log("Контракт · конвой прибыл к станции")}
+            }
+        }
+    }
+    private val contractFits=mutableMapOf<Int,NpcLoadout>()
+    private fun contractEnemy(id:Int)=id in 1_000_000_000 until 1_400_000_000&&id%20>=10
+    private fun contractBattleContacts():List<TrafficContact> = localBattleContracts().flatMap{c->
+        val state=c.battleState!!
+        val faction=when(c.faction){GalaxyOwner.VEKTAR->0;GalaxyOwner.SIRAN->1;GalaxyOwner.TARGON->2;GalaxyOwner.ELIOR->3;else->0}
+        val anchor=contractBattleAnchor(c)
+        listOf(false,true).flatMap{enemy->
+            val hulls=if(enemy)state.enemyHull else state.civilianHull
+            hulls.mapIndexedNotNull{i,hull->
+                if(hull<=0||(enemy&&!contractAmbushActive(c)))null else TrafficContact(battleContactId(c,enemy,i),
+                    if(enemy)"Пиратский рейдер" else "Транспорт конвоя "+(i+1),!enemy,0,
+                    TrafficHull(60,30.0,18.0),anchor+TrafficPoint(i*650.0,0.0,if(enemy)3500.0 else 0.0),
+                    0f,0f,TrafficPhase.TRANSIT,-1,"",if(enemy)"Нападение" else "Сопровождение",
+                    loadout=contractFits.getOrPut(battleContactId(c,enemy,i)){NpcShipyard.commission(battleContactId(c,enemy,i),FleetHullKey(faction,!enemy,0))},faction=faction,hullFraction=hull/1000f,velocity=if(!enemy&&c.kind==DynamicContracts.Kind.ESCORT&&(!contractAmbushActive(c)||state.enemyHull.none{it>0}))contractBattleDestination(c)?.let{(it-anchor).unit()*300.0}?:NpcFlight.ZERO else NpcFlight.ZERO).withTravelHeading()
+            }
+        }
+    }
+    fun battleContractLocal(id:Long)=localBattleContracts().any{it.id==id}
+    fun routeToBattleContract(id:Long):Boolean{
+        val c=localBattleContracts().firstOrNull{it.id==id}?:return false
+        val state=c.battleState!!
+        val enemy=state.civilianHull.none{it>0}
+        val hulls=if(enemy)state.enemyHull else state.civilianHull
+        val index=hulls.indexOfFirst{it>0}
+        return index>=0&&startShipRoute(battleContactId(c,enemy,index))
+    }
+    private fun damageContractBattle(id:Int,amount:Int):Boolean?{
+        for(c in localBattleContracts()){
+            val state=c.battleState!!
+            for(enemy in listOf(false,true)){
+                val hulls=if(enemy)state.enemyHull else state.civilianHull
+                val index=hulls.indices.firstOrNull{battleContactId(c,enemy,it)==id}?:continue
+                if(hulls[index]<=0)return false
+                val next=ContractBattle.hit(state,enemy,index,amount)
+                dynamicContracts.updateBattle(c.id,next)
+                val destroyed=(if(enemy)next.enemyHull else next.civilianHull)[index]==0
+                if(next.civilianHull.isNotEmpty()&&next.civilianHull.all{it==0})dynamicContracts.finish(c.id,false)
+                else if(next.enemyHull.all{it==0}){
+                    val wave=ContractBattle.nextWave(c,next)
+                    if(wave!=null)dynamicContracts.updateBattle(c.id,wave)
+                    else if(c.kind==DynamicContracts.Kind.DEFENCE||c.kind==DynamicContracts.Kind.HUNT){dynamicContracts.finish(c.id,true);storyCampaign.unread=true;log("Контракт · противники уничтожены")}
+                }
+                return destroyed
+            }
+        }
+        return null
+    }
+    private fun rescueId(c:DynamicContracts.Contract)=1_500_000_000+(c.id%400_000_000L).toInt()
+    private fun rescueOrigin(c:DynamicContracts.Contract)=TrafficPoint(12000.0+(c.id%17)*900.0,2000.0,8000.0+(c.id%11)*700.0)
+    private fun rescueDirection(c:DynamicContracts.Contract)=rescueOrigin(c).let{TrafficPoint(it.x,4000.0,it.z).unit()}
+    private fun rescuePosition(c:DynamicContracts.Contract)=rescueOrigin(c)+rescueDirection(c)*c.rescueTravelMetres
+    private fun rescueContacts():List<TrafficContact> = dynamicContracts.all().filter{
+        it.kind==DynamicContracts.Kind.RESCUE&&it.destinationSystem==currentSystem.id&&
+        (it.status==DynamicContracts.Status.ACCEPTED||it.status==DynamicContracts.Status.COMPLETED&&it.rescueRepair==1000&&
+            (it.rescueTravelMetres<160_000.0||rescuePosition(it).distance(playerPoint())<40_000.0))
+    }.map{c->
+        val faction=when(c.faction){GalaxyOwner.VEKTAR->0;GalaxyOwner.SIRAN->1;GalaxyOwner.TARGON->2;GalaxyOwner.ELIOR->3;else->0}
+        val repaired=c.status==DynamicContracts.Status.COMPLETED
+        val velocity=if(repaired&&c.rescueTravelMetres in 0.1..159999.9)rescueDirection(c)*rescueSpeed(c) else NpcFlight.ZERO
+        TrafficContact(rescueId(c),if(repaired)"Транспорт" else "Повреждённый транспорт",true,0,TrafficHull(60,30.0,18.0),
+            rescuePosition(c),NpcFlight.yaw(rescueDirection(c),0f),NpcFlight.pitch(rescueDirection(c),0f),TrafficPhase.TRANSIT,-1,"",if(repaired)"Возвращение в строй" else "Сигнал бедствия",
+            faction=faction,hullFraction=.3f+.7f*c.rescueRepair/1000f,velocity=velocity).withTravelHeading()
+    }
+    private fun rescueSpeed(c:DynamicContracts.Contract)=minOf(260.0,kotlin.math.sqrt(2.0*18.0*c.rescueTravelMetres.coerceAtLeast(1.0)))
+    private fun advanceRescueShips(dt:Double){
+        if(dt<=0.0)return
+        for(c in dynamicContracts.all())if(c.kind==DynamicContracts.Kind.RESCUE&&c.status==DynamicContracts.Status.COMPLETED&&
+            c.rescueRepair==1000&&c.destinationSystem==currentSystem.id&&c.rescueTravelMetres<160_000.0&&
+            (!repairDrone.active||c.rescueTravelMetres>0.0)){
+            dynamicContracts.advanceRescue(c.id,rescueSpeed(c)*dt)
+        }
+    }
+    fun routeToRescue(id:Long):Boolean{
+        val c=dynamicContracts.all().firstOrNull{it.id==id&&it.kind==DynamicContracts.Kind.RESCUE&&it.status==DynamicContracts.Status.ACCEPTED&&it.destinationSystem==currentSystem.id}?:return false
+        return startShipRoute(rescueId(c))
+    }
+    fun launchRescueRepair(id:Long):Boolean{
+        val c=dynamicContracts.all().firstOrNull{it.id==id&&it.kind==DynamicContracts.Kind.RESCUE&&it.status==DynamicContracts.Status.ACCEPTED}?:return false
+        if(battle||hp<=0||docking.locked||wormhole.active||pose.speed!=0||repairDrone.active)return false
+        val contact=rescueContacts().firstOrNull{it.id==rescueId(c)}?:return false
+        if(contact.distance(pose)>3000.0)return false
+        return repairDrone.startExternal(this,object:RepairDrone.ExternalTarget{
+            override fun position():com.badlogic.gdx.math.Vector3?{
+                val target=rescueContacts().firstOrNull{it.id==rescueId(c)}?:return null
+                return pose.rotation().conjugate().transform(com.badlogic.gdx.math.Vector3((target.position.x-pose.x).toFloat(),(target.position.y-pose.y).toFloat(),(target.position.z-pose.z).toFloat()))
+            }
+            override fun needsRepair()=dynamicContracts.all().any{it.id==id&&it.status==DynamicContracts.Status.ACCEPTED}
+            override fun repair(points:Int):Int{
+                val amount=dynamicContracts.repairRescue(id,points)
+                if(!needsRepair()){storyCampaign.unread=true;log("Спасательная операция · ремонт завершён")}
+                return amount
+            }
+        })
+    }
     fun damageTraffic(id:Int,amount:Int):Boolean=damageTrafficAt(sector,id,amount)
     fun damagePlayerTraffic(id:Int,amount:Int):Boolean{
         val victim=trafficContacts.firstOrNull{it.id==id}
-        val eligible=victim!=null&&!victim.civilian&&!victim.pirate&&victim.faction!=0&&hostileToPlayer(victim)
+        val eligible=victim!=null&&!scriptedContact(id)&&!victim.civilian&&!victim.pirate&&victim.faction!=0&&hostileToPlayer(victim)
         val destroyed=damageTraffic(id,amount)
+        // Hunt contracts complete only when their own encounter fleet is defeated.
         if(destroyed&&victim?.pirate==true)territoryFaction?.let{faction->
             reputationNotice(faction,playerDiplomacy.antiPiracy(faction),"Уничтожение пирата в секторе")
         }
@@ -309,6 +480,7 @@ class GameState {
         return destroyed
     }
     private fun damageTrafficInternal(name:String,id:Int,amount:Int):Boolean{
+        if(name==sector)damageContractBattle(id,amount)?.let{return it}
         if(pirates.owns(id))return pirates.damage(id,amount)
         if(id==950000||deadCampaign.owns(id))return false
         if(huntCampaign.owns(id))return if(name==sector)huntCampaign.damage(id,amount) else false
@@ -402,10 +574,13 @@ class GameState {
     }
     private val factionWar=FactionWarCombat(diplomacy).apply{onSelfDestruct={name,fx->missileSelfDestruct(name,fx)}}
     private val pirateCombat=FactionWarCombat(diplomacy){a,b->pirates.hostile(a,b)}.apply{includeCivilians=true;onSelfDestruct={name,fx->missileSelfDestruct(name,fx)}}
+    private val contractCombat=FactionWarCombat(diplomacy){a,b->
+        (a.id-1_000_000_000)/20==(b.id-1_000_000_000)/20&&contractEnemy(a.id)!=contractEnemy(b.id)
+    }.apply{includeCivilians=true;onSelfDestruct={name,fx->missileSelfDestruct(name,fx)}}
     private val storyCombat=FactionWarCombat(diplomacy){a,b->storyCampaign.hostile(a,b)}.apply{onSelfDestruct={name,fx->missileSelfDestruct(name,fx)}}
-    val factionWarPulses get()=factionWar.pulses(sector)+storyCombat.pulses(sector)+pirateCombat.pulses(sector)
-    val factionWarAims get()=factionWar.aims(sector)+storyCombat.aims(sector)+pirateCombat.aims(sector)
-    val factionWarMissiles get()=factionWar.projectiles(sector)+storyCombat.projectiles(sector)+pirateCombat.projectiles(sector)
+    val factionWarPulses get()=factionWar.pulses(sector)+storyCombat.pulses(sector)+pirateCombat.pulses(sector)+contractCombat.pulses(sector)
+    val factionWarAims get()=factionWar.aims(sector)+storyCombat.aims(sector)+pirateCombat.aims(sector)+contractCombat.aims(sector)
+    val factionWarMissiles get()=factionWar.projectiles(sector)+storyCombat.projectiles(sector)+pirateCombat.projectiles(sector)+contractCombat.projectiles(sector)
     private fun launchWarMissile(name:String,id:Int,cell:Int):MissileType?=
         if(militaryPatrols.owns(id))militaryPatrols.launchMissile(name,id,cell)
         else if(name=="Альтаир-7")altairWorld.launchMissile(id,cell)
@@ -569,6 +744,8 @@ class GameState {
         galaxyEconomy.tick(survey.activeSeconds,sector,::advanceUnobservedEconomy)
         synchronizeNeighbourWorld()
         val time=if(dt.isFinite())dt.coerceIn(0f,.1f).toDouble() else 0.0
+        advanceContractBattles(time)
+        advanceRescueShips(time)
         diplomaticDirector.advance(time,::fleetReadiness){a,b,relation,reason->
             log("Дипломатия: "+Catalog.factions[a].name+" / "+Catalog.factions[b].name+" — "+relation.label+". "+reason)
         }
@@ -594,6 +771,7 @@ class GameState {
             log(message);soundEvent?.invoke("interface/menu_open.ogg")
         }
         pirateCombat.advance(time,sector,pirates::combatSector,{name->localTraffic(name)+interstellar.contacts(name)+alliedMining.contacts(name)+pirates.contacts(name)},::damageTrafficAt,{_,_->})
+        contractCombat.advance(time,sector,{if(localBattleContracts().isNotEmpty())setOf(sector) else emptySet()},{name->if(name==sector)contractBattleContacts() else emptyList()},::damageTrafficAt,{_,_->})
         storyCombat.advance(time,sector,{if(storyCampaign.contacts(sector).isNotEmpty())setOf(sector) else emptySet()},{name->scriptedFighters.contacts(storyCampaign.contacts(name))},::damageTrafficAt,{_,_->},launch={name,id,cell->if(name==storyCampaign.encounterSector)storyCampaign.launchMissile(id,cell) else null})
         val storyBefore=storyCampaign.missionResult
         if(storyCampaign.discovered&&storyCampaign.encounterSector==sector&&storyBefore.isEmpty()){
@@ -623,11 +801,11 @@ class GameState {
         if(deadCampaign.completed&&!falseWarCampaign.available){falseWarCampaign.unlock(sector,diplomacy);storyCampaign.unread=true;log("АСТРА: дипломатический инцидент")}
         if(falseWarCampaign.completed&&!falseWarCampaign.settled){val reward=falseWarCampaign.settle(diplomacy);credits+=reward;storyCampaign.unread=true;log("Сюжет: "+falseWarCampaign.result+" · Награда: "+reward+" кр.")}
         scriptedFighters.advance(sector,rawScriptedContacts(sector),TrafficPoint(pose.x,pose.y,pose.z),time,::storyHostile)
+        advanceSolarShields(time)
         production.advance(time)
-        val operations=StationLandingSignals.operations(trafficContacts,docking.port,docking.phase,docking.paused)
+        val operations=StationLandingSignals.operations(trafficContacts,docking.port,docking.phase,docking.paused||docking.obstruction.isNotEmpty())
         stationLandingSignals.update(dt,reservedTrafficPorts(sector).associateWith{PortOperation.BLOCKED}+operations)
     }
-    val survey=SectorSurvey()
     val routeBookmarks=RouteBookmarks()
     val research=ResearchLedger()
     val wormhole=WormholeTransit()
@@ -639,6 +817,68 @@ class GameState {
     }
     private val ionStorm=IonStormField()
     val ionField get()=IonStormField.local(currentSystem.researchSites,pose)
+    internal val solarStormAlert get()=SolarStorms.alert(currentSystem,survey.activeSeconds,TrafficPoint(pose.x,pose.y,pose.z))
+    var solarShieldStress=0f
+        private set
+    private var solarPlayerPulseWait=0.0
+    private var solarNpcPulseWait=0.0
+    private fun advanceSolarShields(seconds:Double){
+        if(seconds<=0.0)return
+        solarShieldStress=0f
+        solarPlayerPulseWait=(solarPlayerPulseWait-seconds).coerceAtLeast(0.0)
+        solarNpcPulseWait=(solarNpcPulseWait-seconds).coerceAtLeast(0.0)
+        val waves=SolarStorms.sample(currentSystem,survey.activeSeconds).filter{it.launched&&it.opacity>.001f}
+        if(waves.isEmpty()){solarPlayerPulseWait=0.0;solarNpcPulseWait=0.0;return}
+        fun amount(point:TrafficPoint)=waves.sumOf{SolarStorms.shieldDrain(it.exposure(point),seconds)}
+        val player=playerPoint()
+        if(hp>0&&!wormhole.active&&shield>0){
+            val strongest=waves.maxByOrNull{it.exposure(player)}
+            val intensity=strongest?.exposure(player)?:0f
+            val lost=minOf(shield,amount(player))
+            if(lost>0){
+                solarShieldStress=intensity
+                shield-=lost;recovery.onDamage(this)
+                if(strongest!=null&&intensity>.035f&&solarPlayerPulseWait<=0.0){
+                    combat.solarShieldEffect(pose,strongest.star.body)
+                    solarPlayerPulseWait=.58
+                }
+            }
+        }
+        val npcPulse=solarNpcPulseWait<=0.0
+        var shown=0
+        // Only real shield reservoirs, never general damageTrafficAt(): no
+        // reputation, pirate hostility, cargo loss, armor wear or hull injury.
+        for(c in trafficContacts){
+            if(c.shieldPoints<=0)continue
+            val n=amount(c.position)
+            if(n<=0)continue
+            val drained=when{
+                pirates.owns(c.id)->pirates.drainSolarShield(c.id,n)
+                huntCampaign.owns(c.id)->huntCampaign.drainSolarShield(c.id,n)
+                convoyCampaign.owns(c.id)->convoyCampaign.drainSolarShield(c.id,n)
+                storyCampaign.owns(c.id)->storyCampaign.drainSolarShield(c.id,n)
+                interstellar.owns(c.id)->interstellar.drainSolarShield(c.id,n)
+                militaryPatrols.owns(c.id)->militaryPatrols.drainSolarShield(c.id,n)
+                alliedMining.owns(c.id)->alliedMining.drainSolarShield(c.id,n)
+                c.id in 1_000_000_000 until 1_900_000_000->0 // ledger-only contract hulls
+                sector=="Альтаир-7"->altairWorld.drainSolarShield(c.id,n)
+                else->factionWorld()?.drainSolarShield(c.id,n)?:0
+            }
+            if(drained>0&&npcPulse&&shown<6&&c.position.distance(player)<20_000.0){
+                combat.solarNpcShieldEffect(c.position);shown++
+            }
+        }
+        if(battle)for(target in targeting.targets){
+            if(target.hp<=0||target.shield<=0)continue
+            val scale=ShipScale.WORLD_METRES.toDouble()
+            val point=TrafficPoint(target.x*scale,target.y*scale,target.z*scale)
+            val n=amount(point)
+            if(n>0&&targeting.drainSolarShield(target.id,n)>0&&npcPulse&&shown<6&&point.distance(player)<20_000.0){
+                combat.solarNpcShieldEffect(point);shown++
+            }
+        }
+        if(shown>0)solarNpcPulseWait=.75
+    }
     val ionDischargeActive get()=ionStorm.flashing
     val wormholeIntensity get()=wormhole.intensity
     fun canEnterWormhole(site:ResearchSite)=site in currentSystem.researchSites&&routeFlightReady&&
@@ -685,10 +925,10 @@ class GameState {
 
     // Scripted opponents retain their mission-specific behavior; ordinary
     // traffic reacts to M7's independent standing, not NPC-NPC treaties.
-    fun hostileToPlayer(c:TrafficContact)=if(c.pirate)c.pirateHostile||c.id in declaredThreats else storyHostile(c.id)||(!scriptedContact(c.id)&&(c.id in declaredThreats||playerDiplomacy.standing(c.faction).hostile))
+    fun hostileToPlayer(c:TrafficContact)=if(c.id in 1_000_000_000 until 1_400_000_000) c.id%20>=10 else if(c.pirate)c.pirateHostile||c.id in declaredThreats else storyHostile(c.id)||(!scriptedContact(c.id)&&(c.id in declaredThreats||playerDiplomacy.standing(c.faction).hostile))
     fun hostileToPlayer(id:Int)=storyHostile(id)||trafficContacts.any{it.id==id&&hostileToPlayer(it)}
     fun alliedToPlayer(c:TrafficContact)=!c.pirate&&!hostileToPlayer(c)&&(c.id==910000||(!scriptedContact(c.id)&&playerDiplomacy.standing(c.faction)==PlayerStanding.ALLY))
-    private fun scriptedContact(id:Int)=storyCampaign.owns(id)||convoyCampaign.owns(id)||huntCampaign.owns(id)||deadCampaign.owns(id)||id==950000
+    private fun scriptedContact(id:Int)=id in 1_000_000_000 until 1_900_000_000||storyCampaign.owns(id)||convoyCampaign.owns(id)||huntCampaign.owns(id)||deadCampaign.owns(id)||id==950000
     fun canProvokeFaction(c:TrafficContact)=c.faction in 0..3&&!scriptedContact(c.id)&&!hostileToPlayer(c)&&c.hullFraction>0f&&shipIdentified(c)&&!battle&&!docking.locked&&hp>0
     fun canHail(c:TrafficContact)=canProvokeFaction(c)&&c.phase==TrafficPhase.TRANSIT&&ShipRadar.detects(c.distance(pose),crewRadarRange)
     fun demandCargo(id:Int):CargoDemand{
@@ -729,6 +969,118 @@ class GameState {
         if(delta==0||faction !in 0..3)return
         log("Дипломатия · "+Catalog.factions[faction].name+" · "+reason+" · "+(if(delta>0)"+" else "")+delta+" · "+playerDiplomacy.standing(faction).label)
     }
+    /** Called by the contract board with existing portrait/character IDs. */
+    fun refreshDynamicContracts(now:Long,issuers:List<String>):List<DynamicContracts.Contract>{
+        dynamicContracts.expire(now)
+        val system=currentSystem
+        val faction=territoryFaction
+        if(faction!=null&&canContactFaction(faction)&&playerDiplomacy.standing(faction).dockingAllowed&&issuers.isNotEmpty()){
+            val cycle=(now/3600_000L).coerceIn(0,Int.MAX_VALUE.toLong()).toInt()
+            if(cycle>dynamicContracts.cycle(system.id)){
+                val offers=ContractGenerator(0x41535452L).generate(system,galaxyOwnership.owner(sector),cycle,now,issuers)
+                dynamicContracts.publish(system.id,cycle,offers)
+            }
+        }
+        return dynamicContracts.all().filter{it.status!=DynamicContracts.Status.EXPIRED&&
+            (it.status!=DynamicContracts.Status.AVAILABLE||(it.originSystem==system.id&&it.faction==galaxyOwnership.owner(sector)&&
+                faction!=null&&playerDiplomacy.standing(faction).dockingAllowed))}
+    }
+    /** A real player action satisfies at most one matching accepted contract. */
+    fun contractSearchPoint(c:DynamicContracts.Contract)=TrafficPoint(
+        18000.0+(c.id%19)*1700.0,1000.0+(c.id%7)*600.0,22000.0+(c.id%23)*1300.0)
+    fun routeToContractSearch(id:Long):Boolean{
+        if(!routeFlightReady)return false
+        val c=dynamicContracts.all().firstOrNull{it.id==id&&it.status==DynamicContracts.Status.ACCEPTED&&
+            it.destinationSystem==currentSystem.id&&(it.kind==DynamicContracts.Kind.RECON||it.kind==DynamicContracts.Kind.SALVAGE)}?:return false
+        if(inContractSearchRange(c))return false
+        cancelAutopilot()
+        return planetRoute.startPoint("Район поиска",contractSearchPoint(c),pose,motion,sector)
+    }
+    private fun inContractSearchRange(c:DynamicContracts.Contract)=
+        contractSearchPoint(c).distance(playerPoint())<=minOf(crewScanRange,5000.0)
+    private fun completeLocalDynamicContract(kind:DynamicContracts.Kind){
+        val contract=dynamicContracts.all().firstOrNull{it.kind==kind&&
+            it.status==DynamicContracts.Status.ACCEPTED&&it.destinationSystem==currentSystem.id&&inContractSearchRange(it)}?:return
+        if(dynamicContracts.finish(contract.id,true)){
+            storyCampaign.unread=true
+            log("Контракт · "+contract.kind.label+" · награда доступна")
+            soundEvent?.invoke("interface/menu_open.ogg")
+        }
+    }
+    fun contractPickupStation(c:DynamicContracts.Contract):Int{
+        val stations=GalaxyCatalog.systems[c.originSystem].stations
+        val candidates=stations.indices.filter{c.originSystem!=c.destinationSystem||it!=c.freight?.station}
+        return if(candidates.isEmpty())-1 else candidates[(c.id%candidates.size).toInt()]
+    }
+    fun contractFreightRoute(c:DynamicContracts.Contract):String{
+        val destination=GalaxyCatalog.systems[c.destinationSystem]
+        val freight=c.freight?:return ""
+        val origin=GalaxyCatalog.systems[c.originSystem]
+        val pickup=if(c.kind==DynamicContracts.Kind.DELIVERY)"\nЗагрузка: "+origin.name+" · "+(origin.stations.getOrNull(contractPickupStation(c))?.name?:"Нет станции") else ""
+        return pickup+"\nДоставка: "+destination.name+" · "+(destination.stations.getOrNull(freight.station)?.name?:"Станция недоступна")
+    }
+    fun acceptDynamicContract(id:Long,now:Long):Boolean{
+        val c=dynamicContracts.all().firstOrNull{it.id==id}?:return false
+        val faction=territoryFaction?:return false
+        if(c.originSystem!=currentSystem.id||c.faction!=galaxyOwnership.owner(sector)||
+            !canContactFaction(faction)||!playerDiplomacy.standing(faction).dockingAllowed)return false
+        if(c.kind==DynamicContracts.Kind.DELIVERY){
+            val freight=c.freight?:return false
+            if(dockedStation!=contractPickupStation(c)||!cargoHold.canAdd(freight.item,freight.quantity))return false
+            if(!dynamicContracts.accept(id,now))return false
+            check(dynamicContracts.reserve(id,freight.quantity))
+        }else if(!dynamicContracts.accept(id,now))return false
+        log("Контракт · "+c.kind.label+" принят")
+        return true
+    }
+    fun reserveDynamicFreight(id:Long):Boolean{
+        val c=dynamicContracts.all().firstOrNull{it.id==id}?:return false
+        val f=c.freight?:return false
+        if(c.kind!=DynamicContracts.Kind.SUPPLY||c.status!=DynamicContracts.Status.ACCEPTED)return false
+        val count=minOf(f.quantity-c.reserved,cargoHold.quantities[f.item.ordinal])
+        if(count<=0||!cargoHold.remove(f.item,count))return false
+        if(!dynamicContracts.reserve(id,count)){cargoHold.add(f.item,count);return false}
+        refreshProductionPlan()
+        return true
+    }
+    fun deliverDynamicFreight(id:Long):Boolean{
+        val c=dynamicContracts.all().firstOrNull{it.id==id}?:return false
+        val freight=c.freight?:return false
+        if(c.status!=DynamicContracts.Status.ACCEPTED||
+            c.kind !in listOf(DynamicContracts.Kind.DELIVERY,DynamicContracts.Kind.SUPPLY,DynamicContracts.Kind.SALVAGE)||
+            currentSystem.id!=c.destinationSystem||dockedStation!=freight.station)return false
+        if(c.reserved!=freight.quantity)return false
+        if(!dynamicContracts.finish(id,true))return false
+        refreshProductionPlan()
+        storyCampaign.unread=true
+        log("Контракт · груз передан · "+c.kind.label)
+        return true
+    }
+    var dynamicRewardEvent:((DynamicContracts.Contract,Int)->Unit)?=null
+    fun claimDynamicContract(id:Long):Boolean=dynamicContracts.claim(id){c->
+        val r=c.reward
+        if(credits.toLong()+r.credits>Int.MAX_VALUE||
+            r.missiles.any{(type,n)->n>9999-missileStock[type.ordinal]})return@claim false
+        val added=mutableListOf<Pair<CargoItem,Int>>()
+        for((item,n) in r.materials){
+            if(!cargoHold.add(item,n)){
+                added.forEach{(i,count)->cargoHold.remove(i,count)}
+                return@claim false
+            }
+            added.add(item to n)
+        }
+        credits+=r.credits.toInt()
+        r.missiles.forEach{(type,n)->missileStock[type.ordinal]+=n}
+        val faction=when(c.faction){
+            GalaxyOwner.VEKTAR->0;GalaxyOwner.SIRAN->1;GalaxyOwner.TARGON->2;GalaxyOwner.ELIOR->3;else->null
+        }
+        val delta=if(faction!=null)playerDiplomacy.change(faction,c.difficulty.reputationPercent) else 0
+        if(faction!=null)reputationNotice(faction,delta,"Контракт")
+        refreshProductionPlan()
+        log("Контракт · "+c.kind.label+" · награда получена")
+        dynamicRewardEvent?.invoke(c,delta)
+        true
+    }
     fun acceptFactionContract(c:FactionContract):Boolean{
         if(!canContactFaction(c.faction)||!playerDiplomacy.standing(c.faction).dockingAllowed||!factionContracts.accept(c))return false
         log("Контракт · "+Catalog.factions[c.faction].name+" · "+c.title+" принят")
@@ -737,7 +1089,7 @@ class GameState {
     }
     private fun recordFactionContract(c:FactionContract,amount:Int){
         if(factionContracts.record(c,amount)){
-            log("Бортовой журнал · "+c.title+" готов к сдаче · "+Catalog.factions[c.faction].name)
+            log("Бортовой журнал · "+c.title+" · награда доступна · "+Catalog.factions[c.faction].name)
             if(canContactFaction(c.faction)){storyCampaign.unread=true;soundEvent?.invoke("interface/menu_open.ogg")}
         }
     }
@@ -827,7 +1179,7 @@ class GameState {
         return true
     }
     fun scoutReported(id:Int)=scoutRecon.knows(sector,id)
-    val crewRadarRange get()=ShipRadar.RANGE_METRES*(100+crew.bonus(CrewSkill.RADAR))/100.0
+    val crewRadarRange get()=ShipRadar.RANGE_METRES*(100+crew.bonus(CrewSkill.RADAR))/100.0*CosmicRegions.sensorFactor(currentSystem.id,playerPoint())
     fun shipIdentified(contact:TrafficContact)=ShipRadar.detects(contact.distance(pose),crewRadarRange)||scoutReported(contact.id)
     fun shipRecognitionRange(id:Int)=if(scoutReported(id))Double.POSITIVE_INFINITY else crewRadarRange
     /** Only contacts detected directly by M7's radar can activate the warning.
@@ -850,6 +1202,7 @@ class GameState {
                 storyCampaign.owns(id)->1
                 convoyCampaign.owns(id)->2
                 huntCampaign.owns(id)->3
+                contractEnemy(id)->100+(id-1_000_000_000)/20
                 else->null
             }
         }
@@ -967,7 +1320,7 @@ class GameState {
     var scanner=ScannerType.BASIC
         private set
     val scannerStock=IntArray(ScannerType.values().size)
-    val crewScanRange get()=TacticalSectorMap.identificationRange(scanner.resolution).toDouble()*(100+crew.bonus(CrewSkill.SCAN_RANGE))/100.0
+    val crewScanRange get()=TacticalSectorMap.identificationRange(scanner.resolution).toDouble()*(100+crew.bonus(CrewSkill.SCAN_RANGE))/100.0*CosmicRegions.sensorFactor(currentSystem.id,playerPoint())
     val studyEnergy get()=ResearchSite.STUDY_ENERGY*(100-crew.bonus(CrewSkill.RESEARCH))/100
     val scanCost get()=(scanner.cost*(100-upgrades[6].coerceIn(0,10)*3)*(if(deadCampaign.echoUnlocked)85 else 100)/10000*(100-crew.bonus(CrewSkill.SCANNER_EFFICIENCY))/100).coerceAtLeast(1)
     fun restoreScanner(type:ScannerType){scanner=type;installed[6]=type!=ScannerType.BASIC}
@@ -987,17 +1340,42 @@ class GameState {
         restoreScanner(type);return true
     }
     fun upgradeScanner():Boolean=upgradeModule(6,false)
+    private var pendingInterstellarJump=false
+    fun consumeInterstellarJump():Boolean{
+        val pending=pendingInterstellarJump;pendingInterstellarJump=false;return pending
+    }
+    private var queuedInterstellarDestination:String?=null
+    val interstellarDestination get()=queuedInterstellarDestination
+    fun requestInterstellarJump(destination:String):Boolean{
+        if(queuedInterstellarDestination!=null||!prepareInterstellarJump(destination))return false
+        queuedInterstellarDestination=destination
+        return true
+    }
+    fun commitInterstellarJump():Boolean{
+        val destination=queuedInterstellarDestination?:return false
+        queuedInterstellarDestination=null
+        completeInterstellarJump(destination)
+        return true
+    }
     fun changeSector(destination:String):Boolean{
+        if(!prepareInterstellarJump(destination))return false
+        return completeInterstellarJump(destination)
+    }
+    private fun prepareInterstellarJump(destination:String):Boolean{
         if(!canJumpTo(destination))return false
         prioritizeNeighbour(destination)
         if(repairDrone.active){repairDrone.recall();return false}
         if(fighters.active){fighters.recall();return false}
         if(scout.active){scout.recall();return false}
         if(mining.active){mining.recall();return false}
+        return true
+    }
+    private fun completeInterstellarJump(destination:String):Boolean{
         val hops=jumpDistanceTo(destination)
         val origin=sector
         val jumpStarted=if(com.astraquor.game.MemoryDiagnostics.active)System.nanoTime() else 0L
-        sector=destination;approachWarning=null;restoreFlight(FlightMotion.Pose())
+        sector=destination;approachWarning=null;restoreFlight(JumpArrival.pose(GalaxyCatalog.get(origin),GalaxyCatalog.get(destination)))
+        pendingInterstellarJump=true
         if(jumpStarted!=0L&&com.astraquor.game.MemoryDiagnostics.active)com.astraquor.game.MemoryDiagnostics.jumpSnapshot=com.astraquor.game.MemoryDiagnostics.JumpSnapshot(
             origin,destination,jumpStarted,(System.nanoTime()-jumpStarted)/1_000_000.0)
         crew.award(CrewMember.CROSS,20L)
@@ -1139,10 +1517,15 @@ class GameState {
             if(sector!="Альтаир-7")return
             value
         }
-        docking.restore(data,pose,{station,number->
+        val restored=docking.restore(data,pose,{station,number->
             stationPorts(station).firstOrNull{it.number==number&&PlayerDockGeometry.accepts(it)&&
                 (sector=="Альтаир-7"||canReserveTrafficPort(it))}
         },{PlayerDockGeometry.berth(it)})
+        if(restored&&docking.docked){
+            val contact=PlayerDockGeometry.berth(requireNotNull(docking.port))
+            pose=motion.stationPose(pose.copy(x=contact.x,y=contact.y,z=contact.z,speed=0,thrust=0))
+            heading=pose.heading;speed=0
+        }
     }
     fun restoreWorld(economy:String?,traffic:String?){
         if(economy==null||traffic==null)return
@@ -1159,6 +1542,14 @@ class GameState {
         return true
     }
     val blackHoleField get()=BlackHoleField.local(currentSystem.researchSites,pose)
+    private val cometTimeline=CelestialEvents.Timeline()
+    private var cometFrame=CelestialEvents.Frame(null,emptyList())
+    private val cometGuard=CometApproach.Guard()
+    private var cometDustCharge=0.0
+    private var cometDustTime=0.0
+    internal val cometOverride get()=cometGuard.overridden
+    internal val cometStopped get()=cometGuard.phase==CometApproach.Guard.Phase.STOPPED
+    internal val cometDanger get()=CometApproach.danger(pose,cometFrame.comets)
     val planetaryDanger get()=CelestialApproach.danger(pose,currentSystem.celestialBodies)
     fun canStartPlanetRoute(body:AltairSystem.Body)=routeFlightReady&&body in currentSystem.bodies&&knownBody(body)&&currentSystem.objects.none{it.body==body&&it.kind.stellar}&&planetRoute.canStart(body,pose,sector)
     fun startPlanetRoute(body:AltairSystem.Body):Boolean{
@@ -1280,6 +1671,14 @@ class GameState {
         if(result){pose=motion.restoreStopped(pose);log("Добыча: выпуск дронов · "+target.name)}
         return result
     }
+    fun manualThrottleInput(){
+        manualFlightInput()
+        if(!wormhole.active&&!docking.locked&&hp>0&&cometGuard.request(cometDanger?.distance)){
+            manualCruise=false
+            approachWarning="КОМЕТА · ОПАСНАЯ ЗОНА"
+            log("АСТРА: защитное торможение снято вручную. Опасность повреждения щитов, брони и корпуса.")
+        }
+    }
     fun manualFlightInput(){if(wormhole.active||docking.locked)return;cancelRetreat();cancelFlightRoutes();if(mining.active)mining.recall();if(fighters.active)fighters.recall();if(repairDrone.active)repairDrone.recall()}
     fun advanceMining(dt:Float):Boolean{
         val before=mining.revision
@@ -1299,8 +1698,8 @@ class GameState {
     val canStartManualCruise get()=routeFlightReady&&blackHoleField==null&&ionField==null&&pose.speed>=0&&
         availableEnergy(EnergyPriority.ENGINES)>=maxEnergy*.25f
     val cruiseIntensity get()=if(battle&&!retreatCruising)0f else CruiseDrive.effectIntensity(pose.speed,flightProfile.forward,(manualCruise||autopilot.cruising||planetRoute.cruising||retreatCruising))
-    private fun cruiseHazard(profile:FlightProfile):String?=ManualCruiseGuard.firstObstacle(pose,profile,survey.all(sector),
-        currentSystem.bodies,trafficContacts)
+    private fun cruiseHazard(profile:FlightProfile):String?=CometApproach.limit(pose,CruiseDrive.boostProfile(profile,crew.bonus(CrewSkill.CRUISE)),cometFrame.comets,false)?.name
+        ?:ManualCruiseGuard.firstObstacle(pose,profile,survey.all(sector),currentSystem.bodies,trafficContacts)
     /** null is success. Cruise is a real sustained command, not an AP permission. */
     fun toggleManualCruise():String?{
         if(manualCruise){
@@ -1360,9 +1759,19 @@ class GameState {
     var approachWarning:String?=null
         private set
     private val collisionLatch=ShipCollision.ContactLatch()
+    private val ringCollisionField=PlanetRingField.Local()
+    private val ringAxes=listOf(TrafficPoint(1.0,0.0,0.0),TrafficPoint(0.0,1.0,0.0),TrafficPoint(0.0,0.0,1.0))
     internal fun shipCollisionObstacles(includePlayer:Boolean=false,includeCombat:Boolean=true,includeTraffic:Boolean=true):List<ShipCollision.Body>{
         val result=mutableListOf<ShipCollision.Body>()
         if(includePlayer&&hp>0)result.add(ShipCollision.player(pose))
+        val player=TrafficPoint(pose.x,pose.y,pose.z)
+        for(rock in ringCollisionField.sample(currentSystem,player)){
+            if(rock.radius<32.0||rock.centre.distance(player)>5000.0)continue
+            // Conservative core, not the empty corners of the visual envelope.
+            val r=rock.radius*.62
+            result.add(ShipCollision.Body(rock.id,"Обломок планетарного кольца",rock.centre,
+                ringAxes,TrafficPoint(r,r,r),2*r,NpcFlight.ZERO))
+        }
         if(includeTraffic)trafficContacts.forEach{result.add(ShipCollision.traffic(it))}
         if(includeCombat&&battle)targeting.targets.filter{it.hp>0}.forEach{result.add(ShipCollision.combat(it))}
         return result
@@ -1377,7 +1786,7 @@ class GameState {
             pose=motion.restoreStopped(pose);speed=0;heading=pose.heading
             approachWarning="СТОЛКНОВЕНИЕ · "+other.name
             autopilot.block(motion,other.name);planetRoute.block(motion,other.name);shipApproach.block(motion,other.name)
-            docking.block(approachWarning!!)
+            docking.waitForClearance(approachWarning!!)
             if(fresh)log(approachWarning!!)
         }
         if(!fresh)return
@@ -1399,6 +1808,9 @@ class GameState {
         apply(hit.moving,hit.other);apply(hit.other,hit.moving)
     }
     fun advanceFlight(dt:Float){
+        cometFrame=cometTimeline.sample(currentSystem,survey.activeSeconds)
+        cometGuard.update(sector,cometDanger?.distance)
+        if(!cometGuard.overridden){cometDustCharge=0.0;cometDustTime=0.0}
         advanceShipExplosions(dt)
         advanceMissileExplosions(dt)
         advanceCargoTeleports(dt)
@@ -1421,17 +1833,20 @@ class GameState {
         if(docking.locked&&!brakingDock){
             val phase=docking.phase
             val before=pose
-            var shipImpact:ShipCollision.Hit?=null
             val next=docking.advance(dt,before){candidate->
                 val asteroid=AsteroidApproach.firstIntersection(before,candidate,survey.all(sector))
-                val celestial=CelestialApproach.firstIntersection(before,candidate,currentSystem.bodies)
+                val port=docking.port
+                val station=port?.let{currentSystem.stations.getOrNull(it.station)}
+                val corridor=port!=null&&DockingPilot.inReservedCorridor(before,candidate,
+                    PlayerDockGeometry.berth(port),PlayerDockGeometry.approach(port))
+                val bodies=if(corridor&&station!=null)currentSystem.bodies.filterNot{it==station} else currentSystem.bodies
+                val celestial=CelestialApproach.firstIntersection(before,candidate,bodies)
                 val h=ShipCollision.firstHit(ShipCollision.player(before),ShipCollision.player(candidate),shipCollisionObstacles(),dt)
                 if(h!=null&&(asteroid==null||h.fraction<=asteroid.fraction)&&(celestial==null||h.fraction<=celestial.fraction)){
-                    shipImpact=h;h.other.name
+                    h.other.name
                 }else celestial?.body?.name?:asteroid?.deposit?.name
             }
             pose=motion.stationPose(next);heading=pose.heading;speed=pose.speed
-            shipImpact?.let{onShipCollision(it)}
             if(phase!=docking.phase){
                 if(docking.docked)log("Стыковка завершена · "+docking.stationName)
                 else if(!docking.locked)log("Диспетчер: выход из зоны дока")
@@ -1466,7 +1881,7 @@ class GameState {
             if(shipApproach.active){
                 if(!routeFlightReady)shipApproach.cancel(motion)
                 else {
-                    val following=convoyCampaign.escorting&&convoyCampaign.owns(shipRouteContact?.id?:-1)
+                    val following=(convoyCampaign.escorting&&convoyCampaign.owns(shipRouteContact?.id?:-1))||localBattleContracts().any{c->c.kind==DynamicContracts.Kind.ESCORT&&c.battleState!!.civilianHull.indices.any{battleContactId(c,false,it)==shipRouteContact?.id}}
                     val boost=following&&cruiseEnabled&&cruisePower&&(shipRouteContact?.velocity?.length()?:0.0)>normal.forward
                     val profile=if(boost)CruiseDrive.boostProfile(normal,crew.bonus(CrewSkill.CRUISE)) else CruiseDrive.exitProfile(normal,before.speed)
                     motion.profile=profile
@@ -1477,6 +1892,22 @@ class GameState {
         val reverse=before.speed<0||(before.speed==0&&motion.thrust<0)
         val limit=CelestialApproach.approachLimit(before,motion.profile,currentSystem.celestialBodies,reverse,
             currentSystem.researchSites.filter{it.kind==ResearchKind.BLACK_HOLE||it.kind==ResearchKind.ION_STORM}.map{it.body})
+        val deliberateCometApproach=cometGuard.overridden&&!retreatActive&&!brakingDock&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!manualCruise
+        val cometLimit=if(deliberateCometApproach)null else CometApproach.limit(before,motion.profile,cometFrame.comets,reverse)
+        val cometLimiting=cometLimit!=null&&(abs(before.speed)>cometLimit.speed||abs(motion.thrust)/100f*(if(reverse)motion.profile.reverse else motion.profile.forward)>cometLimit.speed)
+        if(cometLimiting&&cometLimit!=null){
+            manualCruise=false
+            if(approachWarning?.contains("Комета")!=true)log("АСТРА: опасное сближение с кометой · защитное торможение")
+            approachWarning="ТОРМОЖЕНИЕ · "+cometLimit.name
+            if(cometLimit.speed<=1f&&abs(before.speed)<=1){
+                motion.stop()
+                if((cometDanger?.distance?:Double.MAX_VALUE)<=CometApproach.REARM_DISTANCE){
+                    if(!cometStopped)log("АСТРА: защитная остановка. Повторный ввод тяги отключит защиту.")
+                    cometGuard.stop()
+                    autopilot.block(motion,cometLimit.name);planetRoute.block(motion,cometLimit.name);shipApproach.block(motion,cometLimit.name)
+                }
+            }
+        }
         val commanded=abs(motion.thrust)/100f*(if(reverse)motion.profile.reverse else motion.profile.forward)
         val limiting=limit!=null&&(commanded>limit.speed||abs(before.speed)>limit.speed)
         if(limiting&&limit!=null){
@@ -1484,7 +1915,7 @@ class GameState {
             if(limit.speed==0f&&abs(before.speed)<=1)motion.stop()
         }
         var next=motion.advance(dt,autoLevel=!retreatActive&&!brakingDock&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&hp>0,
-            speedLimit=minOf(limit?.speed?:Float.POSITIVE_INFINITY,gravity?.speedLimit(normal,reverse)?:Float.POSITIVE_INFINITY))
+            speedLimit=minOf(limit?.speed?:Float.POSITIVE_INFINITY,gravity?.speedLimit(normal,reverse)?:Float.POSITIVE_INFINITY,cometLimit?.speed?:Float.POSITIVE_INFINITY))
         // Station keeping and route controllers compensate the field. Manual
         // motion has a bounded inward drift, swept against all solid objects.
         if(gravity!=null&&!brakingDock&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&motion.thrust!=0){
@@ -1494,8 +1925,25 @@ class GameState {
         val hit=AsteroidApproach.firstIntersection(before,next,survey.all(sector))
         val celestial=CelestialApproach.firstIntersection(before,next,currentSystem.bodies)
         val shipImpact=ShipCollision.firstHit(ShipCollision.player(before),ShipCollision.player(next),shipCollisionObstacles(),dt)
+        val cometHit=CometApproach.firstIntersection(before,next,cometFrame.comets,dt,if(deliberateCometApproach)CometApproach.CORE_CLEARANCE else CometApproach.CLEARANCE)
+        val cometFirst=cometHit!=null&&(hit==null||cometHit.fraction<=hit.fraction)&&(celestial==null||cometHit.fraction<=celestial.fraction)&&(shipImpact==null||cometHit.fraction<=shipImpact.fraction)
         val shipFirst=shipImpact!=null&&(hit==null||shipImpact.fraction<=hit.fraction)&&(celestial==null||shipImpact.fraction<=celestial.fraction)
-        if(shipFirst&&shipImpact!=null){
+        if(cometFirst&&cometHit!=null){
+            val f=(cometHit.fraction-.0001).coerceAtLeast(0.0)
+            pose=motion.restoreStopped(next.copy(x=before.x+(next.x-before.x)*f,y=before.y+(next.y-before.y)*f,z=before.z+(next.z-before.z)*f))
+            manualCruise=false
+            if(deliberateCometApproach){
+                val damage=(7000+abs(before.speed)*2).coerceAtMost(30_000)
+                applyCometDamage(cometHit.comet,damage)
+                approachWarning="СТОЛКНОВЕНИЕ · "+cometHit.name
+                log("АСТРА: столкновение с ядром кометы")
+            }else{
+                cometGuard.stop()
+                approachWarning="ТОРМОЖЕНИЕ · "+cometHit.name
+                log("АСТРА: защитная остановка. Повторный ввод тяги отключит защиту.")
+            }
+            autopilot.block(motion,cometHit.name);planetRoute.block(motion,cometHit.name);shipApproach.block(motion,cometHit.name)
+        }else if(shipFirst&&shipImpact!=null){
             val f=(shipImpact.fraction-.0001).coerceAtLeast(0.0)
             pose=motion.restoreStopped(next.copy(x=before.x+(next.x-before.x)*f,y=before.y+(next.y-before.y)*f,z=before.z+(next.z-before.z)*f))
             onShipCollision(shipImpact)
@@ -1513,10 +1961,23 @@ class GameState {
             autopilot.block(motion,hit.deposit.name);planetRoute.block(motion,hit.deposit.name);shipApproach.block(motion,hit.deposit.name)
         }else{
             pose=next
-            if(!limiting&&absSpeedAboveWarning())approachWarning=null
+            if(!limiting&&!cometLimiting&&absSpeedAboveWarning())approachWarning=null
+        }
+        if(cometGuard.overridden&&hp>0){
+            val exposure=CometApproach.exposure(pose,cometFrame.comets)
+            if(exposure!=null){
+                val step=dt.coerceIn(0f,.1f).toDouble()
+                cometDustTime+=step;cometDustCharge+=exposure.rate*step
+                approachWarning="КОМЕТА · ОПАСНАЯ ЗОНА"
+                if(cometDustTime>=.45){
+                    val damage=cometDustCharge.toInt()
+                    cometDustCharge-=damage;cometDustTime=0.0
+                    applyCometDamage(exposure.comet,damage)
+                }
+            }else{cometDustCharge=0.0;cometDustTime=0.0}
         }
         if(brakingDock){
-            if(celestial!=null||hit!=null||shipFirst)docking.block(approachWarning?:"Препятствие")
+            if(celestial!=null||hit!=null||shipFirst||cometFirst)docking.waitForClearance(approachWarning?:"Препятствие")
             if(pose.speed==0&&!docking.paused){
                 pose=motion.restoreStopped(pose)
                 val port=docking.port
@@ -1527,6 +1988,20 @@ class GameState {
             }
         }else autopilot.validateArrival(sector,navigationContact,pose,motion)
         heading=pose.heading;speed=pose.speed
+    }
+    private fun applyCometDamage(comet:CelestialEvents.Comet,damage:Int){
+        if(damage<=0||hp<=0)return
+        recovery.onDamage(this)
+        val v=Vector3((comet.position.x-pose.x).toFloat(),(comet.position.y-pose.y).toFloat(),(comet.position.z-pose.z).toFloat()).nor()
+        pose.rotation().conjugate().transform(v)
+        if(v.len2()<.001f)v.set(0f,0f,1f)
+        val absorbed=minOf(shield,damage)
+        if(absorbed>0){shield-=absorbed;combat.cometDustEffect(v,true)}
+        if(damage>absorbed){
+            val spot=applyHullImpact(damage-absorbed,v)
+            combat.cometDustEffect(v,false,spot,absorbed==0)
+        }
+        if(hp==0){combat.missiles.cancelPending(this);combat.npcMissiles.reset();battle=false;stopFlight();log("Комета: корабль потерял боеспособность")}
     }
     private fun applyIonDischarge(field:IonStormField.Local?,dt:Float){
         val pulse=ionStorm.advance(field,dt)?:return
@@ -1755,12 +2230,12 @@ class GameState {
     /** Start a fresh campaign while retaining device/audio preferences. */
     fun newGame(){
         prologue.restore(null)
-        crew.reset();cargoDebris.reset();wreckField.reset();cargoTeleportFx.clear();pirates.reset();pirateCombat.reset();declaredThreats.clear();cargoDemands.clear()
+        crew.reset();cargoDebris.reset();wreckField.reset();cargoTeleportFx.clear();pirates.reset();pirateCombat.reset();contractCombat.reset();contractFits.clear();declaredThreats.clear();cargoDemands.clear()
         missileExplosionFx.clear();missileExplosionSector=""
         shipExplosionFx.clear();shipExplosionSector=""
         relicDecoder.reset();relicDefense.clear()
         val fresh=GameState()
-        survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();alliedMining.reset();diplomacy.reset();playerDiplomacy.reset();factionContracts.reset();radioSector=null;radioFaction=null;diplomaticDirector.reset();factionWar.reset();storyCombat.reset();scriptedFighters.reset();production.reset();fleetCounts=Array(4){FleetCensus()}
+        survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();alliedMining.reset();diplomacy.reset();playerDiplomacy.reset();factionContracts.reset();dynamicContracts=ContractLedger();missionTracking.reset();radioSector=null;radioFaction=null;diplomaticDirector.reset();factionWar.reset();storyCombat.reset();scriptedFighters.reset();production.reset();fleetCounts=Array(4){FleetCensus()}
         altairWorld=AltairWorld();factionWorlds.clear();pendingFactionTraffic.clear();docking.reset();stationLandingSignals.reset();signalSector=""
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy;hullDamage.clear()
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external
@@ -1855,7 +2330,7 @@ class GameState {
         motion.yawInput=steer.yaw;motion.pitchInput=steer.pitch;motion.rollInput=steer.roll
     }
     var kills = 0
-    val cargoHold=CargoHold()
+    val cargoHold=CargoHold().apply{reservedUnits={item->dynamicContracts.reserved(item)}}
     val cargo=cargoHold.quantities
     val warehouse=IntArray(CargoItem.values().size)
     fun serviceHangar():Int{
@@ -2277,6 +2752,19 @@ class GameState {
             earthSignalDecoded=true;storyCampaign.unread=true
             log("АСТРА: земная сигнатура подтверждена · Голос Земли")
         }
+        val salvage=dynamicContracts.all().firstOrNull{it.kind==DynamicContracts.Kind.SALVAGE&&
+            it.status==DynamicContracts.Status.ACCEPTED&&it.destinationSystem==currentSystem.id&&it.salvageContainer==0&&it.freight!=null&&inContractSearchRange(it)}
+        if(salvage!=null){
+            val f=salvage.freight!!
+            val goods=IntArray(CargoItem.values().size)
+            goods[f.item.ordinal]=f.quantity
+            val p=contractSearchPoint(salvage)
+            cargoDebris.add(currentSystem.id,p,goods)?.let{
+                dynamicContracts.linkSalvage(salvage.id,it)
+                log("Сканер · обнаружен потерянный контрактный груз")
+            }
+        }
+        completeLocalDynamicContract(DynamicContracts.Kind.RECON)
         log("Сканер: "+sector+" · обнаружено "+survey.known(sector).size+" месторождений · "+research.known(currentSystem).size+" аномальных сигнатур")
         return true
     }

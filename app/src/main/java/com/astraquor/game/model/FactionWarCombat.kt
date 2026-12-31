@@ -93,8 +93,7 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
             // Transform contact bearings into the exact mesh coordinates used
             // by the upper and lower articulated mounts in the renderer.
             val locals=enemies.filter{it.second<=fit.detectionRange}.map{(enemy,distance)->
-                Triple(enemy,distance,point(enemy.position).sub(origin).rotate(Vector3.Y,-c.yaw)
-                    .rotate(Vector3.X,c.pitch).scl(1f/scale).add(centre))
+                Triple(enemy,distance,point(enemy.position).sub(origin).rotate(Vector3.Y,-c.yaw).rotate(Vector3.X,c.pitch).rotate(Vector3.Z,-c.roll).scl(1f/scale).add(centre))
             }
             val installed=mounts.map{m->m.copy(type=fit.weapon(m.id),y=m.y+if(c.civilian).04f else 0f)}
             rig.aims=installed.mapIndexed{i,m->
@@ -131,7 +130,7 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
                 if(!rig.power.spend(fit.shotEnergy(type)))continue
                 val stats=fit.weaponStats(type)
                 val muzzles=tips.map{v->
-                    v.sub(centre).scl(scale).rotate(Vector3.X,-c.pitch).rotate(Vector3.Y,c.yaw).add(origin)
+                    v.sub(centre).scl(scale).rotate(Vector3.Z,c.roll).rotate(Vector3.X,-c.pitch).rotate(Vector3.Y,c.yaw).add(origin)
                     TurretRig.Muzzle(v.x,v.y,v.z)
                 }
                 val pulse=BattleDirector.Pulse(selected.id,false,false,muzzles,type).from(c)
@@ -151,8 +150,8 @@ internal class FactionWarCombat(private val diplomacy:FactionDiplomacy,private v
                 if(type!=null){
                     val m=model.missileCells[cell]
                     val start=Vector3(m.x,m.y+m.radius*.22f,m.z).sub(centre).scl(scale)
-                        .rotate(Vector3.X,-c.pitch).rotate(Vector3.Y,c.yaw).add(origin)
-                    val up=Vector3(0f,1f,0f).rotate(Vector3.X,-c.pitch).rotate(Vector3.Y,c.yaw)
+                        .rotate(Vector3.Z,c.roll).rotate(Vector3.X,-c.pitch).rotate(Vector3.Y,c.yaw).add(origin)
+                    val up=Vector3(0f,1f,0f).rotate(Vector3.Z,c.roll).rotate(Vector3.X,-c.pitch).rotate(Vector3.Y,c.yaw)
                     val clear=(ShipScale.radiusWorld(model)/5.0+.35).coerceIn(.35,2.5)
                     missiles.add(Flight(nextMissile--,sector,c.faction,target.id,type,start,up,clear))
                     rig.missileWait=9.0

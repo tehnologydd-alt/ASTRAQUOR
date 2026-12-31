@@ -411,6 +411,13 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         parent.addView(wrapper,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(3)})
         return wrapper
     }
+    private fun missionTrackingButton(parent:LinearLayout,key:String,page:String){
+        if(key !in s.activeMissionTrackingKeys())return
+        val tracked=s.missionTracking.contains(key)
+        parent.addView(tabletButton(t,if(tracked)"✓ В полёте · снять отметку" else "Отслеживать в полёте",tracked){
+            if(s.toggleMissionTracking(key))update(page)
+        }.apply{textSize=10f;maxLines=2},LinearLayout.LayoutParams(-1,t.compactHeight(30,26)).apply{topMargin=t.dp(2)})
+    }
     private fun factionContractCard(parent:LinearLayout,c:FactionContract,page:String){
         val holder=t.column()
         parent.addView(holder,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(3)})
@@ -420,7 +427,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             val allowed=s.playerDiplomacy.standing(c.faction).dockingAllowed&&s.canContactFaction(c.faction)
             val progress=s.factionContracts.progress(c)
             val access=s.playerDiplomacy.tradeAccess(c.faction)
-            val key=phase.name+":"+progress+":"+allowed+":"+access+":"+s.canContactFaction(c.faction)
+            val key=phase.name+":"+progress+":"+allowed+":"+access+":"+s.canContactFaction(c.faction)+":"+s.missionTracking.contains(MissionTracking.faction(c))
             if(key==signature)return
             signature=key;holder.removeAllViews()
             if(!s.factionOfferVisible(c))return
@@ -432,7 +439,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             }
             val action=when(phase){
                 ContractPhase.AVAILABLE->"Принять"
-                ContractPhase.READY->"Награда"
+                ContractPhase.READY->"Забрать награду"
                 else->null
             }
             val reason=when{
@@ -452,6 +459,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     MissionUi.show(t,"Награда получена",Catalog.factions[c.faction].name,c.title+"\nНачислено: "+c.credits+" кр.\nРепутация: "+s.playerDiplomacy.reputation(c.faction),close="ОК")
                 }
             }
+            if(phase==ContractPhase.ACTIVE)missionTrackingButton(holder,MissionTracking.faction(c),page)
         }
         render();WorkshopLineUi.watch(holder,::render)
     }
@@ -605,13 +613,39 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private fun cargoTable(parent:LinearLayout,warehouse:Boolean,page:String){
         val filter=t.row()
         val tab=if(warehouse)warehouseTab else cargoTab
-        val labels=if(warehouse)listOf(4 to "На складе",1 to "Материалы",2 to "Детали",3 to "Изделия",0 to "Сырьё") else listOf(0 to "Сырьё",4 to "В трюме",1 to "Материалы",2 to "Детали",3 to "Изделия")
+        val labels=if(warehouse)listOf(4 to "На складе",1 to "Материалы",2 to "Детали",3 to "Изделия",0 to "Сырьё") else listOf(0 to "Сырьё",4 to "В трюме",1 to "Материалы",2 to "Детали",3 to "Изделия",5 to "Контракты")
         labels.forEach{(i,label)->
             filter.addView(tabletButton(t,label,tab==i){
                 if(warehouse){warehouseTab=i;warehouseChoice=0}else{cargoTab=i;cargoChoice=0};open(page)
             },LinearLayout.LayoutParams(0,t.compactHeight(30,25),1f))
         }
         parent.addView(filter)
+        if(!warehouse&&tab==5){
+            val list=t.column()
+            val scroll=ScrollView(t.c).apply{addView(list)}
+            list.addView(t.text("КОНТРАКТНЫЕ ГРУЗЫ · ЗАЩИЩЁННЫЙ РЕЗЕРВ",12f,t.gold,true))
+            val contracts=s.dynamicContracts.all().filter{it.status==DynamicContracts.Status.ACCEPTED&&it.freight!=null}
+            if(contracts.isEmpty())list.addView(t.text("Нет активных грузовых контрактов",12f,t.muted))
+            contracts.forEach{c->
+                val f=c.freight!!
+                val card=detailPanel()
+                val row=t.row()
+                row.addView(MaterialGlyph(t,f.item),LinearLayout.LayoutParams(t.dp(40),t.dp(40)))
+                val labels=t.column()
+                labels.addView(t.text("🔒 "+f.item.label+" · "+c.reserved+" / "+f.quantity+" "+f.item.unit,12f,t.gold,true))
+                labels.addView(t.text(c.kind.label+s.contractFreightRoute(c),10f,t.white))
+                labels.addView(t.text("Недоступен производству и продаже",10f,t.muted))
+                row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
+                card.addView(row)
+                card.addView(HudMeter(t,t.gold,1000).apply{value=c.reserved*1000/f.quantity},LinearLayout.LayoutParams(-1,t.dp(5)))
+                if(c.kind==DynamicContracts.Kind.SUPPLY&&c.reserved<f.quantity){
+                    card.addView(tabletButton(t,"Зарезервировать"){if(s.reserveDynamicFreight(c.id)){changed();open(page)}})
+                }
+                list.addView(card)
+            }
+            parent.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+            return
+        }
         val store=if(warehouse)s.warehouse else s.cargo
         val items=CargoItem.values().filter{item->when(tab){0->item.group.ordinal<6;1->item.group==CargoGroup.REFINED;2->item.group==CargoGroup.COMPONENTS;3->item.group==CargoGroup.PRODUCTS;else->store[item.ordinal]>0}}
         val selected=items.getOrNull((if(warehouse)warehouseChoice else cargoChoice).coerceIn(0,(items.size-1).coerceAtLeast(0)))
@@ -924,6 +958,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         when(page){
             "Полигон"->{
                 section(body,"ИСПЫТАТЕЛЬНЫЙ ПОЛИГОН",if(testMode)"Изолированное тестовое сохранение" else "Для испытаний откройте отдельный тестовый режим")
+                t.addButton(body,"НАБЛЮДЕНИЕ КОСМОСА · КОМЕТЫ, ПЛАНЕТЫ, ВСПЫШКИ"){open("Наблюдение космоса")}
                 if(!testMode){t.addButton(body,"Запустить тестовый режим",toggleTest)}
                 else{
                     t.addButton(body,"БАЗА ДАННЫХ · ОСМОТР ОБЪЕКТОВ"){open("База данных")}
@@ -2273,6 +2308,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 cargoTable(body,true,page)
             }
             "Задания"->{
+                s.trackedMissionKeys()
                 val pair=t.row().apply{gravity=android.view.Gravity.TOP}
                 val rail=detailPanel()
                 val titles=listOf("Путь домой","Сигнал из пустоты",ConvoyCampaign.TITLE,"Голос Земли",com.astraquor.game.model.FalseWarCampaign.TITLE,com.astraquor.game.model.DeadSystemCampaign.TITLE,HuntCampaign.TITLE,"Контракты","Завершённые")
@@ -2280,7 +2316,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val finished=listOf(s.homeCampaign.completed,s.storyCampaign.missionResult.isNotEmpty(),s.convoyCampaign.result.isNotEmpty(),s.earthCampaignCompleted,s.falseWarCampaign.completed,s.deadCampaign.completed,s.huntCampaign.result.isNotEmpty(),false,false)
                 titles.forEachIndexed{index,title->
                     if(finished[index]&&missionChoice!=index)return@forEachIndexed
-                    rail.addView(tabletButton(t,title,index==missionChoice){missionChoice=index;open(page)}.apply{setTextColor(if(index==missionChoice)t.gold else if(available[index])t.white else t.muted);textSize=10.5f},LinearLayout.LayoutParams(-1,0,1f).apply{bottomMargin=t.dp(2)})
+                    rail.addView(tabletButton(t,if(index==7&&s.dynamicContracts.hasUnread())"● "+title else title,index==missionChoice){missionChoice=index;open(page)}.apply{setTextColor(if(index==missionChoice)t.gold else if(available[index])t.white else t.muted);textSize=10.5f},LinearLayout.LayoutParams(-1,0,1f).apply{bottomMargin=t.dp(2)})
                 }
                 pair.addView(rail,LinearLayout.LayoutParams(0,-1,1f).apply{rightMargin=t.dp(4)})
                 val dossier=detailPanel()
@@ -2289,6 +2325,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         body.addView(t.text(titles[missionChoice],16f,t.white,true))
                         body.addView(t.text("Кампания пока недоступна. Продолжите сюжет.",12f,t.muted));return
                     }
+                    if(missionChoice in 0..6&&!finished[missionChoice])missionTrackingButton(body,MissionTracking.campaign(missionChoice),page)
                     when(missionChoice){
                     0->{
                 HomeCampaignView.add(t,body,s){update(page)}
@@ -2389,15 +2426,18 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val contractHeader=t.text("",10.5f,t.muted)
                 body.addView(t.text("Контракты",13f,t.orange,true))
                 body.addView(contractHeader)
-                tabs(body,listOf("Все","Доступные","В работе","К сдаче"),contractFilter){contractFilter=it;open(page)}
+                tabs(body,listOf("Все","Доступные","В работе","Забрать награду"),contractFilter){contractFilter=it;open(page)}
                 val contractList=t.column();body.addView(contractList)
-                val targets=listOf(1,1,500)
+                val targets=MissionTracking.generalTargets
                 val objectives=listOf("Уничтожьте пиратский корабль.","Просканируйте сектор.","Добудьте 500 единиц сырья.")
-                val titles=listOf("Пиратская активность","Исследование сектора","Добыча ресурсов")
+                val titles=MissionTracking.generalTitles
                 var lastPhases=""
                 fun refreshContracts(){
-                    val values=listOf(s.kills,if(s.scanned)1 else 0,s.mined)
-                    val key=s.territoryFaction.toString()+":"+contracts.joinToString(","){s.factionContracts.phase(it).name+":"+s.factionOfferVisible(it)}+":"+values+":"+s.claimed.joinToString(",")
+                    val dynamic=s.refreshDynamicContracts(System.currentTimeMillis(),s.territoryFaction?.let{listOf("scout_"+it,"interceptor_"+it)}?:emptyList())
+                    val pending=s.dynamicContracts.pendingRewards().map{it.id}.toSet()
+                    s.trackedMissionKeys()
+                    val values=titles.indices.map{s.generalMissionProgress(it)}
+                    val key=dynamic.joinToString(","){it.id.toString()+":"+it.status+":"+s.dynamicContracts.unread(it.id)+":"+it.reserved}+":"+pending+":"+s.territoryFaction.toString()+":"+contracts.joinToString(","){s.factionContracts.phase(it).name+":"+s.factionOfferVisible(it)}+":"+values+":"+s.claimed.joinToString(",")+":"+s.missionTracking.encode()
                     if(key==lastPhases)return
                     lastPhases=key
                     fun generalPhase(i:Int)=if(s.claimed[i])ContractPhase.CLAIMED else if(values[i]>=targets[i])ContractPhase.READY else ContractPhase.ACTIVE
@@ -2405,23 +2445,58 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     val active=contracts.count{s.factionContracts.phase(it)==ContractPhase.ACTIVE}+titles.indices.count{generalPhase(it)==ContractPhase.ACTIVE}
                     val ready=contracts.count{s.factionContracts.phase(it)==ContractPhase.READY}+titles.indices.count{generalPhase(it)==ContractPhase.READY}
                     val availableCount=contracts.count{s.factionContracts.phase(it)==ContractPhase.AVAILABLE&&s.factionOfferVisible(it)}
-                    contractHeader.text="Доступно: "+availableCount+"   ·   Активные: "+active+"   ·   К сдаче: "+ready
+                    contractHeader.text="Доступно: "+(availableCount+dynamic.count{it.status==DynamicContracts.Status.AVAILABLE})+"   ·   Активные: "+(active+dynamic.count{it.status==DynamicContracts.Status.ACCEPTED})+"   ·   Награды: "+(ready+pending.size)
                     val shown=contracts.filter{c->s.factionOfferVisible(c)&&matches(s.factionContracts.phase(c))}
                     val general=titles.indices.filter{matches(generalPhase(it))}
                     contractList.removeAllViews()
-                    if(shown.isEmpty()&&general.isEmpty())contractList.addView(t.text(if(contractFilter==1)"В текущем секторе нет доступных контрактов" else "Нет контрактов в выбранной категории",11f,t.muted))
+                    val dynamicShown=dynamic.filter{c->when(contractFilter){
+                        1->c.status==DynamicContracts.Status.AVAILABLE
+                        2->c.status==DynamicContracts.Status.ACCEPTED
+                        3->c.id in pending
+                        else->c.status==DynamicContracts.Status.AVAILABLE||c.status==DynamicContracts.Status.ACCEPTED||c.id in pending
+                    }}
+                    dynamicShown.forEach{c->
+                        val available=c.status==DynamicContracts.Status.AVAILABLE
+                        val ready=c.id in pending
+                        val status=if(available)"Доступен" else if(ready)"Награда доступна" else "В работе"
+                        val objective=when(c.kind){
+                            DynamicContracts.Kind.ESCORT->"Сопроводите конвой до пункта назначения."
+                            DynamicContracts.Kind.HUNT->"Уничтожьте назначенный отряд пиратов."
+                            DynamicContracts.Kind.RECON->"Просканируйте район поиска."
+                            DynamicContracts.Kind.RESCUE->"Отремонтируйте повреждённый транспорт."
+                            DynamicContracts.Kind.SALVAGE->"Найдите и доставьте потерянный груз."
+                            DynamicContracts.Kind.DELIVERY->"Доставьте груз заказчика."
+                            DynamicContracts.Kind.SUPPLY->"Соберите и поставьте ресурсы."
+                            else->c.kind.label
+                        }
+                        val title=c.kind.label
+                        val detail=objective+"\nСистема назначения: "+GalaxyCatalog.systems[c.destinationSystem].name+(c.freight?.let{s.contractFreightRoute(c)+"\nГруз: "+it.item.label+" · "+it.quantity+" "+it.item.unit}?: "")
+                        val wrapper=contractCard(contractList,c.faction.label,title,detail,status,if(ready)t.gold else t.shield,0xff40586a.toInt(),if(ready)1 else 0,1,c.reward.credits.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),c.difficulty.reputationPercent,action=if(available)"Принять" else if(ready)"Забрать награду" else "Подробнее"){
+                            s.dynamicContracts.markViewed(c.id);changed()
+                            val actions=mutableListOf<Pair<String,()->Unit>>()
+                            if(available)actions.add("Принять" to {if(s.acceptDynamicContract(c.id,System.currentTimeMillis()))update(page) else notice("Контракт недоступен. Проверьте условия и свободное место в трюме.")})
+                            if(ready)actions.add("Забрать награду" to {if(s.claimDynamicContract(c.id))update(page) else notice("Не удалось получить награду. Проверьте свободное место в трюме.")})
+                            if(s.battleContractLocal(c.id))actions.add("Лететь к / Следовать" to {s.routeToBattleContract(c.id);changed()})
+                            if(c.status==DynamicContracts.Status.ACCEPTED&&(c.kind==DynamicContracts.Kind.RECON||c.kind==DynamicContracts.Kind.SALVAGE))actions.add("Лететь к" to {s.routeToContractSearch(c.id);changed()})
+                            MissionUi.show(t,title,c.faction.label,detail,actions,portraitAsset="mission_portraits/"+c.issuerId+".webp",reward=c.reward,reputation=c.difficulty.reputationPercent)
+                        }
+                        if(c.status==DynamicContracts.Status.ACCEPTED)missionTrackingButton(wrapper,MissionTracking.dynamic(c.id),page)
+                        if(s.dynamicContracts.unread(c.id))wrapper.addView(t.text("● Новое задание",10f,0xffff4141.toInt(),true),0)
+                    }
+                    if(shown.isEmpty()&&general.isEmpty()&&dynamicShown.isEmpty())contractList.addView(t.text(if(contractFilter==1)"В текущем секторе нет доступных контрактов" else "Нет контрактов в выбранной категории",11f,t.muted))
                     shown.forEach{factionContractCard(contractList,it,page)}
                     general.forEach{i->
                         val n=titles[i]
                         val complete=generalPhase(i)==ContractPhase.READY
-                        contractCard(contractList,"БОРТОВОЕ ЗАДАНИЕ",n,objectives[i],if(complete)"Готов к сдаче" else "В работе",
+                        val wrapper=contractCard(contractList,"БОРТОВОЕ ЗАДАНИЕ",n,objectives[i],if(complete)"Награда доступна" else "В работе",
                             if(complete)t.gold else t.shield,0xff40586a.toInt(),values[i],targets[i],500,
-                            action=if(complete)"Награда" else null,enabled=complete){
+                            action=if(complete)"Забрать награду" else null,enabled=complete){
                             if(!s.claimed[i]&&complete&&s.credits<=Int.MAX_VALUE-500){
                                 s.claimed[i]=true;s.credits+=500;s.log("Полёт: задание выполнено");update(page)
                                 MissionUi.show(t,"Награда получена","Бортовое задание",n+"\nНачислено: 500 кр.",close="ОК")
                             }
                         }
+                        if(!complete)missionTrackingButton(wrapper,MissionTracking.general(i),page)
                     }
                 }
                 refreshContracts();WorkshopLineUi.watch(contractList,::refreshContracts)
@@ -2431,16 +2506,20 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 if(missionChoice==8){
                     dossier.addView(t.text("ЗАВЕРШЁННЫЕ ЗАДАНИЯ",14f,t.gold,true))
                     val done=finished.indices.filter{finished[it]}
-                    if(done.isEmpty()&&s.claimed.none{it}&&FactionContract.values().none{s.factionContracts.phase(it)==ContractPhase.CLAIMED})dossier.addView(t.text("Пока нет завершённых заданий",12f,t.muted))
+                    val claimedDynamic=s.dynamicContracts.claimedRewards()
+                    if(done.isEmpty()&&claimedDynamic.isEmpty()&&s.claimed.none{it}&&FactionContract.values().none{s.factionContracts.phase(it)==ContractPhase.CLAIMED})dossier.addView(t.text("Пока нет завершённых заданий",12f,t.muted))
                     done.forEach{i->
                         dossier.addView(tabletButton(t,titles[i]+"  ›"){missionChoice=i;open(page)},LinearLayout.LayoutParams(-1,t.compactHeight(37,31)))
                     }
                     FactionContract.values().filter{s.factionContracts.phase(it)==ContractPhase.CLAIMED}.forEach{c->
                         factionContractCard(dossier,c,page)
                     }
-                    listOf("Пиратская активность","Исследование сектора","Добыча ресурсов").forEachIndexed{i,title->
+                    claimedDynamic.asReversed().forEach{c->
+                        contractCard(dossier,c.faction.label,c.kind.label,"Система назначения: "+GalaxyCatalog.systems[c.destinationSystem].name,"Завершён",0xff70e5a8.toInt(),0xff40586a.toInt(),1,1,c.reward.credits.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),c.difficulty.reputationPercent)
+                    }
+                    MissionTracking.generalTitles.forEachIndexed{i,title->
                         if(s.claimed[i]){
-                            val target=listOf(1,1,500)[i]
+                            val target=MissionTracking.generalTargets[i]
                             contractCard(dossier,"БОРТОВОЕ ЗАДАНИЕ",title,"Условия выполнены, награда получена.","Завершён",0xff70e5a8.toInt(),0xff40586a.toInt(),target,target,500)
                         }
                     }
@@ -2682,13 +2761,12 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     current.text="Текущий: "+s.sector
                     destination.text=selected
                     val target=GalaxyCatalog.get(selected)
-                    val sky=GalaxyEnvironment.profile(target)
                     val route=GalaxyCatalog.route(s.sector,selected)
                     val jumps=(route.size-1).coerceAtLeast(0)
                     val faction=s.galaxyOwnership.owner(selected)
                     emblem.setImageDrawable(galaxyOwnerBadge(faction));emblem.contentDescription="Владелец: "+faction.label
                     ownerName.text=faction.label;ownerName.setTextColor(faction.colour)
-                    systemType.text=target.type.label;nebula.text=sky.style.title
+                    systemType.text=target.type.label;nebula.text=CosmicRegions.nebula(target.id)?.gas?.label?:"Нет газового облака"
                     stars.text=target.objects.count{it.kind.stellar}.toString()
                     planets.text=target.objects.count{!it.kind.stellar&&it.kind!=CelestialKind.MOON}.toString()
                     stations.text=target.stations.size.toString()
@@ -2720,7 +2798,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 split.addView(detailScroll,LinearLayout.LayoutParams(0,-1,2f))
                 body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
                 confirm.setOnClickListener{
-                    if(s.changeSector(selected)){changed();resumeFlight()}else notice("Прыжок недоступен. Проверьте стыковку и возвращение палубных аппаратов.")
+                    if(s.requestInterstellarJump(selected)){changed();resumeFlight()}else notice("Прыжок недоступен. Проверьте стыковку и возвращение палубных аппаратов.")
                 }
                 refreshSelection()
             }
@@ -2734,6 +2812,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 controls.addView(t.text("ГРАФИКА",11f,t.gold,true))
                 val qualities=listOf("Низкая","Средняя","Высокая")
                 tabs(controls,qualities,qualities.indexOf(s.quality).coerceAtLeast(0)){s.quality=qualities[it];update(page)}
+                controls.addView(t.text("ASTRAQUOR · v"+appVersion(t.c),11f,t.gold,true))
                 controls.addView(t.text("Настройки сохраняются автоматически.",10f,t.muted))
                 split.addView(controls,LinearLayout.LayoutParams(0,-1,1.2f).apply{rightMargin=t.dp(4)})
                 val system=detailPanel()
@@ -2898,7 +2977,7 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
         root.addView(body,FrameLayout.LayoutParams(-1,-1))
         val left=t.column().apply{gravity=android.view.Gravity.CENTER_VERTICAL;setPadding(t.dp(6),0,t.dp(10),0)}
         left.addView(t.text("ASTRAQUOR",30f,0xffffb96d.toInt(),true).apply{letterSpacing=.13f;maxLines=1})
-        left.addView(t.text("ЭКСПЕДИЦИЯ ЧЕЛОВЕЧЕСТВА",10f,t.muted,true))
+        left.addView(t.text("ЭКСПЕДИЦИЯ ЧЕЛОВЕЧЕСТВА · v"+appVersion(t.c),10f,t.muted,true))
         left.addView(View(t.c),LinearLayout.LayoutParams(-1,t.dp(10)))
         fun action(label:String,enabled:Boolean=true,primary:Boolean=false,run:()->Unit){
             left.addView((if(primary)t.goldButton(label,run) else tabletButton(t,label,false,run)).apply{isEnabled=enabled;textSize=13f;gravity=android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.LEFT;setPadding(t.dp(10),0,t.dp(6),0)},LinearLayout.LayoutParams(-1,t.compactHeight(40,33)).apply{bottomMargin=t.dp(4)})
@@ -2926,7 +3005,7 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
         val center=t.column().apply{background=menuSurface(t);setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
         val pair=t.row().apply{gravity=android.view.Gravity.TOP}
         val ship=t.column().apply{background=menuSurface(t);setPadding(t.dp(5),t.dp(3),t.dp(5),t.dp(3))}
-        ship.addView(t.text("АРКОН-М7 · XL",13f,t.gold,true))
+        ship.addView(t.text("АРКОН-М7 · XL · v"+appVersion(t.c),13f,t.gold,true))
         ship.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots)),LinearLayout.LayoutParams(-1,0,1f))
         fun status(label:String,value:Int,max:Int,color:Int){
             val line=t.row()

@@ -49,12 +49,12 @@ class NpcMissileBay {
             val cell=cells[i]
             val scale=ShipScale.visualScale(ship)*ShipScale.sceneToWorld
             val from=Vector3(cell.x,cell.y+cell.radius*.22f,cell.z).scl(scale)
-                .rotate(Vector3.Y,enemy.yaw).add(enemy.x,enemy.y,enemy.z)
+                .rotate(Vector3.Z,enemy.roll).rotate(Vector3.X,-enemy.pitch).rotate(Vector3.Y,enemy.yaw).add(enemy.x,enemy.y,enemy.z)
             val type=enemy.loadout?.missiles?.getOrNull(i)?:if(ship.lengthMeters<100)MissileType.LIGHT else MissileType.STANDARD
             if(distance*ShipScale.WORLD_METRES>type.rangeMetres)continue
             // Start outward; do not turn until above the ship's bounding sphere.
             val clearTime=((ship.radius-cell.y+cell.radius)*scale/5f+.12f).coerceAtLeast(.35f)
-            flights.add(Flight(nextId--,enemy.id,type,from,Vector3(0f,1f,0f),clearTime))
+            flights.add(Flight(nextId--,enemy.id,type,from,Vector3(0f,1f,0f).rotate(Vector3.Z,enemy.roll).rotate(Vector3.X,-enemy.pitch).rotate(Vector3.Y,enemy.yaw),clearTime))
                     launchAudio?.invoke(type)
             mag.rounds[i]--;mag.next=(i+1)%cells.size;mag.wait=9f
             launchWait=5f

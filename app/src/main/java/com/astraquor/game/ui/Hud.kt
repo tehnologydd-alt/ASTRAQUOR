@@ -460,11 +460,17 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         MissionUi.show(t,title,"Условия миссии",description)
     }
     private fun refreshTaskCards(signature:String){
+        val faction=s.territoryFaction
+        val issuers=if(faction==null)emptyList() else listOf("scout_"+faction,"interceptor_"+faction)
+        val offers=s.refreshDynamicContracts(System.currentTimeMillis(),issuers)
+        val tracked=s.trackedMissionKeys()
+        val dynamic=offers.filter{it.status==DynamicContracts.Status.ACCEPTED&&MissionTracking.dynamic(it.id) in tracked}
+        val dynamicKey=dynamic.joinToString(","){it.id.toString()+":"+it.status.name+":"+it.reserved+":"+it.rescueRepair+":"+(it.battleState?.wave?:0)+":"+(it.battleState?.enemyHull?.count{h->h>0}?:0)+":"+(it.battleState?.civilianHull?.count{h->h>0}?:0)}
         val contractKey=FactionContract.values().joinToString(","){c->s.factionContracts.phase(c).name+":"+s.factionContracts.progress(c)+":"+s.factionOfferVisible(c)+":"+s.canContactFaction(c.faction)+":"+s.playerDiplomacy.standing(c.faction).dockingAllowed}
-        val key=signature+"|"+s.falseWarCampaign.nodeId+"|"+s.falseWarCampaign.available+"|"+s.sector+"|"+s.deadCampaign.nodeId+"|"+s.deadCampaign.available+"|"+s.huntCampaign.nodeId+"|"+s.convoyCampaign.nodeId+"|"+s.storyCampaign.nodeId+"|"+convoyFollowId()+"|"+s.dockedStation+"|"+contractKey
+        val key=signature+"|"+s.falseWarCampaign.nodeId+"|"+s.falseWarCampaign.available+"|"+s.sector+"|"+s.deadCampaign.nodeId+"|"+s.deadCampaign.available+"|"+s.huntCampaign.nodeId+"|"+s.convoyCampaign.nodeId+"|"+s.storyCampaign.nodeId+"|"+convoyFollowId()+"|"+s.dockedStation+"|"+contractKey+"|"+dynamicKey+"|"+tracked+"|"+s.homeCampaign.progress+"|"+s.earthTransmissionRead+"|"+s.earthSignalDecoded+"|"+s.homeCampaign.driveInstalled+"|"+MissionTracking.generalTargets.indices.map{s.generalMissionProgress(it)}
         if(key==taskSignature&&taskCards.childCount>0)return
         taskSignature=key;taskCards.removeAllViews()
-        fun card(title:String,status:String,actions:List<Pair<String,()->Unit>>,progress:Int?=null){
+        fun card(title:String,status:String,actions:List<Pair<String,()->Unit>>,progress:Int?=null,progressTarget:Int=100){
             val block=t.row().apply{
                 background=controlPanel(0xff45606d.toInt())
                 gravity=android.view.Gravity.CENTER_VERTICAL
@@ -474,7 +480,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             val labels=t.column()
             labels.addView(t.text(title,10.5f,t.gold,true).apply{maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END})
             labels.addView(t.text(status,9f,t.white).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
-            if(progress!=null)labels.addView(HudMeter(t,green,HomeCampaign.REQUIRED).apply{value=progress},LinearLayout.LayoutParams(-1,t.dp(3)))
+            if(progress!=null)labels.addView(HudMeter(t,green,progressTarget).apply{value=progress.coerceIn(0,progressTarget)},LinearLayout.LayoutParams(-1,t.dp(3)))
             val details=actions.firstOrNull{it.first=="МИССИЯ"}
             if(details!=null)labels.setOnClickListener{details.second()}
             block.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
@@ -486,50 +492,103 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             block.addView(side,LinearLayout.LayoutParams(t.dp(79),-2).apply{leftMargin=t.dp(3)})
             taskCards.addView(block,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(2)})
         }
-        FactionContract.values().filter{c->s.factionOfferVisible(c)&&s.factionContracts.phase(c)!=ContractPhase.CLAIMED}.forEach{c->
+        FactionContract.values().filter{c->MissionTracking.faction(c) in tracked&&s.factionContracts.phase(c)==ContractPhase.ACTIVE}.forEach{c->
             val phase=s.factionContracts.phase(c)
             val issuer=Catalog.factions[c.faction].name
             val progress=s.factionContracts.progress(c)
-            val local=s.canContactFaction(c.faction)&&s.playerDiplomacy.standing(c.faction).dockingAllowed
-            val detail=c.objective+"\n"+phase.label+" · "+progress+"/"+c.target+"\nНаграда: "+c.credits+" кр."+(if(phase==ContractPhase.READY&&!local)"\nВернитесь в сектор фракции для получения награды." else "")
+            val detail=c.objective+"\n"+phase.label+" · "+progress+"/"+c.target+"\nНаграда: "+c.credits+" кр."
             val actions=mutableListOf<Pair<String,()->Unit>>("МИССИЯ" to {missionDialog(c.title,detail)})
-            if(local&&phase==ContractPhase.AVAILABLE)actions.add("ПРИНЯТЬ" to {
-                MissionUi.show(t,c.title,issuer,detail,listOf("Принять" to {if(s.acceptFactionContract(c)){changed();taskSignature="";refreshNavigationTab()}}),"Позже")
-            })
-            if(local&&phase==ContractPhase.READY)actions.add("НАГРАДА" to {
-                if(s.claimFactionContract(c)){changed();taskSignature="";refreshNavigationTab();MissionUi.show(t,"Награда получена",issuer,c.title+"\nНачислено: "+c.credits+" кр.",close="ОК")}
-            })
             card(c.title,issuer+" · "+phase.label+" · "+progress+"/"+c.target,actions)
         }
+        dynamic.forEach{c->
+            val issuer=(if(c.issuerId.startsWith("scout_"))"Командир разведки" else if(c.issuerId.startsWith("interceptor_"))"Командир охраны" else "Представитель фракции")+" · "+c.faction.label
+            val portrait="mission_portraits/"+c.issuerId+".webp"
+            val reward=buildString{
+                if(c.reward.credits>0)append("\nКредиты: "+c.reward.credits)
+                c.reward.materials.forEach{(item,n)->append("\n"+item.label+": "+n+" "+item.unit)}
+                c.reward.missiles.forEach{(type,n)->append("\n"+type.name+": "+n+" шт.")}
+                append("\nРепутация: +"+c.difficulty.reputationPercent)
+            }
+            val detail="Система: "+GalaxyCatalog.systems[c.originSystem].name+
+                "\nНазначение: "+GalaxyCatalog.systems[c.destinationSystem].name+(c.freight?.let{s.contractFreightRoute(c)+"\nГруз: "+it.item.label+" · "+it.quantity+" "+it.item.unit}?: "")+(if(c.kind==DynamicContracts.Kind.RECON||c.kind==DynamicContracts.Kind.SALVAGE)s.contractSearchPoint(c).let{"\nРайон поиска: X "+it.x.toInt()+" / Y "+it.y.toInt()+" / Z "+it.z.toInt()+" м\nСканируйте в пределах 5 км от района."} else "")+"\nНаграда:"+reward
+            val status=when(c.status){
+                DynamicContracts.Status.AVAILABLE->"Доступен"
+                DynamicContracts.Status.ACCEPTED->"Принят"
+                DynamicContracts.Status.COMPLETED->"Награда готова"
+                DynamicContracts.Status.FAILED->"Провален"
+                DynamicContracts.Status.EXPIRED->"Истёк"
+            }
+            val actions=mutableListOf<Pair<String,()->Unit>>("МИССИЯ" to {
+                s.dynamicContracts.markViewed(c.id);changed();MissionUi.show(t,c.kind.label,issuer,detail,actions=if(c.status==DynamicContracts.Status.ACCEPTED&&s.battleContractLocal(c.id))listOf("ЛЕТЕТЬ К / СЛЕДОВАТЬ" to {s.routeToBattleContract(c.id);changed()}) else emptyList(),portraitAsset=portrait)
+            })
+            if(c.status==DynamicContracts.Status.ACCEPTED&&c.kind==DynamicContracts.Kind.SUPPLY&&c.freight!=null&&c.reserved<c.freight.quantity)
+                actions.add("РЕЗЕРВ" to {
+                    if(s.reserveDynamicFreight(c.id)){changed();taskSignature="";refreshNavigationTab()}
+                    else MissionUi.show(t,c.kind.label,issuer,"Нет свободных ресурсов для резервирования.",portraitAsset=portrait)
+                })
+            if(c.status==DynamicContracts.Status.ACCEPTED&&c.freight!=null&&c.reserved==c.freight.quantity&&
+                s.currentSystem.id==c.destinationSystem&&s.dockedStation==c.freight.station)actions.add("СДАТЬ ГРУЗ" to {
+                if(s.deliverDynamicFreight(c.id)){changed();taskSignature="";refreshNavigationTab()}
+                else MissionUi.show(t,c.kind.label,issuer,"Недостаточно требуемого груза.")
+            })
+            if(c.status==DynamicContracts.Status.ACCEPTED&&c.kind==DynamicContracts.Kind.RESCUE&&c.destinationSystem==s.currentSystem.id){
+                actions.add("ЛЕТЕТЬ К" to {if(s.routeToRescue(c.id))changed()})
+                actions.add("РЕМОНТ" to {
+                    if(s.launchRescueRepair(c.id)){changed();taskSignature="";refreshNavigationTab()}
+                    else MissionUi.show(t,c.kind.label,issuer,"Остановите М7 в пределах 3 км от цели. Проверьте наличие исправных ремонтных дронов и бронепластин.",portraitAsset=portrait)
+                })
+            }
+            if(c.status==DynamicContracts.Status.ACCEPTED&&c.destinationSystem==s.currentSystem.id&&
+                (c.kind==DynamicContracts.Kind.RECON||c.kind==DynamicContracts.Kind.SALVAGE))
+                actions.add("ЛЕТЕТЬ К" to {if(s.routeToContractSearch(c.id))changed()})
+            if(c.status==DynamicContracts.Status.ACCEPTED&&c.battleState!=null&&s.battleContractLocal(c.id))
+                actions.add("ЛЕТЕТЬ К" to {if(s.routeToBattleContract(c.id))changed()})
+            card(c.kind.label,c.faction.label+" · "+status+(c.battleState?.let{" · Волна "+(it.wave+1)+"/"+ContractBattle.waves(c)+" · Враги "+it.enemyHull.count{h->h>0}+(if(it.civilianHull.isNotEmpty())" · Конвой "+it.civilianHull.count{h->h>0}+"/"+it.civilianHull.size else "")}?: "")+(c.freight?.let{" · Резерв "+c.reserved+"/"+it.quantity+" "+it.item.unit}?:""),actions,if(c.kind==DynamicContracts.Kind.RESCUE) c.rescueRepair/10 else c.freight?.let{c.reserved*100/it.quantity})
+        }
         val war=s.falseWarCampaign
-        if(war.available&&!war.completed){
+        if(MissionTracking.campaign(4) in tracked){
             val title=com.astraquor.game.model.FalseWarCampaign.TITLE
             card(title,war.current.outcome.ifEmpty{"Входящая связь"}+" · "+war.sector,listOf("СВЯЗЬ" to {taskDialog(title,{war.current}){war.choose(it)}},"МИССИЯ" to {missionDialog(title,war.current.text+"\nСистема: "+war.sector)})+if(s.sector==war.sector&&war.nodeId=="search")listOf("ЛЕТЕТЬ К" to {if(s.startShipRoute(950000))changed()}) else emptyList())
         }
         val dead=s.deadCampaign
-        if(dead.available&&!dead.completed){
+        if(MissionTracking.campaign(5) in tracked){
             card(com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.current.outcome.ifEmpty{"Входящая связь"}+" · "+dead.sector,listOf("СВЯЗЬ" to {taskDialog(com.astraquor.game.model.DeadSystemCampaign.TITLE,{dead.current}){dead.choose(it)}},"МИССИЯ" to {missionDialog(com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.current.text+"\nСистема: "+dead.sector+"\nКоординаты: "+dead.target.x.toInt()+", "+dead.target.y.toInt()+", "+dead.target.z.toInt()+" м\nДальность обследования: 5 км")})+if(s.sector==dead.sector&&dead.nodeId in listOf("search","archive"))listOf("ЛЕТЕТЬ К" to {if(s.startShipRoute(dead.targetId))changed()}) else emptyList())
         }
         val hunt=s.huntCampaign
-        if(hunt.available&&hunt.result.isEmpty()){
+        if(MissionTracking.campaign(6) in tracked){
             val status=hunt.current.outcome.ifEmpty{"Входящая связь"}
             card(HuntCampaign.TITLE,status,listOf("СВЯЗЬ" to {if(hunt.needsBriefing){MissionUi.show(t,HuntCampaign.TITLE,hunt.current.speaker,hunt.current.text+"\nКомандный корабль и три перехватчика прибудут через 25 секунд после подтверждения.",listOf("Подтвердить" to {hunt.acknowledgeBriefing();changed()}),"Позже")}else taskDialog(HuntCampaign.TITLE,{hunt.current}){hunt.choose(it)}},"МИССИЯ" to {missionDialog(HuntCampaign.TITLE,status+"\n"+hunt.current.text+if(hunt.nodeId=="ally")"\nСистема защиты: "+hunt.protectionSector else "")}))
         }
         val convoy=s.convoyCampaign
-        if(convoy.result.isEmpty()&&convoy.nodeId!="start"){
+        if(MissionTracking.campaign(2) in tracked){
             val actions=mutableListOf<Pair<String,()->Unit>>("СВЯЗЬ" to {taskDialog(ConvoyCampaign.TITLE,{convoy.current}){i->convoy.choose(i).also{if(it)convoy.beginSearch(s.sector,s.pose)}}},"МИССИЯ" to {missionDialog(ConvoyCampaign.TITLE,convoy.current.text+"\nСистема: "+convoy.sector)})
             convoyFollowId()?.let{id->actions.add("СЛЕДОВАТЬ" to {if(s.startShipRoute(id)){inspectMapContact(id);changed()}})}
             card(ConvoyCampaign.TITLE,if(convoy.escorting)"Сопровождение до станции" else convoy.current.outcome.ifEmpty{"Входящая связь"},actions)
         }
         val story=s.storyCampaign
-        if(story.discovered&&story.missionResult.isEmpty()){
+        if(MissionTracking.campaign(1) in tracked){
             val actions=mutableListOf<Pair<String,()->Unit>>("СВЯЗЬ" to {taskDialog("Сигнал из пустоты",{story.current}){story.choose(it)}},"МИССИЯ" to {missionDialog("Сигнал из пустоты",story.current.text+"\nСистема: "+story.encounterSector)})
             if(s.trafficContacts.any{it.id==910000})actions.add("СЛЕДОВАТЬ" to {if(s.startShipRoute(910000)){inspectMapContact(910000);changed()}})
             card("Сигнал из пустоты",story.current.outcome.ifEmpty{"Входящая связь"},actions)
         }
         val home=s.homeCampaign
-        if(home.progress<HomeCampaign.REQUIRED)card(HomeCampaign.TITLE+" · "+home.progress+"/"+HomeCampaign.REQUIRED,home.status,listOf("МИССИЯ" to {missionDialog(HomeCampaign.TITLE,"Исследуйте аномалии и соберите "+HomeCampaign.REQUIRED+" кристаллов для определения координат Земли.\nСобрано: "+home.progress+"/"+HomeCampaign.REQUIRED+"\n"+home.status)}),home.progress)
-        if(taskCards.childCount==0)taskCards.addView(t.text("Нет активных заданий",10f,t.white))
+        if(MissionTracking.campaign(0) in tracked)card(HomeCampaign.TITLE+" · "+home.progress+"/"+HomeCampaign.REQUIRED,home.status,listOf("МИССИЯ" to {missionDialog(HomeCampaign.TITLE,"Исследуйте аномалии и соберите "+HomeCampaign.REQUIRED+" кристаллов для определения координат Земли.\nСобрано: "+home.progress+"/"+HomeCampaign.REQUIRED+"\n"+home.status)}),home.progress,HomeCampaign.REQUIRED)
+        if(MissionTracking.campaign(3) in tracked){
+            val status=when{
+                !s.earthSignalDecoded->"Поиск сигнала · "+s.earthSignalSector
+                !s.earthTransmissionRead->"Расшифруйте сигнал"
+                home.driveInstalled->"Горизонт установлен · финальная связь"
+                home.completed->"Соберите двигатель «Горизонт»"
+                else->home.progressLabel
+            }
+            card("Голос Земли",status,listOf("ОТКРЫТЬ" to {open("Задания")}))
+        }
+        for(i in MissionTracking.generalTargets.indices)if(MissionTracking.general(i) in tracked){
+            val target=MissionTracking.generalTargets[i]
+            val progress=s.generalMissionProgress(i)
+            card(MissionTracking.generalTitles[i],"В работе · "+progress+"/"+target,listOf("ОТКРЫТЬ" to {open("Задания")}),progress,target)
+        }
+        if(taskCards.childCount==0)taskCards.addView(t.text("Нет отслеживаемых заданий. Выберите их в Командном центре.",10f,t.white))
         showTaskPage()
     }
     private fun showTaskPage(){
@@ -546,19 +605,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private fun refreshNavigationTab(){
         if(navigationTab<=0||!::tabText.isInitialized)return
         val value=when(navigationTab){
-            1->{
-                val campaign=s.homeCampaign
-                val convoy=s.convoyCampaign
-                val tasks=mutableListOf<String>()
-                if(s.huntCampaign.available&&s.huntCampaign.result.isEmpty())tasks.add(HuntCampaign.TITLE+"\n"+s.huntCampaign.current.outcome.ifEmpty{"Входящая связь"}+if(s.huntCampaign.nodeId=="ally")" · "+s.huntCampaign.protectionSector else "")
-                if(convoy.result.isEmpty()&&convoy.nodeId!="start"){
-                    val status=if(convoy.escorting)"Сопровождение до станции" else convoy.current.outcome.ifEmpty{"Входящая связь"}
-                    tasks.add(ConvoyCampaign.TITLE+" · "+convoy.sector+"\n"+status)
-                }
-                if(s.storyCampaign.discovered&&s.storyCampaign.missionResult.isEmpty())tasks.add("Сигнал из пустоты · "+s.storyCampaign.encounterSector+"\n"+s.storyCampaign.current.outcome.ifEmpty{"Входящая связь"})
-                if(campaign.progress<HomeCampaign.REQUIRED)tasks.add(HomeCampaign.TITLE+" · "+campaign.progress+"/"+HomeCampaign.REQUIRED+"\n"+campaign.status)
-                tasks.joinToString("\n\n").ifEmpty{"Нет активных заданий"}
-            }
+            1->"" // Cards are filtered by the saved tracking selection.
             2->{
                 val body=s.planetRoute.target
                 val d=s.navigationContact
@@ -581,7 +628,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             tabSubtext.setTextColor(if(navigationTab==2&&(s.autopilot.active||s.shipApproach.active||s.planetRoute.active))green else t.white)
         }
         if(::storyRouteButton.isInitialized){val convoy=convoyFollowId();storyRouteButton.text=if(convoy!=null)"Следовать за конвоем" else "Лететь к цели";storyRouteButton.visibility=View.GONE}
-        if(navigationTab==1)tabAction.text=if(s.storyCampaign.discovered)"Сюжетные задания" else "Главная миссия"
+        if(navigationTab==1)tabAction.text="ВСЕ ЗАДАНИЯ"
         if(navigationTab==2&&::routeAuto.isInitialized){
             autoButton(routeAuto)
             bookmarkRoutes.text="★ Закладки (${s.routeBookmarks.all.size})"
@@ -1390,7 +1437,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         bigStick=FlightStick(t,{s.manualFlightInput()}){input->
             if(!s.wormhole.active&&!s.docking.locked){s.motion.yawInput=input.yaw; s.motion.pitchInput=input.pitch; s.motion.rollInput=input.roll}
         }
-        thrustSlider=VerticalFlightControl(t,"ТЯГА","up",green,false,{s.manualFlightInput()}){v->if(!s.wormhole.active&&!s.docking.locked)s.motion.thrust=if(kotlin.math.abs(v)<=3)0 else v}
+        thrustSlider=VerticalFlightControl(t,"ТЯГА","up",green,false,{s.manualThrottleInput()}){v->if(!s.wormhole.active&&!s.docking.locked)s.motion.thrust=if(kotlin.math.abs(v)<=3)0 else v}
         // Both flight controls are real, independent touch surfaces anchored to the screen.
         // Keeping their height out of the bottom row preserves the central tactical viewport.
         hudRoot.addView(bigStick,FrameLayout.LayoutParams(t.dp(controlLayout.stickSize),t.dp(controlLayout.stickSize),Gravity.LEFT or Gravity.BOTTOM).apply{
@@ -1752,7 +1799,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(miningStatus.text.toString()!=info)miningStatus.text=info
     }
     fun refreshFlight(){
-        navigationTabs.getOrNull(1)?.unread=s.storyCampaign.unread
+        navigationTabs.getOrNull(1)?.unread=s.storyCampaign.unread||s.dynamicContracts.hasUnread()
         refreshMissileDots()
         if(::manualCruiseButton.isInitialized){
             val active=s.manualCruise
@@ -1766,19 +1813,24 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         }
         if(::dangerLabel.isInitialized){
             val danger=s.planetaryDanger
+            val comet=s.cometDanger
             val collision=s.approachWarning?.takeIf{it.startsWith("СТОЛКНОВЕНИЕ")||it.startsWith("ТОРМОЖЕНИЕ")}
             val gravity=s.blackHoleField
             val ion=s.ionField
+            val solar=s.solarStormAlert
             val defense=s.relicVisual?.defense
-            val show=defense!=null||s.wormhole.active||s.relicDecoder.active||danger!=null||collision!=null||gravity!=null||ion!=null
+            val show=defense!=null||s.wormhole.active||s.relicDecoder.active||danger!=null||comet!=null||collision!=null||gravity!=null||ion!=null||solar!=null
             dangerLabel.visibility=if(show)View.VISIBLE else View.GONE
             dangerLabel.setTextColor(if(s.relicDecoder.active&&danger==null&&collision==null&&!s.wormhole.active)0xff43ed80.toInt() else 0xffff777b.toInt())
             glass.externalReticle?.visibility=if(!show&&s.battle&&s.external)View.VISIBLE else View.GONE
             if(s.wormhole.active){
                 val msg=s.wormhole.status+"\n"+(s.wormhole.destination?.let{GalaxyCatalog.systems[it.systemId].name}?:"")
                 if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
-            }else if(collision!=null){
+            }else if(collision!=null&&(!s.cometStopped||!collision.contains("Комета"))){
                 if(dangerLabel.text.toString()!=collision)dangerLabel.text=collision
+            }else if(comet!=null){
+                val msg=(if(s.cometOverride)"АСТРА · ОПАСНАЯ ЗОНА · ЗАЩИТА СНЯТА" else if(s.cometStopped)"АСТРА · ЗАЩИТНАЯ ОСТАНОВКА" else "АСТРА · ОПАСНОЕ СБЛИЖЕНИЕ")+"\n"+comet.name+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",comet.distance/1000.0)+(if(s.cometStopped)" · Повторная тяга опасна" else "")
+                if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
             }else if(danger!=null){
                 val msg="ОПАСНОСТЬ · "+danger.body.name+"\nДо поверхности "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",danger.distance/1000.0)
                 if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
@@ -1795,6 +1847,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 val headline=if(s.ionDischargeActive)"ИОННЫЙ РАЗРЯД" else "ИОННОЕ ПОЛЕ"
                 val stress=if(ion.shieldStress>0f)" · щиты под нагрузкой" else " · помехи энергии"
                 val msg=headline+" · "+(ion.strength*100).toInt()+"%"+stress+"\nКруиз недоступен · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",ion.distance/1000.0)
+                if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
+            }else if(solar!=null){
+                val msg=if(solar.passing)"РАДИАЦИОННАЯ ВОЛНА · "+solar.star+"\n"+(if(s.shield>0)"ЩИТЫ ПОД НАГРУЗКОЙ" else "ЩИТЫ РАЗРЯЖЕНЫ")+" · "+(solar.intensity*100).toInt()+"%"
+                    else "СОЛНЕЧНАЯ ВСПЫШКА · "+solar.star+"\nФронт через "+kotlin.math.ceil(solar.seconds).toInt()+" с"
                 if(dangerLabel.text.toString()!=msg)dangerLabel.text=msg
             }
         }

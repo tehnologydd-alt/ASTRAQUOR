@@ -63,6 +63,12 @@ class RepairDrone{
     var restored=0
         private set
     private var sector=""
+    private var externalTarget:ExternalTarget?=null
+    interface ExternalTarget {
+        fun position():Vector3?
+        fun needsRepair():Boolean
+        fun repair(points:Int):Int
+    }
     val status get()=if(!active)"В ангаре: "+integrity.available+(if(restored>0)" · восстановлено "+restored else "")
         else "Вылет "+crew.count{it.phase==Phase.OUTBOUND}+" · ремонт "+working+" · возврат "+crew.count{it.phase==Phase.RETURN}+" · восстановлено "+restored
     private fun outsideX(side:Int,y:Float,z:Float):Float?{
@@ -115,8 +121,11 @@ class RepairDrone{
         for(i in 1 until loop.size)lengths[i]=lengths[i-1]+loop[i].position.dst(loop[i-1].position)
         return Sweep(loop,lengths).also{sweepCache[key]=it}
     }
-    fun start(s:GameState):Boolean{
-        if(active||integrity.available==0||s.pose.speed!=0||!needsWork(s))return false
+    fun start(s:GameState):Boolean=startInternal(s,null)
+    fun startExternal(s:GameState,target:ExternalTarget):Boolean=startInternal(s,target)
+    private fun startInternal(s:GameState,target:ExternalTarget?):Boolean{
+        if(active||integrity.available==0||s.pose.speed!=0)return false
+        if(target==null&&(s.battle||s.hp<=0||s.hp>=s.maxHull&&s.armor>=s.maxArmor||s.warehouse[CargoItem.ARMOR_PANEL.ordinal]<=0)||target!=null&&(!target.needsRepair()||target.position()==null||s.warehouse[CargoItem.ARMOR_PANEL.ordinal]<=0))return false
         val unit=ShipScale.sceneMetresPerUnit
         val inv=s.pose.rotation().conjugate()
         val rocks=s.survey.all(s.sector).map{r->inv.transform(Vector3((r.x-s.pose.x).toFloat(),(r.y-s.pose.y).toFloat(),(r.z-s.pose.z).toFloat())) to (r.radiusMetres+10f)}
@@ -139,7 +148,14 @@ class RepairDrone{
             val exit=Vector3(side*lane,a.y,a.z)
             var chosen:Craft?=null
             for(compact in listOf(false,true)){
-                val sweep=sweep(side,row,compact)?:continue
+                val sweep=if(target==null)sweep(side,row,compact)?:continue else {
+                    val center=target.position()?:return false
+                    val offset=Vector3(side*36f,(row-1)*8f,0f)
+                    val p=center.cpy().add(offset)
+                    val q=p.cpy().add(0f,0f,12f)
+                    fun hit(from:Vector3)=from.cpy().sub(center).nor().scl(14f).add(center)
+                    Sweep(listOf(WorkPoint(p,hit(p)),WorkPoint(q,hit(q)),WorkPoint(p.cpy(),hit(p))),floatArrayOf(0f,12f,24f))
+                }
                 val work=sweep.points.first().position
                 val approach=Vector3(side*lane,work.y,work.z)
                 val path=listOf(a,mouth,exit,approach,work)
@@ -152,7 +168,7 @@ class RepairDrone{
             planned.add(chosen?:return false)
         }
         if(planned.isEmpty())return false
-        crew.clear();crew.addAll(planned);sector=s.sector;restored=0
+        crew.clear();crew.addAll(planned);sector=s.sector;restored=0;externalTarget=target
         return true
     }
     private fun returnCraft(c:Craft){
@@ -163,9 +179,9 @@ class RepairDrone{
         c.phase=Phase.RETURN
     }
     fun recall(){crew.forEach(::returnCraft)}
-    fun reset(){crew.clear();sector="";restored=0}
+    fun reset(){crew.clear();sector="";restored=0;externalTarget=null}
     private fun needsWork(s:GameState)=!s.battle&&s.hp>0&&
-        (s.hp<s.maxHull||s.armor<s.maxArmor)&&s.warehouse[CargoItem.ARMOR_PANEL.ordinal]>0
+        (externalTarget?.let{it.position()!=null&&it.needsRepair()}?: (s.hp<s.maxHull||s.armor<s.maxArmor))&&s.warehouse[CargoItem.ARMOR_PANEL.ordinal]>0
     fun advance(s:GameState,seconds:Float):Boolean{
         if(!active)return false
         if(s.hp<=0||s.sector!=sector){reset();return false}
@@ -181,7 +197,9 @@ class RepairDrone{
                 c.workDistance=(c.workDistance+SWEEP_SPEED*dt)%c.sweep.length
                 c.timer-=dt
                 if(c.timer<=0f){
-                    val points=repairStep(s)
+                    val target=externalTarget
+                    val points=if(target==null)repairStep(s) else if(needsWork(s)&&HangarService.spendPlate(s.warehouse))
+                        target.repair(HULL_POINTS*(100+s.crew.bonus(CrewSkill.REPAIR))/100) else 0
                     restored+=points;c.timer=WORK_SECONDS
                     if(points>0)changed=true
                     // The timer is only the interval between repairs, never a sortie limit.
@@ -216,7 +234,7 @@ class RepairDrone{
         val work=c.sweep.at(c.workDistance)
         if(onSweep){
             p.set(work.position)
-            if(c.phase==Phase.WORK)d.set(-c.side.toFloat(),0f,0f)
+            if(c.phase==Phase.WORK){if(externalTarget!=null)d.set(work.impact).sub(p).nor() else d.set(-c.side.toFloat(),0f,0f)}
             else{
                 val next=if(c.returningForward)(c.workDistance+1f).coerceAtMost(c.sweep.length) else (c.workDistance-1f).coerceAtLeast(0f)
                 d.set(c.sweep.at(next).position).sub(p).nor()

@@ -10,10 +10,10 @@ class BattleDirector {
     private fun shotAudio(type:TurretType, external:Boolean){ audioEvent?.invoke("weapons/"+type.name.lowercase().replace("impulse", "pulse")+".ogg",external) }
     data class Pulse(val targetId:Int,val incoming:Boolean,val missile:Boolean=false,
         val muzzles:List<TurretRig.Muzzle> = emptyList(),val type:TurretType?=null,val progress:Float=0f,val fixedTarget:TurretRig.Muzzle?=null,val source:ShotSource?=null,val hullContact:HullDamage.Spot?=null,val shieldContact:TurretRig.Muzzle?=null){
-        fun from(c:TrafficContact)=copy(source=ShotSource(c.id,TurretRig.Muzzle(ShipScale.fromMetres(c.position.x),ShipScale.fromMetres(c.position.y),ShipScale.fromMetres(c.position.z)),c.yaw,c.pitch))
-        fun from(c:CombatTarget)=copy(source=ShotSource(c.id,TurretRig.Muzzle(c.x,c.y,c.z),c.yaw,c.pitch))
+        fun from(c:TrafficContact)=copy(source=ShotSource(c.id,TurretRig.Muzzle(ShipScale.fromMetres(c.position.x),ShipScale.fromMetres(c.position.y),ShipScale.fromMetres(c.position.z)),c.yaw,c.pitch,c.roll))
+        fun from(c:CombatTarget)=copy(source=ShotSource(c.id,TurretRig.Muzzle(c.x,c.y,c.z),c.yaw,c.pitch,c.roll))
     }
-    data class ShotSource(val id:Int,val origin:TurretRig.Muzzle,val yaw:Float,val pitch:Float)
+    data class ShotSource(val id:Int,val origin:TurretRig.Muzzle,val yaw:Float,val pitch:Float,val roll:Float=0f)
     // Abstract game volleys: fixed world launch origins, normalized travel time and locked NPC ID.
     private data class Volley(val pulse:Pulse,val duration:Float,val damage:Int,var age:Float=0f)
     private val volleys=mutableListOf<Volley>()
@@ -34,13 +34,13 @@ class BattleDirector {
             if(t>=1f)hitEffects.removeAt(i) else hitEffects[i]=h.copy(progress=t)
         }
     }
-    private fun impact(family:WeaponFamily,tier:Int,layer:HitLayer,player:Boolean,v:Vector3,hullContact:HullDamage.Spot?=null,missileType:MissileType?=null){
+    private fun impact(family:WeaponFamily,tier:Int,layer:HitLayer,player:Boolean,v:Vector3,hullContact:HullDamage.Spot?=null,missileType:MissileType?=null,sound:Boolean=true){
         if(hitEffects.size>=32)hitEffects.removeAt(0)
         val duration=if(missileType!=null)1.1f else if(layer==HitLayer.SHIELD).72f else when(family){
             WeaponFamily.KINETIC->.48f;WeaponFamily.IMPULSE->.44f
             WeaponFamily.PLASMA->.80f;WeaponFamily.LASER->.52f
         }
-        audioEvent?.invoke(if(layer==HitLayer.SHIELD) (if(tier>=2) "combat/shield_hit_heavy.ogg" else "combat/shield_hit_light.ogg") else "combat/hull_hit_light.ogg", !player)
+        if(sound)audioEvent?.invoke(if(layer==HitLayer.SHIELD) (if(tier>=2) "combat/shield_hit_heavy.ogg" else "combat/shield_hit_light.ogg") else "combat/hull_hit_light.ogg", !player)
         hitEffects.add(Impact(nextHit++,family,tier,layer,player,v.x,v.y,v.z,duration,hullContact=hullContact,missileType=missileType))
     }
     fun collisionEffect(s:GameState,h:ShipCollision.Hit,playerShield:Boolean){
@@ -56,6 +56,29 @@ class BattleDirector {
         val direction=Vector3((body.x-pose.x).toFloat(),(body.y-pose.y).toFloat(),(body.z-pose.z).toFloat()).nor()
         pose.rotation().conjugate().transform(direction)
         impact(WeaponFamily.IMPULSE,1,if(shieldHit)HitLayer.SHIELD else HitLayer.HULL,true,direction)
+    }
+    /** A solar front excites the same shield surface as a weapon hit, but
+     * never creates a hull hit, projectile, hostility or combat encounter. */
+    fun solarShieldEffect(pose:FlightMotion.Pose,body:AltairSystem.Body){
+        val direction=Vector3((body.x-pose.x).toFloat(),(body.y-pose.y).toFloat(),(body.z-pose.z).toFloat()).nor()
+        FlightAttitude.transformVector(pose.rotation().conjugate(),direction)
+        impact(WeaponFamily.IMPULSE,2,HitLayer.SHIELD,true,direction)
+        val phase=(nextHit*.6180339f)%1f*360f
+        val side=direction.cpy().crs(if(kotlin.math.abs(direction.y)>.85f)Vector3.X else Vector3.Y).nor()
+        val up=direction.cpy().crs(side).nor()
+        val a=phase*.017453293f
+        val flank=side.cpy().scl(kotlin.math.cos(a)).mulAdd(up,kotlin.math.sin(a)).nor()
+        val other=direction.cpy().crs(flank).nor()
+        impact(WeaponFamily.IMPULSE,1,HitLayer.SHIELD,true,flank.cpy().mulAdd(direction,.30f).nor(),sound=false)
+        impact(WeaponFamily.IMPULSE,1,HitLayer.SHIELD,true,flank.cpy().scl(-1f).mulAdd(direction,-.22f).nor(),sound=false)
+        impact(WeaponFamily.IMPULSE,1,HitLayer.SHIELD,true,other.mulAdd(direction,-.44f).nor(),sound=false)
+    }
+    fun cometDustEffect(direction:Vector3,shieldHit:Boolean,spot:HullDamage.Spot?=null,sound:Boolean=true){
+        impact(WeaponFamily.KINETIC,2,if(shieldHit)HitLayer.SHIELD else HitLayer.HULL,true,direction,hullContact=spot,sound=sound)
+    }
+    fun solarNpcShieldEffect(position:TrafficPoint){
+        val p=Vector3(ShipScale.fromMetres(position.x),ShipScale.fromMetres(position.y),ShipScale.fromMetres(position.z))
+        impact(WeaponFamily.IMPULSE,1,HitLayer.SHIELD,false,p,sound=false)
     }
     fun relicLaserEffect(pose:FlightMotion.Pose,body:AltairSystem.Body,shieldHit:Boolean){
         val direction=Vector3((body.x-pose.x).toFloat(),(body.y-pose.y).toFloat(),(body.z-pose.z).toFloat()).nor()

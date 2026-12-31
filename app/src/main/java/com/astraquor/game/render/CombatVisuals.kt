@@ -464,9 +464,10 @@ class CombatVisuals{
                         // Reattach a sustained beam to the firing ship as it moves and turns.
                         val yaw=sourceEnemy?.yaw?:sourceNpc?.yaw?:source.yaw
                         val pitch=sourceEnemy?.pitch?:sourceNpc?.pitch?:source.pitch
+                        val roll=sourceEnemy?.roll?:sourceNpc?.roll?:source.roll
                         val muzzle=Vector3(m.x-source.origin.x,m.y-source.origin.y,m.z-source.origin.z)
-                            .rotate(Vector3.Y,-source.yaw).rotate(Vector3.X,source.pitch)
-                            .scl(mag).rotate(Vector3.X,-pitch).rotate(Vector3.Y,yaw).add(sourceCenter)
+                            .rotate(Vector3.Y,-source.yaw).rotate(Vector3.X,source.pitch).rotate(Vector3.Z,-source.roll)
+                            .scl(mag).rotate(Vector3.Z,roll).rotate(Vector3.X,-pitch).rotate(Vector3.Y,yaw).add(sourceCenter)
                         world(muzzle.x,muzzle.y,muzzle.z)
                     }else world(m.x,m.y,m.z)
                     // Bound the whole trace: beams crossing the image remain visible,
@@ -1051,7 +1052,7 @@ class CombatVisuals{
                 val dir=Vector3(d.dx,d.dy,d.dz).nor()
                 val rotation=com.badlogic.gdx.math.Quaternion().setFromCross(Vector3.Z,dir)
                 val nozzle=DroneGeometry.repair.nozzles.single()
-                val cp=scene(center)
+                val cp=scene(center.cpy())
                 val depth=cp.cpy().sub(cam.position).dot(cam.direction)*unit
                 val mag=ShipScale.droneMagnification(center.len(),depth,DroneGeometry.repair.lengthMeters.toFloat(),cam.fieldOfView,d.drilling,d.launching)
                 val tail=scene(rotation.transform(Vector3(nozzle.x,nozzle.y,nozzle.z).scl(mag)).add(center))
@@ -1065,8 +1066,12 @@ class CombatVisuals{
                 disk(tail,radius*2.7f,0x30caff,.9f)
                 disk(tail,radius*.83f,0xe1faff,1f)
                 if(!d.drilling)continue
-                val tip=scene(rotation.transform(com.astraquor.game.model.RepairDrone.toolOffset()).add(center))
-                val hit=scene(Vector3(snapshot.impactX,snapshot.impactY,snapshot.impactZ))
+                val physicalHit=Vector3(snapshot.impactX,snapshot.impactY,snapshot.impactZ)
+                // Never render a carrier-to-target link: only a short working tool beam.
+                if(center.dst2(physicalHit)>45f*45f)continue
+                val tip=scene(rotation.transform(com.astraquor.game.model.RepairDrone.toolOffset().scl(mag)).add(center))
+                val hit=scene(physicalHit)
+                if(tip.dst2(hit)>(45f/unit)*(45f/unit))continue
                 val outward=forward.cpy().scl(-1f)
                 val pixel=max(px(tip),px(hit))
                 val core=max(.12f/unit,pixel*.65f)
@@ -1114,7 +1119,7 @@ class CombatVisuals{
             for(f in craft){
                 val d=f.flight;val center=Vector3(d.x,d.y,d.z)
                 val forward=Vector3(d.dx,d.dy,d.dz).nor()
-                val q=com.badlogic.gdx.math.Quaternion().setFromCross(Vector3.Z,forward)
+                val q=f.rotation()
                 val ship=if(f.kind==com.astraquor.game.model.FighterWing.Kind.LIGHT)FighterGeometry.light else FighterGeometry.heavy
                 val dir=forward.cpy();if(!local)attitude.transform(dir)
                 val cp=scene(center)

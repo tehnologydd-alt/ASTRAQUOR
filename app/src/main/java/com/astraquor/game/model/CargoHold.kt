@@ -87,10 +87,12 @@ class CargoHold{
     private fun validShares(value:IntArray)=value.size==CargoGroup.values().size&&value.all{it in 0..100}&&value.sum()<=100
     /** Loading legacy overfull holds never discards stock. Further receipts are blocked. */
     fun restoreAllocation(value:IntArray){if(validShares(value))shares=value.copyOf()}
-    val volumeLitres get()=CargoItem.values().sumOf{it.litres.toLong()*quantities[it.ordinal]}
-    val massKg get()=CargoItem.values().sumOf{it.kg.toLong()*quantities[it.ordinal]}
-    fun groupVolume(group:CargoGroup)=CargoItem.values().filter{it.group==group}.sumOf{it.litres.toLong()*quantities[it.ordinal]}
-    fun groupMass(group:CargoGroup)=CargoItem.values().filter{it.group==group}.sumOf{it.kg.toLong()*quantities[it.ordinal]}
+    var reservedUnits:(CargoItem)->Long={0L}
+    private fun occupied(item:CargoItem)=quantities[item.ordinal].toLong()+reservedUnits(item)
+    val volumeLitres get()=CargoItem.values().sumOf{it.litres.toLong()*occupied(it)}
+    val massKg get()=CargoItem.values().sumOf{it.kg.toLong()*occupied(it)}
+    fun groupVolume(group:CargoGroup)=CargoItem.values().filter{it.group==group}.sumOf{it.litres.toLong()*occupied(it)}
+    fun groupMass(group:CargoGroup)=CargoItem.values().filter{it.group==group}.sumOf{it.kg.toLong()*occupied(it)}
     fun canConfigure(value:IntArray):Boolean=validShares(value)&&CargoGroup.values().all{
         val proposed=VOLUME_LIMIT*value[it.ordinal]/100
         // An existing overflow can be kept or relieved, never made worse by shrinking.

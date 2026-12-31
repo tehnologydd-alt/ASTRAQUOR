@@ -77,6 +77,17 @@ object VektarModel {
             }
         }finally{pix.dispose()}
     }
+    fun createExpeditionTexture():Texture{
+        val pix=Pixmap(ArkonExpedition.WIDTH,ArkonExpedition.HEIGHT,Pixmap.Format.RGBA8888)
+        try{
+            pix.setBlending(Pixmap.Blending.None)
+            ArkonExpedition.pixels.forEachIndexed{i,value->pix.drawPixel(i%ArkonExpedition.WIDTH,i/ArkonExpedition.WIDTH,(value shl 8) or (value ushr 24))}
+            return Texture(pix,true).apply{
+                setWrap(Texture.TextureWrap.ClampToEdge,Texture.TextureWrap.ClampToEdge)
+                setFilter(Texture.TextureFilter.MipMapLinearLinear,Texture.TextureFilter.Linear)
+            }
+        }finally{pix.dispose()}
+    }
     fun createCivilianTexture(style:Int):Texture{
         val pix=Pixmap(CivilianArmor.SIZE,CivilianArmor.SIZE,Pixmap.Format.RGBA8888)
         try{
@@ -88,7 +99,7 @@ object VektarModel {
             }
         }finally{pix.dispose()}
     }
-    fun create(ship:VektarFleet.Ship,metal:Texture,siranArt:Texture?=null,targonArt:Texture?=null,eliorArt:Texture?=null,arkonArt:Texture?=null,civilianArt:Texture?=null):Model{
+    fun create(ship:VektarFleet.Ship,metal:Texture,siranArt:Texture?=null,targonArt:Texture?=null,eliorArt:Texture?=null,arkonArt:Texture?=null,civilianArt:Texture?=null,expeditionArt:Texture?=null):Model{
         val builder=ModelBuilder()
         builder.begin()
         for((surface,faces) in ship.faces.groupBy{it.surface}){
@@ -106,7 +117,8 @@ object VektarModel {
             val art=siranArt!=null&&SiranArmor.applies(surface)
             val targon=targonArt!=null&&TargonArmor.applies(surface)
             val elior=eliorArt!=null&&EliorArmor.applies(surface)
-            val arkon=arkonArt!=null&&ArkonArmor.applies(surface)
+            val expedition=expeditionArt!=null&&ArkonExpedition.decal(surface)
+            val arkon=expedition||arkonArt!=null&&ArkonArmor.applies(surface)
             val material=Material(if(civil)"CIV_ART_"+surface.name else if(art)"SIRAN_ART_"+surface.name else if(targon)"TARGON_ART_"+surface.name else if(elior)"ELIOR_ART_"+surface.name else if(arkon)"ARKON_ART_"+surface.name else surface.name,ColorAttribute.createDiffuse(c),
                 DepthTestAttribute(GL20.GL_LEQUAL,true),IntAttribute.createCullFace(GL20.GL_NONE))
             if(surface.emissive)material.set(ColorAttribute.createEmissive(c))
@@ -127,7 +139,7 @@ object VektarModel {
                 material.set(FloatAttribute.createShininess(when(surface){VektarFleet.Surface.GLASS->64f;VektarFleet.Surface.EDGE->54f;else->28f}))
             }
             val textured=VektarMetal.applies(surface)||elior||arkon||civil
-            if(textured)material.set(TextureAttribute.createDiffuse(if(civil)civilianArt!! else if(art)siranArt!! else if(targon)targonArt!! else if(elior)eliorArt!! else if(arkon)arkonArt!! else metal))
+            if(textured)material.set(TextureAttribute.createDiffuse(if(civil)civilianArt!! else if(art)siranArt!! else if(targon)targonArt!! else if(elior)eliorArt!! else if(expedition)expeditionArt!! else if(arkon)arkonArt!! else metal))
             val usage=VertexAttributes.Usage.Position or VertexAttributes.Usage.Normal or (if(textured)VertexAttributes.Usage.TextureCoordinates else 0)
             for((chunkIndex,chunk) in faces.chunked(8000).withIndex()){
             val part=builder.part(surface.name+"_"+chunkIndex,GL20.GL_TRIANGLES,usage.toLong(),material)
@@ -137,7 +149,7 @@ object VektarModel {
                     val avg=if(smooth)normals[key(v)]?.cpy()?.nor()?:n else n
                     val nn=if(avg.dot(n)>.5f)avg else n
                     return MeshPartBuilder.VertexInfo().setPos(v.x,v.y,v.z).setNor(nn.x,nn.y,nn.z).apply{
-                    if(textured){val uv=VektarMetal.uv(v,n);setUV(uv.u,uv.v)}
+                    if(textured){val uv=if(expedition)ArkonExpedition.uv(surface,v.x,v.y,v.z)else VektarMetal.uv(v,n);setUV(uv.u,uv.v)}
                     }
                 }
                 part.triangle(vert(face.a),vert(face.b),vert(face.c))

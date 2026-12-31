@@ -42,6 +42,38 @@ class StationLandingSignalsTest{
         assertTrue(StationLandingSignals.operations(listOf(c.copy(phase=TrafficPhase.TRANSIT)),null,DockingPilot.Phase.OFF,false).isEmpty())
         assertEquals(PortOperation.BLOCKED,StationLandingSignals.operations(listOf(c.copy(waiting=true)),null,DockingPilot.Phase.OFF,false)[Triple(0,true,1)])
     }
+    @Test fun externalWaveReversesAndExtinguishedBeaconsAreInvisible(){
+        val near=StationGuide(false,1,step=1)
+        val far=near.copy(step=8)
+        val arrival=PortSignal.forOperation(PortOperation.ARRIVAL)
+        val departure=PortSignal.forOperation(PortOperation.DEPARTURE)
+        assertEquals(LandingColour.CLEARED,departure.displayColour(near))
+        assertTrue(arrival.intensity(far,.32f)>.95f)
+        assertEquals(0f,arrival.intensity(near,.32f),.001f)
+        assertTrue(arrival.intensity(near,1.58f)>.95f)
+        assertTrue(departure.intensity(near,.32f)>.95f)
+        assertEquals(0f,departure.intensity(far,.32f),.001f)
+        assertTrue(departure.intensity(far,1.58f)>.95f)
+        assertEquals(PortSignal.IDLE.intensity(near,.38f),PortSignal.IDLE.intensity(far,.38f),.001f)
+        assertTrue(PortSignal.IDLE.intensity(near,1.1f)>.8f)
+        assertEquals(PortSignal.IDLE.intensity(near,.38f),PortSignal.IDLE.intensity(near,1.1f),.001f)
+        assertEquals(LandingColour.BLOCKED,PortSignal.forOperation(PortOperation.OCCUPIED).displayColour(near))
+        assertEquals(near,StationGuide.fromMaterialId(near.materialId))
+    }
+    @Test fun redWarningRunsFromBothEndsToTheCentre(){
+        val red=PortSignal.forOperation(PortOperation.BLOCKED)
+        val left=StationGuide(false,1,step=1)
+        val right=left.copy(step=8)
+        val midA=left.copy(step=4)
+        val midB=left.copy(step=5)
+        assertTrue(red.intensity(left,.32f)>.95f)
+        assertEquals(red.intensity(left,.32f),red.intensity(right,.32f),.001f)
+        assertEquals(0f,red.intensity(midA,.32f),.001f)
+        assertTrue(red.intensity(midA,.86f)>.95f)
+        assertEquals(red.intensity(midA,.86f),red.intensity(midB,.86f),.001f)
+        assertEquals(0f,red.intensity(left,.86f),.001f)
+        for(i in 0..100)assertEquals(.86f,PortSignal.IDLE.intensity(left,i*.09f),.0001f)
+    }
     @Test fun materialIdIdentifiesEveryBerthAndDirection(){
         for(internal in listOf(false,true))for(n in 1..4)for(exit in listOf(false,true)){
             val guide=StationGuide(internal,n,exit)

@@ -56,6 +56,9 @@ class VektarSurfaceShader(private val program:ShaderProgram,private val sunlight
         val surface=VektarFleet.Surface.entries.firstOrNull{it.name==material.id.removePrefix("CIV_ART_").removePrefix("SIRAN_ART_").removePrefix("TARGON_ART_").removePrefix("ELIOR_ART_").removePrefix("ARKON_ART_")}?:VektarFleet.Surface.HULL
         program.setUniformf("u_art",if(arkon)4f else if(elior)3f else if(targon)2f else if(art)1f else 0f)
         program.setUniformf("u_civil",if(civil)CivilianArmor.style(surface).toFloat() else 0f)
+        program.setUniformf("u_expSide",if(arkon&&ArkonExpedition.decal(surface))1f else 0f)
+        program.setUniformf("u_expPaint",if(surface.name.startsWith("ARKON_EXP_"))1f else 0f)
+        program.setUniformf("u_navTime",((System.nanoTime()/1_000_000L)%2400L)/2400f)
         if(civil||art||targon||elior||arkon){
             val tile=material.get(TextureAttribute.Diffuse) as TextureAttribute
             program.setUniformi("u_armor",renderContext.textureBinder.bind(tile.textureDescription))
@@ -99,6 +102,7 @@ class VektarSurfaceShader(private val program:ShaderProgram,private val sunlight
             VektarFleet.Surface.ARKON_BLUE,VektarFleet.Surface.ARKON_EXHAUST_RING->2.5f
             VektarFleet.Surface.ARKON_SHIELD->1f
             VektarFleet.Surface.ARKON_AMBER->1.5f
+            VektarFleet.Surface.ARKON_EXP_HANGAR_LAMP->.85f
             VektarFleet.Surface.SIDE_LIGHT,VektarFleet.Surface.LIGHT,VektarFleet.Surface.SIRAN_LIGHT->2.7f
             VektarFleet.Surface.ENGINE,VektarFleet.Surface.SIRAN_ENGINE->1.8f
             else->0f
@@ -130,15 +134,17 @@ class VektarSurfaceShader(private val program:ShaderProgram,private val sunlight
         private const val VERTEX="""
             attribute vec3 a_position;
             attribute vec3 a_normal;
+            attribute vec2 a_texCoord0;
             uniform mat4 u_projView;
             uniform mat4 u_world;
             uniform mat3 u_normalMatrix;
+            varying vec2 v_expUv;
             varying vec3 v_local;
             varying vec3 v_localNormal;
             varying vec3 v_world;
             varying vec3 v_normal;
             void main(){
-                v_local=a_position;v_localNormal=a_normal;
+                v_local=a_position;v_localNormal=a_normal;v_expUv=a_texCoord0;
                 vec4 world=u_world*vec4(a_position,1.0);
                 v_world=world.xyz;v_normal=normalize(u_normalMatrix*a_normal);
                 gl_Position=u_projView*world;
@@ -160,8 +166,10 @@ class VektarSurfaceShader(private val program:ShaderProgram,private val sunlight
             uniform float u_mark;
             uniform float u_art;
             uniform float u_civil;
+            uniform float u_expSide,u_expPaint,u_navTime;
             uniform sampler2D u_armor;
             uniform mat3 u_normalMatrix;
+            varying vec2 v_expUv;
             varying vec3 v_local;
             varying vec3 v_localNormal;
             varying vec3 v_world;
@@ -222,7 +230,18 @@ class VektarSurfaceShader(private val program:ShaderProgram,private val sunlight
                 vec3 base=pow(max(u_base,vec3(.001)),vec3(2.2))*shade;
                 float m=u_properties.x,rough=u_properties.y;
                 vec3 indicator=vec3(0.0);
-                if(u_civil>.5){
+                if(u_expSide>.5){
+                    vec4 tile=texture2D(u_armor,v_expUv);
+                    base=pow(max(tile.rgb,vec3(.001)),vec3(2.2));
+                    rough=.58;m=.26;
+                    float lamp=1.0-smoothstep(.16,.52,tile.a);
+                    // The 0.16 mask marks a nav beacon; other lamps stay lit.
+                    float nav=smoothstep(.065,.12,tile.a)*(1.0-smoothstep(.19,.26,tile.a));
+                    float flash=smoothstep(.08,.14,u_navTime)*(1.0-smoothstep(.35,.50,u_navTime));
+                    float light=lamp*mix(1.0,flash,nav);
+                    base=mix(base,base*.15,lamp*(1.0-mix(1.0,flash,nav)));
+                    indicator=tile.rgb*light*2.1;
+                }else if(u_civil>.5){
                     // Clean alloy, shallow seams, subdued panel variation.
                     vec2 st=uv*.38;
                     vec4 tile=texture2D(u_armor,st);
@@ -260,6 +279,13 @@ class VektarSurfaceShader(private val program:ShaderProgram,private val sunlight
                         rough=mix(rough,.25,chip);
                         m=mix(.27,mix(.86,.38,painted),smoothstep(.25,.79,tile.a));
                         m=mix(m,.91,chip);
+                        if(u_expPaint>.5){
+                            // Matte ceramic over alloy, with the copper paint
+                            // kept visually distinct from the original turrets.
+                            rough=max(rough,.46);
+                            m=min(m,.44);
+                            if(painted<.5)base*=vec3(1.04,1.015,.96);
+                        }
                         indicator=vec3(0.0);
                     }else if(u_art>2.5){
                         float cavity=mix(.55,1.0,smoothstep(.20,.77,tile.a));
@@ -307,6 +333,7 @@ class VektarSurfaceShader(private val program:ShaderProgram,private val sunlight
                     color+=vec3(.35,.13,.022)*amber*(.40+base)*1.15;
                     color+=base*.055;
                 }
+                if(u_expPaint>.5)color+=base*.13;
                 color+=indicator;
                 color=color/(color+vec3(1.0));
                 gl_FragColor=vec4(pow(color,vec3(1.0/2.2)),1.0);

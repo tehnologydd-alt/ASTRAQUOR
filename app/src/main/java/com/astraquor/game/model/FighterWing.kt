@@ -21,7 +21,9 @@ class FighterWing {
         KINETIC(210,2800f,4800f), LASER(360,4300f,0f), MISSILE(850,5200f,1800f)
     }
     enum class Phase { LAUNCH, PATROL, REJOIN, RETURN }
-    data class Snapshot(val kind:Kind,val flight:MiningDroneSnapshot,val hull:Int=kind.maxHull,val maxHull:Int=kind.maxHull)
+    data class Snapshot(val kind:Kind,val flight:MiningDroneSnapshot,val hull:Int=kind.maxHull,val maxHull:Int=kind.maxHull,val roll:Float=0f,val yaw:Float=NpcFlight.yaw(TrafficPoint(flight.dx.toDouble(),flight.dy.toDouble(),flight.dz.toDouble()))){
+        fun rotation()=FlightAttitude.rotation(-yaw,NpcFlight.pitch(TrafficPoint(flight.dx.toDouble(),flight.dy.toDouble(),flight.dz.toDouble())),roll)
+    }
     data class Shot(val weapon:Weapon,val start:Vector3,val end:Vector3,val progress:Float,val impact:Boolean,val id:Int)
     private data class Enemy(val id:Int,val name:String,val position:Vector3,val training:Boolean)
     private class Round(val id:Int,val weapon:Weapon,val target:Int,val training:Boolean,
@@ -31,7 +33,7 @@ class FighterWing {
     }
     private class Craft(val id:Int,val kind:Kind,val path:List<Vector3>,val lengths:FloatArray,val delay:Float){
         var phase=Phase.LAUNCH;var d=0f;var wait=delay;var fire=0f;var missile=1.2f;var missiles=if(kind==Kind.HEAVY)HEAVY_MISSILES else 0
-        val pos=path.first().cpy();val dir=Vector3.Z.cpy()
+        val pos=path.first().cpy();val dir=Vector3.Z.cpy();var yaw=0f;var roll=0f
         var targetId:Int?=null
     }
     companion object {
@@ -128,6 +130,7 @@ class FighterWing {
         val t=((c.d-c.lengths[i-1])/(c.lengths[i]-c.lengths[i-1]).coerceAtLeast(.001f)).coerceIn(0f,1f)
         c.pos.set(c.path[i-1]).lerp(c.path[i],t)
         c.dir.set(c.path[i]).sub(c.path[i-1]).nor().scl(if(forward)1f else -1f)
+        c.yaw=NpcFlight.yaw(point(c.dir),c.yaw);c.roll=0f
     }
     private fun localTarget(s:GameState,t:CombatTarget)=s.pose.rotation().conjugate().transform(s.targeting.relative(t).scl(ShipScale.WORLD_METRES))
     private fun enemies(s:GameState):List<Enemy> {
@@ -157,7 +160,7 @@ class FighterWing {
             Weapon.LASER->Vector3(side*1.65f,-.29f,12.0f)
             Weapon.MISSILE->Vector3(side*2.5f,-.50f,6.9f)
         }
-        val start=Quaternion().setFromCross(Vector3.Z,c.dir).transform(origin).add(c.pos)
+        val start=FlightAttitude.rotation(-c.yaw,NpcFlight.pitch(point(c.dir)),c.roll).transform(origin).add(c.pos)
         val duration=if(w==Weapon.LASER).18f else (start.dst(end)/w.speed).coerceAtLeast(.15f)
         rounds.add(Round(nextShot++,w,t.id,t.training,start,end.cpy(),duration))
     }
@@ -198,8 +201,15 @@ class FighterWing {
             direct.cpy().add(0f,1.4f,0f).nor(),direct.cpy().add(0f,-1.4f,0f).nor(),radial)
         for(dir in directions){
             if(dir.len2()<.01f)continue
-            val next=c.pos.cpy().mulAdd(dir,step)
-            if(clear(c.pos,next,safe)){c.pos.set(next);return c.pos.dst(goal)<1f}
+            val nextDir=NpcFlight.velocity(point(c.dir),point(dir),1.0,if(c.kind==Kind.LIGHT)65.0 else 45.0,dt.toDouble())
+            val course=vector(nextDir)
+            val alignment=course.dot(dir).coerceIn(0f,1f)
+            val next=c.pos.cpy().mulAdd(course,step*alignment)
+            if(clear(c.pos,next,safe)){
+                val y=NpcFlight.yaw(nextDir,c.yaw)
+                c.roll=NpcFlight.bank(c.roll,c.yaw,y,NpcFlight.pitch(nextDir),dt.toDouble())
+                c.yaw=y;c.dir.set(course);c.pos.set(next);return c.pos.dst(goal)<1f
+            }
         }
         return false
     }
@@ -268,8 +278,7 @@ class FighterWing {
             when(c.phase){
                 Phase.LAUNCH->{c.d=(c.d+c.kind.deckSpeed*dt*(1f+s.crew.bonus(CrewSkill.FIGHTER_LAUNCH)/100f)).coerceAtMost(total);follow(c,true);if(c.d>=total)c.phase=Phase.PATROL}
                 Phase.REJOIN->{
-                    val goal=c.path.last();val d=goal.cpy().sub(c.pos)
-                    if(d.len2()>.01f)c.dir.lerp(d.nor(),(dt*4f).coerceAtMost(1f)).nor()
+                    val goal=c.path.last()
                     if(move(c,goal,dt*(1f+s.crew.bonus(CrewSkill.FIGHTER_SPEED)/100f),rocks)){c.pos.set(goal);c.d=total;c.phase=Phase.RETURN}
                 }
                 Phase.RETURN->{c.d=(c.d-c.kind.deckSpeed*dt).coerceAtLeast(0f);follow(c,false);if(c.d<=0f)iterator.remove()}
@@ -278,15 +287,12 @@ class FighterWing {
                     val target=assignment?.first
                     c.targetId=target?.id
                     c.fire=(c.fire-dt).coerceAtLeast(0f);c.missile=(c.missile-dt).coerceAtLeast(0f)
-                    val before=c.pos.cpy()
                     val leg=assignment?.second
                     val goal=if(leg!=null){
                         val slot=assignment!!.third
                         vector(leg.goal+leg.right*(slot*260.0)-leg.forward*(slot*320.0))
                     }else patrolGoals[c.id]?:c.path.last()
                     move(c,goal,dt*(1f+s.crew.bonus(CrewSkill.FIGHTER_SPEED)/100f),rocks)
-                    val travelled=c.pos.cpy().sub(before)
-                    if(travelled.len2()>.01f)c.dir.lerp(travelled.nor(),(dt*c.kind.tracking).coerceAtMost(1f)).nor()
                     if(target!=null&&leg?.attacking==true){
                         val end=target.position
                         val delta=end.cpy().sub(c.pos)
@@ -305,7 +311,7 @@ class FighterWing {
             }
         }
     }
-    fun snapshots()=craft.filter{it.wait<=0f}.map{c->Snapshot(c.kind,MiningDroneSnapshot(c.id,c.pos.x,c.pos.y,c.pos.z,c.dir.x,c.dir.y,c.dir.z,false,c.phase==Phase.LAUNCH),hull(c.kind,c.id%100),c.kind.maxHull)}
+    fun snapshots()=craft.filter{it.wait<=0f}.map{c->Snapshot(c.kind,MiningDroneSnapshot(c.id,c.pos.x,c.pos.y,c.pos.z,c.dir.x,c.dir.y,c.dir.z,false,c.phase==Phase.LAUNCH),hull(c.kind,c.id%100),c.kind.maxHull,c.roll,c.yaw)}
     fun shots()=rounds.map{r->
         val m=r.missile
         if(m!=null&&!r.hit)Shot(r.weapon,m.previous.cpy(),m.position.cpy(),1f,false,r.id)

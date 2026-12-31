@@ -33,7 +33,10 @@ class ArkonM7Test{
         assertTrue(v.maxOf{it.y}>2.2f)
         assertTrue(s.nozzles.first().radius>s.nozzles[1].radius)
         assertTrue(s.nozzles.first().z<s.nozzles[1].z)
-        assertTrue(s.faces.count{it.surface==VektarFleet.Surface.ARKON_WHITE}>300)
+        // Hybrid livery changes the material, not the hull profile.
+        assertTrue(s.faces.count{it.surface in setOf(VektarFleet.Surface.ARKON_WHITE,
+            VektarFleet.Surface.ARKON_EXP_IVORY,VektarFleet.Surface.ARKON_EXP_ROOF,
+            VektarFleet.Surface.ARKON_EXP_STRIPE)}>300)
     }
     @Test fun exhaustAperturesAndMarkingsAreNotCovered(){
         val s=ArkonM7.ship
@@ -68,6 +71,25 @@ class ArkonM7Test{
                 side*(f.a.x+h.first*(f.b.x-f.a.x)+h.second*(f.c.x-f.a.x)) to f.surface
             }.maxByOrNull{it.first}
             assertEquals(VektarFleet.Surface.MARK,nearest?.second)
+        }
+        // Service paint must be visible on the exterior upper shoulder.
+        for(stencil in ArkonExpedition.stencils)for(side in listOf(-1f,1f)){
+            var visibleColumns=0
+            for(i in 1..9){
+                val t=i/10f
+                val z=stencil.z0+(stencil.z1-stencil.z0)*t
+                var visible=false
+                for(j in 1..5){
+                    val y=stencil.bottom(t)+(stencil.top(t)-stencil.bottom(t))*j/6f
+                    val nearest=s.faces.mapNotNull{f->
+                        val h=hit(y,z,f.a.y,f.a.z,f.b.y,f.b.z,f.c.y,f.c.z)?:return@mapNotNull null
+                        side*(f.a.x+h.first*(f.b.x-f.a.x)+h.second*(f.c.x-f.a.x)) to f.surface
+                    }.maxByOrNull{it.first}
+                    if(nearest?.second==stencil.surface){visible=true;break}
+                }
+                if(visible)visibleColumns++
+            }
+            assertTrue("Visible upper armor marking "+stencil.surface+" side "+side+": "+visibleColumns,visibleColumns>=5)
         }
         for(surface in listOf(VektarFleet.Surface.ARKON_NOZZLE_METAL,VektarFleet.Surface.ARKON_NOZZLE_RIM,
             VektarFleet.Surface.ARKON_NOZZLE_LINER,VektarFleet.Surface.ARKON_BADGE_BACK)){
