@@ -75,6 +75,7 @@ class MainActivity:AndroidApplication(){
         if(testMode||!progress.briefingPending||state.hp<=0||rewardDialog!=null||
             state.battle||com.astraquor.game.ui.MissionUi.dialogueOpen||isFinishing||isDestroyed)return
         val stage=progress.stage
+        if(stage==PrologueProgress.Stage.SALVAGE&&(state.scoutMissionEngaged||state.pirateDemand||state.trafficContacts.any{it.pirate&&state.hostileToPlayer(it)}))return
         audio.playNotice()
         rewardDialog=MissionUi.show(Theme(this),"М7 · "+stage.title,stage.speaker,state.prologueBriefing(),
             close="ОК",mandatory=true,onClose={

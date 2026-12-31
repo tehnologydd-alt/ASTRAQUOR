@@ -116,4 +116,11 @@ class PirateFleetTest{
         assertTrue(restored.damage(raider.id,Int.MAX_VALUE))
         assertTrue(restored.contacts(system.name).isEmpty())
     }
+    @Test fun naturalRaidDoesNotLoseHostilityWhenBattleStarts(){
+        val fleet=PirateFleet();val debris=CargoDebris()
+        repeat(240){if(!fleet.demand(system.name))fleet.advance(1.0,system,origin,true,emptyList(),debris,{null},{})}
+        assertTrue(fleet.answer(system.name,false))
+        repeat(10){fleet.advanceGalaxy(1.0,system,origin,false,{emptyList()},debris,{_,_->null},{})}
+        assertTrue(fleet.contacts(system.name).any{it.pirateHostile})
+    }
 }

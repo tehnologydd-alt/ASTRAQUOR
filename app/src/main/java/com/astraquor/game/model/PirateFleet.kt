@@ -12,6 +12,11 @@ internal class PirateFleet{
         const val PLAYER_RAID_INTERVAL=480.0
         private const val INITIAL_PLAYER_GRACE=120.0
         const val TUTORIAL_ID=2_499_999
+        fun tutorialCargo()=IntArray(CargoItem.values().size).apply{
+            mapOf(CargoItem.IRON_ORE to 40,CargoItem.NICKEL_ORE to 20,CargoItem.STEEL to 16,CargoItem.NICKEL_ALLOY to 8,
+                CargoItem.ARMOR_PANEL to 40,CargoItem.FRAME to 2,CargoItem.MOTOR to 3,CargoItem.DRILL to 1,
+                CargoItem.CONTROL to 2,CargoItem.CELL to 2,CargoItem.CONTAINER to 2,CargoItem.CHIP to 20).forEach{(item,n)->this[item.ordinal]=n}
+        }
         const val GUARD_FIRST_ID=2_500_000
         const val GUARD_COUNT=4
         private const val GUARD_REPLACEMENT_TIME=240.0
@@ -217,9 +222,7 @@ internal class PirateFleet{
         val armorDamage=(health.armor.toLong()*100/(100-fit.armorResistance).coerceIn(1,100)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         health.damage((health.shield.toLong()+armorDamage+health.hull/3).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
         for(cell in 0 until 4)health.launchMissile(cell)
-        mapOf(CargoItem.IRON_ORE to 40,CargoItem.NICKEL_ORE to 20,CargoItem.STEEL to 16,CargoItem.NICKEL_ALLOY to 8,
-            CargoItem.ARMOR_PANEL to 40,CargoItem.FRAME to 2,CargoItem.MOTOR to 3,CargoItem.DRILL to 1,
-            CargoItem.CONTROL to 2,CargoItem.CELL to 2,CargoItem.CONTAINER to 2,CargoItem.CHIP to 20).forEach{(item,n)->ship.goods[item.ordinal]=n}
+        tutorialCargo().copyInto(ship.goods)
         raids[system.id]=Raid(system.id,null,player+approach*45000.0,listOf(ship)).apply{phase=Phase.ATTACK;hostile=true}
         return true
     }
@@ -287,7 +290,7 @@ internal class PirateFleet{
             if(!here&&!remote)continue
             val name=GalaxyCatalog.systems[r.sector].name
             val before=r.phase
-            tick(r,if(here)dt else remoteDt,player.takeIf{here&&(playerAvailable||r.ships.any{it.id==TUTORIAL_ID})},traffic(name),debris,{release(name,it)},if(here)notify else {_:String->},allowPlayerTarget=here&&playerAvailable&&!protectPrologue&&playerCooldown<=0.0)
+            tick(r,if(here)dt else remoteDt,player.takeIf{here&&(playerAvailable||(r.target==null&&r.hostile)||r.ships.any{it.id==TUTORIAL_ID})},traffic(name),debris,{release(name,it)},if(here)notify else {_:String->},allowPlayerTarget=here&&playerAvailable&&!protectPrologue&&playerCooldown<=0.0)
             if(here&&before==Phase.PATROL&&r.phase==Phase.APPROACH&&r.target==null)playerCooldown=PLAYER_RAID_INTERVAL
         }
         if(remote)remoteDt=0.0

@@ -113,4 +113,29 @@ class PrologueProgressTest {
         assertTrue(restored.factionKnown(2));assertFalse(restored.factionKnown(0))
         assertTrue(restored.contact(0))
     }
+    @Test fun rescueAndNaturalRaidAreIntegratedWithoutRestart(){
+        val p=PrologueProgress();p.restore("MINE:0")
+        assertFalse(p.raidReady(false,true,1200.0))
+        assertFalse(p.raidReady(false,false,899.0))
+        assertTrue(p.raidReady(true,false,120.0))
+        assertFalse(p.advance(19200,24800,55,100,true,10,pirateReady=false))
+        assertTrue(p.pirateDefeated(17))
+        assertFalse(p.pirateDefeated(18))
+        val copy=PrologueProgress();copy.restore(p.encode())
+        assertEquals(PrologueProgress.Stage.SALVAGE,copy.stage)
+        assertTrue(copy.pirateLootCollected(17))
+        copy.acknowledge()
+        assertTrue(copy.advance(19200,24800,55,100,true,10))
+        assertEquals(PrologueProgress.Stage.RESTORE,copy.stage)
+        copy.acknowledge()
+        assertFalse(copy.advance(19200,24800,55,100,true,10))
+    }
+    @Test fun fallbackWaitPersists(){
+        val p=PrologueProgress();p.restore("PIRATES:0")
+        assertTrue(p.beginPirateWait(100.0))
+        val copy=PrologueProgress();copy.restore(p.encode())
+        assertFalse(copy.beginPirateWait(110.0))
+        assertFalse(copy.pirateFallbackDue(144.9))
+        assertTrue(copy.pirateFallbackDue(145.0))
+    }
 }

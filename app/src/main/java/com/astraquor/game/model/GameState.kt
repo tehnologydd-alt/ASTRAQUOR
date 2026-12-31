@@ -472,11 +472,13 @@ class GameState {
         val manifest=if(victim!=null&&victim.freightKg>0L&&!scriptedContact(id))actualManifest(name,id) else null
         val destroyed=damageTrafficInternal(name,id,amount)
         if(destroyed&&victim!=null){
+            val firstRaid=name==sector&&sector==PrologueProgress.START_SECTOR&&prologue.acceptsFirstPirate&&victim.pirate&&victim.pirateHostile
             val salvage=manifest?.let{goods->if(id==PirateFleet.TUTORIAL_ID)goods.copyOf() else IntArray(goods.size){i->goods[i]/2+goods[i]%2}}?:IntArray(CargoItem.values().size)
+            if(firstRaid){val starter=PirateFleet.tutorialCargo();salvage.indices.forEach{i->salvage[i]=maxOf(salvage[i],starter[i])}}
             val steel=CargoItem.STEEL.ordinal
             salvage[steel]=(salvage[steel]+maxOf(1,(victim.hull.length/60).toInt())).coerceAtMost(StationEconomy.LIMIT)
             val salvageId=cargoDebris.add(GalaxyCatalog.get(name).id,victim.position,salvage)
-            if(id==PirateFleet.TUTORIAL_ID&&name==sector)prologue.pirateDefeated(salvageId)
+            if(firstRaid)prologue.pirateDefeated(salvageId)
             wreckField.ship(GalaxyCatalog.get(name).id,victim.name,victim.position,victim.hull.length.toFloat(),victim.faction,victim.yaw.toFloat(),victim.pitch.toFloat())
             if(name==sector){declaredThreats.remove(id);cargoDemands.remove(id)}
         }
@@ -771,7 +773,7 @@ class GameState {
                 if(name!=sector&&(survey.activeSeconds-galaxyEconomy.time(name)>=2.0||
                     (name!="Альтаир-7"&&name !in factionWorlds)))synchronizedMarket(name)
                 localTraffic(name)+interstellar.contacts(name)+alliedMining.contacts(name)
-            },cargoDebris,{name,id->actualManifest(name,id,true)},protectPrologue=prologue.active&&!prologue.navigationUnlocked){message->
+            },cargoDebris,{name,id->actualManifest(name,id,true)},protectPrologue=prologue.active&&!prologue.navigationUnlocked&&(!prologue.acceptsFirstPirate||mined<PrologueProgress.MINED_TARGET||scoutMissionEngaged)){message->
             log(message);soundEvent?.invoke("interface/menu_open.ogg")
         }
         pirateCombat.advance(time,sector,pirates::combatSector,{name->localTraffic(name)+interstellar.contacts(name)+alliedMining.contacts(name)+pirates.contacts(name)},::damageTrafficAt,{_,_->})
@@ -2314,13 +2316,34 @@ class GameState {
             (target?.let{"\nРекомендуемое месторождение: "+it.deposit.name+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",it.distance/1000)+" · "+it.need.keys.joinToString(", "){item->item.label}}?:"")+
             (if(raw.isNotEmpty()&&target==null)"\nОткройте «Карта» → «Ресурсы» и нажмите «Скан»." else "")
     }
-    fun prologueBriefing()=prologue.stage.briefing+prologueResourceSummary().let{if(it.isEmpty())"" else "\n\n"+it}
+    val scoutMissionEngaged get()=storyCampaign.discovered&&storyCampaign.missionResult.isEmpty()&&storyCampaign.nodeId in listOf("protect","contract","deal")
+    private val earlyRaidReady get()=prologue.raidReady(storyCampaign.missionResult.isNotEmpty(),scoutMissionEngaged,survey.activeSeconds)
+    fun prologueBriefing():String{
+        val rescue=storyCampaign.missionResult.startsWith("Разведчик спасён")||storyCampaign.missionResult.startsWith("Сопровождение завершено")
+        val base=if(prologue.stage==PrologueProgress.Stage.SALVAGE){
+            val prefix=if(rescue)"Разведчик спасён. " else ""
+            prefix+if(prologue.pirateLootId==null)
+                "Капитан, налёт отражён. Мы не можем долго находиться на одном месте. Нужно ускорить восстановление М7. Используйте уже собранные материалы и продолжайте производство."
+            else prologue.stage.briefing
+        }else prologue.stage.briefing
+        return base+prologueResourceSummary().let{if(it.isEmpty())"" else "\n\n"+it}
+    }
     fun advancePrologue():Boolean{
         val discovered=prologue.visit(sector)
-        if(prologue.stage==PrologueProgress.Stage.PIRATES&&!prologue.briefingPending&&hp>0&&!docking.locked&&!wormhole.active&&sector==PrologueProgress.START_SECTOR&&!pirates.owns(PirateFleet.TUTORIAL_ID)&&pirates.spawnTutorial(currentSystem,playerPoint())){
-            log("ПРОЛОГ · пиратский налёт");return true
+        // A previous build may already have recorded a real player kill. Do not replay it.
+        if(sector==PrologueProgress.START_SECTOR&&prologue.acceptsFirstPirate&&hp>0&&!battle&&
+            journal.any{it.startsWith("Сюжет: уничтожен Пират ·")||it.startsWith("Бой: уничтожен Пират ·")}){
+            val wrecks=wreckField.all(currentSystem.id).filter{it.name.startsWith("Пират ·")}
+            val loot=cargoDebris.contacts(currentSystem.id).firstOrNull{c->(c.lots[CargoItem.ARMOR_PANEL]?:0)>0&&wrecks.any{it.position==c.position}}
+            if(prologue.pirateDefeated(loot?.id))return true
         }
-        if(!prologue.advance(hp,maxHull,armor,maxArmor,scanned,mined))return discovered
+        if(prologue.stage==PrologueProgress.Stage.PIRATES&&!prologue.briefingPending&&hp>0&&!battle&&!docking.locked&&!wormhole.active&&sector==PrologueProgress.START_SECTOR&&earlyRaidReady){
+            if(prologue.beginPirateWait(survey.activeSeconds))return true
+            if(prologue.pirateFallbackDue(survey.activeSeconds)&&!pirates.owns(PirateFleet.TUTORIAL_ID)&&pirates.spawnTutorial(currentSystem,playerPoint())){
+                log("ПРОЛОГ · пиратский налёт");return true
+            }
+        }
+        if(!prologue.advance(hp,maxHull,armor,maxArmor,scanned,mined,pirateReady=earlyRaidReady&&!battle))return discovered
         refreshProductionPlan();workshop.wake();suggestRepairDeposit()
         return true
     }
