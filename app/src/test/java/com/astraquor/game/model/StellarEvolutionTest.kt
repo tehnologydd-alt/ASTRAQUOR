@@ -14,7 +14,12 @@ class StellarEvolutionTest {
         assertEquals(4,remnants.map{CosmicRegions.remnant(it.id)!!.remnantIndex}.distinct().size)
         for(s in pulsars+remnants){
             val star=s.objects.filter{it.kind.stellar}.single().body
-            assertTrue(star.radius<=4_500.0)
+            // Pulsars use an enlarged gameplay scale; remnants stay compact.
+            if(CosmicRegions.pulsar(s.id)!=null) {
+                assertEquals(36_000.0,star.radius,.001)
+            } else {
+                assertEquals(3_500.0,star.radius,.001)
+            }
             assertNotEquals(SystemType.BINARY,s.type)
             assertTrue(SolarStorms.sample(s,100.0).isEmpty())
             CosmicRegions.remnant(s.id)?.let{field->
