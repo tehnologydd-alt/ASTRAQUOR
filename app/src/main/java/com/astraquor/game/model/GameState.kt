@@ -456,13 +456,12 @@ class GameState {
     fun damageTraffic(id:Int,amount:Int):Boolean=damageTrafficAt(sector,id,amount)
     fun damagePlayerTraffic(id:Int,amount:Int):Boolean{
         val victim=trafficContacts.firstOrNull{it.id==id}
-        val eligible=victim!=null&&!scriptedContact(id)&&!victim.civilian&&!victim.pirate&&victim.faction!=0&&hostileToPlayer(victim)
         val destroyed=damageTraffic(id,amount)
         // Hunt contracts complete only when their own encounter fleet is defeated.
         if(destroyed&&victim?.pirate==true)territoryFaction?.let{faction->
             reputationNotice(faction,playerDiplomacy.antiPiracy(faction),"Уничтожение пирата в секторе")
+            if(faction==0)recordFactionContract(FactionContract.VEKTAR,1)
         }
-        if(destroyed&&eligible)recordFactionContract(FactionContract.VEKTAR,1)
         if(destroyed&&victim!=null&&!victim.pirate&&!scriptedContact(id)&&victim.faction in 0..3)
             reputationNotice(victim.faction,playerDiplomacy.change(victim.faction,-10),"Уничтожение корабля")
         return destroyed
@@ -786,7 +785,7 @@ class GameState {
             val beneficiary=storyCampaign.contacts(sector).firstOrNull{it.id==910000}?.faction
             val reward=storyCampaign.advance(sector,time,player,destination)
             credits+=reward
-            if(reward>0&&beneficiary!=null)reputationNotice(beneficiary,playerDiplomacy.milestone(beneficiary,"rescue",15),"Спасение разведчика")
+            if(reward>0&&beneficiary!=null)reputationNotice(beneficiary,playerDiplomacy.milestone(beneficiary,"rescue",2),"Спасение разведчика")
             if(storyCampaign.missionResult.isNotEmpty())log("Сюжет: "+storyCampaign.missionResult)
         }
         if(convoyCampaign.sector==sector&&convoyCampaign.deliveryActive&&convoyCampaign.result.isEmpty()){
@@ -794,7 +793,7 @@ class GameState {
             val station=currentSystem.stations.indices.flatMap{stationPorts(it)}.minByOrNull{it.approach.distance(player)}?.approach
             credits+=convoyCampaign.advance(sector,time,player,station,cruiseEnabled&&!battle&&ionField==null&&shipApproach.active&&convoyCampaign.owns(shipApproach.targetId?:-1)&&trafficContacts.none{hostileToPlayer(it)&&it.distance(pose)<12000.0})
             if(convoyCampaign.result.isNotEmpty()){
-                if(convoyCampaign.result.startsWith("Конвой доставлен"))reputationNotice(0,playerDiplomacy.milestone(0,"convoy",15),"Сопровождение конвоя")
+                if(convoyCampaign.result.startsWith("Конвой доставлен"))reputationNotice(0,playerDiplomacy.milestone(0,"convoy",2),"Сопровождение конвоя")
                 storyCampaign.unread=true;log("Сюжет: "+convoyCampaign.result)
             }
         }
@@ -1043,12 +1042,25 @@ class GameState {
         if(delta==0||faction !in 0..3)return
         log("Дипломатия · "+Catalog.factions[faction].name+" · "+reason+" · "+(if(delta>0)"+" else "")+delta+" · "+playerDiplomacy.standing(faction).label)
     }
+    /** New campaigns earn access to ordinary work; starter assignments
+     * remain available at neutrality. Existing accepted work is never revoked. */
+    fun canOfferDynamicContracts(faction:Int)=canContactFaction(faction)&&
+        playerDiplomacy.standing(faction).dockingAllowed&&
+        (!prologue.active||playerDiplomacy.reputation(faction)>=PlayerStanding.FRIENDLY.min)
+    fun dynamicContractAccessMessage():String?{
+        if(!prologue.active)return null
+        val faction=territoryFaction?:return "Обычные контракты выдаются в системах знакомых фракций."
+        if(!prologue.factionKnown(faction))return "Сначала установите первый контакт с владельцем системы."
+        val score=playerDiplomacy.reputation(faction)
+        if(score>=PlayerStanding.FRIENDLY.min)return null
+        return "Обычные контракты: дружелюбный статус ("+score+" / +10). Повышайте репутацию через торговлю, начальные поручения и борьбу с пиратами."
+    }
     /** Called by the contract board with existing portrait/character IDs. */
     fun refreshDynamicContracts(now:Long,issuers:List<String>):List<DynamicContracts.Contract>{
         dynamicContracts.expire(now)
         val system=currentSystem
         val faction=territoryFaction
-        if(faction!=null&&canContactFaction(faction)&&playerDiplomacy.standing(faction).dockingAllowed&&issuers.isNotEmpty()){
+        if(faction!=null&&canOfferDynamicContracts(faction)&&issuers.isNotEmpty()){
             val cycle=(now/3600_000L).coerceIn(0,Int.MAX_VALUE.toLong()).toInt()
             if(cycle>dynamicContracts.cycle(system.id)){
                 val offers=ContractGenerator(0x41535452L).generate(system,galaxyOwnership.owner(sector),cycle,now,issuers)
@@ -1057,7 +1069,7 @@ class GameState {
         }
         return dynamicContracts.all().filter{it.status!=DynamicContracts.Status.EXPIRED&&
             (it.status!=DynamicContracts.Status.AVAILABLE||(it.originSystem==system.id&&it.faction==galaxyOwnership.owner(sector)&&
-                faction!=null&&playerDiplomacy.standing(faction).dockingAllowed))}
+                faction!=null&&canOfferDynamicContracts(faction)))}
     }
     /** A real player action satisfies at most one matching accepted contract. */
     fun contractSearchPoint(c:DynamicContracts.Contract)=TrafficPoint(
@@ -1097,7 +1109,7 @@ class GameState {
         val c=dynamicContracts.all().firstOrNull{it.id==id}?:return false
         val faction=territoryFaction?:return false
         if(c.originSystem!=currentSystem.id||c.faction!=galaxyOwnership.owner(sector)||
-            !canContactFaction(faction)||!playerDiplomacy.standing(faction).dockingAllowed)return false
+            !canOfferDynamicContracts(faction))return false
         if(c.kind==DynamicContracts.Kind.DELIVERY){
             val freight=c.freight?:return false
             if(dockedStation!=contractPickupStation(c)||!cargoHold.canAdd(freight.item,freight.quantity))return false
@@ -1211,6 +1223,15 @@ class GameState {
         storyCampaign.unread=true
         return true
     }
+    fun firstContactFollowUp(faction:Int,peaceful:Boolean):String{
+        val name=Catalog.factions[faction].name
+        val score=playerDiplomacy.reputation(faction)
+        val reply=if(peaceful)"Ваши объяснения приняты к сведению. Это не означает, что мы вам доверяем." else "Ваш отказ внесён в протокол. Мы продолжим наблюдение за вами."
+        val access=if(playerDiplomacy.standing(faction).dockingAllowed)
+            "Временная стыковка разрешена. Для торговли и добычи оформите отдельные разрешения."
+        else "Стыковка и разрешения недоступны до восстановления отношений."
+        return name+": «"+reply+" "+access+"»\n\nАСТРА: Репутация "+(if(score>0)"+" else "")+score+" · "+playerDiplomacy.standing(faction).label+". Откройте «Фракции» → "+name+" → соглашения. Начальное поручение находится в «Заданиях» → «Контракты». Обычные контракты появятся при репутации +10. Главная цель остаётся прежней — найти дорогу домой."
+    }
     fun factionOfferVisible(c:FactionContract)=factionContracts.phase(c)!=ContractPhase.AVAILABLE||
         (canContactFaction(c.faction)&&playerDiplomacy.standing(c.faction).dockingAllowed)
     fun factionReparationCost(faction:Int)=if(canContactFaction(faction))playerDiplomacy.reparationCost(faction) else 0
@@ -1229,10 +1250,10 @@ class GameState {
         val standing=playerDiplomacy.standing(faction)
         if(!standing.dockingAllowed)return "Канал открыт. Уничтожайте пиратов в нашем секторе или выплатите компенсацию за ущерб. После восстановления отношений откроются контракты и торговля."
         return when(FactionContract.forFaction(faction)?.let{factionContracts.phase(it)}){
-            ContractPhase.AVAILABLE->"Капитан M7, вы в нашей зоне связи. Доступен новый контракт. Условия доступны в разделе «Задания»."
+            ContractPhase.AVAILABLE->"Капитан M7, ваше присутствие пока терпимо. Готовы предложить проверочное поручение. Условия доступны в разделе «Задания»."
             ContractPhase.ACTIVE->"Капитан, ваш контракт остаётся в работе. Мы ожидаем результаты."
             ContractPhase.READY->"Капитан M7, результаты готовы к передаче. Вы можете получить награду."
-            else->"Приветствуем M7 в нашем секторе. Соглашения доступны в разделе «Фракции»."
+            else->if(canOfferDynamicContracts(faction))"Ваш корабль заслужил доверие. Обычные контракты доступны в разделе «Задания»." else "Ваш корабль остаётся под наблюдением. Торгуйте, выполняйте поручения и помогайте бороться с пиратами. Постоянные контракты откроются при дружелюбии (+10)."
         }
     }
     private var radioSector:String?=null

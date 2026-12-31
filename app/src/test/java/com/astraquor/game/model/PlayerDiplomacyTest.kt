@@ -15,19 +15,19 @@ class PlayerDiplomacyTest {
         val d=PlayerDiplomacy()
         assertEquals(0,d.trade(2,10000));assertEquals(1,d.trade(2,10000))
         assertEquals(15,d.milestone(2,"rescue",15));assertEquals(0,d.milestone(2,"rescue",15))
-        assertEquals(23,d.trade(2,10000000));assertEquals(39,d.reputation(2))
+        assertEquals(2,d.trade(2,10000000));assertEquals(18,d.reputation(2))
         d.trade(1,12000)
         val copy=PlayerDiplomacy();assertTrue(copy.restore(d.encode()))
-        assertEquals(39,copy.reputation(2));assertEquals(0,copy.milestone(2,"rescue",15))
+        assertEquals(18,copy.reputation(2));assertEquals(0,copy.milestone(2,"rescue",15))
         assertEquals(1,copy.trade(1,8000))
         copy.reset();assertEquals(0,copy.reputation(2))
     }
     @Test fun recoveryWorksEvenWhenTradeAndDockingAreClosed(){
         val d=PlayerDiplomacy()
         d.change(2,-85)
-        assertFalse(d.canDock(2));assertEquals(6,d.antiPiracy(2))
+        assertFalse(d.canDock(2));assertEquals(2,d.antiPiracy(2))
         assertTrue(d.reparationCost(2)>0)
-        repeat(10){d.reparation(2)}
+        repeat(11){d.reparation(2)}
         assertEquals(0,d.reputation(2));assertTrue(d.canDock(2))
         assertEquals(0,d.reparation(2));assertEquals(0,d.reputation(1))
         repeat(30){d.antiPiracy(2)}

@@ -319,6 +319,10 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 status.addView(t.text(if(contact)"В зоне связи" else "Вне сектора фракции",10.5f,if(contact)positive else t.muted,true))
                 card.addView(status)
                 card.addView(t.text("Скидка на покупки: "+s.playerDiplomacy.tradeDiscount(i)+"% · +10: 3% · +40: 6% · +80: 10%",10.5f,t.gold))
+                if(s.prologue.active)card.addView(t.text(
+                    if(score>=PlayerStanding.FRIENDLY.min)"Обычные контракты открыты"
+                    else "Обычные контракты: "+score+" / +10 · начальное поручение доступно при нейтралитете",
+                    10.5f,if(score>=PlayerStanding.FRIENDLY.min)positive else t.gold,true))
                 card.addView(t.text("СОГЛАШЕНИЯ",12f,t.orange,true))
                 fun agreement(title:String,state:String,stateColor:Int,description:String,button:String?,enabled:Boolean,action:()->Unit){
                     val row=t.row().apply{background=t.panel(0xff142432.toInt());gravity=android.view.Gravity.CENTER_VERTICAL;setPadding(t.dp(4),t.dp(3),t.dp(4),t.dp(3))}
@@ -380,7 +384,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         else->0xffff777d.toInt()
     }
     private fun contractObjective(c:FactionContract)=when(c){
-        FactionContract.VEKTAR->"Уничтожьте 2 военных корабля других фракций, уже враждебных M7. Гражданские цели не засчитываются."
+        FactionContract.VEKTAR->"Уничтожьте 2 пиратских корабля в системах Векторов. Гражданские и военные корабли фракций не засчитываются."
         FactionContract.SIRAN->"Найдите новую аномалию и завершите её исследование."
         FactionContract.TARGON->"Продайте 20 т стали на станции Таргонов. Требуется торговое разрешение; обычная цена продажи сохраняется."
         FactionContract.ELIOR->"Выпустите разведчиков. Засчитываются 3 новых месторождения или сигнатуры, обнаруженные ими."
@@ -2481,6 +2485,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val contractHeader=t.text("",10.5f,t.muted)
                 body.addView(t.text("Контракты",13f,t.orange,true))
                 body.addView(contractHeader)
+                val accessHint=t.text("",10.5f,t.gold,true)
+                body.addView(accessHint)
                 tabs(body,listOf("Все","Доступные","В работе","Забрать награду"),contractFilter){contractFilter=it;open(page)}
                 val contractList=t.column();body.addView(contractList)
                 val targets=MissionTracking.generalTargets
@@ -2489,6 +2495,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 var lastPhases=""
                 fun refreshContracts(){
                     val dynamic=s.refreshDynamicContracts(System.currentTimeMillis(),s.territoryFaction?.let{listOf("scout_"+it,"interceptor_"+it)}?:emptyList())
+                    val accessMessage=s.dynamicContractAccessMessage()
+                    accessHint.text=accessMessage?:""
+                    accessHint.visibility=if(accessMessage==null)View.GONE else View.VISIBLE
                     val pending=s.dynamicContracts.pendingRewards().map{it.id}.toSet()
                     s.trackedMissionKeys()
                     val values=titles.indices.map{s.generalMissionProgress(it)}

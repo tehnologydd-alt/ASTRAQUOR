@@ -92,7 +92,7 @@ class MainActivity:AndroidApplication(){
             if(!state.respondFirstContact(faction,peaceful))return
             if(!suppressSave)store.save(state,true)
             hud.refresh()
-            android.widget.Toast.makeText(this,if(peaceful)"Намерения приняты к сведению. Репутация +1" else "Отказ отмечен. Репутация −1",android.widget.Toast.LENGTH_LONG).show()
+            notifyAnomalyDialogue(state.firstContactFollowUp(faction,peaceful))
         }
         audio.playNotice()
         rewardDialog=MissionUi.show(Theme(this),"Первый контакт · "+Catalog.factions[faction].name,"Представитель фракции",

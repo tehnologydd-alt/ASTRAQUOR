@@ -78,17 +78,17 @@ class PlayerDiplomacy {
         return reputation[faction]-old
     }
     /** Trade builds friendly relations, not an alliance. Count actual turnover
-     * instead of number of transactions, so splitting orders grants no bonus. */
+     * instead of number of transactions. A single trade yields at most +2. */
     fun trade(faction:Int,value:Long):Int{
         if(faction !in reputation.indices||value<=0||!standing(faction).tradingAllowed||reputation[faction]>=39)return 0
         val sum=tradeRemainder[faction]+value.coerceAtMost(50_000_000L)
         tradeRemainder[faction]=sum%20_000L
-        return change(faction,minOf((sum/20_000L).toInt(),39-reputation[faction]))
+        return change(faction,minOf((sum/20_000L).toInt(),2,39-reputation[faction]))
     }
     /** Anti-piracy work is accepted even while docking and contracts are suspended. */
     fun antiPiracy(faction:Int):Int{
         val old=reputation(faction)
-        return if(old>=39)0 else change(faction,minOf(if(old<0)6 else 2,39-old))
+        return if(old>=39)0 else change(faction,minOf(2,39-old))
     }
     fun reparationCost(faction:Int):Int{
         if(faction !in reputation.indices||reputation[faction]>=0)return 0

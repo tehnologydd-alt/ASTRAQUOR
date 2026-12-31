@@ -2,10 +2,10 @@ package com.astraquor.game.model
 
 /** Initial, independent faction assignments. Progress begins only on acceptance. */
 enum class FactionContract(val faction:Int,val title:String,val objective:String,val target:Int,val credits:Int,val reputation:Int){
-    VEKTAR(0,"Боевой патруль","Уничтожить 2 враждебных M7 военных корабля других фракций.",2,8000,12),
-    SIRAN(1,"Данные об аномалиях","Завершить исследование новой аномалии.",1,7000,12),
-    TARGON(2,"Промышленная поставка","Продать 20 т стали на станции Таргонов.",20,5000,12),
-    ELIOR(3,"Глубокая разведка","Открыть разведчиками 3 новых месторождения или сигнатуры.",3,6000,12);
+    VEKTAR(0,"Боевой патруль","Уничтожить 2 пиратских корабля в системе Векторов.",2,8000,2),
+    SIRAN(1,"Данные об аномалиях","Завершить исследование новой аномалии.",1,7000,2),
+    TARGON(2,"Промышленная поставка","Продать 20 т стали на станции Таргонов.",20,5000,2),
+    ELIOR(3,"Глубокая разведка","Открыть разведчиками 3 новых месторождения или сигнатуры.",3,6000,2);
     companion object { fun forFaction(faction:Int)=values().firstOrNull{it.faction==faction} }
 }
 enum class ContractPhase(val label:String){AVAILABLE("Доступен"),ACTIVE("В работе"),READY("Награда доступна"),CLAIMED("Завершён")}

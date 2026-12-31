@@ -17,7 +17,7 @@ object DynamicContracts {
     }
     enum class Status { AVAILABLE, ACCEPTED, COMPLETED, FAILED, EXPIRED }
     enum class Difficulty(val reputationPercent:Int) {
-        EASY(1), NORMAL(2), HARD(3), VERY_HARD(5)
+        EASY(1), NORMAL(2), HARD(2), VERY_HARD(2)
     }
     /** Reward items must be validated against the existing resource and missile catalog
      * by the generator. Equipment, modules and blueprints are not reward categories. */

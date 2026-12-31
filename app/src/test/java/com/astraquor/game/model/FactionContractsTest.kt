@@ -13,6 +13,32 @@ class FactionContractsTest {
         assertTrue(s.claim(c));assertFalse(s.claim(c))
         assertFalse(s.record(c,1))
     }
+    @Test fun newCampaignContractsRequireFriendlyStanding(){
+        val s=GameState()
+        val faction=2
+        s.sector=GalaxyCatalog.systems.first{s.galaxyOwnership.owner(it.name)==GalaxyOwner.TARGON&&it.stations.isNotEmpty()}.name
+        s.prologue.restore("READY:0")
+        assertFalse(s.canOfferDynamicContracts(faction))
+        assertTrue(s.respondFirstContact(faction,true))
+        assertEquals(1,s.playerDiplomacy.reputation(faction))
+        assertTrue(s.factionOfferVisible(FactionContract.TARGON))
+        assertTrue(s.requestFactionTradePermit(faction))
+        assertTrue(s.requestFactionAgreement(faction,DiplomaticAgreement.MINING))
+        assertFalse(s.canOfferDynamicContracts(faction))
+        val now=3600_000L*5
+        val issuers=listOf("scout_2")
+        assertTrue(s.refreshDynamicContracts(now,issuers).isEmpty())
+        s.playerDiplomacy.change(faction,9)
+        assertTrue(s.canOfferDynamicContracts(faction))
+        val offers=s.refreshDynamicContracts(now,issuers)
+        assertTrue(offers.isNotEmpty())
+        s.playerDiplomacy.change(faction,-1)
+        assertFalse(s.canOfferDynamicContracts(faction))
+        assertTrue(s.refreshDynamicContracts(now,issuers).isEmpty())
+        assertFalse(s.acceptDynamicContract(offers.first().id,now))
+        assertTrue(FactionContract.values().all{it.reputation in 1..2})
+        assertTrue(DynamicContracts.Difficulty.values().all{it.reputationPercent in 1..2})
+    }
     @Test fun persistenceAndReset(){
         val s=PlayerContracts();val c=FactionContract.TARGON
         s.accept(c);s.record(c,7)
