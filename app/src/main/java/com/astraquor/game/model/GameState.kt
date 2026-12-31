@@ -8,6 +8,7 @@ import com.badlogic.gdx.math.Vector3
 import com.astraquor.game.render.ShipScale
 
 class GameState {
+    val survey=SectorSurvey()
     val crew=CrewProgress()
     var credits = 1248000
     var speed = 0
@@ -254,7 +255,7 @@ class GameState {
     }
     fun collectDebris(id:Int)=collectDebrisBatch(setOf(id)).units
     private val territoryNavigation=TerritoryNavigation(diplomacy){galaxyOwnership.owner(it.name)}
-    val currentSystem get()=GalaxyCatalog.get(sector)
+    val currentSystem get()=BinaryOrbit.at(GalaxyCatalog.get(sector),survey.activeSeconds)
     val jumpRange get()=homeCampaign.jumpRange
     fun jumpDistanceTo(destination:String)=GalaxyCatalog.jumpDistance(sector,destination)
     fun inJumpRange(destination:String)=jumpDistanceTo(destination) in 1..jumpRange
@@ -783,7 +784,6 @@ class GameState {
         val operations=StationLandingSignals.operations(trafficContacts,docking.port,docking.phase,docking.paused||docking.obstruction.isNotEmpty())
         stationLandingSignals.update(dt,reservedTrafficPorts(sector).associateWith{PortOperation.BLOCKED}+operations)
     }
-    val survey=SectorSurvey()
     val routeBookmarks=RouteBookmarks()
     val research=ResearchLedger()
     val wormhole=WormholeTransit()

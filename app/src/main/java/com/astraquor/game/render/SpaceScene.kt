@@ -195,7 +195,7 @@ class SpaceScene:ApplicationAdapter(){
             return
         }
         val p=pose
-        val field=GalaxyEnvironment.sunlight(visualSystem,p.x,p.y,p.z,skyProfile)
+        val field=GalaxyEnvironment.sunlight(com.astraquor.game.model.BinaryOrbit.at(visualSystem,celestialEventTime),p.x,p.y,p.z,skyProfile)
         solarField=field
         val inverse=if(local)p.rotation().conjugate() else null
         fun setRay(light:DirectionalLight,ray:SolarRay,gain:Float){

@@ -110,7 +110,7 @@ internal class CelestialTrial{
     @Synchronized fun snapshot():Frame?{
         if(!active)return null
         val clip=clip(mode)
-        val time=clip.start+elapsed
+        val time=if(mode==Mode.BINARY)BinaryOrbit.period(binarySystems[binaryIndex])*elapsed/clip.duration else clip.start+elapsed
         var observer=TrafficPoint(0.0,0.0,0.0)
         var focus=observer
         var title=mode.label
@@ -141,14 +141,14 @@ internal class CelestialTrial{
             }
             Mode.BINARY->{
                 val target=binarySystems[binaryIndex];sector=target.name
-                val stars=target.objects.filter{it.kind.stellar}
+                val stars=BinaryOrbit.at(target,0.0).objects.filter{it.kind.stellar}
                 val a=centre(stars[0].body);val b=centre(stars[1].body)
                 val axis=(b-a).unit();val side=cross(axis,TrafficPoint(0.0,1.0,0.0)).unit()
-                focus=(a+b)*.5
-                val angle=elapsed/clip.duration*1.0
-                observer=focus+(side*cos(angle)+axis*(sin(angle)*.55)+TrafficPoint(0.0,.22,0.0)).unit()*(a.distance(b)*1.75)
+                focus=BinaryOrbit.centre(target)?:(a+b)*.5
+                // Fixed observation point: apparent motion comes from both stars.
+                observer=focus+(side+TrafficPoint(0.0,.75,0.0)).unit()*(a.distance(b)*2.35)
                 title="Двойная звезда · "+target.name
-                status=stars.joinToString(" + "){it.kind.label}+" · "+(binaryIndex+1)+"/"+binarySystems.size
+                status=stars.joinToString(" + "){it.kind.label}+" · Орбита (ускорено) · "+(binaryIndex+1)+"/"+binarySystems.size
             }
             Mode.QUASAR->{
                 quasar=CosmicRegions.previewQuasar(quasarIndex)
