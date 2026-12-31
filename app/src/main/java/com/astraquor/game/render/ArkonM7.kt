@@ -518,83 +518,39 @@ object ArkonM7 {
             }
             mounts.add(Hardpoint("M7_"+id,x,y+.18f,z,r))
         }
-        // Geometric trace of the triangular, segmented ASTRAQUOR logo.
-        // White M7 registration is drawn with polygon strokes, not a font.
-        // Fit flush painted nameplates over the real hull envelope. No
-        // collision volume or aperture is introduced; both sides read normally.
-        fun servicePlaque(side:Int,hab:Boolean){
-            val center=if(hab)4.37f else -4.85f
-            val cy=if(hab)-.065f else .075f
-            val halfZ=if(hab).66f else .69f
-            val halfY=if(hab).154f else .175f
-            val slope=if(hab).27f else -.36f
-            val n=v(side.toFloat(),0f,slope).nor()
-            val bounds=listOf<(Vector3)->Float>(
-                {q->q.z-center-halfZ},{q->center-halfZ-q.z},
-                {q->q.y-cy-halfY},{q->cy-halfY-q.y})
-            var front=0f
-            for(face in faces){
-                var polygon=listOf(face.a,face.b,face.c)
-                for(bound in bounds){polygon=clip(polygon,bound,true);if(polygon.isEmpty())break}
-                for(q in polygon)front=max(front,side*q.x+slope*(q.z-center))
+        /** Paint each marking into the existing outer armor triangles.
+         * Splitting changes only material coordinates; every resulting vertex
+         * remains on its original triangle, with no offset, backing or flange. */
+        fun paintStencils(){
+            for(stencil in ArkonExpedition.stencils){
+                val original=faces.toList();faces.clear()
+                val bounds=listOf<(Vector3)->Float>(
+                    {q->q.z-stencil.z-stencil.halfZ},{q->stencil.z-stencil.halfZ-q.z},
+                    {q->q.y-stencil.y-stencil.halfY},{q->stencil.y-stencil.halfY-q.y})
+                for(face in original){
+                    if(face.surface!=Surface.ARKON_EXP_SIDE){faces.add(face);continue}
+                    val points=listOf(face.a,face.b,face.c)
+                    var inside=points
+                    for(bound in bounds){
+                        inside=clip(inside,bound,true)
+                        if(inside.size<3)break
+                    }
+                    if(inside.size<3){faces.add(face);continue}
+                    val n=face.normal()
+                    fun emit(poly:List<Vector3>,surface:Surface){
+                        for(i in 1 until poly.lastIndex)tri(poly[0],poly[i],poly[i+1],surface,n)
+                    }
+                    // Partition the original triangle into four potential
+                    // outside pieces and the interior patch. No overlapping faces.
+                    var rest=points
+                    for(bound in bounds){
+                        emit(clip(rest,bound,false),face.surface)
+                        rest=clip(rest,bound,true)
+                        if(rest.size<3)break
+                    }
+                    emit(rest,stencil.surface)
+                }
             }
-            front+=.012f
-            fun pt(z:Float,y:Float)=v(side*(front-slope*(z-center)),y,z)
-            quad(pt(center-halfZ,cy-halfY),pt(center+halfZ,cy-halfY),
-                pt(center+halfZ,cy+halfY),pt(center-halfZ,cy+halfY),
-                if(hab)Surface.ARKON_EXP_HAB else Surface.ARKON_EXP_ENG,n)
-        }
-        fun marking(side:Int){
-            // Fit a single clean nameplate to the real forebody envelope.
-            // Evaluate clipped triangles, not just their vertices, so no
-            // overlapping panel can hide a letter at an oblique angle.
-            val center=2.87f;val cy=.25f
-            val halfZ=.77f;val halfY=.29f;val slope=.20f
-            val n=v(side.toFloat(),0f,slope).nor()
-            val bounds=listOf<(Vector3)->Float>(
-                {q->q.z-center-halfZ},{q->center-halfZ-q.z},
-                {q->q.y-cy-halfY},{q->cy-halfY-q.y})
-            var front=1.30f
-            for(face in faces){
-                var polygon=listOf(face.a,face.b,face.c)
-                for(bound in bounds){polygon=clip(polygon,bound,true);if(polygon.isEmpty())break}
-                for(q in polygon)front=max(front,side*q.x+slope*(q.z-center))
-            }
-            front+=.024f
-            fun pt(z:Float,y:Float,offset:Float=0f)=v(side*(front-slope*(z-center)+offset),y,z)
-            val corners=listOf(pt(center-halfZ,cy-halfY),pt(center+halfZ,cy-halfY),
-                pt(center+halfZ,cy+halfY),pt(center-halfZ,cy+halfY))
-            quad(corners[0],corners[1],corners[2],corners[3],Surface.ARKON_BADGE_BACK,n)
-            val inner=corners.map{q->q.cpy().add(-side*.30f,0f,0f)}
-            for(i in 0..3){
-                val j=(i+1)%4
-                val outward=corners[j].cpy().sub(corners[i]).crs(inner[i].cpy().sub(corners[i]))
-                quad(corners[i],corners[j],inner[j],inner[i],Surface.ARKON_NOZZLE_METAL,outward)
-            }
-            quad(inner[3],inner[2],inner[1],inner[0],Surface.ARKON_BADGE_BACK,n.cpy().scl(-1f))
-            // White original triangular emblem on the left and bold M7 on
-            // the right, untextured and unaffected by lighting.
-            fun point(u:Float,vv:Float)=pt(center-side*u,cy+vv,.006f)
-            fun poly(vararg a:Float){
-                val ps=a.toList().chunked(2).map{point(it[0],it[1])}
-                for(i in 1 until ps.lastIndex)tri(ps[0],ps[i],ps[i+1],Surface.MARK,n)
-            }
-            fun emblem(vararg a:Float){
-                val mapped=a.mapIndexed{i,q->if(i%2==0)-.43f+q*.53f else q*.43f}.toFloatArray()
-                poly(*mapped)
-            }
-            emblem(0f,.56f,-.16f,.23f,-.055f,.28f,.05f,.40f)
-            emblem(-.20f,.16f,-.48f,-.38f,-.11f,-.18f,-.22f,-.13f,-.10f,.13f)
-            emblem(.16f,.22f,.48f,-.38f,.09f,-.19f,.19f,-.10f,.09f,.13f)
-            emblem(-.08f,.16f,.08f,.16f,.14f,-.10f,0f,-.04f,-.14f,-.10f)
-            emblem(-.08f,-.18f,.08f,-.18f,0f,-.34f)
-            fun stroke(a:Float,b:Float,c:Float,d:Float){
-                val dx=c-a;val dy=d-b;val k=.031f/sqrt(dx*dx+dy*dy)
-                poly(a-dy*k,b+dx*k,c-dy*k,d+dx*k,c+dy*k,d-dx*k,a+dy*k,b-dx*k)
-            }
-            stroke(-.06f,-.18f,-.06f,.18f);stroke(-.06f,.18f,.09f,-.015f)
-            stroke(.09f,-.015f,.24f,.18f);stroke(.24f,.18f,.24f,-.18f)
-            stroke(.36f,.18f,.65f,.18f);stroke(.65f,.18f,.44f,-.18f)
         }
     }
     /** Isolated cutaway of one deck, using real-scale catalogue fighter meshes.
@@ -651,7 +607,7 @@ object ArkonM7 {
                 m.ring(x*.54f,-.29f,5.27f,.40f,.25f),
                 m.ring(x*.30f,-.18f,7.35f,.12f,.09f)),Surface.ARKON_DARK)
             for(j in 0..4){
-                if(j==2||j==3)continue // leave the HAB service plaque unobstructed
+                if(j==2||j==3)continue // leave the HAB painted marking unobstructed
                 val z=2.54f+j*.78f
                 val rx=1.73f-j*.205f
                 m.block(x*(rx-.10f),.11f-j*.035f,z,.17f,.13f,.58f,Surface.ARKON_GRAPHITE)
@@ -728,11 +684,7 @@ object ArkonM7 {
         m.engine(0f,-.06f,-6.93f,.73f)
         m.engine(-1.18f,-.08f,-6.06f,.52f)
         m.engine(1.18f,-.08f,-6.06f,.52f)
-        for(side in listOf(-1,1)){
-            m.servicePlaque(side,true)
-            m.servicePlaque(side,false)
-            m.marking(side)
-        }
+        m.paintStencils()
         val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
         return Ship(NAME,LENGTH,m.faces.toList(),radius,m.nozzles.toList(),m.mounts.toList())
     }

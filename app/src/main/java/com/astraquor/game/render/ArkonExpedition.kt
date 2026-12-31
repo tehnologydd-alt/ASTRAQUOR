@@ -19,36 +19,32 @@ object ArkonExpedition{
         val v=((y-Y_MIN)/Y_SPAN).coerceIn(.004f,.996f)
         return VektarMetal.UV(u,(v+if(x<0f)1f else 0f)*.25f)
     }
-    private fun labelIndex(s:VektarFleet.Surface)=when(s){
-        VektarFleet.Surface.ARKON_EXP_HAB->0
-        VektarFleet.Surface.ARKON_EXP_ENG->1
-        VektarFleet.Surface.ARKON_EXP_ROOF->2
-        VektarFleet.Surface.ARKON_EXP_STRIPE->3
-        else->-1
-    }
-    fun decal(s:VektarFleet.Surface)=side(s)||labelIndex(s)>=0
-    // One unique strip per real exterior bevel. U is reversed on port so
-    // stencils read normally from either side; V tracks the tapered armor.
+    // One high-resolution stencil strip per marking. Geometry uses these
+    // very same bounds to partition the real armor, instead of floating signs.
+    data class Stencil(val surface:VektarFleet.Surface,val z:Float,val y:Float,
+        val halfZ:Float,val halfY:Float,val atlasY:Int)
+    private const val STENCIL_HEIGHT=106
+    val stencils=listOf(
+        Stencil(VektarFleet.Surface.ARKON_EXP_HAB,4.37f,-.105f,.66f,.065f,512),
+        Stencil(VektarFleet.Surface.ARKON_EXP_ENG,-4.85f,-.065f,.69f,.085f,618),
+        Stencil(VektarFleet.Surface.ARKON_EXP_SERVICE,2.87f,-.115f,.72f,.115f,724))
+    fun decal(s:VektarFleet.Surface)=side(s)||stencils.any{it.surface==s}||
+        s==VektarFleet.Surface.ARKON_EXP_ROOF||s==VektarFleet.Surface.ARKON_EXP_STRIPE
     fun uv(s:VektarFleet.Surface,x:Float,y:Float,z:Float):VektarMetal.UV{
-        val index=labelIndex(s)
-        if(index<0)return uv(x,y,z)
-        if(index==2){
+        if(s==VektarFleet.Surface.ARKON_EXP_ROOF){
             val u=((z+.44f)/2.12f).coerceIn(0f,1f)
             val v=((abs(x)-1.328f)/.704f).coerceIn(0f,1f)
             return VektarMetal.UV(u,(832f+4f+152f*v)/HEIGHT)
         }
-        if(index==3){
+        if(s==VektarFleet.Surface.ARKON_EXP_STRIPE){
             val u=((z-4.50f)/1.03f).coerceIn(0f,1f)
             val v=((abs(x)-.43f)/.82f).coerceIn(0f,1f)
             return VektarMetal.UV(u,(992f+2f+28f*v)/HEIGHT)
         }
-        val center=if(index==0)4.37f else -4.85f
-        val cy=if(index==0)-.065f else .075f
-        val halfZ=if(index==0).66f else .69f
-        val halfY=if(index==0).154f else .175f
-        val t=((z-center+halfZ)/(2f*halfZ)).coerceIn(0f,1f)
-        val v=((y-cy+halfY)/(2f*halfY)).coerceIn(0f,1f)
-        return VektarMetal.UV(if(x>0f)1f-t else t,(512f+index*160f+4f+152f*v)/HEIGHT)
+        val label=stencils.firstOrNull{it.surface==s}?:return uv(x,y,z)
+        val t=((z-label.z+label.halfZ)/(2f*label.halfZ)).coerceIn(0f,1f)
+        val v=((y-label.y+label.halfY)/(2f*label.halfY)).coerceIn(0f,1f)
+        return VektarMetal.UV(if(x>0f)1f-t else t,(label.atlasY+2f+(STENCIL_HEIGHT-4f)*v)/HEIGHT)
     }
     private fun hash(x:Int,y:Int):Int{
         var h=x*374761393+y*668265263
@@ -113,48 +109,81 @@ object ArkonExpedition{
                 rect(side,z,-.085f,.075f,.061f,rgba(if(side==0)0x64ffaa else 0xff6262,40))
             }
         }
-        // The upper flank markings have their own atlas area, with a dark
-        // outline, copper warning stripe, bolts and readable stencil numbers.
+        // Service names are paint on the armor. No metallic raised edging
+        // or simulated mounting screws; preserve the tiny status lights.
         fun panelRect(x0:Int,y0:Int,x1:Int,y1:Int,rgb:Int){
             for(y in y0 until y1)for(x in x0 until x1)data[y*WIDTH+x]=rgb
         }
         for((index,name) in listOf("HAB-07","ENG-3A").withIndex()){
-            val b=512+index*160
-            for(y in b until b+160)for(x in 0 until WIDTH)
-                data[y*WIDTH+x]=paint(0xe9dfcf,(hash(x,y)-128)/28)
-            // Rounded, double-edged metal flange with inset face.
-            for(y in 9 until 151)for(x in 22 until 1002){
-                val dx=max(0,max(58-x,x-966))
-                val dy=max(0,max(30-y,y-130))
-                val corner=dx*dx/1296f+dy*dy/441f
-                if(corner<=1f)data[(b+y)*WIDTH+x]=rgba(0x293138)
+            val label=stencils[index];val b=label.atlasY
+            for(y in b until b+STENCIL_HEIGHT)for(x in 0 until WIDTH){
+                val yy=label.y-label.halfY+(y-b+.5f)/STENCIL_HEIGHT*2f*label.halfY
+                val zz=label.z-label.halfZ+(x+.5f)/WIDTH*2f*label.halfZ
+                val colour=if(yy<-.18f)0x242c32 else if(yy<-.145f)0x30353a else 0xeee4d3
+                val panel=floor((zz+7.8f)/.64f).toInt()
+                data[y*WIDTH+x]=paint(colour,(hash(x,y)-128)/28+(hash(panel,7)-128)/18)
             }
-            panelRect(58,b+18,966,b+142,rgba(0x8b8980))
-            panelRect(67,b+26,957,b+134,rgba(0xc2b9a8))
-            panelRect(75,b+34,949,b+126,rgba(0xd8d0bf))
-            for(x in listOf(91,923))for(y in listOf(b+34,b+119))
-                panelRect(x,y,x+10,y+7,rgba(0x40474b))
-            panelRect(115,b+49,145,b+110,rgba(0x333b42))
-            panelRect(121,b+55,139,b+104,rgba(if(index==1)0xffbb62 else 0x7ce3e6,0))
-            panelRect(879,b+49,909,b+110,rgba(0x333b42))
-            panelRect(885,b+55,903,b+104,rgba(0xffcc82,0))
-            val step=15
+            // Flat paint lines and marker lights, not a separate plate.
+            for(y in listOf(b+20,b+84))panelRect(108,y,917,y+3,rgba(0x858077))
+            panelRect(117,b+37,143,b+69,rgba(0x313b40))
+            panelRect(121,b+41,139,b+65,rgba(if(index==1)0xffbb62 else 0x7ce3e6,0))
+            panelRect(881,b+37,907,b+69,rgba(0x313b40))
+            panelRect(885,b+41,903,b+65,rgba(0xffcc82,0))
+            val step=16
             val start=(WIDTH-(name.length*6-1)*step)/2
             for((i,ch) in name.withIndex()){
                 val glyph=glyphs[ch]?:continue
                 for(row in 0..6)for(col in 0..4)if(glyph[row*5+col]=='1'){
                     val x=start+(i*6+col)*step
-                    val y=b+42+(6-row)*11
-                    panelRect(x,y,x+step,y+11,rgba(0x252e34))
+                    val y=b+25+(6-row)*8
+                    panelRect(x,y,x+step,y+8,rgba(0x252e34))
                 }
             }
-            if(index==1)for(y in 45 until 112)for(x in 158 until 211){
-                val half=(y-45)*.40f
-                val rel=abs(x-184f)
-                if(rel<=half&&(rel>=half-5f||y>=105||abs(x-184)<3&&y in 68..90))
-                    data[(b+y)*WIDTH+x]=rgba(0xc06925)
+        }
+        // The original white triangular emblem and M7 registration, now
+        // printed on a graphite paint swatch on the underlying armor itself.
+        val registration=stencils[2]
+        val rb=registration.atlasY
+        for(y in rb until rb+STENCIL_HEIGHT)for(x in 0 until WIDTH){
+            val yy=registration.y-registration.halfY+(y-rb+.5f)/STENCIL_HEIGHT*2f*registration.halfY
+            val base=if(yy<-.18f)0x242c32 else if(yy<-.145f)0x30353a else 0xeee4d3
+            val painted=x in 27..996&&y-rb in 6..99
+            data[y*WIDTH+x]=paint(if(painted)0x27313b else base,(hash(x,y)-128)/28)
+        }
+        fun poly(vararg coords:Float){
+            val n=coords.size/2
+            fun px(i:Int)=(coords[i*2]+.77f)/1.54f*WIDTH
+            fun py(i:Int)=(coords[i*2+1]+.29f)/.58f*STENCIL_HEIGHT
+            val x0=floor((0 until n).minOf{px(it)}).toInt().coerceIn(0,WIDTH-1)
+            val x1=ceil((0 until n).maxOf{px(it)}).toInt().coerceIn(0,WIDTH-1)
+            val y0=floor((0 until n).minOf{py(it)}).toInt().coerceIn(0,STENCIL_HEIGHT-1)
+            val y1=ceil((0 until n).maxOf{py(it)}).toInt().coerceIn(0,STENCIL_HEIGHT-1)
+            for(y in y0..y1)for(x in x0..x1){
+                var inside=false;var j=n-1
+                for(i in 0 until n){
+                    val yi=py(i);val yj=py(j)
+                    if((yi>y+.5f)!=(yj>y+.5f)&&x+.5f<(px(j)-px(i))*(y+.5f-yi)/(yj-yi)+px(i))inside=!inside
+                    j=i
+                }
+                if(inside)data[(rb+y)*WIDTH+x]=rgba(0xf2f0e9)
             }
         }
+        fun emblem(vararg a:Float){
+            val mapped=a.mapIndexed{i,q->if(i%2==0)-.43f+q*.53f else q*.43f}.toFloatArray()
+            poly(*mapped)
+        }
+        emblem(0f,.56f,-.16f,.23f,-.055f,.28f,.05f,.40f)
+        emblem(-.20f,.16f,-.48f,-.38f,-.11f,-.18f,-.22f,-.13f,-.10f,.13f)
+        emblem(.16f,.22f,.48f,-.38f,.09f,-.19f,.19f,-.10f,.09f,.13f)
+        emblem(-.08f,.16f,.08f,.16f,.14f,-.10f,0f,-.04f,-.14f,-.10f)
+        emblem(-.08f,-.18f,.08f,-.18f,0f,-.34f)
+        fun stroke(a:Float,b:Float,c:Float,d:Float){
+            val dx=c-a;val dy=d-b;val k=.031f/sqrt(dx*dx+dy*dy)
+            poly(a-dy*k,b+dx*k,c-dy*k,d+dx*k,c+dy*k,d-dx*k,a+dy*k,b-dx*k)
+        }
+        stroke(-.06f,-.18f,-.06f,.18f);stroke(-.06f,.18f,.09f,-.015f)
+        stroke(.09f,-.015f,.24f,.18f);stroke(.24f,.18f,.24f,-.18f)
+        stroke(.36f,.18f,.65f,.18f);stroke(.65f,.18f,.44f,-.18f)
         // Roof: unique painted access hatch with four bolts, a brushed
         // graphite centre and a double recessed outline. No physical hole.
         for(y in 832 until 992)for(x in 0 until WIDTH)
