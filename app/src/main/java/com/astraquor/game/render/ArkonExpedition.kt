@@ -26,7 +26,9 @@ object ArkonExpedition{
         fun bottom(t:Float)=bottom0+(bottom1-bottom0)*t
         fun top(t:Float)=top0+(top1-top0)*t
     }
-    private const val STENCIL_HEIGHT=106
+    internal const val STENCIL_HEIGHT=106
+    internal const val STENCIL_X=64
+    internal const val STENCIL_WIDTH=384
     val stencils=listOf(
         Stencil(VektarFleet.Surface.ARKON_EXP_HAB,3.535951f,4.474351f,.129648f,.049878f,.424106f,.288595f,512),
         Stencil(VektarFleet.Surface.ARKON_EXP_ENG,-4.521923f,-3.482323f,.167385f,.243193f,.468386f,.638954f,618))
@@ -46,7 +48,11 @@ object ArkonExpedition{
         val label=stencils.firstOrNull{it.surface==s}?:return uv(x,y,z)
         val t=((z-label.z0)/(label.z1-label.z0)).coerceIn(0f,1f)
         val v=((y-label.bottom(t))/(label.top(t)-label.bottom(t))).coerceIn(0f,1f)
-        return VektarMetal.UV(if(x>0f)1f-t else t,(label.atlasY+2f+(STENCIL_HEIGHT-4f)*v)/HEIGHT)
+        // Keep the texture footprint close to the plate aspect ratio. The old
+        // full-width strip caused excessive vertical mip blur on mobile.
+        val u=if(x>0f)1f-t else t
+        return VektarMetal.UV((STENCIL_X+2f+(STENCIL_WIDTH-4f)*u)/WIDTH,
+            (label.atlasY+2f+(STENCIL_HEIGHT-4f)*v)/HEIGHT)
     }
     private fun hash(x:Int,y:Int):Int{
         var h=x*374761393+y*668265263
@@ -58,17 +64,19 @@ object ArkonExpedition{
         fun channel(s:Int)=(((rgb ushr s) and 255)+delta).coerceIn(0,255)
         return rgba((channel(16) shl 16) or (channel(8) shl 8) or channel(0))
     }
+    // Custom industrial lettering: continuous strokes, chamfered bowls and
+    // consistent cap height. Coordinates are in a 32 x 44 design cell.
     private val glyphs=mapOf(
-        '0' to "01110100011001110101110011000101110",
-        '3' to "11110000010000101110000010000111110",
-        '7' to "11111000010001000100010000100001000",
-        'H' to "10001100011000111111100011000110001",
-        'A' to "01110100011000111111100011000110001",
-        'B' to "11110100011000111110100011000111110",
-        'E' to "11111100001000011110100001000011111",
-        'N' to "10001110011100110101100111001110001",
-        'G' to "01111100001000010111100011000101110",
-        '-' to "00000000000000011111000000000000000")
+        '0' to listOf(floatArrayOf(10f,4f,22f,4f,30f,12f,30f,32f,22f,40f,10f,40f,2f,32f,2f,12f,10f,4f)),
+        '3' to listOf(floatArrayOf(2f,40f,22f,40f,30f,34f,30f,27f,22f,22f,12f,22f),floatArrayOf(22f,22f,30f,17f,30f,10f,22f,4f,2f,4f)),
+        '7' to listOf(floatArrayOf(2f,40f,30f,40f,13f,4f)),
+        'H' to listOf(floatArrayOf(2f,4f,2f,40f),floatArrayOf(30f,4f,30f,40f),floatArrayOf(2f,22f,30f,22f)),
+        'A' to listOf(floatArrayOf(2f,4f,13f,40f,19f,40f,30f,4f),floatArrayOf(7f,17f,25f,17f)),
+        'B' to listOf(floatArrayOf(2f,4f,2f,40f,20f,40f,29f,34f,29f,28f,22f,22f,2f,22f),floatArrayOf(22f,22f,30f,16f,30f,10f,22f,4f,2f,4f)),
+        'E' to listOf(floatArrayOf(30f,40f,2f,40f,2f,4f,30f,4f),floatArrayOf(2f,22f,25f,22f)),
+        'N' to listOf(floatArrayOf(2f,4f,2f,40f,30f,4f,30f,40f)),
+        'G' to listOf(floatArrayOf(30f,40f,10f,40f,2f,32f,2f,12f,10f,4f,24f,4f,30f,10f,30f,21f,19f,21f)),
+        '-' to listOf(floatArrayOf(8f,22f,24f,22f)))
     val pixels:IntArray by lazy{
         val data=IntArray(WIDTH*HEIGHT)
         for(y in 0 until HALF*2)for(x in 0 until WIDTH){
@@ -111,23 +119,51 @@ object ArkonExpedition{
                 rect(side,z,-.085f,.075f,.061f,rgba(if(side==0)0x64ffaa else 0xff6262,40))
             }
         }
-        // Large dark stencil lettering on the original ivory armor tile.
-        // No border, backing mesh, seams through the text or extra fixtures.
+        // Technical registration painted on the existing ivory tiles.
+        // Deliberately generous whitespace, balanced cap proportions and a
+        // small copper identifier; no simulated plaque or raised hardware.
         fun panelRect(x0:Int,y0:Int,x1:Int,y1:Int,rgb:Int){
             for(y in y0 until y1)for(x in x0 until x1)data[y*WIDTH+x]=rgb
+        }
+        fun blend(x:Int,y:Int,rgb:Int,coverage:Float){
+            if(coverage<=0f)return
+            val i=y*WIDTH+x
+            val old=data[i]
+            fun c(shift:Int):Int{
+                val from=(old ushr shift) and 255
+                val to=(rgb ushr shift) and 255
+                return (from+(to-from)*coverage).roundToInt().coerceIn(0,255)
+            }
+            data[i]=rgba((c(16) shl 16) or (c(8) shl 8) or c(0))
+        }
+        fun line(x0:Float,y0:Float,x1:Float,y1:Float,width:Float,rgb:Int){
+            val dx=x1-x0;val dy=y1-y0
+            val len2=dx*dx+dy*dy
+            val r=width*.5f
+            for(y in floor(min(y0,y1)-r-1f).toInt()..ceil(max(y0,y1)+r+1f).toInt())
+                for(x in floor(min(x0,x1)-r-1f).toInt()..ceil(max(x0,x1)+r+1f).toInt()){
+                    val t=if(len2>0f)(((x+.5f-x0)*dx+(y+.5f-y0)*dy)/len2).coerceIn(0f,1f) else 0f
+                    val px=x+.5f-x0-t*dx;val py=y+.5f-y0-t*dy
+                    blend(x,y,rgb,(r+.5f-sqrt(px*px+py*py)).coerceIn(0f,1f))
+                }
         }
         for((index,name) in listOf("HAB-07","ENG-3A").withIndex()){
             val b=stencils[index].atlasY
             for(y in b until b+STENCIL_HEIGHT)for(x in 0 until WIDTH)
                 data[y*WIDTH+x]=paint(0xeee4d3,(hash(x,y)-128)/28)
-            val step=23
-            val start=(WIDTH-(name.length*6-1)*step)/2
+            val ink=0x252e34
+            val copper=0xc16b2b
+            val x=STENCIL_X.toFloat()
+            // Paired diagonal copper bars and short graphite baseline.
+            line(x+49,b+39f,x+60,b+68f,7f,copper)
+            line(x+62,b+39f,x+73,b+68f,7f,copper)
+            line(x+84,b+23f,x+320,b+23f,2.6f,0x777d7c)
             for((i,ch) in name.withIndex()){
-                val glyph=glyphs[ch]?:continue
-                for(row in 0..6)for(col in 0..4)if(glyph[row*5+col]=='1'){
-                    val x=start+(i*6+col)*step
-                    val y=b+11+(6-row)*12
-                    panelRect(x,y,x+step,y+12,rgba(0x252e34))
+                val gx=x+84+i*41f
+                val gy=b+31f
+                for(path in glyphs.getValue(ch))for(k in 0 until path.size/2-1){
+                    line(gx+path[k*2],gy+path[k*2+1],
+                        gx+path[k*2+2],gy+path[k*2+3],7.8f,ink)
                 }
             }
         }
