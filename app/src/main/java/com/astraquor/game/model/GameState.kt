@@ -2239,7 +2239,7 @@ class GameState {
         val goals=IntArray(CargoItem.values().size)
         goals[CargoItem.ARMOR_PANEL.ordinal]=prologueRepairPlates
         val available=cargo.copyOf()
-        CargoItem.values().take(6).forEach{item->available[item.ordinal]=(available[item.ordinal]-dynamicContracts.reserved(item)).coerceAtLeast(0)}
+        CargoItem.values().take(6).forEach{item->available[item.ordinal]=(available[item.ordinal].toLong()-dynamicContracts.reserved(item)).coerceIn(0L,Int.MAX_VALUE.toLong()).toInt()}
         return ProductionPlanner.calculate(goals,available,warehouse)
     }
     fun recommendedRepairDeposit():ResourceContact?=if(prologueRepairActive)
