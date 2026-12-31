@@ -1056,7 +1056,6 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         camera.background=glassPanel()
         top.addView(camera,LinearLayout.LayoutParams(t.dp(if(shortScreen)76 else 90),t.dp(compactHeight)))
         root.addView(top)
-        val coach=TutorialCoach.hint(t);root.addView(coach)
         val mid=t.row().apply { gravity=Gravity.TOP }
         val center=t.column().apply{gravity=Gravity.CENTER_HORIZONTAL}
         wallet=t.text("",10.5f,t.white,true).apply{gravity=Gravity.CENTER}
@@ -1586,7 +1585,16 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         dockingPrompt.addView(dockingActions,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(4)})
         hudRoot.addView(dockingPrompt,FrameLayout.LayoutParams(t.dp(minOf(330,(screenWidth*.46f).toInt()).coerceAtLeast(240)),-2,Gravity.CENTER))
         refresh()
-        TutorialCoach.watch(hudRoot,coach,t,s,"Полёт")
+        TutorialCoach.attach(hudRoot,t,s,"Полёт"){
+            // Stay below the compass, or below a visible combat reticle/
+            // danger notification. Nothing in the flight layout is resized.
+            maxOf(
+                t.dp(18+compactHeight+4+25+30),
+                compass.bottom,
+                if(reticle.visibility==View.VISIBLE)reticle.bottom else 0,
+                if(dangerLabel.visibility==View.VISIBLE)dangerLabel.bottom else 0
+            )+t.dp(5)
+        }
         return hudRoot
     }
     private fun placeCompass(){

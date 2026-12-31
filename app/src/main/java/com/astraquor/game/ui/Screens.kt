@@ -937,7 +937,6 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             header.addView(t.button("‹ Назад",close),LinearLayout.LayoutParams(t.dp(72),t.dp(34)))
             root.addView(header)
         }
-        val coach=TutorialCoach.hint(t);root.addView(coach)
         val workspace=t.row().apply{gravity=android.view.Gravity.TOP}
         val rail=t.column().apply{background=t.panel();setPadding(t.dp(3),t.dp(3),t.dp(3),t.dp(3))}
         val navScroll=ScrollView(t.c).apply{addView(rail)}
@@ -2992,7 +2991,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
             }
         }
-        TutorialCoach.watch(frame,coach,t,s,page)
+        TutorialCoach.attach(frame,t,s,page)
         return frame
     }
 }
@@ -3062,7 +3061,6 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
         body.background=menuSurface(t,root=true)
         val nav=TabletNav(t,open,"Главное меню",flight)
         body.addView(nav.header(s.credits,{open("Титульный экран")},{save();Unit},sector=s.sector),LinearLayout.LayoutParams(-1,t.compactHeight(42,35)))
-        val coach=TutorialCoach.hint(t);body.addView(coach)
         val workspace=t.row().apply{gravity=android.view.Gravity.TOP}
         workspace.addView(nav.side(true),LinearLayout.LayoutParams(nav.railWidth,-1))
         val center=t.column().apply{background=menuSurface(t);setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
@@ -3097,7 +3095,7 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
         workspace.addView(nav.side(false),LinearLayout.LayoutParams(nav.railWidth,-1))
         body.addView(workspace,LinearLayout.LayoutParams(-1,0,1f))
         body.addView(nav.bottom())
-        TutorialCoach.watch(root,coach,t,s,"Главное меню")
+        TutorialCoach.attach(root,t,s,"Главное меню")
         return root
     }
 }

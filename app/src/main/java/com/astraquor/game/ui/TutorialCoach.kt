@@ -4,6 +4,8 @@ import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.view.View
+import android.view.Gravity
+import android.widget.FrameLayout
 import android.view.ViewGroup
 import android.widget.TextView
 import com.astraquor.game.model.*
@@ -86,11 +88,31 @@ internal object TutorialCoach{
         cornerRadius=t.dp(5).toFloat()
         setStroke(t.dp(3),0xffffe097.toInt())
     }
-    fun hint(t:Theme)=t.text("",10f,0xffffe097.toInt(),true).apply{
-        setPadding(t.dp(5),t.dp(2),t.dp(5),t.dp(2))
-        maxLines=2
+    /** This banner lives directly in the frame, above the layout, never in
+     * a weighted column. It must not resize the flight or tablet workspace. */
+    private fun hint(t:Theme,page:String)=t.text("",10f,0xffffe097.toInt(),true).apply{
+        background=GradientDrawable().apply{
+            setColor(0xf20b1722.toInt())
+            cornerRadius=t.dp(6).toFloat()
+            setStroke(t.dp(1),0xffbd8648.toInt())
+        }
+        setPadding(t.dp(8),t.dp(4),t.dp(8),t.dp(4))
+        gravity=Gravity.CENTER
+        maxWidth=t.dp((t.c.resources.configuration.screenWidthDp*(if(page=="Полёт") .42f else .34f)).toInt().coerceIn(160,360))
+        maxLines=3
+        ellipsize=android.text.TextUtils.TruncateAt.END
         isClickable=false
+        isLongClickable=false
+        isFocusable=false
+        elevation=t.dp(4).toFloat()
         visibility=View.GONE
+    }
+    fun attach(root:FrameLayout,t:Theme,s:GameState,page:String,top:()->Int={t.dp(5)}){
+        val banner=hint(t,page)
+        root.addView(banner,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{
+            topMargin=top().coerceAtLeast(0)
+        })
+        watch(root,banner,t,s,page,top)
     }
     private fun find(root:View,key:String):View?{
         if(!root.isShown)return null
@@ -100,7 +122,7 @@ internal object TutorialCoach{
         }
         return null
     }
-    fun watch(root:View,hint:TextView,t:Theme,s:GameState,page:String){
+    private fun watch(root:FrameLayout,hint:TextView,t:Theme,s:GameState,page:String,top:()->Int){
         var marked:View?=null
         var previous:Drawable?=null
         fun clear(){
@@ -131,6 +153,9 @@ internal object TutorialCoach{
             val prefix=if(next!=null)"АСТРА  ›  " else "АСТРА  ·  "
             val message=prefix+instruction.message
             if(hint.text.toString()!=message)hint.text=message
+            val lp=hint.layoutParams as FrameLayout.LayoutParams
+            val y=top().coerceAtLeast(0)
+            if(lp.topMargin!=y){lp.topMargin=y;hint.layoutParams=lp}
             if(hint.visibility!=View.VISIBLE)hint.visibility=View.VISIBLE
         }
         WorkshopLineUi.watch(root,::refresh)
