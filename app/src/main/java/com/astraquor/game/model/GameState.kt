@@ -152,11 +152,32 @@ class GameState {
     val diplomacy=FactionDiplomacy()
     val playerDiplomacy=PlayerDiplomacy()
     val factionContracts=PlayerContracts()
+    val missionTracking=MissionTracking()
     var dynamicContracts=ContractLedger()
         private set
     fun restoreDynamicContracts(encoded:String?){
         dynamicContracts=ContractLedger()
         if(encoded!=null)dynamicContracts.restore(encoded)
+    }
+    fun generalMissionProgress(index:Int)=when(index){0->kills;1->if(scanned)1 else 0;2->mined;else->0}
+    /** Shared eligibility for the command centre, HUD and saved selection. */
+    fun activeMissionTrackingKeys():Set<String> = buildSet {
+        if(!homeCampaign.completed)add(MissionTracking.campaign(0))
+        if((storyCampaign.discovered||storyCampaign.nodeId!="start")&&storyCampaign.missionResult.isEmpty())add(MissionTracking.campaign(1))
+        if(convoyCampaign.result.isEmpty())add(MissionTracking.campaign(2))
+        if(falseWarCampaign.settled&&!earthCampaignCompleted)add(MissionTracking.campaign(3))
+        if(falseWarCampaign.available&&!falseWarCampaign.completed)add(MissionTracking.campaign(4))
+        if(deadCampaign.available&&!deadCampaign.completed)add(MissionTracking.campaign(5))
+        if(huntCampaign.available&&huntCampaign.result.isEmpty())add(MissionTracking.campaign(6))
+        for(c in FactionContract.values())if(factionContracts.phase(c)==ContractPhase.ACTIVE)add(MissionTracking.faction(c))
+        for(c in dynamicContracts.all())if(c.status==DynamicContracts.Status.ACCEPTED)add(MissionTracking.dynamic(c.id))
+        for(i in MissionTracking.generalTargets.indices)if(!claimed[i]&&generalMissionProgress(i)<MissionTracking.generalTargets[i])add(MissionTracking.general(i))
+    }
+    fun trackedMissionKeys()=missionTracking.retain(activeMissionTrackingKeys())
+    fun toggleMissionTracking(key:String):Boolean{
+        val active=activeMissionTrackingKeys()
+        missionTracking.retain(active)
+        return missionTracking.toggle(key,active)
     }
     val cargoDebris=CargoDebris()
     val wreckField=WreckField()
@@ -981,7 +1002,7 @@ class GameState {
             it.status==DynamicContracts.Status.ACCEPTED&&it.destinationSystem==currentSystem.id&&inContractSearchRange(it)}?:return
         if(dynamicContracts.finish(contract.id,true)){
             storyCampaign.unread=true
-            log("Контракт · "+contract.kind.label+" · готов к сдаче")
+            log("Контракт · "+contract.kind.label+" · награда доступна")
             soundEvent?.invoke("interface/menu_open.ogg")
         }
     }
@@ -1067,7 +1088,7 @@ class GameState {
     }
     private fun recordFactionContract(c:FactionContract,amount:Int){
         if(factionContracts.record(c,amount)){
-            log("Бортовой журнал · "+c.title+" готов к сдаче · "+Catalog.factions[c.faction].name)
+            log("Бортовой журнал · "+c.title+" · награда доступна · "+Catalog.factions[c.faction].name)
             if(canContactFaction(c.faction)){storyCampaign.unread=true;soundEvent?.invoke("interface/menu_open.ogg")}
         }
     }
@@ -2192,7 +2213,7 @@ class GameState {
         shipExplosionFx.clear();shipExplosionSector=""
         relicDecoder.reset();relicDefense.clear()
         val fresh=GameState()
-        survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();alliedMining.reset();diplomacy.reset();playerDiplomacy.reset();factionContracts.reset();dynamicContracts=ContractLedger();radioSector=null;radioFaction=null;diplomaticDirector.reset();factionWar.reset();storyCombat.reset();scriptedFighters.reset();production.reset();fleetCounts=Array(4){FleetCensus()}
+        survey.reset();galaxyEconomy.reset();interstellar.reset();militaryPatrols.reset();alliedMining.reset();diplomacy.reset();playerDiplomacy.reset();factionContracts.reset();dynamicContracts=ContractLedger();missionTracking.reset();radioSector=null;radioFaction=null;diplomaticDirector.reset();factionWar.reset();storyCombat.reset();scriptedFighters.reset();production.reset();fleetCounts=Array(4){FleetCensus()}
         altairWorld=AltairWorld();factionWorlds.clear();pendingFactionTraffic.clear();docking.reset();stationLandingSignals.reset();signalSector=""
         battle=false;credits=fresh.credits;hp=fresh.hp;armor=fresh.armor;shield=fresh.shield;energy=fresh.energy;hullDamage.clear()
         sector=fresh.sector;faction=fresh.faction;shipClass=fresh.shipClass;external=fresh.external

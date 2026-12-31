@@ -68,6 +68,7 @@ class ContractLedger {
         records[id]=c;return true
     }
     fun pendingRewards()=records.values.filter{it.status==Status.COMPLETED&&it.id !in claimed}
+    fun claimedRewards()=records.values.filter{it.status==Status.COMPLETED&&it.id in claimed}
     /** Delivery callback must apply all reward items and reputation atomically,
      * returning false without mutation if the cargo hold cannot receive them. */
     fun claim(id:Long,deliver:(Contract)->Boolean):Boolean{

@@ -202,6 +202,8 @@ class StateStore(private val context: Context,private val namespace:String="astr
         restoreShipDisputes(p.getString("ship_disputes_v1",null))
         restoreFleetProduction(p.getString("fleet_production_v1",null))
         restoreDocking(p.getString("player_docking_v1","")?:"")
+        missionTracking.restore(p.getString("mission_tracking_v1",null))
+        trackedMissionKeys()
     }
     fun save(s: GameState, immediate:Boolean=false):Boolean {
         // Never overwrite a playable slot with a destroyed M7, even on pause or exit.
@@ -209,6 +211,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
         val now=System.currentTimeMillis()
         if(live(p)&&(!live(previous)||now-previous.getLong("saved_at",0L)>=60_000L))copy(p,previous)
         s.reconcileHullDamage()
+        s.trackedMissionKeys()
         val e=p.edit().putLong("saved_at",now).putInt("credits",s.credits).putInt("faction",s.faction).putInt("shipClass",s.shipClass).putString("sector",s.sector)
             .putBoolean("sound",s.sound).putBoolean("effects",s.effects).putBoolean("compact",s.compact).putBoolean("external",s.external)
             .putInt("volume",s.volume).putString("quality",s.quality).putInt("mined",s.mined).putBoolean("scanned",s.scanned).putInt("kills",s.kills)
@@ -291,6 +294,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
             .putString("player_diplomacy_v1",s.playerDiplomacy.encode())
             .putString("faction_contracts_v1",s.factionContracts.encode())
             .putString("dynamic_contracts_v1",s.dynamicContracts.encode())
+            .putString("mission_tracking_v1",s.missionTracking.encode())
             .putString("diplomacy_director_v1",s.encodeDiplomaticDirector())
             .putString("military_patrols_v1",s.encodeMilitaryPatrols())
             .putString("allied_mining_v1",s.encodeAlliedMining())

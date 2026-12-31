@@ -8,7 +8,7 @@ enum class FactionContract(val faction:Int,val title:String,val objective:String
     ELIOR(3,"Глубокая разведка","Открыть разведчиками 3 новых месторождения или сигнатуры.",3,6000,12);
     companion object { fun forFaction(faction:Int)=values().firstOrNull{it.faction==faction} }
 }
-enum class ContractPhase(val label:String){AVAILABLE("Доступен"),ACTIVE("В работе"),READY("Готов к сдаче"),CLAIMED("Завершён")}
+enum class ContractPhase(val label:String){AVAILABLE("Доступен"),ACTIVE("В работе"),READY("Награда доступна"),CLAIMED("Завершён")}
 class PlayerContracts {
     private val accepted=BooleanArray(FactionContract.values().size)
     private val claimed=BooleanArray(accepted.size)

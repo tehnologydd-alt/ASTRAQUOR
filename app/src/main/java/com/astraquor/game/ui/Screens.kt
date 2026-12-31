@@ -411,6 +411,13 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         parent.addView(wrapper,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(3)})
         return wrapper
     }
+    private fun missionTrackingButton(parent:LinearLayout,key:String,page:String){
+        if(key !in s.activeMissionTrackingKeys())return
+        val tracked=s.missionTracking.contains(key)
+        parent.addView(tabletButton(t,if(tracked)"✓ В полёте · снять отметку" else "Отслеживать в полёте",tracked){
+            if(s.toggleMissionTracking(key))update(page)
+        }.apply{textSize=10f;maxLines=2},LinearLayout.LayoutParams(-1,t.compactHeight(30,26)).apply{topMargin=t.dp(2)})
+    }
     private fun factionContractCard(parent:LinearLayout,c:FactionContract,page:String){
         val holder=t.column()
         parent.addView(holder,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(3)})
@@ -420,7 +427,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             val allowed=s.playerDiplomacy.standing(c.faction).dockingAllowed&&s.canContactFaction(c.faction)
             val progress=s.factionContracts.progress(c)
             val access=s.playerDiplomacy.tradeAccess(c.faction)
-            val key=phase.name+":"+progress+":"+allowed+":"+access+":"+s.canContactFaction(c.faction)
+            val key=phase.name+":"+progress+":"+allowed+":"+access+":"+s.canContactFaction(c.faction)+":"+s.missionTracking.contains(MissionTracking.faction(c))
             if(key==signature)return
             signature=key;holder.removeAllViews()
             if(!s.factionOfferVisible(c))return
@@ -432,7 +439,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             }
             val action=when(phase){
                 ContractPhase.AVAILABLE->"Принять"
-                ContractPhase.READY->"Награда"
+                ContractPhase.READY->"Забрать награду"
                 else->null
             }
             val reason=when{
@@ -452,6 +459,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     MissionUi.show(t,"Награда получена",Catalog.factions[c.faction].name,c.title+"\nНачислено: "+c.credits+" кр.\nРепутация: "+s.playerDiplomacy.reputation(c.faction),close="ОК")
                 }
             }
+            if(phase==ContractPhase.ACTIVE)missionTrackingButton(holder,MissionTracking.faction(c),page)
         }
         render();WorkshopLineUi.watch(holder,::render)
     }
@@ -2300,6 +2308,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 cargoTable(body,true,page)
             }
             "Задания"->{
+                s.trackedMissionKeys()
                 val pair=t.row().apply{gravity=android.view.Gravity.TOP}
                 val rail=detailPanel()
                 val titles=listOf("Путь домой","Сигнал из пустоты",ConvoyCampaign.TITLE,"Голос Земли",com.astraquor.game.model.FalseWarCampaign.TITLE,com.astraquor.game.model.DeadSystemCampaign.TITLE,HuntCampaign.TITLE,"Контракты","Завершённые")
@@ -2316,6 +2325,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         body.addView(t.text(titles[missionChoice],16f,t.white,true))
                         body.addView(t.text("Кампания пока недоступна. Продолжите сюжет.",12f,t.muted));return
                     }
+                    if(missionChoice in 0..6&&!finished[missionChoice])missionTrackingButton(body,MissionTracking.campaign(missionChoice),page)
                     when(missionChoice){
                     0->{
                 HomeCampaignView.add(t,body,s){update(page)}
@@ -2416,17 +2426,18 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val contractHeader=t.text("",10.5f,t.muted)
                 body.addView(t.text("Контракты",13f,t.orange,true))
                 body.addView(contractHeader)
-                tabs(body,listOf("Все","Доступные","В работе","К сдаче"),contractFilter){contractFilter=it;open(page)}
+                tabs(body,listOf("Все","Доступные","В работе","Забрать награду"),contractFilter){contractFilter=it;open(page)}
                 val contractList=t.column();body.addView(contractList)
-                val targets=listOf(1,1,500)
+                val targets=MissionTracking.generalTargets
                 val objectives=listOf("Уничтожьте пиратский корабль.","Просканируйте сектор.","Добудьте 500 единиц сырья.")
-                val titles=listOf("Пиратская активность","Исследование сектора","Добыча ресурсов")
+                val titles=MissionTracking.generalTitles
                 var lastPhases=""
                 fun refreshContracts(){
                     val dynamic=s.refreshDynamicContracts(System.currentTimeMillis(),s.territoryFaction?.let{listOf("scout_"+it,"interceptor_"+it)}?:emptyList())
                     val pending=s.dynamicContracts.pendingRewards().map{it.id}.toSet()
-                    val values=listOf(s.kills,if(s.scanned)1 else 0,s.mined)
-                    val key=dynamic.joinToString(","){it.id.toString()+":"+it.status+":"+s.dynamicContracts.unread(it.id)+":"+it.reserved}+":"+pending+":"+s.territoryFaction.toString()+":"+contracts.joinToString(","){s.factionContracts.phase(it).name+":"+s.factionOfferVisible(it)}+":"+values+":"+s.claimed.joinToString(",")
+                    s.trackedMissionKeys()
+                    val values=titles.indices.map{s.generalMissionProgress(it)}
+                    val key=dynamic.joinToString(","){it.id.toString()+":"+it.status+":"+s.dynamicContracts.unread(it.id)+":"+it.reserved}+":"+pending+":"+s.territoryFaction.toString()+":"+contracts.joinToString(","){s.factionContracts.phase(it).name+":"+s.factionOfferVisible(it)}+":"+values+":"+s.claimed.joinToString(",")+":"+s.missionTracking.encode()
                     if(key==lastPhases)return
                     lastPhases=key
                     fun generalPhase(i:Int)=if(s.claimed[i])ContractPhase.CLAIMED else if(values[i]>=targets[i])ContractPhase.READY else ContractPhase.ACTIVE
@@ -2434,7 +2445,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     val active=contracts.count{s.factionContracts.phase(it)==ContractPhase.ACTIVE}+titles.indices.count{generalPhase(it)==ContractPhase.ACTIVE}
                     val ready=contracts.count{s.factionContracts.phase(it)==ContractPhase.READY}+titles.indices.count{generalPhase(it)==ContractPhase.READY}
                     val availableCount=contracts.count{s.factionContracts.phase(it)==ContractPhase.AVAILABLE&&s.factionOfferVisible(it)}
-                    contractHeader.text="Доступно: "+(availableCount+dynamic.count{it.status==DynamicContracts.Status.AVAILABLE})+"   ·   Активные: "+(active+dynamic.count{it.status==DynamicContracts.Status.ACCEPTED})+"   ·   К сдаче: "+(ready+pending.size)
+                    contractHeader.text="Доступно: "+(availableCount+dynamic.count{it.status==DynamicContracts.Status.AVAILABLE})+"   ·   Активные: "+(active+dynamic.count{it.status==DynamicContracts.Status.ACCEPTED})+"   ·   Награды: "+(ready+pending.size)
                     val shown=contracts.filter{c->s.factionOfferVisible(c)&&matches(s.factionContracts.phase(c))}
                     val general=titles.indices.filter{matches(generalPhase(it))}
                     contractList.removeAllViews()
@@ -2447,7 +2458,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     dynamicShown.forEach{c->
                         val available=c.status==DynamicContracts.Status.AVAILABLE
                         val ready=c.id in pending
-                        val status=if(available)"Доступен" else if(ready)"Готов к сдаче" else "В работе"
+                        val status=if(available)"Доступен" else if(ready)"Награда доступна" else "В работе"
                         val objective=when(c.kind){
                             DynamicContracts.Kind.ESCORT->"Сопроводите конвой до пункта назначения."
                             DynamicContracts.Kind.HUNT->"Уничтожьте назначенный отряд пиратов."
@@ -2460,15 +2471,16 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         }
                         val title=c.kind.label
                         val detail=objective+"\nСистема назначения: "+GalaxyCatalog.systems[c.destinationSystem].name+(c.freight?.let{s.contractFreightRoute(c)+"\nГруз: "+it.item.label+" · "+it.quantity+" "+it.item.unit}?: "")
-                        val wrapper=contractCard(contractList,c.faction.label,title,detail,status,if(ready)t.gold else t.shield,0xff40586a.toInt(),if(ready)1 else 0,1,c.reward.credits.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),c.difficulty.reputationPercent,action=if(available)"Принять" else if(ready)"Награда" else "Подробнее"){
+                        val wrapper=contractCard(contractList,c.faction.label,title,detail,status,if(ready)t.gold else t.shield,0xff40586a.toInt(),if(ready)1 else 0,1,c.reward.credits.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),c.difficulty.reputationPercent,action=if(available)"Принять" else if(ready)"Забрать награду" else "Подробнее"){
                             s.dynamicContracts.markViewed(c.id);changed()
                             val actions=mutableListOf<Pair<String,()->Unit>>()
-                            if(available)actions.add("Принять" to {s.acceptDynamicContract(c.id,System.currentTimeMillis());update(page)})
-                            if(ready)actions.add("Награда" to {s.claimDynamicContract(c.id);update(page)})
+                            if(available)actions.add("Принять" to {if(s.acceptDynamicContract(c.id,System.currentTimeMillis()))update(page) else notice("Контракт недоступен. Проверьте условия и свободное место в трюме.")})
+                            if(ready)actions.add("Забрать награду" to {if(s.claimDynamicContract(c.id))update(page) else notice("Не удалось получить награду. Проверьте свободное место в трюме.")})
                             if(s.battleContractLocal(c.id))actions.add("Лететь к / Следовать" to {s.routeToBattleContract(c.id);changed()})
                             if(c.status==DynamicContracts.Status.ACCEPTED&&(c.kind==DynamicContracts.Kind.RECON||c.kind==DynamicContracts.Kind.SALVAGE))actions.add("Лететь к" to {s.routeToContractSearch(c.id);changed()})
                             MissionUi.show(t,title,c.faction.label,detail,actions,portraitAsset="mission_portraits/"+c.issuerId+".webp",reward=c.reward,reputation=c.difficulty.reputationPercent)
                         }
+                        if(c.status==DynamicContracts.Status.ACCEPTED)missionTrackingButton(wrapper,MissionTracking.dynamic(c.id),page)
                         if(s.dynamicContracts.unread(c.id))wrapper.addView(t.text("● Новое задание",10f,0xffff4141.toInt(),true),0)
                     }
                     if(shown.isEmpty()&&general.isEmpty()&&dynamicShown.isEmpty())contractList.addView(t.text(if(contractFilter==1)"В текущем секторе нет доступных контрактов" else "Нет контрактов в выбранной категории",11f,t.muted))
@@ -2476,14 +2488,15 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     general.forEach{i->
                         val n=titles[i]
                         val complete=generalPhase(i)==ContractPhase.READY
-                        contractCard(contractList,"БОРТОВОЕ ЗАДАНИЕ",n,objectives[i],if(complete)"Готов к сдаче" else "В работе",
+                        val wrapper=contractCard(contractList,"БОРТОВОЕ ЗАДАНИЕ",n,objectives[i],if(complete)"Награда доступна" else "В работе",
                             if(complete)t.gold else t.shield,0xff40586a.toInt(),values[i],targets[i],500,
-                            action=if(complete)"Награда" else null,enabled=complete){
+                            action=if(complete)"Забрать награду" else null,enabled=complete){
                             if(!s.claimed[i]&&complete&&s.credits<=Int.MAX_VALUE-500){
                                 s.claimed[i]=true;s.credits+=500;s.log("Полёт: задание выполнено");update(page)
                                 MissionUi.show(t,"Награда получена","Бортовое задание",n+"\nНачислено: 500 кр.",close="ОК")
                             }
                         }
+                        if(!complete)missionTrackingButton(wrapper,MissionTracking.general(i),page)
                     }
                 }
                 refreshContracts();WorkshopLineUi.watch(contractList,::refreshContracts)
@@ -2493,16 +2506,20 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 if(missionChoice==8){
                     dossier.addView(t.text("ЗАВЕРШЁННЫЕ ЗАДАНИЯ",14f,t.gold,true))
                     val done=finished.indices.filter{finished[it]}
-                    if(done.isEmpty()&&s.claimed.none{it}&&FactionContract.values().none{s.factionContracts.phase(it)==ContractPhase.CLAIMED})dossier.addView(t.text("Пока нет завершённых заданий",12f,t.muted))
+                    val claimedDynamic=s.dynamicContracts.claimedRewards()
+                    if(done.isEmpty()&&claimedDynamic.isEmpty()&&s.claimed.none{it}&&FactionContract.values().none{s.factionContracts.phase(it)==ContractPhase.CLAIMED})dossier.addView(t.text("Пока нет завершённых заданий",12f,t.muted))
                     done.forEach{i->
                         dossier.addView(tabletButton(t,titles[i]+"  ›"){missionChoice=i;open(page)},LinearLayout.LayoutParams(-1,t.compactHeight(37,31)))
                     }
                     FactionContract.values().filter{s.factionContracts.phase(it)==ContractPhase.CLAIMED}.forEach{c->
                         factionContractCard(dossier,c,page)
                     }
-                    listOf("Пиратская активность","Исследование сектора","Добыча ресурсов").forEachIndexed{i,title->
+                    claimedDynamic.asReversed().forEach{c->
+                        contractCard(dossier,c.faction.label,c.kind.label,"Система назначения: "+GalaxyCatalog.systems[c.destinationSystem].name,"Завершён",0xff70e5a8.toInt(),0xff40586a.toInt(),1,1,c.reward.credits.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),c.difficulty.reputationPercent)
+                    }
+                    MissionTracking.generalTitles.forEachIndexed{i,title->
                         if(s.claimed[i]){
-                            val target=listOf(1,1,500)[i]
+                            val target=MissionTracking.generalTargets[i]
                             contractCard(dossier,"БОРТОВОЕ ЗАДАНИЕ",title,"Условия выполнены, награда получена.","Завершён",0xff70e5a8.toInt(),0xff40586a.toInt(),target,target,500)
                         }
                     }
