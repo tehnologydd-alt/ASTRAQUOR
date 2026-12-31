@@ -1,16 +1,36 @@
 package com.astraquor.game.model
 
 import android.content.Context
+import android.content.SharedPreferences
 
-class StateStore(private val context: Context,private val namespace:String="astraquor.v1") {
-    private val p = context.getSharedPreferences(namespace, Context.MODE_PRIVATE)
-    private val checkpoint get()=context.getSharedPreferences(namespace+".checkpoint",Context.MODE_PRIVATE)
-    private val previous get()=context.getSharedPreferences(namespace+".previous",Context.MODE_PRIVATE)
-    private val beforeCombat get()=context.getSharedPreferences(namespace+".before_combat",Context.MODE_PRIVATE)
+class StateStore internal constructor(private val p:SharedPreferences,private val checkpoint:SharedPreferences,
+    private val previous:SharedPreferences,private val beforeCombat:SharedPreferences,private val namespace:String){
+    constructor(context:Context,namespace:String="astraquor.v1"):this(
+        context.getSharedPreferences(namespace,Context.MODE_PRIVATE),
+        context.getSharedPreferences(namespace+".checkpoint",Context.MODE_PRIVATE),
+        context.getSharedPreferences(namespace+".previous",Context.MODE_PRIVATE),
+        context.getSharedPreferences(namespace+".before_combat",Context.MODE_PRIVATE),namespace)
+    private val deviceKeys=listOf("sound","effects","compact","external","volume","quality")
+    private fun clearCampaign(slot:SharedPreferences,preserveSettings:Boolean):Boolean{
+        val settings=if(preserveSettings)slot.all.filterKeys{it in deviceKeys} else emptyMap()
+        val e=slot.edit().clear()
+        settings.forEach{(key,value)->when(value){
+            is Boolean->e.putBoolean(key,value)
+            is Int->e.putInt(key,value)
+            is String->e.putString(key,value)
+        }}
+        return e.commit()
+    }
+    /** Settings may be saved on the title screen, without creating an expedition. */
+    fun saveDeviceSettings(s:GameState){
+        p.edit().putBoolean("sound",s.sound).putBoolean("effects",s.effects)
+            .putBoolean("compact",s.compact).putBoolean("external",s.external)
+            .putInt("volume",s.volume).putString("quality",s.quality).apply()
+    }
     private fun live(slot:android.content.SharedPreferences)=slot.contains("credits")&&slot.getInt("hp",24800)>0
     fun hasSave()=live(p)
     fun hasCheckpoint()=live(checkpoint)
-    data class SaveSlot(val id:String,val title:String,val sector:String,val hp:Int,val time:Long){
+    data class SaveSlot(val id:String,val title:String,val sector:String,val hp:Int,val time:Long,val playable:Boolean=true){
         fun label():String{
             val date=if(time>0)java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(java.util.Date(time)) else "Ранее"
             return "$title · $sector · корпус $hp · $date"
@@ -18,8 +38,14 @@ class StateStore(private val context: Context,private val namespace:String="astr
     }
     private fun slots()=listOf(Triple("auto","Последнее автосохранение",p),
         Triple("before","Перед боем",beforeCombat),Triple("previous","Предыдущее автосохранение",previous),Triple("manual","Ручное сохранение",checkpoint))
-    fun availableSaves()=slots().filter{live(it.third)}.map{(id,title,slot)->
-        SaveSlot(id,title,slot.getString("sector","")?:"",slot.getInt("hp",24800),slot.getLong("saved_at",0L))
+    fun storedSaves()=slots().filter{it.third.contains("credits")}.map{(id,title,slot)->
+        SaveSlot(id,title,slot.getString("sector","")?:"",slot.getInt("hp",24800),slot.getLong("saved_at",0L),live(slot))
+    }
+    fun availableSaves()=storedSaves().filter{it.playable}
+    /** Never clear other slots or device settings when deleting an individual save. */
+    fun deleteSlot(id:String):Boolean{
+        val slot=slots().firstOrNull{it.first==id}?.third?:return false
+        return slot.contains("credits")&&clearCampaign(slot,slot===p)
     }
     fun restoreSlot(id:String):Boolean{
         val slot=slots().firstOrNull{it.first==id}?.third?:return false
@@ -31,18 +57,10 @@ class StateStore(private val context: Context,private val namespace:String="astr
     }
     /** A new campaign replaces only automatic history; manual checkpoint and device settings remain. */
     fun startNewCampaign():Boolean{
-        val e=p.edit().clear()
-        for(key in listOf("sound","effects","compact","external","volume","quality")){
-            when(val value=p.all[key]){
-                is Boolean->e.putBoolean(key,value)
-                is Int->e.putInt(key,value)
-                is String->e.putString(key,value)
-            }
-        }
-        if(!e.commit())return false
-        previous.edit().clear().commit()
-        beforeCombat.edit().clear().commit()
-        return true
+        if(!clearCampaign(p,true))return false
+        val previousCleared=clearCampaign(previous,false)
+        val combatCleared=clearCampaign(beforeCombat,false)
+        return previousCleared&&combatCleared
     }
     private fun copy(from:android.content.SharedPreferences,to:android.content.SharedPreferences):Boolean{
         val e=to.edit().clear()
@@ -201,6 +219,8 @@ class StateStore(private val context: Context,private val namespace:String="astr
         restoreShipDisputes(p.getString("ship_disputes_v1",null))
         restoreFleetProduction(p.getString("fleet_production_v1",null))
         restoreDocking(p.getString("player_docking_v1","")?:"")
+        prologue.restore(p.getString("prologue_v1",null))
+        if(namespace=="astraquor.v1"&&!p.contains("credits"))initializePrologue()
     }
     fun save(s: GameState, immediate:Boolean=false):Boolean {
         // Never overwrite a playable slot with a destroyed M7, even on pause or exit.
@@ -215,6 +235,7 @@ class StateStore(private val context: Context,private val namespace:String="astr
             .putLong("pose_x",s.pose.x.toBits()).putLong("pose_y",s.pose.y.toBits()).putLong("pose_z",s.pose.z.toBits())
             .putInt("pose_heading",s.pose.heading)
             .putFloat("pose_qx",s.pose.qx).putFloat("pose_qy",s.pose.qy).putFloat("pose_qz",s.pose.qz).putFloat("pose_qw",s.pose.qw)
+        e.putString("prologue_v1",s.prologue.encode())
         e.putBoolean("fighter_hull_schema_2",true)
         for(kind in FighterWing.Kind.values())for(i in 0 until FighterWing.COUNT_PER_KIND)e.putInt("fighter_hull_"+kind.name+"_"+i,s.fighters.hull(kind,i))
         s.droneRosters().forEachIndexed{k,r->for(i in 0 until r.count)e.putInt("drone_hull_"+k+"_"+i,r[i])}

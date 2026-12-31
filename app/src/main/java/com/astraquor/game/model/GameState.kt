@@ -9,6 +9,7 @@ import com.astraquor.game.render.ShipScale
 
 class GameState {
     val crew=CrewProgress()
+    val prologue=PrologueProgress()
     var credits = 1248000
     var speed = 0
     val maxHull get()=24800*(100+crew.bonus(CrewSkill.HULL))/100
@@ -1731,8 +1732,29 @@ class GameState {
         val auto=combat.automatic
         targeting.begin(pose,missileTrial,individual);combat.begin();combat.automatic=auto;combat.turrets.configure(turretSlots);queue.clear();battle=true
     }
+    /** Only StateStore invokes this for a new normal campaign; test fixtures and old saves keep their loadout. */
+    fun initializePrologue(){
+        prologue.start()
+        sector=PrologueProgress.START_SECTOR
+        credits=0
+        hp=PrologueProgress.initialHull(maxHull);armor=maxArmor*55/100;shield=0;energy=maxEnergy/2
+        recovery.reset();reconcileHullDamage()
+        cargo.fill(0);warehouse.fill(0)
+        warehouse[CargoItem.ARMOR_PANEL.ordinal]=PrologueProgress.START_PLATES
+        for(roster in droneRosters())for(i in 0 until roster.count)roster.restore(i,if(i==0)roster.maxHull else 0)
+        for(kind in FighterWing.Kind.values())for(i in 0 until FighterWing.COUNT_PER_KIND)
+            fighters.restoreHull(kind,i,if(kind==FighterWing.Kind.LIGHT&&i<2)kind.maxHull else 0)
+        turretSlots.indices.forEach{i->turretSlots[i]=if(i in listOf(0,1,6,7))WeaponLayout.defaults[i] else null}
+        combat.turrets.configure(turretSlots)
+        missileCells.indices.forEach{i->missileCells[i]=if(i<4)MissileType.STANDARD else null}
+        missileStock.fill(0);missileStock[MissileType.STANDARD.ordinal]=4
+        journal.clear();log("Главная миссия: Путь домой");log("АСТРА: аварийное прибытие · "+sector)
+        refreshProductionPlan()
+    }
+    fun advancePrologue()=prologue.advance(hp,maxHull,armor,maxArmor,scanned,mined)
     /** Start a fresh campaign while retaining device/audio preferences. */
     fun newGame(){
+        prologue.restore(null)
         crew.reset();cargoDebris.reset();wreckField.reset();cargoTeleportFx.clear();pirates.reset();pirateCombat.reset();declaredThreats.clear();cargoDemands.clear()
         missileExplosionFx.clear();missileExplosionSector=""
         shipExplosionFx.clear();shipExplosionSector=""

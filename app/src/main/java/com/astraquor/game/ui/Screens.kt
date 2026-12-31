@@ -856,7 +856,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     }
     private fun startNew(){
         if(hasSave()||hasCheckpoint())MissionUi.show(t,"Начать новую экспедицию?","АСТРА",
-            "Автосохранения текущей экспедиции будут заменены. Ручное сохранение останется доступным.",
+            "Новая экспедиция начнётся сразу в космосе. Автосохранения будут заменены. Ручное сохранение останется доступным.",
             listOf("Начать новую игру" to startNewCampaign),close="Отмена")
         else startNewCampaign()
     }
@@ -2905,7 +2905,7 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
         }
         action("Продолжить",saved,true){open("Главное меню")}
         action("Новая игра",run=newGame)
-        action("Загрузить сохранение",checkpoint,run=load)
+        action("Сохранения",run=load)
         action("Настройки"){open("Настройки")}
         action(if(test)"Выйти из полигона" else "Испытательный полигон",run=toggleTest)
         body.addView(left,LinearLayout.LayoutParams(0,-1,1f))

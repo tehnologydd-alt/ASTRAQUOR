@@ -49,7 +49,7 @@ class NeonMenu(private val t:Theme,private val s:GameState,private val open:(Str
         val scroll=ScrollView(t.c).apply{isFillViewport=true;addView(menu)}
         action(menu,if(test)"Начать тестовую игру" else "Начать игру","up",true,run=newGame)
         action(menu,"Продолжить","up",enabled=saved){open("Главное меню")}
-        action(menu,"Загрузить сохранение","box",enabled=checkpoint,run=load)
+        action(menu,"Сохранения","box",run=load)
         action(menu,if(test)"Выйти из полигона" else "Тестовый режим","battle",run=toggleTest)
         action(menu,"Настройки","gear"){open("Настройки")}
         split.addView(scroll,LinearLayout.LayoutParams(0,-1,1f))
@@ -57,7 +57,7 @@ class NeonMenu(private val t:Theme,private val s:GameState,private val open:(Str
         val foot=t.row().apply{background=t.panel(0xf008101a.toInt())}
         foot.addView(t.text(if(test)"ПОЛИГОН · отдельное сохранение" else "КОМАНДИР · Аркон-М7",11f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
         foot.addView(t.text(if(saved)"Сектор "+s.sector+"  ·  "+s.credits+" кр." else "Новая экспедиция",11f,t.white),LinearLayout.LayoutParams(0,-2,1f))
-        foot.addView(t.text("v0.1.297",10f,t.muted));layout.addView(foot)
+        foot.addView(t.text("v0.1.336",10f,t.muted));layout.addView(foot)
         return root
     }
     fun command(save:()->Boolean,test:Boolean):View{

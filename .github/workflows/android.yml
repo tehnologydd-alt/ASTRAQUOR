@@ -10,6 +10,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   apk:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -35,11 +36,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "$ASTRAQUOR_KEYSTORE_BASE64" && -z "$ASTRAQUOR_KEYSTORE_PASSWORD" ]]; then
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Permanent signing not configured. Only a test APK will be published."
-            exit 0
-          fi
           if [[ -z "$ASTRAQUOR_KEYSTORE_BASE64" || -z "$ASTRAQUOR_KEYSTORE_PASSWORD" ]]; then
             echo "::error::Both ASTRAQUOR signing secrets are required."
             exit 1
@@ -83,14 +79,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.signing.outputs.enabled == 'true'
         with:
-          name: ASTRAQUOR-0.1.215-SIGNED-APK
+          name: ASTRAQUOR-0.1.336-SIGNED-APK
           path: app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: steps.signing.outputs.enabled == 'false'
-        with:
-          name: ASTRAQUOR-0.1.215-DEBUG-TEST-ONLY
-          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
 

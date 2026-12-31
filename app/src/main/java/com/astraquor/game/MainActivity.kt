@@ -68,6 +68,19 @@ class MainActivity:AndroidApplication(){
             close="ОК",mandatory=true,onDismiss={rewardDialog=null;showNextReward()}
         )
     }
+    private fun showPrologueBriefing(){
+        val progress=state.prologue
+        if(testMode||!progress.briefingPending||state.hp<=0||rewardDialog!=null||
+            state.battle||com.astraquor.game.ui.MissionUi.dialogueOpen||isFinishing||isDestroyed)return
+        val stage=progress.stage
+        audio.playNotice()
+        rewardDialog=MissionUi.show(Theme(this),"М7 · "+stage.title,stage.speaker,stage.briefing,
+            close="ОК",mandatory=true,onClose={
+                progress.acknowledge()
+                if(!suppressSave)store.save(state,true)
+                hud.refresh()
+            },onDismiss={rewardDialog=null;showNextReward()})
+    }
     private val flightTick=object:Runnable{
         override fun run(){
             FlightCrashReport.uiStage="flight tick"
@@ -87,6 +100,10 @@ class MainActivity:AndroidApplication(){
             // that command pages remain live; only the actual loading barrier pauses.
             if(gameSessionActive&&!loadingFlight&&(flightStarted||testMode)){
                 showNextReward()
+                if(!testMode){
+                    if(state.advancePrologue()&&!suppressSave)store.save(state,true)
+                    showPrologueBriefing()
+                }
                 val wasAlive=state.hp>0
                 val wasBattle=state.battle
                 val wasDocking=state.docking.phase
@@ -279,6 +296,7 @@ class MainActivity:AndroidApplication(){
     private var loadingView:FrameLayout?=null
     private var activePage:String?=null
     private var suppressSave=false
+    private var requestedLaunchPage:String?=null
     private var fromFlight=false
     private var gameSessionActive=false
     private val testMode get()=intent.getBooleanExtra("astraquor_test",false)
@@ -326,14 +344,22 @@ class MainActivity:AndroidApplication(){
         hud=Hud(theme,state,::openPage,::changed){yaw,elevation,close,zoom->scene.lookYaw=yaw;scene.lookElevation=elevation;scene.closeCombatView=close;scene.lookZoom=zoom}
         overlay.addView(hud.build(),FrameLayout.LayoutParams(-1,-1))
         screens=Screens(theme.forMenu(),state,::openPage,::backPage,::changed,::closePage,
-            {store.saveCheckpoint(state)},{store.hasSave()},{store.availableSaves().isNotEmpty()},::loadCheckpoint,::toggleTest,testMode,hud::inspectMapContact,hud::inspectTestAnomaly,hud::inspectTestStation,audio,::startNewCampaign)
+            {gameSessionActive&&store.saveCheckpoint(state)},{store.hasSave()},{store.storedSaves().isNotEmpty()},::loadCheckpoint,::toggleTest,testMode,hud::inspectMapContact,hud::inspectTestAnomaly,hud::inspectTestStation,audio,::startNewCampaign)
         setContentView(root)
         syncScene();hud.refresh()
-        val initial=intent.getStringExtra("astraquor_initial_page")?:"Титульный экран"
+        val initial=intent.getStringExtra("astraquor_initial_page")
+            ?:savedInstanceState?.getString("astraquor_requested_launch")?:"Титульный экран"
         intent.removeExtra("astraquor_initial_page")
-        showPage(initial)
+        if(initial=="Полёт"){
+            // Enter the actual flight loading barrier, not the command-centre screen.
+            gameSessionActive=true
+            if(!store.hasSave()&&state.hp>0)store.save(state,true)
+            closePage()
+        }else {
+            showPage(initial)
+            if(initial=="Главное меню"&&!store.hasSave()&&state.hp>0)store.save(state,true)
+        }
         root.post{if(!isFinishing&&!isDestroyed)showFlightCrashReport()}
-        if(initial=="Главное меню"&&!store.hasSave()&&state.hp>0)store.save(state,true)
     }
     private fun showFlightCrashReport(){
         val report=FlightCrashReport.pending(this)?:return
@@ -377,27 +403,45 @@ class MainActivity:AndroidApplication(){
                 android.widget.Toast.makeText(this,"Отчёт скопирован",android.widget.Toast.LENGTH_SHORT).show()
             }),onClose={FlightCrashReport.dismiss(this)})
     }
-    private fun reloadGame(){
-        if(suppressSave||isFinishing||isDestroyed)return
+    private fun reloadGame(page:String="Полёт"){
         suppressSave=true;gameSessionActive=false;flightHandler.removeCallbacks(flightTick)
-        intent.putExtra("astraquor_initial_page","Главное меню");recreate()
+        requestedLaunchPage=page
+        intent.putExtra("astraquor_initial_page",page)
+        recreate()
     }
+    private fun canReplaceCampaign()=!suppressSave&&!isFinishing&&!isDestroyed
     private fun startNewCampaign(){
+        if(!canReplaceCampaign())return
+        // Disarm the previous session before touching its automatic save.
+        suppressSave=true
         if(store.startNewCampaign())reloadGame()
-        else android.widget.Toast.makeText(this,"Не удалось начать новую игру",android.widget.Toast.LENGTH_SHORT).show()
+        else {
+            suppressSave=false
+            android.widget.Toast.makeText(this,"Не удалось начать новую игру",android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
     private fun restoreSlot(id:String){
+        if(!canReplaceCampaign())return
+        suppressSave=true
         if(store.restoreSlot(id))reloadGame()
-        else android.widget.Toast.makeText(this,"Не удалось загрузить сохранение",android.widget.Toast.LENGTH_SHORT).show()
+        else {
+            suppressSave=false
+            android.widget.Toast.makeText(this,"Не удалось загрузить сохранение",android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
     private fun loadCheckpoint(){
-        val slots=store.availableSaves()
-        MissionUi.show(Theme(this),"Загрузить сохранение","",
-            if(slots.isEmpty())"Нет доступных сохранений с исправным кораблём." else slots.joinToString("\n\n"){it.label()},
-            slots.map{slot->slot.title to {restoreSlot(slot.id)}},close="Отмена")
+        if(activePage!="Титульный экран")return
+        SaveManagerDialog.show(Theme(this),store.storedSaves(),::restoreSlot){id->
+            if(!store.deleteSlot(id))false
+            else {
+                // Rebuild Continue's enabled state. No simulation is active on the title.
+                showPage("Титульный экран")
+                true
+            }
+        } 
     }
     private fun toggleTest(){
-        if(activePage!="Титульный экран"&&store.hasSave())store.save(state,true)
+        if(gameSessionActive&&store.hasSave())store.save(state,true)
         val enteringTest=!testMode
         suppressSave=true;intent.putExtra("astraquor_test",enteringTest)
         intent.putExtra("astraquor_initial_page",if(enteringTest)"Полигон" else "Титульный экран");recreate()
@@ -480,7 +524,10 @@ class MainActivity:AndroidApplication(){
         if(page=="Магазин"){openPage("Главное меню");return}
         audio.play("audio/interface/menu_open.ogg","interface")
         if(state.wormhole.active)return
-        if(activePage=="Титульный экран"&&page=="Главное меню"&&state.hp<=0&&store.hasSave()){restoreSlot("auto");return}
+        if(!gameSessionActive&&page=="Главное меню"){
+            if(!store.hasSave()&&!testMode){showPage("Титульный экран");return}
+            if(state.hp<=0&&store.hasSave()){restoreSlot("auto");return}
+        }
         if(activePage==null)fromFlight=true
         if(activePage!=null&&activePage!=page){
             pageHistory.add(activePage!!)
@@ -534,6 +581,7 @@ class MainActivity:AndroidApplication(){
         else super.onBackPressed()
     }
     private fun closePage(){
+        if(!gameSessionActive&&!testMode&&!store.hasSave()){showPage("Титульный экран");return}
         FlightCrashReport.uiStage="enter free flight"
         scene.deckGallery.stop();scene.fleetTrial.stop()
         pageHistory.clear();fromFlight=false
@@ -622,7 +670,12 @@ class MainActivity:AndroidApplication(){
     }
     private fun changed(){
         audio.setEnabled(state.sound)
-        syncScene();hud.refresh();if(!suppressSave)store.save(state)
+        syncScene();hud.refresh()
+        if(!suppressSave){if(gameSessionActive)store.save(state) else store.saveDeviceSettings(state)}
+    }
+    override fun onSaveInstanceState(outState:Bundle){
+        super.onSaveInstanceState(outState)
+        requestedLaunchPage?.let{outState.putString("astraquor_requested_launch",it)}
     }
     override fun onResume(){
         super.onResume()
@@ -632,6 +685,6 @@ class MainActivity:AndroidApplication(){
     @Deprecated("Legacy Android back navigation")
     override fun onBackPressed(){if(loadingFlight)return;if(activePage!=null)backPage() else openPage("Главное меню")}
     override fun onDestroy(){if(::memoryDiagnostics.isInitialized)memoryDiagnostics.close();gameSessionActive=false;flightHandler.removeCallbacks(flightTick);rewardDialog?.setOnDismissListener(null);rewardDialog?.dismiss();rewardDialog=null;if(::audio.isInitialized)audio.release();super.onDestroy()}
-    override fun onPause(){if(::audio.isInitialized)audio.pause();flightHandler.removeCallbacks(flightTick);if(::store.isInitialized){if(::hud.isInitialized)hud.releaseCameraControls();state.motion.releaseSteering();if(!suppressSave&&(store.hasSave()||activePage!="Титульный экран"))store.save(state)};super.onPause()}
+    override fun onPause(){if(::audio.isInitialized)audio.pause();flightHandler.removeCallbacks(flightTick);if(::store.isInitialized){if(::hud.isInitialized)hud.releaseCameraControls();state.motion.releaseSteering();if(!suppressSave){if(gameSessionActive)store.save(state) else store.saveDeviceSettings(state)}};super.onPause()}
 }
 
