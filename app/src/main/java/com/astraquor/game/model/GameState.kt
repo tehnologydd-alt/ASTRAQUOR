@@ -166,11 +166,11 @@ class GameState {
     fun activeMissionTrackingKeys():Set<String> = buildSet {
         if(!homeCampaign.completed)add(MissionTracking.campaign(0))
         if((storyCampaign.discovered||storyCampaign.nodeId!="start")&&storyCampaign.missionResult.isEmpty())add(MissionTracking.campaign(1))
-        if(convoyCampaign.result.isEmpty())add(MissionTracking.campaign(2))
-        if(falseWarCampaign.settled&&!earthCampaignCompleted)add(MissionTracking.campaign(3))
-        if(falseWarCampaign.available&&!falseWarCampaign.completed)add(MissionTracking.campaign(4))
-        if(deadCampaign.available&&!deadCampaign.completed)add(MissionTracking.campaign(5))
-        if(huntCampaign.available&&huntCampaign.result.isEmpty())add(MissionTracking.campaign(6))
+        if(convoyCampaign.result.isEmpty()&&campaignBlock(2)==null)add(MissionTracking.campaign(2))
+        if(falseWarCampaign.settled&&!earthCampaignCompleted&&campaignBlock(3)==null)add(MissionTracking.campaign(3))
+        if(falseWarCampaign.available&&!falseWarCampaign.completed&&campaignBlock(4)==null)add(MissionTracking.campaign(4))
+        if(deadCampaign.available&&!deadCampaign.completed&&campaignBlock(5)==null)add(MissionTracking.campaign(5))
+        if(huntCampaign.available&&huntCampaign.result.isEmpty()&&campaignBlock(6)==null)add(MissionTracking.campaign(6))
         for(c in FactionContract.values())if(factionContracts.phase(c)==ContractPhase.ACTIVE)add(MissionTracking.faction(c))
         for(c in dynamicContracts.all())if(c.status==DynamicContracts.Status.ACCEPTED)add(MissionTracking.dynamic(c.id))
         for(i in MissionTracking.generalTargets.indices)if(!claimed[i]&&generalMissionProgress(i)<MissionTracking.generalTargets[i])add(MissionTracking.general(i))
@@ -798,13 +798,15 @@ class GameState {
                 storyCampaign.unread=true;log("Сюжет: "+convoyCampaign.result)
             }
         }
-        if(!huntCampaign.available&&convoyCampaign.result.startsWith("Конвой доставлен")){huntCampaign.unlock();storyCampaign.unread=true;log("АСТРА: входящий запрос по двигателю M7")}
+        val checkCampaigns=survey.activeSeconds>=nextCampaignCheck
+        if(checkCampaigns)nextCampaignCheck=survey.activeSeconds+1.0
+        if(checkCampaigns&&!huntCampaign.available&&!battle&&hp>0&&campaignBlock(6)==null){huntCampaign.unlock();storyCampaign.unread=true;log("АСТРА: входящий запрос по двигателю M7")}
         huntCampaign.prepareProtection(sector)
         val huntBefore=huntCampaign.result
         credits+=huntCampaign.advance(sector,pose,time)
         if(huntBefore.isEmpty()&&huntCampaign.result.isNotEmpty()){storyCampaign.unread=true;log("Сюжет: "+huntCampaign.result)}
-        if(!deadCampaign.available&&huntCampaign.result.isNotEmpty()){deadCampaign.unlock(sector);if(deadCampaign.available){storyCampaign.unread=true;log("АСТРА: неизвестный сигнал · "+deadCampaign.sector)}}
-        if(deadCampaign.completed&&!falseWarCampaign.available){falseWarCampaign.unlock(sector,diplomacy);storyCampaign.unread=true;log("АСТРА: дипломатический инцидент")}
+        if(checkCampaigns&&!deadCampaign.available&&!battle&&hp>0&&campaignBlock(5)==null){deadCampaign.unlock(sector);if(deadCampaign.available){storyCampaign.unread=true;log("АСТРА: неизвестный сигнал · "+deadCampaign.sector)}}
+        if(checkCampaigns&&!falseWarCampaign.available&&!battle&&hp>0&&campaignBlock(4)==null){falseWarCampaign.unlock(sector,diplomacy);storyCampaign.unread=true;log("АСТРА: дипломатический инцидент")}
         if(falseWarCampaign.completed&&!falseWarCampaign.settled){val reward=falseWarCampaign.settle(diplomacy);credits+=reward;storyCampaign.unread=true;log("Сюжет: "+falseWarCampaign.result+" · Награда: "+reward+" кр.")}
         scriptedFighters.advance(sector,rawScriptedContacts(sector),TrafficPoint(pose.x,pose.y,pose.z),time,::storyHostile)
         advanceSolarShields(time)
@@ -899,12 +901,78 @@ class GameState {
         soundEvent?.invoke("anomalies/wormhole_activation.ogg")
         log("Кротовая нора: переход в "+WormholeNetwork.destinationName(site));return true
     }
+    private var nextCampaignCheck=0.0
     val homeCampaign=HomeCampaign(research)
     val storyCampaign=StoryCampaign()
     val convoyCampaign=ConvoyCampaign()
     val huntCampaign=HuntCampaign()
     val deadCampaign=DeadSystemCampaign()
     val falseWarCampaign=FalseWarCampaign()
+    /** Already started or finished branches are never revoked because equipment changed. */
+    fun campaignStarted(id:Int)=when(id){
+        1->storyCampaign.discovered||storyCampaign.nodeId!="start"||storyCampaign.missionResult.isNotEmpty()
+        2->convoyCampaign.nodeId !in listOf("start","briefing","deferred")||convoyCampaign.result.isNotEmpty()
+        3->earthSignalDecoded||earthTransmissionRead||earthCampaignCompleted
+        4->falseWarCampaign.nodeId!="start"||falseWarCampaign.settled
+        5->deadCampaign.nodeId!="start"||deadCampaign.completed
+        6->huntCampaign.nodeId!="start"||huntCampaign.result.isNotEmpty()
+        else->true
+    }
+    fun campaignReadinessBlock(id:Int):String?{
+        val req=CampaignReadiness.requirement(id)?:return null
+        val hullPct=(hp.coerceAtLeast(0).toLong()*100/maxHull.coerceAtLeast(1)).toInt().coerceAtMost(100)
+        val armorPct=(armor.coerceAtLeast(0).toLong()*100/maxArmor.coerceAtLeast(1)).toInt().coerceAtMost(100)
+        val mounted=turretSlots.count{it!=null}
+        val wing=fighters.total(FighterWing.Kind.LIGHT)+fighters.total(FighterWing.Kind.HEAVY)
+        val missing=CampaignReadiness.missing(id,combatRating.level,hullPct,armorPct,mounted,wing)
+        return missing.takeIf{it.isNotEmpty()}?.joinToString("\n",prefix="Подготовьте М7 (требуется рейтинг "+req.rating+"):\n")
+    }
+    private fun campaignPrerequisite(id:Int):String?=when(id){
+        1->if(prologue.active&&prologue.stage in listOf(PrologueProgress.Stage.INTRO,PrologueProgress.Stage.REPAIR,PrologueProgress.Stage.SCAN))"Завершите аварийный ремонт и первичную разведку." else null
+        2->when{
+            storyCampaign.missionResult.isEmpty()->"Завершите «Сигнал из пустоты»."
+            !prologue.navigationUnlocked->"Восстановите М7 и откройте межсистемные прыжки."
+            else->null
+        }
+        6->if(!convoyCampaign.result.startsWith("Конвой доставлен"))"Успешно завершите «Исчезнувший конвой»." else null
+        5->if(huntCampaign.result.isEmpty())"Завершите «Охота за M7»." else null
+        4->if(!deadCampaign.completed)"Завершите «Тайна мёртвой системы»." else null
+        3->if(!falseWarCampaign.settled)"Завершите «Война по ошибке»." else null
+        else->null
+    }
+    fun campaignBlock(id:Int):String?=if(campaignStarted(id))null else campaignPrerequisite(id)?:campaignReadinessBlock(id)
+    fun campaignChoiceBlock(id:Int,index:Int):String?{
+        val block=campaignBlock(id)
+        if(block!=null)return block
+        val next=when(id){
+            1->storyCampaign.current.choices.getOrNull(index)?.next
+            2->convoyCampaign.current.choices.getOrNull(index)?.next
+            else->null
+        }
+        if((id==1&&next in listOf("protect","contract","deal"))||(id==2&&next in listOf("search","rescue")))
+            return campaignReadinessBlock(id)
+        return null
+    }
+    fun chooseCampaign(id:Int,index:Int):Boolean{
+        val block=campaignChoiceBlock(id,index)
+        if(block!=null){log("Сюжет: "+block.replace('\n',' '));return false}
+        return when(id){
+            1->storyCampaign.choose(index)
+            2->convoyCampaign.choose(index).also{if(it)convoyCampaign.beginSearch(sector,pose)}
+            4->falseWarCampaign.choose(index)
+            5->deadCampaign.choose(index)
+            6->huntCampaign.choose(index)
+            else->false
+        }
+    }
+    fun retryConvoyCampaign():Boolean{
+        if(convoyCampaign.result!="Конвой уничтожен"||battle||hp<=0||campaignPrerequisite(2)!=null||campaignReadinessBlock(2)!=null)return false
+        convoyCampaign.reset();storyCampaign.unread=true;log("Сюжет: поиск конвоя возобновлён");return true
+    }
+    fun acknowledgeHuntWhenReady():Boolean{
+        if(!huntCampaign.needsBriefing||battle||hp<=0||campaignReadinessBlock(6)!=null)return false
+        huntCampaign.acknowledgeBriefing();return true
+    }
     var earthSignalDecoded=false
     var earthTransmissionRead=false
     val earthCampaignReady get()=falseWarCampaign.settled&&earthTransmissionRead&&homeCampaign.driveInstalled
@@ -2349,6 +2417,7 @@ class GameState {
     }
     /** Start a fresh campaign while retaining device/audio preferences. */
     fun newGame(){
+        nextCampaignCheck=0.0
         prologue.restore(null);technology.reset()
         crew.reset();cargoDebris.reset();wreckField.reset();cargoTeleportFx.clear();pirates.reset();pirateCombat.reset();contractCombat.reset();contractFits.clear();declaredThreats.clear();cargoDemands.clear()
         missileExplosionFx.clear();missileExplosionSector=""
@@ -2875,7 +2944,7 @@ class GameState {
         if(convoyCampaign.scan(sector,pose,crewScanRange)){storyCampaign.unread=true;log("АСТРА: обнаружен пропавший конвой · Задания")}
         if(deadCampaign.scan(sector,pose,crewScanRange)){storyCampaign.unread=true;log("АСТРА: обнаружены данные архива · Задания")}
         if(falseWarCampaign.scan(sector,pose,crewScanRange)){storyCampaign.unread=true;log("АСТРА: регистратор найден · Задания")}
-        if(falseWarCampaign.settled&&!earthSignalDecoded&&sector==earthSignalSector&&TrafficPoint(8000.0,0.0,0.0).distance(TrafficPoint(pose.x,pose.y,pose.z))<=minOf(5000.0,crewScanRange)){
+        if(falseWarCampaign.settled&&campaignBlock(3)==null&&!earthSignalDecoded&&sector==earthSignalSector&&TrafficPoint(8000.0,0.0,0.0).distance(TrafficPoint(pose.x,pose.y,pose.z))<=minOf(5000.0,crewScanRange)){
             earthSignalDecoded=true;storyCampaign.unread=true
             log("АСТРА: земная сигнатура подтверждена · Голос Земли")
         }

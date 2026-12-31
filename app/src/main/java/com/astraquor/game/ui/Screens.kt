@@ -2346,18 +2346,25 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val pair=t.row().apply{gravity=android.view.Gravity.TOP}
                 val rail=detailPanel()
                 val titles=listOf("Путь домой","Сигнал из пустоты",ConvoyCampaign.TITLE,"Голос Земли",com.astraquor.game.model.FalseWarCampaign.TITLE,com.astraquor.game.model.DeadSystemCampaign.TITLE,HuntCampaign.TITLE,"Контракты","Завершённые")
-                val available=listOf(true,true,true,s.falseWarCampaign.settled,s.falseWarCampaign.available,s.deadCampaign.available,s.huntCampaign.available,true,true)
-                val finished=listOf(s.homeCampaign.completed,s.storyCampaign.missionResult.isNotEmpty(),s.convoyCampaign.result.isNotEmpty(),s.earthCampaignCompleted,s.falseWarCampaign.completed,s.deadCampaign.completed,s.huntCampaign.result.isNotEmpty(),false,false)
-                titles.forEachIndexed{index,title->
-                    if(finished[index]&&missionChoice!=index)return@forEachIndexed
+                val available=listOf(true,s.campaignBlock(1)==null,s.campaignBlock(2)==null,s.falseWarCampaign.settled&&s.campaignBlock(3)==null,s.falseWarCampaign.available&&s.campaignBlock(4)==null,s.deadCampaign.available&&s.campaignBlock(5)==null,s.huntCampaign.available&&s.campaignBlock(6)==null,true,true)
+                val finished=listOf(s.homeCampaign.completed,s.storyCampaign.missionResult.isNotEmpty(),(s.convoyCampaign.result.isNotEmpty()&&s.convoyCampaign.result!="Конвой уничтожен"),s.earthCampaignCompleted,s.falseWarCampaign.completed,s.deadCampaign.completed,s.huntCampaign.result.isNotEmpty(),false,false)
+                val orderedMissionIds=listOf(0)+CampaignReadiness.order+listOf(7,8)
+                orderedMissionIds.forEach{index->
+                    val title=titles[index]
+                    if(finished[index]&&missionChoice!=index)return@forEach
                     rail.addView(tabletButton(t,if(index==7&&s.dynamicContracts.hasUnread())"● "+title else title,index==missionChoice){missionChoice=index;open(page)}.apply{setTextColor(if(index==missionChoice)t.gold else if(available[index])t.white else t.muted);textSize=10.5f},LinearLayout.LayoutParams(-1,0,1f).apply{bottomMargin=t.dp(2)})
                 }
                 pair.addView(rail,LinearLayout.LayoutParams(0,-1,1f).apply{rightMargin=t.dp(4)})
                 val dossier=detailPanel()
+                fun chooseCampaignWithNotice(id:Int,index:Int):Boolean{
+                    val block=s.campaignChoiceBlock(id,index)
+                    if(block!=null){MissionUi.show(t,titles[id],"АСТРА",block);return false}
+                    return s.chooseCampaign(id,index)
+                }
                 fun showMission(body:LinearLayout){
                     if(!available[missionChoice]){
                         body.addView(t.text(titles[missionChoice],16f,t.white,true))
-                        body.addView(t.text("Кампания пока недоступна. Продолжите сюжет.",12f,t.muted));return
+                        body.addView(t.text(s.campaignBlock(missionChoice)?:"Ожидайте входящей связи от АСТРЫ.",12f,t.muted));return
                     }
                     if(missionChoice in 0..6&&!finished[missionChoice])missionTrackingButton(body,MissionTracking.campaign(missionChoice),page)
                     when(missionChoice){
@@ -2372,7 +2379,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val dialogue=s.storyCampaign.current
                 missionSpeaker(body,dialogue)
                 dialogue.choices.forEachIndexed{i,choice->
-                    body.addView(missionAction(choice.text){if(s.storyCampaign.choose(i))update(page)})
+                    body.addView(missionAction(choice.text){if(chooseCampaignWithNotice(1,i))update(page)})
                 }
                 if(dialogue.outcome.isNotEmpty())body.addView(t.text(dialogue.outcome+" · решение сохранено",12f,t.gold))
 
@@ -2381,10 +2388,16 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     2->{
                 section(body,ConvoyCampaign.TITLE,"Сюжетная кампания")
                 if(s.convoyCampaign.result.isNotEmpty())body.addView(t.text(s.convoyCampaign.result,14f,t.gold,true))
-                else if(s.convoyCampaign.escorting){body.addView(t.text("Сопровождение до станции",13f,t.gold));s.convoyCampaign.leaderId?.let{id->body.addView(missionAction("Следовать за конвоем"){if(s.startShipRoute(id))update(page)})}}
+                if(s.convoyCampaign.result=="Конвой уничтожен"){
+                    val block=s.campaignReadinessBlock(2)
+                    if(block!=null)body.addView(t.text(block,12f,t.muted))
+                    body.addView(missionAction("Повторить поиск конвоя"){if(s.retryConvoyCampaign())update(page)}.apply{isEnabled=block==null&&!s.battle})
+                    return
+                }
+                else if(s.convoyCampaign.result.isEmpty()&&s.convoyCampaign.escorting){body.addView(t.text("Сопровождение до станции",13f,t.gold));s.convoyCampaign.leaderId?.let{id->body.addView(missionAction("Следовать за конвоем"){if(s.startShipRoute(id))update(page)})}}
                 val convoy=s.convoyCampaign.current
                 missionSpeaker(body,convoy)
-                convoy.choices.forEachIndexed{i,choice->body.addView(missionAction(choice.text){if(s.convoyCampaign.choose(i)){s.convoyCampaign.beginSearch(s.sector,s.pose);update(page)}})}
+                convoy.choices.forEachIndexed{i,choice->body.addView(missionAction(choice.text){if(chooseCampaignWithNotice(2,i))update(page)})}
                 if(s.convoyCampaign.nodeId=="search")body.addView(t.text("Сектор поиска: "+s.convoyCampaign.sector+" · найдите ионную аномалию и активируйте сканер",12f,t.gold))
                 if(convoy.outcome.isNotEmpty())body.addView(t.text(convoy.outcome,12f,t.gold))
                     }
@@ -2425,14 +2438,14 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 if(s.falseWarCampaign.available){
                     val war=s.falseWarCampaign
                     val title=com.astraquor.game.model.FalseWarCampaign.TITLE
-                    body.addView(MissionUi.card(t,title,war.result.ifEmpty{war.current.outcome.ifEmpty{"Входящая связь"}}+" · "+war.sector,listOf("СВЯЗЬ" to {MissionUi.dialogue(t,title,{war.current}){i->war.choose(i).also{if(it)update(page)}}},"МИССИЯ" to {MissionUi.show(t,title,"Условия",war.current.text+"\nСистема: "+war.sector)}),false))
+                    body.addView(MissionUi.card(t,title,war.result.ifEmpty{war.current.outcome.ifEmpty{"Входящая связь"}}+" · "+war.sector,listOf("СВЯЗЬ" to {MissionUi.dialogue(t,title,{war.current}){i->chooseCampaignWithNotice(4,i).also{if(it)update(page)}}},"МИССИЯ" to {MissionUi.show(t,title,"Условия",war.current.text+"\nСистема: "+war.sector)}),false))
                 }
                     }
                     5->{
                 if(s.deadCampaign.available){
                     val dead=s.deadCampaign
                     if(dead.echoUnlocked)body.addView(t.text(com.astraquor.game.model.DeadSystemCampaign.REWARD,14f,t.gold,true))
-                    body.addView(MissionUi.card(t,com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.result.ifEmpty{dead.current.outcome.ifEmpty{"Входящая связь"}}+" · "+dead.sector,listOf("СВЯЗЬ" to {MissionUi.dialogue(t,com.astraquor.game.model.DeadSystemCampaign.TITLE,{dead.current}){i->dead.choose(i).also{if(it)update(page)}}},"МИССИЯ" to {MissionUi.show(t,com.astraquor.game.model.DeadSystemCampaign.TITLE,"Условия",dead.current.text+"\nСистема: "+dead.sector+"\nКоординаты: "+dead.target.x.toInt()+", "+dead.target.y.toInt()+", "+dead.target.z.toInt()+" м")}),false))
+                    body.addView(MissionUi.card(t,com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.result.ifEmpty{dead.current.outcome.ifEmpty{"Входящая связь"}}+" · "+dead.sector,listOf("СВЯЗЬ" to {MissionUi.dialogue(t,com.astraquor.game.model.DeadSystemCampaign.TITLE,{dead.current}){i->chooseCampaignWithNotice(5,i).also{if(it)update(page)}}},"МИССИЯ" to {MissionUi.show(t,com.astraquor.game.model.DeadSystemCampaign.TITLE,"Условия",dead.current.text+"\nСистема: "+dead.sector+"\nКоординаты: "+dead.target.x.toInt()+", "+dead.target.y.toInt()+", "+dead.target.z.toInt()+" м")}),false))
                 }
                     }
                     6->{
@@ -2443,15 +2456,16 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         body.addView(t.text("Начисленная награда: "+s.huntCampaign.paidReward+" кр.",13f,t.gold))
                     }
                     val refund=s.huntCampaign.paidReward
-                    body.addView(missionAction("Повторить миссию"){MissionUi.show(t,HuntCampaign.TITLE,"Повтор миссии","Возврат награды: "+refund+" кр. Остальной прогресс сохранится. За новую победу начисляется 80 000 кр.",listOf("Повторить" to {if(s.credits>=refund&&s.huntCampaign.replay()){s.credits-=refund;s.storyCampaign.unread=true;update(page)}}),"Отмена")}.apply{isEnabled=s.credits>=refund})
+                    body.addView(missionAction("Повторить миссию"){MissionUi.show(t,HuntCampaign.TITLE,"Повтор миссии","Возврат награды: "+refund+" кр. Остальной прогресс сохранится. За новую победу начисляется 80 000 кр.",listOf("Повторить" to {if(s.credits>=refund&&s.campaignReadinessBlock(6)==null&&!s.battle&&s.huntCampaign.replay()){s.credits-=refund;s.storyCampaign.unread=true;update(page)}}),"Отмена")}.apply{isEnabled=s.credits>=refund&&s.campaignReadinessBlock(6)==null&&!s.battle})
                     if(s.huntCampaign.nodeId=="ally"&&s.huntCampaign.result.isEmpty()){
                         s.huntCampaign.prepareProtection(s.sector)
                         body.addView(t.text("Система защиты: "+s.huntCampaign.protectionSector,13f,t.cyan))
                         body.addView(missionAction("Заключить соглашение о защите"){if(s.huntCampaign.acceptProtection(s.sector,s.dockedStation!=null)){s.log("Сюжет: "+s.huntCampaign.result);update(page)}}.apply{isEnabled=s.sector==s.huntCampaign.protectionSector&&s.dockedStation!=null})
                     }
+                    if(s.huntCampaign.needsBriefing)s.campaignReadinessBlock(6)?.let{body.addView(t.text(it,12f,t.muted))}
                     val hunt=s.huntCampaign.current
                     missionSpeaker(body,hunt)
-                    hunt.choices.forEachIndexed{i,choice->body.addView(missionAction(choice.text){if(s.huntCampaign.choose(i))update(page)})}
+                    hunt.choices.forEachIndexed{i,choice->body.addView(missionAction(choice.text){if(chooseCampaignWithNotice(6,i))update(page)})}
                     if(hunt.outcome.isNotEmpty())body.addView(t.text(hunt.outcome,12f,t.gold))
                 }
                     }

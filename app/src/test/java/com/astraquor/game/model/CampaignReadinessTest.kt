@@ -1,0 +1,37 @@
+package com.astraquor.game.model
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class CampaignReadinessTest{
+    @Test fun missionOrderAndEquipmentRequirements(){
+        assertEquals(listOf(1,2,6,5,4,3),CampaignReadiness.order)
+        assertTrue(CampaignReadiness.missing(1,25,70,40,4,2).isEmpty())
+        assertFalse(CampaignReadiness.missing(2,40,90,75,4,2).isEmpty())
+        assertFalse(CampaignReadiness.missing(6,80,30,90,9,8).isEmpty())
+        assertFalse(CampaignReadiness.missing(6,50,90,80,8,2).isEmpty())
+        assertTrue(CampaignReadiness.missing(6,50,90,80,8,4).isEmpty())
+    }
+    @Test fun unstartedMissionsAreLockedAndStartedAreRetained(){
+        val s=GameState();s.initializePrologue()
+        assertNotNull(s.campaignBlock(1))
+        assertNotNull(s.campaignBlock(2))
+        assertNotNull(s.campaignBlock(6))
+        assertNotNull(s.campaignBlock(5))
+        assertNotNull(s.campaignBlock(4))
+        assertNotNull(s.campaignBlock(3))
+        s.prologue.restore("MINE:0")
+        assertNull("Starter M7 must be capable of receiving the rescue signal",s.campaignBlock(1))
+        s.storyCampaign.restore("protect")
+        s.hp=1;s.armor=0
+        assertNull(s.campaignBlock(1))
+        assertNotNull(s.campaignBlock(2))
+        s.convoyCampaign.restore("search")
+        assertNull(s.campaignBlock(2))
+        s.huntCampaign.unlock()
+        assertNotNull(s.campaignBlock(6))
+        s.huntCampaign.restore("true;refuse")
+        assertNull(s.campaignBlock(6))
+        assertFalse(s.acknowledgeHuntWhenReady())
+    }
+}
