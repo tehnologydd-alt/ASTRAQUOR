@@ -2,7 +2,6 @@ package com.astraquor.game.render
 
 import org.junit.Assert.*
 import org.junit.Test
-import kotlin.math.abs
 
 class ArkonPaintedMarkingsTest {
     @Test fun serviceNamesOccupyExactlyOneExistingUpperArmorTilePerSide(){
@@ -22,7 +21,7 @@ class ArkonPaintedMarkingsTest {
                     assertTrue(uv.maxOf{it.u}>.99f)
                     assertTrue((uv.maxOf{it.v}-uv.minOf{it.v})>.09f)
                     for(face in flank){
-                        assertTrue(abs(face.normal().x)>.5f)
+                        assertTrue("Marking must face outward",face.normal().x*side>.5f)
                         assertTrue(face.normal().y>.3f)
                     }
                     for(q in points){

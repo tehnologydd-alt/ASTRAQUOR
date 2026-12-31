@@ -274,9 +274,12 @@ object ArkonM7 {
                     }
                     // Only the face of an existing upper shoulder tile changes material.
                     // The original rim, hull contour and armor geometry are unchanged.
+                    // Each shoulder is a separate ring set. Its inner bevel
+                    // must retain plain armor; only its outward bevel has lettering.
+                    val outerShoulder=if(rings[i][0].x+rings[i][1].x>0f)j==1 else j==7
                     val paintSurface=when{
-                        i==2&&(j==1||j==7)&&accent==2->Surface.ARKON_EXP_HAB
-                        i==2&&(j==1||j==7)&&accent==1->Surface.ARKON_EXP_ENG
+                        i==2&&outerShoulder&&accent==2->Surface.ARKON_EXP_HAB
+                        i==2&&outerShoulder&&accent==1->Surface.ARKON_EXP_ENG
                         else->color
                     }
                     plate(a.cpy().lerp(b,u),a.cpy().lerp(b,v),d.cpy().lerp(c,v),d.cpy().lerp(c,u),n,color,paintSurface)
