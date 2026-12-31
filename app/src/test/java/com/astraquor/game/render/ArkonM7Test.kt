@@ -12,8 +12,7 @@ class ArkonM7Test{
         assertEquals(9,s.hardpoints.map{it.id}.distinct().size)
         assertTrue(s.nozzles.all{it.z<0&&it.radius>0})
         assertTrue(s.faces.all{it.normal().len2()>.9f})
-        assertTrue(s.faces.any{it.surface==VektarFleet.Surface.ARKON_EXP_SERVICE})
-        assertFalse(s.faces.any{it.surface==VektarFleet.Surface.MARK||it.surface==VektarFleet.Surface.ARKON_BADGE_BACK})
+        assertTrue(s.faces.any{it.surface==VektarFleet.Surface.MARK})
         assertTrue(s.faces.any{it.surface==VektarFleet.Surface.ARKON_BLUE})
         assertTrue(s.faces.any{it.surface==VektarFleet.Surface.ARKON_AMBER})
         for(i in 0..3){assertEquals(6,RaceFleet.ships(i).size);assertTrue(RaceFleet.ships(i).none{it===s})}
@@ -61,17 +60,27 @@ class ArkonM7Test{
                 assertEquals(VektarFleet.Surface.ARKON_ENGINE,nearest?.second)
             }
         }
-        // Paint is on real armor, including the gaps between overlapping
-        // structural layers. Check visibility from both sides at multiple
-        // longitudinal positions instead of requiring every internal face
-        // to sit in front of the whole ship (the old floating-sign behavior).
+        val marks=s.faces.filter{it.surface==VektarFleet.Surface.MARK}
+        assertTrue(marks.isNotEmpty())
+        for(mark in marks){
+            val y=(mark.a.y+mark.b.y+mark.c.y)/3f
+            val z=(mark.a.z+mark.b.z+mark.c.z)/3f
+            val side=if(mark.a.x>0f)1f else -1f
+            val nearest=s.faces.mapNotNull{f->
+                val h=hit(y,z,f.a.y,f.a.z,f.b.y,f.b.z,f.c.y,f.c.z)?:return@mapNotNull null
+                side*(f.a.x+h.first*(f.b.x-f.a.x)+h.second*(f.c.x-f.a.x)) to f.surface
+            }.maxByOrNull{it.first}
+            assertEquals(VektarFleet.Surface.MARK,nearest?.second)
+        }
+        // Service paint must be visible on the exterior upper shoulder.
         for(stencil in ArkonExpedition.stencils)for(side in listOf(-1f,1f)){
             var visibleColumns=0
-            for(i in 0..10){
-                val z=stencil.z+stencil.halfZ*(i-5)*.16f
+            for(i in 1..9){
+                val t=i/10f
+                val z=stencil.z0+(stencil.z1-stencil.z0)*t
                 var visible=false
-                for(j in 0..4){
-                    val y=stencil.y+stencil.halfY*(j-2)*.37f
+                for(j in 1..5){
+                    val y=stencil.bottom(t)+(stencil.top(t)-stencil.bottom(t))*j/6f
                     val nearest=s.faces.mapNotNull{f->
                         val h=hit(y,z,f.a.y,f.a.z,f.b.y,f.b.z,f.c.y,f.c.z)?:return@mapNotNull null
                         side*(f.a.x+h.first*(f.b.x-f.a.x)+h.second*(f.c.x-f.a.x)) to f.surface
@@ -80,11 +89,10 @@ class ArkonM7Test{
                 }
                 if(visible)visibleColumns++
             }
-            assertTrue("Visible hull stencil "+stencil.surface+" side "+side+": "+visibleColumns,visibleColumns>=5)
+            assertTrue("Visible upper armor marking "+stencil.surface+" side "+side+": "+visibleColumns,visibleColumns>=5)
         }
-        assertFalse(s.faces.any{it.surface==VektarFleet.Surface.ARKON_BADGE_BACK||it.surface==VektarFleet.Surface.MARK})
         for(surface in listOf(VektarFleet.Surface.ARKON_NOZZLE_METAL,VektarFleet.Surface.ARKON_NOZZLE_RIM,
-            VektarFleet.Surface.ARKON_NOZZLE_LINER)){
+            VektarFleet.Surface.ARKON_NOZZLE_LINER,VektarFleet.Surface.ARKON_BADGE_BACK)){
             assertFalse(ArkonArmor.applies(surface))
             assertTrue(s.faces.any{it.surface==surface})
         }
