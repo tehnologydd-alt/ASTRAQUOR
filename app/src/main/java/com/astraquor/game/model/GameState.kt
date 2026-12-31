@@ -11,6 +11,7 @@ class GameState {
     val survey=SectorSurvey()
     val crew=CrewProgress()
     val prologue=PrologueProgress()
+    val technology=TechnologyLab()
     var credits = 1248000
     var speed = 0
     val maxHull get()=24800*(100+crew.bonus(CrewSkill.HULL))/100
@@ -25,7 +26,7 @@ class GameState {
     fun armorResistanceFor(type:ArmorPlate)=(type.resistance+crew.bonus(CrewSkill.ARMOR_RESISTANCE)).coerceAtMost(99)
     fun restoreArmorPlate(type:ArmorPlate){armorPlate=type;installed[2]=type!=ArmorPlate.BASIC}
     fun buyArmor(type:ArmorPlate):Boolean{
-        if(type==ArmorPlate.BASIC||credits<type.price||armorStock[type.ordinal]>=999)return false
+        if(!equipmentTechAllowed(M7Recycling.Key(M7Recycling.Source.ARMOR,type.ordinal))||type==ArmorPlate.BASIC||credits<type.price||armorStock[type.ordinal]>=999)return false
         credits-=type.price;armorStock[type.ordinal]++;log("Куплена броня: "+type.label);return true
     }
     fun sellArmor(type:ArmorPlate):Boolean{
@@ -71,7 +72,7 @@ class GameState {
     fun shieldRecoveryFor(type:ShieldGenerator)=type.recovery*(100+upgrades[3].coerceIn(0,10)*10)/100*(100+crew.bonus(CrewSkill.SHIELD_RECOVERY))/100
     fun restoreShieldGenerator(type:ShieldGenerator){shieldGenerator=type;installed[3]=type!=ShieldGenerator.BASIC}
     fun buyShield(type:ShieldGenerator):Boolean{
-        if(type==ShieldGenerator.BASIC||credits<type.price||shieldStock[type.ordinal]>=999)return false
+        if(!equipmentTechAllowed(M7Recycling.Key(M7Recycling.Source.SHIELD,type.ordinal))||type==ShieldGenerator.BASIC||credits<type.price||shieldStock[type.ordinal]>=999)return false
         credits-=type.price;shieldStock[type.ordinal]++;log("Куплен генератор: "+type.label);return true
     }
     fun sellShield(type:ShieldGenerator):Boolean{
@@ -97,7 +98,7 @@ class GameState {
     val energyRecoveryRate get()=reactor.generation*(100+upgrades[4].coerceIn(0,10)*10)/100*(100+crew.bonus(CrewSkill.REACTOR_EFFICIENCY))/100
     fun restoreReactor(type:ReactorType){reactor=type;installed[4]=type!=ReactorType.BASIC}
     fun buyReactor(type:ReactorType):Boolean{
-        if(type==ReactorType.BASIC||credits<type.price||reactorStock[type.ordinal]>=999)return false
+        if(!equipmentTechAllowed(M7Recycling.Key(M7Recycling.Source.REACTOR,type.ordinal))||type==ReactorType.BASIC||credits<type.price||reactorStock[type.ordinal]>=999)return false
         credits-=type.price;reactorStock[type.ordinal]++;log("Куплен реактор: "+type.label);return true
     }
     fun sellReactor(type:ReactorType):Boolean{
@@ -1130,6 +1131,7 @@ class GameState {
     }
     fun respondFirstContact(faction:Int,peaceful:Boolean):Boolean{
         if(pendingFirstContact()!=faction||!prologue.contact(faction))return false
+        awardTechnologyData("F"+faction,2)
         val delta=playerDiplomacy.change(faction,if(peaceful)1 else -1)
         val name=Catalog.factions[faction].name
         log("Первый контакт · "+name+" · "+(if(peaceful)"Намерения приняты к сведению. Оставайтесь под наблюдением." else "Ваш отказ отмечен. Не приближайтесь к охраняемым объектам.")+" · репутация "+(if(delta>0)"+" else "")+delta)
@@ -1324,6 +1326,7 @@ class GameState {
     }
     private fun finishResearch(site:ResearchSite):Boolean{
         if(!studyConditions(site)||!research.finish(site))return false
+        awardTechnologyData("A"+site.systemId,4)
         recordFactionContract(FactionContract.SIRAN,1)
         crew.award(CrewMember.SOREN,100L*(100+crew.bonus(CrewSkill.ANALYSIS))/100)
         soundEvent?.invoke("anomalies/crystal_recovered.ogg")
@@ -1342,7 +1345,7 @@ class GameState {
     val scanCost get()=(scanner.cost*(100-upgrades[6].coerceIn(0,10)*3)*(if(deadCampaign.echoUnlocked)85 else 100)/10000*(100-crew.bonus(CrewSkill.SCANNER_EFFICIENCY))/100).coerceAtLeast(1)
     fun restoreScanner(type:ScannerType){scanner=type;installed[6]=type!=ScannerType.BASIC}
     fun buyScanner(type:ScannerType):Boolean{
-        if(type==ScannerType.BASIC||credits<type.price||scannerStock[type.ordinal]>=999)return false
+        if(!equipmentTechAllowed(M7Recycling.Key(M7Recycling.Source.SCANNER,type.ordinal))||type==ScannerType.BASIC||credits<type.price||scannerStock[type.ordinal]>=999)return false
         credits-=type.price;scannerStock[type.ordinal]++;return true
     }
     fun sellScanner(type:ScannerType):Boolean{
@@ -1756,7 +1759,7 @@ class GameState {
     val canStartAutopilot get()=!retreatActive&&!wormhole.active&&!docking.locked&&!mining.active&&!fighters.active&&!repairDrone.active&&!battle&&hp>0&&navigationContact?.depleted==false
     fun restoreEngine(type:EngineType){engine=type;installed[5]=type!=EngineType.BASIC;motion.profile=flightProfile}
     fun buyEngine(type:EngineType):Boolean{
-        if(type==EngineType.BASIC||credits<type.price||engineStock[type.ordinal]>=999)return false
+        if(!equipmentTechAllowed(M7Recycling.Key(M7Recycling.Source.ENGINE,type.ordinal))||type==EngineType.BASIC||credits<type.price||engineStock[type.ordinal]>=999)return false
         credits-=type.price;engineStock[type.ordinal]++;log("Куплен двигатель: "+type.label);return true
     }
     fun sellEngine(type:EngineType):Boolean{
@@ -2085,7 +2088,7 @@ class GameState {
     }
     internal fun prepareMissiles(){combat.missiles.prepare(this,false)}
     fun buyMissile(type:MissileType,count:Int=1):Boolean{
-        if(count !in 1..8||credits<type.price*count||missileStock[type.ordinal]>9999-count)return false
+        if(!techAllowed(M7Tech.missile(type))||count !in 1..8||credits<type.price*count||missileStock[type.ordinal]>9999-count)return false
         credits-=type.price*count;missileStock[type.ordinal]+=count;return true
     }
     fun sellMissile(type:MissileType):Boolean{
@@ -2108,7 +2111,7 @@ class GameState {
     }
 
     fun buyTurret(type:TurretType):Boolean{
-        if(credits<type.price)return false
+        if(!techAllowed(M7Tech.turret(type))||credits<type.price)return false
         credits-=type.price;turretStock[type.ordinal]++;log("Куплена турель: "+type.label);return true
     }
     fun equipTurret(slot:Int,type:TurretType):Boolean{
@@ -2226,7 +2229,7 @@ class GameState {
     }
     /** Only StateStore invokes this for a new normal campaign; test fixtures and old saves keep their loadout. */
     fun initializePrologue(){
-        prologue.start()
+        prologue.start();technology.reset()
         sector=PrologueProgress.START_SECTOR
         restoreFlight(motion.restoreStopped(pose));speed=0
         credits=0
@@ -2243,6 +2246,37 @@ class GameState {
         missileStock.fill(0);missileStock[MissileType.STANDARD.ordinal]=4
         journal.clear();log("Главная миссия: Путь домой");log("АСТРА: аварийное прибытие · "+sector)
         refreshProductionPlan()
+    }
+    fun techAllowed(requirement:TechRequirement?)=!prologue.active||technology.permits(requirement)
+    fun techBlock(requirement:TechRequirement?)=if(requirement!=null&&!techAllowed(requirement))"Требуется исследование: "+requirement.label else null
+    fun equipmentTechAllowed(key:M7Recycling.Key)=techAllowed(M7Tech.equipment(key))
+    fun productTechAllowed(item:CargoItem)=techAllowed(M7Tech.product(item))
+    fun awardTechnologyData(key:String,amount:Int){
+        if(prologue.active&&technology.observe(key,amount))log("Лаборатория М7 · научные данные +"+amount)
+    }
+    fun canStartTechnology(track:TechTrack)=prologue.active&&prologue.navigationUnlocked&&workshopReady&&technology.active==null&&
+        technology.level(track)<track.maxLevel&&technology.data>=technology.cost(track)
+    fun startTechnology(track:TechTrack):Boolean{
+        if(!canStartTechnology(track)||!technology.start(track))return false
+        log("Лаборатория М7 · начато исследование: "+track.label+" · уровень "+(technology.level(track)+1))
+        return true
+    }
+    /** Old prologue saves keep already acquired equipment, upgrades and orders. */
+    fun restoreTechnology(raw:String?){
+        if(technology.restore(raw)||!prologue.active)return
+        survey.generatedSectors.filter{survey.resolution(it)>0}.forEach{name->GalaxyCatalog.find(name)?.let{technology.observe("S"+it.id,2)}}
+        research.entries.forEach{technology.observe("A"+it.systemId,4)}
+        (0..3).filter{prologue.factionKnown(it)}.forEach{technology.observe("F"+it,2)}
+        M7EquipmentBlueprints.all.filter{M7EquipmentBlueprints.count(this,it.key)>0||equipmentOrder==it.key}.forEach{technology.grant(M7Tech.equipment(it.key))}
+        turretSlots.filterNotNull().forEach{technology.grant(M7Tech.turret(it))}
+        listOf(2 to armorPlate.ordinal,3 to shieldGenerator.ordinal,4 to reactor.ordinal,5 to engine.ordinal,6 to scanner.ordinal)
+            .forEach{(index,ordinal)->technology.grant(M7Tech.equipment(M7EquipmentBlueprints.moduleKey(index,ordinal)))}
+        upgrades.indices.forEach{index->if(upgrades[index]>0)technology.grant(M7Tech.upgrade(index,upgrades[index]))}
+        listOf(9,10).filter{installed[it]}.forEach{technology.grant(M7Tech.equipment(M7Recycling.Key(M7Recycling.Source.LEGACY,it)))}
+        MissileType.values().filter{missileTotal(it)>0}.forEach{technology.grant(M7Tech.missile(it))}
+        CargoItem.values().filter{cargo[it.ordinal]>0||warehouse[it.ordinal]>0||productionGoals[it.ordinal]>0}.forEach{technology.grant(M7Tech.product(it))}
+        workshop.jobs.filterNotNull().forEach{technology.grant(M7Tech.product(it.item))}
+        if(fighters.total(FighterWing.Kind.HEAVY)>0)technology.grant(M7Tech.product(CargoItem.HEAVY_FIGHTER))
     }
     val prologueRepairActive get()=when(prologue.stage){
         PrologueProgress.Stage.SCAN,PrologueProgress.Stage.MINE,PrologueProgress.Stage.RESTORE->true
@@ -2287,7 +2321,7 @@ class GameState {
     }
     /** Start a fresh campaign while retaining device/audio preferences. */
     fun newGame(){
-        prologue.restore(null)
+        prologue.restore(null);technology.reset()
         crew.reset();cargoDebris.reset();wreckField.reset();cargoTeleportFx.clear();pirates.reset();pirateCombat.reset();contractCombat.reset();contractFits.clear();declaredThreats.clear();cargoDemands.clear()
         missileExplosionFx.clear();missileExplosionSector=""
         shipExplosionFx.clear();shipExplosionSector=""
@@ -2443,7 +2477,7 @@ class GameState {
     }
     private val technologyRequirements get()=requirementsFor()
     fun orderEquipment(key:M7Recycling.Key):Boolean{
-        if(equipmentOrder!=null||M7EquipmentBlueprints.find(key)==null||M7EquipmentBlueprints.count(this,key)>=999)return false
+        if(!equipmentTechAllowed(key)||equipmentOrder!=null||M7EquipmentBlueprints.find(key)==null||M7EquipmentBlueprints.count(this,key)>=999)return false
         equipmentOrder=key;equipmentOrderQuantity=1;workshop.wake();refreshProductionPlan()
         log("М7 · Заказ оснащения: "+M7EquipmentBlueprints.find(key)!!.label)
         return true
@@ -2502,7 +2536,7 @@ class GameState {
     /** Reserve the carrier's emergency ten percent and honour the selected
      * propulsion/shield priority. The workshop never drains that reserve. */
     val workshopAvailableEnergy get()=(availableEnergy(EnergyPriority.BALANCED)-maxEnergy/10).coerceAtLeast(0)
-    fun canManufacture(item:CargoItem)=if(workshopReady&&workshop.freeLine(item))M7Workshop.maxBatches(item,cargo,warehouse,workshop.reservationsFor(null,productionReservations())) else 0
+    fun canManufacture(item:CargoItem)=if(productTechAllowed(item)&&workshopReady&&workshop.freeLine(item))M7Workshop.maxBatches(item,cargo,warehouse,workshop.reservationsFor(null,productionReservations())) else 0
     /** Queue requested batches. The return value is scheduled output, not
      * inventory: actual products arrive only after timed processing. */
     fun manufacture(item:CargoItem,batches:Int):Int{
@@ -2539,6 +2573,9 @@ class GameState {
     }
     fun advanceWorkshop(dt:Float):Boolean{
         var moved=false
+        if(prologue.active&&prologue.navigationUnlocked&&workshopReady)technology.advance(dt)?.let{track->
+            log("Лаборатория М7 · изучено: "+track.label+" · уровень "+technology.level(track));soundEvent?.invoke("interface/menu_open.ogg");moved=true
+        }
         if(automaticManufacturing)MissileType.values().forEach{type->
             if(transferMissiles(type,9999)>0)moved=true
         }
@@ -2580,7 +2617,7 @@ class GameState {
         return plan
     }
     fun setProductionGoal(item:CargoItem,count:Int):Boolean{
-        if(item !in ProductionPlanner.targets||count !in 0..ProductionPlanner.MAX_TARGET)return false
+        if(item !in ProductionPlanner.targets||count !in 0..ProductionPlanner.MAX_TARGET||count>0&&!productTechAllowed(item))return false
         productionGoals[item.ordinal]=count
         workshop.wake();refreshProductionPlan()
         return true
@@ -2605,7 +2642,7 @@ class GameState {
     /** Live upper bounds used by the amount dialog and the transaction
      * itself. All counts are whole native units (tonnes or pieces). */
     fun maxCargoBuy(item:CargoItem):Int{
-        if(hp<=0||battle||!item.tradeable||docking.locked&&dockedStation==null||dockedStation!=null&&!playerStationTradeAllowed)return 0
+        if(!productTechAllowed(item)||hp<=0||battle||!item.tradeable||docking.locked&&dockedStation==null||dockedStation!=null&&!playerStationTradeAllowed)return 0
         val price=cargoBuyUnit(item).toLong()
         if(price<=0L)return 0
         var limit=minOf(credits.toLong()/price,cargoHold.freeUnits(item).toLong())
@@ -2710,6 +2747,7 @@ class GameState {
         if(index !in upgrades.indices||upgradeRecipe(index).isEmpty())return "Модернизация не предусмотрена"
         if(battle||hp<=0)return "Модернизация доступна вне боя"
         if(upgrades[index]>=10)return "Максимальный уровень"
+        techBlock(M7Tech.upgrade(index,upgrades[index]+1))?.let{return it}
         val equipped=when(index){
             0->turretSlots.any{it!=null}
             in 2..6->true // essential systems always have an installed model
@@ -2751,6 +2789,7 @@ class GameState {
         if(i==5)return buyEngine(EngineType.BALANCED)
         if(i==2)return buyArmor(ArmorPlate.REINFORCED)
         if(i==3)return buyShield(ShieldGenerator.BALANCED)
+        if(!equipmentTechAllowed(M7Recycling.Key(M7Recycling.Source.LEGACY,i)))return false
         val cost = Catalog.price(i)
         if(credits < cost) return false
         credits -= cost; stock[i]++; log("Торговля: куплен " + Catalog.modules[i]); return true
@@ -2802,6 +2841,7 @@ class GameState {
         if(discoveredResources>0)crew.award(CrewMember.SOREN,discoveredResources*20L*(100+crew.bonus(CrewSkill.RESOURCE_ANALYSIS))/100)
         val newSites=currentSystem.researchSites.filter{!research.known(it)}
         research.discover(currentSystem);scanned=true
+        awardTechnologyData("S"+currentSystem.id,2)
         if(newSites.isNotEmpty())crew.award(CrewMember.ASTRA,newSites.size*25L*(100+crew.bonus(CrewSkill.IDENTIFICATION))/100)
         newSites.forEach{anomalyDialogue(homeCampaign.discoveryDialogue(it))}
         if(convoyCampaign.scan(sector,pose,crewScanRange)){storyCampaign.unread=true;log("АСТРА: обнаружен пропавший конвой · Задания")}

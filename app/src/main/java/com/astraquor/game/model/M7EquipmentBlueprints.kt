@@ -45,6 +45,7 @@ object M7EquipmentBlueprints {
             M7Workshop.MaterialAvailability(item,n.toLong(),(M7Workshop.stock(item,s.cargo,s.warehouse)-held).coerceAtLeast(0),held)
         }
         val blocked=when{
+            !s.equipmentTechAllowed(key)->s.techBlock(M7Tech.equipment(key))
             !s.workshopReady->"Сборка недоступна в текущем состоянии"
             count(s,key)>=999->"Запас модели заполнен"
             needs.any{it.missing>0}->"Не хватает компонентов"

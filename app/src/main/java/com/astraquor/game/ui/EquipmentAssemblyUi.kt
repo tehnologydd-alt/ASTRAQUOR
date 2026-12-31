@@ -19,7 +19,7 @@ internal object EquipmentAssemblyUi {
         Source.TURRET->ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.weaponPreview(TurretType.values()[key.index]),staticImage=true)
         else->MaterialGlyph(t,icon)
     }
-    fun button(t:Theme,s:GameState,key:Key,done:()->Unit):Button=t.button("Собрать"){show(t,s,key,done)}.apply{
+    fun button(t:Theme,s:GameState,key:Key,done:()->Unit):Button=t.button(if(s.equipmentTechAllowed(key))"Собрать" else "Не изучено"){show(t,s,key,done)}.apply{
         textSize=10f
         MaterialRequirementsUi.style(t,this,M7EquipmentBlueprints.preview(s,key)?.ready==true,true)
     }
@@ -50,7 +50,7 @@ internal object EquipmentAssemblyUi {
         }else if(M7EquipmentBlueprints.count(s,key)<999){
             root.addView(t.goldButton(if(s.equipmentOrder==null)"Заказать · план ИИ" else "Другой заказ уже активен"){
                 if(s.orderEquipment(key)){dialog.dismiss();done()}
-            }.apply{isEnabled=s.equipmentOrder==null},LinearLayout.LayoutParams(-1,t.compactHeight(34,29)).apply{topMargin=t.dp(3)})
+            }.apply{isEnabled=s.equipmentOrder==null&&s.equipmentTechAllowed(key)},LinearLayout.LayoutParams(-1,t.compactHeight(34,29)).apply{topMargin=t.dp(3)})
         }
         MaterialRequirementsUi.open(t,root,dialog)
     }
@@ -80,7 +80,7 @@ internal object EquipmentAssemblyUi {
                 row.addView(art(t,item.key,item.icon),LinearLayout.LayoutParams(t.dp(48),-1))
                 val labels=t.column().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
                 labels.addView(t.text(item.label,10.5f,t.white,true).apply{maxLines=2})
-                labels.addView(t.text("Запас: "+M7EquipmentBlueprints.count(s,item.key)+" шт.",9f,t.muted))
+                labels.addView(t.text(if(s.equipmentTechAllowed(item.key))"Запас: "+M7EquipmentBlueprints.count(s,item.key)+" шт." else "Не изучено",9f,if(s.equipmentTechAllowed(item.key))t.muted else t.gold))
                 row.addView(labels,LinearLayout.LayoutParams(0,-1,1f))
                 left.addView(row,LinearLayout.LayoutParams(-1,0,1f).apply{bottomMargin=t.dp(2)})
             }
@@ -102,7 +102,7 @@ internal object EquipmentAssemblyUi {
                 right.addView(t.text("В плане ИИ: ${s.equipmentOrderQuantity} шт.",10f,t.gold,true))
                 right.addView(t.button("Отменить заказ"){s.cancelEquipmentOrder();changed();render()},LinearLayout.LayoutParams(-1,t.compactHeight(34,29)))
             }else if(!p.ready&&p.materials.any{it.missing>0}){
-                right.addView(t.goldButton("Заказать · план ИИ"){if(s.orderEquipment(b.key)){changed();render()}}.apply{isEnabled=s.equipmentOrder==null},LinearLayout.LayoutParams(-1,t.compactHeight(34,29)))
+                right.addView(t.goldButton("Заказать · план ИИ"){if(s.orderEquipment(b.key)){changed();render()}}.apply{isEnabled=s.equipmentOrder==null&&s.equipmentTechAllowed(b.key)},LinearLayout.LayoutParams(-1,t.compactHeight(34,29)))
             }else right.addView(button(t,s,b.key){changed();render()},LinearLayout.LayoutParams(-1,t.compactHeight(34,29)))
             split.addView(right,LinearLayout.LayoutParams(0,-1,1.6f).apply{leftMargin=t.dp(3)})
             body.addView(split,LinearLayout.LayoutParams(-1,0,1f))

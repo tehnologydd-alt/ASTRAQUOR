@@ -1,0 +1,50 @@
+package com.astraquor.game.model
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class TechnologyLabTest{
+    @Test fun oneObservationAndOneTimedProjectSurviveSave(){
+        val lab=TechnologyLab()
+        assertTrue(lab.observe("S1",2))
+        assertFalse(lab.observe("S1",2))
+        assertTrue(lab.observe("F0",2))
+        assertEquals(4,lab.data)
+        assertTrue(lab.start(TechTrack.WEAPONS))
+        assertEquals(1,lab.data)
+        assertFalse(lab.start(TechTrack.DEFENSE))
+        repeat(80){assertNull(lab.advance(.25f))}
+        val restored=TechnologyLab()
+        assertTrue(restored.restore(lab.encode()))
+        assertEquals(TechTrack.WEAPONS,restored.active)
+        assertFalse(restored.observe("S1",2))
+        assertFalse(restored.permits(M7Tech.turret(TurretType.LASER_S)))
+        repeat(99){assertNull(restored.advance(.25f))}
+        assertEquals(TechTrack.WEAPONS,restored.advance(.25f))
+        assertTrue(restored.permits(M7Tech.turret(TurretType.LASER_S)))
+        assertFalse(restored.permits(M7Tech.turret(TurretType.PLASMA_S)))
+    }
+    @Test fun campaignGatesProductionAndPurchasesButNotStarterRepair(){
+        val s=GameState()
+        s.initializePrologue()
+        s.credits=100000
+        assertTrue(s.techAllowed(M7Tech.turret(TurretType.KINETIC_L)))
+        assertFalse(s.buyTurret(TurretType.PLASMA_S))
+        assertFalse(s.buyShield(ShieldGenerator.BALANCED))
+        assertFalse(s.setProductionGoal(CargoItem.HEAVY_FIGHTER,1))
+        assertTrue(s.setProductionGoal(CargoItem.ARMOR_PANEL,4))
+        assertTrue(s.setProductionGoal(CargoItem.REPAIR_DRONE,1))
+        assertFalse(s.orderEquipment(M7EquipmentBlueprints.moduleKey(3,1)))
+        s.prologue.restore("READY:0")
+        s.technology.observe("S0",4)
+        assertTrue(s.startTechnology(TechTrack.DEFENSE))
+        repeat(180){s.technology.advance(.25f)}
+        assertTrue(s.buyShield(ShieldGenerator.BALANCED))
+    }
+    @Test fun oldUnrestrictedGamesRetainExistingAccess(){
+        val s=GameState()
+        s.credits=100000
+        assertTrue(s.buyTurret(TurretType.PLASMA_S))
+        assertTrue(s.setProductionGoal(CargoItem.HEAVY_FIGHTER,1))
+    }
+}
