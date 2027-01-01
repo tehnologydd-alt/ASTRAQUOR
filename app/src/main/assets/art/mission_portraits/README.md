@@ -15,4 +15,4 @@ Lossless WebP portraits. Column indices 0–3 follow the approved reference shee
 - pirate_engineer.webp
 - pirate_dealer.webp
 
-No human pirates. Nox and pirates are reserved for future story integration.
+No human pirates. Pirate portraits are selected by the speaker's faction and stable ship ID in communications. Nox is reserved for future story integration.

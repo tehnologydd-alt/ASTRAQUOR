@@ -677,31 +677,38 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     }
     private fun showShipHail(id:Int){
         val c=s.trafficContacts.firstOrNull{it.id==id&&s.canHail(it)}?:return
-        val faction=Catalog.factions[c.faction].name
-        MissionUi.show(t,c.name,"Канал связи · "+faction,
-            "Капитан M7, слушаем вас.\nГруз на борту: "+CargoHold.massText(c.freightKg),
-            listOf("Потребовать груз" to {
-                val response=s.demandCargo(id)
-                changed()
-                when(response){
-                    CargoDemand.RELEASED->MissionUi.show(t,c.name,"Связь","Груз сброшен. Контейнер доступен в разделе цели «Груз в космосе».",portraitAsset=DialoguePortraits.faction(c.faction))
-                    CargoDemand.REFUSED->MissionUi.show(t,c.name,"Связь","Отказываемся выполнять требование.",listOf("Объявить угрозой" to {confirmShipThreat(id)}),"Прекратить связь",portraitAsset=DialoguePortraits.faction(c.faction))
-                    CargoDemand.EMPTY->MissionUi.show(t,c.name,"Связь","На борту нет груза.",portraitAsset=DialoguePortraits.faction(c.faction))
-                    CargoDemand.UNAVAILABLE->MissionUi.show(t,"Связь","АСТРА","Контакт больше недоступен.")
-                }
-            },"Объявить угрозой" to {confirmShipThreat(id)}),"Закрыть канал",portraitAsset=DialoguePortraits.faction(c.faction))
+        val faction=if(c.pirate)"Пиратское объединение" else Catalog.factions.getOrNull(c.faction)?.name?:"Неизвестная принадлежность"
+        val subtitle="Канал связи · "+faction
+        val portrait=DialoguePortraits.contact(c)
+        fun threatActions():List<Pair<String,()->Unit>> =
+            if(s.trafficContacts.any{it.id==id&&s.canDeclareShipThreat(it)})
+                listOf("Объявить враждебным" to {confirmShipThreat(id)}) else emptyList()
+        val actions=listOf<Pair<String,()->Unit>>("Потребовать отдать груз" to {
+            val response=s.demandCargo(id)
+            changed()
+            when(response){
+                CargoDemand.RELEASED->MissionUi.show(t,c.name,subtitle,"Мы сбросили груз. Забирайте контейнер.",portraitAsset=portrait)
+                CargoDemand.REFUSED->MissionUi.show(t,c.name,subtitle,"Мы не намерены отдавать вам груз.",threatActions(),"Прекратить связь",portraitAsset=portrait)
+                CargoDemand.EMPTY->MissionUi.show(t,c.name,subtitle,"На борту нет груза.",portraitAsset=portrait)
+                CargoDemand.UNAVAILABLE->MissionUi.show(t,"Связь","АСТРА","Контакт больше недоступен.")
+            }
+        })+threatActions()
+        val greeting=if(s.hostileToPlayer(c))"Что вам нужно, капитан?" else "Капитан M7, слушаем вас."
+        MissionUi.show(t,c.name,subtitle,greeting+"\nГруз на борту: "+CargoHold.massText(c.freightKg),actions,"Закрыть канал",portraitAsset=portrait)
     }
     private fun confirmShipThreat(id:Int){
-        val c=s.trafficContacts.firstOrNull{it.id==id&&s.canHail(it)}?:return
-        MissionUi.show(t,"Объявление угрозы","АСТРА",
-            "Этот корабль станет боевой целью. Репутация фракции снизится на 15; договор о ненападении, если заключён, будет нарушен. При активном автоогне турели смогут открыть огонь.",
+        val c=s.trafficContacts.firstOrNull{it.id==id&&s.canDeclareShipThreat(it)}?:return
+        val consequence=if(!c.pirate&&c.faction in 0..3)
+            " Репутация фракции снизится на 15; договор о ненападении, если заключён, будет нарушен." else ""
+        MissionUi.show(t,"Объявление враждебности","АСТРА",
+            "Этот корабль станет боевой целью."+consequence+" При активном автоогне турели смогут открыть огонь.",
             listOf("Подтвердить" to {if(s.declareShipThreat(c.id))changed()}),"Отмена")
     }
     fun showPirateDemand(){
         if(!s.pirateDemand)return
-        MissionUi.show(t,"Входящая связь","Пиратская группа","Передайте "+s.pirateRansom+" кр. и мы уйдём. Отказ означает бой.",listOf(
-            "Заплатить" to {if(!s.answerPirates(true))android.widget.Toast.makeText(t.c,"Недостаточно кредитов или запрос истёк",android.widget.Toast.LENGTH_SHORT).show();changed()},
-            "Отказать" to {s.answerPirates(false);changed()}),"Позже",portraitAsset=DialoguePortraits.faction(s.pirateSpeakerFaction,DialoguePortraits.Role.INTERCEPTOR))
+        MissionUi.show(t,"Входящая связь","Пиратская группа","Переведите "+s.pirateRansom+" кредитов, и мы оставим вас в покое. Если откажетесь, откроем огонь.",listOf(
+            "Заплатить выкуп" to {if(!s.answerPirates(true))android.widget.Toast.makeText(t.c,"Недостаточно кредитов или запрос истёк",android.widget.Toast.LENGTH_SHORT).show();changed()},
+            "Отказаться" to {s.answerPirates(false);changed()}),"Позже",portraitAsset=DialoguePortraits.pirate(s.pirateSpeakerFaction,s.pirateSpeakerId?:0))
     }
     private fun showWrecks(){
         val wrecks=s.visibleWrecks()
@@ -841,7 +848,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         footer.addView(recommend,LinearLayout.LayoutParams(0,t.dp(34),1f).apply{rightMargin=t.dp(3)})
         val manual=t.button("Огонь по цели"){
             val selected=s.trafficContacts.firstOrNull{it.id==glass.inspectedId}
-            if(selected!=null&&s.canHail(selected)){
+            if(selected!=null&&s.canDeclareShipThreat(selected)){
                 popup.dismiss();showShipHail(selected.id)
             }else if(s.combat.action(s,0)){changed();popup.dismiss()}
         }.apply{textSize=10f}
@@ -859,7 +866,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             override fun run(){
                 if(!popup.isShowing)return
                 if(!anchor.isAttachedToWindow){popup.dismiss();return}
-                val provoke=s.trafficContacts.firstOrNull{it.id==glass.inspectedId}?.let{s.canHail(it)}==true
+                val provoke=s.trafficContacts.firstOrNull{it.id==glass.inspectedId}?.let{s.canDeclareShipThreat(it)}==true
                 val ready=s.combat.canFire(s)
                 manual.isEnabled=ready||provoke
                 manual.text=if(provoke)"Связь с кораблём" else if(ready)"Огонь по цели" else "Нет готового выстрела"

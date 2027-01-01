@@ -78,6 +78,15 @@ internal class PirateFleet{
         } else raiders
     }
     fun manifest(id:Int)=(guardFor(id)?.ship?:raidFor(id)?.ships?.firstOrNull{it.id==id})?.goods?.copyOf()
+    /** Transfer the actual held cargo once, rather than copying a prize. */
+    fun jettisonCargo(id:Int):IntArray? {
+        val ship=guardFor(id)?.ship?:raidFor(id)?.ships?.firstOrNull{it.id==id}?:return null
+        if(!ship.health.alive)return null
+        val cargo=ship.goods.copyOf()
+        if(cargo.none{it>0}||cargo.any{it !in 0..StationEconomy.LIMIT})return null
+        ship.goods.fill(0)
+        return cargo
+    }
     fun provoke(id:Int):Boolean{
         guardFor(id)?.let{g->
             if(!g.ship.health.alive||g.phase==GuardPhase.BERTH||g.phase==GuardPhase.LOST)return false
@@ -104,6 +113,7 @@ internal class PirateFleet{
         return ship.health.damage(n)
     }
     fun demand(system:String)=raids[GalaxyCatalog.get(system).id]?.let{it.target==null&&it.phase==Phase.DEMAND&&it.ships.any{ship->ship.health.alive}}==true
+    fun demandSpeakerId(system:String):Int? = if(demand(system)) raids[GalaxyCatalog.get(system).id]?.ships?.firstOrNull{it.health.alive}?.id else null
     fun demandSpeakerFaction(system:String):Int? = if(demand(system)) raids[GalaxyCatalog.get(system).id]?.ships?.firstOrNull{it.health.alive}?.faction else null
     fun answer(system:String,pay:Boolean):Boolean{
         if(!demand(system))return false

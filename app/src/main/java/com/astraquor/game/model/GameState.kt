@@ -190,6 +190,7 @@ class GameState {
     fun restorePirates(value:String?)=pirates.restore(value)
     val pirateDemand get()=pirates.demand(sector)
     val pirateSpeakerFaction get()=pirates.demandSpeakerFaction(sector)
+    val pirateSpeakerId get()=pirates.demandSpeakerId(sector)
     val pirateRansom get()=PirateFleet.RANSOM
     fun answerPirates(pay:Boolean):Boolean{
         if(pay&&credits<pirateRansom)return false
@@ -1052,35 +1053,39 @@ class GameState {
 
     // Scripted opponents retain their mission-specific behavior; ordinary
     // traffic reacts to M7's independent standing, not NPC-NPC treaties.
-    fun hostileToPlayer(c:TrafficContact)=if(c.id in 1_000_000_000 until 1_400_000_000) c.id%20>=10 else if(c.pirate)c.pirateHostile||c.id in declaredThreats else storyHostile(c.id)||(!scriptedContact(c.id)&&(c.id in declaredThreats||playerDiplomacy.standing(c.faction).hostile))
+    fun hostileToPlayer(c:TrafficContact)=if(c.id in declaredThreats)true else if(c.id in 1_000_000_000 until 1_400_000_000) c.id%20>=10 else if(c.pirate)c.pirateHostile||c.id in declaredThreats else storyHostile(c.id)||(!scriptedContact(c.id)&&(c.id in declaredThreats||playerDiplomacy.standing(c.faction).hostile))
     fun hostileToPlayer(id:Int)=storyHostile(id)||trafficContacts.any{it.id==id&&hostileToPlayer(it)}
     fun alliedToPlayer(c:TrafficContact)=!c.pirate&&!hostileToPlayer(c)&&(c.id==910000||(!scriptedContact(c.id)&&playerDiplomacy.standing(c.faction)==PlayerStanding.ALLY))
     private fun scriptedContact(id:Int)=id in 1_000_000_000 until 1_900_000_000||storyCampaign.owns(id)||convoyCampaign.owns(id)||huntCampaign.owns(id)||deadCampaign.owns(id)||id==950000
     fun canProvokeFaction(c:TrafficContact)=c.faction in 0..3&&!scriptedContact(c.id)&&!hostileToPlayer(c)&&c.hullFraction>0f&&shipIdentified(c)&&!battle&&!docking.locked&&hp>0
-    fun canHail(c:TrafficContact)=canProvokeFaction(c)&&c.phase==TrafficPhase.TRANSIT&&ShipRadar.detects(c.distance(pose),crewRadarRange)
+    fun canHail(c:TrafficContact)=hp>0&&!wormhole.active&&c.hullFraction>0f&&ShipRadar.detects(c.distance(pose),crewRadarRange)
+    fun canDeclareShipThreat(c:TrafficContact)=canHail(c)&&!hostileToPlayer(c)
     fun demandCargo(id:Int):CargoDemand{
         val c=trafficContacts.firstOrNull{it.id==id}?:return CargoDemand.UNAVAILABLE
         if(!canHail(c))return CargoDemand.UNAVAILABLE
-        if(!c.civilian)return CargoDemand.REFUSED
         if(c.freightKg<=0L)return CargoDemand.EMPTY
         if(id in cargoDemands)return CargoDemand.REFUSED
         cargoDemands.add(id)
         val accepts=c.defenseFraction<.65f||combatRating.level>=(c.combatRating?.level?:0)+15
         if(!accepts)return CargoDemand.REFUSED
-        val goods=actualManifest(sector,id,true)?:return CargoDemand.UNAVAILABLE
+        val manifest=actualManifest(sector,id)?:return CargoDemand.REFUSED
+        if(manifest.none{it>0})return CargoDemand.EMPTY
+        if(manifest.any{it !in 0..StationEconomy.LIMIT})return CargoDemand.REFUSED
+        val goods=(if(c.pirate)pirates.jettisonCargo(id) else actualManifest(sector,id,true))?:return CargoDemand.REFUSED
         if(cargoDebris.add(currentSystem.id,c.position,goods)==null)return CargoDemand.EMPTY
-        raidDiplomacy(c.faction,-8,"Принудительный сброс груза")
+        if(!c.pirate)raidDiplomacy(c.faction,-8,"Принудительный сброс груза")
         return CargoDemand.RELEASED
     }
     fun declareShipThreat(id:Int):Boolean{
         val c=trafficContacts.firstOrNull{it.id==id}?:return false
-        if(!canHail(c))return false
+        if(!canDeclareShipThreat(c))return false
         if(!declaredThreats.add(id))return false
         if(c.pirate){pirates.provoke(id);combat.storyFocus=id;return true}
         raidDiplomacy(c.faction,-15,"Объявление угрозы · "+c.name)
         combat.storyFocus=id;return true
     }
     private fun raidDiplomacy(faction:Int,delta:Int,reason:String){
+        if(faction !in 0..3)return
         if(playerDiplomacy.breakNonAggression(faction))log("Дипломатия · Нарушен договор о ненападении · "+Catalog.factions[faction].name)
         reputationNotice(faction,playerDiplomacy.change(faction,delta),reason)
     }

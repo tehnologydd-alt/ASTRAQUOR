@@ -25,7 +25,7 @@ object MissionUi {
         val root=t.column().apply{background=menuSurface(t,root=true);setPadding(t.dp(12),t.dp(10),t.dp(12),t.dp(10))}
         root.addView(t.text(title,17f,t.white,true))
         if(subtitle.isNotEmpty())root.addView(t.text(subtitle,13f,t.gold,true).apply{
-            if(subtitle=="Пиратская группа"){
+            if(subtitle=="Пиратская группа"||subtitle.contains("Пиратское объединение")){
                 val badge=galaxyOwnerBadge(com.astraquor.game.model.GalaxyOwner.PIRATE)
                 badge.setBounds(0,0,t.dp(24),t.dp(24));setCompoundDrawables(badge,null,null,null);compoundDrawablePadding=t.dp(6)
             }

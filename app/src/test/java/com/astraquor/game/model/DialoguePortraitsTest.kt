@@ -26,6 +26,13 @@ class DialoguePortraitsTest {
         assertEquals("crew/astra.webp", DialoguePortraits.speaker("АСТРА"))
         assertEquals("crew/kramer.webp", DialoguePortraits.speaker("Виктор Крамер"))
         assertNull(DialoguePortraits.speaker("Условия"))
-        assertNull(DialoguePortraits.contract(GalaxyOwner.PIRATE,"scout_0"))
+        assertEquals(DialoguePortraits.pirate(null),DialoguePortraits.contract(GalaxyOwner.PIRATE,"scout_0"))
+    }
+    @Test fun piratePortraitsNeverUseRegularFactionUniforms() {
+        val roles=listOf(listOf("leader","rebel"),listOf("raider","boarding"),listOf("bounty","engineer"),listOf("smuggler","dealer"))
+        roles.forEachIndexed{i,r->r.forEachIndexed{j,name->
+            assertEquals("mission_portraits/pirate_$name.webp",DialoguePortraits.pirate(i,j))
+        }}
+        assertEquals(DialoguePortraits.pirate(null),DialoguePortraits.speaker("Пиратская группа"))
     }
 }

@@ -12,13 +12,23 @@ object DialoguePortraits {
     }
     fun faction(index: Int?, role: Role = Role.REPRESENTATIVE): String? =
         if (index != null && index in 0..3) "mission_portraits/${role.file}_$index.webp" else null
+    private val pirateRoles = listOf(
+        listOf("leader", "rebel"), listOf("raider", "boarding"),
+        listOf("bounty", "engineer"), listOf("smuggler", "dealer")
+    )
+    fun pirate(index: Int?, variant: Int = 0): String =
+        "mission_portraits/pirate_"+(pirateRoles.getOrNull(index ?: -1) ?: pirateRoles[0])[((variant xor (variant ushr 2)) and 1)]+".webp"
+    fun contact(c: TrafficContact): String? = if (c.pirate) pirate(c.faction, c.id)
+        else faction(c.faction, if (c.civilian) Role.REPRESENTATIVE else Role.INTERCEPTOR)
     fun speaker(name: String): String? {
+        if (name.equals("Пиратская группа", true) || name.equals("Пиратское объединение", true) ||
+            name.equals("Пират", true)) return pirate(null)
         CrewMember.values().firstOrNull { it.fullName.equals(name, ignoreCase = true) }
             ?.let { return "crew/${it.name.lowercase(java.util.Locale.ROOT)}.webp" }
         return GalaxyOwner.values().firstOrNull { it.label.equals(name, ignoreCase = true) }
             ?.let { faction(factionIndex(it)) }
     }
-    fun contract(owner: GalaxyOwner, issuerId: String): String? = faction(factionIndex(owner), when {
+    fun contract(owner: GalaxyOwner, issuerId: String): String? = if (owner == GalaxyOwner.PIRATE) pirate(null) else faction(factionIndex(owner), when {
         issuerId.startsWith("scout_") -> Role.SCOUT
         issuerId.startsWith("interceptor_") -> Role.INTERCEPTOR
         else -> Role.REPRESENTATIVE
