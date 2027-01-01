@@ -18,33 +18,27 @@ class SectorMap(private val t:Theme,private var selected:String,private val curr
     private val systems=GalaxyCatalog.systems
     private fun isVisible(s:GalaxySystem)=visible==null||s.name in visible
     private val badges=GalaxyOwner.values().associateWith{galaxyOwnerBadge(it)}
-    private var zoom=1f
-    private var offX=0f;private var offY=0f
+    // World-space centering is valid even before the View receives its first layout.
+    private val viewport=GalaxyCatalog.get(current()).let{GalaxyMapViewport(it.x.toFloat(),it.y.toFloat())}
+    private val zoom get()=viewport.zoom
+    private val offX get()=viewport.offsetX(width,height)
+    private val offY get()=viewport.offsetY(width,height)
     private var lastX=0f;private var lastY=0f
     private var startX=0f;private var startY=0f
     private var moved=false
     private var pinched=false
     private val scaleDetector=ScaleGestureDetector(t.c,object:ScaleGestureDetector.SimpleOnScaleGestureListener(){
         override fun onScale(detector:ScaleGestureDetector):Boolean{
-            val old=zoom
-            zoom=(zoom*detector.scaleFactor).coerceIn(1f,5f)
-            val ratio=zoom/old
-            offX=detector.focusX-width*.5f-(detector.focusX-width*.5f-offX)*ratio
-            offY=detector.focusY-height*.5f-(detector.focusY-height*.5f-offY)*ratio
-            constrain();invalidate();return true
+            viewport.scaleBy(detector.scaleFactor,width,height,detector.focusX-width*.5f,detector.focusY-height*.5f)
+            invalidate();return true
         }
     })
-    private fun mapSize()=min(width,height).coerceAtLeast(1)*.91f*zoom
-    private fun px(s:GalaxySystem)=width*.5f+(s.x.toFloat()-.5f)*mapSize()+offX
-    private fun py(s:GalaxySystem)=height*.5f+(s.y.toFloat()-.5f)*mapSize()+offY
-    private fun constrain(){
-        val max=(mapSize()*.5f+max(width,height)*.15f)
-        offX=offX.coerceIn(-max,max);offY=offY.coerceIn(-max,max)
-        if(zoom<=1.0001f){offX=0f;offY=0f}
-    }
+    private fun mapSize()=viewport.mapSize(width,height)
+    private fun px(s:GalaxySystem)=viewport.x(s.x.toFloat(),width,height)
+    private fun py(s:GalaxySystem)=viewport.y(s.y.toFloat(),width,height)
     fun build():View {background=t.activePanel(0xff071724.toInt(),t.cyan);isClickable=true;return this}
-    fun reset(){zoom=1f;offX=0f;offY=0f;invalidate()}
-    fun scaleBy(factor:Float){zoom=(zoom*factor).coerceIn(1f,5f);constrain();invalidate()}
+    fun reset(){viewport.reset();invalidate()}
+    fun scaleBy(factor:Float){viewport.scaleBy(factor,width,height);invalidate()}
     override fun onDraw(canvas:Canvas){
         super.onDraw(canvas)
         paint.style=Paint.Style.STROKE;paint.strokeWidth=1f;paint.color=0xff173244.toInt()
@@ -106,7 +100,7 @@ class SectorMap(private val t:Theme,private var selected:String,private val curr
             MotionEvent.ACTION_MOVE->{
                 if(!pinched&&e.pointerCount==1&&!scaleDetector.isInProgress){
                     if(hypot(e.x-startX,e.y-startY)>t.dp(5))moved=true
-                    if(moved){offX+=e.x-lastX;offY+=e.y-lastY;constrain();invalidate()}
+                    if(moved){viewport.pan(e.x-lastX,e.y-lastY,width,height);invalidate()}
                 }
                 lastX=e.x;lastY=e.y
             }
