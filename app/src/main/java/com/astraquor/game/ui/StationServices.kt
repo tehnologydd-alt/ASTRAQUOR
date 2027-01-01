@@ -68,6 +68,13 @@ object StationServices{
         val pair=t.row().apply{gravity=Gravity.TOP}
         val listPanel=t.column().apply{background=menuSurface(t);setPadding(t.dp(5),t.dp(3),t.dp(5),t.dp(3))}
         val catalogLabel=t.text("Каталог",10f,t.muted,true);listPanel.addView(catalogLabel)
+        fun profileCategories(accepts:(CargoItem)->Boolean)=TradeCategory.values()
+            .filter{it!=TradeCategory.ALL&&items.any{item->it.contains(item)&&accepts(item)}}
+            .joinToString(", "){it.label.lowercase(java.util.Locale.forLanguageTag("ru"))}
+            .ifEmpty{"—"}
+        val profile=t.text("Профиль · закупка: "+profileCategories(s::stationRegularBuyer)+
+            " · продажа: "+profileCategories(s::stationSells),10f,t.gold)
+        listPanel.addView(profile)
         val header=t.row()
         fun head(label:String,w:Float){header.addView(t.text(label,9.5f,t.gold,true),LinearLayout.LayoutParams(0,-2,w))}
         head("ТОВАР",2.3f);head("К продаже",1f);head("М7",.8f);head("Купить",.9f);head("Продать",.9f)
@@ -173,7 +180,16 @@ object StationServices{
                 row.stock.setTextColor(if(qty>0&&s.stationSells(item))green else t.muted)
                 row.held.text=s.cargo[item.ordinal].toString()+" "+item.unit
                 row.buy.text=if(s.stationSells(item)&&qty>0)s.cargoBuyUnit(item).toString() else "—"
-                row.sell.text=if(s.stationBuys(item))s.cargoSellUnit(item).toString() else "—"
+                row.sell.text=when{
+                    !s.stationBuys(item)->"Не закупает"
+                    s.stationRegularBuyer(item)->s.cargoSellUnit(item).toString()
+                    else->s.cargoSellUnit(item).toString()+" · выкуп"
+                }
+                row.sell.setTextColor(when{
+                    !s.stationBuys(item)->t.muted
+                    s.stationRegularBuyer(item)->green
+                    else->t.gold
+                })
             }
             val item=selected
             if(item==null){
@@ -195,12 +211,12 @@ object StationServices{
                     !item.tradeable->"Торговля этим изделием не предусмотрена"
                     tradeAccess!=TradeAccess.OPEN->tradeAccess.label
                     s.battle->"Торговля недоступна в бою"
-                    !s.stationBuys(item)&&held>0->"Не принимается здесь. Продайте на торговой станции."
+                    !s.stationBuys(item)&&held>0->"Товар вне профиля станции. Здесь не закупается. Продайте на торговой станции."
                     held==0&&s.warehouse[item.ordinal]>0->"Для продажи перенесите товар со склада в трюм."
                     held>0&&s.stationBuys(item)&&maxSell==0&&s.unreservedPacked(item)==0L->"Груз зарезервирован для производства или контракта."
                     held>0&&s.stationBuys(item)&&maxSell==0&&market.room(station,item)==0->"Нет места на складе станции."
                     held>0&&s.stationBuys(item)&&maxSell==0&&market.balance(station)<s.cargoSellUnit(item)->"Недостаточно кредитов у станции."
-                    s.stationBuys(item)&&!s.stationRegularBuyer(item)->"Выкуп по сниженной цене · купить: "+maxBuy+" · продать: "+maxSell+" "+item.unit
+                    s.stationBuys(item)&&!s.stationRegularBuyer(item)->"Вне профиля · выкуп "+s.cargoSellUnit(item)+" вместо "+market.sellPrice(item)+" кр./"+item.unit+" · продать: "+maxSell+" "+item.unit
                     !s.stationSells(item)->"Только закупка · продать: "+maxSell+" "+item.unit
                     market.availableForSale(station,item)==0->"Резерв защищён · продать можно: "+maxSell+" "+item.unit
                     else->"Доступно купить: "+maxBuy+" · продать: "+maxSell+" "+item.unit

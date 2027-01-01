@@ -36,6 +36,7 @@ object CargoTradeDialog{
         val operation=if(buy)"КУПИТЬ" else "ПРОДАТЬ"
         frame.addView(t.text(operation+" · "+item.label,14f,t.orange,true))
         val available=t.text("",11f,t.muted);frame.addView(available)
+        val resaleNotice=t.text("",11f,t.gold,true);resaleNotice.visibility=View.GONE;frame.addView(resaleNotice)
         val quantity=t.row()
         val entry=EditText(t.c).apply{
             inputType=InputType.TYPE_CLASS_NUMBER
@@ -85,6 +86,12 @@ object CargoTradeDialog{
             val valid=n!=null&&n in 1..max
             val quote=price()
             available.text="Цена: "+quote+" КР / "+item.unit+"   ·   Доступно: "+max+" "+item.unit
+            val discounted=!buy&&s.sector==sector&&s.dockedStation==station&&s.stationBuys(item)&&!s.stationRegularBuyer(item)
+            resaleNotice.visibility=if(discounted)View.VISIBLE else View.GONE
+            if(discounted){
+                val regular=s.localStationMarket?.sellPrice(item)?:quote
+                resaleNotice.text="Вне профиля станции · обратный выкуп по сниженной цене ("+quote+" вместо "+regular+" кр. / "+item.unit+")."
+            }
             total.text=if(n!=null&&n>=0)"ИТОГО: "+(quote.toLong()*n)+" КР" else "ИТОГО: —"
             message.text=when{max<=0->"Сделка недоступна";n==null||n<=0->"Введите количество от 1";n>max->"Доступно не более "+max+" "+item.unit;else->""}
             confirm.isEnabled=valid
