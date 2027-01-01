@@ -15,9 +15,16 @@ data class CombatTarget(val id:Int,val name:String,val x:Float,val y:Float,val z
     val defenseFraction get()=DefenseMeters.hullArmor(hp.toFloat(),maxHp,armor,loadout?.maxArmor?:0)
     val shieldFraction get()=DefenseMeters.shield(shield,loadout?.maxShield?:0)
 }
+/** Identity is separate from hull origin: pirates can fly any race's hull. */
+object ContactInsignia {
+    const val PIRATE=4
+    const val PLAYER=5
+    fun forHull(faction:Int)=if(faction==4)PLAYER else faction
+    fun forTraffic(faction:Int,pirate:Boolean)=if(pirate)PIRATE else faction.takeIf{it in 0..3}?:-1
+}
 data class TargetMark(val id:Int,val x:Float,val y:Float,val radiusX:Float,val radiusY:Float,
     val distance:Float,val edge:Boolean=false,val dx:Float=0f,val dy:Float=0f,
-    val rear:Boolean=false,val name:String="",val metres:Int=0,val allied:Boolean=false,val hullFraction:Float=1f,val faction:Int=0,val unitName:String="",val neutral:Boolean=false,val combatLevel:Int?=null,val groupThreat:GroupThreat?=null,val shieldFraction:Float?=null){
+    val rear:Boolean=false,val name:String="",val metres:Int=0,val allied:Boolean=false,val hullFraction:Float=1f,val faction:Int=0,val unitName:String="",val neutral:Boolean=false,val combatLevel:Int?=null,val groupThreat:GroupThreat?=null,val shieldFraction:Float?=null,val insignia:Int=if(allied&&id in 1000..2299)ContactInsignia.PLAYER else ContactInsignia.forHull(faction)){
     val nonHostile get()=allied||neutral
 }
 class Targeting {

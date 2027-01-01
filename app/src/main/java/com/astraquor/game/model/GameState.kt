@@ -1675,7 +1675,7 @@ class GameState {
         declinedDockOffers.add(station);return true
     }
     private val canOfferDock get()=!wormhole.active&&currentSystem.stations.isNotEmpty()&&!battle&&hp>0&&!docking.locked&&
-        !mining.active&&!fighters.active&&!repairDrone.active
+        !mining.active&&!repairDrone.active
     private fun availableDock(station:Int):TrafficPort?{
         val player=TrafficPoint(pose.x,pose.y,pose.z)
         return stationPorts(station).asSequence().filter{PlayerDockGeometry.accepts(it)&&canReserveTrafficPort(it)}
@@ -1696,8 +1696,8 @@ class GameState {
     fun requestDock(station:Int):String?{
         val body=currentSystem.stations.getOrNull(station)?:return "Выберите станцию"
         if(!playerStationAllowed)return "Диспетчер: отказано · отношения с фракцией"
-        if(!canOfferDock)return if(mining.active||fighters.active||repairDrone.active)
-            "Верните палубные аппараты" else "Стыковка недоступна"
+        if(!canOfferDock)return if(mining.active||repairDrone.active)
+            "Верните добывающие и ремонтные дроны" else "Стыковка недоступна"
         if(DockingPilot.surfaceDistance(body,pose)>DockingPilot.OFFER_RANGE)return "Подлетите к станции (до 3 км от корпуса)"
         if(!DockingPilot.inOfferRange(body,pose))return "Отойдите от корпуса станции"
         val port=availableDock(station)?:return "Нет свободного дока XL, повторите запрос позже"
@@ -1816,6 +1816,20 @@ class GameState {
     val fighters=FighterWing()
     val combatRating get()=CombatRatings.player(this)
     fun canLaunchFighters(kind:FighterWing.Kind)=!wormhole.active&&!manualCruise&&!docking.locked&&hp>0&&abs(pose.speed)<=flightProfile.forward&&cruiseIntensity<=.1f&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&interstellarDestination==null&&fighters.available(kind)>0
+    /** Explicit orders apply to one airborne class, without recalling other groups. */
+    fun canCommandFighterAttack(kind:FighterWing.Kind,id:Int):Boolean{
+        if(hp<=0||wormhole.active||cruiseIntensity>.1f||!fighters.hasAttackGroup(kind))return false
+        if(battle)return targeting.targets.any{it.id==id&&it.hp>0&&targeting.distance(it)<=FighterWing.OPERATING_RADIUS}
+        val c=trafficContacts.firstOrNull{it.id==id}?:return false
+        return c.hullFraction>0f&&c.distance(pose)<=FighterWing.OPERATING_RADIUS&&(hostileToPlayer(c)||canDeclareShipThreat(c))
+    }
+    fun commandFighterAttack(kind:FighterWing.Kind,id:Int):Boolean{
+        if(!canCommandFighterAttack(kind,id))return false
+        if(!battle&&!hostileToPlayer(id)&&!declareShipThreat(id))return false
+        if(!fighters.orderAttack(this,kind,id))return false
+        log(kind.label+": приказ атаковать · "+(if(battle)targeting.targets.firstOrNull{it.id==id}?.name else trafficContacts.firstOrNull{it.id==id}?.name).orEmpty())
+        return true
+    }
     fun toggleFighters(kind:FighterWing.Kind,count:Int=2):Boolean{
         if(!canLaunchFighters(kind)||!FighterWing.validLaunchCount(count,fighters.available(kind))||!fighters.start(this,kind,count))return false
         val group=fighters.groups(kind).last()

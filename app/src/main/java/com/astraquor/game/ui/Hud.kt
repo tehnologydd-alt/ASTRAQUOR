@@ -30,6 +30,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var bigStick:FlightStick
     private lateinit var autoTarget:Button
     private lateinit var hailButton:Button
+    private lateinit var fighterAttackButton:Button
     private lateinit var salvageButton:Button
     private lateinit var wreckButton:Button
     private lateinit var pirateButton:Button
@@ -77,7 +78,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             val live=inspectionContact(id)
             if(live==null){glass.inspectedId=null;s.combat.storyFocus=null}
             else glass.inspectedMark=(visible.firstOrNull{it.id==id}?:live.copy(x=glass.width-t.dp(40).toFloat(),y=t.dp(88).toFloat(),edge=true)).copy(
-                metres=live.metres,hullFraction=live.hullFraction,shieldFraction=live.shieldFraction,combatLevel=live.combatLevel,groupThreat=live.groupThreat,unitName=if(live.neutral)live.unitName else visible.firstOrNull{it.id==id}?.unitName?:live.unitName)
+                metres=live.metres,insignia=live.insignia,hullFraction=live.hullFraction,shieldFraction=live.shieldFraction,combatLevel=live.combatLevel,groupThreat=live.groupThreat,unitName=if(live.neutral)live.unitName else visible.firstOrNull{it.id==id}?.unitName?:live.unitName)
         }else glass.inspectedMark=null
         glass.manualTarget=s.targeting.manualId!=null
     }
@@ -90,7 +91,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(id>=SectorTraffic.FIRST_ID){
             return s.trafficContacts.firstOrNull{it.id==id}?.let{contact->
                 TargetMark(id,0f,0f,0f,0f,0f,name=contact.name,metres=contact.distance(s.pose).toInt(),
-                    faction=contact.faction,unitName=contact.hull.size.name+" · "+contact.status+(contact.loadout?.let{" · Турели "+it.weapons.size}?:""),neutral=!s.hostileToPlayer(contact)&&!s.alliedToPlayer(contact),allied=s.alliedToPlayer(contact),hullFraction=contact.defenseFraction,shieldFraction=contact.shieldFraction,
+                    faction=contact.faction,insignia=ContactInsignia.forTraffic(contact.faction,contact.pirate),unitName=contact.hull.size.name+" · "+contact.status+(contact.loadout?.let{" · Турели "+it.weapons.size}?:""),neutral=!s.hostileToPlayer(contact)&&!s.alliedToPlayer(contact),allied=s.alliedToPlayer(contact),hullFraction=contact.defenseFraction,shieldFraction=contact.shieldFraction,
                     combatLevel=if(s.shipIdentified(contact))contact.combatRating?.level else null,
                     groupThreat=if(ShipRadar.detects(contact.distance(s.pose)))groupThreat(id) else null)
             }
@@ -98,7 +99,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         fun drone(d:MiningDroneSnapshot,name:String,hull:Int=d.hull,maxHull:Int=d.maxHull):TargetMark?{
             if(hull<=0)return null
             val metres=kotlin.math.sqrt(d.x*d.x+d.y*d.y+d.z*d.z).toInt()
-            return TargetMark(id,0f,0f,0f,0f,0f,name=name,metres=metres,allied=true,faction=4,hullFraction=hull.toFloat()/maxHull.coerceAtLeast(1))
+            return TargetMark(id,0f,0f,0f,0f,0f,name=name,metres=metres,allied=true,faction=4,insignia=ContactInsignia.PLAYER,hullFraction=hull.toFloat()/maxHull.coerceAtLeast(1))
         }
         return when(id){
             in 1000..1999->s.fighters.snapshots().firstOrNull{1000+it.flight.id==id}?.let{drone(it.flight,it.kind.label+"-"+(it.flight.id%100+1),it.hull,it.maxHull)}
@@ -675,6 +676,32 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             setCompoundDrawables(icon,null,null,null);compoundDrawablePadding=t.dp(3)
         }
     }
+    private fun fighterTargetId()=glass.inspectedId?:if(s.battle)s.targeting.selected?.id else null
+    private fun showFighterAttack(id:Int){
+        val target=inspectionContact(id)?:return
+        val actions=mutableListOf<Pair<String,()->Unit>>()
+        for(kind in FighterWing.Kind.values()){
+            val label=if(kind==FighterWing.Kind.LIGHT)"Лёгкие" else "Тяжёлые"
+            if(s.canCommandFighterAttack(kind,id))actions.add("$label · атаковать" to {confirmFighterAttack(kind,id)})
+            if(s.fighters.orderedTarget(kind)!=null)actions.add("$label · снять приказ" to {s.fighters.cancelAttack(kind);changed()})
+        }
+        MissionUi.show(t,"Палубная авиация",target.name,
+            "Выберите класс выпущенных истребителей. Приказы независимы; остальные звенья продолжают действовать по обычным правилам охраны. Радиус операции — 12 км.",
+            actions,"Закрыть")
+    }
+    private fun confirmFighterAttack(kind:FighterWing.Kind,id:Int){
+        if(!s.canCommandFighterAttack(kind,id))return
+        val c=s.trafficContacts.firstOrNull{it.id==id}
+        fun send(){
+            if(s.commandFighterAttack(kind,id))changed()
+            else Toast.makeText(t.c,"Цель или звено недоступны",Toast.LENGTH_SHORT).show()
+        }
+        if(!s.battle&&c!=null&&!s.hostileToPlayer(c)){
+            val warning=if(!c.pirate&&c.faction in 0..3)" Репутация фракции снизится на 15; договор о ненападении будет нарушен, если он заключён." else ""
+            MissionUi.show(t,"Приказ атаковать",c.name,"Корабль будет объявлен враждебным."+warning+" При активном автоогне турели М7 также смогут открыть огонь.",
+                listOf("Подтвердить" to {send()}),"Отмена")
+        }else send()
+    }
     private fun showShipHail(id:Int){
         val c=s.trafficContacts.firstOrNull{it.id==id&&s.canHail(it)}?:return
         val faction=if(c.pirate)"Пиратское объединение" else Catalog.factions.getOrNull(c.faction)?.name?:"Неизвестная принадлежность"
@@ -1237,6 +1264,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         targetContent.addView(targetActions)
         hailButton=hudButton("СВЯЗЬ С КОРАБЛЁМ",""){glass.inspectedId?.let{showShipHail(it)}}.apply{textSize=9f;visibility=View.GONE}
         targetContent.addView(hailButton,LinearLayout.LayoutParams(-1,t.dp(27)))
+        fighterAttackButton=hudButton("АТАКА АВИАЦИЕЙ",""){fighterTargetId()?.let{showFighterAttack(it)}}.apply{textSize=9f;visibility=View.GONE}
+        targetContent.addView(fighterAttackButton,LinearLayout.LayoutParams(-1,t.dp(32)))
         salvageButton=hudButton("ГРУЗ В КОСМОСЕ",""){showSalvage()}.apply{textSize=9f;visibility=View.GONE;tutorial("salvage")}
         targetContent.addView(salvageButton,LinearLayout.LayoutParams(-1,t.dp(27)))
         wreckButton=hudButton("ОБЛОМКИ И РУИНЫ",""){showWrecks()}.apply{textSize=9f;visibility=View.GONE}
@@ -1993,6 +2022,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             autoTarget.contentDescription="Автоматический выбор боевой цели"
         }else autoButton(autoTarget,"ЛЕТЕТЬ К ЦЕЛИ")
         hailButton.visibility=if(s.trafficContacts.any{it.id==glass.inspectedId&&s.canHail(it)})View.VISIBLE else View.GONE
+        val airTarget=fighterTargetId()
+        fighterAttackButton.visibility=if(airTarget!=null&&FighterWing.Kind.values().any{s.canCommandFighterAttack(it,airTarget)})View.VISIBLE else View.GONE
         pirateButton.visibility=if(s.pirateDemand)View.VISIBLE else View.GONE
         val debrisCount=s.visibleDebris().size
         salvageButton.visibility=if(debrisCount>0)View.VISIBLE else View.GONE

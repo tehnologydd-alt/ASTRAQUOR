@@ -103,13 +103,13 @@ object DroneGeometry {
         }
         fun badge(x:Float,y:Float,z:Float,k:Float){
             fun p(a:Float,b:Float)=v(x+a*k,y,z+b*k)
-            tri(p(0f,.72f),p(-.17f,-.08f),p(.17f,-.08f),mark)
-            tri(p(-.22f,.07f),p(-.70f,-.24f),p(-.32f,-.15f),mark)
-            tri(p(.22f,.07f),p(.70f,-.24f),p(.32f,-.15f),mark)
-            tri(p(0f,-.18f),p(-.13f,-.38f),p(0f,-.60f),mark)
-            tri(p(0f,-.18f),p(.13f,-.38f),p(0f,-.60f),mark)
-            tri(p(-.27f,-.22f),p(-.61f,-.47f),p(-.22f,-.34f),mark)
-            tri(p(.27f,-.22f),p(.61f,-.47f),p(.22f,-.34f),mark)
+            for(poly in ArkonInsignia.polygons){
+                fun vertex(i:Int)=p(poly[i]*1.35f,poly[i+1]*1.35f)
+                for(i in 2 until poly.size-2 step 2){
+                    val a=vertex(0);val b=vertex(i);val c=vertex(i+2)
+                    if(b.cpy().sub(a).crs(c.cpy().sub(a)).y>0f)tri(a,b,c,mark) else tri(a,c,b,mark)
+                }
+            }
         }
         fun ship(name:String,length:Int):VektarFleet.Ship {
             val r=faces.maxOf{maxOf(it.a.len(),it.b.len(),it.c.len())}

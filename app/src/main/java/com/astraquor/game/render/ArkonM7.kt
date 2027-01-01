@@ -574,11 +574,7 @@ object ArkonM7 {
                 val mapped=a.mapIndexed{i,q->if(i%2==0)-.43f+q*.53f else q*.43f}.toFloatArray()
                 poly(*mapped)
             }
-            emblem(0f,.56f,-.16f,.23f,-.055f,.28f,.05f,.40f)
-            emblem(-.20f,.16f,-.48f,-.38f,-.11f,-.18f,-.22f,-.13f,-.10f,.13f)
-            emblem(.16f,.22f,.48f,-.38f,.09f,-.19f,.19f,-.10f,.09f,.13f)
-            emblem(-.08f,.16f,.08f,.16f,.14f,-.10f,0f,-.04f,-.14f,-.10f)
-            emblem(-.08f,-.18f,.08f,-.18f,0f,-.34f)
+            ArkonInsignia.polygons.forEach{emblem(*it)}
             fun stroke(a:Float,b:Float,c:Float,d:Float){
                 val dx=c-a;val dy=d-b;val k=.031f/sqrt(dx*dx+dy*dy)
                 poly(a-dy*k,b+dx*k,c-dy*k,d+dx*k,c+dy*k,d-dx*k,a+dy*k,b-dx*k)

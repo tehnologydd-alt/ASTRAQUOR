@@ -40,7 +40,7 @@ class TacticalGlass(private val t:Theme):View(t.c){
         set(value){if(field!=value){field=value;invalidate()}}
     var inspectedId:Int?=null
         set(value){if(field!=value){field=value;inspectedMark=null;invalidate()}}
-    private val contactBadges=Array(5){VektarBadge(0xffe7edf2.toInt(),it)}
+    private val contactBadges=Array(6){VektarBadge(0xffe7edf2.toInt(),it)}
     var selectedId:Int?=null
         set(value){field=value;invalidate()}
     var manualTarget=false
@@ -149,9 +149,10 @@ class TacticalGlass(private val t:Theme):View(t.c){
         c.drawRoundRect(rect,t.dp(3).toFloat(),t.dp(3).toFloat(),p)
         p.style=Paint.Style.STROKE;p.strokeWidth=t.dp(1).toFloat();p.color=color
         c.drawRoundRect(rect,t.dp(3).toFloat(),t.dp(3).toFloat(),p)
-        val badge=contactBadges[m.faction.coerceIn(0,4)]
-        badge.setBounds((x+t.dp(4)).toInt(),(y+t.dp(4)).toInt(),(x+t.dp(23)).toInt(),(y+t.dp(23)).toInt())
-        badge.draw(c)
+        contactBadges.getOrNull(m.insignia)?.let{badge->
+            badge.setBounds((x+t.dp(4)).toInt(),(y+t.dp(4)).toInt(),(x+t.dp(23)).toInt(),(y+t.dp(23)).toInt())
+            badge.draw(c)
+        }
         val tx=x+t.dp(27);val maxWidth=cw-t.dp(32)
         fun line(value:String,baseline:Float,col:Int,bold:Boolean=false){
             p.style=Paint.Style.FILL;p.textAlign=Paint.Align.LEFT;p.textSize=t.dp(9).toFloat()

@@ -2,6 +2,36 @@ package com.astraquor.game.model
 import org.junit.Assert.*
 import org.junit.Test
 class FighterWingTest{
+    @Test fun targetOrdersAreIndependentAndRecallClearsOnlyItsClass(){
+        val s=GameState()
+        val light=FighterWing.Kind.LIGHT;val heavy=FighterWing.Kind.HEAVY
+        assertTrue(s.toggleFighters(light,2));assertTrue(s.toggleFighters(heavy,2))
+        s.beginBattle()
+        val targets=s.targeting.targets.filter{s.targeting.distance(it)<=FighterWing.OPERATING_RADIUS}
+        assertTrue(targets.size>=2)
+        val a=targets[0].id;val b=targets[1].id
+        assertTrue(s.commandFighterAttack(light,a))
+        assertTrue(s.commandFighterAttack(heavy,b))
+        assertEquals(a,s.fighters.orderedTarget(light))
+        assertEquals(b,s.fighters.orderedTarget(heavy))
+        assertFalse(s.commandFighterAttack(light,1000))
+        assertTrue(s.commandFighterAttack(light,b))
+        s.fighters.recall(light)
+        assertNull(s.fighters.orderedTarget(light))
+        assertEquals(b,s.fighters.orderedTarget(heavy))
+        s.fighters.reset()
+        assertNull(s.fighters.orderedTarget(heavy))
+    }
+    @Test fun playerAndPirateInsigniaNeverShareTheirId(){
+        for(id in listOf(1000,1100,2000,2100,2200)){
+            assertEquals(ContactInsignia.PLAYER,TargetMark(id,0f,0f,0f,0f,0f,allied=true,faction=4).insignia)
+        }
+        for(f in 0..3){
+            assertEquals(ContactInsignia.PIRATE,ContactInsignia.forTraffic(f,true))
+            assertEquals(f,ContactInsignia.forTraffic(f,false))
+        }
+        assertNotEquals(ContactInsignia.PLAYER,ContactInsignia.PIRATE)
+    }
     @Test fun classRefitRequiresResearchAndConsumesFreeParts(){
         val s=GameState()
         val light=FighterWing.Kind.LIGHT;val heavy=FighterWing.Kind.HEAVY

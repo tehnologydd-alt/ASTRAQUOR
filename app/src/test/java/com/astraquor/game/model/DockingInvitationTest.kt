@@ -12,6 +12,31 @@ class DockingInvitationTest{
         }
         error("No available XL berth")
     }
+    @Test fun deployedAircraftDoNotBlockDockingOrRecall(){
+        val s=GameState()
+        val station=s.currentSystem.stations.indices.first{i->s.stationPorts(i).any{PlayerDockGeometry.accepts(it)&&s.canReserveTrafficPort(it)}}
+        val port=s.stationPorts(station).first{PlayerDockGeometry.accepts(it)&&s.canReserveTrafficPort(it)}
+        val body=s.currentSystem.stations[station]
+        val centre=TrafficPoint(body.x,body.y,body.z)
+        val from=centre+(PlayerDockGeometry.approach(port)-centre).unit()*(body.radius+2200.0)
+        s.restoreFlight(FlightMotion.Pose(x=from.x,y=from.y,z=from.z))
+        val offer=s.dockingOffer()!!
+        val k=FighterWing.Kind.LIGHT
+        assertTrue(s.toggleFighters(k,2))
+        repeat(160){s.fighters.advance(s,.1f)}
+        assertNotNull(s.dockingOffer())
+        assertNull(s.requestDock(offer.station))
+        var ticks=0
+        while(!s.docking.docked&&!s.docking.paused&&ticks++<15000){
+            s.advanceFlight(.1f)
+            s.fighters.advance(s,.1f)
+        }
+        assertTrue(s.docking.docked)
+        assertEquals(2,s.fighters.airborne(k))
+        assertTrue(s.fighters.groups(k).none{it.returning})
+        repeat(120){s.fighters.advance(s,.1f)}
+        assertEquals(2,s.fighters.airborne(k))
+    }
     @Test fun invitationMeasuresDistanceFromStationEnvelope(){
         for(body in AltairSystem.stations){
             fun at(surface:Double)=FlightMotion.Pose(x=body.x,y=body.y,z=body.z+body.radius+surface)
