@@ -61,7 +61,8 @@ internal class PirateFleet{
     private var encounterSerial=0
     private var lastPortrait=-1
     private var lastDemandKind=-1
-    fun reset(){raids.clear();guards.clear();serial=0;cooldown=45.0;seed=Random.nextInt();remoteDt=0.0;playerCooldown=INITIAL_PLAYER_GRACE;galaxyStarted=false;encounterSerial=0;lastPortrait=-1;lastDemandKind=-1}
+    private val lastDemandAmounts=IntArray(PirateDemandOffer.amountSlots)
+    fun reset(){raids.clear();guards.clear();serial=0;cooldown=45.0;seed=Random.nextInt();remoteDt=0.0;playerCooldown=INITIAL_PLAYER_GRACE;galaxyStarted=false;encounterSerial=0;lastPortrait=-1;lastDemandKind=-1;lastDemandAmounts.fill(0)}
     private fun raidFor(id:Int)=raids.values.firstOrNull{r->r.ships.any{it.id==id}}
     private fun guardFor(id:Int)=guards.firstOrNull{it.ship.id==id}
     internal fun isBaseGuard(id:Int)=id in GUARD_FIRST_ID until GUARD_FIRST_ID+GUARD_COUNT
@@ -126,8 +127,9 @@ internal class PirateFleet{
         val speakers=r.ships.filter{it.health.alive}.map{it.id to it.faction}
         if(speakers.isEmpty())return null
         val offer=PirateDemandOffer.choose(++encounterSerial,speakers,lastPortrait,lastDemandKind,available,science,
-            Random(seed xor (encounterSerial*65537+r.sector)))
+            Random(seed xor (encounterSerial*65537+r.sector)),lastDemandAmounts)
         lastPortrait=offer.portraitKey;lastDemandKind=offer.kind.ordinal
+        lastDemandAmounts[offer.amountKey]=offer.amount
         r.offer=offer
         return offer
     }
@@ -400,7 +402,7 @@ internal class PirateFleet{
         }
     }
     fun encode():String{
-        val head="2|"+serial+","+cooldown+","+seed+","+playerCooldown+","+(if(galaxyStarted)1 else 0)+","+encounterSerial+","+lastPortrait+","+lastDemandKind
+        val head="2|"+serial+","+cooldown+","+seed+","+playerCooldown+","+(if(galaxyStarted)1 else 0)+","+encounterSerial+","+lastPortrait+","+lastDemandKind+","+lastDemandAmounts.joinToString(";")
         val records=raids.values.joinToString("~"){r->
             val data=listOf(r.sector,r.target?:-1,r.exit.x,r.exit.y,r.exit.z,r.phase.ordinal,r.time,if(r.hostile)1 else 0,r.loot?:-1,r.offer?.encode().orEmpty()).joinToString(",")
             data+"#"+r.ships.joinToString(";"){s->
@@ -428,6 +430,7 @@ internal class PirateFleet{
                 encounterSerial=h.getOrNull(5)?.toIntOrNull()?.coerceIn(0,1000000)?:0
                 lastPortrait=h.getOrNull(6)?.toIntOrNull()?.takeIf{it in 0..7}?:-1
                 lastDemandKind=h.getOrNull(7)?.toIntOrNull()?.takeIf{it in 0..3}?:-1
+                h.getOrNull(8)?.split(';')?.forEachIndexed{i,v->if(i in lastDemandAmounts.indices)lastDemandAmounts[i]=v.toIntOrNull()?.coerceAtLeast(0)?:0}
             }
             val records=if(newer)rows.getOrElse(2){""}.split('~').filter{it.isNotEmpty()}.map{it.split('#')}
                 else if(rows.size==3)listOf(listOf(rows[1],rows[2])) else emptyList()

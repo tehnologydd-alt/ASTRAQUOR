@@ -8,6 +8,7 @@ data class PirateDemandOffer(val encounter:Int,val speakerId:Int,val faction:Int
     enum class Kind { CREDITS, RESOURCES, COMPONENTS, INTEL }
     val portrait get()=DialoguePortraits.pirate(faction,variant)
     val portraitKey get()=faction*2+variant
+    val amountKey get()=amountKey(kind,item)
     val requested:String get()=when(kind){
         Kind.CREDITS->"$amount кр."
         Kind.INTEL->"$amount науч. оч."
@@ -42,6 +43,8 @@ data class PirateDemandOffer(val encounter:Int,val speakerId:Int,val faction:Int
     }[phrase]+"\n\nТребование: "+requested
     fun encode()=listOf(encounter,speakerId,faction,variant,kind.ordinal,amount,item?.ordinal?:-1,phrase).joinToString(":")
     companion object{
+        val amountSlots get()=CargoItem.values().size+2
+        fun amountKey(kind:Kind,item:CargoItem?)=when(kind){Kind.CREDITS->0;Kind.INTEL->1;else->requireNotNull(item).ordinal+2}
         fun restore(raw:String?):PirateDemandOffer?=runCatching{
             val a=raw.orEmpty().split(':').map{it.toInt()}
             require(a.size==8&&a[0]>0&&a[1]>=0&&a[2] in 0..3&&a[3] in 0..1&&a[5]>0&&a[7] in 0..2)
@@ -50,7 +53,7 @@ data class PirateDemandOffer(val encounter:Int,val speakerId:Int,val faction:Int
             require((kind==Kind.RESOURCES||kind==Kind.COMPONENTS)==(item!=null))
             PirateDemandOffer(a[0],a[1],a[2],a[3],kind,a[5],item,a[7])
         }.getOrNull()
-        fun choose(encounter:Int,speakers:List<Pair<Int,Int>>,lastPortrait:Int,lastKind:Int,available:IntArray,science:Int,random:Random):PirateDemandOffer{
+        fun choose(encounter:Int,speakers:List<Pair<Int,Int>>,lastPortrait:Int,lastKind:Int,available:IntArray,science:Int,random:Random,lastAmounts:IntArray=IntArray(amountSlots)):PirateDemandOffer{
             val choices=speakers.flatMap{(id,faction)->(0..1).map{Triple(id,faction,it)}}
             val speaker=(choices.filter{it.second*2+it.third!=lastPortrait}.ifEmpty{choices}).random(random)
             fun lots(components:Boolean)=CargoItem.values().filter{item->
@@ -66,11 +69,18 @@ data class PirateDemandOffer(val encounter:Int,val speakerId:Int,val faction:Int
             if(science>=10)kinds.add(Kind.INTEL)
             val kind=kinds.filter{it.ordinal!=lastKind}.ifEmpty{kinds}.random(random)
             val item=when(kind){Kind.RESOURCES->raw.random(random);Kind.COMPONENTS->components.random(random);else->null}
-            val amount=when(kind){
-                Kind.CREDITS->listOf(2000,3500,4500,6000).random(random)
-                Kind.INTEL->random.nextInt(1,minOf(2,science-8)+1)
-                else->minOf((available[item!!.ordinal]/5).coerceAtLeast(1),(4000/item.price).coerceAtLeast(1),(12000/item.kg).coerceAtLeast(1))
+            val options=when(kind){
+                Kind.CREDITS->(1500..6500 step 250).toList()
+                Kind.INTEL->(1..minOf(2,science-8)).toList()
+                else->{
+                    val lot=requireNotNull(item)
+                    val upper=minOf((available[lot.ordinal]/4).coerceAtLeast(1),
+                        (4000/lot.price).coerceAtLeast(1),(12000/lot.kg).coerceAtLeast(1))
+                    (1..upper).toList()
+                }
             }
+            val previous=lastAmounts.getOrElse(amountKey(kind,item)){0}
+            val amount=options.filter{it!=previous}.ifEmpty{options}.random(random)
             return PirateDemandOffer(encounter,speaker.first,speaker.second,speaker.third,kind,amount,item,(encounter-1)%3)
         }
     }

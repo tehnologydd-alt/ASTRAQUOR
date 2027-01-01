@@ -28,6 +28,23 @@ class PirateDemandOfferTest {
         }
         assertEquals(4,kinds.size);assertEquals(8,portraits.size)
     }
+    @Test fun repeatRequestsVaryAmountsWhenStockAllows(){
+        val last=IntArray(PirateDemandOffer.amountSlots)
+        val cargo=IntArray(CargoItem.values().size).apply{this[CargoItem.IRON_ORE.ordinal]=80}
+        val random=Random(42)
+        val creditAmounts=mutableSetOf<Int>();val cargoAmounts=mutableSetOf<Int>()
+        repeat(80){i->
+            val offer=PirateDemandOffer.choose(i+1,listOf(10 to 1),-1,-1,cargo,0,random,last)
+            assertNotEquals(last[offer.amountKey],offer.amount)
+            last[offer.amountKey]=offer.amount
+            if(offer.kind==PirateDemandOffer.Kind.CREDITS){
+                assertTrue(offer.amount in 1500..6500);creditAmounts.add(offer.amount)
+            }else{
+                assertTrue(offer.amount in 1..12);cargoAmounts.add(offer.amount)
+            }
+        }
+        assertTrue(creditAmounts.size>4);assertTrue(cargoAmounts.size>4)
+    }
     @Test fun emptyHoldAndNoScienceOnlyAllowsCredits(){
         val cargo=IntArray(CargoItem.values().size)
         repeat(20){i->
