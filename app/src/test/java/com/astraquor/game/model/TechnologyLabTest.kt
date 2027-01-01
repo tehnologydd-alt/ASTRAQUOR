@@ -58,12 +58,17 @@ class TechnologyLabTest{
     }
     @Test fun successfulStoryReportsAreUniqueAndSaveCompatible(){
         val s=GameState();s.initializePrologue()
-        s.storyCampaign.missionResult="Задание провалено: разведчик уничтожен"
-        s.convoyCampaign.result="Конвой уничтожен"
+        // Restore actual save records instead of accessing private setters.
+        fun restoreResults(story:String,convoy:String){
+            s.storyCampaign.restoreFleet("0,0,0,0;450,1000,1000,1000;0.0;"+story)
+            s.convoyCampaign.restoreLocation("Персей;0;0;0;false;"+convoy)
+            assertEquals(story,s.storyCampaign.missionResult)
+            assertEquals(convoy,s.convoyCampaign.result)
+        }
+        restoreResults("Задание провалено: разведчик уничтожен","Конвой уничтожен")
         s.collectCampaignScience()
         assertEquals(0,s.technology.data)
-        s.storyCampaign.missionResult="Разведчик спасён · благодарность 30 000 cr"
-        s.convoyCampaign.result="Конвой доставлен: 3/3"
+        restoreResults("Разведчик спасён · благодарность 30 000 cr","Конвой доставлен: 3/3")
         repeat(3){s.collectCampaignScience()}
         assertEquals(4,s.technology.data)
         val restored=TechnologyLab()
