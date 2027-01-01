@@ -14,14 +14,22 @@ object CampaignReadiness {
         3->Requirement(45,85,70)
         else->null
     }
-    fun missing(id:Int,rating:Int,hull:Int,armor:Int,turrets:Int,fighters:Int):List<String>{
-        val req=requirement(id)?:return emptyList()
-        return buildList{
-            if(rating<req.rating)add("Боевой рейтинг: "+rating+" / "+req.rating)
-            if(hull<req.hull)add("Корпус: "+hull+"% / "+req.hull+"%")
-            if(armor<req.armor)add("Броня: "+armor+"% / "+req.armor+"%")
-            if(turrets<req.turrets)add("Установленные турели: "+turrets+" / "+req.turrets)
-            if(fighters<req.fighters)add("Боеспособные истребители: "+fighters+" / "+req.fighters)
-        }
+    enum class Metric(val label:String,val percent:Boolean=false){
+        RATING("Боевой рейтинг"),HULL("Корпус",true),ARMOR("Броня",true),
+        TURRETS("Установленные турели"),FIGHTERS("Боеспособные истребители")
     }
+    data class Check(val metric:Metric,val current:Int,val required:Int){
+        val met get()=current>=required
+        val label get()=metric.label+": "+current+(if(metric.percent)"%" else "")+" / "+required+(if(metric.percent)"%" else "")
+    }
+    fun checks(id:Int,rating:Int,hull:Int,armor:Int,turrets:Int,fighters:Int):List<Check>{
+        val req=requirement(id)?:return emptyList()
+        return listOf(Check(Metric.RATING,rating,req.rating),Check(Metric.HULL,hull,req.hull),
+            Check(Metric.ARMOR,armor,req.armor),Check(Metric.TURRETS,turrets,req.turrets),
+            Check(Metric.FIGHTERS,fighters,req.fighters)).filter{it.required>0}
+    }
+    fun missing(id:Int,rating:Int,hull:Int,armor:Int,turrets:Int,fighters:Int):List<String> =
+        checks(id,rating,hull,armor,turrets,fighters).filterNot{it.met}.map{it.label}
+    fun next(completed:(Int)->Boolean)=order.firstOrNull{!completed(it)}
+    const val SCIENCE_REWARD=2
 }

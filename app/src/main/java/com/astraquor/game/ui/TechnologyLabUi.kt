@@ -20,7 +20,7 @@ internal object TechnologyLabUi{
         body.addView(header);body.addView(status)
         val meter=HudMeter(t,t.gold,100)
         body.addView(meter,LinearLayout.LayoutParams(-1,t.dp(5)).apply{bottomMargin=t.dp(4)})
-        body.addView(t.text("Первое сканирование системы: +2 · первый контакт: +2 · исследование аномалии: +4. Кристаллы «Пути домой» сохраняются.",10.5f,t.muted))
+        body.addView(t.text("Первое сканирование системы: +2 · первый контакт: +2 · исследование аномалии: +4 · успешная сюжетная миссия: +2 (один раз). Кристаллы «Пути домой» сохраняются.",10.5f,t.muted))
         data class Card(val track:TechTrack,val rank:TextView,val description:TextView,val action:Button)
         val cards=mutableListOf<Card>()
         for(group in TechTrack.values().toList().chunked(3)){

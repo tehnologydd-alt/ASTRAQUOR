@@ -34,4 +34,13 @@ class CampaignReadinessTest{
         assertNull(s.campaignBlock(6))
         assertFalse(s.acknowledgeHuntWhenReady())
     }
+    @Test fun checklistUsesTheSameThresholdsAndNarrativeOrder(){
+        val checks=CampaignReadiness.checks(2,39,100,75,6,1)
+        assertEquals(5,checks.size)
+        assertEquals(listOf(CampaignReadiness.Metric.RATING,CampaignReadiness.Metric.FIGHTERS),checks.filterNot{it.met}.map{it.metric})
+        assertEquals(CampaignReadiness.missing(2,39,100,75,6,1),checks.filterNot{it.met}.map{it.label})
+        assertEquals(6,CampaignReadiness.next{it in listOf(1,2)})
+        assertNull(CampaignReadiness.next{true})
+        assertEquals(3,CampaignReadiness.checks(5,40,80,65,0,0).size)
+    }
 }

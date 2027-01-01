@@ -429,6 +429,64 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         parent.addView(wrapper,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(3)})
         return wrapper
     }
+    /** Preparation uses precisely the same conditions as the campaign gate. */
+    private fun campaignPreparation(parent:LinearLayout,id:Int,title:String,overview:Boolean){
+        val card=detailPanel()
+        parent.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(6)})
+        var signature=""
+        fun render(){
+            val checks=s.campaignReadinessChecks(id)
+            val prerequisite=s.campaignPrerequisite(id)
+            val alreadyStarted=s.campaignStarted(id)
+            val retry=id==2&&s.convoyCampaign.result=="Конвой уничтожен"
+            val briefing=id==6&&s.huntCampaign.needsBriefing
+            val showChecks=!alreadyStarted||retry||briefing
+            val key=listOf(checks,prerequisite,alreadyStarted,retry,briefing,s.technology.data,s.technology.active,s.prologue.laboratoryUnlocked).toString()
+            if(key==signature)return
+            signature=key;card.removeAllViews()
+            val green=0xff59e4ab.toInt()
+            card.addView(t.text(if(overview)"СЛЕДУЮЩАЯ СЮЖЕТНАЯ МИССИЯ" else "ПОДГОТОВКА М7",12f,t.orange,true))
+            if(overview)card.addView(t.text(title,15f,t.white,true))
+            if(!showChecks){
+                card.addView(t.text("Миссия начата · продолжайте текущую задачу. Уже принятая миссия не закрывается при повреждениях корабля.",11f,t.muted))
+            }else{
+                if(prerequisite!=null&&!alreadyStarted)card.addView(t.text(prerequisite,12f,t.gold,true))
+                val missing=checks.filterNot{it.met}
+                card.addView(t.text(if(missing.isEmpty())"М7 соответствует требованиям"
+                    else "Готовность М7: "+checks.count{it.met}+" из "+checks.size+" условий",13f,if(missing.isEmpty())green else t.gold,true))
+                for(check in checks){
+                    val line=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
+                    line.addView(t.text(if(check.met)"✓  "+check.label else check.label,11f,if(check.met)green else t.white,true),LinearLayout.LayoutParams(0,-2,1f))
+                    line.addView(HudMeter(t,if(check.met)green else t.gold,check.required).apply{
+                        value=check.current.coerceIn(0,check.required);contentDescription=check.label
+                    },LinearLayout.LayoutParams(t.dp(72),t.dp(6)))
+                    card.addView(line,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(3)})
+                }
+                if(missing.isNotEmpty()){
+                    val metrics=missing.map{it.metric}.toSet()
+                    val actions=mutableListOf<Pair<String,String>>()
+                    if(CampaignReadiness.Metric.HULL in metrics||CampaignReadiness.Metric.ARMOR in metrics)actions.add("Ремонт" to "Дроны")
+                    if(CampaignReadiness.Metric.TURRETS in metrics)actions.add("Установить турели" to "Вооружение")
+                    if(CampaignReadiness.Metric.FIGHTERS in metrics)actions.add("Пополнить авиацию" to "Ангарные отсеки")
+                    if(CampaignReadiness.Metric.RATING in metrics)actions.add("Улучшения М7" to "Улучшения")
+                    if(metrics.any{it==CampaignReadiness.Metric.RATING||it==CampaignReadiness.Metric.TURRETS||it==CampaignReadiness.Metric.FIGHTERS}&&s.prologue.active&&s.prologue.laboratoryUnlocked){
+                        actions.add("Лаборатория" to "Лаборатория")
+                        card.addView(t.text("Научные данные: "+s.technology.data+". Изучите нужное оборудование, затем изготовьте и установите его. Само исследование рейтинг не повышает.",10.5f,t.muted))
+                    }
+                    if(CampaignReadiness.Metric.TURRETS in metrics||CampaignReadiness.Metric.FIGHTERS in metrics)
+                        actions.add("Производство" to "Бортовой ИИ")
+                    actions.chunked(2).forEach{group->
+                        val row=t.row()
+                        group.forEach{(label,page)->row.addView(missionAction(label){open(page)},LinearLayout.LayoutParams(0,t.compactHeight(44,40),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),0)})}
+                        if(group.size==1)row.addView(View(t.c),LinearLayout.LayoutParams(0,1,1f))
+                        card.addView(row)
+                    }
+                }
+            }
+            if(overview)card.addView(missionAction("Открыть миссию"){missionChoice=id;open("Задания")},LinearLayout.LayoutParams(-1,t.compactHeight(44,40)).apply{topMargin=t.dp(4)})
+        }
+        render();WorkshopLineUi.watch(card,::render)
+    }
     private fun missionAction(label:String,action:()->Unit)=t.button(label,action).apply{
         minimumHeight=t.compactHeight(44,40);minHeight=minimumHeight
     }
@@ -2587,13 +2645,21 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 fun showMission(body:LinearLayout){
                     if(!available[missionChoice]){
                         body.addView(t.text(titles[missionChoice],16f,t.white,true))
-                        body.addView(t.text(s.campaignBlock(missionChoice)?:"Ожидайте входящей связи от АСТРЫ.",12f,t.muted));return
+                        val selected=missionChoice
+                        val prerequisite=s.campaignPrerequisite(selected)
+                        if(prerequisite!=null&&!s.campaignStarted(selected))body.addView(t.text(prerequisite,12f,t.muted))
+                        else if(s.campaignBlock(selected)!=null)campaignPreparation(body,selected,titles[selected],false)
+                        else body.addView(t.text("Ожидайте входящей связи от АСТРЫ.",12f,t.muted))
+                        return
                     }
                     if(missionChoice in 0..6&&!finished[missionChoice])missionTrackingButton(body,MissionTracking.campaign(missionChoice),page)
                     when(missionChoice){
                     0->{
                 if(s.prologue.markTutorialTasksSeen())changed()
                 HomeCampaignView.add(t,body,s){update(page)}
+                if(s.prologue.stage==PrologueProgress.Stage.COMPLETE)s.nextStoryCampaign()?.let{id->
+                    campaignPreparation(body,id,titles[id],true)
+                }
                     }
                     1->{
                 section(body,"Сигнал из пустоты","Сюжетная связь · первый диалог")
@@ -2614,7 +2680,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 if(s.convoyCampaign.result.isNotEmpty())body.addView(t.text(s.convoyCampaign.result,14f,t.gold,true))
                 if(s.convoyCampaign.result=="Конвой уничтожен"){
                     val block=s.campaignReadinessBlock(2)
-                    if(block!=null)body.addView(t.text(block,12f,t.muted))
+                    if(block!=null)campaignPreparation(body,2,titles[2],false)
                     body.addView(missionAction("Повторить поиск конвоя"){if(s.retryConvoyCampaign())update(page)}.apply{isEnabled=block==null&&!s.battle})
                     return
                 }

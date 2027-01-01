@@ -56,4 +56,20 @@ class TechnologyLabTest{
         val copy=TechnologyLab();assertTrue(copy.restore(s.technology.encode()))
         assertFalse(copy.observe("P0",3))
     }
+    @Test fun successfulStoryReportsAreUniqueAndSaveCompatible(){
+        val s=GameState();s.initializePrologue()
+        s.storyCampaign.missionResult="Задание провалено: разведчик уничтожен"
+        s.convoyCampaign.result="Конвой уничтожен"
+        s.collectCampaignScience()
+        assertEquals(0,s.technology.data)
+        s.storyCampaign.missionResult="Разведчик спасён · благодарность 30 000 cr"
+        s.convoyCampaign.result="Конвой доставлен: 3/3"
+        repeat(3){s.collectCampaignScience()}
+        assertEquals(4,s.technology.data)
+        val restored=TechnologyLab()
+        assertTrue(restored.restore(s.technology.encode()))
+        assertFalse(restored.observe("C1",2))
+        assertFalse(restored.observe("C2",2))
+        assertFalse(restored.observe("C7",2))
+    }
 }

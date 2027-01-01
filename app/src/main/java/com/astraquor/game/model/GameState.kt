@@ -811,6 +811,7 @@ class GameState {
         if(checkCampaigns&&!deadCampaign.available&&!battle&&hp>0&&campaignBlock(5)==null){deadCampaign.unlock(sector);if(deadCampaign.available){storyCampaign.unread=true;log("АСТРА: неизвестный сигнал · "+deadCampaign.sector)}}
         if(checkCampaigns&&!falseWarCampaign.available&&!battle&&hp>0&&campaignBlock(4)==null){falseWarCampaign.unlock(sector,diplomacy);storyCampaign.unread=true;log("АСТРА: дипломатический инцидент")}
         if(falseWarCampaign.completed&&!falseWarCampaign.settled){val reward=falseWarCampaign.settle(diplomacy);credits+=reward;storyCampaign.unread=true;log("Сюжет: "+falseWarCampaign.result+" · Награда: "+reward+" кр.")}
+        if(checkCampaigns)collectCampaignScience()
         scriptedFighters.advance(sector,rawScriptedContacts(sector),TrafficPoint(pose.x,pose.y,pose.z),time,::storyHostile)
         advanceSolarShields(time)
         production.advance(time)
@@ -923,16 +924,40 @@ class GameState {
         6->huntCampaign.nodeId!="start"||huntCampaign.result.isNotEmpty()
         else->true
     }
-    fun campaignReadinessBlock(id:Int):String?{
-        val req=CampaignReadiness.requirement(id)?:return null
+    fun campaignReadinessChecks(id:Int):List<CampaignReadiness.Check>{
         val hullPct=(hp.coerceAtLeast(0).toLong()*100/maxHull.coerceAtLeast(1)).toInt().coerceAtMost(100)
         val armorPct=(armor.coerceAtLeast(0).toLong()*100/maxArmor.coerceAtLeast(1)).toInt().coerceAtMost(100)
         val mounted=turretSlots.count{it!=null}
         val wing=fighters.total(FighterWing.Kind.LIGHT)+fighters.total(FighterWing.Kind.HEAVY)
-        val missing=CampaignReadiness.missing(id,combatRating.level,hullPct,armorPct,mounted,wing)
+        return CampaignReadiness.checks(id,combatRating.level,hullPct,armorPct,mounted,wing)
+    }
+    fun campaignReadinessBlock(id:Int):String?{
+        val req=CampaignReadiness.requirement(id)?:return null
+        val missing=campaignReadinessChecks(id).filterNot{it.met}.map{it.label}
         return missing.takeIf{it.isNotEmpty()}?.joinToString("\n",prefix="Подготовьте М7 (требуется рейтинг "+req.rating+"):\n")
     }
-    private fun campaignPrerequisite(id:Int):String?=when(id){
+    fun campaignCompleted(id:Int)=when(id){
+        1->storyCampaign.missionResult.isNotEmpty()
+        2->convoyCampaign.result.startsWith("Конвой доставлен")
+        6->huntCampaign.result.isNotEmpty()
+        5->deadCampaign.completed
+        4->falseWarCampaign.settled
+        3->earthCampaignCompleted
+        else->false
+    }
+    fun nextStoryCampaign()=CampaignReadiness.next(::campaignCompleted)
+    /** Unique technical reports are independent from credits and crystal fragments.
+     * An unsuccessful or ignored rescue yields no data. Replaying never duplicates a report. */
+    internal fun collectCampaignScience(){
+        if(!prologue.active)return
+        for(id in CampaignReadiness.order){
+            if(!campaignCompleted(id))continue
+            if(id==1&&!listOf("Разведчик спасён","Сопровождение завершено","Разведчик передан перехватчикам").any{storyCampaign.missionResult.startsWith(it)})continue
+            val amount=CampaignReadiness.SCIENCE_REWARD
+            if(technology.observe("C"+id,amount))log("Лаборатория М7 · отчёт сюжетной миссии · научные данные +"+amount)
+        }
+    }
+    fun campaignPrerequisite(id:Int):String?=when(id){
         1->if(prologue.active&&prologue.stage in listOf(PrologueProgress.Stage.INTRO,PrologueProgress.Stage.REPAIR,PrologueProgress.Stage.SCAN))"Завершите аварийный ремонт и первичную разведку." else null
         2->when{
             storyCampaign.missionResult.isEmpty()->"Завершите «Сигнал из пустоты»."
@@ -968,7 +993,7 @@ class GameState {
             5->deadCampaign.choose(index)
             6->huntCampaign.choose(index)
             else->false
-        }
+        }.also{if(it)collectCampaignScience()}
     }
     fun retryConvoyCampaign():Boolean{
         if(convoyCampaign.result!="Конвой уничтожен"||battle||hp<=0||campaignPrerequisite(2)!=null||campaignReadinessBlock(2)!=null)return false
@@ -986,6 +1011,7 @@ class GameState {
     fun completeEarthCampaign():Boolean{
         if(!earthCampaignReady||earthCampaignCompleted)return false
         earthCampaignCompleted=true
+        collectCampaignScience()
         crew.award(CrewMember.CAPTAIN,250L)
         log("Голос Земли: кампания завершена · Горизонт установлен")
         earthRewardEvent?.invoke("Голос Земли завершён.\nКоординаты Земли восстановлены.\nДвигатель «Горизонт» установлен: до 10 переходов за прыжок.")
