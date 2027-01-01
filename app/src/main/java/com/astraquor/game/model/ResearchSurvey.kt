@@ -40,6 +40,13 @@ class ResearchLedger{
     private val studied=mutableSetOf<Int>()
     private val classified=mutableSetOf<Int>()
     fun discover(system:GalaxySystem):Int=system.researchSites.count{discovered.add(it.systemId)}
+    /** A local sensor sweep must not expose remote anomaly coordinates. */
+    fun discoverNear(system:GalaxySystem,pose:FlightMotion.Pose,range:Double):List<ResearchSite>{
+        if(!range.isFinite()||range<=0)return emptyList()
+        return system.researchSites.filter{site->
+            site.body.surfaceDistance(pose)<=range&&discovered.add(site.systemId)
+        }
+    }
     fun known(site:ResearchSite)=site.systemId in discovered
     fun complete(site:ResearchSite)=site.systemId in studied
     fun known(system:GalaxySystem)=system.researchSites.filter{known(it)}

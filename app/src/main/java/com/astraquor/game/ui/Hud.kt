@@ -410,7 +410,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val item=contacts.firstOrNull{it.deposit.id==scannerCandidate}
         scannerMap.update(s.pose,contacts,s.navigationContact?.id,s.scoutTracks())
         scannerMap.preview(item?.deposit?.id)
-        val text="СКАНЕР · "+s.sector+" · "+contacts.size+" рудн. · "+s.research.known(s.currentSystem).size+" аном."
+        val text="СКАНЕР · "+(s.crewScanRange/1000).toInt()+" км · "+contacts.size+" рудн. · "+s.research.known(s.currentSystem).size+" аном."
         if(scannerStatus.text.toString()!=text)scannerStatus.text=text
         val detail=if(item==null)"Выберите месторождение" else item.deposit.name+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",item.distance/1000.0)
         val summary=if(item==null)"Коснитесь метки на карте" else if(item.deposit.depleted)"Месторождение истощено" else if(item.useful>0)"Приоритет ИИ · запасы" else "Запасы по сканеру"
@@ -421,7 +421,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             val n=item?.deposit?.remaining?.getOrNull(i)?:0
             cell.visibility=if(n>0)View.VISIBLE else View.GONE
             if(n>0){
-                val amount=abbreviations[i]+" "+s.survey.quantityText(s.sector,n)+" т"
+                val amount=abbreviations[i]+" "+s.survey.quantityText(s.sector,item!!.deposit.id,n)+" т"
                 if(label.text.toString()!=amount)label.text=amount
                 cell.contentDescription=CargoItem.values()[i].label+" · "+amount
             }
@@ -1349,7 +1349,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         scannerStatus=t.text("СКАНЕР · РЕСУРСЫ",10f,t.orange,true).apply{maxLines=1}
         scannerPanel.addView(scannerStatus)
         scannerMap=ResourceSurveyMap(t,s.pose,emptyList(),null){id->pickScanner(id)}
-        scannerMap.tacticalProvider={TacticalContacts.scanner(s)}
+        scannerMap.tacticalProvider={TacticalContacts.scanner(s)};scannerMap.scanRangeProvider={s.crewScanRange}
         val scale=t.row()
         fun scaleButton(label:String,weight:Float=1f,run:()->Unit):Button{
             val b=hudButton(label,""){run()}.apply{textSize=10f;maxLines=1}
@@ -1782,7 +1782,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             val n=deposit?.remaining?.getOrNull(i)?:0
             cell.visibility=if(hasOre&&n>0)View.VISIBLE else View.GONE
             if(hasOre&&n>0){
-                val value=abbreviations[i]+" "+s.survey.quantityText(s.sector,n)+" т"
+                val value=abbreviations[i]+" "+s.survey.quantityText(s.sector,deposit!!.id,n)+" т"
                 if(label.text.toString()!=value)label.text=value
                 cell.contentDescription=CargoItem.values()[i].label+" · "+value
             }

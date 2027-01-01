@@ -1433,7 +1433,7 @@ class GameState {
     var scanner=ScannerType.BASIC
         private set
     val scannerStock=IntArray(ScannerType.values().size)
-    val crewScanRange get()=TacticalSectorMap.identificationRange(scanner.resolution).toDouble()*(100+crew.bonus(CrewSkill.SCAN_RANGE))/100.0*CosmicRegions.sensorFactor(currentSystem.id,playerPoint())
+    val crewScanRange get()=minOf(crewRadarRange,TacticalSectorMap.identificationRange(scanner.resolution).toDouble()*(100+crew.bonus(CrewSkill.SCAN_RANGE))/100.0*CosmicRegions.sensorFactor(currentSystem.id,playerPoint()))
     val studyEnergy get()=ResearchSite.STUDY_ENERGY*(100-crew.bonus(CrewSkill.RESEARCH))/100
     val scanCost get()=(scanner.cost*(100-upgrades[6].coerceIn(0,10)*3)*(if(deadCampaign.echoUnlocked)85 else 100)/10000*(100-crew.bonus(CrewSkill.SCANNER_EFFICIENCY))/100).coerceAtLeast(1)
     fun restoreScanner(type:ScannerType){scanner=type;installed[6]=type!=ScannerType.BASIC}
@@ -1737,7 +1737,11 @@ class GameState {
         }
         val newSites=unknown.filter{research.known(it)}
         recordFactionContract(FactionContract.ELIOR,discovered+newSites.size)
-        if(discovered>0||newSites.isNotEmpty())scanned=true
+        if(discovered>0||newSites.isNotEmpty()){
+            scanned=true
+            awardTechnologyData("S"+currentSystem.id,2)
+            if(prologueRepairActive){refreshProductionPlan();suggestRepairDeposit()}
+        }
         if(newSites.isNotEmpty())crew.award(CrewMember.ASTRA,newSites.size*25L*(100+crew.bonus(CrewSkill.IDENTIFICATION))/100)
         newSites.forEach{anomalyDialogue(homeCampaign.discoveryDialogue(it))}
         if(discovered>0||newSites.isNotEmpty())log("Разведчик: новые данные · "+reported+" кораблей · "+discovered+" месторождений · "+newSites.size+" сигнатур")
@@ -3023,12 +3027,11 @@ class GameState {
     fun scan():Boolean{
         if(wormhole.active||battle||hp<=0||energy<scanCost)return false
         soundEvent?.invoke("interface/scanner_active.ogg")
-        val knownResources=survey.known(sector).size
-        energy-=scanCost;survey.discover(sector,scanner.resolution)
-        val discoveredResources=(survey.known(sector).size-knownResources).coerceAtLeast(0)
+        energy-=scanCost
+        val discoveredResources=survey.discoverNear(sector,playerPoint(),crewScanRange,scanner.resolution)
         if(discoveredResources>0)crew.award(CrewMember.SOREN,discoveredResources*20L*(100+crew.bonus(CrewSkill.RESOURCE_ANALYSIS))/100)
-        val newSites=currentSystem.researchSites.filter{!research.known(it)}
-        research.discover(currentSystem);scanned=true
+        val newSites=research.discoverNear(currentSystem,pose,crewScanRange)
+        scanned=true
         awardTechnologyData("S"+currentSystem.id,2)
         if(newSites.isNotEmpty())crew.award(CrewMember.ASTRA,newSites.size*25L*(100+crew.bonus(CrewSkill.IDENTIFICATION))/100)
         newSites.forEach{anomalyDialogue(homeCampaign.discoveryDialogue(it))}
@@ -3053,7 +3056,7 @@ class GameState {
         }
         completeLocalDynamicContract(DynamicContracts.Kind.RECON)
         if(prologueRepairActive){refreshProductionPlan();suggestRepairDeposit()}
-        log("Сканер: "+sector+" · обнаружено "+survey.known(sector).size+" месторождений · "+research.known(currentSystem).size+" аномальных сигнатур")
+        log("Сканер: "+sector+" · радиус "+(crewScanRange/1000).toInt()+" км · новых месторождений "+discoveredResources+" · сигнатур "+newSites.size)
         return true
     }
     fun executeCombo() {

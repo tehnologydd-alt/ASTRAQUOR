@@ -14,6 +14,8 @@ class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var c
     var tacticalProvider:(()->List<TacticalTrack>)?=null
     var scoutProvider:(()->List<ScoutTrack>)?=null
     var resourceProvider:(()->List<ResourceContact>)?=null
+    var scanRangeProvider:(()->Double)?=null
+    var poseProvider:(()->FlightMotion.Pose)?=null
     private val p=Paint(Paint.ANTI_ALIAS_FLAG)
     private val points=mutableListOf<Triple<Int,Float,Float>>()
     private val density=resources.displayMetrics.density
@@ -25,7 +27,7 @@ class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var c
     private fun autoRange():Double{
         val x=if(sectorFocus)0.0 else pose.x
         val z=if(sectorFocus)0.0 else pose.z
-        return maxOf(1000.0,contacts.maxOfOrNull{hypot(it.deposit.x-x,it.deposit.z-z)}?:1000.0,scouts.maxOfOrNull{hypot(it.position.x-x,it.position.z-z)+ScoutRecon.RANGE_METRES}?:1000.0)*1.12
+        return maxOf(1000.0,hypot(pose.x-x,pose.z-z)+(scanRangeProvider?.invoke()?:0.0),contacts.maxOfOrNull{hypot(it.deposit.x-x,it.deposit.z-z)}?:1000.0,scouts.maxOfOrNull{hypot(it.position.x-x,it.position.z-z)+ScoutRecon.RANGE_METRES}?:1000.0)*1.12
     }
     private fun range():Double=manualRange?:autoRange().coerceAtLeast(if(sectorFocus)25000.0 else 1000.0)
     fun zoom(inward:Boolean){
@@ -43,7 +45,7 @@ class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var c
     }
     init{contentDescription="Карта обнаруженных месторождений сектора";isClickable=true}
     override fun onDraw(c:Canvas){
-        scoutProvider?.let{scouts=it()};resourceProvider?.let{contacts=it()}
+        scoutProvider?.let{scouts=it()};resourceProvider?.let{contacts=it()};poseProvider?.let{pose=it()}
         if(scoutProvider!=null)postInvalidateDelayed(250)
         super.onDraw(c);val w=width.toFloat();val h=height.toFloat()
         if(w<=0||h<=0)return
@@ -71,6 +73,13 @@ class ResourceSurveyMap(t:Theme,private var pose:FlightMotion.Pose,private var c
         }
         val shipX=x(pose.x);val shipY=y(pose.z)
         val (px,py)=clampPoint(shipX,shipY)
+        scanRangeProvider?.invoke()?.takeIf{it.isFinite()&&it>0}?.let{scanRange->
+            c.save();c.clipPath(Path().apply{addCircle(cx,cy,radius,Path.Direction.CW)})
+            p.style=Paint.Style.STROKE;p.strokeWidth=1.1f*density;p.color=0xff479bdc.toInt()
+            p.pathEffect=DashPathEffect(floatArrayOf(5*density,3*density),0f)
+            c.drawCircle(shipX,shipY,(scanRange/extent*radius).toFloat(),p)
+            p.pathEffect=null;c.restore()
+        }
         val route=contacts.firstOrNull{it.deposit.id==selected}
         route?.let{
             val (dx,dy)=clampPoint(x(it.deposit.x),y(it.deposit.z))

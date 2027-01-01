@@ -62,6 +62,12 @@ internal object TutorialCoach{
     private fun mining(s:GameState):Step=when{
         s.mining.active->wait("Добывающие дроны работают. Дождитесь доставки руды.")
         s.autopilot.active->wait("М7 следует к месторождению. Дождитесь остановки.")
+        (s.navigationContact==null||s.navigationContact?.depleted==true)&&s.recommendedRepairDeposit()==null&&s.scout.active->
+            wait("Разведчик исследует удалённые участки. Новые месторождения появятся на карте.")
+        (s.navigationContact==null||s.navigationContact?.depleted==true)&&s.recommendedRepairDeposit()==null&&s.canLaunchScout&&s.survey.known(s.sector).size<s.survey.all(s.sector).size->
+            step("Дроны","Сканер охватывает только радар М7. Откройте «Разведчики» и нажмите «ВЫПУСТИТЬ».","drone-tab:2","drone-launch:2")
+        s.navigationContact==null&&s.survey.known(s.sector).isEmpty()->
+            step("Полёт","Переместитесь в другой район системы, остановитесь и выполните местное сканирование.","scan")
         s.navigationContact==null->step("Сканер","Выберите золотую метку нужного месторождения.", "resource-mark","resource-map","resource-pick")
         s.canLaunchDrones->step("Сканер","Выпустите добывающие дроны через карту ресурсов.","resource-auto")
         else->step("Сканер","Нажмите «Лететь к цели». После остановки выпустите дроны.","resource-auto","resource-mark","resource-map")
@@ -89,7 +95,7 @@ internal object TutorialCoach{
             tour(s)?.let{return it}
         val primary=when(s.prologue.stage){
             Stage.REPAIR->if(!s.prologue.tutorialTasksSeen)step("Задания","Откройте «Задания» → «Путь домой».","task-home") else repair(s)
-            Stage.SCAN->step("Сканер","Откройте «Карта» → «Ресурсы» и нажмите «Скан».","scan")
+            Stage.SCAN->step("Сканер","Откройте «Карта» → «Ресурсы» и нажмите «Скан». Откроется область в пределах радара М7.","scan")
             Stage.MINE->mining(s)
             Stage.PIRATES->when{
                 s.pirateDemand->step("Полёт","Откройте входящую связь пиратов.","pirate-demand","target-tab:0")

@@ -6,9 +6,12 @@ class SectorSurveyTest{
         val s=GameState();val sector=s.sector
         assertTrue(s.survey.known(sector).isEmpty())
         val energy=s.energy;assertTrue(s.scan());assertEquals(energy-s.scanCost,s.energy)
-        assertEquals(12,s.survey.known(sector).size)
+        val origin=TrafficPoint(s.pose.x,s.pose.y,s.pose.z)
+        val expected=s.survey.all(sector).filter{TrafficPoint(it.x,it.y,it.z).distance(origin)<=s.crewScanRange}
+        assertEquals(expected.map{it.id},s.survey.known(sector).map{it.id})
+        assertTrue(expected.isNotEmpty())
         val first=s.survey.known(sector).first()
-        val second=SectorSurvey().all(sector).first()
+        val second=SectorSurvey().all(sector).first{it.id==first.id}
         assertEquals(first.x,second.x,0.0);assertArrayEquals(first.remaining,second.remaining)
         assertTrue(s.survey.select(sector,first.id))
         // The galaxy allows only one adjacent jump at a time. A rejected long
@@ -39,5 +42,48 @@ class SectorSurveyTest{
         val b=d.bearing(FlightMotion.Pose())
         assertEquals(100.0,b.distance,0.0);assertEquals(90f,b.yaw,.001f)
         s.beginBattle();assertFalse(s.scan());assertFalse(s.equipScanner(ScannerType.BASIC))
+    }
+    @Test fun localScannerAndScoutRevealOnlyTheirOwnAreasAndPreservePrecision(){
+        val survey=SectorSurvey()
+        val sector=GalaxyCatalog.systems.first{it.type==SystemType.BELT}.name
+        val origin=TrafficPoint(0.0,0.0,0.0)
+        val all=survey.all(sector)
+        val near=all.filter{TrafficPoint(it.x,it.y,it.z).distance(origin)<=20_000}
+        val distant=all.first{TrafficPoint(it.x,it.y,it.z).distance(origin)>40_000}
+        assertTrue(near.isNotEmpty())
+        assertEquals(near.size,survey.discoverNear(sector,origin,20_000.0,1))
+        assertEquals(near.map{it.id},survey.known(sector).map{it.id})
+        assertEquals(0,survey.discoverNear(sector,origin,20_000.0,3))
+        assertEquals(3,survey.resolution(sector,near.first().id))
+        val far=TrafficPoint(distant.x,distant.y,distant.z)
+        assertTrue(survey.discoverFromScout(sector,far)>0)
+        assertEquals(2,survey.resolution(sector,distant.id))
+        assertEquals(3,survey.resolution(sector,near.first().id))
+        assertEquals(0,survey.discoverNear(sector,far,1.0,3))
+        assertEquals(3,survey.resolution(sector,distant.id))
+        val loaded=SectorSurvey()
+        assertTrue(survey.select(sector,distant.id))
+        loaded.restore(sector,survey.resolution(sector),distant.id,survey.encodeDiscovered(sector))
+        assertEquals(survey.known(sector).map{it.id},loaded.known(sector).map{it.id})
+        assertEquals(survey.encodeDiscovered(sector),loaded.encodeDiscovered(sector))
+        assertEquals(distant.id,loaded.selected(sector)?.id)
+        loaded.restore(sector,2,near.first().id,near.first().id.toString())
+        assertEquals(listOf(near.first().id),loaded.known(sector).map{it.id})
+        assertEquals(2,loaded.resolution(sector,near.first().id))
+        loaded.restore(sector,1,near.first().id)
+        assertEquals(all.size,loaded.known(sector).size)
+    }
+    @Test fun upgradedScannerCannotRevealBeyondRadar(){
+        val s=GameState()
+        s.restoreScanner(ScannerType.PRECISE)
+        assertTrue(s.crewScanRange<=s.crewRadarRange)
+        val before=TrafficPoint(s.pose.x,s.pose.y,s.pose.z)
+        val far=s.survey.all(s.sector).maxByOrNull{TrafficPoint(it.x,it.y,it.z).distance(before)}!!
+        s.restoreFlight(FlightMotion.Pose(x=far.x+100_000,y=far.y,z=far.z))
+        assertTrue(s.scan())
+        assertEquals(0,s.survey.resolution(s.sector,far.id))
+        s.restoreFlight(FlightMotion.Pose(x=far.x+1000,y=far.y,z=far.z))
+        assertTrue(s.scan())
+        assertEquals(3,s.survey.resolution(s.sector,far.id))
     }
 }

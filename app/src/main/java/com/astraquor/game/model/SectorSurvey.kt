@@ -50,14 +50,14 @@ class SectorSurvey{
     }
     private val sectors=mutableMapOf<String,List<Deposit>>()
     val generatedSectors get()=(sectors.keys+resolutions.keys).toList()
-    private val partial=mutableMapOf<String,MutableSet<Int>>()
+    private val levels=mutableMapOf<String,MutableMap<Int,Int>>()
     private val resolutions=mutableMapOf<String,Int>()
     private val destinations=mutableMapOf<String,Int>()
     private val awaySince=mutableMapOf<String,Double>()
     private var observed:String?=null
     var activeSeconds=0.0
         private set
-    fun reset(){sectors.clear();partial.clear();resolutions.clear();destinations.clear();awaySince.clear();observed=null;activeSeconds=0.0}
+    fun reset(){sectors.clear();levels.clear();resolutions.clear();destinations.clear();awaySince.clear();observed=null;activeSeconds=0.0}
     /** The game calls this once per active simulation frame, never on a timer
      * while paused or closed. No device wall clock is consulted. */
     fun advanceTime(seconds:Double){
@@ -162,19 +162,47 @@ class SectorSurvey{
         deposits.toList()
     }
     fun resolution(sector:String)=resolutions[sector]?:0
-    fun discover(sector:String,level:Int){resolutions[sector]=maxOf(resolution(sector),level.coerceIn(1,3));partial.remove(sector)}
-    fun discoverFromScout(sector:String,origin:TrafficPoint):Int{
-        if(resolution(sector)>0&&sector !in partial)return 0
-        val ids=partial.getOrPut(sector){mutableSetOf()}
-        val before=ids.size
-        all(sector).filter{TrafficPoint(it.x,it.y,it.z).distance(origin)<=ScoutRecon.RANGE_METRES}.forEach{ids.add(it.id)}
-        if(ids.isNotEmpty())resolutions[sector]=maxOf(resolution(sector),2)
-        return ids.size-before
+    fun resolution(sector:String,id:Int)=levels[sector]?.get(id)?:0
+    private fun record(sector:String,ids:List<Int>,level:Int):Int{
+        if(ids.isEmpty())return 0
+        val known=levels.getOrPut(sector){mutableMapOf()}
+        val precision=level.coerceIn(1,3)
+        var added=0
+        for(id in ids){
+            val old=known[id]?:0
+            if(old==0)added++
+            known[id]=maxOf(old,precision)
+        }
+        resolutions[sector]=maxOf(resolution(sector),precision)
+        return added
     }
-    fun encodeDiscovered(sector:String)=partial[sector]?.sorted()?.joinToString(",")
-    fun known(sector:String)=if(resolution(sector)>0)all(sector).filter{partial[sector]?.contains(it.id)?:true} else emptyList()
+    /** An explicit full survey, e.g. an intelligence exchange, not the ship scanner. */
+    fun discover(sector:String,level:Int){record(sector,all(sector).map{it.id},level)}
+    fun discoverNear(sector:String,origin:TrafficPoint,range:Double,level:Int):Int{
+        if(!range.isFinite()||range<=0)return 0
+        return record(sector,all(sector).filter{
+            TrafficPoint(it.x,it.y,it.z).distance(origin)<=range
+        }.map{it.id},level)
+    }
+    fun discoverFromScout(sector:String,origin:TrafficPoint):Int=
+        discoverNear(sector,origin,ScoutRecon.RANGE_METRES,2)
+    fun encodeDiscovered(sector:String)=levels[sector]?.toSortedMap()?.entries?.joinToString(","){"${it.key}:${it.value}"}
+    fun known(sector:String)=levels[sector]?.let{ids->all(sector).filter{it.id in ids}}?:emptyList()
     fun restore(sector:String,level:Int,selected:Int,discovered:String?=null){
-        if(level in 1..3){discover(sector,level);if(discovered!=null)partial[sector]=discovered.split(',').mapNotNull{it.toIntOrNull()}.toMutableSet()}
+        levels.remove(sector);resolutions.remove(sector);destinations.remove(sector)
+        if(level in 1..3){
+            // Older saves either stored all deposits implicitly or a comma-separated list of IDs.
+            if(discovered==null)discover(sector,level)
+            else{
+                val valid=all(sector).map{it.id}.toSet()
+                discovered.split(',').forEach{entry->
+                    val parts=entry.split(':')
+                    val id=parts.firstOrNull()?.toIntOrNull()
+                    val precision=if(parts.size==1)level else if(parts.size==2)parts[1].toIntOrNull() else null
+                    if(id!=null&&id in valid&&precision!=null&&precision in 1..3)record(sector,listOf(id),precision)
+                }
+            }
+        }
         select(sector,selected)
     }
     fun select(sector:String,id:Int):Boolean{
@@ -183,7 +211,9 @@ class SectorSurvey{
     }
     fun clearSelection(sector:String){destinations.remove(sector)}
     fun selected(sector:String)=known(sector).firstOrNull{it.id==destinations[sector]}
-    fun quantityText(sector:String,amount:Int):String=when(resolution(sector)){
+    fun quantityText(sector:String,amount:Int):String=quantityAtResolution(resolution(sector),amount)
+    fun quantityText(sector:String,id:Int,amount:Int):String=quantityAtResolution(resolution(sector,id),amount)
+    private fun quantityAtResolution(level:Int,amount:Int):String=when(level){
         3->amount.toString()
         2->if(amount<10)"<10" else "≈ "+((amount+5)/10*10)
         else->if(amount<100)"<100" else "≈ "+((amount+50)/100*100)

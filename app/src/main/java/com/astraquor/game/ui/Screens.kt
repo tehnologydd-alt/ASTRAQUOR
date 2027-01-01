@@ -822,7 +822,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     /** Fixed landscape workspace: only the ore list scrolls, never the map or actions. */
     private fun scannerWorkspace(body:LinearLayout,page:String){
         s.suggestRepairDeposit()
-        val contacts=s.resourceContacts()
+        var contacts=s.resourceContacts()
         var candidate=s.navigationContact?.id
         val buttonH=t.compactHeight(30,25)
         lateinit var renderDetails:()->Unit
@@ -831,9 +831,10 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             if(id==null&&s.clearResourceSelection())changed()
             renderDetails()
         }
-        map.scoutProvider={s.scoutTracks()};map.resourceProvider={s.resourceContacts()};map.tacticalProvider={TacticalContacts.scanner(s)}
+        map.scoutProvider={s.scoutTracks()};map.resourceProvider={s.resourceContacts()};map.tacticalProvider={TacticalContacts.scanner(s)};map.scanRangeProvider={s.crewScanRange};map.poseProvider={s.pose}
         val controls=t.row()
-        controls.addView(t.text("Месторождений: "+contacts.size,11f,t.gold,true).apply{maxLines=1},LinearLayout.LayoutParams(0,-2,1f))
+        val scanStatus=t.text("Разведано: "+contacts.size+" · "+(s.crewScanRange/1000).toInt()+" км",11f,t.gold,true).apply{maxLines=1}
+        controls.addView(scanStatus,LinearLayout.LayoutParams(0,-2,1f))
         fun control(label:String,width:Int,primary:Boolean=false,action:()->Unit):Button{
             val b=(if(primary)t.goldButton(label,action) else tabletButton(t,label,false,action)).apply{textSize=10f;maxLines=1}
             controls.addView(b,LinearLayout.LayoutParams(t.dp(width),buttonH).apply{leftMargin=t.dp(2)})
@@ -848,6 +849,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         control("Обзор",48){map.resetZoom()}
         val pick=control("Объекты ▾",72){}.tutorial("resource-pick")
         pick.setOnClickListener{
+            contacts=s.resourceContacts()
             val choices=contacts.sortedBy{it.distance}.map{c->
                 NeonPopup.Entry(c.deposit.name+" · "+java.lang.String.format(java.util.Locale.ROOT,"%.1f км",c.distance/1000)){
                     candidate=c.deposit.id;map.resetZoom();renderDetails()
@@ -862,7 +864,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         val mapPanel=t.column()
         mapPanel.addView(map.tutorial("resource-map"),LinearLayout.LayoutParams(-1,0,1f))
         val legend=t.row()
-        listOf("◆ По плану ИИ" to t.gold,"◆ Прочие" to 0xff36d2c6.toInt(),"◆ Истощено" to t.muted).forEach{(label,color)->
+        listOf("◆ По плану ИИ" to t.gold,"◆ Прочие" to 0xff36d2c6.toInt(),"◆ Истощено" to t.muted,"◌ Сканер М7" to 0xff479bdc.toInt()).forEach{(label,color)->
             legend.addView(t.text(label,9f,color,true).apply{maxLines=1},LinearLayout.LayoutParams(0,-2,1f))
         }
         mapPanel.addView(legend)
@@ -887,7 +889,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             val contact=contacts.firstOrNull{it.deposit.id==candidate}
             contact?.deposit?.let{d->
                 val b=d.bearing(s.pose)
-                val ores=CargoItem.values().take(6).filter{d.remaining[it.ordinal]>0}.joinToString("\n"){it.label+" · "+s.survey.quantityText(s.sector,d.remaining[it.ordinal])+" т"}
+                val ores=CargoItem.values().take(6).filter{d.remaining[it.ordinal]>0}.joinToString("\n"){it.label+" · "+s.survey.quantityText(s.sector,d.id,d.remaining[it.ordinal])+" т"}
                 MissionUi.show(t,d.name,"Месторождение","Курс "+b.yaw.toInt()+"° · тангаж "+b.pitch.toInt()+"°\nВысота Y: "+d.y.toInt()+" м\nДиаметр: "+(d.radiusMetres*2).toInt()+" м\n\n"+ores)
             }
         }
@@ -912,6 +914,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         split.addView(detail,LinearLayout.LayoutParams(0,-1,1.15f))
         body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
         renderDetails={
+            contacts=s.resourceContacts()
+            scanStatus.text="Разведано: "+contacts.size+" · "+(s.crewScanRange/1000).toInt()+" км"
             val contact=contacts.firstOrNull{it.deposit.id==candidate}
             val d=contact?.deposit
             val selected=d!=null&&s.navigationContact?.id==d.id
@@ -919,18 +923,18 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             glyph.removeAllViews();ore.removeAllViews()
             if(d==null){
                 name.text=if(contacts.isEmpty())"Нет месторождений" else "Выберите месторождение"
-                distance.text="";state.text=if(contacts.isEmpty())"Запустите сканирование" else "Коснитесь метки или откройте список объектов"
+                distance.text="";state.text=if(contacts.isEmpty())"Сканируйте рядом или выпустите разведчика" else "Коснитесь метки или откройте список объектов"
             }else{
                 val primary=CargoItem.values()[d.mineralType]
                 glyph.addView(MaterialGlyph(t,primary),FrameLayout.LayoutParams(-1,-1))
                 val b=d.bearing(s.pose)
                 name.text=d.name
                 distance.text=java.lang.String.format(java.util.Locale.ROOT,"%.2f км",b.distance/1000)
-                state.text=if(d.depleted)"Истощено" else if(d.canDispatchDrones(s.pose))"Доступен для отправки дронов" else if(selected)"Цель отмечена" else "Обнаружено сканером"
+                state.text=if(d.depleted)"Истощено" else if(d.canDispatchDrones(s.pose))"Доступен для отправки дронов" else if(selected)"Цель отмечена" else "Разведано"
                 val resources=CargoItem.values().take(6).filter{d.remaining[it.ordinal]>0}
                 if(resources.isNotEmpty()){
                     ore.addView(t.text("РЕСУРСЫ",10f,t.gold,true))
-                    resourceTiles(t,ore,resources.map{it to (s.survey.quantityText(s.sector,d.remaining[it.ordinal])+" т")},resources.filter{(contact?.need?.get(it)?:0)>0}.toSet())
+                    resourceTiles(t,ore,resources.map{it to (s.survey.quantityText(s.sector,d.id,d.remaining[it.ordinal])+" т")},resources.filter{(contact?.need?.get(it)?:0)>0}.toSet())
                 }else ore.addView(t.text("Запасы истощены",11f,t.muted,true))
             }
             pick.isEnabled=contacts.isNotEmpty()
@@ -942,6 +946,16 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             actions.visibility=if(d!=null)View.VISIBLE else View.GONE
         }
         renderDetails()
+        // The map refreshes discoveries independently; keep actions and counts in sync.
+        val refresh=object:Runnable{
+            override fun run(){
+                if(!map.isAttachedToWindow)return
+                val latest=s.resourceContacts()
+                if(latest.map{it.deposit.id}!=contacts.map{it.deposit.id})renderDetails()
+                map.postDelayed(this,500)
+            }
+        }
+        map.postDelayed(refresh,500)
     }
     private fun startNew(){
         if(hasSave()||hasCheckpoint())MissionUi.show(t,"Начать новую экспедицию?","АСТРА",
