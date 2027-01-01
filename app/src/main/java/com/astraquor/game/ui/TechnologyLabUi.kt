@@ -20,7 +20,7 @@ internal object TechnologyLabUi{
         body.addView(header);body.addView(status)
         val meter=HudMeter(t,t.gold,100)
         body.addView(meter,LinearLayout.LayoutParams(-1,t.dp(5)).apply{bottomMargin=t.dp(4)})
-        body.addView(t.text("Первое сканирование системы: +2 · первый контакт: +2 · исследование аномалии: +4 · успешная сюжетная миссия: +2 (один раз). Кристаллы «Пути домой» сохраняются.",10.5f,t.muted))
+        body.addView(t.text("Научные очки (ОН) · первое сканирование системы: +2 · первый контакт: +2 · исследование аномалии: +4 · трофеи первых пиратов: +3 · успешная сюжетная миссия: +2 (один раз). Кристаллы «Пути домой» сохраняются.",10.5f,t.muted))
         data class Card(val track:TechTrack,val rank:TextView,val description:TextView,val action:Button)
         val cards=mutableListOf<Card>()
         for(group in TechTrack.values().toList().chunked(3)){
@@ -53,7 +53,7 @@ internal object TechnologyLabUi{
             body.addView(row,LinearLayout.LayoutParams(-1,0,1f))
         }
         fun refresh(){
-            header.text="ЛАБОРАТОРИЯ М7 · Научные данные: "+lab.data+" · один проект одновременно"
+            header.text="ЛАБОРАТОРИЯ М7 · Научные очки: "+lab.data+" · один проект одновременно"
             val active=lab.active
             status.text=when{
                 !s.prologue.laboratoryUnlocked->"Лаборатория начнёт работу после первого столкновения с пиратами."
@@ -72,7 +72,7 @@ internal object TechnologyLabUi{
                 c.action.text=when{
                     level>=c.track.maxLevel->"Изучено"
                     active==c.track->"Исследование идёт"
-                    else->"Изучить · "+lab.cost(c.track)+" данных · "+lab.duration(c.track).toInt()+" с"
+                    else->"Изучить · "+lab.cost(c.track)+" ОН · "+lab.duration(c.track).toInt()+" с"
                 }
                 c.action.isEnabled=s.canStartTechnology(c.track)
             }

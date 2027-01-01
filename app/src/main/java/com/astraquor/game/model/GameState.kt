@@ -168,11 +168,11 @@ class GameState {
     fun activeMissionTrackingKeys():Set<String> = buildSet {
         if(!homeCampaign.completed)add(MissionTracking.campaign(0))
         if((storyCampaign.discovered||storyCampaign.nodeId!="start")&&storyCampaign.missionResult.isEmpty())add(MissionTracking.campaign(1))
-        if(convoyCampaign.result.isEmpty()&&campaignBlock(2)==null)add(MissionTracking.campaign(2))
-        if(falseWarCampaign.settled&&!earthCampaignCompleted&&campaignBlock(3)==null)add(MissionTracking.campaign(3))
-        if(falseWarCampaign.available&&!falseWarCampaign.completed&&campaignBlock(4)==null)add(MissionTracking.campaign(4))
-        if(deadCampaign.available&&!deadCampaign.completed&&campaignBlock(5)==null)add(MissionTracking.campaign(5))
-        if(huntCampaign.available&&huntCampaign.result.isEmpty()&&campaignBlock(6)==null)add(MissionTracking.campaign(6))
+        if(convoyCampaign.result.isEmpty()&&campaignVisible(2))add(MissionTracking.campaign(2))
+        if(!earthCampaignCompleted&&campaignVisible(3))add(MissionTracking.campaign(3))
+        if(campaignVisible(4)&&!campaignCompleted(4))add(MissionTracking.campaign(4))
+        if(campaignVisible(5)&&!campaignCompleted(5))add(MissionTracking.campaign(5))
+        if(campaignVisible(6)&&!campaignCompleted(6))add(MissionTracking.campaign(6))
         for(c in FactionContract.values())if(factionContracts.phase(c)==ContractPhase.ACTIVE)add(MissionTracking.faction(c))
         for(c in dynamicContracts.all())if(c.status==DynamicContracts.Status.ACCEPTED)add(MissionTracking.dynamic(c.id))
         for(i in MissionTracking.generalTargets.indices)if(!claimed[i]&&generalMissionProgress(i)<MissionTracking.generalTargets[i])add(MissionTracking.general(i))
@@ -803,6 +803,7 @@ class GameState {
         }
         val checkCampaigns=survey.activeSeconds>=nextCampaignCheck
         if(checkCampaigns)nextCampaignCheck=survey.activeSeconds+1.0
+        if(checkCampaigns&&!battle&&hp>0&&!docking.locked)revealReadyCampaigns()
         if(checkCampaigns&&!huntCampaign.available&&!battle&&hp>0&&campaignBlock(6)==null){huntCampaign.unlock();storyCampaign.unread=true;log("АСТРА: входящий запрос по двигателю M7")}
         huntCampaign.prepareProtection(sector)
         val huntBefore=huntCampaign.result
@@ -917,8 +918,8 @@ class GameState {
     /** Already started or finished branches are never revoked because equipment changed. */
     fun campaignStarted(id:Int)=when(id){
         1->storyCampaign.discovered||storyCampaign.nodeId!="start"||storyCampaign.missionResult.isNotEmpty()
-        2->convoyCampaign.nodeId !in listOf("start","briefing","deferred")||convoyCampaign.result.isNotEmpty()
-        3->earthSignalDecoded||earthTransmissionRead||earthCampaignCompleted
+        2->convoyCampaign.nodeId !in listOf("start","offered","briefing","deferred")||convoyCampaign.result.isNotEmpty()
+        3->earthCampaignOffered||earthSignalDecoded||earthTransmissionRead||earthCampaignCompleted
         4->falseWarCampaign.nodeId!="start"||falseWarCampaign.settled
         5->deadCampaign.nodeId!="start"||deadCampaign.completed
         6->huntCampaign.nodeId!="start"||huntCampaign.result.isNotEmpty()
@@ -946,6 +947,25 @@ class GameState {
         else->false
     }
     fun nextStoryCampaign()=CampaignReadiness.next(::campaignCompleted)
+    /** Discovered missions remain visible even if M7 is damaged after contact. */
+    fun campaignVisible(id:Int)=when(id){
+        0->true
+        1->campaignStarted(1)
+        2->convoyCampaign.offered
+        3->earthCampaignOffered||campaignStarted(3)
+        4->falseWarCampaign.available||campaignStarted(4)
+        5->deadCampaign.available||campaignStarted(5)
+        6->huntCampaign.available||campaignStarted(6)
+        else->false
+    }
+    internal fun revealReadyCampaigns(){
+        if(!convoyCampaign.offered&&campaignBlock(2)==null&&convoyCampaign.offer()){
+            storyCampaign.unread=true;log("АСТРА: входящий запрос на поиск конвоя")
+        }
+        if(!earthCampaignOffered&&campaignBlock(3)==null){
+            earthCampaignOffered=true;storyCampaign.unread=true;log("АСТРА: обнаружена возможная земная сигнатура")
+        }
+    }
     /** Unique technical reports are independent from credits and crystal fragments.
      * An unsuccessful or ignored rescue yields no data. Replaying never duplicates a report. */
     internal fun collectCampaignScience(){
@@ -954,7 +974,7 @@ class GameState {
             if(!campaignCompleted(id))continue
             if(id==1&&!listOf("Разведчик спасён","Сопровождение завершено","Разведчик передан перехватчикам").any{storyCampaign.missionResult.startsWith(it)})continue
             val amount=CampaignReadiness.SCIENCE_REWARD
-            if(technology.observe("C"+id,amount))log("Лаборатория М7 · отчёт сюжетной миссии · научные данные +"+amount)
+            if(technology.observe("C"+id,amount))log("Лаборатория М7 · отчёт сюжетной миссии · научные очки +"+amount)
         }
     }
     fun campaignPrerequisite(id:Int):String?=when(id){
@@ -985,7 +1005,7 @@ class GameState {
     }
     fun chooseCampaign(id:Int,index:Int):Boolean{
         val block=campaignChoiceBlock(id,index)
-        if(block!=null){log("Сюжет: "+block.replace('\n',' '));return false}
+        if(block!=null)return false
         return when(id){
             1->storyCampaign.choose(index)
             2->convoyCampaign.choose(index).also{if(it)convoyCampaign.beginSearch(sector,pose)}
@@ -997,12 +1017,13 @@ class GameState {
     }
     fun retryConvoyCampaign():Boolean{
         if(convoyCampaign.result!="Конвой уничтожен"||battle||hp<=0||campaignPrerequisite(2)!=null||campaignReadinessBlock(2)!=null)return false
-        convoyCampaign.reset();storyCampaign.unread=true;log("Сюжет: поиск конвоя возобновлён");return true
+        convoyCampaign.reset();convoyCampaign.offer();storyCampaign.unread=true;log("Сюжет: поиск конвоя возобновлён");return true
     }
     fun acknowledgeHuntWhenReady():Boolean{
         if(!huntCampaign.needsBriefing||battle||hp<=0||campaignReadinessBlock(6)!=null)return false
         huntCampaign.acknowledgeBriefing();return true
     }
+    var earthCampaignOffered=false
     var earthSignalDecoded=false
     var earthTransmissionRead=false
     val earthCampaignReady get()=falseWarCampaign.settled&&earthTransmissionRead&&homeCampaign.driveInstalled
@@ -2410,7 +2431,7 @@ class GameState {
     fun equipmentTechAllowed(key:M7Recycling.Key)=techAllowed(M7Tech.equipment(key))
     fun productTechAllowed(item:CargoItem)=techAllowed(M7Tech.product(item))
     fun awardTechnologyData(key:String,amount:Int){
-        if(prologue.active&&technology.observe(key,amount))log("Лаборатория М7 · научные данные +"+amount)
+        if(prologue.active&&technology.observe(key,amount))log("Лаборатория М7 · научные очки +"+amount)
     }
     fun canStartTechnology(track:TechTrack)=prologue.active&&prologue.laboratoryUnlocked&&workshopReady&&technology.active==null&&
         technology.level(track)<track.maxLevel&&technology.data>=technology.cost(track)
@@ -2532,7 +2553,7 @@ class GameState {
         fresh.cargo.copyInto(cargo);warehouse.fill(0);cargoHold.resetAllocation();productionGoals.fill(0);productionPriorities.fill(3);prepareJumpDrive=false;equipmentOrder=null;equipmentOrderQuantity=0;automaticManufacturing=false;workshop.reset();automaticCargo=true;stock.fill(0);installed.fill(false);upgrades.fill(0);claimed.fill(false)
         turretSlots.indices.forEach{i->turretSlots[i]=WeaponLayout.defaults[i]}
         combat.turrets.resetRoles()
-        approachWarning=null;survey.reset();research.reset();homeCampaign.reset();storyCampaign.reset();convoyCampaign.reset();huntCampaign.reset();deadCampaign.reset();falseWarCampaign.reset();earthSignalDecoded=false;earthTransmissionRead=false;earthCampaignCompleted=false;routeBookmarks.clear();galaxyOwnership.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
+        approachWarning=null;survey.reset();research.reset();homeCampaign.reset();storyCampaign.reset();convoyCampaign.reset();huntCampaign.reset();deadCampaign.reset();falseWarCampaign.reset();earthCampaignOffered=false;earthSignalDecoded=false;earthTransmissionRead=false;earthCampaignCompleted=false;routeBookmarks.clear();galaxyOwnership.reset();restoreScanner(fresh.scanner);scannerStock.fill(0)
         restoreReactor(fresh.reactor);reactorStock.fill(0);energyPriority=EnergyPriority.BALANCED
         restoreEngine(fresh.engine);engineStock.fill(0)
         restoreArmorPlate(fresh.armorPlate);armorStock.fill(0)

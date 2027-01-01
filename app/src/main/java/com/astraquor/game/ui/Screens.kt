@@ -65,6 +65,7 @@ internal class TabletGlyph(private val kind:String,private val color:Int):androi
         fun rect(x:Float,y:Float,r:Float,d:Float){c.drawRect(x,y,r,d,p)}
         when(kind){
             "Ангар"-> {line(3f,12f,12f,3f,21f,12f,21f,21f,3f,21f,3f,12f);rect(9f,13f,15f,21f)}
+            "Наука"->{line(9f,3f,15f,3f);line(10f,3f,10f,9f,4f,19f,5f,21f,19f,21f,20f,19f,14f,9f,14f,3f);line(7f,15f,17f,15f);circle(10f,18f,1f);circle(14f,17f,1f)}
             "Исследование оружия"->{rect(3f,18f,21f,21f);line(6f,18f,6f,12f,9f,9f,16f,9f,19f,12f,19f,18f);rect(10f,5f,13f,12f);rect(15f,3f,18f,12f)}
             "Реактор исследования"->{circle(12f,12f,9f);line(13f,4f,7f,13f,12f,13f,11f,20f,17f,10f,12f,10f,13f,4f)}
             "Модуль исследования"->{rect(6f,6f,18f,18f);rect(9f,9f,15f,15f);for(i in listOf(8f,12f,16f)){line(i,2f,i,6f);line(i,18f,i,22f);line(2f,i,6f,i);line(18f,i,22f,i)}}
@@ -111,6 +112,16 @@ internal fun tabletButton(t:Theme,label:String,selected:Boolean=false,run:()->Un
     setTextColor(android.content.res.ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled),intArrayOf()),intArrayOf(0xff82929f.toInt(),if(selected)0xffffb96d.toInt() else t.white)))
     textSize=11f; setPadding(t.dp(3),0,t.dp(3),0);maxLines=2
 }
+internal fun scienceBalance(t:Theme,s:GameState)=t.text(s.technology.data.toString()+" ОН",13f,t.cyan,true).apply{
+    val glyph=TabletGlyph("Наука",t.cyan);glyph.setBounds(0,0,t.dp(16),t.dp(16))
+    setCompoundDrawables(glyph,null,null,null);compoundDrawablePadding=t.dp(3)
+    setPadding(0,0,t.dp(10),0);maxLines=1
+    contentDescription="Научные очки: "+s.technology.data
+    WorkshopLineUi.watch(this){
+        val value=s.technology.data.toString()+" ОН"
+        if(text.toString()!=value){text=value;contentDescription="Научные очки: "+s.technology.data}
+    }
+}
 internal class TabletNav(private val t:Theme,private val open:(String)->Unit,private val page:String,private val flight:(()->Unit)?=null){
     private val left=listOf("Корабль" to "Ангар","Вооружение" to "Вооружение","Защита" to "Генераторы щитов","Двигатели" to "Двигатели","Журнал" to "Журнал")
     private val right=listOf("Дроны" to "Дроны","Авиация" to "Ангарные отсеки","Производство" to "Бортовой ИИ","Экипаж" to "Экипаж","Фракции" to "Фракции")
@@ -147,7 +158,7 @@ internal class TabletNav(private val t:Theme,private val open:(String)->Unit,pri
         if(group.size<2)return null
         return t.row().apply{group.forEach{dest->addView(tabletButton(t,short(dest),dest==page){if(dest!=page)open(dest)}.tutorial("nav:$dest"),LinearLayout.LayoutParams(0,t.compactHeight(31,26),1f).apply{setMargins(t.dp(1),0,t.dp(1),t.dp(3))})}}
     }
-    fun header(credits:Int,back:()->Unit,save:(()->Unit)?=null,creditView:TextView?=null,sector:String="")=t.row().apply{
+    fun header(credits:Int,back:()->Unit,save:(()->Unit)?=null,creditView:TextView?=null,sector:String="",scienceView:TextView?=null)=t.row().apply{
         background=menuSurface(t);setPadding(t.dp(5),0,t.dp(3),0)
         val brand=t.column().apply{
             gravity=android.view.Gravity.CENTER_VERTICAL
@@ -163,6 +174,7 @@ internal class TabletNav(private val t:Theme,private val open:(String)->Unit,pri
             addView(t.text("Местонахождение: система "+sector,9f,0xff94aab9.toInt()).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;if(android.os.Build.VERSION.SDK_INT>=26)setAutoSizeTextTypeUniformWithConfiguration(7,9,1,android.util.TypedValue.COMPLEX_UNIT_SP)})
         }
         addView(section,LinearLayout.LayoutParams(0,-1,1.45f))
+        scienceView?.let{addView(it,LinearLayout.LayoutParams(-2,-2))}
         addView(creditView?:t.text("◈ "+credits+" кр.",13f,t.gold,true),LinearLayout.LayoutParams(-2,-2))
         save?.let{action->addView(tabletButton(t,"Сохранить",false,action),LinearLayout.LayoutParams(t.dp(76),-1))}
         addView(tabletButton(t,"Главная"){open("Главное меню")},LinearLayout.LayoutParams(t.dp(65),-1))
@@ -174,6 +186,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private var crewChoice=0
     private var crewDossierTab=0
     private var missionChoice=0
+    private var missionArchiveDetail=false
     private var contractFilter=0
     private var cargoChoice=0
     private var audioCategory=0
@@ -330,7 +343,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     },LinearLayout.LayoutParams(-1,t.dp(6)))
                     progress.addView(t.text(FactionRelationshipProgress.nextStep(i,s.playerDiplomacy,s.factionContracts,contact),11f,t.white))
                     val showContracts=contact||intro?.let{s.factionContracts.phase(it) in listOf(ContractPhase.ACTIVE,ContractPhase.READY)}==true
-                    if(showContracts)progress.addView(missionAction("Открыть контракты"){missionChoice=7;contractFilter=0;open("Задания")},LinearLayout.LayoutParams(-1,t.compactHeight(44,40)))
+                    if(showContracts)progress.addView(missionAction("Открыть контракты"){missionArchiveDetail=false;missionChoice=7;contractFilter=0;open("Задания")},LinearLayout.LayoutParams(-1,t.compactHeight(44,40)))
                     card.addView(progress,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(4)})
                 }
                 card.addView(t.text("СОГЛАШЕНИЯ",12f,t.orange,true))
@@ -428,64 +441,6 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         wrapper.addView(card)
         parent.addView(wrapper,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(3)})
         return wrapper
-    }
-    /** Preparation uses precisely the same conditions as the campaign gate. */
-    private fun campaignPreparation(parent:LinearLayout,id:Int,title:String,overview:Boolean){
-        val card=detailPanel()
-        parent.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(6)})
-        var signature=""
-        fun render(){
-            val checks=s.campaignReadinessChecks(id)
-            val prerequisite=s.campaignPrerequisite(id)
-            val alreadyStarted=s.campaignStarted(id)
-            val retry=id==2&&s.convoyCampaign.result=="Конвой уничтожен"
-            val briefing=id==6&&s.huntCampaign.needsBriefing
-            val showChecks=!alreadyStarted||retry||briefing
-            val key=listOf(checks,prerequisite,alreadyStarted,retry,briefing,s.technology.data,s.technology.active,s.prologue.laboratoryUnlocked).toString()
-            if(key==signature)return
-            signature=key;card.removeAllViews()
-            val green=0xff59e4ab.toInt()
-            card.addView(t.text(if(overview)"СЛЕДУЮЩАЯ СЮЖЕТНАЯ МИССИЯ" else "ПОДГОТОВКА М7",12f,t.orange,true))
-            if(overview)card.addView(t.text(title,15f,t.white,true))
-            if(!showChecks){
-                card.addView(t.text("Миссия начата · продолжайте текущую задачу. Уже принятая миссия не закрывается при повреждениях корабля.",11f,t.muted))
-            }else{
-                if(prerequisite!=null&&!alreadyStarted)card.addView(t.text(prerequisite,12f,t.gold,true))
-                val missing=checks.filterNot{it.met}
-                card.addView(t.text(if(missing.isEmpty())"М7 соответствует требованиям"
-                    else "Готовность М7: "+checks.count{it.met}+" из "+checks.size+" условий",13f,if(missing.isEmpty())green else t.gold,true))
-                for(check in checks){
-                    val line=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
-                    line.addView(t.text(if(check.met)"✓  "+check.label else check.label,11f,if(check.met)green else t.white,true),LinearLayout.LayoutParams(0,-2,1f))
-                    line.addView(HudMeter(t,if(check.met)green else t.gold,check.required).apply{
-                        value=check.current.coerceIn(0,check.required);contentDescription=check.label
-                    },LinearLayout.LayoutParams(t.dp(72),t.dp(6)))
-                    card.addView(line,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(3)})
-                }
-                if(missing.isNotEmpty()){
-                    val metrics=missing.map{it.metric}.toSet()
-                    val actions=mutableListOf<Pair<String,String>>()
-                    if(CampaignReadiness.Metric.HULL in metrics||CampaignReadiness.Metric.ARMOR in metrics)actions.add("Ремонт" to "Дроны")
-                    if(CampaignReadiness.Metric.TURRETS in metrics)actions.add("Установить турели" to "Вооружение")
-                    if(CampaignReadiness.Metric.FIGHTERS in metrics)actions.add("Пополнить авиацию" to "Ангарные отсеки")
-                    if(CampaignReadiness.Metric.RATING in metrics)actions.add("Улучшения М7" to "Улучшения")
-                    if(metrics.any{it==CampaignReadiness.Metric.RATING||it==CampaignReadiness.Metric.TURRETS||it==CampaignReadiness.Metric.FIGHTERS}&&s.prologue.active&&s.prologue.laboratoryUnlocked){
-                        actions.add("Лаборатория" to "Лаборатория")
-                        card.addView(t.text("Научные данные: "+s.technology.data+". Изучите нужное оборудование, затем изготовьте и установите его. Само исследование рейтинг не повышает.",10.5f,t.muted))
-                    }
-                    if(CampaignReadiness.Metric.TURRETS in metrics||CampaignReadiness.Metric.FIGHTERS in metrics)
-                        actions.add("Производство" to "Бортовой ИИ")
-                    actions.chunked(2).forEach{group->
-                        val row=t.row()
-                        group.forEach{(label,page)->row.addView(missionAction(label){open(page)},LinearLayout.LayoutParams(0,t.compactHeight(44,40),1f).apply{setMargins(t.dp(2),t.dp(2),t.dp(2),0)})}
-                        if(group.size==1)row.addView(View(t.c),LinearLayout.LayoutParams(0,1,1f))
-                        card.addView(row)
-                    }
-                }
-            }
-            if(overview)card.addView(missionAction("Открыть миссию"){missionChoice=id;open("Задания")},LinearLayout.LayoutParams(-1,t.compactHeight(44,40)).apply{topMargin=t.dp(4)})
-        }
-        render();WorkshopLineUi.watch(card,::render)
     }
     private fun missionAction(label:String,action:()->Unit)=t.button(label,action).apply{
         minimumHeight=t.compactHeight(44,40);minHeight=minimumHeight
@@ -1098,10 +1053,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         var factionBack:(()->Boolean)?=null
         val back:()->Unit={if(factionBack?.invoke()!=true)close()}
         val creditsLabel=t.text("◈ "+s.credits+" кр.",13f,t.gold,true)
-        if(tablet!=null)root.addView(tablet.header(s.credits,back,creditView=creditsLabel,sector=s.sector),LinearLayout.LayoutParams(-1,t.compactHeight(42,35)))
+        if(tablet!=null)root.addView(tablet.header(s.credits,back,creditView=creditsLabel,sector=s.sector,scienceView=scienceBalance(t,s)),LinearLayout.LayoutParams(-1,t.compactHeight(42,35)))
         else{
             val header=t.row()
             header.addView(t.text("ASTRAQUOR / "+page.uppercase(),14f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
+            header.addView(scienceBalance(t,s))
             header.addView(creditsLabel)
             header.addView(t.button("‹ Назад",back),LinearLayout.LayoutParams(t.dp(72),t.dp(34)))
             root.addView(header)
@@ -2627,39 +2583,34 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val pair=t.row().apply{gravity=android.view.Gravity.TOP}
                 val rail=detailPanel()
                 val titles=listOf("Путь домой","Сигнал из пустоты",ConvoyCampaign.TITLE,"Голос Земли",com.astraquor.game.model.FalseWarCampaign.TITLE,com.astraquor.game.model.DeadSystemCampaign.TITLE,HuntCampaign.TITLE,"Контракты","Завершённые")
-                val available=listOf(true,s.campaignBlock(1)==null,s.campaignBlock(2)==null,s.falseWarCampaign.settled&&s.campaignBlock(3)==null,s.falseWarCampaign.available&&s.campaignBlock(4)==null,s.deadCampaign.available&&s.campaignBlock(5)==null,s.huntCampaign.available&&s.campaignBlock(6)==null,true,true)
-                val finished=listOf(s.homeCampaign.completed,s.storyCampaign.missionResult.isNotEmpty(),(s.convoyCampaign.result.isNotEmpty()&&s.convoyCampaign.result!="Конвой уничтожен"),s.earthCampaignCompleted,s.falseWarCampaign.completed,s.deadCampaign.completed,s.huntCampaign.result.isNotEmpty(),false,false)
-                val orderedMissionIds=listOf(0)+CampaignReadiness.order+listOf(7,8)
+                fun finishedMissions()=listOf(s.homeCampaign.completed,s.campaignCompleted(1),s.campaignCompleted(2),s.campaignCompleted(3),s.campaignCompleted(4),s.campaignCompleted(5),s.campaignCompleted(6),false,false)
+                val finished=finishedMissions()
+                fun missionTabs():List<Int>{
+                    val done=finishedMissions()
+                    return (listOf(0)+CampaignReadiness.order+listOf(7,8)).filter{it>=7||s.campaignVisible(it)&&!done[it]}
+                }
+                val orderedMissionIds=missionTabs()
+                if(missionChoice !in orderedMissionIds&&!(missionArchiveDetail&&finished[missionChoice])){
+                    missionChoice=if(finished[missionChoice])8 else orderedMissionIds.first()
+                    missionArchiveDetail=false
+                }
                 orderedMissionIds.forEach{index->
                     val title=titles[index]
-                    if(finished[index]&&missionChoice!=index)return@forEach
-                    rail.addView(tabletButton(t,if(index==7&&s.dynamicContracts.hasUnread())"● "+title else title,index==missionChoice){missionChoice=index;open(page)}.apply{setTextColor(if(index==missionChoice)t.gold else if(available[index])t.white else t.muted);textSize=10.5f;if(index==0)tutorial("task-home")},LinearLayout.LayoutParams(-1,0,1f).apply{bottomMargin=t.dp(2)})
+                    rail.addView(tabletButton(t,if(index==7&&s.dynamicContracts.hasUnread())"● "+title else title,index==missionChoice||index==8&&missionArchiveDetail){missionArchiveDetail=false;missionChoice=index;open(page)}.apply{setTextColor(if(index==missionChoice||index==8&&missionArchiveDetail)t.gold else t.white);textSize=10.5f;if(index==0)tutorial("task-home")},LinearLayout.LayoutParams(-1,t.compactHeight(40,32)).apply{bottomMargin=t.dp(2)})
                 }
                 pair.addView(rail,LinearLayout.LayoutParams(0,-1,1f).apply{rightMargin=t.dp(4)})
                 val dossier=detailPanel()
                 fun chooseCampaignWithNotice(id:Int,index:Int):Boolean{
                     val block=s.campaignChoiceBlock(id,index)
-                    if(block!=null){MissionUi.show(t,titles[id],"АСТРА",block);return false}
+                    if(block!=null){MissionUi.show(t,titles[id],"АСТРА","Операция пока недоступна. Продолжайте подготовку корабля.");return false}
                     return s.chooseCampaign(id,index)
                 }
                 fun showMission(body:LinearLayout){
-                    if(!available[missionChoice]){
-                        body.addView(t.text(titles[missionChoice],16f,t.white,true))
-                        val selected=missionChoice
-                        val prerequisite=s.campaignPrerequisite(selected)
-                        if(prerequisite!=null&&!s.campaignStarted(selected))body.addView(t.text(prerequisite,12f,t.muted))
-                        else if(s.campaignBlock(selected)!=null)campaignPreparation(body,selected,titles[selected],false)
-                        else body.addView(t.text("Ожидайте входящей связи от АСТРЫ.",12f,t.muted))
-                        return
-                    }
                     if(missionChoice in 0..6&&!finished[missionChoice])missionTrackingButton(body,MissionTracking.campaign(missionChoice),page)
                     when(missionChoice){
                     0->{
                 if(s.prologue.markTutorialTasksSeen())changed()
                 HomeCampaignView.add(t,body,s){update(page)}
-                if(s.prologue.stage==PrologueProgress.Stage.COMPLETE)s.nextStoryCampaign()?.let{id->
-                    campaignPreparation(body,id,titles[id],true)
-                }
                     }
                     1->{
                 section(body,"Сигнал из пустоты","Сюжетная связь · первый диалог")
@@ -2680,7 +2631,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 if(s.convoyCampaign.result.isNotEmpty())body.addView(t.text(s.convoyCampaign.result,14f,t.gold,true))
                 if(s.convoyCampaign.result=="Конвой уничтожен"){
                     val block=s.campaignReadinessBlock(2)
-                    if(block!=null)campaignPreparation(body,2,titles[2],false)
+                    if(block!=null)body.addView(t.text("Повторный вылет пока недоступен.",12f,t.muted))
                     body.addView(missionAction("Повторить поиск конвоя"){if(s.retryConvoyCampaign())update(page)}.apply{isEnabled=block==null&&!s.battle})
                     return
                 }
@@ -2752,7 +2703,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         body.addView(t.text("Система защиты: "+s.huntCampaign.protectionSector,13f,t.cyan))
                         body.addView(missionAction("Заключить соглашение о защите"){if(s.huntCampaign.acceptProtection(s.sector,s.dockedStation!=null)){s.log("Сюжет: "+s.huntCampaign.result);update(page)}}.apply{isEnabled=s.sector==s.huntCampaign.protectionSector&&s.dockedStation!=null})
                     }
-                    if(s.huntCampaign.needsBriefing)s.campaignReadinessBlock(6)?.let{body.addView(t.text(it,12f,t.muted))}
+                    if(s.huntCampaign.needsBriefing&&s.campaignReadinessBlock(6)!=null)body.addView(t.text("Операция временно отложена.",12f,t.muted))
                     val hunt=s.huntCampaign.current
                     missionSpeaker(body,hunt,HuntCampaign.TITLE)
                     hunt.choices.forEachIndexed{i,choice->body.addView(missionAction(choice.text){if(chooseCampaignWithNotice(6,i))update(page)})}
@@ -2852,7 +2803,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     val claimedDynamic=s.dynamicContracts.claimedRewards()
                     if(done.isEmpty()&&claimedDynamic.isEmpty()&&s.claimed.none{it}&&FactionContract.values().none{s.factionContracts.phase(it)==ContractPhase.CLAIMED})dossier.addView(t.text("Пока нет завершённых заданий",12f,t.muted))
                     done.forEach{i->
-                        dossier.addView(tabletButton(t,titles[i]+"  ›"){missionChoice=i;open(page)},LinearLayout.LayoutParams(-1,t.compactHeight(37,31)))
+                        dossier.addView(tabletButton(t,titles[i]+"  ›"){missionArchiveDetail=true;missionChoice=i;open(page)},LinearLayout.LayoutParams(-1,t.compactHeight(37,31)))
                     }
                     FactionContract.values().filter{s.factionContracts.phase(it)==ContractPhase.CLAIMED}.forEach{c->
                         factionContractCard(dossier,c,page)
@@ -2870,6 +2821,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val scroll=ScrollView(t.c).apply{isFillViewport=true;addView(dossier)}
                 pair.addView(scroll,LinearLayout.LayoutParams(0,-1,2.1f))
                 body.addView(pair,LinearLayout.LayoutParams(-1,0,1f));trackScroll("mission:"+missionChoice,scroll)
+                WorkshopLineUi.watch(pair){if(!MissionUi.dialogueOpen&&(missionTabs()!=orderedMissionIds||finishedMissions()!=finished))open(page)}
             }
             "База данных"->{
                 val groupNames=listOf("Обломки и руины","Астероиды","Особые объекты")
@@ -3349,7 +3301,7 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
         val (root,body)=shell()
         body.background=menuSurface(t,root=true)
         val nav=TabletNav(t,open,"Главное меню",flight)
-        body.addView(nav.header(s.credits,{open("Титульный экран")},{save();Unit},sector=s.sector),LinearLayout.LayoutParams(-1,t.compactHeight(42,35)))
+        body.addView(nav.header(s.credits,{open("Титульный экран")},{save();Unit},sector=s.sector,scienceView=scienceBalance(t,s)),LinearLayout.LayoutParams(-1,t.compactHeight(42,35)))
         val workspace=t.row().apply{gravity=android.view.Gravity.TOP}
         workspace.addView(nav.side(true),LinearLayout.LayoutParams(nav.railWidth,-1))
         val center=t.column().apply{background=menuSurface(t);setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}

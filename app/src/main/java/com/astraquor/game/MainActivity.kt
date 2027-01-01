@@ -227,20 +227,25 @@ class MainActivity:AndroidApplication(){
                 val fighterChanged=state.fighters.consumeRosterChange()
                 val droneChanged=state.droneRosters().map{it.consumeChange()}.any{it}
                 if((delivered||surveyed||repaired||manufactured||serviced>0||fighterChanged||droneChanged)&&!suppressSave)store.save(state)
-                if(state.convoyCampaign.nodeId!="contact")convoyDialogueShown=false
+                if(state.convoyCampaign.nodeId !in listOf("offered","contact"))convoyDialogueShown=false
                 if(!state.pirateDemand)pirateDialogueShown=false
                 if(state.pirateDemand&&!pirateDialogueShown&&!com.astraquor.game.ui.MissionUi.dialogueOpen&&rewardDialog==null){
                     pirateDialogueShown=true;audio.playNotice();hud.showPirateDemand()
                 }
-                if(!com.astraquor.game.ui.MissionUi.dialogueOpen&&rewardDialog==null&&state.convoyCampaign.nodeId=="contact"&&!convoyDialogueShown&&!com.astraquor.game.ui.MissionUi.wasDeferred(state.convoyCampaign.current)){convoyDialogueShown=true;audio.playNotice();showConvoyDialogue();if(!suppressSave)store.save(state)}
+                if(!com.astraquor.game.ui.MissionUi.dialogueOpen&&rewardDialog==null&&state.convoyCampaign.nodeId in listOf("offered","contact")&&!state.battle&&!state.docking.locked&&state.campaignBlock(2)==null&&!convoyDialogueShown&&!com.astraquor.game.ui.MissionUi.wasDeferred(state.convoyCampaign.current)){convoyDialogueShown=true;audio.playNotice();showConvoyDialogue();if(!suppressSave)store.save(state)}
                 val storyResultBefore=state.storyCampaign.missionResult
                 val convoyWasEscorting=state.convoyCampaign.escorting
                 val convoyResultBefore=state.convoyCampaign.result
                 if(huntReplaySeen!=state.huntCampaign.replayCount){huntReplaySeen=state.huntCampaign.replayCount;huntDialogueShown=false;huntBriefingShown=false;com.astraquor.game.ui.MissionUi.clearDeferred(HuntCampaign.nodes.values)}
                 val huntResultBefore=state.huntCampaign.result
                 val warWasSettled=state.falseWarCampaign.settled
+                val earthWasOffered=state.earthCampaignOffered
                 state.advanceTraffic(dt)
                 state.reconcileHullDamage()
+                if(!earthWasOffered&&state.earthCampaignOffered){
+                    if(!suppressSave)store.save(state)
+                    earthNoticePending=true
+                }
                 if(wasAlive&&state.hp<=0)state.emitPlayerExplosion()
                 if(!warWasSettled&&state.falseWarCampaign.settled){
                     if(!suppressSave)store.save(state)
@@ -286,6 +291,10 @@ class MainActivity:AndroidApplication(){
                     audio.playNotice()
                     showStoryDialogue()
                     if(!suppressSave)store.save(state)
+                }
+                if(earthNoticePending&&!com.astraquor.game.ui.MissionUi.dialogueOpen&&rewardDialog==null&&!state.battle&&!state.docking.locked){
+                    earthNoticePending=false;audio.playNotice()
+                    com.astraquor.game.ui.MissionUi.show(Theme(this@MainActivity),"Входящая связь","АСТРА","Обнаружена возможная земная сигнатура. Подробности в разделе «Задания».",close="ОК")
                 }
                 val war=state.falseWarCampaign
                 if(!com.astraquor.game.ui.MissionUi.dialogueOpen&&rewardDialog==null&&!state.battle&&!state.docking.locked&&war.available&&state.campaignBlock(4)==null&&!war.completed&&war.current.choices.isNotEmpty()&&warDialogueSeen!=war.nodeId&&!com.astraquor.game.ui.MissionUi.wasDeferred(war.current)){
@@ -504,7 +513,7 @@ class MainActivity:AndroidApplication(){
     private var huntBriefingShown=false
     private fun chooseCampaignWithNotice(id:Int,index:Int):Boolean{
         val block=state.campaignChoiceBlock(id,index)
-        if(block!=null){android.widget.Toast.makeText(this,block,android.widget.Toast.LENGTH_LONG).show();return false}
+        if(block!=null){android.widget.Toast.makeText(this,"Операция пока недоступна.",android.widget.Toast.LENGTH_LONG).show();return false}
         return state.chooseCampaign(id,index)
     }
     private fun showHuntDialogue(){
@@ -522,6 +531,7 @@ class MainActivity:AndroidApplication(){
         audio.playNotice()
         com.astraquor.game.ui.MissionUi.show(com.astraquor.game.ui.Theme(this),"Охота за M7",hunt.current.speaker,hunt.current.text+"\nПротивник направляет командный корабль и три перехватчика. После подтверждения ожидайте их прибытия через 25 секунд.",listOf("Подтвердить" to {if(state.acknowledgeHuntWhenReady()){if(!suppressSave)store.save(state);hud.refresh()}else huntBriefingShown=false}),"Позже")
     }
+    private var earthNoticePending=false
     private var convoyDialogueShown=false
     private var convoyFollowPending=false
     private fun showConvoyDialogue(){

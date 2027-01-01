@@ -66,6 +66,7 @@ class NeonMenu(private val t:Theme,private val s:GameState,private val open:(Str
         header.addView(t.iconButton("‹", "menu"){open("Титульный экран")},LinearLayout.LayoutParams(t.dp(42),t.dp(bh)))
         header.addView(t.text(s.sector,11f,t.white,true),LinearLayout.LayoutParams(0,-2,1f))
         header.addView(t.text("ASTRAQUOR",19f,t.orange,true).apply{gravity=Gravity.CENTER},LinearLayout.LayoutParams(0,-2,1.4f))
+        header.addView(scienceBalance(t,s))
         header.addView(t.text(s.credits.toString()+" кр.",12f,t.gold,true))
         layout.addView(header)
         val workspace=t.row().apply{gravity=Gravity.TOP}

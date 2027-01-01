@@ -34,6 +34,28 @@ class CampaignReadinessTest{
         assertNull(s.campaignBlock(6))
         assertFalse(s.acknowledgeHuntWhenReady())
     }
+    @Test fun storyTabsAreRevealedByContactNotByFutureNames(){
+        val s=GameState();s.initializePrologue()
+        assertEquals(listOf(0),(0..6).filter{s.campaignVisible(it)})
+        s.revealReadyCampaigns()
+        assertFalse(s.campaignVisible(2))
+        assertFalse(s.campaignVisible(3))
+        s.storyCampaign.restore("protect")
+        assertTrue(s.campaignVisible(1))
+        assertTrue(s.convoyCampaign.offer())
+        assertFalse(s.convoyCampaign.offer())
+        assertTrue(s.campaignVisible(2))
+        val restored=ConvoyCampaign()
+        restored.restore(s.convoyCampaign.nodeId)
+        assertTrue(restored.offered)
+        assertEquals(ConvoyCampaign.nodes.getValue("start"),restored.current)
+        s.hp=1;s.armor=0
+        assertTrue(s.campaignVisible(2))
+        assertTrue(MissionTracking.campaign(2) in s.activeMissionTrackingKeys())
+        assertFalse(s.campaignVisible(6))
+        s.huntCampaign.unlock()
+        assertTrue(s.campaignVisible(6))
+    }
     @Test fun checklistUsesTheSameThresholdsAndNarrativeOrder(){
         val checks=CampaignReadiness.checks(2,39,100,75,6,1)
         assertEquals(5,checks.size)

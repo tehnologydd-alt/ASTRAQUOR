@@ -57,7 +57,14 @@ class TechnologyLab{
         private set
     fun level(track:TechTrack)=levels[track.ordinal]
     fun permits(requirement:TechRequirement?)=requirement==null||level(requirement.track)>=requirement.level
-    fun cost(track:TechTrack)=if(level(track)==1)3 else 6
+    fun cost(track:TechTrack):Int{
+        val base=when(track){
+            TechTrack.WEAPONS,TechTrack.DEFENSE->10
+            TechTrack.PROPULSION,TechTrack.ENERGY,TechTrack.AVIATION->8
+            TechTrack.SENSORS->6
+        }
+        return base*level(track)
+    }
     fun duration(track:TechTrack)=if(level(track)==1)45f else 90f
     fun observe(key:String,amount:Int):Boolean{
         if(amount<=0||key in observations||!key.matches(observationKey)||!observations.add(key))return false
