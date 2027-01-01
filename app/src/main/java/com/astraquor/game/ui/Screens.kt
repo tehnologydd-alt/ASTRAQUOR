@@ -739,7 +739,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         label:(T)->String,price:(T)->Int,stock:(T)->Int,art:(T)->View,description:(T)->String,
         live:String,upgradeLabel:String,upgradeIndex:Int,buy:(T)->Boolean,sell:(T)->Boolean,equip:(T)->Boolean,
         comparison:((T,T)->List<EquipmentMetric>)?=null){
-        val index=equipmentChoice[page]?.coerceIn(types.indices)?:installed
+        val horizonAvailable=page=="Двигатели"&&s.homeCampaign.blueprintUnlocked
+        val horizonSelected=horizonAvailable&&equipmentChoice[page]==types.size
+        val index=if(horizonSelected)installed else equipmentChoice[page]?.takeIf{it in types.indices}?:installed
         val item=types[index]
         val modelKey=M7EquipmentBlueprints.moduleKey(upgradeIndex,index)
         val modelAllowed=s.equipmentTechAllowed(modelKey)
@@ -747,27 +749,63 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         val list=detailPanel()
         list.addView(t.text("МОДЕЛИ",11f,t.gold,true))
         types.forEachIndexed{i,type->
-            val card=t.row().apply{background=menuSurface(t,i==index);setPadding(t.dp(2),0,t.dp(2),0)}
+            val card=t.row().apply{background=menuSurface(t,!horizonSelected&&i==index);setPadding(t.dp(2),0,t.dp(2),0)}
             card.addView(art(type),LinearLayout.LayoutParams(0,-1,.65f))
             val labels=t.column().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
-            labels.addView(t.text(label(type),11f,if(i==index)t.gold else t.white,true).apply{maxLines=2})
+            labels.addView(t.text(label(type),11f,if(!horizonSelected&&i==index)t.gold else t.white,true).apply{maxLines=2})
             labels.addView(t.text(if(i==installed)"Установлен" else if(!s.equipmentTechAllowed(M7EquipmentBlueprints.moduleKey(upgradeIndex,i)))"Не изучено" else if(price(type)==0)"Штатный · "+stock(type)+" шт." else price(type).toString()+" кр. · "+stock(type)+" шт.",10f,t.muted))
             card.addView(labels,LinearLayout.LayoutParams(0,-1,1.35f))
             card.setOnClickListener{equipmentChoice[page]=i;open(page)}
             list.addView(card,LinearLayout.LayoutParams(-1,0,1f).apply{bottomMargin=t.dp(3)})
         }
-        if(page=="Двигатели"&&s.homeCampaign.blueprintUnlocked){
+        if(horizonAvailable){
             val installedDrive=s.homeCampaign.driveInstalled
-            val card=t.row().apply{background=menuSurface(t);setPadding(t.dp(2),0,t.dp(2),0)}
+            val card=t.row().apply{background=menuSurface(t,horizonSelected);setPadding(t.dp(2),0,t.dp(2),0)}
             card.addView(HorizonEnginePreview(t),LinearLayout.LayoutParams(0,-1,.65f))
             val labels=t.column().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
             labels.addView(t.text(LongRangeJumpDrive.TITLE,11f,t.gold,true))
             labels.addView(t.text(if(installedDrive)"Установлен · "+s.jumpRange+" переходов" else "Изучен · изготовить",10f,if(installedDrive)0xff70e5a8.toInt() else t.muted))
             card.addView(labels,LinearLayout.LayoutParams(0,-1,1.35f))
-            card.setOnClickListener{JumpDriveWorkshop.show(t,s){update(page)}}
+            card.setOnClickListener{equipmentChoice[page]=types.size;open(page)}
             list.addView(card,LinearLayout.LayoutParams(-1,0,1f).apply{bottomMargin=t.dp(3)})
         }
         split.addView(list,LinearLayout.LayoutParams(0,-1,1.1f).apply{rightMargin=t.dp(4)})
+        if(horizonSelected){
+            val details=detailPanel()
+            details.addView(t.text(LongRangeJumpDrive.TITLE,16f,t.white,true))
+            details.addView(t.text("Дальний прыжковый двигатель",12f,t.muted))
+            details.addView(HorizonEnginePreview(t),LinearLayout.LayoutParams(-1,0,1f))
+            details.addView(t.text("Отдельный модуль · не заменяет маршевый двигатель",11f,t.muted))
+            split.addView(details,LinearLayout.LayoutParams(0,-1,1.60f).apply{rightMargin=t.dp(4)})
+            val status=detailPanel()
+            val installedDrive=s.homeCampaign.driveInstalled
+            status.addView(t.text(if(installedDrive)"УСТАНОВЛЕН НА М7" else "ЧЕРТЁЖ ИЗУЧЕН",12f,if(installedDrive)0xff70e5a8.toInt() else t.gold,true))
+            status.addView(t.text("Дальность: до "+LongRangeJumpDrive.RANGE+" переходов за прыжок",12f,t.white,true))
+            status.addView(t.text("Отдельный прыжковый модуль",11f,t.muted))
+            if(!installedDrive){
+                val requirements=t.column()
+                requirements.addView(t.text("КОМПЛЕКТУЮЩИЕ · ЕСТЬ / НУЖНО",10f,t.gold,true))
+                for((material,count) in LongRangeJumpDrive.recipe){
+                    val available=LongRangeJumpDrive.available(material,s.cargo,s.warehouse)
+                    requirements.addView(t.text(material.label+" · "+available+" / "+count+" "+material.unit,10f,
+                        if(available>=count)0xff70e5a8.toInt() else t.white))
+                }
+                if(!s.jumpDriveAssemblySafe)requirements.addView(t.text("Остановите корабль, завершите бой и верните аппараты.",10f,t.gold))
+                status.addView(ScrollView(t.c).apply{addView(requirements)},LinearLayout.LayoutParams(-1,0,1f))
+                status.addView(t.goldButton("Собрать и установить"){
+                    if(s.assembleJumpDrive())update(page)else notice("Сборка недоступна: проверьте ресурсы и состояние корабля")
+                }.apply{isEnabled=s.canAssembleJumpDrive();textSize=11f},LinearLayout.LayoutParams(-1,t.compactHeight(36,30)).apply{bottomMargin=t.dp(3)})
+                status.addView(tabletButton(t,if(s.prepareJumpDrive)"Убрать из плана" else "В производственный план",false){
+                    if(s.setJumpDrivePreparation(!s.prepareJumpDrive))update(page)
+                }.apply{textSize=10f},LinearLayout.LayoutParams(-1,t.compactHeight(36,30)))
+            }else{
+                status.addView(t.text("Изготовлен и установлен. Повторная сборка не требуется.",11f,t.white))
+                status.addView(View(t.c),LinearLayout.LayoutParams(-1,0,1f))
+            }
+            split.addView(status,LinearLayout.LayoutParams(0,-1,1.20f))
+            body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
+            return
+        }
         val details=detailPanel()
         details.addView(t.text(label(item),15f,t.white,true))
         details.addView(art(item),LinearLayout.LayoutParams(-1,0,1f))
