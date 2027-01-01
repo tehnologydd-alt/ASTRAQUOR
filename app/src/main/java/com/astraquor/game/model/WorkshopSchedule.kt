@@ -88,6 +88,18 @@ class WorkshopLine(private val accepts:(CargoItem)->Boolean={true}){
         }
     }
     fun hasReadyPlan(s:GameState)=!paused&&nextPlanned(s)!=null
+    /** A real, unpaused order or an eligible next automatic batch.
+     * Unlike job!=null this also covers the gap between automatic batches,
+     * but excludes jobs that cannot proceed for lack of materials or space. */
+    fun hasRunnableProduction(s:GameState,items:Set<CargoItem>):Boolean{
+        if(paused||!s.workshopReady)return false
+        val j=job
+        if(j==null)return (manualPlan||s.automaticManufacturing)&&nextPlanned(s)?.let{it in items}==true
+        if(j.item !in items||j.planned&&!manualPlan&&!s.automaticManufacturing)return false
+        if(j.planned&&(s.productionPlan().craft[j.item]?:0)<=0)return false
+        val reserved=s.workshop.reservationsFor(this,s.productionReservations())
+        return M7Workshop.maxBatches(j.item,s.cargo,s.warehouse,reserved)>0
+    }
     fun inspect(s:GameState):WorkshopInspection{
         val j=job
         val reserved=s.workshop.reservationsFor(this,s.productionReservations())
@@ -266,6 +278,7 @@ class WorkshopComplex{
     fun reset(){lines.forEach{it.reset()}}
     fun wake(){lines.forEach{it.wake()}}
     fun hasReadyPlan(s:GameState)=lines.any{it.hasReadyPlan(s)}
+    fun hasRunnableProduction(s:GameState,items:Set<CargoItem>)=lines.any{it.hasRunnableProduction(s,items)}
     fun status(s:GameState)=lines.mapIndexed{i,line->"Л"+(i+1)+" · "+line.status(s)}.joinToString("\n")
     fun encode()="2|"+lines.joinToString("|"){it.encode()}
     fun restore(encoded:String?){

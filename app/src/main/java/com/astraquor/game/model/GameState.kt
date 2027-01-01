@@ -2388,6 +2388,15 @@ class GameState {
         CargoItem.values().take(6).forEach{item->available[item.ordinal]=(available[item.ordinal].toLong()-dynamicContracts.reserved(item)).coerceIn(0L,Int.MAX_VALUE.toLong()).toInt()}
         return ProductionPlanner.calculate(goals,available,warehouse)
     }
+    /** Tutorial priority only: don't summon repair drones after every small
+     * delivery while the current armor production run can still continue. */
+    val repairProductionPending:Boolean get(){
+        if(prologue.stage!=PrologueProgress.Stage.RESTORE||prologueRepairPlates<=0||!workshopReady)return false
+        // Include unfinished refining required by the armor recipe, rather
+        // than blocking repair for an unrelated fighter or missile order.
+        val relevant=prologueRepairPlan().craft.keys+CargoItem.ARMOR_PANEL
+        return workshop.hasRunnableProduction(this,relevant)
+    }
     fun recommendedRepairDeposit():ResourceContact?=if(prologueRepairActive)
         survey.contacts(sector,pose,prologueRepairPlan().raw,cargoHold).firstOrNull{it.useful>0} else null
     /** Mark only discovered ore; do not move the ship or replace a player's route. */

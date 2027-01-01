@@ -164,4 +164,46 @@ class PrologueProgressTest {
         assertTrue(s.repairDrone.active);assertTrue(s.prologue.miningDroneLessonDone)
         assertFalse(s.miningDroneLessonPending);assertEquals(0L,s.unreservedPacked(item))
     }
+    @Test fun repairGuideWaitsForEntireManualArmorOrder(){
+        val s=GameState();s.initializePrologue();s.prologue.restore("RESTORE:0")
+        s.cargo.fill(0);s.warehouse.fill(0);s.energy=s.maxEnergy
+        s.cargo[CargoItem.STEEL.ordinal]=6;s.cargo[CargoItem.NICKEL_ALLOY.ordinal]=3
+        assertEquals(6,s.manufacture(CargoItem.ARMOR_PANEL,3))
+        assertTrue(s.repairProductionPending)
+        repeat(20){s.advanceWorkshop(.1f)}
+        assertEquals(2,s.warehouse[CargoItem.ARMOR_PANEL.ordinal])
+        assertTrue(s.canLaunchRepair)
+        assertTrue(s.repairProductionPending)
+        repeat(45){s.advanceWorkshop(.1f)}
+        assertEquals(6,s.warehouse[CargoItem.ARMOR_PANEL.ordinal])
+        assertFalse(s.repairProductionPending)
+        assertTrue(s.canLaunchRepair)
+    }
+    @Test fun automaticArmorBatchGapsDoNotResumeRepairEarly(){
+        val s=GameState();s.initializePrologue();s.prologue.restore("RESTORE:0")
+        s.cargo.fill(0);s.warehouse.fill(0);s.energy=s.maxEnergy
+        s.hp=s.maxHull-600;s.armor=s.maxArmor
+        s.cargo[CargoItem.STEEL.ordinal]=8;s.cargo[CargoItem.NICKEL_ALLOY.ordinal]=4
+        assertTrue(s.startProductionPlan())
+        assertTrue(s.repairProductionPending)
+        repeat(20){s.advanceWorkshop(.1f)}
+        assertEquals(2,s.warehouse[CargoItem.ARMOR_PANEL.ordinal])
+        assertTrue(s.canLaunchRepair);assertTrue(s.repairProductionPending)
+        repeat(90){s.advanceWorkshop(.1f)}
+        assertTrue(s.warehouse[CargoItem.ARMOR_PANEL.ordinal]>=s.prologueRepairPlates)
+        assertFalse(s.repairProductionPending)
+    }
+    @Test fun blockedOrPausedProductionDoesNotPreventRepair(){
+        val s=GameState();s.initializePrologue();s.prologue.restore("RESTORE:0")
+        s.cargo.fill(0);s.warehouse.fill(0);s.energy=s.maxEnergy
+        s.cargo[CargoItem.STEEL.ordinal]=4;s.cargo[CargoItem.NICKEL_ALLOY.ordinal]=2
+        assertEquals(4,s.manufacture(CargoItem.ARMOR_PANEL,2))
+        repeat(20){s.advanceWorkshop(.1f)}
+        assertTrue(s.repairProductionPending)
+        s.workshop.togglePause(2)
+        assertFalse(s.repairProductionPending);assertTrue(s.canLaunchRepair)
+        s.workshop.togglePause(2)
+        s.cargo[CargoItem.STEEL.ordinal]=0
+        assertFalse(s.repairProductionPending);assertTrue(s.canLaunchRepair)
+    }
 }

@@ -33,10 +33,10 @@ internal object TutorialCoach{
         "Журнал" to "Журнал: события экспедиции. База данных: сведения и 3D-осмотр объектов.",
         "Настройки" to "Настройки: звук, управление и параметры игры. Сохранение — на главной."
     )
-    private fun tour(s:GameState):Step?{
+    private fun tour(s:GameState,waitingForPlates:Boolean=false):Step?{
         if(s.battle||s.pirateDemand||s.wormhole.active||s.pose.speed!=0||s.autopilot.active)return null
         if(s.prologue.stage !in listOf(Stage.REPAIR,Stage.SCAN,Stage.MINE,Stage.RESTORE))return null
-        if(!s.mining.active&&!s.repairDrone.active&&s.workshop.jobs.none{it!=null})return null
+        if(!waitingForPlates&&!s.mining.active&&!s.repairDrone.active&&s.workshop.jobs.none{it!=null})return null
         val index=s.prologue.tourIndex
         val stop=tourStops.getOrNull(index)?:return null
         return Step(stop.first,"Обзор М7 "+(index+1)+"/"+tourStops.size+" · "+stop.second,listOf("tour-next"),true)
@@ -77,6 +77,16 @@ internal object TutorialCoach{
         val plates=CargoItem.ARMOR_PANEL.ordinal
         if(s.pirateDemand)return step("Полёт","Откройте входящую связь пиратов.","pirate-demand","target-tab:0")
         if(s.battle&&s.prologue.stage!=Stage.PIRATES)return step("Полёт","Завершите бой. Обучение продолжится после угрозы.","auto-fire")
+        // A production run can have many two-plate batches. Preserve the
+        // current tour until no useful follow-up batch can proceed.
+        if(s.repairProductionPending)
+            return tour(s,waitingForPlates=true)?:wait("Мастерская готовит запас бронепластин. После завершения производства выпустите ремонтный дрон.")
+        // Ore arrives in small deliveries. If the workshop temporarily runs
+        // out of feedstock while mining continues, don't interrupt the tour
+        // for an incomplete repair reserve either.
+        val plateStock=s.warehouse[plates].toLong()+s.cargo[plates]
+        if(s.prologue.stage==Stage.RESTORE&&s.mining.active&&plateStock>0&&plateStock<s.prologueRepairPlates)
+            tour(s)?.let{return it}
         val primary=when(s.prologue.stage){
             Stage.REPAIR->if(!s.prologue.tutorialTasksSeen)step("Задания","Откройте «Задания» → «Путь домой».","task-home") else repair(s)
             Stage.SCAN->step("Сканер","Откройте «Карта» → «Ресурсы» и нажмите «Скан».","scan")
