@@ -8,7 +8,7 @@ import android.widget.ProgressBar
 import com.astraquor.game.model.*
 
 object HomeCampaignView{
-    fun add(t:Theme,body:LinearLayout,s:GameState,refresh:()->Unit){
+    fun add(t:Theme,body:LinearLayout,s:GameState,tracking:((LinearLayout)->Unit)?=null,refresh:()->Unit){
         if(s.prologue.active&&s.prologue.stage!=PrologueProgress.Stage.COMPLETE){
             val stage=s.prologue.stage
             val opening=t.column().apply{
@@ -38,6 +38,7 @@ object HomeCampaignView{
             setPadding(t.dp(10),t.dp(8),t.dp(10),t.dp(8))
         }
         card.addView(t.text("ГЛАВНАЯ МИССИЯ  ·  "+HomeCampaign.TITLE,15f,color,true))
+        tracking?.invoke(card)
         card.addView(t.text(mission.status,12f,t.white))
         val header=t.row()
         header.addView(t.text("Информационные кристаллы",12f,t.muted),LinearLayout.LayoutParams(0,-2,1f))

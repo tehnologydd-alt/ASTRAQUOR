@@ -13,6 +13,7 @@ import com.astraquor.game.model.*
 /** Actual local stock and quotes, with the same categories as the M7 cargo hold. */
 object StationServices{
     fun show(theme:Theme,anchor:View,s:GameState,changed:()->Unit){
+        if(s.stationTerminalOpen)return
         val t=theme.forMenu()
         val station=s.dockedStation?:return
         val market=s.localStationMarket?:return

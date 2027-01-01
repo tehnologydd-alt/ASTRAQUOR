@@ -16,6 +16,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     private lateinit var dangerLabel:TextView
     private lateinit var dockingPrompt:LinearLayout
     private lateinit var dockingPromptTitle:TextView
+    private lateinit var dockingAccept:Button
+    private lateinit var dockingDecline:Button
     private var offeredStation:Int?=null
     private lateinit var battleControls:LinearLayout
     private lateinit var actions:LinearLayout
@@ -1569,7 +1571,8 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val dockingActions=t.row()
         val accept=t.goldButton("АВТОСТЫКОВКА"){
             val station=offeredStation
-            if(station!=null){
+            if(s.canRedock){if(s.requestRedock()){releaseCameraControls();changed()}}
+            else if(station!=null){
                 val error=s.requestDock(station)
                 if(error==null){releaseCameraControls();changed()}
                 else Toast.makeText(t.c,error,Toast.LENGTH_SHORT).show()
@@ -1577,9 +1580,10 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             refreshDockingPrompt()
         }.apply{contentDescription="Подтвердить автоматическую стыковку XL"}
         val decline=t.button("ОТКАЗАТЬСЯ"){
-            offeredStation?.let{s.declineDockOffer(it)}
+            if(s.canRedock){s.docking.resume();changed()}else offeredStation?.let{s.declineDockOffer(it)}
             refreshDockingPrompt()
         }.apply{contentDescription="Отказаться от стыковки и продолжить ручной полёт"}
+        dockingAccept=accept;dockingDecline=decline
         dockingActions.addView(accept,LinearLayout.LayoutParams(0,t.dp(if(shortScreen)34 else 40),1f).apply{rightMargin=t.dp(3)})
         dockingActions.addView(decline,LinearLayout.LayoutParams(0,t.dp(if(shortScreen)34 else 40),1f))
         dockingPrompt.addView(dockingActions,LinearLayout.LayoutParams(-1,-2).apply{topMargin=t.dp(4)})
@@ -1891,6 +1895,15 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     }
     private fun refreshDockingPrompt(){
         if(!::dockingPrompt.isInitialized)return
+        if(s.canRedock){
+            offeredStation=null
+            dockingPromptTitle.text="Отстыковка на паузе · "+s.docking.stationName
+            dockingAccept.text="СТЫКОВАТЬСЯ СНОВА";dockingDecline.text="ПРОДОЛЖИТЬ ВЫЛЕТ"
+            dockingAccept.contentDescription="Вернуться в тот же док";dockingDecline.contentDescription="Продолжить отстыковку"
+            dockingPrompt.visibility=View.VISIBLE;return
+        }
+        dockingAccept.text="АВТОСТЫКОВКА";dockingDecline.text="ОТКАЗАТЬСЯ"
+        dockingAccept.contentDescription="Подтвердить автоматическую стыковку XL";dockingDecline.contentDescription="Отказаться от стыковки"
         val offer=s.dockingOffer()
         offeredStation=offer?.station
         if(offer==null){dockingPrompt.visibility=View.GONE;return}

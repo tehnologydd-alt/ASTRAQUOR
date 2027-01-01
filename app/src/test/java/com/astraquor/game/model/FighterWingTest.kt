@@ -64,6 +64,18 @@ class FighterWingTest{
         assertEquals(0,s.fighters.airborne(FighterWing.Kind.LIGHT))
         assertEquals(8,s.fighters.airborne(FighterWing.Kind.HEAVY))
     }
+    @Test fun manualFlightAndStopDoNotRecallEscort(){
+        val s=GameState();val light=FighterWing.Kind.LIGHT
+        assertTrue(s.toggleFighters(light,2))
+        repeat(120){s.fighters.advance(s,.1f)}
+        s.manualFlightInput()
+        assertEquals(2,s.fighters.airborne(light))
+        repeat(120){s.fighters.advance(s,.1f)}
+        assertEquals(2,s.fighters.airborne(light))
+        s.stopFlight()
+        repeat(120){s.fighters.advance(s,.1f)}
+        assertEquals(2,s.fighters.airborne(light))
+    }
     @Test fun allyCannotBeSelectedAsEnemy(){
         val ally=TargetMark(1000,30f,30f,10f,10f,1f,allied=true)
         val enemy=TargetMark(1,30f,30f,10f,10f,2f)

@@ -151,6 +151,17 @@ class DockingPilot(private val stationTitle:(Int)->String={AltairSystem.stations
         if(b.legs.isEmpty())return false
         activate(target,Phase.DEPARTURE,b.legs.toList());return true
     }
+    fun canRedock(pose:FlightMotion.Pose,berth:TrafficPoint,approach:TrafficPoint):Boolean=
+        phase==Phase.DEPARTURE&&paused&&port!=null&&legs.firstOrNull()?.from?.point?.distance(berth)?.let{it<2.0}==true&&
+            inReservedCorridor(pose,pose,berth,approach)
+    fun redock(pose:FlightMotion.Pose,berth:TrafficPoint,approach:TrafficPoint,profile:FlightProfile):Boolean{
+        val target=port?:return false
+        if(!canRedock(pose,berth,approach))return false
+        val b=Builder(Nav.from(pose),profile)
+        b.move(berth,50.0,true)
+        if(b.legs.isEmpty())b.legs.add(Leg(b.nav,b.nav.copy(point=berth),.1,0))
+        activate(target,Phase.APPROACH,b.legs.toList());return true
+    }
     /** Abort an approach by backing along its actual traversed path, not
      * freeing a berth while the M7 is still in its approach corridor. */
     fun abort(pose:FlightMotion.Pose):Boolean{

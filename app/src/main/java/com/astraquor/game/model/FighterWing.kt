@@ -7,7 +7,7 @@ import com.astraquor.game.render.ShipScale
 import kotlin.math.*
 
 /** Fictional carrier fighter sorties and independently timed weapon events.
- * Carrier remains stationary. Positions and flight distances are carrier-local metres. */
+ * Positions and flight distances are carrier-local metres. */
 class FighterWing {
     enum class Kind(val label:String,val speed:Float,val maxHull:Int,val deckSpeed:Float,
         val legacyHull:Int,val gun:Weapon,val gunInterval:Float,val orbitRadius:Float,
@@ -276,7 +276,13 @@ class FighterWing {
         for((kind,members) in formation){
             val group=members.sortedBy{it.id}
             patrolAngles[kind.ordinal]=(patrolAngles[kind.ordinal]+dt*flightSpeed(kind)*.82/10000.0)%(2*Math.PI)
-            group.forEachIndexed{i,c->patrolGoals[c.id]=vector(fighterPatrolPoint(patrolAngles[kind.ordinal],i))}
+            group.forEachIndexed{i,c->
+                patrolGoals[c.id]=if(abs(s.pose.speed)>10){
+                    val side=if(i%2==0)-1f else 1f
+                    Vector3(side*(1250f+i/2*420f+kind.ordinal*650f),350f+kind.ordinal*280f,2200f-i/2*420f)
+                }else vector(fighterPatrolPoint(patrolAngles[kind.ordinal],i))
+            }
+            if(s.cruiseIntensity>.1f)continue
             for((index,pair) in group.chunked(2).withIndex()){
                 val lead=pair.first()
                 val target=live.getOrNull((fighterPairTarget(index*2,live.size)+kind.ordinal)%live.size.coerceAtLeast(1))?:continue

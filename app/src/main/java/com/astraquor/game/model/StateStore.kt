@@ -228,6 +228,7 @@ class StateStore internal constructor(private val p:SharedPreferences,private va
         factionIntel.restore(p.getString("faction_intel_v1",null))
         prologue.visit(sector)
         restoreTechnology(p.getString("m7_technology_v1",null))
+        restoreCommandNews(p.getString("command_news_v1",null))
         refreshProductionPlan()
         if(namespace=="astraquor.v1"&&!p.contains("credits"))initializePrologue()
     }
@@ -322,6 +323,7 @@ class StateStore internal constructor(private val p:SharedPreferences,private va
             .putString("player_diplomacy_v1",s.playerDiplomacy.encode())
             .putString("faction_contracts_v1",s.factionContracts.encode())
             .putString("dynamic_contracts_v1",s.dynamicContracts.encode())
+            .putString("command_news_v1",s.encodeCommandNews())
             .putString("mission_tracking_v1",s.missionTracking.encode())
             .putString("diplomacy_director_v1",s.encodeDiplomaticDirector())
             .putString("military_patrols_v1",s.encodeMilitaryPatrols())

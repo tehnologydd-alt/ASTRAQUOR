@@ -122,7 +122,7 @@ internal fun scienceBalance(t:Theme,s:GameState)=t.text(s.technology.data.toStri
         if(text.toString()!=value){text=value;contentDescription="Научные очки: "+s.technology.data}
     }
 }
-internal class TabletNav(private val t:Theme,private val open:(String)->Unit,private val page:String,private val flight:(()->Unit)?=null){
+internal class TabletNav(private val t:Theme,private val open:(String)->Unit,private val page:String,private val flight:(()->Unit)?=null,private val state:GameState?=null){
     private val left=listOf("Корабль" to "Ангар","Вооружение" to "Вооружение","Защита" to "Генераторы щитов","Двигатели" to "Двигатели","Журнал" to "Журнал")
     private val right=listOf("Дроны" to "Дроны","Авиация" to "Ангарные отсеки","Производство" to "Бортовой ИИ","Экипаж" to "Экипаж","Фракции" to "Фракции")
     private val lower=listOf("Карта" to "Карта сектора","Задания" to "Задания","Трюм" to "Грузовой трюм","Настройки" to "Настройки")
@@ -139,12 +139,21 @@ internal class TabletNav(private val t:Theme,private val open:(String)->Unit,pri
         setCompoundDrawables(icon,null,null,null);compoundDrawablePadding=t.dp(3)
         textSize=10.5f;maxLines=2
     }
-    private fun card(label:String,dest:String,vertical:Boolean)=action(label,dest){if(page!=dest)open(dest)}.apply{
+    private fun card(label:String,dest:String,vertical:Boolean)=badge(action(label,dest){if(page!=dest)open(dest)}.apply{
         if(vertical){
             val icon=TabletGlyph(dest,0xffffb96d.toInt());icon.setBounds(0,0,t.dp(22),t.dp(22))
             setCompoundDrawables(null,icon,null,null);compoundDrawablePadding=t.dp(4)
             gravity=android.view.Gravity.CENTER;setPadding(t.dp(2),t.dp(4),t.dp(2),t.dp(3))
         }
+    },dest,true)
+    private fun badge(button:View,dest:String,aggregate:Boolean):View{
+        val s=state?:return button
+        val frame=FrameLayout(t.c);frame.addView(button,FrameLayout.LayoutParams(-1,-1))
+        val dot=View(t.c).apply{background=android.graphics.drawable.GradientDrawable().apply{shape=android.graphics.drawable.GradientDrawable.OVAL;setColor(0xffff454b.toInt())};isClickable=false;importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO}
+        frame.addView(dot,FrameLayout.LayoutParams(t.dp(7),t.dp(7),android.view.Gravity.TOP or android.view.Gravity.END).apply{topMargin=t.dp(5);rightMargin=t.dp(5)})
+        val pages=if(aggregate)groups.firstOrNull{dest in it}?:listOf(dest) else listOf(dest)
+        fun refresh(){dot.visibility=if(pages.any{s.commandNews(it)})View.VISIBLE else View.GONE}
+        refresh();WorkshopLineUi.watch(frame,::refresh);return frame
     }
     fun side(isLeft:Boolean)=t.column().apply{
         (if(isLeft)this@TabletNav.left else this@TabletNav.right).forEach{(label,dest)->addView(card(label,dest,true),LinearLayout.LayoutParams(-1,0,1f).apply{setMargins(t.dp(1),t.dp(2),t.dp(1),t.dp(2))})}
@@ -156,7 +165,7 @@ internal class TabletNav(private val t:Theme,private val open:(String)->Unit,pri
     fun subnav():LinearLayout?{
         val group=groups.getOrNull(active)?:return null
         if(group.size<2)return null
-        return t.row().apply{group.forEach{dest->addView(tabletButton(t,short(dest),dest==page){if(dest!=page)open(dest)}.tutorial("nav:$dest"),LinearLayout.LayoutParams(0,t.compactHeight(31,26),1f).apply{setMargins(t.dp(1),0,t.dp(1),t.dp(3))})}}
+        return t.row().apply{group.forEach{dest->addView(badge(tabletButton(t,short(dest),dest==page){if(dest!=page)open(dest)}.tutorial("nav:$dest"),dest,false),LinearLayout.LayoutParams(0,t.compactHeight(31,26),1f).apply{setMargins(t.dp(1),0,t.dp(1),t.dp(3))})}}
     }
     fun header(credits:Int,back:()->Unit,save:(()->Unit)?=null,creditView:TextView?=null,sector:String="",scienceView:TextView?=null)=t.row().apply{
         background=menuSurface(t);setPadding(t.dp(5),0,t.dp(3),0)
@@ -446,12 +455,14 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         minimumHeight=t.compactHeight(44,40);minHeight=minimumHeight
     }
     private fun missionTrackingButton(parent:LinearLayout,key:String,page:String){
+        val card=(parent.getChildAt(0) as? LinearLayout)?.takeIf{it.orientation==LinearLayout.HORIZONTAL}
+        val target=(card?.getChildAt(0) as? LinearLayout)?:parent
         if(key !in s.activeMissionTrackingKeys())return
         val tracked=s.missionTracking.contains(key)
-        parent.addView(CheckBox(t.c).apply{
-            text="Отображать задание в полёте";textSize=11.5f;setTextColor(t.white)
+        target.addView(CheckBox(t.c).apply{
+            text="Отслеживать в полёте";textSize=11.5f;setTextColor(t.white)
             buttonTintList=android.content.res.ColorStateList.valueOf(t.gold)
-            background=menuSurface(t);setPadding(t.dp(8),0,t.dp(6),0)
+            setPadding(t.dp(2),0,t.dp(4),0)
             isChecked=tracked
             setOnCheckedChangeListener{_,checked->
                 if(checked!=s.missionTracking.contains(key)&&s.toggleMissionTracking(key))update(page)
@@ -1036,6 +1047,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         else startNewCampaign()
     }
     fun build(page:String):View {
+        s.markCommandNewsViewed(page)
         val prefs=t.c.getSharedPreferences("astraquor.interface",0)
         if(!prefs.getBoolean("design_v3",false))prefs.edit().putBoolean("experimental",true).putBoolean("design_v3",true).apply()
         if(prefs.getBoolean("experimental",false)){
@@ -1049,7 +1061,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         val frame=FrameLayout(t.c);frame.addView(MenuSky(t),FrameLayout.LayoutParams(-1,-1))
         val root=t.column().apply { background=menuSurface(t,root=true);setPadding(t.dp(5),t.dp(3),t.dp(5),t.dp(3));isClickable=true }
         frame.addView(root,FrameLayout.LayoutParams(-1,-1))
-        val tablet=if(prefs.getBoolean("experimental",false))TabletNav(t,open,page,resumeFlight) else null
+        val tablet=if(prefs.getBoolean("experimental",false))TabletNav(t,open,page,resumeFlight,s) else null
         var factionBack:(()->Boolean)?=null
         val back:()->Unit={if(factionBack?.invoke()!=true)close()}
         val creditsLabel=t.text("◈ "+s.credits+" кр.",13f,t.gold,true)
@@ -1088,7 +1100,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         if(tablet!=null){
             tablet.subnav()?.let{center.addView(it)}
         }else if(page in listOf("Бортовой ИИ","План производства","Производственные линии","Переработка","Лаборатория")){
-            TabletNav(t,open,page).subnav()?.let{center.addView(it)}
+            TabletNav(t,open,page,state=s).subnav()?.let{center.addView(it)}
         }
         val body=t.column()
         val fixed=page in listOf("Модули","Улучшения","Карта","Карта сектора","Ангар","Вооружение","Инвентарь","Склад","Грузовой трюм","Распределение трюма","Бортовой ИИ","План производства","Производственные линии","Переработка","Лаборатория","Двигатели","Реакторы","Бронепластины","Генераторы щитов","Сканеры","Ракеты","Сканер","Экипаж","Задания","Ангарные отсеки","Модернизация авиации","Звук","Звуковые эффекты","Управление","Настройки","База данных") || page=="Фракции" || (tablet!=null&&page=="Дроны")
@@ -2594,9 +2606,16 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     missionChoice=if(finished[missionChoice])8 else orderedMissionIds.first()
                     missionArchiveDetail=false
                 }
+                s.markMissionViewed(missionChoice)
                 orderedMissionIds.forEach{index->
                     val title=titles[index]
-                    rail.addView(tabletButton(t,if(index==7&&s.dynamicContracts.hasUnread())"● "+title else title,index==missionChoice||index==8&&missionArchiveDetail){missionArchiveDetail=false;missionChoice=index;open(page)}.apply{setTextColor(if(index==missionChoice||index==8&&missionArchiveDetail)t.gold else t.white);textSize=10.5f;if(index==0)tutorial("task-home")},LinearLayout.LayoutParams(-1,t.compactHeight(40,32)).apply{bottomMargin=t.dp(2)})
+                    val tab=tabletButton(t,title,index==missionChoice||index==8&&missionArchiveDetail){missionArchiveDetail=false;missionChoice=index;s.markMissionViewed(index);open(page)}.apply{setTextColor(if(index==missionChoice||index==8&&missionArchiveDetail)t.gold else t.white);textSize=10.5f;if(index==0)tutorial("task-home")}
+                    val frame=FrameLayout(t.c);frame.addView(tab,FrameLayout.LayoutParams(-1,-1))
+                    val dot=View(t.c).apply{background=android.graphics.drawable.GradientDrawable().apply{shape=android.graphics.drawable.GradientDrawable.OVAL;setColor(0xffff454b.toInt())}}
+                    frame.addView(dot,FrameLayout.LayoutParams(t.dp(7),t.dp(7),android.view.Gravity.TOP or android.view.Gravity.END).apply{topMargin=t.dp(5);rightMargin=t.dp(5)})
+                    fun refreshDot(){dot.visibility=if(index==7&&s.dynamicContracts.hasUnread()||index in 0..6&&s.missionNews(index))View.VISIBLE else View.GONE}
+                    refreshDot();WorkshopLineUi.watch(frame,::refreshDot)
+                    rail.addView(frame,LinearLayout.LayoutParams(-1,t.compactHeight(40,32)).apply{bottomMargin=t.dp(2)})
                 }
                 pair.addView(rail,LinearLayout.LayoutParams(0,-1,1f).apply{rightMargin=t.dp(4)})
                 val dossier=detailPanel()
@@ -2605,12 +2624,13 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     if(block!=null){MissionUi.show(t,titles[id],"АСТРА","Операция пока недоступна. Продолжайте подготовку корабля.");return false}
                     return s.chooseCampaign(id,index)
                 }
-                fun showMission(body:LinearLayout){
-                    if(missionChoice in 0..6&&!finished[missionChoice])missionTrackingButton(body,MissionTracking.campaign(missionChoice),page)
+                fun showMission(parent:LinearLayout){
+                    val body=if(missionChoice in listOf(1,2,6))detailPanel().also{parent.addView(it,LinearLayout.LayoutParams(-1,-2))} else parent
+                    if(missionChoice in listOf(1,2,6)&&!finished[missionChoice])missionTrackingButton(body,MissionTracking.campaign(missionChoice),page)
                     when(missionChoice){
                     0->{
                 if(s.prologue.markTutorialTasksSeen())changed()
-                HomeCampaignView.add(t,body,s){update(page)}
+                HomeCampaignView.add(t,body,s,{card->if(!finished[0])missionTrackingButton(card,MissionTracking.campaign(0),page)}){update(page)}
                     }
                     1->{
                 section(body,"Сигнал из пустоты","Сюжетная связь · первый диалог")
@@ -2672,21 +2692,21 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     if(s.earthCampaignReady&&!s.earthCampaignCompleted)voiceActions.add("ЗАВЕРШИТЬ" to {
                         MissionUi.show(t,"Голос Земли","Экипаж М7","АСТРА: двигатель «Горизонт» готов.\nЛея Сорен: Теперь мы знаем, где наш дом.\nЭрик Вальд: Навигационный контур стабилен.\nАдриан Кросс: М7 продолжает путь.",listOf("Завершить кампанию" to {if(s.completeEarthCampaign()){changed();update(page)}}),"Позже")
                     })
-                    body.addView(MissionUi.card(t,"Голос Земли",voiceStatus,voiceActions,false))
+                    body.addView(MissionUi.card(t,"Голос Земли",voiceStatus,voiceActions,false).also{if(!finished[3])missionTrackingButton(it,MissionTracking.campaign(3),page)})
                 }
                     }
                     4->{
                 if(s.falseWarCampaign.available){
                     val war=s.falseWarCampaign
                     val title=com.astraquor.game.model.FalseWarCampaign.TITLE
-                    body.addView(MissionUi.card(t,title,war.result.ifEmpty{war.current.outcome.ifEmpty{"Входящая связь"}}+" · "+war.sector,listOf("СВЯЗЬ" to {MissionUi.dialogue(t,title,{war.current}){i->chooseCampaignWithNotice(4,i).also{if(it)update(page)}}},"МИССИЯ" to {MissionUi.show(t,title,"Условия",war.current.text+"\nСистема: "+war.sector)}),false))
+                    body.addView(MissionUi.card(t,title,war.result.ifEmpty{war.current.outcome.ifEmpty{"Входящая связь"}}+" · "+war.sector,listOf("СВЯЗЬ" to {MissionUi.dialogue(t,title,{war.current}){i->chooseCampaignWithNotice(4,i).also{if(it)update(page)}}},"МИССИЯ" to {MissionUi.show(t,title,"Условия",war.current.text+"\nСистема: "+war.sector)}),false).also{if(!finished[4])missionTrackingButton(it,MissionTracking.campaign(4),page)})
                 }
                     }
                     5->{
                 if(s.deadCampaign.available){
                     val dead=s.deadCampaign
                     if(dead.echoUnlocked)body.addView(t.text(com.astraquor.game.model.DeadSystemCampaign.REWARD,14f,t.gold,true))
-                    body.addView(MissionUi.card(t,com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.result.ifEmpty{dead.current.outcome.ifEmpty{"Входящая связь"}}+" · "+dead.sector,listOf("СВЯЗЬ" to {MissionUi.dialogue(t,com.astraquor.game.model.DeadSystemCampaign.TITLE,{dead.current}){i->chooseCampaignWithNotice(5,i).also{if(it)update(page)}}},"МИССИЯ" to {MissionUi.show(t,com.astraquor.game.model.DeadSystemCampaign.TITLE,"Условия",dead.current.text+"\nСистема: "+dead.sector+"\nКоординаты: "+dead.target.x.toInt()+", "+dead.target.y.toInt()+", "+dead.target.z.toInt()+" м")}),false))
+                    body.addView(MissionUi.card(t,com.astraquor.game.model.DeadSystemCampaign.TITLE,dead.result.ifEmpty{dead.current.outcome.ifEmpty{"Входящая связь"}}+" · "+dead.sector,listOf("СВЯЗЬ" to {MissionUi.dialogue(t,com.astraquor.game.model.DeadSystemCampaign.TITLE,{dead.current}){i->chooseCampaignWithNotice(5,i).also{if(it)update(page)}}},"МИССИЯ" to {MissionUi.show(t,com.astraquor.game.model.DeadSystemCampaign.TITLE,"Условия",dead.current.text+"\nСистема: "+dead.sector+"\nКоординаты: "+dead.target.x.toInt()+", "+dead.target.y.toInt()+", "+dead.target.z.toInt()+" м")}),false).also{if(!finished[5])missionTrackingButton(it,MissionTracking.campaign(5),page)})
                 }
                     }
                     6->{
@@ -3300,7 +3320,7 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
     fun command(save:()->Boolean,test:Boolean):View{
         val (root,body)=shell()
         body.background=menuSurface(t,root=true)
-        val nav=TabletNav(t,open,"Главное меню",flight)
+        val nav=TabletNav(t,open,"Главное меню",flight,s)
         body.addView(nav.header(s.credits,{open("Титульный экран")},{save();Unit},sector=s.sector,scienceView=scienceBalance(t,s)),LinearLayout.LayoutParams(-1,t.compactHeight(42,35)))
         val workspace=t.row().apply{gravity=android.view.Gravity.TOP}
         workspace.addView(nav.side(true),LinearLayout.LayoutParams(nav.railWidth,-1))

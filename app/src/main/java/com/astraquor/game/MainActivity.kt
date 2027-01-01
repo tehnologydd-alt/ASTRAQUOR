@@ -52,6 +52,7 @@ class MainActivity:AndroidApplication(){
     }
     private data class RewardNotice(val message:String,val reward:DynamicContracts.Reward?=null,val reputation:Int=0)
     private val rewardNotices=java.util.ArrayDeque<RewardNotice>()
+    private var stationTradePending=false
     private var rewardDialog:android.app.Dialog?=null
     private var pirateDialogueShown=false
     private fun notifyReward(message:String){
@@ -201,10 +202,15 @@ class MainActivity:AndroidApplication(){
                 if(wasDocking!=state.docking.phase){
                     when(state.docking.phase){
                         DockingPilot.Phase.APPROACH->Unit
-                        DockingPilot.Phase.DOCKED->operation("dock_clamp")
+                        DockingPilot.Phase.DOCKED->{operation("dock_clamp");stationTradePending=true}
                         DockingPilot.Phase.DEPARTURE->Unit
                         else->Unit
                     }
+                }
+                if(!state.docking.docked)stationTradePending=false
+                if(stationTradePending&&state.docking.docked&&rewardDialog==null&&!MissionUi.dialogueOpen&&root.isAttachedToWindow&&!isFinishing&&!isDestroyed){
+                    stationTradePending=false
+                    if(!state.stationTerminalOpen)StationServices.show(Theme(this@MainActivity),root,state,::changed)
                 }
                 val mining=state.mining.snapshots()
                 val miningIds=mining.map{it.id}.toSet()

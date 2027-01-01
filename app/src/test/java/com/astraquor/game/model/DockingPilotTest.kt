@@ -29,6 +29,31 @@ class DockingPilotTest{
         assertTrue(legacy.restore(restored.encode(),oldPose,{_,_->port},{berth}))
         assertTrue(legacy.docked)
     }
+    @Test fun pausedDepartureCanReturnToSameReservedBerth(){
+        val port=StationPortLayout.allPorts.first{PlayerDockGeometry.accepts(it)}
+        val body=AltairSystem.stations[port.station]
+        val berth=PlayerDockGeometry.berth(port)
+        val approach=PlayerDockGeometry.approach(port)
+        val center=TrafficPoint(body.x,body.y,body.z)
+        val from=center+(approach-center).unit()*(body.radius+2500.0)
+        var pose=FlightMotion.Pose(x=from.x,y=from.y,z=from.z)
+        val pilot=DockingPilot();val profile=EngineType.BASIC.profile(0)
+        assertTrue(pilot.start(port,pose,body,berth,approach,profile))
+        var ticks=0
+        while(!pilot.docked&&ticks++<15000)pose=pilot.advance(.1f,pose){null}
+        assertTrue(pilot.docked)
+        assertTrue(pilot.depart(pose,approach,profile))
+        assertFalse(pilot.canRedock(pose,berth,approach))
+        repeat(20){pose=pilot.advance(.1f,pose){null}}
+        pilot.pause()
+        assertTrue(pilot.canRedock(pose,berth,approach))
+        assertTrue(pilot.redock(pose,berth,approach,profile))
+        assertEquals(port.key,pilot.port?.key)
+        ticks=0
+        while(!pilot.docked&&ticks++<15000)pose=pilot.advance(.1f,pose){null}
+        assertTrue(pilot.docked)
+        assertTrue(TrafficPoint(pose.x,pose.y,pose.z).distance(berth)<.01)
+    }
     @Test fun temporaryObstacleDoesNotRequireManualResume(){
         val port=StationPortLayout.allPorts.first{PlayerDockGeometry.accepts(it)}
         val body=AltairSystem.stations[port.station]

@@ -896,7 +896,7 @@ class GameState {
     }
     val ionDischargeActive get()=ionStorm.flashing
     val wormholeIntensity get()=wormhole.intensity
-    fun canEnterWormhole(site:ResearchSite)=site in currentSystem.researchSites&&routeFlightReady&&
+    fun canEnterWormhole(site:ResearchSite)=site in currentSystem.researchSites&&routeFlightReady&&!fighters.active&&
         research.complete(site)&&WormholeNetwork.partner(site)!=null&&!manualCruise&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&
         abs(pose.speed)<=10&&motion.thrust==0&&site.body.surfaceDistance(pose) in (ResearchSite.SAFE_CLEARANCE-25.0)..ResearchSite.STUDY_RANGE
     fun startWormhole(site:ResearchSite):Boolean{
@@ -1686,6 +1686,16 @@ class GameState {
         log("Диспетчер: разрешение на автостыковку · "+body.name+" · "+port.label)
         return null
     }
+    val canRedock:Boolean get(){
+        val port=docking.port?:return false
+        return hp>0&&!battle&&playerStationAllowed&&docking.canRedock(pose,PlayerDockGeometry.berth(port),PlayerDockGeometry.approach(port))
+    }
+    fun requestRedock():Boolean{
+        val port=docking.port?:return false
+        if(!canRedock||!docking.redock(pose,PlayerDockGeometry.berth(port),PlayerDockGeometry.approach(port),poweredFlightProfile()))return false
+        motion.stop();declinedDockOffers.remove(port.station)
+        log("Диспетчер: повторная стыковка · "+port.label);return true
+    }
     fun departDock():Boolean{
         val port=docking.port?:return false
         if(!docking.depart(pose,PlayerDockGeometry.approach(port),poweredFlightProfile()))return false
@@ -1727,7 +1737,7 @@ class GameState {
         val candidate=AltairWorld()
         if(candidate.market.restore(economy)&&candidate.restoreTraffic(traffic))altairWorld=candidate
     }
-    private val routeFlightReady get()=!wormhole.active&&!docking.locked&&!battle&&!retreatActive&&hp>0&&!mining.active&&!fighters.active&&!repairDrone.active
+    private val routeFlightReady get()=!wormhole.active&&!docking.locked&&!battle&&!retreatActive&&hp>0&&!mining.active&&!repairDrone.active
     fun canStartShipRoute(id:Int)=routeFlightReady&&trafficContacts.any{it.id==id&&it.hullFraction>0f}
     fun startShipRoute(id:Int):Boolean{
         if(!canStartShipRoute(id))return false
@@ -1878,7 +1888,7 @@ class GameState {
             log("АСТРА: защитное торможение снято вручную. Опасность повреждения щитов, брони и корпуса.")
         }
     }
-    fun manualFlightInput(){if(wormhole.active||docking.locked)return;cancelRetreat();cancelFlightRoutes();if(mining.active)mining.recall();if(fighters.active)fighters.recall();if(repairDrone.active)repairDrone.recall()}
+    fun manualFlightInput(){if(wormhole.active||docking.locked)return;cancelRetreat();cancelFlightRoutes();if(mining.active)mining.recall();if(repairDrone.active)repairDrone.recall()}
     fun advanceMining(dt:Float):Boolean{
         val before=mining.revision
         if(mining.active){
@@ -1907,7 +1917,7 @@ class GameState {
             // Preserve the commanded throttle; exitProfile smoothly decelerates to normal speed.
             return null
         }
-        if(!routeFlightReady)return "Круиз недоступен во время боя, стыковки или выпуска аппаратов"
+        if(!routeFlightReady)return "Круиз недоступен во время боя, стыковки, добычи или ремонта"
         if(blackHoleField!=null)return "Круиз недоступен в гравитационном поле"
         if(ionField!=null)return "Круиз недоступен в ионном поле"
         if(pose.speed<0)return "Сначала прекратите движение назад"
@@ -1935,7 +1945,7 @@ class GameState {
     private fun cancelFlightRoutes(){autopilot.cancel(motion);planetRoute.cancel(motion);shipApproach.cancel(motion);if(docking.locked)docking.pause()}
     fun cancelAutopilot(){cancelRetreat();manualCruise=false;cancelFlightRoutes()}
     fun toggleAutopilot():Boolean{if(wormhole.active)return false;if(docking.locked){if(docking.docked)return false;if(docking.paused)return docking.resume();docking.pause();return true};if(autopilot.active||planetRoute.active||shipApproach.active){cancelAutopilot();return true};return startAutopilot()}
-    val canStartAutopilot get()=!retreatActive&&!wormhole.active&&!docking.locked&&!mining.active&&!fighters.active&&!repairDrone.active&&!battle&&hp>0&&navigationContact?.depleted==false
+    val canStartAutopilot get()=!retreatActive&&!wormhole.active&&!docking.locked&&!mining.active&&!repairDrone.active&&!battle&&hp>0&&navigationContact?.depleted==false
     fun restoreEngine(type:EngineType){engine=type;installed[5]=type!=EngineType.BASIC;motion.profile=flightProfile}
     fun buyEngine(type:EngineType):Boolean{
         if(!equipmentTechAllowed(M7Recycling.Key(M7Recycling.Source.ENGINE,type.ordinal))||type==EngineType.BASIC||credits<type.price||engineStock[type.ordinal]>=999)return false
@@ -2052,7 +2062,7 @@ class GameState {
             }
             return
         }
-        if(mining.active||fighters.active||repairDrone.active){
+        if(mining.active||repairDrone.active||(retreatActive&&fighters.active)){
             if(retreatActive){retreatStatus="ВОЗВРАТ АППАРАТОВ";retreatCruising=false}
             pose=motion.restoreStopped(pose);heading=pose.heading;speed=0;return
         }
@@ -2239,7 +2249,7 @@ class GameState {
         pose=motion.stationPose(frame.pose);heading=pose.heading;speed=pose.speed
     }
     private fun absSpeedAboveWarning()=kotlin.math.abs(pose.speed)>10
-    fun stopFlight(){cancelRelic();if(wormhole.active){if(wormhole.cancel()){pose=motion.restoreStopped(pose);speed=0;log("Кротовая нора: переход отменён")};return};cancelAutopilot();if(mining.active)mining.recall();if(fighters.active)fighters.recall();if(repairDrone.active)repairDrone.recall();motion.stop()}
+    fun stopFlight(){cancelRelic();if(wormhole.active){if(wormhole.cancel()){pose=motion.restoreStopped(pose);speed=0;log("Кротовая нора: переход отменён")};return};cancelAutopilot();if(mining.active)mining.recall();if(repairDrone.active)repairDrone.recall();motion.stop()}
     var scanned = false
     var mined = 0
     val targeting=Targeting().apply{onDestroyed={victim->
@@ -2432,6 +2442,41 @@ class GameState {
     fun productTechAllowed(item:CargoItem)=techAllowed(M7Tech.product(item))
     fun awardTechnologyData(key:String,amount:Int){
         if(prologue.active&&technology.observe(key,amount))log("Лаборатория М7 · научные очки +"+amount)
+    }
+    // Each page acknowledges only its own discoveries; persist with the campaign.
+    private val commandNewsSeen=mutableSetOf<String>()
+    private fun commandNewsTokens(page:String):Set<String> = buildSet{
+        if(page=="Задания")for(id in 0..6)if(campaignVisible(id)&&(if(id==0)!homeCampaign.completed else !campaignCompleted(id)))add("mission:$id")
+        if(page=="Фракции"&&prologue.active)for(id in 0..3)if(prologue.factionKnown(id))add("faction:$id")
+        if(page=="Двигатели"&&homeCampaign.blueprintUnlocked)add("horizon")
+        if(prologue.active){
+            if(page=="Лаборатория"&&prologue.laboratoryUnlocked)add("laboratory")
+            for(track in TechTrack.values()){
+                val pages=when(track){
+                    TechTrack.WEAPONS->listOf("Вооружение","Ракеты")
+                    TechTrack.DEFENSE->listOf("Генераторы щитов","Бронепластины")
+                    TechTrack.PROPULSION->listOf("Двигатели")
+                    TechTrack.ENERGY->listOf("Реакторы")
+                    TechTrack.SENSORS->listOf("Модули","Сканеры")
+                    TechTrack.AVIATION->listOf("Модернизация авиации","Ангарные отсеки")
+                }
+                if(page in pages||page=="Бортовой ИИ"||page=="Лаборатория")
+                    for(level in 2..technology.level(track))add("$page:${track.name}:$level")
+            }
+        }
+    }
+    fun commandNews(page:String):Boolean=commandNewsTokens(page).any{it !in commandNewsSeen}||
+        page=="Задания"&&(storyCampaign.unread||dynamicContracts.hasUnread())
+    fun markCommandNewsViewed(page:String){
+        if(page!="Задания")commandNewsSeen.addAll(commandNewsTokens(page))
+        else storyCampaign.unread=false
+    }
+    fun missionNews(id:Int)=campaignVisible(id)&&(if(id==0)!homeCampaign.completed else !campaignCompleted(id))&&"mission:$id" !in commandNewsSeen
+    fun markMissionViewed(id:Int){if(id in 0..6&&campaignVisible(id))commandNewsSeen.add("mission:$id")}
+    fun encodeCommandNews()=commandNewsSeen.sorted().joinToString("|")
+    fun restoreCommandNews(raw:String?){
+        commandNewsSeen.clear()
+        raw?.split('|')?.filter{it.isNotBlank()&&it.length<100}?.take(300)?.let{commandNewsSeen.addAll(it)}
     }
     fun canStartTechnology(track:TechTrack)=prologue.active&&prologue.laboratoryUnlocked&&workshopReady&&technology.active==null&&
         technology.level(track)<track.maxLevel&&technology.data>=technology.cost(track)
