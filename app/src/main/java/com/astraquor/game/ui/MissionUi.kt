@@ -24,7 +24,12 @@ object MissionUi {
         val dialog=reuse?:Dialog(t.c).apply{requestWindowFeature(Window.FEATURE_NO_TITLE)}
         val root=t.column().apply{background=menuSurface(t,root=true);setPadding(t.dp(12),t.dp(10),t.dp(12),t.dp(10))}
         root.addView(t.text(title,17f,t.white,true))
-        if(subtitle.isNotEmpty())root.addView(t.text(subtitle,13f,t.gold,true))
+        if(subtitle.isNotEmpty())root.addView(t.text(subtitle,13f,t.gold,true).apply{
+            if(subtitle=="Пиратская группа"){
+                val badge=galaxyOwnerBadge(com.astraquor.game.model.GalaxyOwner.PIRATE)
+                badge.setBounds(0,0,t.dp(24),t.dp(24));setCompoundDrawables(badge,null,null,null);compoundDrawablePadding=t.dp(6)
+            }
+        })
         val content=t.column()
         val asset=portraitAsset?:com.astraquor.game.model.DialoguePortraits.speaker(subtitle)
         val bitmap=asset?.let{runCatching{t.c.assets.open("art/"+it).use{stream->android.graphics.BitmapFactory.decodeStream(stream)}}.getOrNull()}

@@ -260,5 +260,14 @@ object AsteroidModel{
                 }
             }
         }
+        val skull=builder.part("hideout_pirate_markings",GL20.GL_TRIANGLES,usage,
+            Material("pirate_skull",ColorAttribute.createDiffuse(.88f,.85f,.76f,1f),ColorAttribute.createEmissive(.32f,.28f,.20f,1f)))
+        for(n in listOf(Vector3(0f,.65f,1f),Vector3(1f,.45f,0f),Vector3(0f,.65f,-1f),Vector3(-1f,.45f,0f)).map{it.nor()}){
+            val u=Vector3.Y.cpy().crs(n).nor();val v=n.cpy().crs(u).nor()
+            fun dir(x:Float,y:Float)=n.cpy().mulAdd(u,x*.43f).mulAdd(v,-y*.43f).nor()
+            for(r in PirateInsignia.rectangles){
+                panel(skull,dir(r.x0,r.y0),dir(r.x1,r.y0),dir(r.x1,r.y1),dir(r.x0,r.y1),.022f)
+            }
+        }
     }
 }

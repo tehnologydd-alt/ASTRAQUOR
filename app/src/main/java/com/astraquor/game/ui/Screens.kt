@@ -197,6 +197,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
     private var hangarCraft=1
     private var anomalyTestTab=0
     private var factionTab=0
+    private val factionBannerArt by lazy{FactionBannerArt(t)}
     private var stationChoice=0
     private var stationRace=0
     private var civilianRace=0
@@ -971,13 +972,15 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         val root=t.column().apply { background=menuSurface(t,root=true);setPadding(t.dp(5),t.dp(3),t.dp(5),t.dp(3));isClickable=true }
         frame.addView(root,FrameLayout.LayoutParams(-1,-1))
         val tablet=if(prefs.getBoolean("experimental",false))TabletNav(t,open,page,resumeFlight) else null
+        var factionBack:(()->Boolean)?=null
+        val back:()->Unit={if(factionBack?.invoke()!=true)close()}
         val creditsLabel=t.text("◈ "+s.credits+" кр.",13f,t.gold,true)
-        if(tablet!=null)root.addView(tablet.header(s.credits,close,creditView=creditsLabel,sector=s.sector),LinearLayout.LayoutParams(-1,t.compactHeight(42,35)))
+        if(tablet!=null)root.addView(tablet.header(s.credits,back,creditView=creditsLabel,sector=s.sector),LinearLayout.LayoutParams(-1,t.compactHeight(42,35)))
         else{
             val header=t.row()
             header.addView(t.text("ASTRAQUOR / "+page.uppercase(),14f,t.orange,true),LinearLayout.LayoutParams(0,-2,1f))
             header.addView(creditsLabel)
-            header.addView(t.button("‹ Назад",close),LinearLayout.LayoutParams(t.dp(72),t.dp(34)))
+            header.addView(t.button("‹ Назад",back),LinearLayout.LayoutParams(t.dp(72),t.dp(34)))
             root.addView(header)
         }
         val workspace=t.row().apply{gravity=android.view.Gravity.TOP}
@@ -1009,7 +1012,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             TabletNav(t,open,page).subnav()?.let{center.addView(it)}
         }
         val body=t.column()
-        val fixed=page in listOf("Модули","Улучшения","Карта","Карта сектора","Ангар","Вооружение","Инвентарь","Склад","Грузовой трюм","Распределение трюма","Бортовой ИИ","План производства","Производственные линии","Переработка","Лаборатория","Двигатели","Реакторы","Бронепластины","Генераторы щитов","Сканеры","Ракеты","Сканер","Экипаж","Задания","Ангарные отсеки","Модернизация авиации","Звук","Звуковые эффекты","Управление","Настройки","База данных") || (tablet!=null&&page in listOf("Дроны","Фракции"))
+        val fixed=page in listOf("Модули","Улучшения","Карта","Карта сектора","Ангар","Вооружение","Инвентарь","Склад","Грузовой трюм","Распределение трюма","Бортовой ИИ","План производства","Производственные линии","Переработка","Лаборатория","Двигатели","Реакторы","Бронепластины","Генераторы щитов","Сканеры","Ракеты","Сканер","Экипаж","Задания","Ангарные отсеки","Модернизация авиации","Звук","Звуковые эффекты","Управление","Настройки","База данных") || page=="Фракции" || (tablet!=null&&page=="Дроны")
         if(fixed)center.addView(body,LinearLayout.LayoutParams(-1,0,1f))
         else{
             val scroll=ScrollView(t.c).apply{isFillViewport=true;addView(body)}
@@ -1199,36 +1202,72 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 body.addView(row)
             }
             "Фракции"->{
-                if(prefs.getBoolean("experimental",false)||s.prologue.active){
+                if(!testMode||prefs.getBoolean("experimental",false)||s.prologue.active){
                     fun surface(fill:Int=0xff142331.toInt())=t.panel(fill)
                     fun flat(label:String,active:Boolean=false,run:()->Unit)=tabletButton(t,label,active,run)
 
-                    val workspace=t.row()
-                    val rail=t.column()
                     val content=t.column()
-                    workspace.addView(rail,LinearLayout.LayoutParams(0,-1,1f).apply{rightMargin=t.dp(4)})
-                    workspace.addView(content,LinearLayout.LayoutParams(0,-1,4f))
-                    body.addView(workspace,LinearLayout.LayoutParams(-1,0,1f))
-                    var tab=when(factionTab){1->1;3->2;4->3;5->4;else->0}
+                    body.addView(content,LinearLayout.LayoutParams(-1,0,1f))
+                    var tab=0
                     var dossier=-1
+                    var selectedFaction:Int?=null
+                    val unrestricted=testMode||!s.prologue.active
                     fun render(){
-                        rail.removeAllViews();content.removeAllViews()
-                        val known=(0..3).filter{s.prologue.factionKnown(it)}
-                        if(known.isEmpty()){
-                            content.addView(t.text("Данных о цивилизациях пока нет",16f,t.gold,true))
-                            content.addView(t.text("Посетите соседние системы и установите связь с местной фракцией. АСТРА добавит сведения после первого контакта.",13f,t.white))
+                        content.removeAllViews()
+                        val known=(0..3).filter{s.prologue.factionKnown(it)||testMode}
+                        val available=known+if(s.pirateFactionKnown||testMode) listOf(4) else emptyList()
+                        if(selectedFaction?.let{it in available}!=true)selectedFaction=null
+                        if(selectedFaction==null){
+                            if(available.isEmpty()){
+                                content.addView(t.text("Данных о цивилизациях пока нет",16f,t.gold,true))
+                                content.addView(t.text("Установите первый контакт или обнаружьте пиратов. АСТРА добавит сведения в архив.",13f,t.white))
+                                return
+                            }
+                            val row=t.row().apply{gravity=android.view.Gravity.CENTER}
+                            val emptyWeight=(5-available.size).coerceAtLeast(0)/2f
+                            if(emptyWeight>0)row.addView(View(t.c),LinearLayout.LayoutParams(0,-1,emptyWeight))
+                            available.forEach{i->
+                                row.addView(factionBannerArt.view(i){selectedFaction=i;if(i!=4)racePreview=i;tab=0;dossier=-1;render()},LinearLayout.LayoutParams(0,-1,1f).apply{setMargins(t.dp(2),0,t.dp(2),0)})
+                            }
+                            if(emptyWeight>0)row.addView(View(t.c),LinearLayout.LayoutParams(0,-1,emptyWeight))
+                            content.addView(row,LinearLayout.LayoutParams(-1,0,1f))
                             return
                         }
-                        if(racePreview !in known)racePreview=known.first()
-                        Catalog.factions.take(4).forEachIndexed{i,f->
-                            if(i !in known)return@forEachIndexed
-                            val card=t.column().apply{background=surface(if(i==racePreview)0xff30404e.toInt() else 0xff142331.toInt());setPadding(t.dp(3),t.dp(2),t.dp(3),t.dp(2));setOnClickListener{racePreview=i;dossier=-1;render()}}
-                            card.addView(factionTitle(i,f.name,12f))
-                            card.addView(portrait(i),LinearLayout.LayoutParams(-1,0,1f))
-                            rail.addView(card,LinearLayout.LayoutParams(-1,0,1f).apply{bottomMargin=t.dp(3)})
+                        val top=t.row()
+                        top.addView(flat("‹ Фракции"){selectedFaction=null;render()},LinearLayout.LayoutParams(t.dp(92),t.compactHeight(31,26)))
+                        val title=if(selectedFaction==4)t.text("ПИРАТСКОЕ ОБЪЕДИНЕНИЕ",16f,GalaxyOwner.PIRATE.colour,true) else factionTitle(racePreview,Catalog.factions[racePreview].name.uppercase(),16f)
+                        if(selectedFaction==4){
+                            val badge=galaxyOwnerBadge(GalaxyOwner.PIRATE);badge.setBounds(0,0,t.dp(24),t.dp(24));title.setCompoundDrawables(badge,null,null,null);title.compoundDrawablePadding=t.dp(5)
+                        }
+                        top.addView(title,LinearLayout.LayoutParams(0,-2,1f));content.addView(top)
+                        if(selectedFaction==4){
+                            val tabs=t.row()
+                            listOf("История","Флот","Убежище","Дипломатия").forEachIndexed{i,label->tabs.addView(flat(label,tab==i){tab=i;dossier=-1;render()},LinearLayout.LayoutParams(0,t.compactHeight(32,25),1f))}
+                            content.addView(tabs)
+                            val info=t.column().apply{background=surface();setPadding(t.dp(6),t.dp(4),t.dp(6),t.dp(4))}
+                            if(tab==0){
+                                info.addView(t.text("Независимые налётчики",15f,GalaxyOwner.PIRATE.colour,true))
+                                info.addView(t.text("Пиратское объединение состоит из представителей разных цивилизаций. Разрозненные экипажи используют захваченные и переделанные корабли, занимаются налётами, вымогательством и сбором добычи. Они не подчиняются правительствам исходных рас.",13f,t.white))
+                            }else if(tab==1){
+                                val hulls=s.factionIntel.pirateHulls()
+                                if(hulls.isEmpty())info.addView(t.text("Классы пиратских кораблей пока не опознаны.",12f,t.muted))
+                                hulls.forEach{h->
+                                    val origin=if(s.prologue.factionKnown(h.origin)||testMode)Catalog.factions[h.origin].name else "Неизвестное происхождение"
+                                    val name=if(h.civilian)CivilianFleet.ships(h.origin)[h.model].name else Catalog.factions[h.origin].classes[h.model]
+                                    val card=t.row()
+                                    card.addView(ShipPreview(t,h.model,h.origin,com.astraquor.game.render.PirateLivery.apply(com.astraquor.game.render.AltairTraffic.ship(h.civilian,h.model,h.origin))),LinearLayout.LayoutParams(t.dp(130),t.dp(83)))
+                                    card.addView(t.text("Пиратский корпус · "+name+"\n"+origin,12f,t.white),LinearLayout.LayoutParams(0,-2,1f));info.addView(card)
+                                }
+                            }else if(tab==2){
+                                info.addView(t.text(if(s.factionIntel.pirateBaseKnown||testMode)"Обнаружено пиратское убежище · система "+PirateBase.SECTOR else "Местоположение убежища неизвестно. Требуется разведка.",13f,t.white))
+                            }else{
+                                info.addView(t.text("Независимые · потенциально враждебные",15f,GalaxyOwner.PIRATE.colour,true))
+                                info.addView(t.text("Официальной дипломатии, торговли и договоров нет. Возможны требования выкупа или нападение.",12f,t.white))
+                            }
+                            content.addView(ScrollView(t.c).apply{addView(info)},LinearLayout.LayoutParams(-1,0,1f))
+                            return
                         }
                         val f=Catalog.factions[racePreview]
-                        content.addView(factionTitle(racePreview,f.name.uppercase(),16f))
                         val tabs=t.row()
                         listOf("История","Военный флот","Гражданский","Станции","Дипломатия").forEachIndexed{i,label->
                             tabs.addView(flat(label,i==tab){tab=i;factionTab=when(i){1->1;2->3;3->4;4->5;else->0};dossier=-1;render()},LinearLayout.LayoutParams(0,t.compactHeight(32,25),1f))
@@ -1249,8 +1288,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             val civilian=tab==2
                             fun model(i:Int)=if(civilian)ShipPreview(t,i,racePreview,CivilianFleet.preview(CivilianFleet.ships(racePreview)[i])) else ShipPreview(t,i,racePreview)
                             fun name(i:Int)=if(civilian)CivilianFleet.ships(racePreview)[i].name else f.classes[i]
+                            val knownModels=if(unrestricted)(0..5).toList() else s.factionIntel.ships(racePreview,civilian)
+                            if(knownModels.isEmpty()){content.addView(t.text("Ни один класс пока не опознан. Используйте радар или разведчиков.",13f,t.muted));return}
+                            if(dossier !in knownModels)dossier=-1
                             if(dossier<0){
-                                for(group in (0..5).chunked(3)){
+                                for(group in knownModels.chunked(3)){
                                     val row=t.row()
                                     group.forEach{i->
                                         val card=t.column().apply{background=surface();setPadding(t.dp(3),t.dp(2),t.dp(3),t.dp(2))}
@@ -1281,6 +1323,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             if(racePreview !in 0..3){
                                 content.addView(t.text("Каталог станций этой фракции пока не готов.",13f,t.muted))
                             }else{
+                                val knownStations=if(unrestricted)(0..3).toList() else s.factionIntel.stations(racePreview)
+                                if(knownStations.isEmpty()){content.addView(t.text("Станции пока не обнаружены. Исследуйте систему.",13f,t.muted));return}
+                                if(stationChoice !in knownStations)stationChoice=knownStations.first()
                                 val vektar=racePreview==0
                                 val siran=racePreview==1
                                 val elior=racePreview==3
@@ -1290,11 +1335,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                                 val art=t.column()
                                 art.addView(ShipPreview(t,stationChoice,racePreview,station,stationPreview=true),LinearLayout.LayoutParams(-1,0,1f))
                                 val choices=t.row()
-                                listOf("Верфь","Переработка","Торговля","Военная").forEachIndexed{i,n->choices.addView(flat(n,i==stationChoice){stationChoice=i;render()},LinearLayout.LayoutParams(0,t.compactHeight(32,25),1f))}
+                                listOf("Верфь","Переработка","Торговля","Военная").forEachIndexed{i,n->if(i in knownStations)choices.addView(flat(n,i==stationChoice){stationChoice=i;render()},LinearLayout.LayoutParams(0,t.compactHeight(32,25),1f))}
                                 art.addView(choices);row.addView(art,LinearLayout.LayoutParams(0,-1,1.4f))
                                 val info=t.column().apply{background=surface();setPadding(t.dp(5),t.dp(4),t.dp(5),t.dp(4))}
                                 info.addView(t.text(station.name,15f,f.color,true))
-                                if(vektar||siran||elior)info.addView(t.text("Сектор "+stationSector+" · орбитальная станция",11f,t.muted))
+                                if((vektar||siran||elior)&&(unrestricted||s.prologue.visited(stationSector)))info.addView(t.text("Сектор "+stationSector+" · орбитальная станция",11f,t.muted))
                                 info.addView(t.text(listOf("Строительство и ремонт кораблей","Переработка сырья","Торговля ресурсами и оборудованием","Оборона системы")[stationChoice],12f,t.white))
                                 val ports=when{ elior->EliorStations.ports(stationChoice);siran->SiranStations.ports(stationChoice);vektar->VektarStations.ports(stationChoice);else->StationPortLayout.ports(stationChoice) }
                                 ShipSizeClass.values().forEach{size->info.addView(t.text(size.name+" · "+ports.count{it.size==size}+" мест",12f,t.white))}
@@ -1305,6 +1350,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             }
                         }
                     }
+                    factionBack={if(selectedFaction!=null){selectedFaction=null;render();true}else false}
                     render()
                 }else{
                 section(body,"РАСЫ ВСЕЛЕННОЙ ASTRAQUOR","Четыре цивилизации · 24 боевых + 24 гражданских корабля")

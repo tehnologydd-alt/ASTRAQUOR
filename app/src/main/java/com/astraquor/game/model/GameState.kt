@@ -11,6 +11,8 @@ class GameState {
     val survey=SectorSurvey()
     val crew=CrewProgress()
     val prologue=PrologueProgress()
+    val factionIntel=FactionIntel()
+    val pirateFactionKnown get()=factionIntel.pirateKnown||prologue.pirateSalvaged||prologue.pirateLootId!=null
     val technology=TechnologyLab()
     var credits = 1248000
     var speed = 0
@@ -457,6 +459,7 @@ class GameState {
     fun damageTraffic(id:Int,amount:Int):Boolean=damageTrafficAt(sector,id,amount)
     fun damagePlayerTraffic(id:Int,amount:Int):Boolean{
         val victim=trafficContacts.firstOrNull{it.id==id}
+        if(victim!=null&&shipIdentified(victim))factionIntel.observeShip(victim.faction,victim.civilian,victim.modelIndex,victim.pirate)
         val destroyed=damageTraffic(id,amount)
         // Hunt contracts complete only when their own encounter fleet is defeated.
         if(destroyed&&victim?.pirate==true)territoryFaction?.let{faction->
@@ -811,7 +814,9 @@ class GameState {
         scriptedFighters.advance(sector,rawScriptedContacts(sector),TrafficPoint(pose.x,pose.y,pose.z),time,::storyHostile)
         advanceSolarShields(time)
         production.advance(time)
-        val operations=StationLandingSignals.operations(trafficContacts,docking.port,docking.phase,docking.paused||docking.obstruction.isNotEmpty())
+        val observedContacts=trafficContacts
+        if(checkCampaigns&&hp>0)observeFactionIntel(observedContacts)
+        val operations=StationLandingSignals.operations(observedContacts,docking.port,docking.phase,docking.paused||docking.obstruction.isNotEmpty())
         stationLandingSignals.update(dt,reservedTrafficPorts(sector).associateWith{PortOperation.BLOCKED}+operations)
     }
     val routeBookmarks=RouteBookmarks()
@@ -1290,6 +1295,24 @@ class GameState {
         log("Дипломатия: разведданные · "+sector);soundEvent?.invoke("interface/menu_open.ogg")
         newSites.forEach{anomalyDialogue(homeCampaign.discoveryDialogue(it))}
         return true
+    }
+    private fun observeFactionIntel(contacts:List<TrafficContact>){
+        val range=crewRadarRange
+        for(c in contacts){
+            if(c.hullFraction<=0f||c.phase==TrafficPhase.SERVICE||c.id in 940000..940001||c.id==950000)continue
+            if(ShipRadar.detects(c.distance(pose),range)||scoutReported(c.id))factionIntel.observeShip(c.faction,c.civilian,c.modelIndex,c.pirate)
+        }
+        if(pirateDemand)factionIntel.discoverPirates()
+        val player=playerPoint()
+        val scouts=scoutTracks().map{it.position}
+        fun visible(b:AltairSystem.Body):Boolean{
+            val p=TrafficPoint(b.x,b.y,b.z)
+            return p.distance(player)<=range+b.radius||scouts.any{p.distance(it)<=ScoutRecon.RANGE_METRES+b.radius}
+        }
+        currentSystem.stationFaction?.let{f->
+            currentSystem.stations.forEachIndexed{i,b->if(visible(b))factionIntel.observeStation(f,currentSystem.stationKind(i).ordinal)}
+        }
+        PirateBase.inSector(sector)?.let{if(visible(it))factionIntel.discoverPirateBase()}
     }
     fun scoutReported(id:Int)=scoutRecon.knows(sector,id)
     val crewRadarRange get()=ShipRadar.RANGE_METRES*(100+crew.bonus(CrewSkill.RADAR))/100.0*CosmicRegions.sensorFactor(currentSystem.id,playerPoint())
@@ -2458,7 +2481,7 @@ class GameState {
     /** Start a fresh campaign while retaining device/audio preferences. */
     fun newGame(){
         nextCampaignCheck=0.0
-        prologue.restore(null);technology.reset()
+        prologue.restore(null);technology.reset();factionIntel.reset()
         crew.reset();cargoDebris.reset();wreckField.reset();cargoTeleportFx.clear();pirates.reset();pirateCombat.reset();contractCombat.reset();contractFits.clear();declaredThreats.clear();cargoDemands.clear()
         missileExplosionFx.clear();missileExplosionSector=""
         shipExplosionFx.clear();shipExplosionSector=""

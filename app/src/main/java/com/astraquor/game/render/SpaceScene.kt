@@ -1018,10 +1018,10 @@ class SpaceScene:ApplicationAdapter(){
         }
         return false
     }
-    private fun trafficModelKey(civilian:Boolean,index:Int,race:Int,derelictId:Int?=null)=
-        derelictId?:if(civilian)100+race*CivilianFleet.COUNT+index else race*6+index
-    private fun trafficModel(civilian:Boolean,index:Int,race:Int,derelictId:Int?=null):Model{
-        val key=trafficModelKey(civilian,index,race,derelictId)
+    private fun trafficModelKey(civilian:Boolean,index:Int,race:Int,derelictId:Int?=null,pirate:Boolean=false)=
+        derelictId?:((if(pirate)2000 else 0)+(if(civilian)100+race*CivilianFleet.COUNT+index else race*6+index))
+    private fun trafficModel(civilian:Boolean,index:Int,race:Int,derelictId:Int?=null,pirate:Boolean=false):Model{
+        val key=trafficModelKey(civilian,index,race,derelictId,pirate)
         val ship=AltairTraffic.ship(civilian,index,race)
         return models.getOrPut(key){
                     if(derelictId!=null)DerelictModel.create(derelictId==940001) else {
@@ -1037,7 +1037,7 @@ class SpaceScene:ApplicationAdapter(){
                         else->null
                     }else null
                     val liveHull=if(civilian)CivilianFleet.hull(ship,index) else MilitaryArmament.hull(ship)
-                    VektarModel.create(liveHull,metal,siranArt,targonArt,eliorArt,null,civilianArt)
+                    VektarModel.create(if(pirate)PirateLivery.apply(liveHull) else liveHull,metal,siranArt,targonArt,eliorArt,null,civilianArt)
                     }
                 }
     }
@@ -1106,11 +1106,11 @@ class SpaceScene:ApplicationAdapter(){
         }
         val contacts=trafficContacts+shipExplosions.filter{it.retainHull}.mapNotNull{it.traffic}
         for(c in contacts.asSequence().filter{it.distance(pose)<=45_000.0}.filter{c->
-            trafficModelKey(c.civilian,c.modelIndex,c.faction,c.id.takeIf{it in 940000..940001||it==950000}) !in models
+            trafficModelKey(c.civilian,c.modelIndex,c.faction,c.id.takeIf{it in 940000..940001||it==950000},c.pirate) !in models
         }.sortedBy{it.distance(pose)}){
             val derelict=c.id.takeIf{it in 940000..940001||it==950000}
-            if(trafficModelKey(c.civilian,c.modelIndex,c.faction,derelict) !in models){
-                trafficModel(c.civilian,c.modelIndex,c.faction,derelict);return false
+            if(trafficModelKey(c.civilian,c.modelIndex,c.faction,derelict,c.pirate) !in models){
+                trafficModel(c.civilian,c.modelIndex,c.faction,derelict,c.pirate);return false
             }
         }
         if(initial)for(race in 0..3)for(index in 1..2){
@@ -1170,7 +1170,7 @@ class SpaceScene:ApplicationAdapter(){
             if(!cam.frustum.sphereInFrustum(position,boundsRadius))continue
             // Keep the physical scale even at ports; distant targets are
             // discoverable with neutral HUD contacts, not enlarged hulls.
-            val key=trafficModelKey(contact.civilian,contact.modelIndex,contact.faction,contact.id.takeIf{derelict})
+            val key=trafficModelKey(contact.civilian,contact.modelIndex,contact.faction,contact.id.takeIf{derelict},contact.pirate)
             if((distance<18_000f||contact.hull.length/distance.coerceAtLeast(1f)*h>2f)&&models.containsKey(key)){
                 val model=models.getValue(key)
                 val instance=trafficInstances[contact.id]?.takeIf{it.model===model}?:ModelInstance(model).also{trafficInstances[contact.id]=it}
