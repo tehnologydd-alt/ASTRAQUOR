@@ -705,10 +705,15 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             listOf("Подтвердить" to {if(s.declareShipThreat(c.id))changed()}),"Отмена")
     }
     fun showPirateDemand(){
-        if(!s.pirateDemand)return
-        MissionUi.show(t,"Входящая связь","Пиратская группа","Переведите "+s.pirateRansom+" кредитов, и мы оставим вас в покое. Если откажетесь, откроем огонь.",listOf(
-            "Заплатить выкуп" to {if(!s.answerPirates(true))android.widget.Toast.makeText(t.c,"Недостаточно кредитов или запрос истёк",android.widget.Toast.LENGTH_SHORT).show();changed()},
-            "Отказаться" to {s.answerPirates(false);changed()}),"Позже",portraitAsset=DialoguePortraits.pirate(s.pirateSpeakerFaction,s.pirateSpeakerId?:0))
+        val offer=s.pirateOffer?:return
+        val actions=mutableListOf<Pair<String,()->Unit>>()
+        if(s.canPayPirates(offer))actions.add(offer.button to {
+            if(!s.answerPirates(true,offer))android.widget.Toast.makeText(t.c,"Запасы изменились или запрос истёк",android.widget.Toast.LENGTH_SHORT).show()
+            changed()
+        })
+        actions.add("Отказаться" to {s.answerPirates(false,offer);changed()})
+        val message=offer.message+(if(!s.canPayPirates(offer))"\nНедостаточно запасов для передачи." else "")
+        MissionUi.show(t,"Входящая связь","Пиратская группа",message,actions,"Позже",portraitAsset=offer.portrait)
     }
     private fun showWrecks(){
         val wrecks=s.visibleWrecks()

@@ -40,6 +40,7 @@ internal class PirateFleet{
         var time=0.0
         var hostile=false
         var loot:Int?=null
+        var offer:PirateDemandOffer?=null
     }
     // The hideout has its own permanent garrison; it never consumes a raid slot.
     private enum class GuardPhase{LAUNCH,PATROL,INTERCEPT,RETURN,BERTH,LOST}
@@ -57,7 +58,10 @@ internal class PirateFleet{
     private var remoteDt=0.0
     private var playerCooldown=INITIAL_PLAYER_GRACE
     private var galaxyStarted=false
-    fun reset(){raids.clear();guards.clear();serial=0;cooldown=45.0;seed=Random.nextInt();remoteDt=0.0;playerCooldown=INITIAL_PLAYER_GRACE;galaxyStarted=false}
+    private var encounterSerial=0
+    private var lastPortrait=-1
+    private var lastDemandKind=-1
+    fun reset(){raids.clear();guards.clear();serial=0;cooldown=45.0;seed=Random.nextInt();remoteDt=0.0;playerCooldown=INITIAL_PLAYER_GRACE;galaxyStarted=false;encounterSerial=0;lastPortrait=-1;lastDemandKind=-1}
     private fun raidFor(id:Int)=raids.values.firstOrNull{r->r.ships.any{it.id==id}}
     private fun guardFor(id:Int)=guards.firstOrNull{it.ship.id==id}
     internal fun isBaseGuard(id:Int)=id in GUARD_FIRST_ID until GUARD_FIRST_ID+GUARD_COUNT
@@ -115,10 +119,29 @@ internal class PirateFleet{
     fun demand(system:String)=raids[GalaxyCatalog.get(system).id]?.let{it.target==null&&it.phase==Phase.DEMAND&&it.ships.any{ship->ship.health.alive}}==true
     fun demandSpeakerId(system:String):Int? = if(demand(system)) raids[GalaxyCatalog.get(system).id]?.ships?.firstOrNull{it.health.alive}?.id else null
     fun demandSpeakerFaction(system:String):Int? = if(demand(system)) raids[GalaxyCatalog.get(system).id]?.ships?.firstOrNull{it.health.alive}?.faction else null
-    fun answer(system:String,pay:Boolean):Boolean{
+    fun playerOffer(system:String,available:IntArray,science:Int):PirateDemandOffer?{
+        if(!demand(system))return null
+        val r=raids[GalaxyCatalog.get(system).id]?:return null
+        r.offer?.let{return it}
+        val speakers=r.ships.filter{it.health.alive}.map{it.id to it.faction}
+        if(speakers.isEmpty())return null
+        val offer=PirateDemandOffer.choose(++encounterSerial,speakers,lastPortrait,lastDemandKind,available,science,
+            Random(seed xor (encounterSerial*65537+r.sector)))
+        lastPortrait=offer.portraitKey;lastDemandKind=offer.kind.ordinal
+        r.offer=offer
+        return offer
+    }
+    fun answer(system:String,pay:Boolean,expected:PirateDemandOffer?=null):Boolean{
         if(!demand(system))return false
         val r=raids[GalaxyCatalog.get(system).id]?:return false
-        r.phase=if(pay)Phase.LEAVE else Phase.ATTACK;r.hostile=!pay;r.time=0.0;return true
+        if(expected!=null&&r.offer!=expected)return false
+        if(pay&&expected!=null&&expected.item!=null){
+            val item=requireNotNull(expected.item)
+            val ship=r.ships.firstOrNull{it.id==expected.speakerId&&it.health.alive}?:r.ships.firstOrNull{it.health.alive}?:return false
+            if(ship.goods[item.ordinal]>StationEconomy.LIMIT-expected.amount)return false
+            ship.goods[item.ordinal]+=expected.amount
+        }
+        r.phase=if(pay)Phase.LEAVE else Phase.ATTACK;r.hostile=!pay;r.time=0.0;r.offer=null;return true
     }
     fun hostile(a:TrafficContact,b:TrafficContact):Boolean{
         val r=raidFor(if(a.pirate)a.id else if(b.pirate)b.id else return false)?:return false
@@ -313,11 +336,11 @@ internal class PirateFleet{
         val victim=traffic.firstOrNull{it.id==r.target&&it.hullFraction>0f}
         val target=if(r.target==null)player else victim?.position
         if(target==null&&r.phase in listOf(Phase.APPROACH,Phase.DEMAND,Phase.ATTACK)){
-            r.phase=if(r.target!=null)Phase.LOOT else Phase.PATROL;r.time=0.0
+            r.phase=if(r.target!=null)Phase.LOOT else Phase.PATROL;r.time=0.0;r.offer=null
             if(r.target==null)r.hostile=false
         }
         val lead=live.first()
-        fun set(phase:Phase){r.phase=phase;r.time=0.0}
+        fun set(phase:Phase){r.phase=phase;r.time=0.0;if(phase!=Phase.DEMAND)r.offer=null}
         when(r.phase){
             Phase.APPROACH,Phase.DEMAND,Phase.ATTACK->{
                 if(target!=null){
@@ -329,7 +352,7 @@ internal class PirateFleet{
                     val near=lead.point.distance(target)<5700.0
                     if(r.phase==Phase.APPROACH&&near){
                         set(Phase.DEMAND)
-                        if(r.target==null)notify("Пираты: требование выкупа · "+RANSOM+" кр.")
+                        if(r.target==null)notify("Пираты: входящий запрос · требования по каналу связи")
                     }else if(r.phase==Phase.DEMAND&&r.target!=null&&r.time>=5.0){
                         val accepts=victim!=null&&(victim.defenseFraction<.8f||(victim.combatRating?.level?:0)<(lead.health.fit.combatRating.level+10))
                         val goods=if(accepts&&victim!=null)release(victim.id) else null
@@ -377,9 +400,9 @@ internal class PirateFleet{
         }
     }
     fun encode():String{
-        val head="2|"+serial+","+cooldown+","+seed+","+playerCooldown+","+(if(galaxyStarted)1 else 0)
+        val head="2|"+serial+","+cooldown+","+seed+","+playerCooldown+","+(if(galaxyStarted)1 else 0)+","+encounterSerial+","+lastPortrait+","+lastDemandKind
         val records=raids.values.joinToString("~"){r->
-            val data=listOf(r.sector,r.target?:-1,r.exit.x,r.exit.y,r.exit.z,r.phase.ordinal,r.time,if(r.hostile)1 else 0,r.loot?:-1).joinToString(",")
+            val data=listOf(r.sector,r.target?:-1,r.exit.x,r.exit.y,r.exit.z,r.phase.ordinal,r.time,if(r.hostile)1 else 0,r.loot?:-1,r.offer?.encode().orEmpty()).joinToString(",")
             data+"#"+r.ships.joinToString(";"){s->
                 listOf(s.id,s.faction,s.model,s.point.x,s.point.y,s.point.z,s.velocity.x,s.velocity.y,s.velocity.z,s.health.encode(),s.goods.joinToString(",")).joinToString(":")
             }
@@ -402,6 +425,9 @@ internal class PirateFleet{
                 seed=h[2].toInt()
                 playerCooldown=h.getOrNull(3)?.toDoubleOrNull()?.takeIf{it.isFinite()}?.coerceIn(0.0,PLAYER_RAID_INTERVAL)?:INITIAL_PLAYER_GRACE
                 galaxyStarted=h.getOrNull(4)=="1"
+                encounterSerial=h.getOrNull(5)?.toIntOrNull()?.coerceIn(0,1000000)?:0
+                lastPortrait=h.getOrNull(6)?.toIntOrNull()?.takeIf{it in 0..7}?:-1
+                lastDemandKind=h.getOrNull(7)?.toIntOrNull()?.takeIf{it in 0..3}?:-1
             }
             val records=if(newer)rows.getOrElse(2){""}.split('~').filter{it.isNotEmpty()}.map{it.split('#')}
                 else if(rows.size==3)listOf(listOf(rows[1],rows[2])) else emptyList()
@@ -416,7 +442,7 @@ internal class PirateFleet{
                 }
                 val sector=f[0].toInt();require(sector in GalaxyCatalog.systems.indices)
                 raids[sector]=Raid(sector,f[1].toInt().takeIf{it>=0},TrafficPoint(f[2].toDouble(),f[3].toDouble(),f[4].toDouble()),ships).apply{
-                    phase=Phase.values()[f[5].toInt()];time=f[6].toDouble();hostile=f[7]=="1";loot=f[8].toInt().takeIf{it>=0}
+                    phase=Phase.values()[f[5].toInt()];time=f[6].toDouble();hostile=f[7]=="1";loot=f[8].toInt().takeIf{it>=0};offer=PirateDemandOffer.restore(f.getOrNull(9))
                 }
             }
             // The older v2 raid-only save has no fourth field. Keep its

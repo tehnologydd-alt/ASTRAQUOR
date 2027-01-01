@@ -189,14 +189,25 @@ class GameState {
     fun encodePirates()=pirates.encode()
     fun restorePirates(value:String?)=pirates.restore(value)
     val pirateDemand get()=pirates.demand(sector)
-    val pirateSpeakerFaction get()=pirates.demandSpeakerFaction(sector)
-    val pirateSpeakerId get()=pirates.demandSpeakerId(sector)
-    val pirateRansom get()=PirateFleet.RANSOM
-    fun answerPirates(pay:Boolean):Boolean{
-        if(pay&&credits<pirateRansom)return false
-        if(!pirates.answer(sector,pay))return false
-        if(pay)credits-=pirateRansom
-        log(if(pay)"Пираты: выкуп принят · отход" else "Пираты: выкуп отклонён · угроза")
+    val pirateOffer get()=pirates.playerOffer(sector,cargo,technology.data)
+    val pirateSpeakerFaction get()=pirateOffer?.faction
+    val pirateSpeakerId get()=pirateOffer?.speakerId
+    val pirateRansom get()=pirateOffer?.takeIf{it.kind==PirateDemandOffer.Kind.CREDITS}?.amount?:0
+    fun canPayPirates(offer:PirateDemandOffer):Boolean=pirateOffer==offer&&when(offer.kind){
+        PirateDemandOffer.Kind.CREDITS->credits>=offer.amount
+        PirateDemandOffer.Kind.INTEL->technology.data>=offer.amount
+        else->offer.item?.let{cargo[it.ordinal]>=offer.amount}==true
+    }
+    fun answerPirates(pay:Boolean,expected:PirateDemandOffer?=pirateOffer):Boolean{
+        val offer=expected?:return false
+        if(pirateOffer!=offer||pay&&!canPayPirates(offer))return false
+        if(!pirates.answer(sector,pay,offer))return false
+        if(pay)when(offer.kind){
+            PirateDemandOffer.Kind.CREDITS->credits-=offer.amount
+            PirateDemandOffer.Kind.INTEL->check(technology.spendData(offer.amount))
+            else->check(cargoHold.remove(requireNotNull(offer.item),offer.amount))
+        }
+        log(if(pay)"Пираты: требование выполнено · "+offer.requested+" · отход" else "Пираты: требование отклонено · угроза")
         return true
     }
     private val declaredThreats=mutableSetOf<Int>()

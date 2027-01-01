@@ -70,6 +70,11 @@ class TechnologyLab{
         if(amount<=0||key in observations||!key.matches(observationKey)||!observations.add(key))return false
         data=(data+amount).coerceAtMost(10000);return true
     }
+    /** Hand over spare research data without deleting observations or story fragments. */
+    fun spendData(amount:Int):Boolean{
+        if(amount<=0||data<amount)return false
+        data-=amount;return true
+    }
     fun start(track:TechTrack):Boolean{
         if(active!=null||level(track)>=track.maxLevel||data<cost(track))return false
         data-=cost(track);active=track;elapsed=0f;return true
