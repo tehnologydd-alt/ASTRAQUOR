@@ -127,7 +127,7 @@ class CargoTradeQuantityTest{
         assertArrayEquals(cargo,s.cargo)
     }
 
-    @Test fun refineryPurchasesOreAndSellsRefinedGoodsOnly(){
+    @Test fun refineryPurchasesOreAndBuysBackItsRefinedGoodsAtReducedPrice(){
         val s=docked(role=StationKind.REFINERY);val station=s.dockedStation!!
         val market=s.localStationMarket!!
         val ore=CargoItem.IRON_ORE;val steel=CargoItem.STEEL
@@ -135,12 +135,21 @@ class CargoTradeQuantityTest{
         assertTrue(market.availableForSale(station,ore)>0)
         assertEquals(0,s.maxCargoBuy(ore))
         assertFalse(s.buyCargo(ore,1))
-        assertEquals(0,s.cargoSellUnit(steel))
-        assertFalse(s.sellCargo(steel,1))
+        assertFalse(s.stationRegularBuyer(steel))
+        assertTrue(s.stationBuys(steel))
+        val bid=s.cargoSellUnit(steel);val ask=s.cargoBuyUnit(steel)
+        assertTrue(bid in 1 until market.sellPrice(steel))
+        assertTrue(bid<ask)
         assertEquals(money,s.credits);assertArrayEquals(cargo,s.cargo)
         assertEquals(stocks,market.encode())
         assertTrue(s.sellCargo(ore,1))
+        val before=s.credits;val funds=market.balance(station);val qty=market.quantity(station,steel)
+        val held=s.cargo[steel.ordinal]
         assertTrue(s.buyCargo(steel,1))
-        assertFalse(s.sellCargo(steel,1))
+        assertTrue(s.sellCargo(steel,1))
+        assertEquals(held,s.cargo[steel.ordinal])
+        assertEquals(qty,market.quantity(station,steel))
+        assertEquals(before-ask+bid,s.credits)
+        assertEquals(funds+ask-bid,market.balance(station))
     }
 }

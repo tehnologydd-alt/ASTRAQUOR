@@ -110,10 +110,10 @@ object StationServices{
         data class Row(val item:CargoItem,val stock:TextView,val held:TextView,val buy:TextView,val sell:TextView)
         val rows=mutableListOf<Row>()
         fun filtered()=items.filter{item->
-            (s.stationSells(item)||s.stationBuys(item))&&category.contains(item)&&TradeCategory.matches(item,search.text.toString())&&when(scope){
+            category.contains(item)&&TradeCategory.matches(item,search.text.toString())&&when(scope){
                 1->s.stationSells(item)&&market.availableForSale(station,item)>0
-                2->s.stationBuys(item)&&s.cargo[item.ordinal]>0
-                else->true
+                2->item.tradeable&&s.cargo[item.ordinal]>0
+                else->s.stationSells(item)||s.stationRegularBuyer(item)||(s.stationBuys(item)&&s.cargo[item.ordinal]>0)
             }
         }
         fun updateArt(){
@@ -152,7 +152,8 @@ object StationServices{
                 list.addView(row,LinearLayout.LayoutParams(-1,t.compactHeight(40,35)).apply{bottomMargin=t.dp(2)})
                 rows.add(Row(item,count,held,buyPrice,sellPrice))
             }
-            if(visible.isEmpty())list.addView(t.text("Нет товаров по выбранным условиям",12f,t.muted))
+            if(visible.isEmpty())list.addView(t.text(if(scope==2&&category==TradeCategory.ALL&&search.text.isBlank())
+                "В трюме нет торговых товаров. Запасы для продажи перенесите со склада в трюм." else "Нет товаров по выбранным условиям",12f,t.muted))
             updateArt()
         }
         refresh={
@@ -186,7 +187,7 @@ object StationServices{
                 quote.text=if(item.tradeable){
                     val base=market.buyPrice(item);val actual=s.cargoBuyUnit(item)
                     (if(s.stationSells(item))"Купить: "+actual+" кр." else "Не продаётся")+" · "+
-                        (if(s.stationBuys(item))"Продать: "+s.cargoSellUnit(item)+" кр." else "Не закупается")+" / "+item.unit+
+                        (if(s.stationBuys(item))(if(s.stationRegularBuyer(item))"Продать: " else "Выкуп: ")+s.cargoSellUnit(item)+" кр." else "Не закупается")+" / "+item.unit+
                         (if(actual>0&&actual<base)" · выгода "+(base-actual)+" кр." else "")
                 }else "Только бортовое производство / оснащение"
                 val maxBuy=s.maxCargoBuy(item);val maxSell=s.maxCargoSell(item)
@@ -194,6 +195,12 @@ object StationServices{
                     !item.tradeable->"Торговля этим изделием не предусмотрена"
                     tradeAccess!=TradeAccess.OPEN->tradeAccess.label
                     s.battle->"Торговля недоступна в бою"
+                    !s.stationBuys(item)&&held>0->"Не принимается здесь. Продайте на торговой станции."
+                    held==0&&s.warehouse[item.ordinal]>0->"Для продажи перенесите товар со склада в трюм."
+                    held>0&&s.stationBuys(item)&&maxSell==0&&s.unreservedPacked(item)==0L->"Груз зарезервирован для производства или контракта."
+                    held>0&&s.stationBuys(item)&&maxSell==0&&market.room(station,item)==0->"Нет места на складе станции."
+                    held>0&&s.stationBuys(item)&&maxSell==0&&market.balance(station)<s.cargoSellUnit(item)->"Недостаточно кредитов у станции."
+                    s.stationBuys(item)&&!s.stationRegularBuyer(item)->"Выкуп по сниженной цене · купить: "+maxBuy+" · продать: "+maxSell+" "+item.unit
                     !s.stationSells(item)->"Только закупка · продать: "+maxSell+" "+item.unit
                     market.availableForSale(station,item)==0->"Резерв защищён · продать можно: "+maxSell+" "+item.unit
                     else->"Доступно купить: "+maxBuy+" · продать: "+maxSell+" "+item.unit

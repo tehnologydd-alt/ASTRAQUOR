@@ -33,4 +33,17 @@ object StationTradePolicy{
             null->false
         }
     }
+
+    /** The specialist purchase profile is unchanged. A dealer also takes back
+     * merchandise it sells; trade hubs accept all legally tradeable cargo. */
+    fun acceptsPlayerSale(system:Int,role:StationKind?,item:CargoItem):Boolean=
+        item.tradeable&&role!=null&&(buys(system,role,item)||sells(system,role,item)||role==StationKind.TRADE)
+
+    /** Non-profile purchases are deliberately less profitable than regular demand.
+     * No provenance is required, so old cargo and manufactured items work too. */
+    fun playerSellPrice(system:Int,role:StationKind?,item:CargoItem,normalBid:Int):Int{
+        if(!acceptsPlayerSale(system,role,item))return 0
+        if(buys(system,role,item))return normalBid
+        return minOf(normalBid,(item.price.toLong()*65/100).toInt().coerceAtLeast(1))
+    }
 }

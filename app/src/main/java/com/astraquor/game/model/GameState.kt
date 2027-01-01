@@ -2864,9 +2864,13 @@ class GameState {
         val station=dockedStation?:return false
         return StationTradePolicy.sells(currentSystem.id,localStationMarket?.role(station),item)
     }
-    fun stationBuys(item:CargoItem):Boolean{
+    fun stationRegularBuyer(item:CargoItem):Boolean{
         val station=dockedStation?:return false
         return StationTradePolicy.buys(currentSystem.id,localStationMarket?.role(station),item)
+    }
+    fun stationBuys(item:CargoItem):Boolean{
+        val station=dockedStation?:return false
+        return StationTradePolicy.acceptsPlayerSale(currentSystem.id,localStationMarket?.role(station),item)
     }
     fun cargoBuyUnit(item:CargoItem):Int{
         if(!stationSells(item))return 0
@@ -2875,7 +2879,11 @@ class GameState {
         val faction=currentSystem.stationFaction?:return ask
         return playerDiplomacy.purchasePrice(faction,ask,market.sellPrice(item))
     }
-    fun cargoSellUnit(item:CargoItem)=if(stationBuys(item))localStationMarket?.sellPrice(item)?:0 else 0
+    fun cargoSellUnit(item:CargoItem):Int{
+        val station=dockedStation?:return 0
+        val market=localStationMarket?:return 0
+        return StationTradePolicy.playerSellPrice(currentSystem.id,market.role(station),item,market.sellPrice(item))
+    }
     /** Live upper bounds used by the amount dialog and the transaction
      * itself. All counts are whole native units (tonnes or pieces). */
     fun maxCargoBuy(item:CargoItem):Int{
