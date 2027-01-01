@@ -37,7 +37,7 @@ internal object CometApproach{
             if(d<=WARNING)Danger(name(c),d)else null
         }.minByOrNull{it.distance}
     fun limit(pose:FlightMotion.Pose,profile:FlightProfile,comets:List<CelestialEvents.Comet>,reverse:Boolean):Limit?{
-        val forward=pose.rotation().transform(Vector3(0f,0f,if(reverse)-1f else 1f)).nor()
+        val forward=FlightAttitude.transformVector(pose.rotation(),Vector3(0f,0f,if(reverse)-1f else 1f)).nor()
         val dir=TrafficPoint(forward.x.toDouble(),forward.y.toDouble(),forward.z.toDouble())
         val maximum=max(abs(pose.speed).toDouble(),(if(reverse)profile.reverse else profile.forward).toDouble()).coerceAtLeast(1.0)
         val braking=profile.braking.toDouble().coerceAtLeast(1.0)
@@ -66,7 +66,7 @@ internal object CometApproach{
      * is done here, the existing shield and armor layers absorb it. */
     fun exposure(pose:FlightMotion.Pose,comets:List<CelestialEvents.Comet>):Exposure?{
         val origin=point(pose)
-        val v=pose.rotation().transform(Vector3(0f,0f,pose.speed.toFloat()))
+        val v=FlightAttitude.transformVector(pose.rotation(),Vector3(0f,0f,pose.speed.toFloat()))
         val velocity=TrafficPoint(v.x.toDouble(),v.y.toDouble(),v.z.toDouble())
         return comets.mapNotNull{c->
             val distance=(origin.distance(c.position)-c.radius).coerceAtLeast(0.0)

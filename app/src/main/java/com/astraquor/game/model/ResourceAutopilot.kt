@@ -52,14 +52,18 @@ class ResourceAutopilot{
         val alignment=acos((cos(yaw*PI/180)*cos(pitch*PI/180)).coerceIn(-1.0,1.0))*180/PI
         val remaining=d.distance-goal
         val fast=pose.speed>p.forward*1.02f
-        // Cruise is engaged only on a long clear route with the nose aligned.
-        if(cruising&&(!cruiseAllowed||remaining<=CruiseDrive.EXIT_DISTANCE||alignment>8.0))cruising=false
-        if(!cruising&&cruiseAllowed&&remaining>=CruiseDrive.MIN_DISTANCE&&alignment<=2.0&&pose.speed>=0&&!fast)cruising=true
-        if(alignment>10||pose.speed< -1||(fast&&alignment>8)){
+        // Engage on an aligned long route. Keep cruise engaged during normal
+        // steering corrections; dropping it at 8 degrees caused repeated
+        // stop/restart cycles while tracking distant destinations.
+        if(cruising&&(!cruiseAllowed||remaining<=CruiseDrive.EXIT_DISTANCE||alignment>35.0))cruising=false
+        if(!cruising&&cruiseAllowed&&remaining>=CruiseDrive.MIN_DISTANCE&&alignment<=2.0&&pose.speed>=0)cruising=true
+        val turning=pose.speed< -1||(!cruising&&alignment>(if(fast)35.0 else 10.0))
+        if(turning){
             cruising=false
             motion.stop()
             phase=Phase.TURN
-            // Do not swing the carrier while still carrying cruise velocity.
+            // Brake safely before making a major turn. Small course corrections
+            // below the threshold retain thrust and continue towards the target.
             if(fast)return
         }
         // The carrier turns and banks as one physical hull. Sector-relative
@@ -69,7 +73,7 @@ class ResourceAutopilot{
         motion.yawInput=steering.yaw
         motion.pitchInput=steering.pitch
         motion.rollInput=steering.roll
-        if(alignment>10||pose.speed< -1)return
+        if(turning)return
         if(cruising){
             val boost=CruiseDrive.boostProfile(p)
             motion.profile=boost

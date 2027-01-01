@@ -36,7 +36,7 @@ class Deposit(val id:Int,val name:String,val x:Double,val y:Double,val z:Double,
     fun bearing(p:FlightMotion.Pose):SurveyBearing{
         val dx=x-p.x;val dy=y-p.y;val dz=z-p.z
         val local=Vector3(dx.toFloat(),dy.toFloat(),dz.toFloat())
-        p.rotation().conjugate().transform(local)
+        FlightAttitude.transformVector(p.rotation().conjugate(),local)
         val yaw=Math.toDegrees(atan2(local.x.toDouble(),local.z.toDouble())).toFloat()
         val pitch=Math.toDegrees(atan2(local.y.toDouble(),hypot(local.x.toDouble(),local.z.toDouble()))).toFloat()
         return SurveyBearing(sqrt(dx*dx+dy*dy+dz*dz),yaw,pitch)

@@ -19,7 +19,7 @@ object CelestialApproach {
     /** Distance along the actual direction of travel, not just the radial
      * distance. Brake only on a course intersecting the safety sphere. */
     fun approachLimit(pose:FlightMotion.Pose,profile:FlightProfile,bodies:List<AltairSystem.Body>,reverse:Boolean=false,extraProtected:List<AltairSystem.Body> = emptyList()):BrakeLimit?{
-        val dir=pose.rotation().transform(Vector3(0f,0f,if(reverse)-1f else 1f)).nor()
+        val dir=FlightAttitude.transformVector(pose.rotation(),Vector3(0f,0f,if(reverse)-1f else 1f)).nor()
         val braking=profile.braking.toDouble().coerceAtLeast(1.0)
         val maximum=(if(reverse)profile.reverse else profile.forward).toDouble().coerceAtLeast(1.0)
         return bodies.asSequence().filter{isPlanetEnvelope(it)||it in extraProtected}.mapNotNull{body->

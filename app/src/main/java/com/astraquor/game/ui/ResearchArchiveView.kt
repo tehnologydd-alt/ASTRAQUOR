@@ -27,14 +27,14 @@ object ResearchArchiveView{
         val content=t.column()
         content.addView(t.text("ГОРИЗОНТ · ЧЕРТЁЖ "+mission.progress+"/30",14f,t.gold,true))
         val acquired=s.research.entries.map{mission.fragmentNumber(it)}.toSet()
-        content.addView(HorizonBlueprintView(t,acquired),android.widget.LinearLayout.LayoutParams(-1,t.dp(126)))
+        content.addView(HorizonBlueprintView(t,acquired),android.widget.LinearLayout.LayoutParams(-1,t.dp(140)))
         content.addView(t.text("Информационные кристаллы",12f,t.gold,true))
         for(row in 0..2){
             val cells=t.row()
             for(col in 1..10){
                 val number=row*10+col
                 val have=number in acquired
-                cells.addView(t.text(if(have)"◆ "+number else "◇ "+number,10f,if(have)0xff70e5a8.toInt() else t.muted,true).apply{gravity=android.view.Gravity.CENTER;background=t.panel()},android.widget.LinearLayout.LayoutParams(0,t.dp(25),1f))
+                cells.addView(InformationCrystalCard(t,number,have),android.widget.LinearLayout.LayoutParams(0,t.dp(34),1f).apply{setMargins(t.dp(1),t.dp(1),t.dp(1),t.dp(1))})
             }
             content.addView(cells)
         }

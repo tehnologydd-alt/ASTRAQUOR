@@ -33,6 +33,8 @@ internal object SolarStorms{
     data class Alert(val star:String,val seconds:Double,val intensity:Float){
         val passing get()=intensity>.015f
     }
+    // Solar eruptions are rare events; keep the original deterministic phases per star.
+    fun period(systemId:Int,starIndex:Int)=2700.0+(systemId%7)*270.0+starIndex*399.0
     private fun smooth(x:Double):Double{val t=x.coerceIn(0.0,1.0);return t*t*(3-2*t)}
     fun sample(system:GalaxySystem,seconds:Double):List<Event>{
         // A compact stellar remnant is not a normal photospheric flare source.
@@ -42,7 +44,7 @@ internal object SolarStorms{
         val result=ArrayList<Event>(2)
         for((index,obj) in system.objects.withIndex()){
             if(!obj.kind.stellar)continue
-            val period=900.0+(system.id%7)*90.0+index*133.0
+            val period=period(system.id,index)
             val clock=now+system.id*173.7+index*331.3+117.0
             val cycle=floor(clock/period).toLong()
             val age=clock%period

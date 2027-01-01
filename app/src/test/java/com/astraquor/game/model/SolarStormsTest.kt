@@ -11,7 +11,8 @@ class SolarStormsTest{
         var warned=false;var passed=false;var flare=false;var quiet=false
         var previous:SolarStorms.Event?=null
         var quietTicks=0
-        for(t in 0..4200){
+        val ticks=((SolarStorms.period(s.id,0)+70.0)*4).toInt()
+        for(t in 0..ticks){
             val time=t*.25
             val events=SolarStorms.sample(s,time)
             val alert=SolarStorms.alert(s,time,origin)
@@ -37,7 +38,8 @@ class SolarStormsTest{
             previous=e
         }
         assertTrue(warned&&passed&&flare&&quiet)
-        assertTrue(quietTicks>3800)
+        assertTrue(quietTicks>ticks*.94)
+        assertTrue(SolarStorms.period(s.id,0)>=2700.0)
     }
     @Test fun equalAbsoluteDrainTimesDifferentShieldCapacities(){
         val step=.05
@@ -75,7 +77,7 @@ class SolarStormsTest{
         }
         val binary=GalaxyCatalog.systems.first{it.type==SystemType.BINARY}
         val firstByStar=mutableMapOf<String,Int>()
-        for(t in 0..2100){
+        for(t in 0..(SolarStorms.period(binary.id,binary.objects.lastIndex)+100).toInt()){
             for(e in SolarStorms.sample(binary,t.toDouble()))if(e.age<2.0)
                 firstByStar.putIfAbsent(e.star.body.name,t)
         }

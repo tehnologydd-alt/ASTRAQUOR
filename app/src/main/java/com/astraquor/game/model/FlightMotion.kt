@@ -87,7 +87,7 @@ class FlightMotion {
         val step=(if(braking||abs(velocity)>limit)profile.braking else profile.acceleration)*dt
         velocity+=(target-velocity).coerceIn(-step,step)
         if(abs(velocity)<.01f&&target==0f){velocity=0f;braking=false}
-        forward.set(0f,0f,1f);q.transform(forward)
+        forward.set(0f,0f,1f);FlightAttitude.transformVector(q,forward)
         x+=forward.x*velocity*dt;y+=forward.y*velocity*dt;z+=forward.z*velocity*dt
         return pose()
     }
