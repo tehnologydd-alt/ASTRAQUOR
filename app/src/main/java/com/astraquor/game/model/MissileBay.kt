@@ -34,10 +34,11 @@ class MissileBay {
     }
     val projectiles get()=flights.map{f->Projectile(f.id,f.targetId,f.position.x,f.position.y,f.position.z,f.direction.x,f.direction.y,f.direction.z,f.type,f.age,f.trail.toList())}
     fun reset(){pending.clear();flights.clear();reload.fill(0f);nextCell=0;nextId=1}
-    private fun available(s:GameState,i:Int)=s.missileCells[i]==s.selectedMissile&&reload[i]<=0f&&pending.none{it.cell==i}
+    private fun available(s:GameState,i:Int)=s.installed[1]&&s.missileCells[i]==s.selectedMissile&&reload[i]<=0f&&pending.none{it.cell==i}
     fun readyCount(s:GameState)=s.missileCells.indices.count{available(s,it)}
     fun states(s:GameState)=s.missileCells.indices.map{i->
         when{
+            !s.installed[1]->CellState.EMPTY
             pending.any{it.cell==i}||reload[i]>0f->CellState.RELOADING
             available(s,i)->CellState.READY
             else->CellState.EMPTY
@@ -58,8 +59,12 @@ class MissileBay {
             }
         }
     }
-    fun cancelPending(s:GameState){
+    fun lockLaunches(s:GameState){
         pending.filter{!it.launched}.forEach{s.missileStock[it.type.ordinal]++}
+        pending.clear();reload.fill(0f)
+    }
+    fun cancelPending(s:GameState){
+        lockLaunches(s)
         reset()
     }
     private fun target(s:GameState,id:Int):CombatTarget?{
@@ -88,6 +93,7 @@ class MissileBay {
     fun advance(s:GameState,seconds:Float):List<Hit>{
         val dt=seconds.coerceIn(0f,.1f)
         val hits=mutableListOf<Hit>()
+        if(!s.installed[1]&&pending.isNotEmpty())lockLaunches(s)
         for(i in reload.indices)reload[i]=(reload[i]-dt).coerceAtLeast(0f)
         val queue=pending.iterator()
         while(queue.hasNext()){

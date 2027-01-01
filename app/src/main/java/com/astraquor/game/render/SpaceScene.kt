@@ -108,12 +108,15 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var militaryAims:Map<Int,List<com.astraquor.game.model.TurretRig.Aim>> = emptyMap()
     @Volatile var turretAim:List<com.astraquor.game.model.TurretRig.Aim> = emptyList()
     @Volatile var launchLids:List<Float> = emptyList()
+    @Volatile var missileLauncherInstalled=false
     @Volatile var missileLaunchFx:List<com.astraquor.game.model.MissileBay.LaunchFx> = emptyList()
     @Volatile var missileFlights:List<com.astraquor.game.model.MissileBay.Projectile> = emptyList()
     @Volatile var playerDestroyed=false
     @Volatile var shipExplosions:List<com.astraquor.game.model.ShipExplosion> = emptyList()
     @Volatile var missileExplosions:List<com.astraquor.game.model.MissileExplosion> = emptyList()
     private var lidModel:Model?=null
+    private var blankLidModel:Model?=null
+    private val blankLidInstances=mutableListOf<ModelInstance>()
     private var missileModel:Model?=null
     private val lidInstances=mutableListOf<ModelInstance>()
     @Volatile var turretLoadout:List<com.astraquor.game.model.TurretType?> = com.astraquor.game.model.WeaponLayout.defaults
@@ -399,6 +402,7 @@ class SpaceScene:ApplicationAdapter(){
         bridge=ArkonBridge()
         exhaustModels[4]=VektarExhaust.create(true,false,false)
         lidModel=VektarModel.create(ArkonM7.launchLid,metal)
+        blankLidModel=VektarModel.create(ArkonM7.launchBlank,metal)
         missileModel=VektarModel.create(ArkonM7.missile,metal)
         miningDroneModel=MiningDroneModel.create(droneTexture())
         scoutModel=ScoutDroneModel.create(droneTexture())
@@ -645,15 +649,18 @@ class SpaceScene:ApplicationAdapter(){
     private fun renderLaunchLids(cam:PerspectiveCamera,shipTransform:Matrix4?=current?.transform){
         val transform=shipTransform?:return
         val metal=metalTexture?:return
-        val model=lidModel?:VektarModel.create(ArkonM7.launchLid,metal).also{lidModel=it}
+        val installed=missileLauncherInstalled
+        val model=if(installed)lidModel?:VektarModel.create(ArkonM7.launchLid,metal).also{lidModel=it}
+            else blankLidModel?:VektarModel.create(ArkonM7.launchBlank,metal).also{blankLidModel=it}
+        val instances=if(installed)lidInstances else blankLidInstances
         val cells=ArkonM7.launchCells
-        if(lidInstances.size!=cells.size){lidInstances.clear();cells.forEach{lidInstances.add(ModelInstance(model))}}
+        if(instances.size!=cells.size){instances.clear();cells.forEach{instances.add(ModelInstance(model))}}
         val lids=launchLids
         modelBatch.begin(cam)
         cells.forEachIndexed{i,c->
-            val part=lidInstances[i]
+            val part=instances[i]
             part.transform.set(transform).translate(c.x,c.y+.105f,c.z-.215f)
-                .rotate(Vector3.X,-(lids.getOrNull(i)?:0f))
+                .rotate(Vector3.X,if(installed)-(lids.getOrNull(i)?:0f) else 0f)
             modelBatch.render(part,environment)
         }
         modelBatch.end()
@@ -1053,7 +1060,7 @@ class SpaceScene:ApplicationAdapter(){
     private fun warmFlightGpu(w:Int,h:Int):Boolean{
         val candidates=models.values+weaponModels.values.flatMap{listOf(it.first,it.second)}+
             exhaustModels.values+asteroidModels.values+fighterModels.values+
-            listOfNotNull(lidModel,missileModel,miningDroneModel,scoutModel,repairModel,dronePlume,cargoModel,pirateBaseModel)
+            listOfNotNull(lidModel,blankLidModel,missileModel,miningDroneModel,scoutModel,repairModel,dronePlume,cargoModel,pirateBaseModel)
         val model=candidates.firstOrNull{it !in warmedMeshes}?:return true
         warmModelGpu(model,w,h)
         return false
@@ -2110,6 +2117,7 @@ class SpaceScene:ApplicationAdapter(){
         practiceModels.values.forEach{it.dispose()};practiceModels.clear();practiceTargets.clear();targetMarks=emptyList();celestialMarks=emptyList()
         weaponModels.values.forEach{(h,b)->h.dispose();b.dispose()};weaponModels.clear();weaponInstances.clear()
         lidModel?.dispose();lidModel=null;lidInstances.clear()
+        blankLidModel?.dispose();blankLidModel=null;blankLidInstances.clear()
         missileRenderPool.clear();missileModel?.dispose();missileModel=null
         combatVisuals?.dispose();combatVisuals=null
         modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();cruiseTunnel?.dispose();hyperspace?.dispose();exitPlasma?.dispose();stars.dispose();altairSky.dispose();planetRings.dispose()

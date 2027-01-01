@@ -2964,7 +2964,9 @@ class GameState {
         if(i==2)return equipArmor(ArmorPlate.BASIC)
         if(i==3)return equipShield(ShieldGenerator.BASIC)
         if(!installed[i]) return false
-        installed[i] = false; stock[i]++; return true
+        installed[i] = false
+        if(i==1)combat.missiles.lockLaunches(this)
+        stock[i]++; return true
     }
     /** Maximum transferable loose stock, constrained by the destination capacity. */
     fun maxTransfer(i:Int,toWarehouse:Boolean):Int{

@@ -152,6 +152,21 @@ class MissileBayTest{
         assertTrue(flight.trail.size<=24)
         assertTrue(flight.trail.all{it.age<=flight.age})
     }
+    @Test fun uninstalledLauncherIsLockedAndCanBeInstalled(){
+        val s=GameState();s.installed[1]=false;s.beginBattle();s.combat.automatic=false
+        val b=s.combat.missiles
+        val total=s.missileTotal(s.selectedMissile)
+        assertEquals(0,b.readyCount(s));assertTrue(b.states(s).all{it==MissileBay.CellState.EMPTY})
+        assertEquals(0,b.request(s,1));assertTrue(b.lids.all{it==0f})
+        s.stock[1]=1;assertTrue(s.install(1))
+        assertTrue(b.readyCount(s)>0);assertEquals(1,b.request(s,1))
+        b.advance(s,.1f);assertTrue(b.lids.any{it>0f})
+        assertTrue(s.remove(1))
+        assertEquals(total,s.missileTotal(s.selectedMissile))
+        assertEquals(0,b.readyCount(s));assertTrue(b.lids.all{it==0f})
+        assertTrue(ArkonM7.launchBlank.faces.isNotEmpty())
+        assertNotEquals(ArkonM7.preview(s.turretSlots,false).faces.size,ArkonM7.preview(s.turretSlots,true).faces.size)
+    }
     @Test fun closedPreviewAndMovingHull(){
         assertTrue(ArkonM7.launchLid.faces.isNotEmpty())
         assertTrue(ArkonM7.missile.faces.isNotEmpty())

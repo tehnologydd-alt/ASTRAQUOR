@@ -48,6 +48,13 @@ object ArkonM7 {
         val m=Mesh();m.lid(0f,0f,0f)
         Ship("M7 launch lid",0,m.faces.toList(),1f,emptyList())
     }
+    /** Solid armor blanking plate used when the launcher module is absent. */
+    val launchBlank:Ship by lazy{
+        val m=Mesh()
+        m.box(0f,.018f,.215f,.50f,.050f,.50f,Surface.ARKON_GRAPHITE)
+        m.block(0f,.050f,.215f,.238f,.035f,.482f,Surface.ARKON_WHITE)
+        Ship("M7 sealed launch well",0,m.faces.toList(),1f,emptyList())
+    }
     val missile:Ship by lazy{
         val m=Mesh()
         // Stylized sci-fi projectile silhouette: solid pale body, dark band,
@@ -181,7 +188,7 @@ object ArkonM7 {
         val radius=m.faces.maxOf{max(it.a.len(),max(it.b.len(),it.c.len()))}
         return Ship(type.label,0,m.faces.toList(),radius,emptyList())
     }
-    fun preview(loadout:List<TurretType?>):Ship{
+    fun preview(loadout:List<TurretType?>,launcherInstalled:Boolean=true):Ship{
         val hull=flightHull
         val faces=hull.faces.toMutableList()
         fun append(part:Ship,x:Float,y:Float,z:Float,r:Float){
@@ -192,7 +199,7 @@ object ArkonM7 {
             append(head(it),m.x,m.y+.12f,m.z,m.radius)
             append(guns(it),m.x,m.y+.12f,m.z,m.radius)
         }}
-        launchCells.forEach{c->append(launchLid,c.x,c.y+.105f,c.z-.215f,1f)}
+        launchCells.forEach{c->append(if(launcherInstalled)launchLid else launchBlank,c.x,c.y+.105f,c.z-.215f,1f)}
         return hull.copy(faces=faces.toList())
     }
     fun weaponPreview(type:TurretType):Ship{

@@ -690,11 +690,17 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         if(selected!=null){
             val item=selected;val n=item.ordinal;val qty=s.cargo[n]
             detail.addView(t.text(item.label,15f,t.white,true))
-            detail.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(-1,0,1f))
-            detail.addView(t.text(item.description,10f,t.muted))
-            detail.addView(t.text("Трюм: "+qty+" "+item.unit+" · склад: "+s.warehouse[n]+" "+item.unit,11f,t.white,true))
-            detail.addView(t.text((if(warehouse)"На складе" else "В трюме")+": "+CargoHold.volumeText(item.litres.toLong()*store[n])+" · "+CargoHold.massText(item.kg.toLong()*store[n]),10f,t.muted))
-            detail.addView(t.text(if(item.group.ordinal<6)"Основное место: трюм · сырьё для переработки." else "Основное место: склад · запасы для производства и использования.",9f,t.gold))
+            // Keep the item art independent of the quantity controls and text height.
+            val summary=t.row().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
+            val artSize=t.compactHeight(88,72)
+            summary.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(artSize,artSize).apply{rightMargin=t.dp(6)})
+            val facts=t.column()
+            facts.addView(t.text(item.description,10f,t.muted))
+            facts.addView(t.text("Трюм: "+qty+" "+item.unit+" · склад: "+s.warehouse[n]+" "+item.unit,11f,t.white,true))
+            facts.addView(t.text((if(warehouse)"На складе" else "В трюме")+": "+CargoHold.volumeText(item.litres.toLong()*store[n])+" · "+CargoHold.massText(item.kg.toLong()*store[n]),10f,t.muted))
+            facts.addView(t.text(if(item.group.ordinal<6)"Трюм · сырьё для переработки" else "Склад · запасы для производства и использования",9f,t.gold))
+            summary.addView(facts,LinearLayout.LayoutParams(0,-2,1f))
+            detail.addView(summary,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(3)})
             val toStore=s.maxTransfer(n,true);val toCargo=s.maxTransfer(n,false)
             val maximum=maxOf(toStore,toCargo);val minimum=if(maximum>0)1 else 0
             val guidePlates=!warehouse&&item==CargoItem.ARMOR_PANEL
@@ -726,7 +732,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             }
         }else detail.addView(t.text("Выберите материал",12f,t.muted))
         // Navigation is already available in the permanent menu and sub-navigation.
-        pair.addView(detail,LinearLayout.LayoutParams(0,-1,1f))
+        val detailScroll=ScrollView(t.c).apply{
+            isFillViewport=true
+            addView(detail,FrameLayout.LayoutParams(-1,-2))
+        }
+        pair.addView(detailScroll,LinearLayout.LayoutParams(0,-1,1f))
         parent.addView(pair,LinearLayout.LayoutParams(-1,0,1f))
         trackScroll("cargo:"+page+":"+tab,scroll)
     }
@@ -1077,7 +1087,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}
                 val preview=detailPanel()
                 preview.addView(t.text("ЛИЧНЫЙ КОРАБЛЬ · АРКОН-М7 · XL",14f,t.orange,true))
-                preview.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots)),LinearLayout.LayoutParams(-1,0,1f))
+                preview.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots,s.installed[1])),LinearLayout.LayoutParams(-1,0,1f))
                 preview.addView(t.text("3D · вращение касанием · 950 × 320 × 180 м",10f,t.muted))
                 val camera=t.row()
                 smallAction(camera,"Мостик"){s.external=false;changed();resumeFlight()}
@@ -1637,8 +1647,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     }
                     launch.addView(row)
                 }
-                launch.addView(t.text("Готовы "+states.count{it==MissileBay.CellState.READY}+" / "+states.size,11f,0xff54cba3.toInt()))
-                launch.addView(t.text("Заряжена: "+current.label,10f,t.muted))
+                launch.addView(t.text(if(s.installed[1])"Готовы "+states.count{it==MissileBay.CellState.READY}+" / "+states.size else "Шахты закрыты · ПУ не установлена",11f,if(s.installed[1])0xff54cba3.toInt() else t.gold,true))
+                launch.addView(t.text(if(s.installed[1])"Заряжена: "+current.label else "Боеприпасы в резерве",10f,t.muted))
                 fun action(label:String,active:Boolean=false,run:()->Unit)=tabletButton(t,label,active,run).apply{maxLines=1;textSize=9f}
                 fun add(label:String,active:Boolean=false,run:()->Unit){launch.addView(action(label,active,run),LinearLayout.LayoutParams(-1,0,1f))}
                 val firing=t.row()
@@ -3111,7 +3121,7 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
         parent.addView(t.text(label,14f,t.orange,true))
     }
     private fun preview(parent:LinearLayout){
-        parent.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots)),
+        parent.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots,s.installed[1])),
             LinearLayout.LayoutParams(-1,t.compactHeight(180,120)))
     }
     private fun meter(parent:LinearLayout,label:String,value:Int,max:Int,color:Int){
@@ -3139,7 +3149,7 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
         body.addView(left,LinearLayout.LayoutParams(0,-1,1f))
         val right=t.column().apply{background=menuSurface(t);setPadding(t.dp(6),t.dp(5),t.dp(6),t.dp(5))}
         right.addView(t.text("АРКОН-М7  /  XL",15f,t.gold,true))
-        right.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots)),LinearLayout.LayoutParams(-1,0,1f))
+        right.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots,s.installed[1])),LinearLayout.LayoutParams(-1,0,1f))
         right.addView(t.text(if(saved)s.sector+" · Корпус "+(s.hp*100/24800)+"%" else "Новая экспедиция",12f,t.muted))
         body.addView(right,LinearLayout.LayoutParams(0,-1,1.55f))
         return root
@@ -3155,7 +3165,7 @@ private class ExperimentalMenu(private val t:Theme,private val s:GameState,
         val pair=t.row().apply{gravity=android.view.Gravity.TOP}
         val ship=t.column().apply{background=menuSurface(t);setPadding(t.dp(5),t.dp(3),t.dp(5),t.dp(3))}
         ship.addView(t.text("АРКОН-М7 · XL · v"+appVersion(t.c),13f,t.gold,true))
-        ship.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots)),LinearLayout.LayoutParams(-1,0,1f))
+        ship.addView(ShipPreview(t,0,4,com.astraquor.game.render.ArkonM7.preview(s.turretSlots,s.installed[1])),LinearLayout.LayoutParams(-1,0,1f))
         fun status(label:String,value:Int,max:Int,color:Int){
             val line=t.row()
             line.addView(t.text(label,11f,t.muted),LinearLayout.LayoutParams(0,-2,1f))

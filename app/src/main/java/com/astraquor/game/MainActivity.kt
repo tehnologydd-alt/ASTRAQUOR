@@ -736,6 +736,7 @@ class MainActivity:AndroidApplication(){
         scene.trafficAims=state.factionWarAims+state.combat.trafficAims
         scene.turretAim=state.combat.turrets.snapshot
         scene.turretLoadout=state.turretSlots.toList()
+        scene.missileLauncherInstalled=state.installed[1]
         scene.launchLids=state.combat.missiles.lids
         scene.missileLaunchFx=state.combat.missiles.launchFx
         scene.missileExplosions=state.missileExplosions
