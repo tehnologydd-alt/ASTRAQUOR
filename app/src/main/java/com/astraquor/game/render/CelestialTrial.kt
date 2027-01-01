@@ -60,7 +60,7 @@ internal class CelestialTrial{
                 Clip(start,if(major)27.0 else 24.0,system.objects.first{it.body==event.body},event.normal)
             }
             Mode.SOLAR->{
-                val start=(0..6400).first{tick->SolarStorms.sample(system,tick*.25).any{it.age<.26}}*.25
+                val start=checkNotNull(SolarStorms.nextFlareStart(system)){"Observation system has no normal stellar flare source"}
                 Clip(start,55.0)
             }
             Mode.PLANET->Clip(0.0,28.0)

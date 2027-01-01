@@ -41,6 +41,21 @@ class SolarStormsTest{
         assertTrue(quietTicks>ticks*.94)
         assertTrue(SolarStorms.period(s.id,0)>=2700.0)
     }
+    @Test fun previewFindsNextRealFlareWithoutAnArbitrarySearchLimit(){
+        for(system in GalaxyCatalog.systems){
+            val start=SolarStorms.nextFlareStart(system,10_000.0)
+            if(start==null){
+                assertTrue(SolarStorms.sample(system,10_000.0).isEmpty())
+                continue
+            }
+            assertTrue(start>=10_000.0)
+            assertTrue(SolarStorms.sample(system,start).any{it.age<.001})
+        }
+        val system=GalaxyCatalog.systems.first()
+        val start=requireNotNull(SolarStorms.nextFlareStart(system))
+        assertTrue("The previous 1600-second preview window is too short",start>1600.0)
+        assertTrue(SolarStorms.sample(system,start).any{it.age<.001})
+    }
     @Test fun equalAbsoluteDrainTimesDifferentShieldCapacities(){
         val step=.05
         var loss=0

@@ -35,17 +35,35 @@ internal object SolarStorms{
     }
     // Solar eruptions are rare events; keep the original deterministic phases per star.
     fun period(systemId:Int,starIndex:Int)=2700.0+(systemId%7)*270.0+starIndex*399.0
+    private fun phaseOffset(systemId:Int,starIndex:Int)=systemId*173.7+starIndex*331.3+117.0
+    private fun hasFlareSource(system:GalaxySystem):Boolean{
+        val region=CosmicRegions.distribution[system.id]
+        return region!=CosmicRegions.Kind.PULSAR&&region!=CosmicRegions.Kind.REMNANT
+    }
+    /** Find the next real eruption from the same clock used in sample().
+     * The observation mode must not depend on a hard-coded search horizon. */
+    fun nextFlareStart(system:GalaxySystem,seconds:Double=0.0):Double?{
+        if(!hasFlareSource(system))return null
+        val now=seconds.takeIf{it.isFinite()&&it>=0.0}?:0.0
+        return system.objects.withIndex().filter{it.value.kind.stellar}.minOfOrNull{(index,_)->
+            val p=period(system.id,index)
+            val offset=phaseOffset(system.id,index)
+            val age=(now+offset)%p
+            // Small positive tolerance avoids sampling the end of the old
+            // cycle because of floating-point rounding at the boundary.
+            now+(if(age<1e-7)0.0 else p-age)+1e-5
+        }
+    }
     private fun smooth(x:Double):Double{val t=x.coerceIn(0.0,1.0);return t*t*(3-2*t)}
     fun sample(system:GalaxySystem,seconds:Double):List<Event>{
         // A compact stellar remnant is not a normal photospheric flare source.
-        val region=CosmicRegions.distribution[system.id]
-        if(region==CosmicRegions.Kind.PULSAR||region==CosmicRegions.Kind.REMNANT)return emptyList()
+        if(!hasFlareSource(system))return emptyList()
         val now=seconds.takeIf{it.isFinite()&&it>=0.0}?:0.0
         val result=ArrayList<Event>(2)
         for((index,obj) in system.objects.withIndex()){
             if(!obj.kind.stellar)continue
             val period=period(system.id,index)
-            val clock=now+system.id*173.7+index*331.3+117.0
+            val clock=now+phaseOffset(system.id,index)
             val cycle=floor(clock/period).toLong()
             val age=clock%period
             if(age>70.0)continue
