@@ -64,6 +64,46 @@ class FighterWingTest{
         assertEquals(0,s.fighters.airborne(FighterWing.Kind.LIGHT))
         assertEquals(8,s.fighters.airborne(FighterWing.Kind.HEAVY))
     }
+    @Test fun successiveLaunchesKeepDistinctGroupsAndAirframes(){
+        val s=GameState();val k=FighterWing.Kind.LIGHT
+        assertTrue(s.toggleFighters(k,2))
+        repeat(200){s.fighters.advance(s,.1f)}
+        val first=s.fighters.groups(k).single().id
+        assertTrue(s.toggleFighters(k,4))
+        assertEquals(listOf(2,4),s.fighters.groups(k).map{it.count})
+        assertEquals(first,s.fighters.groups(k).first().id)
+        assertFalse(s.toggleFighters(k,4))
+        repeat(420){s.fighters.advance(s,.1f)}
+        val flights=s.fighters.snapshots().map{it.flight}
+        assertEquals(6,flights.map{it.id}.toSet().size)
+        val a=flights.filter{it.id in 0..1}
+        val b=flights.filter{it.id in 2..5}
+        assertTrue(a.isNotEmpty()&&b.isNotEmpty())
+        assertTrue(TrafficPoint((a.first().x-b.first().x).toDouble(),(a.first().y-b.first().y).toDouble(),(a.first().z-b.first().z).toDouble()).length()>2000)
+        assertTrue(s.fighters.recallGroup(first))
+        assertTrue(s.fighters.groups(k).first().returning)
+        assertFalse(s.fighters.groups(k).last().returning)
+        repeat(1600){s.fighters.advance(s,.1f)}
+        assertEquals(4,s.fighters.airborne(k))
+        assertEquals(4,s.fighters.available(k))
+        assertTrue(s.toggleFighters(k,2))
+        repeat(80){s.fighters.advance(s,.1f)}
+        assertEquals(6,s.fighters.snapshots().map{it.flight.id}.toSet().size)
+    }
+    @Test fun deployedGroupsBlockInterstellarJump(){
+        val s=GameState()
+        val destination=GalaxyCatalog.systems.first{ s.canJumpTo(it.name) }.name
+        assertTrue(s.toggleFighters(FighterWing.Kind.LIGHT,2))
+        assertTrue(s.deckGroupActive)
+        val sector=s.sector
+        assertFalse(s.requestInterstellarJump(destination))
+        assertEquals(sector,s.sector)
+        assertNull(s.interstellarDestination)
+        assertTrue(s.fighters.groups().all{it.returning})
+        repeat(100){s.fighters.advance(s,.1f)}
+        assertFalse(s.deckGroupActive)
+        assertTrue(s.requestInterstellarJump(destination))
+    }
     @Test fun manualFlightAndStopDoNotRecallEscort(){
         val s=GameState();val light=FighterWing.Kind.LIGHT
         assertTrue(s.toggleFighters(light,2))

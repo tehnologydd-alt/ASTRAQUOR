@@ -31,7 +31,7 @@ class FighterWing {
         var age=0f;var hit=false;var impactAge=0f
         val missile=if(weapon==Weapon.MISSILE)FighterMissileFlight(start,end) else null
     }
-    private class Craft(val id:Int,val kind:Kind,val path:List<Vector3>,val lengths:FloatArray,val delay:Float){
+    private class Craft(val id:Int,val kind:Kind,val groupId:Int,val groupLane:Int,val groupSlot:Int,val path:List<Vector3>,val lengths:FloatArray,val delay:Float){
         var phase=Phase.LAUNCH;var d=0f;var wait=delay;var fire=0f;var missile=1.2f;var missiles=if(kind==Kind.HEAVY)HEAVY_MISSILES else 0
         val pos=path.first().cpy();val dir=Vector3.Z.cpy();var yaw=0f;var roll=0f
         var targetId:Int?=null
@@ -46,7 +46,24 @@ class FighterWing {
         val launchSizes=listOf(1,2,4,8)
         fun validLaunchCount(requested:Int,available:Int)=requested>0&&requested<=available
     }
+    data class FlightGroup(val id:Int,val kind:Kind,val count:Int,val returning:Boolean,val launching:Boolean){
+        val status get()=if(returning)"возврат" else if(launching)"вылет" else "патруль / бой"
+    }
+    private var nextGroup=1
     private val craft=mutableListOf<Craft>()
+    fun groups(kind:Kind?=null):List<FlightGroup> = craft.filter{kind==null||it.kind==kind}.groupBy{it.groupId}.map{(id,members)->
+        FlightGroup(id,members.first().kind,members.size,members.all{it.phase==Phase.REJOIN||it.phase==Phase.RETURN},members.any{it.phase==Phase.LAUNCH})
+    }.sortedBy{it.id}
+    private val groupAngles=intArrayOf(0,4,2,6,1,5,3,7)
+    private fun groupAngle(lane:Int)=groupAngles[lane]*Math.PI/4.0
+    private fun recallCraft(c:Craft){
+        if(c.phase==Phase.PATROL)c.phase=Phase.REJOIN else if(c.phase==Phase.LAUNCH)c.phase=Phase.RETURN
+        c.wait=0f
+    }
+    fun recallGroup(id:Int):Boolean{
+        val members=craft.filter{it.groupId==id}
+        members.forEach(::recallCraft);return members.isNotEmpty()
+    }
     private val rounds=mutableListOf<Round>()
     private data class PairRun(val targetId:Int,val pass:FighterPass=FighterPass())
     private val pairRuns=mutableMapOf<Int,PairRun>()
@@ -105,11 +122,8 @@ class FighterWing {
         craft.any{it.kind==kind&&it.phase==Phase.LAUNCH}->"Вылет"
         else->"Патруль / бой"
     }
-    fun reset(){craft.clear();rounds.clear();hostile.clear();pairRuns.clear();patrolAngles.fill(0.0);patrolAngles[Kind.HEAVY.ordinal]=Math.PI;sector=""}
-    fun recall(kind:Kind?=null){craft.filter{kind==null||it.kind==kind}.forEach{c->
-        if(c.phase==Phase.PATROL)c.phase=Phase.REJOIN else if(c.phase==Phase.LAUNCH)c.phase=Phase.RETURN
-        c.wait=0f
-    }}
+    fun reset(){nextGroup=1;craft.clear();rounds.clear();hostile.clear();pairRuns.clear();patrolAngles.fill(0.0);patrolAngles[Kind.HEAVY.ordinal]=Math.PI;sector=""}
+    fun recall(kind:Kind?=null){craft.filter{kind==null||it.kind==kind}.forEach(::recallCraft)}
     private fun clear(a:Vector3,b:Vector3,rocks:List<Pair<Vector3,Float>>):Boolean{
         val d=b.cpy().sub(a)
         return rocks.none{(p,r)->val t=(p.cpy().sub(a).dot(d)/d.len2().coerceAtLeast(.001f)).coerceIn(0f,1f);a.cpy().mulAdd(d,t).dst2(p)<r*r}
@@ -119,14 +133,17 @@ class FighterWing {
         return s.survey.all(s.sector).map{r->inv.transform(Vector3((r.x-p.x).toFloat(),(r.y-p.y).toFloat(),(r.z-p.z).toFloat())) to (r.radiusMetres+35f)}
     }
     fun start(s:GameState,kind:Kind,count:Int=2):Boolean{
-        if(s.pose.speed!=0||airborne(kind)>0||s.hp<=0||!validLaunchCount(count,available(kind)))return false
+        if(!s.canLaunchFighters(kind)||!validLaunchCount(count,available(kind)))return false
+        val lane=(0 until COUNT_PER_KIND).firstOrNull{candidate->craft.none{it.kind==kind&&it.groupLane==candidate}}?:return false
+        val groupId=nextGroup
         val rocks=obstacles(s);val unit=ShipScale.sceneMetresPerUnit
         val added=mutableListOf<Craft>()
         val deck=if(kind==Kind.LIGHT)1 else 0
-        val slots=hulls[kind.ordinal].indices.filter{hull(kind,it)>0}.take(count)
+        val slots=hulls[kind.ordinal].indices.filter{slot->hull(kind,slot)>0&&craft.none{it.id==kind.ordinal*100+slot}}.take(count)
+        if(slots.size!=count)return false
         for((i,slotId) in slots.withIndex()){
-            val side=if(i%2==0)-1 else 1
-            val slot=i/2
+            val side=if(slotId%2==0)-1 else 1
+            val slot=slotId/2
             val col=if(slot<3)CarrierHangar.COLS-1 else 0
             val row=slot%3
             val berth=CarrierHangar.berths.first{it.side==side&&it.column==col&&it.row==row&&it.deck==deck}
@@ -138,9 +155,9 @@ class FighterWing {
             if(!path.zipWithNext().all{(p,q)->clear(p,q,rocks)})return false
             val lengths=FloatArray(path.size)
             for(k in 1 until path.size)lengths[k]=lengths[k-1]+path[k].dst(path[k-1])
-            added.add(Craft(kind.ordinal*100+slotId,kind,path,lengths,(if(slot==3)2.2f else slot*.32f)/(1f+s.crew.bonus(CrewSkill.FIGHTER_LAUNCH)/100f)))
+            added.add(Craft(kind.ordinal*100+slotId,kind,groupId,lane,i,path,lengths,(if(slot==3)2.2f else slot*.32f)/(1f+s.crew.bonus(CrewSkill.FIGHTER_LAUNCH)/100f)))
         }
-        sector=s.sector;craft.addAll(added);return true
+        sector=s.sector;craft.addAll(added);nextGroup++;return true
     }
     private fun follow(c:Craft,forward:Boolean){
         val i=(1 until c.lengths.size).firstOrNull{c.d<=c.lengths[it]}?:c.lengths.lastIndex
@@ -269,26 +286,34 @@ class FighterWing {
             if(destroyed){s.kills++;s.log("Палубная группа: уничтожен "+target.name)}
         }
         if(!active)return
-        val formation=craft.filter{it.phase==Phase.PATROL&&it.wait<=0f}.groupBy{it.kind}
+        val formation=craft.filter{it.phase==Phase.PATROL&&it.wait<=0f}.groupBy{it.groupId}
+        for(kind in formation.values.map{it.first().kind}.distinct())
+            patrolAngles[kind.ordinal]=(patrolAngles[kind.ordinal]+dt*flightSpeed(kind)*.82/10000.0)%(2*Math.PI)
         val assignments=mutableMapOf<Int,Triple<Enemy,FighterPass.Leg,Int>>()
         val activeLeaders=mutableSetOf<Int>()
         val patrolGoals=mutableMapOf<Int,Vector3>()
-        for((kind,members) in formation){
-            val group=members.sortedBy{it.id}
-            patrolAngles[kind.ordinal]=(patrolAngles[kind.ordinal]+dt*flightSpeed(kind)*.82/10000.0)%(2*Math.PI)
-            group.forEachIndexed{i,c->
+        for(members in formation.values){
+            val group=members.sortedBy{it.groupSlot}
+            val kind=group.first().kind
+            val lane=group.first().groupLane
+            group.forEach{c->
+                val i=c.groupSlot
                 patrolGoals[c.id]=if(abs(s.pose.speed)>10){
                     val side=if(i%2==0)-1f else 1f
-                    Vector3(side*(1250f+i/2*420f+kind.ordinal*650f),350f+kind.ordinal*280f,2200f-i/2*420f)
-                }else vector(fighterPatrolPoint(patrolAngles[kind.ordinal],i))
+                    val angle=groupAngle(lane)
+                    val x=if(lane==0)0f else (sin(angle)*3500.0).toFloat()
+                    val z=if(lane==0)0f else ((cos(angle)-1.0)*3500.0).toFloat()
+                    val y=if(lane==0)0f else 550f
+                    Vector3(x+side*(1250f+i/2*420f+kind.ordinal*650f),350f+kind.ordinal*280f+y,2200f-i/2*420f+z)
+                }else vector(fighterPatrolPoint(patrolAngles[kind.ordinal]+groupAngle(lane),i)).add(0f,kind.ordinal*450f,0f)
             }
             if(s.cruiseIntensity>.1f)continue
             for((index,pair) in group.chunked(2).withIndex()){
                 val lead=pair.first()
-                val target=live.getOrNull((fighterPairTarget(index*2,live.size)+kind.ordinal)%live.size.coerceAtLeast(1))?:continue
+                val target=live.getOrNull((fighterPairTarget(index*2+lane*2,live.size)+kind.ordinal)%live.size.coerceAtLeast(1))?:continue
                 activeLeaders.add(lead.id)
                 val run=pairRuns[lead.id]?.takeIf{it.targetId==target.id}?:PairRun(target.id).also{pairRuns[lead.id]=it}
-                val leg=run.pass.leg(point(lead.pos),point(target.position),800.0,4000.0,index)
+                val leg=run.pass.leg(point(lead.pos),point(target.position),800.0,4000.0,index+lane)
                 pair.forEachIndexed{slot,c->assignments[c.id]=Triple(target,leg,slot)}
             }
         }

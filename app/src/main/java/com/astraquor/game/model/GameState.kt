@@ -896,12 +896,13 @@ class GameState {
     }
     val ionDischargeActive get()=ionStorm.flashing
     val wormholeIntensity get()=wormhole.intensity
-    fun canEnterWormhole(site:ResearchSite)=site in currentSystem.researchSites&&routeFlightReady&&!fighters.active&&
+    val deckGroupActive get()=fighters.active||mining.active||scout.active||repairDrone.active
+    val deckReturnMessage get()="Верните все палубные аппараты на борт М7"
+    fun canEnterWormhole(site:ResearchSite)=site in currentSystem.researchSites&&routeFlightReady&&!deckGroupActive&&
         research.complete(site)&&WormholeNetwork.partner(site)!=null&&!manualCruise&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&
         abs(pose.speed)<=10&&motion.thrust==0&&site.body.surfaceDistance(pose) in (ResearchSite.SAFE_CLEARANCE-25.0)..ResearchSite.STUDY_RANGE
     fun startWormhole(site:ResearchSite):Boolean{
         if(!canEnterWormhole(site))return false
-        if(scout.active){scout.recall();log("Кротовая нора: ожидаем возвращения разведчиков");return false}
         if(!wormhole.start(site,pose,poweredFlightProfile()))return false
         cancelAutopilot();motion.stop();approachWarning=null
         survey.clearSelection(sector)
@@ -1549,6 +1550,7 @@ class GameState {
     fun commitInterstellarJump():Boolean{
         val destination=queuedInterstellarDestination?:return false
         queuedInterstellarDestination=null
+        if(deckGroupActive){log("АСТРА: "+deckReturnMessage);return false}
         completeInterstellarJump(destination)
         return true
     }
@@ -1559,10 +1561,13 @@ class GameState {
     private fun prepareInterstellarJump(destination:String):Boolean{
         if(!canJumpTo(destination))return false
         prioritizeNeighbour(destination)
-        if(repairDrone.active){repairDrone.recall();return false}
-        if(fighters.active){fighters.recall();return false}
-        if(scout.active){scout.recall();return false}
-        if(mining.active){mining.recall();return false}
+        if(deckGroupActive){
+            if(repairDrone.active)repairDrone.recall()
+            if(fighters.active)fighters.recall()
+            if(scout.active)scout.recall()
+            if(mining.active)mining.recall()
+            log("АСТРА: "+deckReturnMessage);return false
+        }
         return true
     }
     private fun completeInterstellarJump(destination:String):Boolean{
@@ -1794,12 +1799,11 @@ class GameState {
     }
     val fighters=FighterWing()
     val combatRating get()=CombatRatings.player(this)
-    fun canLaunchFighters(kind:FighterWing.Kind)=!wormhole.active&&!manualCruise&&!docking.locked&&hp>0&&pose.speed==0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&fighters.airborne(kind)==0&&fighters.available(kind)>0
+    fun canLaunchFighters(kind:FighterWing.Kind)=!wormhole.active&&!manualCruise&&!docking.locked&&hp>0&&abs(pose.speed)<=flightProfile.forward&&cruiseIntensity<=.1f&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&interstellarDestination==null&&fighters.available(kind)>0
     fun toggleFighters(kind:FighterWing.Kind,count:Int=2):Boolean{
-        if(fighters.airborne(kind)>0){fighters.recall(kind);return true}
-        val actual=minOf(count,fighters.available(kind))
-        if(!canLaunchFighters(kind)||!fighters.start(this,kind,actual))return false
-        pose=motion.restoreStopped(pose);log(kind.label+": выпуск "+actual+" аппаратов");return true
+        if(!canLaunchFighters(kind)||!FighterWing.validLaunchCount(count,fighters.available(kind))||!fighters.start(this,kind,count))return false
+        val group=fighters.groups(kind).last()
+        log(kind.label+": звено "+group.id+" · выпуск "+count+" аппаратов");return true
     }
     val canLaunchScout get()=!wormhole.active&&!manualCruise&&!docking.locked&&scout.integrity.available>0&&hp>0&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!scout.active&&pose.speed==0&&energy>=ScoutDrone.COST
     fun toggleScout():Boolean{

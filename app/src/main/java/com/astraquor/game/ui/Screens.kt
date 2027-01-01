@@ -583,6 +583,19 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         }
         parent.addView(row)
     }
+    private fun fighterGroupsText(kind:FighterWing.Kind):String{
+        val groups=s.fighters.groups(kind)
+        return if(groups.isEmpty())"В ангаре" else groups.joinToString(" · "){"Зв. "+it.id+": "+it.count+(if(it.returning)" ↩" else "")}
+    }
+    private fun recallFighterGroups(kind:FighterWing.Kind){
+        val groups=s.fighters.groups(kind)
+        if(groups.isEmpty())return
+        if(groups.size==1){s.fighters.recall(kind);changed();resumeFlight();return}
+        val actions=groups.filterNot{it.returning}.map{g->
+            ("Звено "+g.id+" · "+g.count+" аппарата · "+g.status) to {s.fighters.recallGroup(g.id);changed();resumeFlight()}
+        }+listOf("Вернуть все звенья" to {s.fighters.recall(kind);changed();resumeFlight()})
+        MissionUi.show(t,"Возврат авиации",kind.label,"Выберите звено для возвращения на М7.",actions,close="Отмена")
+    }
     private fun notice(text:String){audio?.playNotice();Toast.makeText(t.c,text,Toast.LENGTH_SHORT).show()}
     private fun update(page:String){changed();open(page)}
     private fun line(parent:LinearLayout,title:String,detail:String,buttons:List<Pair<String,()->Unit>> = emptyList()){
@@ -2932,7 +2945,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                                 card.addView(status)
                                 card.addView(HudMeter(t,0xff54cba3.toInt(),FighterWing.COUNT_PER_KIND).apply{value=available},LinearLayout.LayoutParams(-1,t.dp(5)))
                                 card.addView(t.text("В полёте: "+s.fighters.airborne(kind)+" · Потери: "+(FighterWing.COUNT_PER_KIND-s.fighters.total(kind)),10f,t.muted))
-                                card.addView(t.text(s.fighters.status(kind),10f,t.muted))
+                                card.addView(t.text(fighterGroupsText(kind),10f,t.muted).apply{maxLines=2})
                                 val actions=t.row()
                                 for(n in FighterWing.launchSizes+listOf(-1)){
                                     val count=if(n<0)available else n
@@ -2941,7 +2954,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                                     }.apply{isEnabled=s.canLaunchFighters(kind)&&FighterWing.validLaunchCount(count,available)},LinearLayout.LayoutParams(0,t.compactHeight(30,24),1f))
                                 }
                                 card.addView(actions)
-                                card.addView(flat("Отозвать"){s.fighters.recall(kind);changed();resumeFlight()}.apply{isEnabled=s.fighters.airborne(kind)>0},LinearLayout.LayoutParams(-1,t.compactHeight(29,23)))
+                                card.addView(flat(if(s.fighters.groups(kind).size>1)"Отозвать звено" else "Отозвать"){recallFighterGroups(kind)}.apply{isEnabled=s.fighters.airborne(kind)>0},LinearLayout.LayoutParams(-1,t.compactHeight(29,23)))
                                 if(s.lostAirframes(item)>0)card.addView(flat("Пополнить · запас "+s.productionQuantity(item)){
                                     val count=s.replenishHangar(item,Int.MAX_VALUE)
                                     if(count>0){changed();render()}else notice("Нужны готовые аппараты и остановка М7")
@@ -3007,7 +3020,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     line.addView(MaterialGlyph(t,item),LinearLayout.LayoutParams(t.dp(48),t.dp(36)))
                     val labels=t.column()
                     labels.addView(t.text(kind.label+" · "+(if(kind==FighterWing.Kind.LIGHT)"Кинетические пулемёты" else "Лазеры + ракеты"),11f,t.orange,true))
-                    labels.addView(t.text("В ангаре "+s.fighters.available(kind)+" · вылет "+s.fighters.airborne(kind)+" · потери "+(FighterWing.COUNT_PER_KIND-s.fighters.total(kind))+" · "+s.fighters.status(kind),10f,t.white))
+                    labels.addView(t.text("В ангаре "+s.fighters.available(kind)+" · вылет "+s.fighters.airborne(kind)+" · потери "+(FighterWing.COUNT_PER_KIND-s.fighters.total(kind))+" · "+fighterGroupsText(kind),10f,t.white))
                     line.addView(labels,LinearLayout.LayoutParams(0,-2,1f));card.addView(line)
                     val actions=t.row()
                     for(n in FighterWing.launchSizes+listOf(-1)){
@@ -3017,7 +3030,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                         }
                         actions.addView(btn,LinearLayout.LayoutParams(0,t.dp(29),1f))
                     }
-                    actions.addView(t.button("Отозвать"){s.fighters.recall(kind);changed();resumeFlight()}.apply{isEnabled=s.fighters.airborne(kind)>0;textSize=10f},LinearLayout.LayoutParams(0,t.dp(29),1.5f))
+                    actions.addView(t.button(if(s.fighters.groups(kind).size>1)"Отозвать звено" else "Отозвать"){recallFighterGroups(kind)}.apply{isEnabled=s.fighters.airborne(kind)>0;textSize=10f},LinearLayout.LayoutParams(0,t.dp(29),1.5f))
                     if(s.lostAirframes(item)>0)actions.addView(t.button("Пополнить"){
                         if(s.replenishHangar(item,Int.MAX_VALUE)>0)update(page)else notice("Нужны готовые аппараты и остановка М7")
                     }.apply{isEnabled=s.replaceableAirframes(item)>0;textSize=9f},LinearLayout.LayoutParams(0,t.dp(29),1.5f))
@@ -3093,9 +3106,11 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     status.text=when{
                             selected==s.sector->"Вы находитесь здесь"
                             !s.prologue.navigationUnlocked->"Восстановите М7 для межзвёздного прыжка"
+                            s.deckGroupActive&&s.inJumpRange(selected)->s.deckReturnMessage
                             s.inJumpRange(selected)->if(jumps==1)"Один прыжок · доступно" else "Дальний прыжок · "+jumps+" переходов · доступно"
                             else->"Прыжков: "+((jumps+s.jumpRange-1)/s.jumpRange)+" · следующий: "+(route.getOrNull(s.jumpRange)?.name?:"—")
                         }
+                    status.setTextColor(if(s.deckGroupActive&&selected!=s.sector&&s.inJumpRange(selected))t.gold else t.muted)
                     confirm.isEnabled=s.canJumpTo(selected)
                     confirm.text=if(selected==s.sector)"ТЕКУЩАЯ СИСТЕМА" else if(s.inJumpRange(selected))if(jumps>1)"ДАЛЬНИЙ ПРЫЖОК" else "ПРЫЖОК" else "ВНЕ ДАЛЬНОСТИ"
                 }
@@ -3119,9 +3134,15 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 split.addView(detailScroll,LinearLayout.LayoutParams(0,-1,2f))
                 body.addView(split,LinearLayout.LayoutParams(-1,0,1f))
                 confirm.setOnClickListener{
-                    if(s.requestInterstellarJump(selected)){changed();resumeFlight()}else notice("Прыжок недоступен. Проверьте стыковку и возвращение палубных аппаратов.")
+                    val deployed=s.deckGroupActive
+                    if(s.requestInterstellarJump(selected)){changed();resumeFlight()}else{
+                        if(deployed){changed();notice(s.deckReturnMessage);refreshSelection()}
+                        else notice("Прыжок недоступен. Проверьте стыковку и маршрут.")
+                    }
                 }
                 refreshSelection()
+                var lastDeckActive=s.deckGroupActive
+                WorkshopLineUi.watch(details){if(lastDeckActive!=s.deckGroupActive){lastDeckActive=s.deckGroupActive;refreshSelection()}}
             }
             "Настройки"->{
                 val split=t.row().apply{gravity=android.view.Gravity.TOP}

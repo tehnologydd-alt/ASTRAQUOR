@@ -239,6 +239,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         celestialResearch.visibility=if(site!=null)View.VISIBLE else View.GONE
         val transit=site!=null&&site.kind==ResearchKind.WORMHOLE&&s.research.complete(site)
         celestialResearch.text=if(transit)"ПРОСТРАНСТВЕННЫЙ ПЕРЕХОД" else if(site!=null&&s.research.complete(site))"ИЗУЧЕНО" else if(site!=null&&s.relicDecoder.target==site)"РАСШИФРОВКА · "+s.relicDecoder.percent+"%" else "ИССЛЕДОВАТЬ"
+        if(transit&&s.deckGroupActive)celestialInfo.append("\n"+s.deckReturnMessage)
         celestialResearch.isEnabled=site?.let{if(transit)s.canEnterWormhole(it) else s.canStudy(it)}==true
         celestialFly.text=if(active)"СТОП АП" else "ЛЕТЕТЬ"
         celestialFly.isEnabled=active||s.canStartPlanetRoute(body)
