@@ -26,12 +26,7 @@ object MissionUi {
         root.addView(t.text(title,17f,t.white,true))
         if(subtitle.isNotEmpty())root.addView(t.text(subtitle,13f,t.gold,true))
         val content=t.column()
-        val asset=portraitAsset?:when(subtitle){
-            "Командир конвоя"->"mission_portraits/representative_0.webp"
-            "Командир охраны"->"mission_portraits/interceptor_1.webp"
-            "Представитель фракции"->"mission_portraits/representative_1.webp"
-            else->com.astraquor.game.model.CrewMember.values().firstOrNull{it.fullName.equals(subtitle,true)||it==com.astraquor.game.model.CrewMember.ASTRA&&subtitle.equals("АСТРА",true)}?.let{"crew/${it.name.lowercase()}.webp"}
-        }
+        val asset=portraitAsset?:com.astraquor.game.model.DialoguePortraits.speaker(subtitle)
         val bitmap=asset?.let{runCatching{t.c.assets.open("art/"+it).use{stream->android.graphics.BitmapFactory.decodeStream(stream)}}.getOrNull()}
         val header=t.row()
         if(bitmap!=null)header.addView(android.widget.ImageView(t.c).apply{setImageBitmap(bitmap);scaleType=android.widget.ImageView.ScaleType.FIT_CENTER;contentDescription=subtitle},LinearLayout.LayoutParams(t.dp(100),t.dp(100)))

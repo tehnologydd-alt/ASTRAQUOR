@@ -187,6 +187,7 @@ class GameState {
     fun encodePirates()=pirates.encode()
     fun restorePirates(value:String?)=pirates.restore(value)
     val pirateDemand get()=pirates.demand(sector)
+    val pirateSpeakerFaction get()=pirates.demandSpeakerFaction(sector)
     val pirateRansom get()=PirateFleet.RANSOM
     fun answerPirates(pay:Boolean):Boolean{
         if(pay&&credits<pirateRansom)return false

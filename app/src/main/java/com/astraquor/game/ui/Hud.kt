@@ -458,7 +458,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
     }
     private fun taskDialog(title:String,node:()->StoryCampaign.Node,choose:(Int)->Boolean){
         releaseCameraControls()
-        MissionUi.dialogue(t,title,node){i->choose(i).also{if(it){changed();taskSignature="";refreshNavigationTab()}}}
+        MissionUi.dialogue(t,title,node,portrait={n->DialoguePortraits.campaign(title,n.speaker,s.storyCampaign.scoutFaction,s.storyCampaign.interceptorFaction)}){i->choose(i).also{if(it){changed();taskSignature="";refreshNavigationTab()}}}
     }
     private fun missionDialog(title:String,description:String){
         releaseCameraControls()
@@ -507,7 +507,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         }
         dynamic.forEach{c->
             val issuer=(if(c.issuerId.startsWith("scout_"))"Командир разведки" else if(c.issuerId.startsWith("interceptor_"))"Командир охраны" else "Представитель фракции")+" · "+c.faction.label
-            val portrait="mission_portraits/"+c.issuerId+".webp"
+            val portrait=DialoguePortraits.contract(c.faction,c.issuerId)
             val reward=buildString{
                 if(c.reward.credits>0)append("\nКредиты: "+c.reward.credits)
                 c.reward.materials.forEach{(item,n)->append("\n"+item.label+": "+n+" "+item.unit)}
@@ -534,7 +534,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
             if(c.status==DynamicContracts.Status.ACCEPTED&&c.freight!=null&&c.reserved==c.freight.quantity&&
                 s.currentSystem.id==c.destinationSystem&&s.dockedStation==c.freight.station)actions.add("СДАТЬ ГРУЗ" to {
                 if(s.deliverDynamicFreight(c.id)){changed();taskSignature="";refreshNavigationTab()}
-                else MissionUi.show(t,c.kind.label,issuer,"Недостаточно требуемого груза.")
+                else MissionUi.show(t,c.kind.label,issuer,"Недостаточно требуемого груза.",portraitAsset=portrait)
             })
             if(c.status==DynamicContracts.Status.ACCEPTED&&c.kind==DynamicContracts.Kind.RESCUE&&c.destinationSystem==s.currentSystem.id){
                 actions.add("ЛЕТЕТЬ К" to {if(s.routeToRescue(c.id))changed()})
@@ -681,12 +681,12 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
                 val response=s.demandCargo(id)
                 changed()
                 when(response){
-                    CargoDemand.RELEASED->MissionUi.show(t,c.name,"Связь","Груз сброшен. Контейнер доступен в разделе цели «Груз в космосе».")
-                    CargoDemand.REFUSED->MissionUi.show(t,c.name,"Связь","Отказываемся выполнять требование.",listOf("Объявить угрозой" to {confirmShipThreat(id)}),"Прекратить связь")
-                    CargoDemand.EMPTY->MissionUi.show(t,c.name,"Связь","На борту нет груза.")
+                    CargoDemand.RELEASED->MissionUi.show(t,c.name,"Связь","Груз сброшен. Контейнер доступен в разделе цели «Груз в космосе».",portraitAsset=DialoguePortraits.faction(c.faction))
+                    CargoDemand.REFUSED->MissionUi.show(t,c.name,"Связь","Отказываемся выполнять требование.",listOf("Объявить угрозой" to {confirmShipThreat(id)}),"Прекратить связь",portraitAsset=DialoguePortraits.faction(c.faction))
+                    CargoDemand.EMPTY->MissionUi.show(t,c.name,"Связь","На борту нет груза.",portraitAsset=DialoguePortraits.faction(c.faction))
                     CargoDemand.UNAVAILABLE->MissionUi.show(t,"Связь","АСТРА","Контакт больше недоступен.")
                 }
-            },"Объявить угрозой" to {confirmShipThreat(id)}),"Закрыть канал")
+            },"Объявить угрозой" to {confirmShipThreat(id)}),"Закрыть канал",portraitAsset=DialoguePortraits.faction(c.faction))
     }
     private fun confirmShipThreat(id:Int){
         val c=s.trafficContacts.firstOrNull{it.id==id&&s.canHail(it)}?:return
@@ -698,7 +698,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         if(!s.pirateDemand)return
         MissionUi.show(t,"Входящая связь","Пиратская группа","Передайте "+s.pirateRansom+" кр. и мы уйдём. Отказ означает бой.",listOf(
             "Заплатить" to {if(!s.answerPirates(true))android.widget.Toast.makeText(t.c,"Недостаточно кредитов или запрос истёк",android.widget.Toast.LENGTH_SHORT).show();changed()},
-            "Отказать" to {s.answerPirates(false);changed()}),"Позже")
+            "Отказать" to {s.answerPirates(false);changed()}),"Позже",portraitAsset=DialoguePortraits.faction(s.pirateSpeakerFaction,DialoguePortraits.Role.INTERCEPTOR))
     }
     private fun showWrecks(){
         val wrecks=s.visibleWrecks()

@@ -4,6 +4,8 @@ package com.astraquor.game.model
 class ConvoyCampaign {
     companion object {
         const val TITLE="Исчезнувший конвой"
+        const val CIVILIAN_FACTION=0
+        const val GUARD_FACTION=1
         private fun c(text:String,next:String)=StoryCampaign.Choice(text,next)
         private fun n(speaker:String,text:String,vararg choices:StoryCampaign.Choice)=StoryCampaign.Node(speaker,text,choices.toList())
         val nodes=mapOf(
@@ -77,7 +79,7 @@ class ConvoyCampaign {
         if(result.isNotEmpty()||name!=sector||sector.isEmpty()||nodeId in listOf("start","briefing","deferred","search"))return emptyList()
         return (0..4).filter{ship(920000+it).hullFraction>0f&&(it<3||!deliveryActive||nodeId=="rescue")}.map{i->
             val civilian=i<3
-            val faction=if(civilian)0 else 1
+            val faction=if(civilian)CIVILIAN_FACTION else GUARD_FACTION
             val m=ship(920000+i);val fit=m.fit
             TrafficContact(920000+i,if(civilian)"Грузовой корабль "+(i+1) else "Охрана конвоя "+(i-2),civilian,0,TrafficHull(60,30.0,18.0),anchor+TrafficPoint((i%3-1)*700.0,0.0,if(civilian)0.0 else 1800.0),0f,0f,TrafficPhase.TRANSIT,-1,"",if(escorting&&civilian)"Сопровождение" else "Остановка",loadout=fit,faction=faction,hullFraction=m.hullFraction,armorPoints=m.armor,shieldPoints=m.shield,missileMask=m.missileMask,velocity=if(escorting&&destination!=null&&anchor.distance(destination!!)>1500.0)(destination!!-anchor).unit()*travelSpeed else NpcFlight.ZERO).withTravelHeading()
         }

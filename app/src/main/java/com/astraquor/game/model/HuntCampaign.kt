@@ -3,6 +3,7 @@ package com.astraquor.game.model
 class HuntCampaign {
     companion object {
         const val TITLE="Охота за M7"
+        const val PURSUER_FACTION=1
         private fun c(text:String,next:String)=StoryCampaign.Choice(text,next)
         private fun n(speaker:String,text:String,vararg choices:StoryCampaign.Choice)=StoryCampaign.Node(speaker,text,choices.toList())
         val nodes=mapOf(
@@ -62,14 +63,14 @@ class HuntCampaign {
     }
     fun contacts(name:String):List<TrafficContact>{
         if(!combatBriefed||name!=sector||sector.isEmpty()||delay>0.0||nodeId !in listOf("refuse","ally")||result.isNotEmpty())return emptyList()
-        return (930000..930003).filter{ship(it).hullFraction>0f}.map{id->val m=ship(id);val i=id-930000;TrafficContact(id,if(i==0)"Командный корабль преследователей" else "Перехватчик M7 "+i,false,if(i==0)2 else 0,TrafficHull(if(i==0)180 else 60,30.0,18.0),anchor+TrafficPoint(0.0,(i-1)*500.0,i*700.0),NpcFlight.yaw(course),NpcFlight.pitch(course),TrafficPhase.TRANSIT,-1,"","Преследование M7",loadout=m.fit,faction=1,hullFraction=m.hullFraction,armorPoints=m.armor,shieldPoints=m.shield,missileMask=m.missileMask,velocity=travel,roll=roll).withTravelHeading()}
+        return (930000..930003).filter{ship(it).hullFraction>0f}.map{id->val m=ship(id);val i=id-930000;TrafficContact(id,if(i==0)"Командный корабль преследователей" else "Перехватчик M7 "+i,false,if(i==0)2 else 0,TrafficHull(if(i==0)180 else 60,30.0,18.0),anchor+TrafficPoint(0.0,(i-1)*500.0,i*700.0),NpcFlight.yaw(course),NpcFlight.pitch(course),TrafficPhase.TRANSIT,-1,"","Преследование M7",loadout=m.fit,faction=PURSUER_FACTION,hullFraction=m.hullFraction,armorPoints=m.armor,shieldPoints=m.shield,missileMask=m.missileMask,velocity=travel,roll=roll).withTravelHeading()}
     }
     var protectionSector=""
         private set
     fun prepareProtection(name:String){
         if(nodeId!="ally"||protectionSector.isNotEmpty())return
         val origin=GalaxyCatalog.find(name)
-        protectionSector=GalaxyCatalog.systems.filter{it.stationFaction!=null&&it.stationFaction!=1&&it.stations.isNotEmpty()}.minByOrNull{if(origin==null)0.0 else (it.x-origin.x)*(it.x-origin.x)+(it.y-origin.y)*(it.y-origin.y)}?.name.orEmpty()
+        protectionSector=GalaxyCatalog.systems.filter{it.stationFaction!=null&&it.stationFaction!=PURSUER_FACTION&&it.stations.isNotEmpty()}.minByOrNull{if(origin==null)0.0 else (it.x-origin.x)*(it.x-origin.x)+(it.y-origin.y)*(it.y-origin.y)}?.name.orEmpty()
     }
     fun acceptProtection(name:String,docked:Boolean):Boolean{
         if(nodeId!="ally"||result.isNotEmpty()||!docked||name!=protectionSector||name.isEmpty())return false

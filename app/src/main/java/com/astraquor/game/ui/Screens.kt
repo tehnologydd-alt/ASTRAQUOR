@@ -226,16 +226,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         racePortraits.getOrNull(i)?.let{setImageBitmap(it)}
         contentDescription="Портрет представителя расы "+Catalog.factions[i].name
     }
-    private fun missionSpeaker(body:LinearLayout,node:StoryCampaign.Node){
+    private fun missionSpeaker(body:LinearLayout,node:StoryCampaign.Node,campaign:String){
         val speaker=node.speaker
-        val asset=when(speaker){
-            "Командир разведчика"->"mission_portraits/scout_${s.storyCampaign.scoutFaction}.webp"
-            "Командир перехватчиков"->"mission_portraits/interceptor_${s.storyCampaign.interceptorFaction}.webp"
-            "Командир конвоя"->"mission_portraits/representative_0.webp"
-            "Командир охраны"->"mission_portraits/interceptor_1.webp"
-            "Представитель фракции"->"mission_portraits/representative_1.webp"
-            else->CrewMember.values().firstOrNull{it.fullName.equals(speaker,true)|| (it==CrewMember.ASTRA&&speaker.equals("АСТРА",true))}?.let{"crew/${it.name.lowercase()}.webp"}
-        }
+        val asset=DialoguePortraits.campaign(campaign,speaker,s.storyCampaign.scoutFaction,s.storyCampaign.interceptorFaction)
         val bitmap=asset?.let{runCatching{t.c.assets.open("art/"+it).use{stream->android.graphics.BitmapFactory.decodeStream(stream)}}.getOrNull()}
         val row=t.row()
         if(bitmap!=null)row.addView(ImageView(t.c).apply{setImageBitmap(bitmap);scaleType=ImageView.ScaleType.FIT_CENTER;contentDescription=speaker},LinearLayout.LayoutParams(t.dp(100),t.dp(100)))
@@ -369,7 +362,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     "Восстанавливает до 8 репутации."+if(!contact)" Требуется сектор фракции." else if(s.credits<cost)" Недостаточно кредитов." else "",
                     "Выплатить",contact&&s.credits>=cost){
                     MissionUi.show(t,Catalog.factions[i].name,"Компенсация","Выплатить "+cost+" кр. за восстановление отношений?",
-                        listOf("Выплатить" to {if(s.payFactionReparation(i)){changed();render()}else notice("Условия изменились")}),"Отмена")
+                        listOf("Выплатить" to {if(s.payFactionReparation(i)){changed();render()}else notice("Условия изменились")}),"Отмена",portraitAsset=DialoguePortraits.faction(i))
                 }
                 info.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(4)})
             }
@@ -409,7 +402,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         labels.addView(progressRow)
         labels.addView(t.text(credits.toString()+" кр."+(if(reputation>0)" · до +"+reputation+" реп." else ""),10.5f,t.gold,true))
         if(reason!=null)labels.addView(t.text(reason,9.5f,0xffffa46c.toInt()).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END})
-        fun details(){MissionUi.show(t,title,issuer,objective+"\n\n"+status+" · "+progress.coerceIn(0,target)+" / "+target+"\nНаграда: "+credits+" кр."+(if(reputation>0)" · до +"+reputation+" репутации" else "")+(reason?.let{"\n"+it}?:""))}
+        fun details(){MissionUi.show(t,title,issuer,objective+"\n\n"+status+" · "+progress.coerceIn(0,target)+" / "+target+"\nНаграда: "+credits+" кр."+(if(reputation>0)" · до +"+reputation+" репутации" else "")+(reason?.let{"\n"+it}?:""),portraitAsset=DialoguePortraits.faction(faction))}
         labels.setOnClickListener{details()}
         card.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
         val button=t.goldButton(action?:"Подробнее"){if(action!=null&&perform!=null)perform() else details()}.apply{isEnabled=action==null||enabled;textSize=10f;maxLines=2}
@@ -2498,7 +2491,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 body.addView(t.text("Источник сигнала: "+s.storyCampaign.encounterSector,12f,t.muted))
                 if(s.storyCampaign.missionResult.isNotEmpty())body.addView(t.text(s.storyCampaign.missionResult,14f,t.gold,true))
                 val dialogue=s.storyCampaign.current
-                missionSpeaker(body,dialogue)
+                missionSpeaker(body,dialogue,"Сигнал из пустоты")
                 dialogue.choices.forEachIndexed{i,choice->
                     body.addView(missionAction(choice.text){if(chooseCampaignWithNotice(1,i))update(page)})
                 }
@@ -2517,7 +2510,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
                 else if(s.convoyCampaign.result.isEmpty()&&s.convoyCampaign.escorting){body.addView(t.text("Сопровождение до станции",13f,t.gold));s.convoyCampaign.leaderId?.let{id->body.addView(missionAction("Следовать за конвоем"){if(s.startShipRoute(id))update(page)})}}
                 val convoy=s.convoyCampaign.current
-                missionSpeaker(body,convoy)
+                missionSpeaker(body,convoy,ConvoyCampaign.TITLE)
                 convoy.choices.forEachIndexed{i,choice->body.addView(missionAction(choice.text){if(chooseCampaignWithNotice(2,i))update(page)})}
                 if(s.convoyCampaign.nodeId=="search")body.addView(t.text("Сектор поиска: "+s.convoyCampaign.sector+" · найдите ионную аномалию и активируйте сканер",12f,t.gold))
                 if(convoy.outcome.isNotEmpty())body.addView(t.text(convoy.outcome,12f,t.gold))
@@ -2585,7 +2578,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     }
                     if(s.huntCampaign.needsBriefing)s.campaignReadinessBlock(6)?.let{body.addView(t.text(it,12f,t.muted))}
                     val hunt=s.huntCampaign.current
-                    missionSpeaker(body,hunt)
+                    missionSpeaker(body,hunt,HuntCampaign.TITLE)
                     hunt.choices.forEachIndexed{i,choice->body.addView(missionAction(choice.text){if(chooseCampaignWithNotice(6,i))update(page)})}
                     if(hunt.outcome.isNotEmpty())body.addView(t.text(hunt.outcome,12f,t.gold))
                 }
@@ -2652,7 +2645,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             if(ready)actions.add("Забрать награду" to {if(s.claimDynamicContract(c.id))update(page) else notice("Не удалось получить награду. Проверьте свободное место в трюме.")})
                             if(s.battleContractLocal(c.id))actions.add("Лететь к / Следовать" to {s.routeToBattleContract(c.id);changed()})
                             if(c.status==DynamicContracts.Status.ACCEPTED&&(c.kind==DynamicContracts.Kind.RECON||c.kind==DynamicContracts.Kind.SALVAGE))actions.add("Лететь к" to {s.routeToContractSearch(c.id);changed()})
-                            MissionUi.show(t,title,c.faction.label,detail,actions,portraitAsset="mission_portraits/"+c.issuerId+".webp",reward=c.reward,reputation=c.difficulty.reputationPercent)
+                            MissionUi.show(t,title,c.faction.label,detail,actions,portraitAsset=DialoguePortraits.contract(c.faction,c.issuerId),reward=c.reward,reputation=c.difficulty.reputationPercent)
                         }
                         if(c.status==DynamicContracts.Status.ACCEPTED)missionTrackingButton(wrapper,MissionTracking.dynamic(c.id),page)
                         if(s.dynamicContracts.unread(c.id))wrapper.addView(t.text("● Новое задание",10f,0xffff4141.toInt(),true),0)

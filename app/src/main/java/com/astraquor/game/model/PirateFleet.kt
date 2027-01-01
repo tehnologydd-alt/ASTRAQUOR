@@ -104,6 +104,7 @@ internal class PirateFleet{
         return ship.health.damage(n)
     }
     fun demand(system:String)=raids[GalaxyCatalog.get(system).id]?.let{it.target==null&&it.phase==Phase.DEMAND&&it.ships.any{ship->ship.health.alive}}==true
+    fun demandSpeakerFaction(system:String):Int? = if(demand(system)) raids[GalaxyCatalog.get(system).id]?.ships?.firstOrNull{it.health.alive}?.faction else null
     fun answer(system:String,pay:Boolean):Boolean{
         if(!demand(system))return false
         val r=raids[GalaxyCatalog.get(system).id]?:return false

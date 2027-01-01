@@ -98,7 +98,7 @@ class MainActivity:AndroidApplication(){
         rewardDialog=MissionUi.show(Theme(this),"Первый контакт · "+Catalog.factions[faction].name,"Представитель фракции",
             state.firstContactMessage(faction)+"\n\nАСТРА: Капитан, мы на чужой территории. Рекомендую сообщить о мирных намерениях.",
             actions=listOf("Мы прибыли случайно. Наши намерения мирные." to {reply(true)}),
-            close="Не раскрывать намерения",mandatory=true,onClose={reply(false)},
+            close="Не раскрывать намерения",mandatory=true,onClose={reply(false)},portraitAsset=DialoguePortraits.faction(faction),
             onDismiss={rewardDialog=null;showNextReward()})
     }
     private val flightTick=object:Runnable{
@@ -511,7 +511,7 @@ class MainActivity:AndroidApplication(){
         if(isFinishing||isDestroyed)return
         val hunt=state.huntCampaign
         if(hunt.current.choices.isEmpty())return
-        com.astraquor.game.ui.MissionUi.dialogue(com.astraquor.game.ui.Theme(this),com.astraquor.game.model.HuntCampaign.TITLE,{hunt.current},terminal={if(hunt.needsBriefing){huntBriefingShown=false;showHuntBriefing()}}){i->
+        com.astraquor.game.ui.MissionUi.dialogue(com.astraquor.game.ui.Theme(this),com.astraquor.game.model.HuntCampaign.TITLE,{hunt.current},portrait={node->DialoguePortraits.campaign(HuntCampaign.TITLE,node.speaker)},terminal={if(hunt.needsBriefing){huntBriefingShown=false;showHuntBriefing()}}){i->
             chooseCampaignWithNotice(6,i).also{if(it){if(hunt.needsBriefing)huntBriefingShown=true;if(!suppressSave)store.save(state);hud.refresh()}}
         }
     }
@@ -527,18 +527,14 @@ class MainActivity:AndroidApplication(){
     private fun showConvoyDialogue(){
         val node=state.convoyCampaign.current
         if(node.choices.isEmpty()||isFinishing||isDestroyed)return
-        com.astraquor.game.ui.MissionUi.dialogue(com.astraquor.game.ui.Theme(this),"Входящая связь",{state.convoyCampaign.current}){index->
+        com.astraquor.game.ui.MissionUi.dialogue(com.astraquor.game.ui.Theme(this),"Входящая связь",{state.convoyCampaign.current},portrait={node->DialoguePortraits.campaign(ConvoyCampaign.TITLE,node.speaker)}){index->
             chooseCampaignWithNotice(2,index).also{if(it){if(!suppressSave)store.save(state);hud.refresh()}}
         }
     }
     private fun showStoryDialogue(){
         if(isFinishing||isDestroyed||state.storyCampaign.current.choices.isEmpty())return
         com.astraquor.game.ui.MissionUi.dialogue(com.astraquor.game.ui.Theme(this),"Входящая связь",{state.storyCampaign.current},
-            portrait={node->when(node.speaker){
-                "Командир разведчика"->"mission_portraits/scout_${state.storyCampaign.scoutFaction}.webp"
-                "Командир перехватчиков"->"mission_portraits/interceptor_${state.storyCampaign.interceptorFaction}.webp"
-                else->null
-            }},terminal={if(state.storyCampaign.nodeId in listOf("protect","contract"))showStoryFollowPrompt()}){index->
+            portrait={node->DialoguePortraits.campaign("Сигнал из пустоты",node.speaker,state.storyCampaign.scoutFaction,state.storyCampaign.interceptorFaction)},terminal={if(state.storyCampaign.nodeId in listOf("protect","contract"))showStoryFollowPrompt()}){index->
             chooseCampaignWithNotice(1,index).also{if(it){if(!suppressSave)store.save(state);hud.refresh()}}
         }
     }
