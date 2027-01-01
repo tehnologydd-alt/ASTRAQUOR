@@ -12,6 +12,16 @@ class VektarBadge(private val badgeColor:Int,private val faction:Int=0):Drawable
     override fun draw(canvas:Canvas){
         val b=bounds;val size=minOf(b.width(),b.height()).toFloat()
         val cx=b.exactCenterX();val cy=b.exactCenterY()
+        if(faction==4){
+            path.reset();path.fillType=Path.FillType.EVEN_ODD
+            for(poly in com.astraquor.game.render.PirateInsignia.contours){
+                val first=poly.first();path.moveTo(cx+first.x*size,cy+first.y*size)
+                for(p in poly.drop(1))path.lineTo(cx+p.x*size,cy+p.y*size)
+                path.close()
+            }
+            canvas.drawPath(path,paint)
+            return
+        }
         path.reset()
         for(t in triangles){
             path.moveTo(cx+t.a.x*size,cy+t.a.y*size)

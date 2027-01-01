@@ -265,8 +265,11 @@ object AsteroidModel{
         for(n in listOf(Vector3(0f,.65f,1f),Vector3(1f,.45f,0f),Vector3(0f,.65f,-1f),Vector3(-1f,.45f,0f)).map{it.nor()}){
             val u=Vector3.Y.cpy().crs(n).nor();val v=n.cpy().crs(u).nor()
             fun dir(x:Float,y:Float)=n.cpy().mulAdd(u,x*.43f).mulAdd(v,-y*.43f).nor()
-            for(r in PirateInsignia.rectangles){
-                panel(skull,dir(r.x0,r.y0),dir(r.x1,r.y0),dir(r.x1,r.y1),dir(r.x0,r.y1),.022f)
+            for(t in PirateInsignia.triangles){
+                val a=dir(t.a.x,t.a.y);val b=dir(t.b.x,t.b.y);val c=dir(t.c.x,t.c.y)
+                val va=vertex(a,.022f);val vb=vertex(b,.022f);val vc=vertex(c,.022f)
+                val normal=vb.position.cpy().sub(va.position).crs(vc.position.cpy().sub(va.position))
+                if(normal.dot(a)>=0f)skull.triangle(va,vb,vc) else skull.triangle(va,vc,vb)
             }
         }
     }

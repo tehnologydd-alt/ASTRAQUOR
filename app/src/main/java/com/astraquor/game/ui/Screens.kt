@@ -756,6 +756,17 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             card.setOnClickListener{equipmentChoice[page]=i;open(page)}
             list.addView(card,LinearLayout.LayoutParams(-1,0,1f).apply{bottomMargin=t.dp(3)})
         }
+        if(page=="Двигатели"&&s.homeCampaign.blueprintUnlocked){
+            val installedDrive=s.homeCampaign.driveInstalled
+            val card=t.row().apply{background=menuSurface(t);setPadding(t.dp(2),0,t.dp(2),0)}
+            card.addView(HorizonBlueprintView(t,(1..HomeCampaign.REQUIRED).toSet()),LinearLayout.LayoutParams(0,-1,.65f))
+            val labels=t.column().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
+            labels.addView(t.text(LongRangeJumpDrive.TITLE,11f,t.gold,true))
+            labels.addView(t.text(if(installedDrive)"Установлен · "+s.jumpRange+" переходов" else "Изучен · изготовить",10f,if(installedDrive)0xff70e5a8.toInt() else t.muted))
+            card.addView(labels,LinearLayout.LayoutParams(0,-1,1.35f))
+            card.setOnClickListener{JumpDriveWorkshop.show(t,s){update(page)}}
+            list.addView(card,LinearLayout.LayoutParams(-1,0,1f).apply{bottomMargin=t.dp(3)})
+        }
         split.addView(list,LinearLayout.LayoutParams(0,-1,1.1f).apply{rightMargin=t.dp(4)})
         val details=detailPanel()
         details.addView(t.text(label(item),15f,t.white,true))
@@ -1727,7 +1738,6 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     "Выработка +10%",4,s::buyReactor,s::sellReactor,s::equipReactor)
             }
             "Двигатели"->{
-                if(s.homeCampaign.blueprintUnlocked)t.addButton(body,"Дальний прыжок · "+LongRangeJumpDrive.TITLE+" · "+s.jumpRange+" переходов"){JumpDriveWorkshop.show(t,s){update(page)}}
                 equipment(body,page,EngineType.values().toList(),s.engine.ordinal,s.upgrades[5],
                     {it.label},{it.price},{s.engineStock[it.ordinal]},{EnginePreview(t,it)},
                     {it.role+"\nТяга: расход при 100% мощности без манёвра и круиза."},
