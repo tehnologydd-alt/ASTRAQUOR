@@ -592,26 +592,21 @@ class CombatVisuals{
             mesh.end();Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND)
         }
     }
-    /** Scorch decals are surface-aligned; smoke is a bounded, expanding
-     * grey particle cloud; electrical sparks are a separate additive pass. */
+    private val scorchMeshes=HashMap<com.astraquor.game.model.HullDamage.Spot,List<HullScorch.Triangle>>()
+    /** Scorch decals follow hull triangles; smoke and sparks are separate passes. */
     fun drawHullDamage(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,
         spots:List<com.astraquor.game.model.HullDamage.Spot>,
         loadout:List<com.astraquor.game.model.TurretType?>,clock:Float){
-        if(spots.isEmpty())return
+        if(spots.isEmpty()){scorchMeshes.clear();return}
+        scorchMeshes.keys.retainAll(spots.toSet())
         cam=camera;count=0
         right.set(cam.direction).crs(cam.up).nor();up.set(cam.up).nor()
         val attitude=pose.rotation()
         fun scene(v:Vector3):Vector3{if(!local)attitude.transform(v);return v}
         fun center(s:com.astraquor.game.model.HullDamage.Spot)=Vector3(s.x,s.y,s.z)
         fun normal(s:com.astraquor.game.model.HullDamage.Spot)=Vector3(s.nx,s.ny,s.nz)
-        fun source(s:com.astraquor.game.model.HullDamage.Spot):Pair<Vector3,Vector3>{
-            val m=ArkonM7.flightHull.hardpoints.getOrNull(s.turret)
-            return if(m!=null&&loadout.getOrNull(s.turret)!=null)
-                Vector3(m.x,m.y+com.astraquor.game.model.TurretRig.PIVOT+m.radius*.72f,m.z) to Vector3(0f,1f,0f)
-            else center(s) to normal(s)
-        }
-        fun size(s:com.astraquor.game.model.HullDamage.Spot)=
-            (.18f+.010f*sqrt(s.points.toFloat())).coerceIn(.19f,.63f)
+        fun source(s:com.astraquor.game.model.HullDamage.Spot)=center(s) to normal(s)
+        fun size(s:com.astraquor.game.model.HullDamage.Spot)=HullScorch.radius(s)
         val leaking=spots.sortedByDescending{it.points+if(it.turret>=0)250 else 0}.take(7)
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST)
         Gdx.gl.glDepthFunc(GL20.GL_LEQUAL)
@@ -622,30 +617,8 @@ class CombatVisuals{
         mesh.begin(cam.combined,GL20.GL_TRIANGLES)
         try{
             for(s in spots){
-                val n=normal(s)
-                val tangent=n.cpy().crs(if(abs(n.y)<.9f)Vector3.Y else Vector3.X).nor()
-                val bitangent=n.cpy().crs(tangent).nor()
-                val p=center(s).mulAdd(n,.012f)
-                val radius=size(s)
-                val strength=(.58f+s.points/1000f).coerceAtMost(.98f)
-                val stretch=1.08f+(s.id%5)*.055f
-                // Distinct charred center, brown heat discoloration, irregular soot edge.
-                fun rim(i:Int,scale:Float):Vector3{
-                    val k=i%16
-                    val a=k*2f*PI.toFloat()/16f
-                    val r=radius*scale*(.79f+.17f*sin(k*4.37f+s.id*.93f)+.09f*cos(k*2.21f-s.id))
-                    return scene(p.cpy().mulAdd(tangent,r*cos(a)*stretch).mulAdd(bitangent,r*sin(a)/stretch))
-                }
-                val c=scene(p.cpy())
-                for(i in 0 until 16){
-                    val a=rim(i,.46f);val b=rim(i+1,.46f)
-                    val m=rim(i,.72f);val q=rim(i+1,.72f)
-                    val d=rim(i,1f);val e=rim(i+1,1f)
-                    tri(c,a,b,0x08090a,strength,strength*.92f,strength*.92f)
-                    tri(a,m,q,0x241914,strength*.84f,strength*.35f,strength*.35f)
-                    tri(a,q,b,0x241914,strength*.84f,strength*.35f,strength*.84f)
-                    tri(m,d,e,0x40332b,strength*.37f,0f,0f)
-                    tri(m,e,q,0x40332b,strength*.37f,0f,strength*.37f)
+                for(t in scorchMeshes.getOrPut(s){HullScorch.build(s)}){
+                    tri(scene(t.a.cpy()),scene(t.b.cpy()),scene(t.c.cpy()),t.rgb,t.aa,t.ab,t.ac)
                 }
             }
             // The vent releases irregular overlapping clouds, not a repeating

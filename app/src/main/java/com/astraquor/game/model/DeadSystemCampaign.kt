@@ -7,7 +7,7 @@ class DeadSystemCampaign {
         private fun c(text:String,next:String)=StoryCampaign.Choice(text,next)
         private fun n(speaker:String,text:String,vararg choices:StoryCampaign.Choice)=StoryCampaign.Node(speaker,text,choices.toList())
         val nodes=mapOf(
-            "start" to n("АСТРА","Получен повторяющийся сигнал из системы без действующих станций. Код сигнала совпадает с частью данных о двигателе M7.",c("Начать расследование","search")),
+            "start" to n("АСТРА","Капитан, после прекращения преследования мы выделили из записей необычный повторяющийся сигнал. Он идёт из системы без действующих станций. Его код совпадает с частью данных о двигателе М7.",c("Начать расследование","search")),
             "search" to StoryCampaign.Node("Адриан Кросс","Перейдите в указанную систему и активируйте сканер.",outcome="Найти источник сигнала"),
             "wreck" to n("Лея Сорен","Обнаружена сигнатура аварийного маяка. В памяти маяка сохранились координаты исследовательского архива.",c("Расшифровать координаты","archive")),
             "archive" to StoryCampaign.Node("Виктор Крамер","Приблизьтесь к координатам архива и повторите сканирование.",outcome="Восстановить архив"),

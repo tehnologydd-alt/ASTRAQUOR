@@ -815,14 +815,11 @@ class GameState {
         }
         val checkCampaigns=survey.activeSeconds>=nextCampaignCheck
         if(checkCampaigns)nextCampaignCheck=survey.activeSeconds+1.0
-        if(checkCampaigns&&!battle&&hp>0&&!docking.locked)revealReadyCampaigns()
-        if(checkCampaigns&&!huntCampaign.available&&!battle&&hp>0&&campaignBlock(6)==null){huntCampaign.unlock();storyCampaign.unread=true;log("АСТРА: входящий запрос по двигателю M7")}
+        if(checkCampaigns)revealReadyCampaigns()
         huntCampaign.prepareProtection(sector)
         val huntBefore=huntCampaign.result
         credits+=huntCampaign.advance(sector,pose,time)
         if(huntBefore.isEmpty()&&huntCampaign.result.isNotEmpty()){storyCampaign.unread=true;log("Сюжет: "+huntCampaign.result)}
-        if(checkCampaigns&&!deadCampaign.available&&!battle&&hp>0&&campaignBlock(5)==null){deadCampaign.unlock(sector);if(deadCampaign.available){storyCampaign.unread=true;log("АСТРА: неизвестный сигнал · "+deadCampaign.sector)}}
-        if(checkCampaigns&&!falseWarCampaign.available&&!battle&&hp>0&&campaignBlock(4)==null){falseWarCampaign.unlock(sector,diplomacy);storyCampaign.unread=true;log("АСТРА: дипломатический инцидент")}
         if(falseWarCampaign.completed&&!falseWarCampaign.settled){val reward=falseWarCampaign.settle(diplomacy);credits+=reward;storyCampaign.unread=true;log("Сюжет: "+falseWarCampaign.result+" · Награда: "+reward+" кр.")}
         if(checkCampaigns)collectCampaignScience()
         scriptedFighters.advance(sector,rawScriptedContacts(sector),TrafficPoint(pose.x,pose.y,pose.z),time,::storyHostile)
@@ -972,12 +969,22 @@ class GameState {
         else->false
     }
     internal fun revealReadyCampaigns(){
-        if(!convoyCampaign.offered&&campaignBlock(2)==null&&convoyCampaign.offer()){
-            storyCampaign.unread=true;log("АСТРА: входящий запрос на поиск конвоя")
+        // One narrative chapter at a time. Never interrupt a fight, docking or
+        // a hyperspace transit. Previously unlocked/accepted saves stay valid.
+        if(battle||hp<=0||docking.locked||wormhole.active)return
+        val id=nextStoryCampaign()?:return
+        if(campaignVisible(id)||campaignBlock(id)!=null)return
+        if(id==2&&prologue.active&&(0..3).none{prologue.factionKnown(it)})return
+        val message=when(id){
+            2->if(convoyCampaign.offer())"Входящий запрос: пропавший конвой. В манифесте упоминается пространственное оборудование." else null
+            6->{huntCampaign.unlock();"Перехвачен запрос на технические данные двигателя М7."}
+            5->{deadCampaign.unlock(sector);if(deadCampaign.available)"Получен повторяющийся сигнал из системы "+deadCampaign.sector else null}
+            4->{falseWarCampaign.unlock(sector,diplomacy);"Получено сообщение о дипломатическом инциденте. Требуется сверка с архивом."}
+            3->{earthCampaignOffered=true;"Обнаружена возможная земная сигнатура."}
+            // The first rescue is independently discovered in flight.
+            else->null
         }
-        if(!earthCampaignOffered&&campaignBlock(3)==null){
-            earthCampaignOffered=true;storyCampaign.unread=true;log("АСТРА: обнаружена возможная земная сигнатура")
-        }
+        if(message!=null){storyCampaign.unread=true;log("АСТРА: "+message)}
     }
     /** Unique technical reports are independent from credits and crystal fragments.
      * An unsuccessful or ignored rescue yields no data. Replaying never duplicates a report. */
@@ -1289,10 +1296,10 @@ class GameState {
     fun canContactFaction(faction:Int)=hp>0&&!wormhole.active&&faction in 0..3&&territoryFaction==faction&&prologue.factionKnown(faction)
     fun pendingFirstContact():Int?=territoryFaction?.takeIf{prologue.active&&prologue.navigationUnlocked&&!prologue.briefingPending&&!prologue.factionKnown(it)&&hp>0&&!battle&&!wormhole.active}
     fun firstContactMessage(faction:Int):String=when(faction){
-        0->"Неопознанное судно. Вы вошли в контролируемое пространство Векторов. Назовите принадлежность и цель присутствия. Не приближайтесь к военным объектам."
-        1->"Незнакомая сигнатура. Это территория Сиранов. Мы не знаем ваших намерений. Объясните причину появления."
-        2->"Чужой корабль, вы нарушили нашу границу. Назовите себя. Любое враждебное действие будет расценено как угроза."
-        else->"Мы обнаружили вас, незнакомцы. Вы на территории Элиоров. Сообщите, почему оказались здесь. Мы не давали разрешения на вход."
+        0->"Неопознанное судно, вы пересекли границу Вектаров. Назовите принадлежность и цель прибытия. До подтверждения ваших полномочий держитесь вдали от военных объектов."
+        1->"Ваш энергетический след не совпадает с известными нам сигнатурами. Вы на территории Сиранов. Объясните причину прибытия. Мы не можем считать вас безопасными."
+        2->"Чужой корабль, вы вошли в пространство Таргонов без разрешения. Назовите себя. Не приближайтесь к нашим добывающим комплексам и грузовым маршрутам."
+        else->"Мы давно заметили ваш след. Это пространство Элиоров. Кто вы и почему здесь? Не пытайтесь приблизиться к нашим закрытым объектам."
     }
     fun respondFirstContact(faction:Int,peaceful:Boolean):Boolean{
         if(pendingFirstContact()!=faction||!prologue.contact(faction))return false
@@ -1307,7 +1314,12 @@ class GameState {
     fun firstContactFollowUp(faction:Int,peaceful:Boolean):String{
         val name=Catalog.factions[faction].name
         val score=playerDiplomacy.reputation(faction)
-        val reply=if(peaceful)"Ваши объяснения приняты к сведению. Это не означает, что мы вам доверяем." else "Ваш отказ внесён в протокол. Мы продолжим наблюдение за вами."
+        val reply=when(faction){
+            0->if(peaceful)"Ваши объяснения зарегистрированы. Соблюдайте наши правила. Доверие придётся заслужить." else "Отказ зарегистрирован. Ваш корабль останется под наблюдением."
+            1->if(peaceful)"Мы готовы изучить вашу историю. Но пока не можем подтвердить ваши намерения." else "Без объяснений мы не можем оценить риск. Сохраняйте дистанцию."
+            2->if(peaceful)"Слова приняты. Надёжность доказывают делами. Не мешайте нашей работе." else "Вы не внушаете доверия. Держитесь подальше от наших путей снабжения."
+            else->if(peaceful)"Мы услышали вас. Уважайте наши границы, и мы уважим ваши." else "Вы скрываете намерения. Мы сохраним дистанцию и продолжим наблюдение."
+        }
         val access=if(playerDiplomacy.standing(faction).dockingAllowed)
             "Временная стыковка разрешена. Для торговли и добычи оформите отдельные разрешения."
         else "Стыковка и разрешения недоступны до восстановления отношений."
@@ -3207,7 +3219,7 @@ class GameState {
         if(convoyCampaign.scan(sector,pose,crewScanRange)){storyCampaign.unread=true;log("АСТРА: обнаружен пропавший конвой · Задания")}
         if(deadCampaign.scan(sector,pose,crewScanRange)){storyCampaign.unread=true;log("АСТРА: обнаружены данные архива · Задания")}
         if(falseWarCampaign.scan(sector,pose,crewScanRange)){storyCampaign.unread=true;log("АСТРА: регистратор найден · Задания")}
-        if(falseWarCampaign.settled&&campaignBlock(3)==null&&!earthSignalDecoded&&sector==earthSignalSector&&TrafficPoint(8000.0,0.0,0.0).distance(TrafficPoint(pose.x,pose.y,pose.z))<=minOf(5000.0,crewScanRange)){
+        if(earthCampaignOffered&&falseWarCampaign.settled&&campaignBlock(3)==null&&!earthSignalDecoded&&sector==earthSignalSector&&TrafficPoint(8000.0,0.0,0.0).distance(TrafficPoint(pose.x,pose.y,pose.z))<=minOf(5000.0,crewScanRange)){
             earthSignalDecoded=true;storyCampaign.unread=true
             log("АСТРА: земная сигнатура подтверждена · Голос Земли")
         }

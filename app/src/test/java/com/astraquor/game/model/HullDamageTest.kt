@@ -5,6 +5,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HullDamageTest {
+    @Test fun scorchTrianglesFollowRealHullSurface(){
+        val d=HullDamage()
+        val spot=d.record(Vector3(1f,.2f,-.4f),1200,WeaponLayout.defaults)!!
+        val tris=com.astraquor.game.render.HullScorch.build(spot)
+        assertTrue("A structural hit must leave visible surface geometry",tris.isNotEmpty())
+        val n=Vector3(spot.nx,spot.ny,spot.nz)
+        val faces=com.astraquor.game.render.ArkonM7.flightHull.faces
+        val hit=Vector3()
+        // A camera or a flat tangent disc must not determine the decal surface.
+        for(t in tris.filterIndexed{i,_->i%maxOf(1,tris.size/12)==0}){
+            for(p in listOf(t.a.cpy().add(t.b).add(t.c).scl(1f/3f))){
+                val ray=com.badlogic.gdx.math.collision.Ray(p.cpy().mulAdd(n,.01f),n.cpy().scl(-1f))
+                assertTrue(faces.any{face->
+                    com.badlogic.gdx.math.Intersector.intersectRayTriangle(ray,face.a,face.b,face.c,hit)&&hit.dst(p)<.025f
+                })
+            }
+        }
+    }
+
     @Test fun noStructuralDamageNoMarks(){
         val s=GameState()
         s.applyHullImpact(0,Vector3.X)

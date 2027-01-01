@@ -56,6 +56,15 @@ class CampaignReadinessTest{
         s.huntCampaign.unlock()
         assertTrue(s.campaignVisible(6))
     }
+    @Test fun completedLaterChapterDoesNotRevealFinalMissionOutOfOrder(){
+        val s=GameState()
+        s.falseWarCampaign.restore("true;peace;Персей;0;1;true")
+        s.revealReadyCampaigns()
+        assertEquals(1,s.nextStoryCampaign()?:-1)
+        assertFalse(s.earthCampaignOffered)
+        assertFalse(s.deadCampaign.available)
+        assertFalse(s.convoyCampaign.offered)
+    }
     @Test fun checklistUsesTheSameThresholdsAndNarrativeOrder(){
         val checks=CampaignReadiness.checks(2,39,100,75,6,1)
         assertEquals(5,checks.size)
