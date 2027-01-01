@@ -33,4 +33,26 @@ class PlayerDiplomacyTest {
         repeat(30){d.antiPiracy(2)}
         assertEquals(39,d.reputation(2))
     }
+    @Test fun relationshipGuideFollowsRealAccessWithoutImposingExtraRequirements(){
+        val d=PlayerDiplomacy()
+        val c=PlayerContracts()
+        assertEquals(10,FactionRelationshipProgress.reputationRemaining(0))
+        assertEquals(20,FactionRelationshipProgress.reputationRemaining(-10))
+        assertEquals(0,FactionRelationshipProgress.reputationRemaining(10))
+        assertTrue(FactionRelationshipProgress.nextStep(2,d,c,false).contains("сектор"))
+        assertTrue(FactionRelationshipProgress.nextStep(2,d,c,true).contains("торговое разрешение"))
+        assertTrue(d.requestTradePermit(2))
+        assertTrue(FactionRelationshipProgress.nextStep(2,d,c,true).contains("Промышленная поставка"))
+        assertTrue(d.requestAgreement(2,DiplomaticAgreement.MINING))
+        assertTrue(FactionRelationshipProgress.nextStep(2,d,c,true).contains("Промышленная поставка"))
+        assertTrue(c.accept(FactionContract.TARGON))
+        c.record(FactionContract.TARGON,20)
+        assertTrue(FactionRelationshipProgress.nextStep(2,d,c,true).contains("награду"))
+        assertTrue(c.claim(FactionContract.TARGON))
+        assertTrue(FactionRelationshipProgress.nextStep(2,d,c,true).contains("20 000"))
+        d.change(2,10)
+        assertTrue(FactionRelationshipProgress.nextStep(2,d,c,true).contains("обычным контрактам"))
+        d.change(2,-20)
+        assertTrue(FactionRelationshipProgress.nextStep(2,d,c,true).contains("Восстановите отношения"))
+    }
 }

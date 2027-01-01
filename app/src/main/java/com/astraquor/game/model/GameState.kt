@@ -1047,6 +1047,16 @@ class GameState {
     private fun reputationNotice(faction:Int,delta:Int,reason:String){
         if(delta==0||faction !in 0..3)return
         log("Дипломатия · "+Catalog.factions[faction].name+" · "+reason+" · "+(if(delta>0)"+" else "")+delta+" · "+playerDiplomacy.standing(faction).label)
+        if(prologue.active&&prologue.factionKnown(faction)){
+            val score=playerDiplomacy.reputation(faction)
+            val threshold=PlayerStanding.FRIENDLY.min
+            if(score>=threshold&&score-delta<threshold){
+                log("АСТРА · "+Catalog.factions[faction].name+" · дружественный статус получен. Открыты обычные контракты в системах фракции.")
+                if(territoryFaction==faction)storyCampaign.unread=true
+            }else if(score<threshold&&score-delta>=threshold){
+                log("Дипломатия · "+Catalog.factions[faction].name+" · новые обычные контракты временно недоступны. Принятые контракты сохранены.")
+            }
+        }
     }
     /** New campaigns earn access to ordinary work; starter assignments
      * remain available at neutrality. Existing accepted work is never revoked. */
@@ -1059,7 +1069,8 @@ class GameState {
         if(!prologue.factionKnown(faction))return "Сначала установите первый контакт с владельцем системы."
         val score=playerDiplomacy.reputation(faction)
         if(score>=PlayerStanding.FRIENDLY.min)return null
-        return "Обычные контракты: дружелюбный статус ("+score+" / +10). Повышайте репутацию через торговлю, начальные поручения и борьбу с пиратами."
+        return "Обычные контракты: репутация "+score+" / +10 · осталось "+FactionRelationshipProgress.reputationRemaining(score)+".\n"+
+            FactionRelationshipProgress.nextStep(faction,playerDiplomacy,factionContracts,canContactFaction(faction))
     }
     /** Called by the contract board with existing portrait/character IDs. */
     fun refreshDynamicContracts(now:Long,issuers:List<String>):List<DynamicContracts.Contract>{
@@ -1236,7 +1247,7 @@ class GameState {
         val access=if(playerDiplomacy.standing(faction).dockingAllowed)
             "Временная стыковка разрешена. Для торговли и добычи оформите отдельные разрешения."
         else "Стыковка и разрешения недоступны до восстановления отношений."
-        return name+": «"+reply+" "+access+"»\n\nАСТРА: Репутация "+(if(score>0)"+" else "")+score+" · "+playerDiplomacy.standing(faction).label+". Откройте «Фракции» → "+name+" → соглашения. Начальное поручение находится в «Заданиях» → «Контракты». Обычные контракты появятся при репутации +10. Главная цель остаётся прежней — найти дорогу домой."
+        return name+": «"+reply+" "+access+"»\n\nАСТРА: Репутация "+(if(score>0)"+" else "")+score+" · "+playerDiplomacy.standing(faction).label+". Откройте «Фракции» → "+name+" → «Дипломатия». Там доступны разрешения и рекомендации по дальнейшим отношениям. Начальное поручение находится в «Заданиях» → «Контракты». Обычные контракты появятся при репутации +10. Главная цель остаётся прежней — найти дорогу домой."
     }
     fun factionOfferVisible(c:FactionContract)=factionContracts.phase(c)!=ContractPhase.AVAILABLE||
         (canContactFaction(c.faction)&&playerDiplomacy.standing(c.faction).dockingAllowed)

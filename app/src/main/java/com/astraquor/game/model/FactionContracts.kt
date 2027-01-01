@@ -68,3 +68,32 @@ class PlayerContracts {
         return true
     }
 }
+
+
+/** Read-only progression guide: permissions and the starter contract are recommendations,
+ * not additional prerequisites for ordinary contracts. No saved state is needed. */
+object FactionRelationshipProgress {
+    fun reputationRemaining(score:Int)=(PlayerStanding.FRIENDLY.min-score.coerceIn(-100,100)).coerceAtLeast(0)
+
+    fun nextStep(faction:Int,diplomacy:PlayerDiplomacy,contracts:PlayerContracts,contact:Boolean):String {
+        val c=FactionContract.forFaction(faction)?:return ""
+        val score=diplomacy.reputation(faction)
+        val phase=contracts.phase(c)
+        if(!contact)return if(phase==ContractPhase.READY)
+            "Вернитесь в сектор фракции, чтобы получить награду."
+        else "Для связи и новых поручений войдите в сектор этой фракции."
+        if(!diplomacy.standing(faction).dockingAllowed)
+            return "Восстановите отношения: уничтожайте пиратов в секторе или выплатите компенсацию."
+        if(phase==ContractPhase.READY)return "Получите награду за «"+c.title+"» в разделе «Задания» → «Контракты»."
+        if(diplomacy.tradeAccess(faction)!=TradeAccess.OPEN&&(phase==ContractPhase.AVAILABLE||c==FactionContract.TARGON&&phase==ContractPhase.ACTIVE))
+            return "Оформите бесплатное торговое разрешение в разделе «Фракции» → «Дипломатия». Для добычи предусмотрено отдельное соглашение."
+        return when(phase){
+            ContractPhase.AVAILABLE->"Примите начальное поручение «"+c.title+"» в разделе «Задания» → «Контракты»."
+            ContractPhase.ACTIVE->c.title+" · "+contracts.progress(c)+" / "+c.target+". "+c.objective
+            ContractPhase.CLAIMED->if(reputationRemaining(score)>0)
+                "Повышайте репутацию торговлей и борьбой с пиратами: за оборот 20 000 кр. — +1, за пирата в секторе — до +2."
+            else "Вы получили доступ к обычным контрактам. Выбирайте задания в секторе фракции."
+            ContractPhase.READY->"" // handled above
+        }
+    }
+}

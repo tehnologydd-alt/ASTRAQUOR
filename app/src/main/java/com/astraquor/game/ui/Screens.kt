@@ -313,10 +313,26 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 status.addView(t.text(if(contact)"В зоне связи" else "Вне сектора фракции",10.5f,if(contact)positive else t.muted,true))
                 card.addView(status)
                 card.addView(t.text("Скидка на покупки: "+s.playerDiplomacy.tradeDiscount(i)+"% · +10: 3% · +40: 6% · +80: 10%",10.5f,t.gold))
-                if(s.prologue.active)card.addView(t.text(
-                    if(score>=PlayerStanding.FRIENDLY.min)"Обычные контракты открыты"
-                    else "Обычные контракты: "+score+" / +10 · начальное поручение доступно при нейтралитете",
-                    10.5f,if(score>=PlayerStanding.FRIENDLY.min)positive else t.gold,true))
+                if(s.prologue.active&&s.prologue.factionKnown(i)){
+                    val intro=FactionContract.forFaction(i)
+                    val mining=s.playerDiplomacy.agreementAccess(i,DiplomaticAgreement.MINING)
+                    val remaining=FactionRelationshipProgress.reputationRemaining(score)
+                    val progress=detailPanel()
+                    progress.addView(t.text("ПУТЬ К СОТРУДНИЧЕСТВУ",12f,t.orange,true))
+                    progress.addView(t.text("Первый контакт состоялся · торговля: "+access.label+" · добыча: "+mining.label,10.5f,t.muted))
+                    if(intro!=null)progress.addView(t.text("Поручение: "+intro.title+" · "+s.factionContracts.phase(intro).label+
+                        " · "+s.factionContracts.progress(intro)+"/"+intro.target,10.5f,t.white))
+                    progress.addView(t.text(if(remaining==0)"Дружественный статус получен · обычные контракты открыты"
+                        else "Репутация: "+score+" / +10 · осталось "+remaining,11f,if(remaining==0)positive else t.gold,true))
+                    progress.addView(HudMeter(t,t.gold,PlayerStanding.FRIENDLY.min).apply{
+                        value=score.coerceIn(0,PlayerStanding.FRIENDLY.min)
+                        contentDescription="Репутация до дружелюбия: "+score+" / +10"
+                    },LinearLayout.LayoutParams(-1,t.dp(6)))
+                    progress.addView(t.text(FactionRelationshipProgress.nextStep(i,s.playerDiplomacy,s.factionContracts,contact),11f,t.white))
+                    val showContracts=contact||intro?.let{s.factionContracts.phase(it) in listOf(ContractPhase.ACTIVE,ContractPhase.READY)}==true
+                    if(showContracts)progress.addView(missionAction("Открыть контракты"){missionChoice=7;contractFilter=0;open("Задания")},LinearLayout.LayoutParams(-1,t.compactHeight(44,40)))
+                    card.addView(progress,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=t.dp(4)})
+                }
                 card.addView(t.text("СОГЛАШЕНИЯ",12f,t.orange,true))
                 fun agreement(title:String,state:String,stateColor:Int,description:String,button:String?,enabled:Boolean,action:()->Unit){
                     val row=t.row().apply{background=t.panel(0xff142432.toInt());gravity=android.view.Gravity.CENTER_VERTICAL;setPadding(t.dp(4),t.dp(3),t.dp(4),t.dp(3))}
