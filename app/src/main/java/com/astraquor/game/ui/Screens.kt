@@ -2050,6 +2050,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 recyclingChoice=null
             }
             "Производственные линии"->{
+                if(s.miningDroneLessonPending&&s.miningDroneJobActive&&s.prologue.markMiningDroneLineSeen())changed()
                 val header=t.row()
                 val countLabel=t.text("",12f,t.gold,true)
                 val energyLabel=t.text("",11f,t.white,true)
@@ -2124,6 +2125,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
             "Бортовой ИИ"->{
                 if(productionFilter==4){
                     val assemblyBody=t.column()
+                    if(s.miningDroneLessonPending)body.addView(tabletButton(t,"Изделия"){
+                        productionFilter=3;productionPages["catalog"]=0;open(page)
+                    }.tutorial("drone-recipe-category"),LinearLayout.LayoutParams(-1,t.compactHeight(29,25)))
                     body.addView(assemblyBody,LinearLayout.LayoutParams(-1,0,1f))
                     EquipmentAssemblyUi.catalog(t,s,assemblyBody,{productionFilter=0;open(page)},{changed()})
                 }else{
@@ -2138,8 +2142,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 val categories=t.row()
                 listOf("Все","Детали","Материалы","Изделия","Оснащение").forEachIndexed{i,label->
                     val button=tabletButton(t,label,i==productionFilter){
-                        if(i!=productionFilter){productionFilter=i;productionPages["catalog"]=0;open(page)}
+                        if(i!=productionFilter||i==3&&s.miningDroneLessonPending){productionFilter=i;productionPages["catalog"]=0;open(page)}
                     }.apply{
+                        if(i==3)tutorial("drone-recipe-category")
                         textSize=10f;maxLines=1
                         if(android.os.Build.VERSION.SDK_INT>=26)setAutoSizeTextTypeUniformWithConfiguration(8,10,1,android.util.TypedValue.COMPLEX_UNIT_SP)
                     }
@@ -2190,6 +2195,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     val recipe=ProductionPlanner.recipeFor(selected)
                     val rate=WorkshopSchedule.rate(selected)
                     val count=batchInput.value
+                    batchInput.tag=if(selected==CargoItem.MINING_DRONE&&count!=1)"astra-guide:drone-batch" else null
+                    batchButton.tag=if(selected==CargoItem.MINING_DRONE)"astra-guide:drone-build" else null
                     val output=(recipe?.output?:0)*count
                     stats.text=if(recipe==null||rate==null)"" else "Выход: "+output+" "+selected.unit+" · "+count+" парт.\n"+(rate.seconds*count)+" с · "+rate.energyPerSecond+" Э/с"
                     materials.removeAllViews()
@@ -2236,6 +2243,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     {
                         val card=t.row().apply{
                             background=menuSurface(t,item==selected)
+                            if(item==CargoItem.MINING_DRONE)tutorial("drone-recipe")
                             setPadding(t.dp(3),0,t.dp(3),0)
                             setOnClickListener{
                                 selected=item;productionChoice=targets.indexOf(item)
@@ -2800,9 +2808,9 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                             DroneInfoUi.fill(t,s,info,item,active,enabled)
                             info.addView(View(t.c),LinearLayout.LayoutParams(-1,0,1f))
                             if(s.lostAirframes(item)>0)info.addView(flat("Пополнить · запас "+s.productionQuantity(item)){
-                                val count=s.replenishHangar(item,Int.MAX_VALUE)
+                                val count=s.replenishHangar(item,if(item==CargoItem.MINING_DRONE&&s.miningDroneLessonPending)1 else Int.MAX_VALUE)
                                 if(count>0){changed();render()}else notice("Нужны готовые аппараты и остановка М7")
-                            }.apply{isEnabled=s.replaceableAirframes(item)>0},LinearLayout.LayoutParams(-1,t.compactHeight(30,25)))
+                            }.apply{isEnabled=s.replaceableAirframes(item)>0;if(item==CargoItem.MINING_DRONE)tutorial("drone-replenish")},LinearLayout.LayoutParams(-1,t.compactHeight(30,25)))
                             info.addView(flat(if(active)"ОТОЗВАТЬ" else "ВЫПУСТИТЬ",true){
                                 val ok=when(selected){1->s.toggleMining();2->s.toggleScout();else->s.toggleRepairDrone()}
                                 if(ok){changed();resumeFlight()}else notice(s.droneLaunchBlock(item)?:"Вылет недоступен: проверьте свободный путь")
@@ -2829,8 +2837,8 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     if(s.lostAirframes(item)>0)labels.addView(t.text("Потери "+s.lostAirframes(item)+" · запас "+s.productionQuantity(item),9f,t.gold))
                     row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
                     if(s.lostAirframes(item)>0)row.addView(t.button("Пополнить"){
-                        if(s.replenishHangar(item,Int.MAX_VALUE)>0)update(page)else notice("Нужны готовые аппараты и остановка М7")
-                    }.apply{isEnabled=s.replaceableAirframes(item)>0;textSize=9f},LinearLayout.LayoutParams(t.dp(84),t.dp(32)))
+                        if(s.replenishHangar(item,if(item==CargoItem.MINING_DRONE&&s.miningDroneLessonPending)1 else Int.MAX_VALUE)>0)update(page)else notice("Нужны готовые аппараты и остановка М7")
+                    }.apply{isEnabled=s.replaceableAirframes(item)>0;textSize=9f;if(item==CargoItem.MINING_DRONE)tutorial("drone-replenish")},LinearLayout.LayoutParams(t.dp(84),t.dp(32)))
                     row.addView(t.button(if(active)"Отозвать" else "Выпустить"){if(action()){changed();resumeFlight()}else notice("Вылет недоступен: проверьте позицию и путь")}.apply{isEnabled=enabled;tutorial("drone-launch:"+when(item){CargoItem.MINING_DRONE->1;CargoItem.PROBE->2;else->3})},LinearLayout.LayoutParams(t.dp(90),t.dp(32)))
                     body.addView(row,LinearLayout.LayoutParams(-1,t.dp(48)))
                 }
@@ -3089,7 +3097,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                 }
             }
         }
-        TutorialCoach.attach(frame,t,s,page)
+        TutorialCoach.attach(frame,t,s,page,onAdvance=changed)
         return frame
     }
 }

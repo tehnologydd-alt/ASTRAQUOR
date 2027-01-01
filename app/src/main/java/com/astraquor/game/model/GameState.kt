@@ -2418,8 +2418,12 @@ class GameState {
         }else prologue.stage.briefing
         return base+prologueResourceSummary().let{if(it.isEmpty())"" else "\n\n"+it}
     }
+    val miningDroneLessonPending get()=prologue.active&&!prologue.miningDroneLessonDone&&prologue.pirateSalvaged&&
+        prologue.stage in listOf(PrologueProgress.Stage.RESTORE,PrologueProgress.Stage.READY)&&sector==PrologueProgress.START_SECTOR&&mining.integrity.available<2
+    val miningDroneJobActive get()=workshop.jobs.any{it?.item==CargoItem.MINING_DRONE}
     fun advancePrologue():Boolean{
-        val discovered=prologue.visit(sector)
+        val lessonDone=prologue.active&&!prologue.miningDroneLessonDone&&mining.integrity.available>=2&&prologue.completeMiningDroneLesson()
+        val discovered=prologue.visit(sector)||lessonDone
         // A previous build may already have recorded a real player kill. Do not replay it.
         if(sector==PrologueProgress.START_SECTOR&&prologue.acceptsFirstPirate&&hp>0&&!battle&&
             journal.any{it.startsWith("Сюжет: уничтожен Пират ·")||it.startsWith("Бой: уничтожен Пират ·")}){
@@ -2747,7 +2751,11 @@ class GameState {
         CargoItem.HEAVY_FIGHTER->FighterWing.COUNT_PER_KIND-fighters.total(FighterWing.Kind.HEAVY)
         else->0
     }
-    fun replaceableAirframes(item:CargoItem)=if(jumpDriveAssemblySafe&&productTechAllowed(item))
+    /** A mining airframe may enter its own berth while independent repair/scout crews work.
+     * Its own flight roster must be idle; keep the same ship safety checks. */
+    private val miningBerthSafe get()=!wormhole.active&&hp>0&&!battle&&pose.speed==0&&motion.thrust==0&&
+        !manualCruise&&!autopilot.active&&!planetRoute.active&&!shipApproach.active&&!mining.active&&(!docking.locked||docking.docked)
+    fun replaceableAirframes(item:CargoItem)=if((if(item==CargoItem.MINING_DRONE)miningBerthSafe else jumpDriveAssemblySafe)&&productTechAllowed(item))
         minOf(lostAirframes(item).toLong(),unreservedPacked(item)).toInt() else 0
     fun replenishHangar(item:CargoItem,requested:Int=1):Int{
         val count=minOf(requested,replaceableAirframes(item))
@@ -2761,6 +2769,8 @@ class GameState {
             else->0
         }
         check(restored==count)
+        if(item==CargoItem.MINING_DRONE&&mining.integrity.available>=2&&prologue.completeMiningDroneLesson())
+            log("АСТРА · Второй добывающий дрон готов. Теперь добыча пойдёт быстрее.")
         log("М7 · Ангар: пополнение "+item.label+" × "+restored)
         refreshProductionPlan();return restored
     }

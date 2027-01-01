@@ -16,7 +16,47 @@ import com.astraquor.game.model.PrologueProgress.Stage
 internal fun <T:View> T.tutorial(key:String):T=apply{tag="astra-guide:"+key}
 
 internal object TutorialCoach{
-    private data class Step(val page:String,val message:String,val keys:List<String>)
+    private data class Step(val page:String,val message:String,val keys:List<String>,val tour:Boolean=false)
+    private val tourStops=listOf(
+        "Ангар" to "Корабль: состояние М7, модули, улучшения, реакторы и запасы оснащения.",
+        "Вооружение" to "Вооружение: турели, пусковые установки и ракеты. Пустые места закрыты заглушками.",
+        "Генераторы щитов" to "Защита: генераторы щитов, броня и их модернизация.",
+        "Двигатели" to "Двигатели: скорость, манёвренность и параметры движения М7.",
+        "Дроны" to "Дроны: запуск, отзыв, состояние и пополнение добывающих, разведчиков и ремонтников.",
+        "Ангарные отсеки" to "Авиация: палубные истребители, осмотр и модернизация класса.",
+        "Бортовой ИИ" to "Производство: чертежи, план ИИ, линии, переработка и лаборатория.",
+        "Экипаж" to "Экипаж: специалисты, их опыт и бонусы к системам М7.",
+        "Фракции" to "Фракции: сведения, репутация и разрешения появятся после контакта.",
+        "Карта сектора" to "Карта: объекты сектора, соседние системы, ресурсы и сканеры.",
+        "Задания" to "Задания: «Путь домой», сюжетные миссии, контракты и доклады экипажа.",
+        "Грузовой трюм" to "Трюм: сырьё и грузы. Склад: материалы и изделия. Отсеки: распределение места.",
+        "Журнал" to "Журнал: события экспедиции. База данных: сведения и 3D-осмотр объектов.",
+        "Настройки" to "Настройки: звук, управление и параметры игры. Сохранение — на главной."
+    )
+    private fun tour(s:GameState):Step?{
+        if(s.battle||s.pirateDemand||s.wormhole.active||s.pose.speed!=0||s.autopilot.active)return null
+        if(s.prologue.stage !in listOf(Stage.REPAIR,Stage.SCAN,Stage.MINE,Stage.RESTORE))return null
+        if(!s.mining.active&&!s.repairDrone.active&&s.workshop.jobs.none{it!=null})return null
+        val index=s.prologue.tourIndex
+        val stop=tourStops.getOrNull(index)?:return null
+        return Step(stop.first,"Обзор М7 "+(index+1)+"/"+tourStops.size+" · "+stop.second,listOf("tour-next"),true)
+    }
+    private fun droneLesson(s:GameState):Step?{
+        if(!s.miningDroneLessonPending)return null
+        val item=CargoItem.MINING_DRONE
+        if(s.unreservedPacked(item)>0){
+            if(s.mining.active)return step("Дроны","Новый дрон готов. Отзовите добывающих, чтобы пополнить их группу.","drone-launch:1","drone-tab:1")
+            if(s.replaceableAirframes(item)>0)return step("Дроны","Добывающие → «Пополнить»: разместите новый дрон в свободном ангаре.","drone-replenish","drone-tab:1")
+            if(s.pose.speed!=0||s.autopilot.active)return step("Полёт","Остановите М7, чтобы разместить новый дрон в ангаре.","stop")
+            return null
+        }
+        if(s.miningDroneJobActive){
+            if(!s.prologue.miningDroneLineSeen)return step("Производственные линии","Откройте «Производство» → «Линии»: сборка нового дрона займёт время.")
+            return null
+        }
+        if(s.canManufacture(item)>0)return step("Бортовой ИИ","Чертежи → Изделия → Добывающий дрон. Выберите 1 партию и нажмите «Изготовить».","drone-batch","drone-build","drone-recipe","drone-recipe-category")
+        return null
+    }
     private fun step(page:String,message:String,vararg keys:String)=Step(page,message,keys.toList())
     private fun wait(message:String)=step("",message)
     private fun mining(s:GameState):Step=when{
@@ -33,9 +73,11 @@ internal object TutorialCoach{
         else->wait("Проверьте наличие ремонтного дрона и бронепластин на складе.")
     }
     private fun objective(s:GameState):Step?{
-        if(!s.prologue.active||s.prologue.briefingPending||s.hp<=0)return null
+        if(!s.prologue.active||s.prologue.stage==Stage.COMPLETE||s.prologue.briefingPending||s.hp<=0)return null
         val plates=CargoItem.ARMOR_PANEL.ordinal
-        return when(s.prologue.stage){
+        if(s.pirateDemand)return step("Полёт","Откройте входящую связь пиратов.","pirate-demand","target-tab:0")
+        if(s.battle&&s.prologue.stage!=Stage.PIRATES)return step("Полёт","Завершите бой. Обучение продолжится после угрозы.","auto-fire")
+        val primary=when(s.prologue.stage){
             Stage.REPAIR->if(!s.prologue.tutorialTasksSeen)step("Задания","Откройте «Задания» → «Путь домой».","task-home") else repair(s)
             Stage.SCAN->step("Сканер","Откройте «Карта» → «Ресурсы» и нажмите «Скан».","scan")
             Stage.MINE->mining(s)
@@ -52,6 +94,10 @@ internal object TutorialCoach{
             }
             Stage.RESTORE->when{
                 s.battle->wait("Сначала завершите бой.")
+                !s.repairDrone.active&&s.warehouse[plates]>0&&s.canLaunchRepair->repair(s)
+                s.warehouse[plates]==0&&s.maxTransfer(plates,true)>0->
+                    step("Грузовой трюм","Выберите бронепластины, задайте количество и нажмите «На склад».","plates-quantity","plates-transfer","plates-row","cargo-components")
+                droneLesson(s)!=null->droneLesson(s)
                 s.technology.active==null&&TechTrack.values().all{s.technology.level(it)==1}&&TechTrack.values().any{s.canStartTechnology(it)}->
                     step("Лаборатория","Откройте лабораторию и выберите первое доступное исследование.",*TechTrack.values().filter{s.canStartTechnology(it)}.map{"research:"+it.name}.toTypedArray())
                 s.repairDrone.active&&s.warehouse[plates]>0->wait("Ремонт продолжается. Дождитесь восстановления либо займитесь производством.")
@@ -63,6 +109,7 @@ internal object TutorialCoach{
                 else->mining(s)
             }
             Stage.READY->when{
+                droneLesson(s)!=null->droneLesson(s)
                 s.mining.active->step("Дроны","Отзовите добывающие дроны перед прыжком.","drone-launch:1","drone-tab:1")
                 s.scout.active->step("Дроны","Отзовите разведчиков перед прыжком.","drone-launch:2","drone-tab:2")
                 s.repairDrone.active->step("Дроны","Отзовите ремонтных дронов перед прыжком.","drone-launch:3","drone-tab:3")
@@ -71,10 +118,11 @@ internal object TutorialCoach{
             }
             else->null
         }
+        return if(primary?.page=="")tour(s)?:primary else primary
     }
     private fun parent(page:String)=when(page){
         "Сканер","Карта"->"Карта сектора"
-        "План производства","Лаборатория"->"Бортовой ИИ"
+        "План производства","Лаборатория","Производственные линии"->"Бортовой ИИ"
         else->page
     }
     fun popupLabel(s:GameState):String?=objective(s)?.page?.let{when(parent(it)){
@@ -107,12 +155,19 @@ internal object TutorialCoach{
         elevation=t.dp(4).toFloat()
         visibility=View.GONE
     }
-    fun attach(root:FrameLayout,t:Theme,s:GameState,page:String,top:()->Int={t.dp(5)}){
+    fun attach(root:FrameLayout,t:Theme,s:GameState,page:String,onAdvance:()->Unit={},top:()->Int={t.dp(5)}){
         val banner=hint(t,page)
-        root.addView(banner,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{
+        val wrap=t.row().apply{gravity=Gravity.CENTER;visibility=View.GONE;elevation=t.dp(4).toFloat()}
+        val next=tabletButton(t,"Далее ›",true){
+            val step=objective(s)
+            if(step?.tour==true&&step.page==page&&s.prologue.advanceTour(s.prologue.tourIndex))onAdvance()
+        }.apply{tutorial("tour-next");visibility=View.GONE}
+        wrap.addView(banner,android.widget.LinearLayout.LayoutParams(-2,-2))
+        wrap.addView(next,android.widget.LinearLayout.LayoutParams(t.dp(68),t.compactHeight(29,25)))
+        root.addView(wrap,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply{
             topMargin=top().coerceAtLeast(0)
         })
-        watch(root,banner,t,s,page,top)
+        watch(root,wrap,banner,next,t,s,page,top)
     }
     private fun find(root:View,key:String):View?{
         if(!root.isShown)return null
@@ -122,7 +177,7 @@ internal object TutorialCoach{
         }
         return null
     }
-    private fun watch(root:FrameLayout,hint:TextView,t:Theme,s:GameState,page:String,top:()->Int){
+    private fun watch(root:FrameLayout,wrap:ViewGroup,hint:TextView,tourNext:View,t:Theme,s:GameState,page:String,top:()->Int){
         var marked:View?=null
         var previous:Drawable?=null
         fun clear(){
@@ -131,7 +186,10 @@ internal object TutorialCoach{
         }
         fun refresh(){
             val instruction=if(root.isShown)objective(s) else null
-            if(instruction==null){clear();hint.visibility=View.GONE;return}
+            if(instruction==null){clear();wrap.visibility=View.GONE;hint.visibility=View.GONE;tourNext.visibility=View.GONE;return}
+            wrap.visibility=View.VISIBLE
+            hint.visibility=View.VISIBLE
+            tourNext.visibility=if(instruction.tour&&page==instruction.page)View.VISIBLE else View.GONE
             val keys=when{
                 instruction.page.isEmpty()->emptyList()
                 page==instruction.page->instruction.keys
@@ -153,10 +211,9 @@ internal object TutorialCoach{
             val prefix=if(next!=null)"АСТРА  ›  " else "АСТРА  ·  "
             val message=prefix+instruction.message
             if(hint.text.toString()!=message)hint.text=message
-            val lp=hint.layoutParams as FrameLayout.LayoutParams
+            val lp=wrap.layoutParams as FrameLayout.LayoutParams
             val y=top().coerceAtLeast(0)
-            if(lp.topMargin!=y){lp.topMargin=y;hint.layoutParams=lp}
-            if(hint.visibility!=View.VISIBLE)hint.visibility=View.VISIBLE
+            if(lp.topMargin!=y){lp.topMargin=y;wrap.layoutParams=lp}
         }
         WorkshopLineUi.watch(root,::refresh)
     }

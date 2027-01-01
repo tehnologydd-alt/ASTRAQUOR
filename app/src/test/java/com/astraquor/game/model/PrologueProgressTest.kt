@@ -138,4 +138,30 @@ class PrologueProgressTest {
         assertFalse(copy.pirateFallbackDue(144.9))
         assertTrue(copy.pirateFallbackDue(145.0))
     }
+    @Test fun tourAndDroneLessonPersistIndependentlyAndResetForNewGame(){
+        val p=PrologueProgress();p.restore("MINE:0")
+        assertTrue(p.advanceTour(0));assertFalse(p.advanceTour(0))
+        assertTrue(p.advanceTour(1));assertTrue(p.markMiningDroneLineSeen())
+        assertTrue(p.completeMiningDroneLesson());assertFalse(p.completeMiningDroneLesson())
+        val copy=PrologueProgress();copy.restore(p.encode())
+        assertEquals(2,copy.tourIndex);assertTrue(copy.miningDroneLessonDone);assertTrue(copy.miningDroneLineSeen)
+        copy.start();assertEquals(0,copy.tourIndex);assertFalse(copy.miningDroneLessonDone);assertFalse(copy.miningDroneLineSeen)
+        assertFalse(copy.advanceTour(0))
+    }
+    @Test fun pirateLootMakesARealSecondMiningDroneWhileRepairIsActive(){
+        val s=GameState();s.initializePrologue();s.prologue.restore("RESTORE:0:::-1:1:1")
+        PirateFleet.tutorialCargo().copyInto(s.cargo)
+        s.energy=s.maxEnergy
+        val item=CargoItem.MINING_DRONE
+        assertTrue(s.miningDroneLessonPending);assertEquals(1,s.mining.integrity.available)
+        assertTrue(s.toggleRepairDrone());assertTrue(s.repairDrone.active)
+        assertTrue(s.canManufacture(item)>0);assertEquals(1,s.manufacture(item,1))
+        assertTrue(s.miningDroneJobActive)
+        repeat(130){s.advanceWorkshop(.1f)}
+        assertEquals(1L,s.unreservedPacked(item));assertFalse(s.miningDroneJobActive)
+        assertEquals(1,s.mining.integrity.available)
+        assertEquals(1,s.replenishHangar(item,1));assertEquals(2,s.mining.integrity.available)
+        assertTrue(s.repairDrone.active);assertTrue(s.prologue.miningDroneLessonDone)
+        assertFalse(s.miningDroneLessonPending);assertEquals(0L,s.unreservedPacked(item))
+    }
 }

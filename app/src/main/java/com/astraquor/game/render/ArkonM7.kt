@@ -52,7 +52,7 @@ object ArkonM7 {
     val launchBlank:Ship by lazy{
         val m=Mesh()
         m.box(0f,.018f,.215f,.50f,.050f,.50f,Surface.ARKON_GRAPHITE)
-        m.block(0f,.050f,.215f,.238f,.035f,.482f,Surface.ARKON_WHITE)
+        m.block(0f,.050f,.215f,.238f,.035f,.482f,Surface.ARKON_ORANGE)
         Ship("M7 sealed launch well",0,m.faces.toList(),1f,emptyList())
     }
     val missile:Ship by lazy{
