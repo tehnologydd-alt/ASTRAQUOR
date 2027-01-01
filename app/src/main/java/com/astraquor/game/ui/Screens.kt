@@ -759,7 +759,7 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
         if(page=="Двигатели"&&s.homeCampaign.blueprintUnlocked){
             val installedDrive=s.homeCampaign.driveInstalled
             val card=t.row().apply{background=menuSurface(t);setPadding(t.dp(2),0,t.dp(2),0)}
-            card.addView(HorizonBlueprintView(t,(1..HomeCampaign.REQUIRED).toSet()),LinearLayout.LayoutParams(0,-1,.65f))
+            card.addView(HorizonEnginePreview(t),LinearLayout.LayoutParams(0,-1,.65f))
             val labels=t.column().apply{gravity=android.view.Gravity.CENTER_VERTICAL}
             labels.addView(t.text(LongRangeJumpDrive.TITLE,11f,t.gold,true))
             labels.addView(t.text(if(installedDrive)"Установлен · "+s.jumpRange+" переходов" else "Изучен · изготовить",10f,if(installedDrive)0xff70e5a8.toInt() else t.muted))

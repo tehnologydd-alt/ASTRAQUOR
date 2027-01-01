@@ -42,6 +42,7 @@ class SpaceScene:ApplicationAdapter(){
     @Volatile var speed=0
     @Volatile var effects=true
     @Volatile var playerEngine=EngineType.BASIC
+    @Volatile var horizonInstalled=false
     private val playerExhaustTint=Color()
     @Volatile var telemetry=ArkonBridge.Telemetry()
     @Volatile var lookZoom=1f
@@ -416,9 +417,10 @@ class SpaceScene:ApplicationAdapter(){
         val jump=jumpTransit?.takeIf{trial==null&&it.cinematic}
         val race=trial?.faction?:4
         val engine=if(trial==null)playerEngine else EngineType.BASIC
-        val rgb=engine.exhaustRgb
+        val horizon=trial==null&&horizonInstalled
+        val rgb=if(horizon)0xeaf6ff else engine.exhaustRgb
         val tint=playerExhaustTint.set(((rgb shr 16)and 255)/255f,((rgb shr 8)and 255)/255f,(rgb and 255)/255f,1f)
-        val exhaustKey=if(trial==null)10+engine.ordinal else race
+        val exhaustKey=if(horizon)20 else if(trial==null)10+engine.ordinal else race
         val ships=if(trial==null)listOf(ArkonM7.flightHull) else if(trial.civilian)CivilianFleet.ships(race) else RaceFleet.ships(race)
         val index=(trial?.index?:0).coerceIn(0,ships.lastIndex)
         val key=if(trial?.civilian==true)100+race*CivilianFleet.COUNT+index else race*6+index
@@ -625,7 +627,7 @@ class SpaceScene:ApplicationAdapter(){
                 if(activeExhaustKey!=exhaustKey||exhausts.size!=ship.nozzles.size){
                     val fx=exhaustModels.getOrPut(exhaustKey){
                         VektarExhaust.create(race==1||race==4,race==2,race==3,
-                            tint=if(trial==null)tint else null,orangeCore=trial==null&&engine==EngineType.HEAVY)
+                            tint=if(trial==null)tint else null,orangeCore=trial==null&&engine==EngineType.HEAVY,prismatic=horizon)
                     }
                     exhausts=ship.nozzles.map{ModelInstance(fx)}
                     activeExhaustKey=exhaustKey

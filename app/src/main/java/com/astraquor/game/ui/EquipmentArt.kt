@@ -11,6 +11,9 @@ internal object EquipmentArt{
     private val background=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=0xff091723.toInt()}
     fun load(t:Theme,category:String,type:Enum<*>):Bitmap?{
         val key=category+"_"+type.name.lowercase(Locale.ROOT)
+        return load(t,key)
+    }
+    fun load(t:Theme,key:String):Bitmap?{
         return cache[key]?:runCatching{
             t.c.assets.open("art/equipment/"+key+".webp").use{BitmapFactory.decodeStream(it)}
         }.getOrNull()?.also{cache[key]=it}

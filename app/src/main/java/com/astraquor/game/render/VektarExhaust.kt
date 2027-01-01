@@ -21,7 +21,15 @@ object VektarExhaust {
         return (.10f+thrust*1.28f)*(1f+.055f*sin(phase))
     }
     fun width(speed:Int)=.95f+.34f*speed.coerceIn(0,900)/900f
-    fun create(blue:Boolean=false,amber:Boolean=false,violet:Boolean=false,tint:Color?=null,orangeCore:Boolean=false):Model{
+    /** The unique jump drive changes only its visual palette, not thrust geometry. */
+    private val spectrum=intArrayOf(0x50dfff,0x9690ff,0xde91ff,0xffc07b,0x74f7df)
+    internal fun horizonColor(distance:Float,hot:Float,plane:Int,row:Int,alpha:Float):Color{
+        val rgb=spectrum[(plane+row.coerceAtLeast(0)/2)%spectrum.size]
+        val r=((rgb shr 16)and 255)/255f;val g=((rgb shr 8)and 255)/255f;val b=(rgb and 255)/255f
+        val edge=(distance*1.15f).coerceIn(0f,1f)*(1f-hot*.65f)
+        return Color(1f+(r-1f)*edge,1f+(g-1f)*edge,1f+(b-1f)*edge,alpha)
+    }
+    fun create(blue:Boolean=false,amber:Boolean=false,violet:Boolean=false,tint:Color?=null,orangeCore:Boolean=false,prismatic:Boolean=false):Model{
         val b=ModelBuilder()
         b.begin()
         val material=Material("EXHAUST",ColorAttribute.createDiffuse(Color.WHITE),
@@ -42,7 +50,7 @@ object VektarExhaust {
                 val distance=abs(fraction)
                 val alpha=alphas[row]*(1f-distance).pow(1.5f)
                 val hot=(1f-distance*1.8f).coerceIn(0f,1f)*(1f-row/5f)
-                val color=if(tint!=null){
+                val color=if(prismatic)horizonColor(distance,hot,i,row,alpha) else if(tint!=null){
                     val mix=if(orangeCore) .28f else .82f
                     Color(tint.r+(1f-tint.r)*hot*mix,tint.g+(1f-tint.g)*hot*mix,tint.b+(1f-tint.b)*hot*mix,alpha)
                 }

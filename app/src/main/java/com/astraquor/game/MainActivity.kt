@@ -692,7 +692,7 @@ class MainActivity:AndroidApplication(){
     }
     private fun syncScene(){
         scene.faction=state.faction;scene.shipClass=state.shipClass
-        scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects;scene.playerEngine=state.engine
+        scene.heading=state.heading;scene.speed=state.speed;scene.effects=state.effects;scene.playerEngine=state.engine;scene.horizonInstalled=state.homeCampaign.driveInstalled
         scene.sector=state.sector
         scene.settledWorlds=state.galaxyOwnership.owner(state.sector).hasSettledWorlds
         scene.pose=state.pose

@@ -32,8 +32,12 @@ object JumpDriveWorkshop{
                 if(!s.jumpDriveAssemblySafe)append("\nОстановите корабль, завершите бой и верните аппараты.")
             }
         }
-        val builder=AlertDialog.Builder(t.c).setTitle("Чертёж · "+LongRangeJumpDrive.TITLE)
-            .setMessage(message).setNegativeButton("Закрыть",null)
+        val content=t.column().apply{setPadding(t.dp(12),t.dp(8),t.dp(12),t.dp(8))}
+        content.addView(HorizonEnginePreview(t),android.widget.LinearLayout.LayoutParams(-1,t.dp(112)))
+        content.addView(t.text(message,12f,t.white))
+        val scroll=android.widget.ScrollView(t.c).apply{addView(content)}
+        val builder=AlertDialog.Builder(t.c).setTitle("Дальний прыжок · "+LongRangeJumpDrive.TITLE)
+            .setView(scroll).setNegativeButton("Закрыть",null)
         if(!mission.driveInstalled)builder.setPositiveButton("Собрать и установить"){_,_->
             if(s.assembleJumpDrive()){
                 refresh()
