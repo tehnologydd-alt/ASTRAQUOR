@@ -2732,9 +2732,10 @@ class Screens(private val t:Theme,private val s:GameState,private val open:(Stri
                     val refund=s.huntCampaign.paidReward
                     body.addView(missionAction("Повторить миссию"){MissionUi.show(t,HuntCampaign.TITLE,"Повтор миссии","Возврат награды: "+refund+" кр. Остальной прогресс сохранится. За новую победу начисляется 80 000 кр.",listOf("Повторить" to {if(s.credits>=refund&&s.campaignReadinessBlock(6)==null&&!s.battle&&s.huntCampaign.replay()){s.credits-=refund;s.storyCampaign.unread=true;update(page)}}),"Отмена")}.apply{isEnabled=s.credits>=refund&&s.campaignReadinessBlock(6)==null&&!s.battle})
                     if(s.huntCampaign.nodeId=="ally"&&s.huntCampaign.result.isEmpty()){
-                        s.huntCampaign.prepareProtection(s.sector)
-                        body.addView(t.text("Система защиты: "+s.huntCampaign.protectionSector,13f,t.cyan))
-                        body.addView(missionAction("Заключить соглашение о защите"){if(s.huntCampaign.acceptProtection(s.sector,s.dockedStation!=null)){s.log("Сюжет: "+s.huntCampaign.result);update(page)}}.apply{isEnabled=s.sector==s.huntCampaign.protectionSector&&s.dockedStation!=null})
+                        s.prepareHuntProtection()
+                        body.addView(t.text(s.huntProtectionStatus(),13f,t.cyan))
+                        body.addView(missionAction("Запросить временную защиту"){if(s.acceptHuntProtection())update(page)}.apply{isEnabled=s.canAcceptHuntProtection()})
+                        body.addView(missionAction("Обороняться самостоятельно"){MissionUi.show(t,HuntCampaign.TITLE,"АСТРА","Отказаться от поиска защиты? Преследование продолжится.",listOf("Подтвердить" to {if(s.abandonHuntProtection())update(page)}),"Отмена")})
                     }
                     if(s.huntCampaign.needsBriefing&&s.campaignReadinessBlock(6)!=null)body.addView(t.text("Операция временно отложена.",12f,t.muted))
                     val hunt=s.huntCampaign.current

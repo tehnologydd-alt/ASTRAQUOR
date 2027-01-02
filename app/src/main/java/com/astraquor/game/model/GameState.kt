@@ -843,10 +843,16 @@ class GameState {
         val checkCampaigns=survey.activeSeconds>=nextCampaignCheck
         if(checkCampaigns)nextCampaignCheck=survey.activeSeconds+1.0
         if(checkCampaigns)revealReadyCampaigns()
-        huntCampaign.prepareProtection(sector)
+        if(checkCampaigns)prepareHuntProtection()
         val huntBefore=huntCampaign.result
         credits+=huntCampaign.advance(sector,pose,time)
-        if(huntBefore.isEmpty()&&huntCampaign.result.isNotEmpty()){storyCampaign.unread=true;log("Сюжет: "+huntCampaign.result)}
+        if(huntBefore.isEmpty()&&huntCampaign.result.isNotEmpty()){
+            if(huntCampaign.paidReward>0){
+                campaignStanding(HuntCampaign.PURSUER_FACTION,"hunt-defence",-1,"Отражён перехват М7")
+                log("Кира Восс: Преследование прекращено. Не исключаю новых попыток получить наши данные.")
+            }
+            storyCampaign.unread=true;log("Сюжет: "+huntCampaign.result)
+        }
         if(falseWarCampaign.completed&&!falseWarCampaign.settled){
             val reward=falseWarCampaign.settle(diplomacy);credits+=reward
             when(falseWarCampaign.nodeId){
@@ -1038,6 +1044,7 @@ class GameState {
         for(id in CampaignReadiness.order){
             if(!campaignCompleted(id))continue
             if(id==1&&!listOf("Разведчик спасён","Сопровождение завершено","Разведчик передан перехватчикам").any{storyCampaign.missionResult.startsWith(it)})continue
+            if(id==4&&falseWarCampaign.nodeId=="neutralEarly")continue
             val amount=CampaignReadiness.SCIENCE_REWARD
             if(technology.observe("C"+id,amount))log("Лаборатория М7 · отчёт сюжетной миссии · научные очки +"+amount)
         }
@@ -1083,6 +1090,38 @@ class GameState {
     fun retryConvoyCampaign():Boolean{
         if(convoyCampaign.result!="Конвой уничтожен"||battle||hp<=0||campaignPrerequisite(2)!=null||campaignReadinessBlock(2)!=null)return false
         convoyCampaign.reset();convoyCampaign.offer();storyCampaign.unread=true;log("Сюжет: поиск конвоя возобновлён");return true
+    }
+    private fun huntProtectionStanding(system:GalaxySystem):Int?{
+        val faction=system.stationFaction?:return null
+        if(faction==HuntCampaign.PURSUER_FACTION||!prologue.factionKnown(faction)||
+            galaxyOwnership.owner(system.name).fleetFaction!=faction||!playerDiplomacy.canDock(faction))return null
+        return playerDiplomacy.reputation(faction).takeIf{it>=PlayerStanding.NEUTRAL.min}
+    }
+    fun prepareHuntProtection(){huntCampaign.prepareProtection(sector,::huntProtectionStanding)}
+    fun huntProtectionStatus():String{
+        val target=GalaxyCatalog.find(huntCampaign.protectionSector)
+        val faction=target?.stationFaction
+        if(target==null||faction==null||huntProtectionStanding(target)==null)
+            return "Нет подходящей знакомой фракции. Установите контакт с другой цивилизацией или выберите самостоятельную оборону."
+        val standing=playerDiplomacy.standing(faction)
+        return "Система защиты: "+target.name+" · "+Catalog.factions[faction].name+" · "+standing.label+
+            "\n"+if(standing==PlayerStanding.NEUTRAL)"Предлагается временная гарантия безопасности, без вступления в союз." else "Фракция готова рассмотреть запрос на защиту."
+    }
+    fun canAcceptHuntProtection()=huntCampaign.nodeId=="ally"&&huntCampaign.result.isEmpty()&&
+        sector==huntCampaign.protectionSector&&dockedStation!=null&&hp>0&&!battle&&huntProtectionStanding(currentSystem)!=null
+    fun acceptHuntProtection():Boolean{
+        if(!canAcceptHuntProtection()||!huntCampaign.acceptProtection(sector,true))return false
+        val faction=currentSystem.stationFaction!!
+        campaignStanding(faction,"hunt-protection",2,"Соглашение о временной защите")
+        storyCampaign.unread=true
+        log("Эрик Вальд: Гарантии безопасности получены. Мы не вступаем в войну и сохраняем независимость М7.")
+        log("Сюжет: "+huntCampaign.result)
+        return true
+    }
+    fun abandonHuntProtection():Boolean{
+        if(hp<=0||!huntCampaign.abandonProtection())return false
+        storyCampaign.unread=true;log("АСТРА: Капитан отказался от поиска защиты. Переходим к самостоятельной обороне.")
+        return true
     }
     fun acknowledgeHuntWhenReady():Boolean{
         if(!huntCampaign.needsBriefing||battle||hp<=0||campaignReadinessBlock(6)!=null)return false

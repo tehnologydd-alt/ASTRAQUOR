@@ -21,6 +21,38 @@ class CampaignDecisionTest {
         assertTrue(war.choose(2))
         assertEquals("neutral",war.nodeId)
     }
+    @Test fun hunterProtectionRequiresEligibleFactionAndSurvivesReload(){
+        val hunt=HuntCampaign()
+        hunt.unlock()
+        assertTrue(hunt.choose(0))
+        assertTrue(hunt.choose(2))
+        val origin=GalaxyCatalog.systems.first().name
+        hunt.prepareProtection(origin){null}
+        assertEquals("",hunt.protectionSector)
+        hunt.prepareProtection(origin){if(it.stationFaction==HuntCampaign.PURSUER_FACTION)80 else -40}
+        assertEquals("",hunt.protectionSector)
+        hunt.prepareProtection(origin){if(it.stationFaction==2)10 else if(it.stationFaction==0)0 else null}
+        val target=hunt.protectionSector
+        assertTrue(target.isNotEmpty())
+        assertEquals(2,GalaxyCatalog.get(target).stationFaction)
+        assertFalse(hunt.acceptProtection(target,false))
+        val restored=HuntCampaign()
+        restored.restore(hunt.encode())
+        assertEquals(target,restored.protectionSector)
+        restored.prepareProtection(origin){if(it.stationFaction==0)0 else null}
+        assertEquals(0,GalaxyCatalog.get(restored.protectionSector).stationFaction)
+        assertTrue(restored.abandonProtection())
+        assertEquals("refuse",restored.nodeId)
+        assertFalse(restored.acceptProtection(target,true))
+    }
+    @Test fun rejectingInvestigationDoesNotPretendEvidenceWasFound(){
+        val war=FalseWarCampaign()
+        war.unlock(GalaxyCatalog.systems.first().name,FactionDiplomacy())
+        assertTrue(war.choose(1))
+        assertEquals("neutralEarly",war.nodeId)
+        assertTrue(war.completed)
+        assertEquals(0,war.settle(FactionDiplomacy()))
+    }
     @Test fun decisionMilestonesAreNotAwardedTwiceAfterReload(){
         val d=PlayerDiplomacy()
         assertEquals(2,d.milestone(2,"war-side",2))

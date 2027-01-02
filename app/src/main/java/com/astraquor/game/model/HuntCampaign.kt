@@ -12,7 +12,7 @@ class HuntCampaign {
             "terms" to n("Виктор Крамер","Полный доступ позволит им воспроизвести нашу технологию. Предлагаю передать только обезличенные результаты измерений.",c("Предложить ограниченные данные","limited"),c("Отказаться","refuse")),
             "limited" to n("Представитель фракции","Нам необходимы полные чертежи. Ваше предложение недостаточно.",c("Прекратить переговоры","refuse"),c("Искать защиту","ally")),
             "refuse" to StoryCampaign.Node("Кира Восс","Зафиксированы признаки подготовки перехвата. Рекомендую боевую готовность.",outcome="Подготовиться к перехвату"),
-            "ally" to StoryCampaign.Node("Эрик Вальд","Нужно найти дружественную фракцию, готовую гарантировать безопасность M7.",outcome="Найти союзника")
+            "ally" to StoryCampaign.Node("Эрик Вальд","Нужно найти знакомую фракцию, готовую предоставить временную защиту. Стыкуйтесь с указанной станцией и запросите гарантии.",outcome="Найти союзника")
         )
     }
     private val fleet=mutableMapOf<Int,NpcMaintenance>()
@@ -67,10 +67,26 @@ class HuntCampaign {
     }
     var protectionSector=""
         private set
-    fun prepareProtection(name:String){
-        if(nodeId!="ally"||protectionSector.isNotEmpty())return
-        val origin=GalaxyCatalog.find(name)
-        protectionSector=GalaxyCatalog.systems.filter{it.stationFaction!=null&&it.stationFaction!=PURSUER_FACTION&&it.stations.isNotEmpty()}.minByOrNull{if(origin==null)0.0 else (it.x-origin.x)*(it.x-origin.x)+(it.y-origin.y)*(it.y-origin.y)}?.name.orEmpty()
+    /** Keep a valid diplomatic destination stable; reselect if relations change. */
+    fun prepareProtection(name:String,standing:(GalaxySystem)->Int?){
+        if(nodeId!="ally"||result.isNotEmpty())return
+        fun eligible(system:GalaxySystem):Int?{
+            val faction=system.stationFaction?:return null
+            if(faction==PURSUER_FACTION||system.stations.isEmpty())return null
+            return standing(system)?.takeIf{it>=PlayerStanding.NEUTRAL.min}
+        }
+        if(GalaxyCatalog.find(protectionSector)?.let{eligible(it)}!=null)return
+        protectionSector=GalaxyCatalog.systems.mapNotNull{system->
+            val reputation=eligible(system)?:return@mapNotNull null
+            val hops=GalaxyCatalog.jumpDistance(name,system.name)
+            if(hops<0)null else Triple(system,reputation,hops)
+        }.minWithOrNull(compareBy<Triple<GalaxySystem,Int,Int>>{if(it.second>=PlayerStanding.FRIENDLY.min)0 else 1}
+            .thenBy{it.third}.thenByDescending{it.second}.thenBy{it.first.id})?.first?.name.orEmpty()
+    }
+    fun abandonProtection():Boolean{
+        if(nodeId!="ally"||result.isNotEmpty())return false
+        nodeId="refuse";protectionSector=""
+        return true
     }
     fun acceptProtection(name:String,docked:Boolean):Boolean{
         if(nodeId!="ally"||result.isNotEmpty()||!docked||name!=protectionSector||name.isEmpty())return false

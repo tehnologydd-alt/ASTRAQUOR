@@ -566,7 +566,7 @@ class Hud(private val t:Theme, private val s:GameState, private val open:(String
         val hunt=s.huntCampaign
         if(MissionTracking.campaign(6) in tracked){
             val status=hunt.current.outcome.ifEmpty{"Входящая связь"}
-            card(HuntCampaign.TITLE,status,listOf("СВЯЗЬ" to {if(hunt.needsBriefing){MissionUi.show(t,HuntCampaign.TITLE,hunt.current.speaker,hunt.current.text+"\nКомандный корабль и три перехватчика прибудут через 25 секунд после подтверждения.",listOf("Подтвердить" to {if(s.acknowledgeHuntWhenReady())changed() else missionDialog(HuntCampaign.TITLE,"Операция временно отложена.")}),"Позже")}else taskDialog(HuntCampaign.TITLE,{hunt.current}){chooseCampaignWithNotice(6,it)}},"МИССИЯ" to {missionDialog(HuntCampaign.TITLE,status+"\n"+hunt.current.text+if(hunt.nodeId=="ally")"\nСистема защиты: "+hunt.protectionSector else "")}))
+            card(HuntCampaign.TITLE,status,listOf("СВЯЗЬ" to {if(hunt.needsBriefing){MissionUi.show(t,HuntCampaign.TITLE,hunt.current.speaker,hunt.current.text+"\nКомандный корабль и три перехватчика прибудут через 25 секунд после подтверждения.",listOf("Подтвердить" to {if(s.acknowledgeHuntWhenReady())changed() else missionDialog(HuntCampaign.TITLE,"Операция временно отложена.")}),"Позже")}else taskDialog(HuntCampaign.TITLE,{hunt.current}){chooseCampaignWithNotice(6,it)}},"МИССИЯ" to {missionDialog(HuntCampaign.TITLE,status+"\n"+hunt.current.text+if(hunt.nodeId=="ally")"\n"+s.huntProtectionStatus() else "")}))
         }
         val convoy=s.convoyCampaign
         if(MissionTracking.campaign(2) in tracked){

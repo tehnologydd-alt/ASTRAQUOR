@@ -535,7 +535,9 @@ class MainActivity:AndroidApplication(){
         huntBriefingShown=true
         val hunt=state.huntCampaign
         audio.playNotice()
-        com.astraquor.game.ui.MissionUi.show(com.astraquor.game.ui.Theme(this),"Охота за M7",hunt.current.speaker,hunt.current.text+"\nПротивник направляет командный корабль и три перехватчика. После подтверждения ожидайте их прибытия через 25 секунд.",listOf("Подтвердить" to {if(state.acknowledgeHuntWhenReady()){if(!suppressSave)store.save(state);hud.refresh()}else huntBriefingShown=false}),"Позже")
+        state.prepareHuntProtection()
+        val protection=if(hunt.nodeId=="ally")"\n"+state.huntProtectionStatus() else ""
+        com.astraquor.game.ui.MissionUi.show(com.astraquor.game.ui.Theme(this),"Охота за M7",hunt.current.speaker,hunt.current.text+protection+"\nПротивник направляет командный корабль и три перехватчика. После подтверждения ожидайте их прибытия через 25 секунд.",listOf("Подтвердить" to {if(state.acknowledgeHuntWhenReady()){if(!suppressSave)store.save(state);hud.refresh()}else huntBriefingShown=false}),"Позже")
     }
     private var earthNoticePending=false
     private var convoyDialogueShown=false
