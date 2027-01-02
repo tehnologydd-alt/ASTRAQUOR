@@ -5,23 +5,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HullDamageTest {
-    @Test fun scorchTrianglesFollowRealHullSurface(){
-        val d=HullDamage()
-        val spot=d.record(Vector3(1f,.2f,-.4f),1200,WeaponLayout.defaults)!!
-        val tris=com.astraquor.game.render.HullScorch.build(spot)
-        assertTrue("A structural hit must leave visible surface geometry",tris.isNotEmpty())
-        val n=Vector3(spot.nx,spot.ny,spot.nz)
-        val faces=com.astraquor.game.render.ArkonM7.flightHull.faces
-        val hit=Vector3()
-        // A camera or a flat tangent disc must not determine the decal surface.
-        for(t in tris.filterIndexed{i,_->i%maxOf(1,tris.size/12)==0}){
-            for(p in listOf(t.a.cpy().add(t.b).add(t.c).scl(1f/3f))){
-                val ray=com.badlogic.gdx.math.collision.Ray(p.cpy().mulAdd(n,.01f),n.cpy().scl(-1f))
-                assertTrue(faces.any{face->
-                    com.badlogic.gdx.math.Intersector.intersectRayTriangle(ray,face.a,face.b,face.c,hit)&&hit.dst(p)<.025f
-                })
-            }
-        }
+    @Test fun scorchIsLocalPaintAndClearsAfterRepair(){
+        val s=com.astraquor.game.model.HullDamage.Spot(1,0f,0f,0f,0f,1f,0f,1200)
+        val mask=com.astraquor.game.render.HullScorch
+        val pixels=IntArray(mask.WIDTH*mask.HEIGHT)
+        mask.paint(listOf(s),pixels)
+        val center=pixels[mask.index(32,32,72)] ushr 24
+        assertTrue(center>100)
+        assertEquals(0,pixels[mask.index(32,46,72)])
+        assertEquals(0,pixels[mask.index(32,32,120)])
+        assertTrue(pixels.count{it!=0}<pixels.size/100)
+        mask.paint(emptyList(),pixels)
+        assertTrue(pixels.all{it==0})
     }
 
     @Test fun noStructuralDamageNoMarks(){

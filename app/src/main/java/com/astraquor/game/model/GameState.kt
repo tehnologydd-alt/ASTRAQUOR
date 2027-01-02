@@ -802,14 +802,41 @@ class GameState {
             val reward=storyCampaign.advance(sector,time,player,destination)
             credits+=reward
             if(reward>0&&beneficiary!=null)reputationNotice(beneficiary,playerDiplomacy.milestone(beneficiary,"rescue",2),"Спасение разведчика")
-            if(storyCampaign.missionResult.isNotEmpty())log("Сюжет: "+storyCampaign.missionResult)
+            if(storyCampaign.missionResult.isNotEmpty()){
+                val result=storyCampaign.missionResult
+                if(result.startsWith("Разведчик передан перехватчикам")){
+                    campaignStanding(storyCampaign.interceptorFaction,"signal-return",2,"Возвращены спорные данные")
+                    campaignStanding(storyCampaign.scoutFaction,"signal-return-scout",-1,"Передача разведчика")
+                    log("Эрик Вальд: Перехватчики приняли разведчика. Его сторона может воспринять наш выбор как предательство.")
+                }else if(reward>0){
+                    campaignStanding(storyCampaign.interceptorFaction,"signal-rescue-military",-1,"Вмешательство в перехват")
+                    log("Лея Сорен: Разведчик спасён. Сохраним сигнатуру эксперимента в архиве; она может объяснить наш переход.")
+                }else if(result.startsWith("Сигнал оставлен")){
+                    log("АСТРА: Мы сохранили нейтралитет. Сигнатура перехваченного сигнала остаётся в архиве.")
+                }else log("АСТРА: Контакт потерян. Сигнатура сигнала сохранена.")
+                storyCampaign.unread=true
+                log("Сюжет: "+result)
+            }
         }
         if(convoyCampaign.sector==sector&&convoyCampaign.deliveryActive&&convoyCampaign.result.isEmpty()){
             val player=TrafficPoint(pose.x,pose.y,pose.z)
             val station=currentSystem.stations.indices.flatMap{stationPorts(it)}.minByOrNull{it.approach.distance(player)}?.approach
             credits+=convoyCampaign.advance(sector,time,player,station,cruiseEnabled&&!battle&&ionField==null&&shipApproach.active&&convoyCampaign.owns(shipApproach.targetId?:-1)&&trafficContacts.none{hostileToPlayer(it)&&it.distance(pose)<12000.0})
             if(convoyCampaign.result.isNotEmpty()){
-                if(convoyCampaign.result.startsWith("Конвой доставлен"))reputationNotice(0,playerDiplomacy.milestone(0,"convoy",2),"Сопровождение конвоя")
+                if(convoyCampaign.result.startsWith("Конвой доставлен")){
+                    reputationNotice(0,playerDiplomacy.milestone(0,"convoy",2),"Сопровождение конвоя")
+                    when(convoyCampaign.nodeId){
+                        "agreement","evidence"->{
+                            campaignStanding(ConvoyCampaign.GUARD_FACTION,"convoy-peace",1,"Согласованная проверка груза")
+                            log("Нора Хейл: Конвой доставлен. Переговоры позволили избежать столкновения с охраной.")
+                        }
+                        "rescue"->{
+                            campaignStanding(ConvoyCampaign.GUARD_FACTION,"convoy-force",-1,"Силовое освобождение конвоя")
+                            log("Эрик Вальд: Конвой доставлен, но охрана запомнит наше вмешательство.")
+                        }
+                        "cargoDeal"->log("Нора Хейл: Договор выполнен. Экспериментальный контейнер передан в соответствии с условиями сопровождения.")
+                    }
+                }else log("АСТРА: Поиск можно возобновить через карточку миссии. Следующая сюжетная глава пока не начнётся.")
                 storyCampaign.unread=true;log("Сюжет: "+convoyCampaign.result)
             }
         }
@@ -820,7 +847,25 @@ class GameState {
         val huntBefore=huntCampaign.result
         credits+=huntCampaign.advance(sector,pose,time)
         if(huntBefore.isEmpty()&&huntCampaign.result.isNotEmpty()){storyCampaign.unread=true;log("Сюжет: "+huntCampaign.result)}
-        if(falseWarCampaign.completed&&!falseWarCampaign.settled){val reward=falseWarCampaign.settle(diplomacy);credits+=reward;storyCampaign.unread=true;log("Сюжет: "+falseWarCampaign.result+" · Награда: "+reward+" кр.")}
+        if(falseWarCampaign.completed&&!falseWarCampaign.settled){
+            val reward=falseWarCampaign.settle(diplomacy);credits+=reward
+            when(falseWarCampaign.nodeId){
+                "peace"->{
+                    campaignStanding(falseWarCampaign.a,"war-peace-a",1,"Раскрытие провокации")
+                    campaignStanding(falseWarCampaign.b,"war-peace-b",1,"Раскрытие провокации")
+                    log("АСТРА: Обе стороны получили одинаковые доказательства.")
+                }
+                "side","sideB"->{
+                    val ally=if(falseWarCampaign.nodeId=="side")falseWarCampaign.a else falseWarCampaign.b
+                    val other=if(ally==falseWarCampaign.a)falseWarCampaign.b else falseWarCampaign.a
+                    campaignStanding(ally,"war-side",2,"Переданы доказательства")
+                    campaignStanding(other,"war-other",-1,"Односторонняя передача данных")
+                    log("Эрик Вальд: Передача данных одной стороне усилила её позицию. Общего соглашения нет.")
+                }
+                else->log("АСТРА: Мы сохранили нейтралитет. Отношения между сторонами не изменены нашим решением.")
+            }
+            storyCampaign.unread=true;log("Сюжет: "+falseWarCampaign.result+" · Награда: "+reward+" кр.")
+        }
         if(checkCampaigns)collectCampaignScience()
         scriptedFighters.advance(sector,rawScriptedContacts(sector),TrafficPoint(pose.x,pose.y,pose.z),time,::storyHostile)
         advanceSolarShields(time)
@@ -1115,6 +1160,12 @@ class GameState {
         reputationNotice(c.faction,delta,"Открытая враждебность")
         return true
     }
+    // Persisted milestone keys prevent doubling standings on reload/retry.
+    // Don't reveal uncontacted factions through a reputation notification.
+    private fun campaignStanding(faction:Int,key:String,amount:Int,reason:String){
+        val delta=playerDiplomacy.milestone(faction,key,amount)
+        if(prologue.factionKnown(faction))reputationNotice(faction,delta,reason)
+    }
     private fun reputationNotice(faction:Int,delta:Int,reason:String){
         if(delta==0||faction !in 0..3)return
         log("Дипломатия · "+Catalog.factions[faction].name+" · "+reason+" · "+(if(delta>0)"+" else "")+delta+" · "+playerDiplomacy.standing(faction).label)
@@ -1343,7 +1394,12 @@ class GameState {
         val standing=playerDiplomacy.standing(faction)
         if(!standing.dockingAllowed)return "Канал открыт. Уничтожайте пиратов в нашем секторе или выплатите компенсацию за ущерб. После восстановления отношений откроются контракты и торговля."
         return when(FactionContract.forFaction(faction)?.let{factionContracts.phase(it)}){
-            ContractPhase.AVAILABLE->"Капитан M7, ваше присутствие пока терпимо. Готовы предложить проверочное поручение. Условия доступны в разделе «Задания»."
+            ContractPhase.AVAILABLE->when(faction){
+                0->"М7, ваша регистрация принята. Исполните проверочное поручение согласно протоколу. Условия в разделе «Задания»."
+                1->"М7, нам нужны достоверные результаты. Предлагаем поручение для проверки ваших намерений. Условия в разделе «Задания»."
+                2->"Капитан, покажите, что на вас можно положиться. Выполните поручение. Условия в разделе «Задания»."
+                else->"Мы не требуем присяги. Но доверие должно быть взаимным. Предлагаем поручение; условия в разделе «Задания»."
+            }
             ContractPhase.ACTIVE->"Капитан, ваш контракт остаётся в работе. Мы ожидаем результаты."
             ContractPhase.READY->"Капитан M7, результаты готовы к передаче. Вы можете получить награду."
             else->if(canOfferDynamicContracts(faction))"Ваш корабль заслужил доверие. Обычные контракты доступны в разделе «Задания»." else "Ваш корабль остаётся под наблюдением. Торгуйте, выполняйте поручения и помогайте бороться с пиратами. Постоянные контракты откроются при дружелюбии (+10)."

@@ -224,6 +224,8 @@ class SpaceScene:ApplicationAdapter(){
     }
     private lateinit var modelBatch:ModelBatch
     private lateinit var surfaceBatch:ModelBatch
+    private lateinit var surfaceProvider:VektarSurfaceShader.Provider
+    private var scorchTexture:HullScorchTexture?=null
     private var glowPass:VektarGlow?=null
     private var surfaceFailed=false
     private var metalTexture:Texture?=null
@@ -370,7 +372,8 @@ class SpaceScene:ApplicationAdapter(){
     }
     override fun create(){
         modelBatch=ModelBatch()
-        surfaceBatch=ModelBatch(VektarSurfaceShader.Provider{solarField})
+        surfaceProvider=VektarSurfaceShader.Provider{solarField}
+        surfaceBatch=ModelBatch(surfaceProvider)
         glowPass=VektarGlow()
         camera=PerspectiveCamera(46f,Gdx.graphics.width.toFloat(),Gdx.graphics.height.toFloat()).apply{near=.5f;far=80f}
         environment=Environment().apply{
@@ -575,10 +578,11 @@ class SpaceScene:ApplicationAdapter(){
         if(trial==null)current?.let{tintShield(it)}
         val showHull=trial!=null||!playerDestroyed||shipExplosions.any{it.player&&it.retainHull}
         if(showHull&&!surfaceFailed){
+            surfaceProvider.scorchMask=if(trial==null)playerScorchMask() else null
             surfaceBatch.begin(camera)
             try{current?.let{surfaceBatch.render(it,environment)}}
             catch(e:RuntimeException){surfaceFailed=true;Gdx.app.error("Vektar","Surface shader fallback",e)}
-            finally{surfaceBatch.end()}
+            finally{surfaceBatch.end();surfaceProvider.scorchMask=null}
         }
         if(showHull&&surfaceFailed){
             modelBatch.begin(camera)
@@ -1648,6 +1652,11 @@ class SpaceScene:ApplicationAdapter(){
         val fx=combatVisuals?:CombatVisuals().also{combatVisuals=it}
         fx.draw(cam,pose,local,combatTargets,combatPulses,combatImpacts,trafficContacts,telemetry.shieldRgb)
     }
+    private fun playerScorchMask():Texture?{
+        val marks=hullDamage
+        if(!effects||marks.isEmpty()){scorchTexture?.update(emptyList());return null}
+        return (scorchTexture?:HullScorchTexture().also{scorchTexture=it}).update(marks)
+    }
     private fun drawHullDamage(cam:PerspectiveCamera,local:Boolean){
         val marks=hullDamage
         if(!effects||marks.isEmpty())return
@@ -1716,8 +1725,16 @@ class SpaceScene:ApplicationAdapter(){
         engineGlow.set(0f,0f,0f,glowPosition,0f)
         modelBatch.begin(cam)
         if(!inHyperspace){renderAsteroids(cam,true);renderMiningDrones(cam,true);renderEnemies(cam,w,h,true)}
-        if(hull!=null)modelBatch.render(hull,environment)
+        if(hull!=null&&surfaceFailed)modelBatch.render(hull,environment)
         modelBatch.end()
+        if(hull!=null&&!surfaceFailed){
+            surfaceProvider.scorchMask=playerScorchMask()
+            surfaceBatch.begin(cam)
+            try{surfaceBatch.render(hull,environment)}
+            catch(e:RuntimeException){surfaceFailed=true;Gdx.app.error("Vektar","Surface shader fallback",e)}
+            finally{surfaceBatch.end();surfaceProvider.scorchMask=null}
+            if(surfaceFailed){modelBatch.begin(cam);modelBatch.render(hull,environment);modelBatch.end()}
+        }
         if(hull!=null){
             renderPlayerTurrets(cam,hull.transform)
             renderLaunchLids(cam,hull.transform)
@@ -2123,6 +2140,7 @@ class SpaceScene:ApplicationAdapter(){
         blankLidModel?.dispose();blankLidModel=null;blankLidInstances.clear()
         missileRenderPool.clear();missileModel?.dispose();missileModel=null
         combatVisuals?.dispose();combatVisuals=null
+        scorchTexture?.dispose();scorchTexture=null
         modelBatch.dispose();surfaceBatch.dispose();glowPass?.dispose();cruiseTunnel?.dispose();hyperspace?.dispose();exitPlasma?.dispose();stars.dispose();altairSky.dispose();planetRings.dispose()
     }
 }

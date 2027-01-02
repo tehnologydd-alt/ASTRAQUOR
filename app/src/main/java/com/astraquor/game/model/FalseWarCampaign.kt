@@ -11,7 +11,8 @@ class FalseWarCampaign {
             "search" to StoryCampaign.Node("Адриан Кросс","Перейдите в указанную систему и просканируйте аварийный регистратор с расстояния до 5 км.",outcome="Найти регистратор"),
             "decision" to n("Эрик Вальд","Регистратор подтверждает подмену. Мы можем раскрыть доказательства обеим сторонам, передать их только одной стороне или сохранить нейтралитет.",c("Раскрыть обеим сторонам","peace"),c("Передать одной стороне","side"),c("Сохранить нейтралитет","neutral")),
             "peace" to StoryCampaign.Node("АСТРА","Доказательства переданы обеим сторонам.",outcome="Раскрыта провокация"),
-            "side" to StoryCampaign.Node("АСТРА","Данные переданы по закрытому каналу.",outcome="Выбрана односторонняя передача"),
+            "side" to StoryCampaign.Node("АСТРА","Данные переданы первой стороне по закрытому каналу.",outcome="Выбрана односторонняя передача"),
+            "sideB" to StoryCampaign.Node("АСТРА","Данные переданы второй стороне по закрытому каналу.",outcome="Выбрана односторонняя передача"),
             "neutral" to StoryCampaign.Node("АСТРА","M7 сохраняет нейтралитет.",outcome="Нейтралитет")
         )
     }
@@ -27,8 +28,14 @@ class FalseWarCampaign {
         private set
     var settled=false
         private set
-    val current get()=nodes.getValue(nodeId)
-    val completed get()=nodeId in listOf("peace","side","neutral")
+    val current get()=if(nodeId=="decision")nodes.getValue(nodeId).copy(choices=listOf(
+        cDecision("Раскрыть обеим сторонам","peace"),
+        cDecision("Передать данные: "+Catalog.factions[a].name,"side"),
+        cDecision("Сохранить нейтралитет","neutral"),
+        cDecision("Передать данные: "+Catalog.factions[b].name,"sideB")
+    )) else nodes.getValue(nodeId)
+    private fun cDecision(text:String,next:String)=StoryCampaign.Choice(text,next)
+    val completed get()=nodeId in listOf("peace","side","sideB","neutral")
     val result get()=if(completed)current.outcome else ""
     fun unlock(origin:String,diplomacy:FactionDiplomacy){
         if(available)return
@@ -49,7 +56,7 @@ class FalseWarCampaign {
         if(!completed||settled)return 0
         settled=true
         if(nodeId=="peace"){val old=diplomacy.relation(a,b);if(old==FactionRelation.WAR||old==FactionRelation.TENSION)diplomacy.set(a,b,FactionRelation.TRUCE);return 60000}
-        if(nodeId=="side"){if(diplomacy.relation(a,b)!=FactionRelation.WAR)diplomacy.set(a,b,FactionRelation.TENSION);return 40000}
+        if(nodeId in listOf("side","sideB")){if(diplomacy.relation(a,b)!=FactionRelation.WAR)diplomacy.set(a,b,FactionRelation.TENSION);return 40000}
         return 0
     }
     fun encode()=listOf(available,nodeId,sector,a,b,settled).joinToString(";")

@@ -592,13 +592,11 @@ class CombatVisuals{
             mesh.end();Gdx.gl.glDepthMask(true);Gdx.gl.glDisable(GL20.GL_BLEND)
         }
     }
-    private val scorchMeshes=HashMap<com.astraquor.game.model.HullDamage.Spot,List<HullScorch.Triangle>>()
-    /** Scorch decals follow hull triangles; smoke and sparks are separate passes. */
+    /** Only transient smoke and sparks; permanent scorch is part of the hull material. */
     fun drawHullDamage(camera:PerspectiveCamera,pose:FlightMotion.Pose,local:Boolean,
         spots:List<com.astraquor.game.model.HullDamage.Spot>,
         loadout:List<com.astraquor.game.model.TurretType?>,clock:Float){
-        if(spots.isEmpty()){scorchMeshes.clear();return}
-        scorchMeshes.keys.retainAll(spots.toSet())
+        if(spots.isEmpty())return
         cam=camera;count=0
         right.set(cam.direction).crs(cam.up).nor();up.set(cam.up).nor()
         val attitude=pose.rotation()
@@ -616,11 +614,6 @@ class CombatVisuals{
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA,GL20.GL_ONE_MINUS_SRC_ALPHA)
         mesh.begin(cam.combined,GL20.GL_TRIANGLES)
         try{
-            for(s in spots){
-                for(t in scorchMeshes.getOrPut(s){HullScorch.build(s)}){
-                    tri(scene(t.a.cpy()),scene(t.b.cpy()),scene(t.c.cpy()),t.rgb,t.aa,t.ab,t.ac)
-                }
-            }
             // The vent releases irregular overlapping clouds, not a repeating
             // vertical column. Spread outward from each damaged surface and
             // leave a longer aft (or forward when reversing) trail as M7 moves.
@@ -629,7 +622,7 @@ class CombatVisuals{
             val trail=(pose.speed/280f).coerceIn(-2.2f,2.2f)
             for(s in leaking){
                 val (origin,n)=source(s)
-                val intensity=(.17f+s.points/2300f).coerceIn(.17f,.63f)
+                val intensity=(.12f+s.points/3400f).coerceIn(.12f,.38f)
                 val tangent=n.cpy().crs(if(abs(n.y)<.9f)Vector3.Y else Vector3.X).nor()
                 val bitangent=n.cpy().crs(tangent).nor()
                 for(i in 0 until 7){
@@ -643,7 +636,7 @@ class CombatVisuals{
                     val c=scene(origin.cpy().mulAdd(n,.045f+t*(.95f+.28f*(i%4)))
                         .mulAdd(drift,t*t).add(0f,0f,-trail*t*t))
                     val r=size(s)*(.50f+t*(1.15f+.22f*(i%3)))
-                    val tone=if(i%3==0)0x504c49 else if(i%3==1)0x67676a else 0x36383b
+                    val tone=if(i%3==0)0x676560 else if(i%3==1)0x77777a else 0x53565a
                     puffs.add(Puff(c,r,intensity*fade,seed,tone))
                 }
             }

@@ -1,6 +1,7 @@
 package com.astraquor.game.render
 
 import com.badlogic.gdx.graphics.Camera
+import com.badlogic.gdx.graphics.Texture
 import com.astraquor.game.model.SolarField
 import com.astraquor.game.model.SolarRay
 import com.badlogic.gdx.graphics.GL20
@@ -15,7 +16,7 @@ import com.badlogic.gdx.math.Matrix3
 
 /** Per-fragment metallic/roughness shading with analytical studio reflections.
  * No cubemap or baked AO is implied. All solid surfaces write depth. */
-class VektarSurfaceShader(private val program:ShaderProgram,private val sunlight:()->SolarField?={null}):Shader{
+class VektarSurfaceShader(private val program:ShaderProgram,private val sunlight:()->SolarField?={null},private val scorch:()->Texture?={null}):Shader{
     private val normalMatrix=Matrix3()
     private lateinit var renderContext:RenderContext
     override fun init(){}
@@ -48,6 +49,9 @@ class VektarSurfaceShader(private val program:ShaderProgram,private val sunlight
     }
     override fun render(renderable:Renderable){
         val material=renderable.material
+        val damage=scorch()
+        program.setUniformf("u_scorchEnabled",if(damage!=null)1f else 0f)
+        if(damage!=null)program.setUniformi("u_scorchMask",renderContext.textureBinder.bind(damage))
         val civil=material.id.startsWith("CIV_ART_")
         val art=material.id.startsWith("SIRAN_ART_")
         val targon=material.id.startsWith("TARGON_ART_")
@@ -121,13 +125,14 @@ class VektarSurfaceShader(private val program:ShaderProgram,private val sunlight
     override fun end(){}
     override fun dispose(){program.dispose()}
     class Provider(private val sunlight:()->SolarField?={null}):BaseShaderProvider(){
+        var scorchMask:Texture?=null
         override fun createShader(renderable:Renderable):Shader{
             val program=ShaderProgram(VERTEX,FRAGMENT)
             if(!program.isCompiled){
                 val log=program.log;program.dispose()
                 throw IllegalStateException("Vektar surface shader: "+log)
             }
-            return VektarSurfaceShader(program,sunlight)
+            return VektarSurfaceShader(program,sunlight){scorchMask}
         }
     }
     companion object {
@@ -168,6 +173,8 @@ class VektarSurfaceShader(private val program:ShaderProgram,private val sunlight
             uniform float u_civil;
             uniform float u_expSide,u_expPaint,u_navTime;
             uniform sampler2D u_armor;
+            uniform sampler2D u_scorchMask;
+            uniform float u_scorchEnabled;
             uniform mat3 u_normalMatrix;
             varying vec2 v_expUv;
             varying vec3 v_local;
@@ -206,6 +213,18 @@ class VektarSurfaceShader(private val program:ShaderProgram,private val sunlight
                 vec3 F=f0+(1.0-f0)*pow(1.0-vh,5.0);
                 vec3 spec=D*G*F/max(4.0*nl*nv,.001);
                 return ((1.0-F)*(1.0-metal)*base/PI+spec)*radiance*nl;
+            }
+            // Match HullScorch's 64x64x144 voxels, arranged in 8 columns.
+            vec2 scorchSlice(vec2 xy,float z){
+                vec2 tile=vec2(mod(z,8.0),floor(z/8.0));
+                vec2 pixel=tile*64.0+clamp(xy,vec2(0.0),vec2(63.0))+vec2(.5);
+                return texture2D(u_scorchMask,pixel/vec2(512.0,1152.0)).rg;
+            }
+            vec2 scorchAt(vec3 p){
+                if(any(greaterThan(abs(p),vec3(4.0,4.0,9.0))))return vec2(0.0);
+                vec3 g=(p+vec3(4.0,4.0,9.0))*8.0-vec3(.5);
+                float z=clamp(g.z,0.0,143.0);
+                return mix(scorchSlice(g.xy,floor(z)),scorchSlice(g.xy,min(143.0,floor(z)+1.0)),fract(z));
             }
             void main(){
                 if(u_mark>.5){gl_FragColor=vec4(1.0);return;}
@@ -305,6 +324,18 @@ class VektarSurfaceShader(private val program:ShaderProgram,private val sunlight
                         m=mix(m,.93,chip);
                         indicator=vec3(0.0);
                     }
+                }
+                // Burnt paint is a material property on the actual hull.
+                // Darken the existing surface (including panel details), not a
+                // separate depth-offset polygon; leave emitters untouched.
+                if(u_scorchEnabled>.5){
+                    vec2 burn=scorchAt(v_local);
+                    float soot=burn.r*(.84+.16*grain);
+                    base=mix(base,base*vec3(.24,.12,.07),soot);
+                    base=mix(base,base*.13,burn.g);
+                    rough=mix(rough,.94,soot);
+                    m=mix(m,.08,soot);
+                    indicator*=1.0-soot;
                 }
                 vec3 f0=mix(vec3(.04),base,m);
                 vec3 reflection=studio(reflect(-v,n),rough);
